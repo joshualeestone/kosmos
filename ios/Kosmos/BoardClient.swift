@@ -226,7 +226,7 @@ final class BoardClient: ObservableObject {
 
     @Published private(set) var phase: Phase = .starting {
         // kosmos#8055 review 7: live again, the tries under a chat start over, whether or not a chat is open to see it.
-        didSet { if case .live = phase, heldRetries != 0 || heldGaveUp { heldRetries = 0; heldGaveUp = false } }
+        didSet { if case .live = phase, heldAnyTries || heldGaveUp { heldRefusalTries = 0; heldOutageTries = 0; heldGaveUp = false } }
     }
     @Published private(set) var agents: [Board.Agent] = []
     // kosmos#7342 review 1: whether the Agents list is shown as not updating (one rule for the list and its tab badge).
@@ -732,7 +732,7 @@ final class BoardClient: ObservableObject {
     func retry() {
         // kosmos#8055 review 8: the person's own Try again starts the tries under a chat over (a chat opened after it gets
         // its full count, and a refusal's give-up no longer stands).
-        heldRetries = 0
+        heldRefusalTries = 0; heldOutageTries = 0
         if heldGaveUp { heldGaveUp = false }
         tryAgain()
     }
@@ -794,10 +794,21 @@ final class BoardClient: ObservableObject {
 
     /// kosmos#8055 review 6: how many times an open chat has started the board again since it was last live
     /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one pace.
-    var heldRetries = 0
+    /// Train 1 review 4: two counts, one for refusals and one for every other held state (Kosmos+ not answering and the
+    /// like), so tries spent in an outage are not a refusal's (a first refusal after an outage gets its own five), and a
+    /// connection that alternates between the two still reaches each limit. Both start over when the board is live again
+    /// or the person presses Try again.
+    private(set) var heldRefusalTries = 0
+    private(set) var heldOutageTries = 0
+    /// The count for the state the phase is in now: what the next step, the wait and the chat's line go by.
+    var heldRetries: Int { phase.refusal ? heldRefusalTries : heldOutageTries }
+    /// Any try made under a chat since the board was last live (the phase between tries is not a held one).
+    var heldAnyTries: Bool { heldRefusalTries != 0 || heldOutageTries != 0 }
     /// Review 7 (Splinter's ruling 12-03 18:59): a refusal outlasted its tries under an open chat. The page under the
-    /// chat is no longer kept (`releasesHeldPage`, read by the list tabs beside `Phase.revoked`), which closes the chat and
-    /// takes the conversation off the screen, as a Deny does. Cleared when the board is live again, or by Try again.
+    /// chat is no longer kept (`releasesHeldPage`, read by the list tabs beside `Phase.revoked`), and the Agents tab closes
+    /// the chat in code when this turns true (train 1 review 3: the page swap alone does not reliably pop it). Agents only:
+    /// a chat open from the Today or Tasks tab gets the page swap alone, as before. A give-up stands until the board is
+    /// live again or Try again, so a refusal that comes back after an outage is still given up. Cleared when the board is live again, or by Try again.
     @Published private(set) var heldGaveUp = false
     /// Review 8: only while the phase IS a refusal. In another held state a refusal's give-up releases nothing.
     var releasesHeldPage: Bool { heldGaveUp && phase.refusal }
@@ -806,8 +817,9 @@ final class BoardClient: ObservableObject {
     func retryUnderChat() {
         switch Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) {
         case .tryAgain:
-            heldRetries += 1
-            NSLog("[Chat] an open chat tries again (%ld), it was: %@", heldRetries, phase.word)
+            let n: Int
+            if phase.refusal { heldRefusalTries += 1; n = heldRefusalTries } else { heldOutageTries += 1; n = heldOutageTries }
+            NSLog("[Chat] an open chat tries again (%ld), it was: %@", n, phase.word)
             tryAgain()
         case .giveUp: heldGaveUp = true
         case .rest: break

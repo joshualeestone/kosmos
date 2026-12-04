@@ -4707,32 +4707,32 @@ section("native board loop: connecting")
         c.start()
         let refused = { await settle { c.phase == .kosmosPlusRefused } }
         var ok = await refused()
-        check(ok && c.heldRetries == 0 && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: a refusal under a chat starts with every try left")
+        check(ok && c.heldRefusalTries == 0 && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: a refusal under a chat starts with every try left")
         let limit = Board.heldRetryLimit(refusal: true)
         var asked = w.count("/v1/account/macs")
         var eachAsked = true
         for n in 1...limit {
             c.retryUnderChat()
             ok = await settle { w.count("/v1/account/macs") > asked }
-            eachAsked = eachAsked && ok && c.heldRetries == n
+            eachAsked = eachAsked && ok && c.heldRefusalTries == n
             _ = await refused()
             eachAsked = eachAsked && w.count("/v1/account/macs") == asked + 1   // one ask a try, so no try rides on the last one's
             asked = w.count("/v1/account/macs")
         }
-        check(eachAsked && c.heldRetries == limit, "#9863: each try under the chat is counted and really asks Kosmos+ again (\(c.heldRetries) of \(limit))")
+        check(eachAsked && c.heldRefusalTries == limit, "#9863: each try under the chat is counted and really asks Kosmos+ again (\(c.heldRefusalTries) of \(limit))")
         check(!c.heldStillTrying && c.heldHasStep && !c.heldGaveUp && !c.releasesHeldPage, "#9863: out of tries, one step is left (giving up) and the page is still kept")
         c.retryUnderChat()
         let stillRefused = c.phase == .kosmosPlusRefused   // read at once: a try would have set the phase to starting
         for _ in 0..<200 { await Task.yield() }
-        check(stillRefused && c.heldGaveUp && c.releasesHeldPage && c.heldRetries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
+        check(stillRefused && c.heldGaveUp && c.releasesHeldPage && c.heldRefusalTries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
               "#9863: the next step gives up: the page is released, nothing more is asked, nothing is left to do (asked \(w.count("/v1/account/macs")) vs \(asked))")
         c.retryUnderChat()
         let stillRefusedAfter = c.phase == .kosmosPlusRefused   // read at once, as above
         for _ in 0..<200 { await Task.yield() }
-        check(stillRefusedAfter && c.heldRetries == limit && c.heldGaveUp && w.count("/v1/account/macs") == asked, "#9863: a further step after giving up changes nothing and asks nothing")
+        check(stillRefusedAfter && c.heldRefusalTries == limit && c.heldGaveUp && w.count("/v1/account/macs") == asked, "#9863: a further step after giving up changes nothing and asks nothing")
         // The person's own Try again starts the count over and the give-up no longer stands.
         c.retry()
-        check(c.heldRetries == 0 && !c.heldGaveUp, "#9863: Try again resets the count and the give-up")
+        check(c.heldRefusalTries == 0 && !c.heldGaveUp, "#9863: Try again resets the count and the give-up")
         ok = await refused()
         check(ok && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: and a refusal after it has every try again, with the page kept")
         // Live again resets both, with nobody pressing anything: use up the tries and give up first, so the give-up is
@@ -4740,13 +4740,13 @@ section("native board loop: connecting")
         var refilled = true
         for _ in 0..<limit { c.retryUnderChat(); let back = await refused(); refilled = refilled && back }
         c.retryUnderChat()
-        check(refilled && c.heldRetries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRetries), gave up \(c.heldGaveUp))")
+        check(refilled && c.heldRefusalTries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRefusalTries), gave up \(c.heldGaveUp))")
         w.macsStatus = 200
         // A plain restart (as a return to the front makes) resets nothing itself; it is the board turning live that does.
         c.start()
-        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")
+        check(c.heldRefusalTries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")
         ok = await settle { isLive(c) }
-        check(ok && c.heldRetries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRetries))")
+        check(ok && c.heldRefusalTries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRefusalTries))")
         c.stop()
     }
     // kosmos#9863: where the cause is outside this phone (Kosmos+ not answering) the tries stop at their limit and never give up.
@@ -4756,23 +4756,40 @@ section("native board loop: connecting")
         c.start()
         let down = { await settle { c.phase == .kosmosPlusDown } }
         var ok = await down()
-        check(ok && c.heldRetries == 0 && c.heldStillTrying, "#9863: not answering under a chat starts with every try left")
+        check(ok && c.heldOutageTries == 0 && c.heldStillTrying, "#9863: not answering under a chat starts with every try left")
         let limit = Board.heldRetryLimit(refusal: false)
         var askedDown = w.count("/v1/account/macs"); var eachAskedDown = true
         for n in 1...limit {
             c.retryUnderChat()
             ok = await settle { w.count("/v1/account/macs") > askedDown }
-            eachAskedDown = eachAskedDown && ok && c.heldRetries == n
+            eachAskedDown = eachAskedDown && ok && c.heldOutageTries == n
             ok = await down()
             eachAskedDown = eachAskedDown && ok && w.count("/v1/account/macs") == askedDown + 1
             askedDown = w.count("/v1/account/macs")
         }
-        check(ok && eachAskedDown && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
+        check(ok && eachAskedDown && c.heldOutageTries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldOutageTries))")
         let asked = w.count("/v1/account/macs")
         c.retryUnderChat()
         let stillDown = c.phase == .kosmosPlusDown   // read at once: a try would have set the phase to starting
         for _ in 0..<200 { await Task.yield() }
-        check(stillDown && c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage && w.count("/v1/account/macs") == asked, "#9863: a step past the limit neither counts nor gives up, and nothing more is asked, so the chat stays")
+        check(stillDown && c.heldOutageTries == limit && !c.heldGaveUp && !c.releasesHeldPage && w.count("/v1/account/macs") == asked, "#9863: a step past the limit neither counts nor gives up, and nothing more is asked, so the chat stays")
+        // Train 1 reviews 3 and 4: those twenty tries were not a refusal's. Kosmos+ comes back and the computer refuses for
+        // a moment: the first step under the chat is a try on the refusal's own count, never an immediate give-up, and
+        // the outage's count is untouched.
+        w.macsStatus = 403
+        c.start()
+        ok = await settle { c.phase == .kosmosPlusRefused }
+        let askedBefore = w.count("/v1/account/macs")
+        check(ok && c.heldStillTrying && c.heldRetries == 0, "train 1 review 4: in the refusal, before any step, the count that applies is the refusal's (\(c.heldRetries))")
+        c.retryUnderChat()
+        let tried = await settle { w.count("/v1/account/macs") > askedBefore }
+        check(ok && tried && c.heldRefusalTries == 1 && c.heldOutageTries == limit && !c.heldGaveUp,
+              "train 1 review 3: a refusal after an outage starts its own tries (refusal \(c.heldRefusalTries), outage \(c.heldOutageTries), gave up \(c.heldGaveUp))")
+        // Alternating does not start either count over: back in the outage, nothing is left to try there.
+        w.macsStatus = 503
+        c.start()
+        ok = await settle { c.phase == .kosmosPlusDown }
+        check(ok && !c.heldStillTrying && c.heldRetries == limit && c.heldRefusalTries == 1, "train 1 review 4: back in the outage its count still stands at the limit, so a connection that alternates cannot ask for ever")
         c.stop()
     }
     do {
@@ -7303,8 +7320,8 @@ do {
 
 // kosmos#8055: the line that says why an open chat closed, and when one is written.
 do {
-    check(Board.chatClosedLine(name: "Dana", why: "the chat closed under 1 s after the app came back", at: "2:14 PM")
-          == "At 2:14 PM, your chat with Dana closed: the chat closed under 1 s after the app came back.", "the line names the time, the agent and the cause")
+    check(Board.chatClosedLine(name: "Dana", why: "under 1 s after the app came back", at: "2:14 PM")
+          == "At 2:14 PM, your chat with Dana closed: under 1 s after the app came back.", "the line names the time, the agent and the cause")
     // kosmos#9833: "Show diagnostic messages" is off unless set, and is its own key (an account change clears others).
     // Review 3: the views read the stored value themselves (@AppStorage), so no helper is pinned here; that the note
     // follows the switch is DiagnosticSwitchUITests, through the path a real close takes.
@@ -7319,9 +7336,9 @@ do {
     check(Board.chatClosedCause(.forgotten(why: "the sign-in page ended the sign-in (by you, or by itself)", byPerson: false)) == "the sign-in page ended the sign-in (by you, or by itself)", "an account change is named")
     check(Board.chatClosedCause(.forgotten(why: "", byPerson: false)) == "the app did not record why", "with no cause recorded it says so")
     check(Board.chatClosedCause(.forgotten(why: "you picked another computer", byPerson: true)) == nil, "a computer the person picked writes no line")
-    check(Board.chatClosedCause(.popped(secondsSinceReturn: 1.2)) == "the chat closed 1 s after the app came back"
-          && Board.chatClosedCause(.popped(secondsSinceReturn: 2.9)) == "the chat closed 2 s after the app came back"
-          && Board.chatClosedCause(.popped(secondsSinceReturn: 0.4)) == "the chat closed under 1 s after the app came back",
+    check(Board.chatClosedCause(.popped(secondsSinceReturn: 1.2)) == "1 s after the app came back"
+          && Board.chatClosedCause(.popped(secondsSinceReturn: 2.9)) == "2 s after the app came back"
+          && Board.chatClosedCause(.popped(secondsSinceReturn: 0.4)) == "under 1 s after the app came back",
           "the screen's own close right after a return is named, its seconds never shown as 3")
     check(Board.chatClosedCause(.popped(secondsSinceReturn: 40)) == nil && Board.chatClosedCause(.popped(secondsSinceReturn: nil)) == nil
           && Board.chatClosedCause(.popped(secondsSinceReturn: -1)) == nil, "a close long after a return, with no return seen, or a clock gone back: no line")
@@ -7334,18 +7351,20 @@ do {
           && Board.chatClosedCause(.lostWithTab(forgottenSince: true, why: "", byPerson: false)) == Board.chatClosedRebuilt, "otherwise, the tab drawn again")
     check(Board.chatClosedCause(.relaunched) == nil, "a relaunch writes no line (Josh 11-07: it read as an error); the chat is reopened instead")
     // kosmos#8055 (Angel's read, 12-04): a press on back and the screen's own close no longer read the same.
-    check(Board.chatClosedSeen(touchSecondsBefore: 0.3) == "a touch began under 1 s before it, so it may be a press on back",
+    check(Board.chatClosedSeen(touchSecondsBefore: 0.3, watching: true) == "a touch began under 1 s before it, so it may be a press on back",
           "a touch just before the close is named")
-    check(Board.chatClosedSeen(touchSecondsBefore: 2.5) == "a touch began 2 s before it, so it may be a press on back"
-          && Board.chatClosedSeen(touchSecondsBefore: 3).hasPrefix("a touch began 3 s"), "a touch up to 3 s before counts")
-    check(Board.chatClosedSeen(touchSecondsBefore: 3.1) == "the last touch began 3 s before it, so probably not a press on back"
-          && Board.chatClosedSeen(touchSecondsBefore: 400) == "the last touch began 400 s before it, so probably not a press on back"
-          && Board.chatClosedSeen(touchSecondsBefore: nil) == "no touch was seen before it"
-          && Board.chatClosedSeen(touchSecondsBefore: -1) == "no touch was seen before it", "an older touch gives its number; none this run, or a clock step back, says none was seen")
-    check(Board.chatClosedSeen(touchSecondsBefore: nil, assistive: true) == "no touch was seen before it; VoiceOver or Switch Control is on, and a press made with them may not be seen as a touch"
-          && Board.chatClosedSeen(touchSecondsBefore: 0.3, assistive: true).hasSuffix("may not be seen as a touch"), "train 1 review 1: with assistive input on, the line says a press may not show")
+    check(Board.chatClosedSeen(touchSecondsBefore: 2.5, watching: true) == "a touch began 2 s before it, so it may be a press on back"
+          && Board.chatClosedSeen(touchSecondsBefore: 3, watching: true).hasPrefix("a touch began 3 s"), "a touch up to 3 s before counts")
+    check(Board.chatClosedSeen(touchSecondsBefore: 3.1, watching: true) == "the last touch began 3 s before it, so probably not a press on back"
+          && Board.chatClosedSeen(touchSecondsBefore: 400, watching: true) == "the last touch began 400 s before it, so probably not a press on back"
+          && Board.chatClosedSeen(touchSecondsBefore: nil, watching: true) == "no touch was seen before it"
+          && Board.chatClosedSeen(touchSecondsBefore: -1, watching: true) == "no touch was seen before it", "an older touch gives its number; none this run, or a clock step back, says none was seen")
+    check(Board.chatClosedSeen(touchSecondsBefore: nil, watching: true, assistive: true) == "no touch was seen before it; VoiceOver or Switch Control is on, and a press made with them may not be seen as a touch"
+          && Board.chatClosedSeen(touchSecondsBefore: 0.3, watching: true, assistive: true).hasSuffix("may not be seen as a touch"), "train 1 review 1: with assistive input on, the line says a press may not show")
     check(Board.chatClosedSeen(touchSecondsBefore: nil, watching: false) == "touches were not being watched"
           && Board.chatClosedSeen(touchSecondsBefore: 0.3, watching: false) == "touches were not being watched", "train 1 review 2: with no watcher on a window, the line does not claim no touch")
+    check(Board.reopenedGoneWhy(keptHost: nil, hostNow: "a", session: "s", sessions: ["s"]) == "the computer's address was not known when it reopened",
+          "train 1 review 3: an address never recorded is not called a different one")
     check(Board.reopenedGoneWhy(keptHost: "a", hostNow: "a", session: "s", sessions: ["s", "t"]) == "the app did not record why", "train 1 review 2: the fall-through says the app did not record why")
     check(Board.chatClosedCause(.gaveUp(tries: 5)) == "the app closed it after trying 5 times; the last answer was a refusal",
           "train 1 review 1: the app's own close after the tries ran out writes a line")
@@ -7357,7 +7376,7 @@ do {
           "a reopened chat's close names which of the four conditions it was")
     check(Board.chatClosedCause(.reopenGone(why: "the first list came in empty")) == "the app reopened it after starting again, then closed it: the first list came in empty",
           "a reopened chat's close writes a line (it wrote none before)")
-    check(!Board.chatClosedSeen(touchSecondsBefore: 0.2).contains("\u{2014}") && !Board.reopenedGoneWhy(keptHost: nil, hostNow: nil, session: "", sessions: []).contains("\u{2014}"),
+    check(!Board.chatClosedSeen(touchSecondsBefore: 0.2, watching: true).contains("\u{2014}") && !Board.reopenedGoneWhy(keptHost: nil, hostNow: nil, session: "", sessions: []).contains("\u{2014}"),
           "no em dash in the new words")
     // kosmos#8055: the chat kept across a cold start reopens on the same computer and account only, and not long after.
     let keptAt = Date(timeIntervalSince1970: 1_000_000)
@@ -7432,8 +7451,8 @@ do {
     check(Board.chatFoundClosed(was: nil, epochNow: 0, forgottenWhy: "", forgottenByPerson: false, keptName: nil) == nil
           && Board.chatFoundClosed(was: nil, epochNow: 0, forgottenWhy: "", forgottenByPerson: false, keptName: "") == nil,
           "CONTROL: nothing open and nothing kept finds nothing")
-    check(Board.chatClosedWhy("the chat closed 1 s after the app came back", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6)
-          == "the chat closed 1 s after the app came back; just before (under 1 s), the Tasks tab joined the bar",
+    check(Board.chatClosedWhy("1 s after the app came back", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6)
+          == "1 s after the app came back; just before (under 1 s), the Tasks tab joined the bar",
           "the line names what changed the tabs just before")
     check(Board.chatClosedWhy("x", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6, connection: "starting") == "x; just before (under 1 s), the Tasks tab joined the bar; the connection was: starting"
           && Board.chatClosedWhy("x", lastChange: nil, secondsBefore: nil, connection: "live") == "x; the connection was: live",
