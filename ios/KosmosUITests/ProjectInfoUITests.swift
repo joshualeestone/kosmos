@@ -59,9 +59,21 @@ final class ProjectInfoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Renaming is safe. Agents stay on the project, and Kosmos tells them the new name."].exists, "the name box's footer is missing")
         XCTAssertFalse(bar.buttons["Save"].isEnabled, "Save is on with nothing changed")
         shot(app, "project-edit-sheet")
+        // Typed and cancelled is thrown away: the box is back to the stored name and Save is off on the next open.
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.exists, "no Name box")
+        let stored = (name.value as? String) ?? ""
+        XCTAssertFalse(stored.isEmpty, "the Name box opened empty")
+        name.tap(); name.typeText(" draft")
+        XCTAssertTrue(bar.buttons["Save"].isEnabled, "CONTROL: Save did not turn on after typing")
         bar.buttons["Cancel"].tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Cancel did not close the sheet")
         XCTAssertTrue(app.staticTexts["What it is for"].exists, "the project page is not under the sheet")
+        edit.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "the sheet did not open again")
+        XCTAssertEqual(app.textFields["Name"].value as? String, stored, "Cancel kept the typed text")
+        XCTAssertFalse(bar.buttons["Save"].isEnabled, "Save is on after Cancel and reopen")
+        bar.buttons["Cancel"].tap()
     }
 
     // kosmos#8956: adding a member, removing one and archiving are native screens, and none of them opens the board page.

@@ -2076,13 +2076,15 @@ let infoPage = infoPageAt.map { String(infoSource[$0.upperBound...]) }.flatMap {
 check(!infoPage.isEmpty, "the project page's body is where this check reads it")
 check(!infoSource.contains("Picker(\"Section\"") && !infoSource.contains("ProjectPart"), "no About, Settings and Files segments")
 // Each section by its first row (a section's header closure comes after its rows in the source).
-let infoOrder = ["Board.projectAbout(project)", "\"project-edit-text\"", "\"project-files\"", "project.members.isEmpty", "\"project-remove-member\"", "\"project-add-member\"",
-                 "outsideMembersRow", "tasksSection", "Picker(\"Notifications from this project\"", "\"Resume it\" : \"Pause it\"", "ArchiveProjectRow("]
-// The remove button's identifier is on RemoveMemberButton, which the page uses inside memberRow: read its use there instead.
-let infoSeq = infoOrder.map { $0 == "\"project-remove-member\"" ? "memberRow(m)" : $0 }
+let infoSeq = ["Board.projectAbout(project)", "\"project-edit-text\"", "\"project-files\"", "project.members.isEmpty", "memberRow(m)", "\"project-add-member\"",
+               "outsideMembersRow", "tasksSection", "Picker(\"Notifications from this project\"", "\"Resume it\" : \"Pause it\"", "ArchiveProjectRow("]
 let infoAt = infoSeq.map { infoPage.range(of: $0)?.lowerBound }
 check(infoAt.allSatisfy { $0 != nil } && zip(infoAt, infoAt.dropFirst()).allSatisfy { $0! < $1! },
-      "the page in Mona Lisa's order (what it is for, edit, Files, members, Remove, add, outside, tasks, notifications, pause, archive): \(zip(infoSeq, infoAt.map { $0 != nil }).filter { !$0.1 }.map(\.0))")
+      "the page in Mona Lisa's order (what it is for, edit, Files, members, add, outside, tasks, notifications, pause, archive): \(zip(infoSeq, infoAt.map { $0 != nil }).filter { !$0.1 }.map(\.0))")
+// Each member row carries its own Remove (read in memberRow itself, which the order above places in the Members card).
+let memberRowAt = infoSource.range(of: "private func memberRow(_ m: Board.ProjectMember) -> some View {")
+let memberRowBody = memberRowAt.map { String(infoSource[$0.upperBound...]) }.flatMap { b in b.range(of: "\n    }\n").map { String(b[..<$0.lowerBound]) } } ?? ""
+check(memberRowBody.contains("RemoveMemberButton(member: m"), "each member row has its own Remove")
 check(infoSource.components(separatedBy: "TextField(\"Name\"").count == 2 && infoSource.components(separatedBy: "label(\"Members\")").count == 2,
       "the name box and the members list each appear once")
 check(infoSource.contains("Text(\"Remove\").foregroundColor(Palette.secondary)"), "Remove is in the quiet ink, the question carries the red (Mona Lisa)")
