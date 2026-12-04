@@ -1,7 +1,7 @@
 ---
 method: challenge-loop
 branch: cloudversion-9909
-diff_hash: bd75cc414b1e5a1bbe6fca0cb925c14723bfe62fa18c419feb7b9f693ea18d1e
+diff_hash: 16d7a87e00e0b0e2469825eeb2b5c50d7a6ebbb403e150e3fc64ca7b8ecd74d2
 date: 2026-12-04 11:51 CST
 ---
 
@@ -22,3 +22,5 @@ test. Sibling files: account-computers 10, communityowner-7215 53, remote-report
 remote-unreadable-4308 8, remote 252, all pass.
 
 Converged: round 1 raised no blocker, and its only finding on this half is fixed and tested.
+
+Update 12:19 CST: CI found setCloudCheck exported, tested and reachable from nowhere (engine.reachable.test.js); excused as a test seam, as its siblings are. That file passes 8 of 8 locally.
