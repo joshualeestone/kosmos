@@ -37,7 +37,7 @@ function ask({ whatsNewOpen = false, pending = false, lastActivityAgo = 10 * 60 
   assert.ok(pubs.some((p) => p.includes('kosmosSafeToRestart')), 'CONTROL: the page no longer publishes kosmosSafeToRestart');
   const lifted = page.liftAll(SCRIPT, ['restartHold'].concat(SCRIPT.includes('function restartHoldWhy(') ? ['restartHoldWhy'] : []));
   new Function('window', 'document', 'updateNothingToLose',
-    'const RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + lifted + '\n' + pubs.join('\n'))(win, doc, () => nothingToLose);
+    page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n' + lifted + '\n' + pubs.join('\n'))(win, doc, () => nothingToLose);
   return new Function('window', 'document', 'return ' + appQuestion() + ';')(win, doc);
 }
 
