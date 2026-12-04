@@ -232,9 +232,14 @@ const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retr
    boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
    over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". A box whose text hashes to one of
    these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).
-   A hash, never the words, and only of a line at least TYPED_MIN long, so a short message cannot be guessed back. */
+   Only a box of more than STUCK_SCROLL_ROWS rows: a pasted line scrolls at that many rows, so a box drawing exactly
+   that many may be a longer text showing only its end, and that end could be all of one of ours.
+   A hash, never the words, and only of a line at least TYPED_MIN characters long, counted without spaces: a shorter
+   one fills 8 rows only on a pane narrower than about 60 columns (Kosmos opens them at 80), so its hash would be kept
+   for nothing. */
 const TYPED_FILE = () => path.join(store.ROOT, 'typed-lines.json');
-const TYPED_MIN = 200;
+const TYPED_MIN = 400;
+const STUCK_SCROLL_ROWS = 7;   // measured, see STUCK_ROWS_MAX
 const TYPED_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const TYPED_PER_PANE = 5;
 const TYPED_PANES = 200;
@@ -246,9 +251,10 @@ function loadTyped() {
   let raw = null;
   try { raw = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8')); } catch { return; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const now = Date.now();   // a hash past its days is dropped here, so the next save leaves it off disk
   for (const [target, list] of Object.entries(raw)) {
     if (!Array.isArray(list)) continue;
-    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at));
+    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at) && now - e.at <= TYPED_KEEP_MS);
     if (keep.length) typedLines.set(target, keep.slice(-TYPED_PER_PANE));
   }
 }
@@ -1670,7 +1676,7 @@ async function recoverStuckInput(card, since) {
     if (STUCK_FOLDED.test(box.text)) return { outcome: 'left', because: 'it holds a pasted block or image whose words are not on screen' };
     /* kosmos#9947: unless the box reads exactly as a long line this board pasted there (typedWhole): that goes the draft
        path below as a short box does, whose clearing stops if anything else shows as the box shrinks. */
-    if ((box.rows || 0) > STUCK_ROWS_MAX && !typedWhole(target, box.text)) return { outcome: 'left', because: 'it is too long to read whole' };
+    if ((box.rows || 0) > STUCK_ROWS_MAX && !((box.rows || 0) > STUCK_SCROLL_ROWS && typedWhole(target, box.text))) return { outcome: 'left', because: 'it is too long to read whole' };
     /* Someone has this agent's terminal window open (an attached tmux client): the text in the box is in front of them,
        and clearing it there would make words vanish under their hands with nothing on that screen to say where. */
     const seen = tmux(['display-message', '-p', '-t', target, '#{session_attached}']);
@@ -2981,7 +2987,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
   const typed = pasteWire(target, wire);
-  if (typed.ran && typed.status === 0) rememberTyped(target, wire);   // kosmos#9947: whole in the box, before any Enter
+  // kosmos#9947: whole in the box, before any Enter. A record that cannot be saved is swallowed in saveTyped.
+  if (typed.ran && typed.status === 0) rememberTyped(target, wire);
   // ⚠️ A MULTI-CHUNK PASTE THAT FAILED PART-WAY is UNCONFIRMED, not COULD_NOT,
   // and this branch must come first because the failure below it would otherwise
   // call it "safe to re-send". `pasteWire` sets `pastedAny` when at least one
