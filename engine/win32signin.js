@@ -226,9 +226,10 @@ function redactSentPieces(text, pieces) {
 }
 
 /**
- * Sign-in screen text as it may leave a host: Anthropic credentials and every whole sent piece replaced. The ONE
- * cleaning both hosts use on what `capture()` answers (this module's, and connect.js's tmux host), so the last lines
- * of the sign-in screen are cleaned the same way on every platform. Safe to apply twice.
+ * Sign-in screen text as it may be kept or shown: Anthropic credentials and every whole sent piece replaced. The ONE
+ * cleaning on every platform: this module's `capture()` uses it on its screen, and connect.js's `stuckTail` uses it on
+ * the last lines it keeps (never on the tmux capture itself, which the driver reads a wrapped link out of). Safe to
+ * apply twice.
  */
 function cleanCaptured(text, pieces) {
   return redactSentPieces(redactSecrets(text), pieces || []);

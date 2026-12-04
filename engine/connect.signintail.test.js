@@ -2,9 +2,8 @@
 /* The sign-in screen's last lines are cleaned the same way on every platform.
  *
  * The driver keeps the last lines of the sign-in screen when a sign-in gets stuck (tailOf(cap.stdout)) and the board
- * shows them. The Windows host cleaned what its capture() answers; nothing cleaned the tmux host's (Mac and Linux).
- * The kept lines now go through win32signin.cleanCaptured on every platform, where they are stored and where they are
- * answered. The tmux capture itself stays as it is: the driver reads a wrapped link out of it.
+ * shows them. The kept lines go through win32signin.cleanCaptured on every platform, where they are stored and where
+ * they are answered. The tmux capture itself stays as it is: the driver reads a wrapped link out of it.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,22 +30,22 @@ test('the last lines kept and answered hold neither a typed code nor a key, on t
   const calls = withPane(SCREEN);
   await host.open(OPEN);
   const raw = connect.tailOf((await host.capture()).stdout);
-  assert.ok(raw.includes(CODE) && raw.includes(KEY), 'CONTROL, the old path: the last lines of the screen, as they were stored and answered, hold both');
+  assert.ok(raw.includes(CODE) && raw.includes(KEY), 'CONTROL: the uncleaned last lines hold both, so the assertions below can fail');
   const early = connect.stuckTail(raw);
   assert.ok(early.includes(CODE), 'CONTROL: before the code is typed nothing knows it, so it is not looked for');
-  assert.ok(!early.includes(KEY) && early.includes('sk-ant-[redacted]'), 'a key was kept: ' + early);
+  assert.ok(!early.includes(KEY) && early.includes('sk-ant-[redacted]'), 'a key is still in the cleaned lines: ' + early);
 
   assert.equal((await host.sendCode(CODE)).ok, true);
   assert.ok(calls.some((a) => a.includes('send-keys') && a.includes(CODE)), 'CONTROL: the code itself was typed, whole');
   const kept = connect.stuckTail(connect.tailOf((await host.capture()).stdout));
-  assert.ok(!kept.includes(CODE), 'the typed code was kept: ' + kept);
-  assert.ok(!kept.includes(CODE.split('#')[0]) && !kept.includes(CODE.split('#')[1]), 'half of the typed code was kept');
+  assert.ok(!kept.includes(CODE), 'the typed code is still in the cleaned lines: ' + kept);
+  assert.ok(!kept.includes(CODE.split('#')[0]) && !kept.includes(CODE.split('#')[1]), 'half of the typed code is still in the cleaned lines');
   assert.ok(!kept.includes(KEY));
   assert.ok(kept.includes('[redacted code]') && kept.includes('Press Enter to retry.'), 'CONTROL: the rest is as it was');
 
-  /* What the board answers: a stuck record, even one stored uncleaned before this change, is cleaned on the way out. */
+  /* What publicView answers is cleaned again on the way out. */
   const view = connect.publicView({ phase: 'stuck', because: 'x', tail: raw });
-  assert.ok(!view.tail.includes(CODE) && !view.tail.includes(KEY), 'the board answered them: ' + view.tail);
+  assert.ok(!view.tail.includes(CODE) && !view.tail.includes(KEY), 'publicView did not clean its tail: ' + view.tail);
   assert.equal(connect.publicView({ phase: 'stuck', because: 'x', tail: null }).tail, null);
   assert.equal(connect.publicView({ phase: 'stuck', because: 'x', tail: 'it stopped without saying why' }).tail, 'it stopped without saying why', 'CONTROL: an ordinary sentence is untouched');
 });
@@ -83,5 +82,10 @@ test('one cleaning function, and the stuck record is stored through it', () => {
   const src = require('node:fs').readFileSync(require.resolve('./connect'), 'utf8');
   assert.doesNotMatch(src, /sk-ant-\[redacted\]|\[redacted code\]/, 'connect.js carries its own copy of the replacement text');
   assert.match(src, /writeState\(\{ phase: PHASE\.STUCK, because, tail: stuckTail\(tail\),/, 'the stuck record no longer stores its last lines through stuckTail');
-  assert.equal((src.match(/\btail: (?!stuckTail\()[a-z]/g) || []).filter((m) => m).length, (src.match(/\{ kind: 'unknown', tail: tailOf\(t\) \}/g) || []).length, 'a tail is written or answered somewhere without stuckTail (the classifier\'s own is not kept)');
+  /* Every line of code that sets a `tail` field is one of the three known ones: answered through stuckTail, stored
+     through stuckTail, or the classifier's own (which only ever goes to becomeStuck). A new one must be added here. */
+  const setters = src.split('\n').filter((l) => /\btail\s*:/.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l)).map((l) => l.trim());
+  const known = [/^tail: stuckTail\(s\.tail\),$/, /^writeState\(\{ phase: PHASE\.STUCK, because, tail: stuckTail\(tail\),/, /^return \{ kind: 'unknown', tail: tailOf\(t\) \};$/];
+  assert.deepEqual(setters.filter((l) => !known.some((re) => re.test(l))), [], 'a tail is set somewhere new: clean it with stuckTail, then list it here');
+  assert.equal(setters.length, 3, 'CONTROL: the three setters were found');
 });

@@ -6,14 +6,14 @@ Asked for by Splinter, 2026-12-03 22:19 CST. No card; this pull request is the r
 
 When a Claude sign-in gets stuck, the driver keeps the last lines of the sign-in screen and the board shows them.
 The Windows host cleaned what its `capture()` answers (Anthropic credentials, and every piece of a code that was
-typed). The tmux host, used on Mac and Linux, did not.
+typed).
 
 The kept lines are now cleaned on every platform with one function, `cleanCaptured` in `engine/win32signin.js`:
 
 - the Windows host calls it where it called `redactSentPieces` (it adds the credential pass a second time, which
   changes nothing);
 - `connect.js` calls it through `stuckTail` in the two places the kept lines pass: where a stuck record is stored,
-  and where it is answered (so a record stored before this change is cleaned on the way out too). The tmux host
+  and where it is answered. The tmux host
   remembers the pieces of each code before typing it, and forgets them when a new sign-in window opens.
 
 One function and not a second copy, so the two cannot drift again. A test pins that `connect.js` holds no
@@ -38,13 +38,20 @@ replacement text of its own and that no kept `tail` is written or answered witho
 ## Weakest premise
 
 That the last lines are the only screen text that leaves the driver. Read: the only other field taken from the
-screen is the sign-in link, which holds no code. No real sign-in was run (by instruction: none is to be spent on
+screen is the sign-in link, which is shown to the person anyway and is the same on Windows. No real sign-in was run (by instruction: none is to be spent on
 this).
 
 ## Review round 1
 
 One major, above (the cut link), fixed by moving the cleaning. Minors left as known limits. Each new test was run
 against a mutation and went red: answered raw, stored raw, cleaned at capture, pieces never forgotten.
+
+## Review round 2
+
+Nothing above minor; the loop ends. Taken: a comment that still described cleaning at the capture; a claim about
+records stored earlier that the code does not keep (after a restart the typed pieces are no longer in memory, so
+only credentials are replaced in such a record; the next sign-in overwrites it); a brittle source pin replaced by
+one that lists the three places a `tail` is set.
 
 ## Not measured
 
