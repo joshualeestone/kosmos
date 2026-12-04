@@ -63,3 +63,7 @@ every row on screen on each update, after the new environment is stored, so no e
 ## Weakest premise
 The steps are iOS's sizes, not exact percentages: the label says 112.5% where the body text grows 17 to 19 pt (112%),
 and the jumps grow at the accessibility sizes.
+
+## Review 7: the simulator checks come BEFORE the PR opens
+
+Finished PRs merge without waiting (the beta rule), so a ship gate written only here would not hold. The PR is not opened until the simulator checks above are run: sheets follow the size, Voice Control and Switch Control drive the row (now a Stepper representation), prefetched and off-screen rows after a change, a real chat message's height.
