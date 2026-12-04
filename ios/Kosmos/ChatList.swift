@@ -17,6 +17,9 @@ struct ChatList: UIViewRepresentable {
     // kosmos#8221 slice 14: bumped by the chat when the loaded earlier pages are dropped and started again (a read that found
     // the conversation moved under them, during a load or a gap fill, a delete, Try again). A reader up in those pages has no row left on screen to keep.
     var dropped: Int = 0
+    // kosmos#9644 step 2: go to this row and put it in the middle of what shows (a reply's header, a search result). Followed
+    // when n changes, as newest is; an id that is not in ids changes nothing. Nothing a person can reach passes it yet.
+    var goTo: (id: String, n: Int)? = nil
     // kosmos#8221 slice 16: ChatView.earlierLandings (bumped by each landing, chat reset and rebuild); topRead echoes the one
     // its reading came after, so a reading queued before a landing cannot let go of that landing's hold (review 3).
     var landing: Int = 0
@@ -42,6 +45,13 @@ struct ChatList: UIViewRepresentable {
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
+    // kosmos#9644 step 2: how many times a go-to measures the row and moves (the first on estimated places).
+    #if DEBUG
+    // KOSMOS_SAMPLE_GOTO_ONEPASS=1: one move on the places as first laid out, the control arm of GoToRowUITests.
+    static let goToPasses = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_ONEPASS"] == "1" ? 1 : 4
+    #else
+    static let goToPasses = 4
+    #endif
     // kosmos#8221 slice 11: how long after a scroll is asked for without a finger its first move still counts as the person's
     // (UIKit starts an animated scroll on the next frame)...
     static let personScrollAsk: CFTimeInterval = 0.5
@@ -702,6 +712,70 @@ struct ChatList: UIViewRepresentable {
             if !(list.isTracking || list.isDragging) { pin() }
         }
 
+        // kosmos#9644 step 2: to one row, in the middle of what shows (Board.centredOffset: a row taller than that shows from
+        // its top; near either end the list goes as far as it can). Angel's design of 12-01: the list is laid out first, then
+        // moved, and the row is measured again once it is drawn, because a row not drawn yet has only an estimated place (at a
+        // large text size the estimate is far off). Never scrollToItem(.centeredVertically) on a row not drawn. A finger on
+        // the list is never moved. The reader is then at the newest or not by where the list is, held by the row itself, and
+        // only the very end counts as the newest until they scroll (as after an assistive focus).
+        var goToN = 0
+        @discardableResult func go(to id: String) -> Bool {
+            guard let list, let source, let ip = source.indexPath(for: id) else {
+                ChatView.trace("uikit list: go to a row that is not here", ring: false); return false
+            }
+            guard !(list.isTracking || list.isDragging) else { ChatView.trace("uikit list: go to a row left alone, a finger is on the list", ring: false); return false }
+            if list.isDecelerating { list.setContentOffset(list.contentOffset, animated: false) }
+            personUntil = 0; personAskedAt = 0; dragged = false
+            pinning = true
+            list.layoutIfNeeded()
+            var passes = 0
+            // Each pass draws the rows now on screen at their real heights, which can move the row; three more at most.
+            while passes < ChatList.goToPasses, let f = list.layoutAttributesForItem(at: ip)?.frame {
+                let inset = list.adjustedContentInset
+                let y = CGFloat(Board.centredOffset(rowTop: Double(f.minY), rowHeight: Double(f.height), height: Double(list.bounds.height),
+                                                    insetTop: Double(inset.top), insetBottom: Double(inset.bottom), end: Double(maxY(list))))
+                if passes > 0, abs(list.contentOffset.y - y) <= 0.5 { break }
+                list.contentOffset = CGPoint(x: 0, y: y)
+                list.layoutIfNeeded()
+                passes += 1
+            }
+            pinning = false
+            heldByFocus = true
+            atEnd = endReached(list)
+            if !atEnd { place = list.layoutAttributesForItem(at: ip).map { (id, $0.frame.minY - list.contentOffset.y) } ?? top() }
+            readTop(list)
+            ChatView.trace("uikit list: to a row, \(passes) passes, at end \(atEnd) (\(geometry(list)))", ring: false)
+            #if DEBUG
+            sampleGoToReport(id, y0: sampleGoToFrom ?? list.contentOffset.y)
+            #endif
+            return true
+        }
+        #if DEBUG
+        // KOSMOS_SAMPLE_GOTO (see ChatView.sampleGoTo): what the list did, 2.2 s after the move and after one more layout pass
+        // (a list that would put the reader back at the end does it there), through sampleA11y, starting "goto".
+        var sampleGoToTold: ((String) -> Void)?
+        var sampleGoToFrom: CGFloat?
+        func sampleGoToReport(_ id: String, y0: CGFloat) {
+            guard let report = sampleGoToTold else { return }
+            debugPins = 0
+            debugPinsUntil = CACurrentMediaTime() + 3.0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak list] in list?.setNeedsLayout(); list?.layoutIfNeeded() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+                guard let self, let list = self.list, let source = self.source else { return }
+                var off = "none", fits = false, rowWords = ""
+                if let ip = source.indexPath(for: id), let a = list.layoutAttributesForItem(at: ip) {
+                    let inset = list.adjustedContentInset
+                    let s0 = list.contentOffset.y + inset.top, s1 = list.contentOffset.y + list.bounds.height - inset.bottom
+                    off = String(Int((a.frame.midY - (s0 + s1) / 2).rounded()))
+                    fits = a.frame.minY >= s0 - 0.5 && a.frame.maxY <= s1 + 0.5
+                    rowWords = ", row \(Int(a.frame.minY)) to \(Int(a.frame.maxY)), shows \(Int(s0)) to \(Int(s1))"
+                }
+                let agrees = self.atEnd == self.endReached(list)
+                report("goto found \(off != "none"), at end \(self.atEnd), on screen \(fits), agrees \(agrees), pins \(self.debugPins), moved \(Int(y0 - list.contentOffset.y)), off \(off)\(rowWords)")
+            }
+        }
+        #endif
+
         // kosmos#8221 slice 12: VoiceOver's one-finger swipe to the element above moves its focus to a message and scrolls it
         // into view by its own path, which never calls accessibilityScroll, so a reader at the newest was put back at the end
         // on the next layout and the message they moved to went off screen again. When assistive technology focuses
@@ -1045,6 +1119,10 @@ struct ChatList: UIViewRepresentable {
         co.environment = context.environment
         co.newest = newest
         co.dropped = dropped
+        co.goToN = goTo?.n ?? 0
+        #if DEBUG
+        co.sampleGoToTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"] != nil ? sampleA11y : nil
+        #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
             cv.dequeueConfiguredReusableCell(using: reg, for: ip, item: id)
@@ -1107,6 +1185,18 @@ struct ChatList: UIViewRepresentable {
         if newest != co.newest {
             co.newest = newest
             co.toNewest()
+        }
+        // kosmos#9644 step 2: after the rows of this update are in (the row may have come with them), and after a jump to
+        // the newest asked for in the same update: the go-to is the later ask.
+        if let g = goTo, g.n != co.goToN {
+            co.goToN = g.n
+            #if DEBUG
+            co.sampleGoToFrom = list.contentOffset.y
+            let moved = co.go(to: g.id)
+            if !moved { co.sampleGoToReport(g.id, y0: list.contentOffset.y) }
+            #else
+            co.go(to: g.id)
+            #endif
         }
     }
 }
