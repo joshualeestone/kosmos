@@ -2855,9 +2855,10 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
       /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
          by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
-      /* kosmos#9874: the room's own id when it is a plain one (letters, digits, - and _, as store.safeKey makes it, up to
-         128 as idFor allows), so the step can be run as written. Anything else keeps the placeholder, so a printed command
-         carries no shell character; so does an id starting with -, which the command would read as an option. */
+      /* kosmos#9874: the room's own id when it is a plain one (letters, digits, - and _, as store.safeKey makes it, up
+         to 128 as chat.js's PROJECT_ID allows for older ids), so the step can be run as written. Anything else keeps the
+         placeholder, so a printed command carries no shell character; so does an id starting with -, which the command
+         would read as an option. */
       + ' If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold '
       + (typeof projectId === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(projectId) ? projectId : '<project-id>')
       + " <task-number> --for-you --because '<what you need>'."
