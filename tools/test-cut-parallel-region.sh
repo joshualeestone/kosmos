@@ -146,7 +146,8 @@ run() {
   fi
   # kosmos#9878: optional $5, a line the run must NOT print (the control for a line that only some shapes earn).
   if [ -n "$notwant" ]; then
-    if printf '%s\n' "$out" | grep -qF "$notwant"; then bad "  ^ printed what it must not: [$notwant]"; else ok "  ^ and did not print [$notwant]"; fi
+    # A case match, not a pipe into grep -q: under pipefail an early reader can make the pipe fail (#8195).
+    case "$out" in *"$notwant"*) bad "  ^ printed what it must not: [$notwant]" ;; *) ok "  ^ and did not print [$notwant]" ;; esac
   fi
   rm -rf "$repo" "$bin" "$fhome"
 }
