@@ -27,3 +27,15 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 - Unit: two tests in engine/create.test.js (#9916). Red when the fix is removed (perturbation 1) and when the
   catalogue guard is removed (perturbation 2); both restored.
 - Live: a no-model throwaway on stuff.io, moved to main and back, with the named one as the control, after merge.
+
+## Review round 1 (Opus), decisions
+- BLOCKER, setProvider calls setAccount after writing "no model" on purpose: fixed with `carryModel: false` from
+  setProvider, as `carryImports: false` already is. Test in create.switch-claude-5091 (red without the option).
+- WARNING, readModel with no session can read a `-discord` namesake: now passes the job's own launch key.
+- WARNING, a borrowed (earlierSession) reading: no longer carried, per status.js splitModelReading. Cost, accepted: a
+  move before the agent's first reply carries nothing, which is the old behaviour.
+- WARNING, tests never ran the real reader: added a seeded-transcript test with three arms (own session, borrowed,
+  namesake). Red when the session argument is dropped, and when the earlierSession check is dropped.
+- NIT, duplicated default reader: one named function now.
+- NIT, policy: the carried model is not checked against the destination's policyAllows. Weakest premise, kept: the
+  agent was running that model a moment earlier, and the account default it replaces is not policy-checked either.
