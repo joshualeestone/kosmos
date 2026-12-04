@@ -55,6 +55,7 @@ const win32codex = require('./win32codex');
 const win32keyed = require('./win32keyed');
 const win32sessions = require('./win32sessions');
 const path = require('node:path');
+const fs = require('node:fs');   // kosmos#9820: the Muse agent's saved conversation id, read at start without making one
 
 /* A stream sink that records nothing: the default, so only `main()` publishes --
    the same NO_STREAM the claude supervisor uses. */
@@ -200,6 +201,18 @@ function superviseCodexStreaming(spec, opts) {
   const front = runner === 'muse' ? require('./musefront') : null;
   const dmArrived = new Map();
   let dmAnswer = null;
+  /* kosmos#9820 (#9817 on Windows): a Muse agent whose turns keep failing, or whose conversation Meta refused for good,
+     must not read Idle. The Mac's Muse front (musefront.createFront) keeps this count and reports through the agy bridge;
+     a Windows Muse agent never runs that front, so this supervisor keeps the same count with the same rules and reports
+     through the same reporter (musefront.makeReporter, event KosmosTurnsFailing). FAILING_AFTER is the front's two. */
+  const MUSE_FAILING_AFTER = 2;
+  const museFail = { inARow: 0, sealed: false, lastWhy: null, sealedWhy: null };
+  /* The failing report: injectable for tests; inside a test run the default sends nothing (as reportIdle's does). */
+  const reportFailing = typeof o.reportFailing === 'function' ? o.reportFailing
+    : (env, final, why, kind) => {
+      if (require('./live-execution').inTestRun()) return;
+      require('./musefront').makeReporter({ env })('failing', null, final || null, why, kind);
+    };
   let hookPending = false;   // kosmos#8348: the Codex hook is being set up; the first turn waits for it
   let turnChild = null;      // the in-flight `codex exec` child, killed on stop
 
@@ -241,6 +254,7 @@ function superviseCodexStreaming(spec, opts) {
     stream.started(supervisorPid, sessionId);
     onEvent(Object.assign({ action: 'started', sessionId }, p.tokenBecause ? { because: 'it has no reporting token: ' + p.tokenBecause } : {}));
     pruneEnded(sessionId);
+    if (front) museStartup();
     /* kosmos#8348: the Codex edit hook (changed-by and the undo copy), the Windows half of what the Mac supervisor does
        at each launch. Only into a NAMED Codex home (s.configDir, the account Kosmos made); an agent on the person's
        default ~/.codex gets none, because that home is theirs. Set up after presence is stamped, and the first turn
@@ -257,6 +271,59 @@ function superviseCodexStreaming(spec, opts) {
         .finally(() => { hookPending = false; pump(); });
     }
     pump();
+  }
+
+  /* kosmos#9820, done-when 4: a restart alone never reads Idle over a refused conversation. As the Mac front's main():
+     the refusal kept for the SAVED conversation (read without making one: a conversation set aside by "Start a new
+     conversation" leaves no session file, and a new one is made by the first turn) is reported at once; one kept for
+     another conversation, or for none, is old and forgotten. Never throws: a start-up report is not worth the agent. */
+  function museStartup() {
+    try {
+      let id = '';
+      try { id = fs.readFileSync(front.sessionFile(s.cwd), 'utf8').trim(); } catch { id = ''; }
+      const refused = id ? front.readRefused(s.cwd, id) : null;
+      if (!refused) { front.forgetRefused(s.cwd); return; }
+      museFail.sealed = true;
+      museFail.sealedWhy = refused;
+      museFail.lastWhy = refused;
+      museFail.inARow = MUSE_FAILING_AFTER;
+      Promise.resolve(reportFailing(turnEnv, null, refused, 'sealed')).catch(() => {});
+    } catch { /* the first turn's own report still says it */ }
+  }
+
+  /* kosmos#9820: one Muse turn's end, counted as the Mac front counts it (musefront.createFront, kosmos#9817 and its
+     reviews). `r` is runMuseTurn's answer, or null for a turn that threw. Returns true when this turn's end was reported
+     as failing (the caller then sends no idle and no held answer of its own: the failing report carries it). */
+  function museTurnEnded(r, queueEmpty) {
+    const ok = !!(r && r.ok);
+    const stopped = !!(r && (r.stopped === true || r.personStopped === true));
+    const why = !r ? 'Kosmos could not run Muse Code just now' : (typeof r.error === 'string' && r.error ? front.printable(r.error) : 'Muse Code did not finish the turn');
+    if (ok) {
+      /* Only a completed turn ends a failing run (review 1 of #9817): it forgets the kept refusal, whatever came between,
+         so a later restart cannot offer to set a working conversation aside. Its idle clears the block (selfreport). */
+      museFail.inARow = 0;
+      if (museFail.sealed || museFail.lastWhy) front.forgetRefused(s.cwd);
+      museFail.sealed = false; museFail.lastWhy = null; museFail.sealedWhy = null;
+      return false;
+    }
+    // A usage limit ends on its own and a person's stop is no failure (#9817 review 4): neither counts.
+    if (!stopped && !(r && r.refused === 'quota')) museFail.inARow += 1;
+    if (r && r.refused === 'sealed') {
+      /* Meta refused the conversation for good: no second turn needed. The kind (and with it the page's offer) only
+         when the refusal was kept, since the restart route sets a conversation aside only on that record. */
+      if (front.keepRefused(s.cwd, r.sessionId, why) !== false) { museFail.sealed = true; museFail.sealedWhy = why; }
+      museFail.inARow = Math.max(museFail.inARow, MUSE_FAILING_AFTER);
+    }
+    const failed = stopped ? null : why;
+    if (failed) museFail.lastWhy = failed;
+    if (!queueEmpty || museFail.inARow < MUSE_FAILING_AFTER) return false;
+    // A failed turn, or a stop while the run is failing: never idle over it (#9817 reviews 2, 3). While the conversation
+    // is refused, the card keeps Meta's reason, whatever the newest turn failed on (review 5).
+    const final = dmAnswer; dmAnswer = null;
+    const said = (museFail.sealed && museFail.sealedWhy) || failed || museFail.lastWhy || 'Muse Code did not finish the turn';
+    try { Promise.resolve(reportFailing(turnEnv, final, said, museFail.sealed ? 'sealed' : undefined)).catch(() => {}); }
+    catch { /* a report is never worth a turn */ }
+    return true;
   }
 
   function pump() {
@@ -334,7 +401,10 @@ function superviseCodexStreaming(spec, opts) {
          failed turn says its own thing, #5948; a queued message starts the next turn now), AUTOMATIC (refused over a
          standing blocked or needs_you, exactly as Claude's is), and not when the agent's own hook already said idle
          during this turn, so its last words stay on its card. */
-      if (r && r.ok && queue.length === 0) {
+      /* kosmos#9820: a Muse agent's failing run is reported as failing (blocked), not idle; it then carries the held answer. */
+      const museFailing = front ? museTurnEnded(r, queue.length === 0) : false;
+      if (museFailing) { /* reported above */ }
+      else if (r && r.ok && queue.length === 0) {
         try {
           let said = null;
           try { said = lastReport(); } catch { said = null; }
@@ -352,7 +422,11 @@ function superviseCodexStreaming(spec, opts) {
       onEvent({ action: 'turn-failed', sessionId, because: 'the ' + runner + ' turn threw (' + ((e && e.code) || 'unknown') + ')' });
       turning = false;
       if (dmAt) dmAnswer = null;   // review 1 of 4b: a DM turn that threw answered nothing, and an older answer is not this DM's
-      if (running) { sendHeld(); pump(); }
+      if (running) {
+        // kosmos#9820: a Muse turn that threw is a failed turn too.
+        if (!(front && museTurnEnded(null, queue.length === 0))) sendHeld();
+        pump();
+      }
     });
   }
 
