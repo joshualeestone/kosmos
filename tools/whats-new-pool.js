@@ -314,7 +314,8 @@ function stampShipped(pool, platform, version, root, commit, before) {
       env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' }) }); } catch { return null; } };
     const listed = git('ls-tree', commit, '--', 'release/whats-new-pool.json');   // the tree entry, no blob needed
     const why = git('cat-file', '-e', commit + '^{commit}') === null ? 'fetch'
-      : !listed ? 'none'
+      : listed === null ? 'fetch'   // review 6: the tree itself is not here (a treeless clone): a fetch helps
+        : !listed ? 'none'
         : git('cat-file', '-e', commit + ':release/whats-new-pool.json') === null ? 'fetch' : 'unreadable';
     /* kosmos#9841 (#9840 review 8): the release has just marked its window's notes shown in this version, and a release
        only shows what it carries (review 7), so those are stamped with it now; otherwise, once the platform has a floor,
@@ -335,7 +336,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     return { stamped: sure.length, note: 'the pool at ' + commit + ' could not be read, so '
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
-      + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json is not a pool this tool can read')
+      + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json could not be read or parsed')
           + ', so its other notes cannot be told from it: '
           + neverStamped(pool, platform, !shownLeft(pool, platform, version))
         : (had ? '. Its other notes file under later builds than the one they shipped in until it is: fetch that commit, then '
@@ -352,7 +353,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
     /* kosmos#9841 review 2: carried is a set of TITLES and titles are not unique, so a note written after this release
        that shares a carried note's title is not this release's (notesFor never carries a since newer than it). */
-    if (typeof it.since === 'string' && /^\d+\.\d+\.\d+$/.test(it.since) && newerFirst(it.since, version) < 0) continue;
+    // Review 6: the same rule as notesFor, item by item: shown or pending, with a since that parses and is not newer.
+    if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
+      || newerFirst(it.since, version) < 0) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
@@ -777,7 +780,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     // kosmos#9841 reviews 1 and 4: a stamp with no note writes as it always did (a floor or an earlier stamp alone is a
     // change); one with a note writes only the shown notes it still stamped.
     if (!st.note || st.stamped) writePool(pool, poolFile);
-    if (st.note) { process.stderr.write(said + st.note + (st.stamped ? '. The stamps above are written to the pool: commit it' : '') + '\n'); return 3; }
+    if (st.note) { process.stderr.write(said + st.note + (st.stamped ? '. The notes it names as stamped are written to the pool: commit it' : '') + '\n'); return 3; }
     process.stdout.write(said + stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
     return 0;
   }

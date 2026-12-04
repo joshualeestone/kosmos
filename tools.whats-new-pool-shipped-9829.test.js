@@ -550,7 +550,7 @@ test('kosmos#9841 review 1: through the real paths, an unreadable commit stamps 
     const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--pool=' + pf2.file], h.dir));
     assert.equal(r.code, 3, r.said);
     assert.match(r.said, /^--ref [0-9a-f]{10} is [0-9a-f]{40}: the pool at /);
-    assert.match(r.said, /\. The stamps above are written to the pool: commit it$/m);
+    assert.match(r.said, /\. The notes it names as stamped are written to the pool: commit it$/m);
     assert.deepEqual(byTitle(pf2.file).P, { mac: '0.8.42' }, 'stamp said it stamped P and did not write it');
     cleanup(pf2.dir);
   } finally {
@@ -704,12 +704,12 @@ test('kosmos#9841 review 4: a pool file that is here but does not parse is named
     fs.mkdirSync(path.join(dir, 'release')); fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), '{ not json');
     git('add', '.'); git('commit', '-q', '-m', 'c');
     const st = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), '0.8.41');
-    assert.match(st.note, /That commit's release\/whats-new-pool\.json is not a pool this tool can read, so its other notes cannot be told from it: /);
+    assert.match(st.note, /That commit's release\/whats-new-pool\.json could not be read or parsed, so its other notes cannot be told from it: /);
     assert.doesNotMatch(st.note, /fetch|has no release/);
   } finally { cleanup(dir); }
 });
 
-test('kosmos#9841 review 5: a partial clone missing the pool blob says fetch, and the probe never fetches', () => {
+test('kosmos#9841 review 5: a partial clone missing the pool blob says fetch', () => {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-pc5-'));
   const src = path.join(top, 'src'), pc = path.join(top, 'pc');
   const run = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -723,7 +723,13 @@ test('kosmos#9841 review 5: a partial clone missing the pool blob says fetch, an
     assert.notEqual(run(pc, 'ls-tree', c, '--', 'release/whats-new-pool.json'), '', 'CONTROL: the tree lists the file');
     const st = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', pc, c, '0.8.41');
     assert.match(st.note, /: fetch that commit, then /, 'a missing blob is helped by a fetch');
-    assert.doesNotMatch(st.note, /is not a pool this tool can read|has no release/);
+    assert.doesNotMatch(st.note, /could not be read or parsed|has no release/);
+    // Review 6: a treeless clone has the commit but not its tree: a fetch helps there too.
+    const tl = path.join(top, 'tl'); fs.renameSync(src + '-gone', src);
+    execFileSync('git', ['clone', '-q', '--no-checkout', '--filter=tree:0', require('node:url').pathToFileURL(src).href, tl], { stdio: 'ignore' });
+    fs.renameSync(src, src + '-gone');
+    const st2 = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', tl, c, '0.8.41');
+    assert.match(st2.note, /: fetch that commit, then /, 'a missing tree read as no pool file');
   } finally { cleanup(top); }
 });
 
@@ -742,4 +748,22 @@ test('kosmos#9841 review 5: a refused stamp says what a short --ref became', () 
     if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
     cleanup(h.dir, p.dir);
   }
+});
+
+test('kosmos#9841 review 6: a readable release never stamps a held or since-less note that shares a carried title', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-held6-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [item('X', 1, 'pending', { since: '0.8.40' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'c');
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [
+      item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'held', { since: '0.8.41' }), item('X', 3, 'pending', { since: 'soon' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), null);
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.42' }, 'CONTROL: the carried note is stamped');
+    assert.equal(pool.items[1].shipped, undefined, 'a held note was stamped with a release that never carried it');
+    assert.equal(pool.items[2].shipped, undefined, 'a note with no version since was stamped');
+    assert.equal(st.stamped, 1);
+  } finally { cleanup(dir); }
 });
