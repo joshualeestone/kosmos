@@ -28,6 +28,15 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - Perturbations: four mutations of adminkey.js each turned the engine suite red (presence default, key-file check,
   busy guard, entry fingerprint field).
 
+## Review loop decisions
+- Admin email: only once remote.enrolled() (the email step writes it before its code is checked), trimmed and ASCII
+  lowercased as the coordinator's normalize_email does.
+- GET says why no key is offered: damaged record, another company's key, a missing key file, or sign-in not finished.
+- Deferred to slice 2: setting aside a key (another company's, a damaged record, a missing file) with its own confirm;
+  cleaning up a key file left when its record could not be saved.
+
 ## Not claimed
+- The page's message bookkeeping (a read's line cleared by a later read, a press's line kept) has no automated test;
+  it is reasoned from source.
 - A real presence key made in the app with a person at the screen (gate 6, a person's check).
 - The page block in a browser: design shots are owed before merge (needs the shared browser).

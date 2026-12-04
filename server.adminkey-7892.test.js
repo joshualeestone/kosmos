@@ -141,3 +141,17 @@ test('#7892 review 2: the email names the admin only once sign-in has finished o
   remote.enrolled = () => true;
   assert.deepEqual((await call('POST', '/api/org/adminkey', SCREEN, {})).json, { ok: false, because: ak.SAY.already });
 });
+
+test('#7892 review 3: a kept key whose file is gone is shown with that said; with its file there, nothing is said', async (t) => {
+  const keyDir = path.join(store.ROOT, 'admin-key');
+  t.after(() => { clear(); fs.rmSync(keyDir, { recursive: true, force: true }); });
+  enroll();
+  keep(REC);
+  const gone = (await call('GET', '/api/org/adminkey', SCREEN)).json;
+  assert.deepEqual(gone.key, ak.view(REC));
+  assert.equal(gone.error, ak.SAY.keyGone);
+  fs.mkdirSync(keyDir, { recursive: true });
+  fs.writeFileSync(path.join(keyDir, REC.keyFile), 'a key blob', { mode: 0o600 });
+  const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
+  assert.deepEqual(there, { offer: false, key: ak.view(REC) });
+});
