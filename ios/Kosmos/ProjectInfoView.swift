@@ -22,8 +22,10 @@ struct ProjectInfoView: View {
     // board returns to its list (PJ_CURRENT = null).
     var onArchived: () -> Void = {}
 
-    // kosmos#8956: the name and purpose sheet is open.
+    // kosmos#8956: the name and purpose sheet is open; and it closed because its save landed (review 1: then its boxes
+    // already hold what was sent, and are not put back to a store a missed re-read left behind).
     @State private var editingText = false
+    @State private var closedBySave = false
     @State private var openTask: TaskPageRef?
     @State private var chatWith: Board.Agent?
     // Slice B, Settings: the boxes as typed, what they were filled with (Save compares against these, so a rename made
@@ -63,7 +65,15 @@ struct ProjectInfoView: View {
     }
 
     var body: some View {
-        page
+        VStack(spacing: 0) {
+            // Review 1: pinned above the list as before, not a header that scrolls away.
+            if shownPaused {
+                Text("Paused").font(.subheadline).foregroundColor(Palette.secondary)
+                    .frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 2)
+                    .background(Palette.ground)
+            }
+            page
+        }
             .background(Palette.ground)
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()
@@ -93,17 +103,10 @@ struct ProjectInfoView: View {
     // kosmos#8956: the whole page, in Mona Lisa's order. The name is the top bar's (said once, not twice).
     private var page: some View {
         List {
-            if shownPaused {   // as the pause row shows it, at once
-                Section { EmptyView() } header: {
-                    Text("Paused").font(.subheadline).foregroundColor(Palette.secondary).textCase(nil)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-            }
-
             Section {
                 Text(Board.projectAbout(project))
                     .foregroundColor(project.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Palette.secondary : Palette.primary)
-                Button { refillIfUntouched(project); editingText = true } label: {
+                Button { refillIfUntouched(project); textLine = nil; editingText = true } label: {
                     Text(Board.projectEditTextTitle).foregroundColor(Palette.primary)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
@@ -233,13 +236,13 @@ struct ProjectInfoView: View {
             .navigationTitle(Board.projectEditTextTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     if savingKind == "text" { SweepDots(label: "Saving", scales: false) } else {
                         Button("Save") {
                             Task {
                                 await save(.text(name: nameText, description: descText))
-                                if textLine?.ok == true { textLine = nil; editingText = false }
+                                if textLine?.ok == true { textLine = nil; closedBySave = true; editingText = false }
                             }
                         }
                         .disabled(!textChanged || saving)
@@ -254,6 +257,7 @@ struct ProjectInfoView: View {
     // computer meanwhile included) and the next open starts clean.
     private func dropUnsavedText() {
         textLine = nil
+        if closedBySave { closedBySave = false; return }
         guard savingKind != "text" else { return }
         nameText = project.name; filledName = project.name
         descText = project.description; filledDesc = project.description

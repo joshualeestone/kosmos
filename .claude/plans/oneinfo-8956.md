@@ -15,7 +15,7 @@ called one screen, no tabs, and the details below.
 - ProjectInfoView.swift: `page` (one List) replaces header + about + settings; `editSheet` holds the boxes; a save that
   lands closes it, a failed one stays open with its line; Cancel or a swipe down puts the boxes back to what is stored.
   `RemoveMemberRow` becomes `RemoveMemberButton` (quiet secondary ink, 44 points, the question as before). "Needs you"
-  moves under the role line. The outside members are the Members card's last row; its footer is the old one.
+  moves under the role line; "Paused" stays pinned above the list. The outside members are the Members card's last row; its footer is the old one.
 - BoardRoom.swift: `ProjectPart` goes (nothing else read it); `projectEditTextTitle` is the one new phrase.
 - LogicTests/room: the page's order by each section's first row, no segments, the name box and members once, Remove in
   quiet ink. Perturbed (Files moved below Members): fails.
