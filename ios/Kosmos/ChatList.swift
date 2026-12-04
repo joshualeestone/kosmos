@@ -18,7 +18,8 @@ struct ChatList: UIViewRepresentable {
     // the conversation moved under them, during a load or a gap fill, a delete, Try again). A reader up in those pages has no row left on screen to keep.
     var dropped: Int = 0
     // kosmos#9644 step 2: go to this row and put it in the middle of what shows (a reply's header, a search result). Followed
-    // when n changes, as newest is; an id that is not in ids changes nothing. Nothing a person can reach passes it yet.
+    // when n changes, as newest is; an id that is not in ids moves nothing (it still replaces an ask kept for a list with
+    // no room). Nothing a person can reach passes it yet.
     // Two things a caller must know: a list MADE with goTo already set does not go there (as a list made with newest set
     // does not jump: a list made again mid-chat must not replay an old ask), so the ask is a change of n on a list that
     // exists; and n starts at 0 with no ask, so the first ask is n = 1 or more.
@@ -48,7 +49,7 @@ struct ChatList: UIViewRepresentable {
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
-    // kosmos#9644 step 2: how many times a go-to measures the row and moves (the first on estimated places).
+    // kosmos#9644 step 2: how many times a go-to moves at most (the first on estimated places); it measures once more after the last.
     #if DEBUG
     // KOSMOS_SAMPLE_GOTO_PASSES=<n>, the two control arms of GoToRowUITests: 0 is a go-to that moves nothing (its checks
     // can read a row left where it was); 1 is one move on the places as first laid out (measured 12-04: 86 pt off the
@@ -705,9 +706,13 @@ struct ChatList: UIViewRepresentable {
         func laidOut() {
             guard let list, !pinning else { return }
             // kosmos#9644 step 2: a go-to asked for before the list had room, once it has (not inside this layout pass).
-            if let id = goToPending, list.window != nil, list.bounds.height - list.adjustedContentInset.top - list.adjustedContentInset.bottom > 1 {
-                goToPending = nil
-                DispatchQueue.main.async { [weak self] in self?.go(to: id) }
+            // Review 3: the ask stays kept until the block runs and is read again there, so a jump to the newest or a newer
+            // ask in between still replaces it (go clears it on its first line; a second block queued meanwhile finds none).
+            if goToPending != nil, list.window != nil, list.bounds.height - list.adjustedContentInset.top - list.adjustedContentInset.bottom > 1 {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let id = self.goToPending else { return }
+                    self.go(to: id)
+                }
             }
             if list.bounds.height != tracedH {
                 tracedH = list.bounds.height
@@ -769,6 +774,10 @@ struct ChatList: UIViewRepresentable {
             // made without a finger this did not reliably stop it when toNewest tried (measured 11-09), so its window is
             // closed too and its later moves are not read as the person's. NOT measured for a go-to: an animated scroll
             // already running (a tap on the status bar) may still carry the list on to its own target.
+            // Review 3: a layout that cannot place the row (not seen happen for a row the list has) drops the ask here,
+            // before anything of the person's is stopped; keeping it would stop their scrolls again on every later layout.
+            pinning = true; list.layoutIfNeeded(); pinning = false   // the list's own layout, as the one below
+            guard list.layoutAttributesForItem(at: ip) != nil else { ChatView.trace("uikit list: go to a row dropped, its place is not known", ring: false); return false }
             list.setContentOffset(list.contentOffset, animated: false)
             personUntil = 0; personAskedAt = 0; dragged = false
             // VoiceOver puts its focus on something on screen after the list moves under it; that is not the person moving,
@@ -795,13 +804,11 @@ struct ChatList: UIViewRepresentable {
                 passes += 1
             }
             pinning = false
-            // Review 2: a layout that cannot place the row yet (not seen happen for a row the list has) moved nothing; the
-            // ask is kept for the next layout, not counted as done.
-            guard measured else { goToPending = id; ChatView.trace("uikit list: go to a row kept, its place is not known yet", ring: false); return false }
+            guard measured else { return false }   // cannot be reached past the check above; nothing was moved
             // A row that could only be reached by going to the end leaves the reader at the newest, by the usual slack: with
             // only the very end counting (heldByFocus), a last layout a few points taller would leave them short of the end,
             // looking at the newest and no longer following it (review 1). Only when the last measure agreed with where the
-            // list is (review 2): out of passes, the list was not moved to the end and is held where it is.
+            // list is (review 2): when it disagreed, the list is held where it is.
             if atListEnd, settled {
                 atEnd = true
             } else {
@@ -1264,7 +1271,7 @@ struct ChatList: UIViewRepresentable {
             #if DEBUG
             co.sampleGoToFrom = list.contentOffset.y
             let moved = co.go(to: g.id)
-            if !moved, co.goToPending == nil { co.sampleGoToReport(g.id, y0: list.contentOffset.y) }   // a kept ask reports when it runs
+            if !moved, co.goToPending == nil { co.sampleGoToReport(g.id, y0: co.sampleGoToFrom ?? list.contentOffset.y) }   // a kept ask reports when it runs
             #else
             co.go(to: g.id)
             #endif

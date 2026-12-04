@@ -17,7 +17,8 @@ search result). So this step cannot change what anyone sees today.
   focus already uses), so a row left a few points above the end is not pulled back.
 - A finger on the list is never moved: the ask is dropped. An id no row has changes nothing.
 - A row that can only be reached by going to the end leaves the reader at the newest, by the usual slack, so new
-  messages are followed again.
+  messages are followed again; only when the last measure agreed with where the list is, else the row is held.
+- An ask replaces one still kept for a list with no room, and so does a jump to the newest.
 - A list made with the input already set does not go there (as with `newest`: a list made again mid-chat must not
   replay an old ask), and the counter's first ask is 1 or more. A step 3 caller must bump the counter on a list that
   exists. A list with no window or no room yet keeps the ask and runs it from its first layout that has room.
@@ -37,17 +38,19 @@ follow (hosted Mac 12-04: moved 811, both tries). The Debug hook now reads the c
 so it rides here and costs no hosted Mac run of its own.
 
 ## Tests
-- Logic (`ios/LogicTests/main.swift`): nine checks of `Board.centredOffset`.
+- Logic (`ios/LogicTests/main.swift`): ten checks of `Board.centredOffset` (the tall-row branch is covered here only: no sample row is taller than what shows).
 - UI, `GoToRowUITests` (6, UIKit list): two controls (a go-to told to move nothing leaves the row off screen; one
   allowed a single move on estimated places misses the middle); a row
   above the screen ends within a point of the middle and is not pulled back; the same at Accessibility Large, where the
   row must be taller than at the usual size (so the launch argument reached it) and a row taller than what shows must
-  start at its top; from up the chat, the 3rd row from the end brings the list down to its end with the reader at the
-  newest; an id no row has moves nothing.
+  start at its top (no sample row is, so that arm has not run); from up the chat, the 3rd row from the end brings the
+  list down with the reader at the newest (within the usual 40 pt of the end); an id no row has moves nothing.
 - Debug only: `KOSMOS_SAMPLE_GOTO`, `KOSMOS_SAMPLE_GOTO_MODE`, `KOSMOS_SAMPLE_GOTO_PASSES` (0 and 1 are the two
   control arms).
 
-## Measured on the simulator, 2026-12-04 11:16 to 11:21 CST (iPhone 17e, iOS 27, UIKit list, one simulator)
+## Measured on the simulator, 2026-12-04 (iPhone 17e, iOS 27, UIKit list, one simulator)
+- After review 2 (11:38 to 11:41 CST): `GoToRowUITests` 6 of 6 with the same numbers as below, the one-move control at
+  86 pt off; `A11yFocusUITests` 14 of 14, focus 308 ms after the jump. Below: the first run, 11:16 to 11:21, before review 2.
 - The five tests then written: 5 of 5. A row above the screen: off 0, moved 1062, not pulled back. At Accessibility
   Large: the row is 142 pt tall against 68 pt at the usual size (so the size reached it), off 0. From up the chat to the
   3rd row from the end: moved -1250, at the newest. A go-to told to move nothing: the row stays 1165 pt off.
