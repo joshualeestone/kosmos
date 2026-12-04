@@ -61,7 +61,7 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
 function carryPage({ open = false, carried, session = new Map(), activeAgo = 10 * 60 * 1000, nothingToLose = true } = {}) {
   const win = { kosmosWhatsNewCarried: carried, kosmosLastActivity: Date.now() - activeAgo };
   const sessionStorage = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)) };
-  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\nconst RESTART_QUIET_MS = 30000;\nlet WN_SHOWING = null;\n'
+  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\n' + page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\nlet WN_SHOWING = null;\n'
     + page.liftAll(SCRIPT, ['restartHoldWhy', 'wnCarry', 'wnTakeCarried', 'wnCarriedShown']);
   const api = new Function('window', 'sessionStorage', 'document', 'updateNothingToLose', src
     + '\nreturn { wnCarry, wnTakeCarried, wnCarriedShown, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
@@ -140,6 +140,15 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
   // The page records the carry as shown under one name; the app's script must read the same one, or every reload shows it.
   const key = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN').match(/'([^']+)'/)[1];
   assert.ok(SWIFT.includes("sessionStorage.getItem('" + key + "') !== '1'"), 'the app checks a different shown-name from the page\'s ' + key);
+  // The app keeps at most as many highlights as the board serves, or a full What's New would be dropped without a sign.
+  assert.ok(SWIFT.includes('list.count <= ' + require('./engine/whatsnew').MAX_HIGHLIGHTS + ' else'), 'the carry\'s cap differs from MAX_HIGHLIGHTS');
+  assert.match(block, /self\.noteRelaunch\([^)]*carried: false\)/, 'a page that takes the hold back is logged under the wrong reason');
+  // A failed restart's line names the step the code then takes: the person is told when they asked, or on the last
+  // silent try (the `self.silentRelaunchFailures < Self.silentRelaunchFailureLimit` retry just below).
+  const fail = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('let f = NSAlert()', SWIFT.indexOf('logLine("relaunch FAILED:')));
+  assert.match(fail, /let tellsPerson = asked \|\| self\.silentRelaunchFailures \+ 1 >= Self\.silentRelaunchFailureLimit/);
+  assert.match(fail, /self\.silentRelaunchFailures \+= 1\s*\n\s*if self\.silentRelaunchFailures < Self\.silentRelaunchFailureLimit \{/,
+    'the retry rule moved, so the logged step may no longer match it');
   // A restart called off at the hand-over is logged, so the log's last word is not a restart that never came.
   assert.match(block, /went = true\s*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/, 'a page that says no is not logged');
   assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{\s*\/\/[^\n]*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/,

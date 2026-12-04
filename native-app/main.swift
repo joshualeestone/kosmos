@@ -6361,7 +6361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard let rec = record as? [String: Any], let json = rec["json"] as? String, let at = rec["at"] as? Double,
               let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 2 * 60 * 60,
               carriedWhatsNewJSON(fromPage: json) == json else { return nil }
-        return "try { if (sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
+        let until = Int64((at + 2 * 60 * 60) * 1000)   // the two hours hold on every load of this web view, not only at launch
+        return "try { if (Date.now() < \(until) && sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
     }
     static let relaunchWaitLimit: TimeInterval = 180
     /// With another app in front: how long the whole Mac must have had no input before a silent restart.
@@ -6440,7 +6441,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.cannotTell): why = "the page cannot tell"
             case .some(.noReply): why = "the page did not answer"
             case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
-            case .some(.holdWhatsNew): why = step == .wait ? "What's New is open and the person is at the Mac"
+            case .some(.holdWhatsNew): why = step == .wait
+                ? (carried == false ? "the page took back What's New's hold at the hand-over" : "What's New is open and the person is at the Mac")
                 : carried == true ? "What's New was kept for the new window; restarting"
                 : carried == false ? "the page did not hand What's New over; restarting without it"
                 : "What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over"
@@ -6592,7 +6594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 /* The page says What's New is no longer all that holds it (the person came back, or typed): back
                                    to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
                                 went = true
-                                self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: .hold, dialogOpen: false, macBusy: false)
+                                self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: .holdWhatsNew, dialogOpen: false,
+                                                  macBusy: false, carried: false)
                                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                                     self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt,
                                                        toldGaveUp: toldGaveUp, askedBefore: askedBefore)
@@ -6740,8 +6743,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 logLine("relaunch FAILED: \(err?.localizedDescription ?? "no app handle"); staying open")
                 // kosmos#9901: otherwise the unified log's last word is "restart now", and a retry's identical line is dropped.
-                self.noteRelaunch(mine: mine, theirs: theirs, step: asked ? .giveUp : .wait, page: nil, dialogOpen: false, macBusy: false,
-                                  relaunchFailed: true)
+                let tellsPerson = asked || self.silentRelaunchFailures + 1 >= Self.silentRelaunchFailureLimit   // as decided below
+                self.noteRelaunch(mine: mine, theirs: theirs, step: tellsPerson ? .giveUp : .wait, page: nil, dialogOpen: false,
+                                  macBusy: false, relaunchFailed: true)
                 /* #2124: the fresh copy never launched, so nothing will consume the
                    handoff token, and THIS instance stays open (below). A lingering token
                    would let a manual reopen within its TTL skip the single-instance guard
@@ -9051,6 +9055,8 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("window.kosmosWhatsNewCarried = {") == true ? .wait : .giveUp, .wait,
               "the new process puts it in front of the page")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("Date.now() < 8200000 &&") == true ? .wait : .giveUp, .wait,
+              "and only until two hours after it was kept, on every load (a reload days later shows nothing)")
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 41) == nil ? .wait : .giveUp, .wait,
               "the process that wrote it (a restart that failed) does not show it again")
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1000 + 2 * 60 * 60, myPid: 42) == nil ? .wait : .giveUp, .wait,
@@ -9096,6 +9102,10 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
                                           relaunchFailed: true),
               "#9901: app 0.8.44, board 0.8.45: the new app did not open; staying on this version; next: wait",
               "a restart that failed says so, so the log's last word is not 'restart now'")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: false),
+              "#9901: app 0.8.44, board 0.8.45: the page took back What's New's hold at the hand-over; next: wait",
+              "a restart the page called off at the hand-over says so")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",
               "and why it waits")
