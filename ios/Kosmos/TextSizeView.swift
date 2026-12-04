@@ -116,6 +116,7 @@ struct TextSizeSection: View {
                 Color.clear.preference(key: TextSizeRowFrameKey.self, value: g.frame(in: .named(Self.listSpace)))
             })
             .onPreferenceChange(TextSizeRowFrameKey.self) { place.frame = $0 }
+            .background(TextSizeRowProbe())   // kosmos#9873: lets TextSizeRowHold find this row and its list
             // The place taken in the action (set); a change from elsewhere (another screen, a restore) has none.
             .onChange(of: stored) { _ in let was = place.before; place.before = .null; stepped(was) }
             TextSizePreview()

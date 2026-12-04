@@ -93,7 +93,7 @@ final class TextSizeUITests: XCTestCase {
     // Mona Lisa and Splinter 12-04 (option (ii) on the card): the first step puts the row at the nearest of the top, middle
     // and bottom of the list, and the next steps do not move it again, at each of the three; at the top the whole row is
     // below the top bar, at the bottom above the tab bar. The row is dragged to each start place, slowly, so it stops there.
-    func testTheRowSettlesAtTheNearestPlaceAndThenHolds() {
+    func testTheRowStaysExactlyWhereItWas() {
         let app = launch(scroll: "text-size")
         defer { app.terminate() }
         let row = element(app, "settings-text-size-row")
@@ -118,14 +118,9 @@ final class TextSizeUITests: XCTestCase {
             let settled = row.frame.minY
             print("TEXTSIZE settle \(name) start=\(from) first-step=\(settled)")
             settledAt[name] = settled
-            // Review 14: the first step lands at the place it names (an always-centre scroll fails here): the top and
-            // bottom quarters of the screen for the ends, and within a tenth of the screen of the middle for the middle.
-            let mid = settled + row.frame.height / 2
-            switch name {
-            case "top": XCTAssertLessThan(mid, win.minY + win.height * 0.25, "top: the first step did not put the row near the top (\(settled))")
-            case "bottom": XCTAssertGreaterThan(mid, win.minY + win.height * 0.75, "bottom: the first step did not put the row near the bottom (\(settled))")
-            default: XCTAssertLessThan(abs(mid - (win.minY + win.height / 2)), win.height * 0.1, "middle: the first step did not put the row in the middle (\(settled))")
-            }
+            // kosmos#9873: the first step leaves the row exactly where it was, at the top, middle and bottom alike (the
+            // nearest-place scroll of #9832 moved it up to 78 points here, and fails).
+            XCTAssertLessThanOrEqual(abs(settled - from), 1, "\(name): the first step moved the row \(settled - from) points")
             // Settings hides its navigation bar (review 14), so "below the top bar" is: clear of the status bar and
             // the Dynamic Island, which end 54 points down on the iPhone 17 Pro these runs use. The screenshots let a
             // person check the top fade and the tab bar too.
