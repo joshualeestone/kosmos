@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import UIKit.UIGestureRecognizerSubclass
 
 // kosmos#6838 slice 1: the native Agents tab, built to Mona Lisa's slice 1 spec (#6838, 21 Oct): one inset list of
 // agents with picture, status dot, name, role and the board's own status word, the board's light and dark colours,
@@ -109,10 +108,18 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
-            // kosmos#9833 review 7: the switch is enforced in ONE place, noteClosed, which keeps no note while it is off.
-            .background(TouchNoterProbe())   // kosmos#8055: notes touches, for the line a close writes
+            // Train 1 review 3: a refusal that ran out of tries closes the chat HERE, in code, with its own line. The page
+            // under it is released too, but that swap alone does not reliably pop the chat, and a close inferred later from
+            // the phase could be the person's own. One column only: in two panes the chat stays beside the connection screen.
+            .onChange(of: client.releasesHeldPage) { released in
+                guard released, !twoPanes, let a = openAgent else { return }
+                NSLog("[Chat] the open chat is closed: a refusal ran out of tries")
+                noteClosed(a.name, .gaveUp(tries: client.heldRefusalTries))
+                openAgent = nil
+            }
             .safeAreaInset(edge: .bottom) { if let closedNote { closedLine(closedNote) } }
-            // Turned off while a note shows (not reachable in today's tab layout, where leaving this tab clears the note; a
+            // kosmos#9833 review 7: a note is kept in ONE place, noteClosed, which keeps none while the switch is off; here it
+            // is only cleared. Turned off while a note shows (not reachable in today's tab layout, where leaving this tab clears the note; a
             // defence for a second window or a later layout): the note goes.
             .onChange(of: showDiagnostics) { if !$0 { closedNote = nil } }
             .overlay(alignment: .topLeading) {
@@ -155,6 +162,11 @@ struct AgentsView: View {
         // chat is open, in every state in one column (kosmos#8055, Board.keepsPageUnderOpen).
         ListAndOpen(isOpen: Binding(get: { openAgent != nil }, set: { if !$0 { linkClosed(); openAgent = nil } }),
                     nothingOpen: "Choose an agent") { listPage } open: { openChatPage }
+        // kosmos#8055 (Angel's read, 12-04): notes when a touch begins on this window, for the line a close writes. The app's
+        // window recognizer (PresenceProbe, kosmos#7074), which fails at once and takes nothing; it also notes a hardware key
+        // press that reaches the window. Train 1 review 4: here, around the list AND the open chat, not on the list page,
+        // which leaves the window while a chat is pushed over it (the watcher would come off just when it is needed).
+        .background(PresenceProbe(onInput: { ChatTouch.last = Date() }, onWatching: { ChatTouch.watching = $0 }))
         // Signed out, another account or another Mac: the open chat was the previous one's, so it closes.
         .onChange(of: client.chatEpoch) { _ in
             // After an account change forget() has blanked the kept name: the line then names no agent (another account's).
@@ -187,7 +199,7 @@ struct AgentsView: View {
         }
         .onChange(of: agentRequest) { _ in openRequested() }
         // kosmos#8055 review 1: a chat reopened on a launch whose agent the first list read does not have (removed while
-        // away) closes quietly, back to the list.
+        // away) closes, back to the list, with a diagnostic note saying which check closed it.
         .onChange(of: client.fresh) { _ in checkReopened() }
         .onChange(of: client.agents.map(\.session)) { _ in checkReopened() }
         // kosmos#7421: the chosen order goes to the list at once, and on each visit; By project first reads each agent's
@@ -270,7 +282,7 @@ struct AgentsView: View {
         }
     }
 
-    // kosmos#8055 review 2: once a list read this run has come in (client.fresh), a reopened chat closes quietly, back to
+    // kosmos#8055 review 2: once a list read this run has come in (client.fresh), a reopened chat closes (with a diagnostic note), back to
     // the list, when that list is another computer's or lacks its agent (removed while away, an empty list included).
     private func checkReopened() {
         guard let s = reopenedSession,
@@ -342,13 +354,6 @@ struct AgentsView: View {
             return
         }
         // Train 1 review 1: the app's own close after a refusal ran out of tries (the page under the chat was released).
-        // Review 2: in one column only. In two panes the give-up releases nothing (the chat stays beside the connection
-        // screen), so a close there is the person's own.
-        if client.releasesHeldPage, !twoPanes {
-            NSLog("[Chat] the open chat's link closed: the page under it was released after the tries ran out")
-            noteClosed(a.name, .gaveUp(tries: client.heldRetries))
-            return
-        }
         let sinceReturn = client.cameBackAt.map { Date().timeIntervalSince($0) }
         #if DEBUG
         // KOSMOS_SAMPLE_CLOSE_SOON=1 (ChatCloseSeenUITests): a close after a return counts as soon after it however long a
@@ -361,10 +366,10 @@ struct AgentsView: View {
         NSLog("[Chat] the open chat's link closed, %@", seconds.map { String(format: "%.1f s after the app came back", $0) } ?? "with no return seen since the app last left")
         // kosmos#8055 (Angel's read, 12-04): a press on back or the edge swipe always touches the screen, and the screen's own
         // close does not, so the line says which it saw.
-        let touch = TouchNoter.lastTouch.map { Date().timeIntervalSince($0) }
+        let touch = ChatTouch.last.map { Date().timeIntervalSince($0) }
         NSLog("[Chat] at the close: last touch %@", touch.map { String(format: "%.1f s before", $0) } ?? "none this run")
         let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
-        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, watching: TouchNoter.watching, assistive: assistive))
+        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, watching: ChatTouch.watching, assistive: assistive))
     }
 
     // kosmos#8055: shows the line, and logs the cause to the device log too, so it survives a dismissed line.
@@ -1316,42 +1321,9 @@ private struct StarSparks: View {
     }
 }
 
-/// kosmos#8055 (Angel's read, 12-04): an empty view behind the Agents list page that puts a TouchNoter on its window, once.
-struct TouchNoterProbe: UIViewRepresentable {
-    final class Probe: UIView {
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard let w = window, !(w.gestureRecognizers ?? []).contains(where: { $0 is TouchNoter }) else { return }
-            w.addGestureRecognizer(TouchNoter())
-            TouchNoter.watching = true
-        }
-    }
-    func makeUIView(context: Context) -> Probe {
-        let v = Probe()
-        v.isUserInteractionEnabled = false
-        v.isAccessibilityElement = false
-        return v
-    }
-    func updateUIView(_ uiView: Probe, context: Context) {}
-}
-
-/// kosmos#8055 (Angel's read, 12-04): notes when a touch begins anywhere on its window, a back button and the edge swipe
-/// included, and then fails at once, so it never takes, delays or cancels a touch meant for anything else.
-final class TouchNoter: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    static var lastTouch: Date?
-    /// Review 2: true once a noter is on a window. Until then "no touch seen" would mean nothing.
+/// kosmos#8055 (Angel's read, 12-04): when a touch last began on the Agents tab's window, and whether anything was
+/// watching for one, for the line a close writes (Board.chatClosedSeen). Written by the list page's PresenceProbe.
+enum ChatTouch {
+    static var last: Date?
     static var watching = false
-    init() {
-        super.init(target: nil, action: nil)
-        cancelsTouchesInView = false
-        delaysTouchesBegan = false
-        delaysTouchesEnded = false
-        delegate = self
-    }
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesBegan(touches, with: event)
-        Self.lastTouch = Date()
-        state = .failed
-    }
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

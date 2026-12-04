@@ -648,7 +648,7 @@ struct ChatView: View {
         if let held = client.phase.heldChatLine(twoPanes: twoPanes, trying: client.heldStillTrying) { return held }
         // Review 8: one of this chat's own tries is in flight.
         switch client.phase {
-        case .starting, .connecting: if client.heldRetries > 0 { return Board.heldTryingWords }
+        case .starting, .connecting: if client.heldAnyTries { return Board.heldTryingWords }
         default: break
         }
         var heard: Double? = nil
