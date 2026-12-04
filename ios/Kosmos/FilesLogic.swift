@@ -247,8 +247,16 @@ extension Board {
                   missing: page.missing, truncated: page.truncated, total: page.total)
     }
 
-    // A row's small line, as the board's pjDocMeta: size, date, and the agent that changed it last when recorded. (The
-    // board's fingerprint is left off: twelve hex characters mean nothing on a phone's row.)
+    // kosmos#9847: the board's fileDay, the month as a word: "Dec 3" this year, "Dec 3, 2025" in another, so a date
+    // never reads as 3 December in one country and 12 March in another.
+    static func fileDay(_ d: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
+        if calendar.component(.year, from: d) != calendar.component(.year, from: now) { style = style.year() }
+        return d.formatted(style)
+    }
+
+    // A row's small line, as the board's pjDocMeta: date, size, and the agent that changed it last when recorded. (No
+    // fingerprint: the board's line carries none either since kosmos#9847; its file preview's bar does.)
     static func filesMeta(_ f: ListedFile, date: (Date) -> String) -> String {
         // kosmos#9847: the board's pjDocMeta order, the date first, then the size.
         var parts: [String] = []

@@ -185,7 +185,7 @@ struct FilesRow: View {
                 Image(systemName: "doc").foregroundColor(Palette.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shownName).foregroundColor(Palette.primary).lineLimit(2)
-                    let meta = Board.filesMeta(file) { $0.formatted(date: .abbreviated, time: .omitted) }
+                    let meta = Board.filesMeta(file) { Board.fileDay($0) }
                     if !meta.isEmpty { Text(meta).font(.footnote).foregroundColor(Palette.secondary) }
                 }
                 Spacer(minLength: 8)
