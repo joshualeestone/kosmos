@@ -72,7 +72,10 @@ struct SettingsView: View {
                     if KosmosConfig.requireBiometricUnlock { security }
                     plusComputers
                     account
-                    TextSizeSection()   // kosmos#9832: above Chat (Mona's design)
+                    // kosmos#9832: above Chat (Mona's design). A step re-lays every section at the new size, and the list
+                    // does not keep the row where it was: on the simulator, after a few taps on plus, the row had left the
+                    // top of the screen. So each step brings the row back to the middle, under the finger that tapped it.
+                    TextSizeSection(stepped: { DispatchQueue.main.async { scroller.scrollTo(TextSizeSection.rowId, anchor: .center) } })
                     chat
                     blocked
                     board

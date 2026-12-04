@@ -38,6 +38,9 @@ struct AppTextSize: ViewModifier {
 /// not grow with a tap (the sections above it still do, so it can move down the screen: see the plan); then a preview
 /// drawn by the chat's own bubble; then "Reset to default" only when not 100%.
 struct TextSizeSection: View {
+    static let rowId = "text-size-row"
+    /// Called after the size changed (a tap, the stepper, or Reset), so the list holding the row can keep it in view.
+    var stepped: () -> Void = {}
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
     @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
@@ -80,6 +83,8 @@ struct TextSizeSection: View {
                 // Review 8: on the stepper itself, the element accessibility and UI tests see. TextSizeUITests drives it.
                 .accessibilityIdentifier("settings-text-size-row")
             }
+            .id(Self.rowId)
+            .onChange(of: stored) { _ in stepped() }
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
