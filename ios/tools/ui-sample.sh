@@ -21,8 +21,8 @@
 # those products (test-without-building) instead of building; products from another Xcode, or none, are built here as
 # before, said in one line, so a runner with another Xcode is slower, never red for it.
 #
-# --uikit (kosmos#8221): the same run on the UIKit chat list (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list every phone draws
-# for an agent's chat since kosmos#9857 (build 84; it was Settings' "New chat list" switch). Only classes that switch lists; the full list and each slice's reason
+# --uikit (kosmos#8221): the same run on the UIKit chat list (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list every
+# phone draws for an agent's chat since kosmos#9857 (build 84). Only classes that switch lists; the full list and each slice's reason
 # are at "classes=" below (KeyboardSlideUITests runs less its three rebuild checks: the UIKit list never rebuilds).
 # ChatOpensAtNewest and NewMessages stay by hand on a Mac, for the reason ChatOpensAtNewest does below; ChatSearch and
 # ChatDrag, also 260-message classes, run on this arm since slice 10 (the UIKit list draws that chat without the blank).
@@ -82,7 +82,7 @@ done
 # kosmos#9424: RoomAlsoAnswersUITests, a combined reply naming every post it answers, and its plain-room control (2).
 # kosmos#9725: DeleteAccountUITests, Settings' last row "Delete Account" opening the Kosmos+ website in Safari, and the
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this lazy-arm run only).
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6  WarmReturnChatUITests:3 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:3 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
