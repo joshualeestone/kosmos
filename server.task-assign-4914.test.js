@@ -35,10 +35,8 @@ const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
-// kosmos#9871: zed is no agent on this board, so it is told so. On the Windows runner the old line came back (CI,
-// 12-04): the refusal keeps it whenever the board cannot rule the name out (an incomplete roster or an unreadable
-// list of registered agents); which of the two it was there is not measured.
-const ZED_NOT_AGENT = process.platform === 'win32' ? /that agent is not on this project/ : /zed is not an agent on this computer/;
+// kosmos#9871: zed is no agent on this board, and this board's roster (fleet.install) reads complete on every platform.
+const ZED_NOT_AGENT = /zed is not an agent on this computer/;
 
 let base;
 let projectId;

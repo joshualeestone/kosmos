@@ -39,9 +39,9 @@ const projects = require('./engine/projects');
 const cli = require('./tools/windows/kosmos-cli');
 const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
-// kosmos#9871: zed is no agent on this board, so it is told so. On the Windows runner the old line came back (CI,
-// 12-04): the refusal keeps it whenever the board cannot rule the name out (an incomplete roster or an unreadable
-// list of registered agents); which of the two it was there is not measured.
+// kosmos#9871: zed is no agent on this board. The new line needs a complete read of the roster; this file's board
+// has no fleet.install before its zed calls, and on the Windows runner the old line came back (CI, 12-04). The assign
+// files install a fleet and got the new line there. That the roster read is what differs is reasoned, not measured.
 const ZED_NOT_AGENT = process.platform === 'win32' ? /that agent is not on this project/ : /zed is not an agent on this computer/;
 
 let base;
