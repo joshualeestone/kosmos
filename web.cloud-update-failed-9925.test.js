@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#9925 review 1: the browser check drives paintCloudUpdateFailed directly, so deleting its call from the status
 // handler left the check green (measured). This pins the call beside the abort note's, on the same successful read.
 const test = require('node:test');
