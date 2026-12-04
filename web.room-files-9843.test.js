@@ -35,5 +35,6 @@ test('kosmos#9843: the Documents view puts the file\'s line beside its name as t
   const painter = page.lift(SCRIPT, 'pjDocsPaintPage');
   assert.match(painter, /if \(typeof f\.line === 'string' && f\.line\.trim\(\)\) \{\s*const t = document\.createElement\('span'\); t\.className = 'pj-doc-t'; t\.textContent = f\.name;\s*const l = document\.createElement\('span'\); l\.className = 'pj-doc-l'; l\.textContent = f\.line\.trim\(\);/);
   assert.equal(/innerHTML[^;]*f\.line|insertAdjacentHTML\([^)]*f\.line/.test(painter), false, 'the line reaches the page as markup');
-  assert.match(PAGE, /\n\.pj-doc-l \{[^}]*color: var\(--k-ink-2\);/);
+  assert.match(PAGE, /\n\.pj-doc-l \{[^}]*font: var\(--text-callout\) var\(--font-ui\); color: var\(--k-ink-2\);/);
+  assert.match(PAGE, /\n#docs-list \.pj-doc-w \{ font: var\(--text-callout\) var\(--font-ui\); \}/, 'the small line is not the same size as the first words');
 });

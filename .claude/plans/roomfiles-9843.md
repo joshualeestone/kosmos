@@ -110,6 +110,23 @@ late and the file reads "first changed by" (the quiet direction, at a far narrow
 is pruned (30 days, 2,000 files), the next agent to edit that file is listed as "first changed by", though another
 agent made it. A path that is a dangling link is looked at as the link, so a file made through it is never "made".
 
+## After the loop: Splinter's ruling and the design review
+
+**Splinter (20:12, before merge):** an agent's file can be a key, a token dump or a note of passwords, and then its
+first line is the secret, shown on the page and printed to every agent. Nothing guarded that. His ruling, built: no
+line for a file that is not a document type (already so: only Markdown, text and HTML have one) or whose line the
+diagnostics redactor would change (the test kosmos#9837 uses for names: a key or token shape, an email address, this
+computer's user or computer name, the home folder). Added on my own call: no line when the file's NAME says it holds
+one (secret, token, key, password, credential, env). `project show` says "no description" for any row with no line.
+Tests plant six key shapes as a first line and as a heading, and one through the whole route; each has a control
+that shows a heading. Which files appear at all: any file an agent wrote that the Files list shows, which leaves out
+dotfiles and links. Not caught: a secret with no shape (a plain password) in a file with an innocent name.
+
+**Mona Lisa (design, 20:12):** three changes built. On a phone a row stacks: the name, what the file is on its own
+line (two lines at most), then the small line. In the Documents view the line and the small line are one size, 12px,
+muted (both were the 10px caption size; I had told her 12px wrongly). A fuller shot: six rows. Her other three (the
+fingerprint in the row, "353 B", the date's form) are how every Files row is written today and are a separate card.
+
 ## Weakest premise
 
 That a file's first heading or line says what it is. It holds for the documents agents write for a person. It fails

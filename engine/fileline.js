@@ -156,6 +156,31 @@ function lineOfText(name, text) {
   return kind === 'markdown' ? markdownLine(body) : kind === 'html' ? htmlLine(body) : textLine(body);
 }
 
+/* Splinter's ruling (kosmos#9843): an agent's file can be a key, a token dump or a note of passwords, and then its
+   first line IS the secret, shown on the page and printed to every agent. So a line is shown only when
+     - the file's name does not itself say it holds one (secret, token, key, password, credential, .env), and
+     - the diagnostics redactor would not change it: the same test kosmos#9837 uses for names (a key or token shape, an
+       email address, this computer's user or computer name, the home folder). A redactor that cannot be built
+       shows no line at all.
+   Not caught: a secret with no shape (a plain password as a file's first line, in a file with an innocent name). */
+const SECRET_NAME = /secret|token|credential|passw|passphrase|api[-_ .]?key|private[-_ .]?key|(^|[-_ .])keys?([-_ .]|$)|(^|[-_.])env([-_.]|$)|id_(rsa|ed25519|ecdsa)/i;
+let REDACTOR;   // undefined: not built yet; null: it could not be built
+function looksPrivate(line, redactor) {
+  let r = redactor;
+  if (r === undefined) {
+    if (REDACTOR === undefined) { try { REDACTOR = require('./diagredact').makeRedactor(); } catch { REDACTOR = null; } }
+    r = REDACTOR;
+  }
+  if (!r || typeof r.redactText !== 'function') return true;
+  try { return r.redactText(line) !== line; } catch { return true; }
+}
+/* The line as it may be shown: '' when the name or the line itself says it may be a secret. `redactor` is for tests. */
+function shownLine(name, line, redactor) {
+  if (typeof line !== 'string' || !line) return '';
+  if (SECRET_NAME.test(path.basename(String(name == null ? '' : name)))) return '';
+  return looksPrivate(line, redactor) ? '' : line;
+}
+
 /* The line for the file at `abs`, read from its first HEAD_BYTES. Only a regular file is read, and never through a
    link: the open does not follow one or wait on a FIFO where the platform has those flags, and on every platform the
    file that was OPENED must be a regular file and the same one that was looked at (`deps.st`, the caller's own walk of
@@ -179,10 +204,10 @@ function lineOf(abs, deps) {
     let text = buf.subarray(0, n).toString('utf8');
     // The cut can fall inside a line or a character: when more of the file follows, the last partial line is dropped.
     if (n === HEAD_BYTES && st.size > HEAD_BYTES) { const at = text.lastIndexOf('\n'); if (at > 0) text = text.slice(0, at); }
-    return lineOfText(abs, text);
+    return shownLine(abs, lineOfText(abs, text), deps && deps.redactor);
   } catch { return ''; } finally {
     if (fd !== null) { try { io.closeSync(fd); } catch { /* closed */ } }
   }
 }
 
-module.exports = { lineOf, lineOfText, kindOf, HEAD_BYTES, MAX_LINE, LINE_SCAN };
+module.exports = { lineOf, lineOfText, shownLine, kindOf, HEAD_BYTES, MAX_LINE, LINE_SCAN };

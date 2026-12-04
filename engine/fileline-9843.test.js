@@ -262,3 +262,43 @@ test('kosmos#9843 review 1: the file read must be the file that was looked at (a
   assert.equal(fl.lineOf(a, { st: fs.lstatSync(b) }), '', 'a file other than the one looked at was read');
   assert.equal(fl.lineOf(a, { st: fs.lstatSync(SB) }), '', 'a look that was not at a file gave a line');
 });
+
+/* ---- Splinter's ruling: a line that may be a secret is not shown ---- */
+test('kosmos#9843: a file whose first line is key-shaped has NO line; a file with a heading shows it (control)', () => {
+  const d = path.join(SB, 'secrets'); fs.mkdirSync(d, { recursive: true });
+  const put = (name, text) => { const f = path.join(d, name); fs.writeFileSync(f, text); return f; };
+  const KEYS = [
+    'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8',
+    'sk-ant-' + 'api03-' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9fG1hJ3kL5mN7pQ9rS1tU3vW5xY7z',
+    'OPENAI_API_KEY=sk-' + 'proj-' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f',
+    'AKIA' + 'IOSFODNN7EXAMPLE',
+    'Authorization: Bearer ' + 'eyJhbGciOiJIUzI1NiJ9.' + 'eyJzdWIiOiIxMjM0NTY3ODkwIn0.' + 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+    'bob.smith@acme.com',
+  ];
+  KEYS.forEach((k, i) => {
+    for (const name of ['notes-' + i + '.txt', 'notes-' + i + '.md']) {
+      assert.equal(fl.lineOf(put(name, k + '\nmore\n')), '', 'a key-shaped first line was shown for ' + name + ': ' + k.slice(0, 12));
+    }
+    assert.equal(fl.lineOf(put('h-' + i + '.md', '# ' + k + '\n')), '', 'a key-shaped heading was shown');
+  });
+  // CONTROL: the same read shows an ordinary heading and first line, and the key files were readable text.
+  assert.equal(fl.lineOf(put('plan.md', '# The spring plan\n')), 'The spring plan');
+  assert.equal(fl.lineOf(put('plan.txt', 'What the three vendors charge\n')), 'What the three vendors charge');
+  assert.equal(fl.lineOfText('notes-0.txt', KEYS[0] + '\n'), KEYS[0], 'CONTROL: the line was there to be shown; the redactor is what refused it');
+  assert.equal(fl.lineOf(put('open.txt', KEYS[0] + '\n'), { redactor: { redactText: (x) => x } }), KEYS[0], 'CONTROL: with a redactor that changes nothing, it is shown');
+  // A redactor that cannot be used shows no line at all.
+  assert.equal(fl.lineOf(put('plan2.md', '# The spring plan\n'), { redactor: null }), '');
+  assert.equal(fl.lineOf(put('plan3.md', '# The spring plan\n'), { redactor: { redactText: () => { throw new Error('boom'); } } }), '');
+});
+
+test('kosmos#9843: a file whose NAME says it holds a secret has no line, whatever its first line; ordinary names do', () => {
+  const d = path.join(SB, 'secretnames'); fs.mkdirSync(d, { recursive: true });
+  for (const name of ['secrets.txt', 'api-token.md', 'API_KEYS.txt', 'passwords.md', 'my-credentials.txt', 'prod.env.txt', 'keys.md', 'private-key.txt', 'id_rsa.txt', 'Client Secret.md']) {
+    const f = path.join(d, name); fs.writeFileSync(f, 'An innocent heading\n');
+    assert.equal(fl.lineOf(f), '', name + ' showed a line');
+  }
+  for (const name of ['keynote-outline.md', 'monkey-business.txt', 'environment-report.md', 'tokenomics-is-not-here.md'.replace('token', 'tok3n'), 'plan.md']) {
+    const f = path.join(d, name); fs.writeFileSync(f, 'An innocent heading\n');
+    assert.equal(fl.lineOf(f), 'An innocent heading', 'CONTROL: ' + name + ' lost its line');
+  }
+});

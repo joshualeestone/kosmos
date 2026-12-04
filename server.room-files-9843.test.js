@@ -168,7 +168,7 @@ test('`kosmos project show` prints them, the file\'s own words in quotes, and sa
   const part = lines.slice(at + 1, at + 5);
   assert.ok(part.includes('  ' + SECRET_NAME + ', made by Ada Lovelace: "' + SECRET_LINE + '"'), part.join('\n'));
   assert.ok(part.includes('  notes/research.txt, made by Basil: "What the three vendors charge"'), part.join('\n'));
-  assert.ok(part.includes('  numbers.csv, made by Basil'), part.join('\n'));
+  assert.ok(part.includes('  numbers.csv, made by Basil, no description'), part.join('\n'));
   assert.ok(part.includes('  person-then-agent.md, first changed by Ada Lovelace: "Mine, then edited"'), part.join('\n'));
   assert.equal(/from-the-person/.test(text), false);
   assert.ok(lines.findIndex((l) => /^Members \(/.test(l)) > at, 'the files part comes before the members');
@@ -400,4 +400,29 @@ test('review 1: rows of a kind with no line do not use up the reads (a .md after
   const out = withAgentFileFacts({ id: pid, folder }, files, (n) => n);
   assert.equal(out[70].line, SECRET_LINE, JSON.stringify(out[70]));
   assert.equal(out[0].by, 'adafed', 'CONTROL: the .csv rows are owned rows');
+});
+
+test('Splinter\'s ruling: a file an agent wrote whose first line is a key is listed with NO line, on both reads; its neighbour shows its heading', async () => {
+  const KEY = 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3h2';
+  const T = Date.now() - 3000;
+  agentWrites('deploy-notes.txt', 'adafed', KEY + '\nthe rest\n', T);
+  agentWrites('deploy-plan.md', 'adafed', '# How the deploy goes\n', T + 500);
+  agentWrites('service-token.md', 'adafed', '# An innocent heading\n', T + 1000);
+  const ov = await overview({ 'x-kosmos-board-token': BOARD });
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(pid)}/documents?limit=500`, { headers: { 'x-kosmos-board-token': BOARD } });
+  const docsText = await res.text();
+  const text = shown(JSON.parse(ov.text));
+  for (const [what, body] of [['the overview', ov.text], ['project show', text], ['the documents list', docsText]]) {
+    assert.equal(body.includes(KEY) || body.includes(KEY.slice(0, 16)), false, 'the key is in ' + what);
+    assert.ok(body.includes('deploy-notes.txt'), 'CONTROL: the file is listed in ' + what);
+    assert.ok(body.includes('How the deploy goes'), 'CONTROL: its neighbour shows its heading in ' + what);
+    assert.equal(body.includes('An innocent heading'), false, 'a file named for a token showed a line in ' + what);
+  }
+  assert.match(text, /^ {2}deploy-notes\.txt, made by Ada Lovelace, no description$/m);
+  assert.match(text, /^ {2}service-token\.md, made by Ada Lovelace, no description$/m);
+  assert.match(text, /^ {2}deploy-plan\.md, made by Ada Lovelace: "How the deploy goes"$/m);
+  const rows = byName(JSON.parse(docsText).files);
+  assert.equal(Object.prototype.hasOwnProperty.call(rows['deploy-notes.txt'], 'line'), false);
+  assert.equal(rows['deploy-notes.txt'].made, true);
+  for (const n of ['deploy-notes.txt', 'deploy-plan.md', 'service-token.md']) fs.rmSync(path.join(folder, n));
 });

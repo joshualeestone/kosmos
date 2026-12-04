@@ -116,6 +116,13 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         meta: b.querySelector('.pj-doc-w').textContent,
         elements: l ? l.querySelectorAll('*').length : 0,
         lineSize: l ? parseFloat(getComputedStyle(l).fontSize) : null,
+        metaSize: parseFloat(getComputedStyle(b.querySelector('.pj-doc-w')).fontSize),
+        metaInk: getComputedStyle(b.querySelector('.pj-doc-w')).color,
+        nameInk: getComputedStyle(n).color,
+        lineUnder: l ? l.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 2 : null,
+        lineLeft: l ? Math.round(l.getBoundingClientRect().left - n.getBoundingClientRect().left) : null,
+        lineRows: l ? Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)) : 0,
+        lineCut: l ? (l.scrollHeight > l.clientHeight + 1 || l.scrollWidth > l.clientWidth + 1) : false,
         nameSize: parseFloat(getComputedStyle(n).fontSize),
         ink: l ? getComputedStyle(l).color : null,
         ground,
@@ -164,7 +171,11 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
             `${E} the small line is ${size.name === 'phone' ? 'under the name, level with it' : 'beside the name'}`, JSON.stringify(Object.values(r).map((x) => [x.metaUnder, x.metaLeft])));
           chk(Object.entries(r).every(([k, x]) => k === 'pricing-plan.md' || x.nameCut === false), `${E} no short name is cut`, JSON.stringify(Object.entries(r).filter(([, x]) => x.nameCut).map(([k]) => k)));
           chk(p.nameCut === false && r['vendor-research.txt'].nameCut === false, `${E} a name is never cut to make room for its line`, JSON.stringify([p.nameCut, r['vendor-research.txt'].nameCut]));
-          chk(p.lineSize !== null && p.lineSize < p.nameSize, `${E} the line is smaller than the name`, JSON.stringify({ line: p.lineSize, name: p.nameSize }));
+          chk(p.lineSize >= 12 && p.metaSize === p.lineSize && p.ink === p.metaInk && p.ink !== p.nameInk, `${E} two kinds of text: the name in ink, the line and the small line muted at one size, 12px or more`, JSON.stringify({ line: p.lineSize, meta: p.metaSize, name: p.nameSize, ink: p.ink, metaInk: p.metaInk, nameInk: p.nameInk }));
+          const v = r['vendor-research.txt'] || {};
+          chk(size.name === 'phone' ? (p.lineUnder && v.lineUnder && Math.abs(p.lineLeft) <= 2 && p.lineRows === 2 && p.lineCut && v.lineRows === 1 && !v.lineCut && !v.nameCut && !p.nameCut)
+            : (!p.lineUnder && !v.lineUnder && p.lineRows === 1),
+            `${E} ${size.name === 'phone' ? 'the line has its own row under the name: a short one whole, a long one cut at two rows' : 'the line is beside the name, on one row'}`, JSON.stringify({ long: [p.lineUnder, p.lineLeft, p.lineRows, p.lineCut], short: [v.lineUnder, v.lineRows, v.lineCut] }));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
           chk(ratio >= 4.5, `${E} the line reads at 4.5 to 1 or better on its row`, JSON.stringify({ ink: p.ink, ground: p.ground, ratio: Math.round(ratio * 100) / 100 }));
           chk(got.sw <= got.vw && Object.values(r).every((x) => x.right <= got.vw), `${E} a long line shortens: no row runs past the page and it does not scroll sideways`, JSON.stringify({ sw: got.sw, vw: got.vw }));

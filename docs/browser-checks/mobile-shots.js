@@ -450,13 +450,19 @@ const roomFiles9843 = async (page, data) => {
       let d = null;
       try { d = await res.json(); } catch { d = null; }
       if (!d || !Array.isArray(d.files)) { await r.fulfill({ response: res }); return; }
-      const facts = [
-        { by: 'Ada', made: true, line: 'Spring catalogue: the plan, the dates and who does what' },
-        { by: 'Basil', made: true, line: 'What the three printers charge' },
-        { by: 'Ada', made: false, line: 'Notes from the kickoff call' },
-        { by: 'Basil', made: true },
+      /* Design review asked for several rows: a long name, a file with no first words, a first line long enough to be
+         cut, two makers, one nobody made. The names and facts are made up; the answer keeps the board's own shape. No
+         row carries a fingerprint, so the four shots agree (it fills in a moment after a real list opens). */
+      const day = (n) => new Date(Date.UTC(2026, 10, 30 - n, 15, 0, 0)).toISOString();
+      d.files = [
+        { name: 'catalogue-plan.md', size: 4310, modified: day(0), by: 'Ada', made: true, line: 'Spring catalogue: the plan, the dates and who does what' },
+        { name: 'printer-quotes.txt', size: 1822, modified: day(1), by: 'Basil', made: true, line: 'What the three printers charge' },
+        { name: 'photo-shoot-schedule-and-location-notes-for-the-spring-catalogue-second-draft.md', size: 9120, modified: day(2), by: 'Ada', made: true, line: 'Where and when each product is photographed, who brings what, and what to do if it rains on the day of the outdoor shots' },
+        { name: 'price-list.pdf', size: 248000, modified: day(3), by: 'Basil', made: true },
+        { name: 'kickoff-notes.md', size: 2075, modified: day(5), by: 'Ada', made: false, changedBy: 'Basil', line: 'Notes from the kickoff call' },
+        { name: 'cover-photo.jpg', size: 1840000, modified: day(8) },
       ];
-      d.files = d.files.map((f, i) => (facts[i] ? { ...f, ...facts[i] } : f));
+      d.names = d.files.map((f) => f.name); d.total = d.files.length;
       await r.fulfill({ response: res, body: JSON.stringify(d) });
     } catch { /* the page closed at teardown (#6022) */ }
   });
@@ -471,7 +477,7 @@ const roomFilesSeen9843 = async (page) => {
   const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('#docs-list .pj-doc').length, lines: [...document.querySelectorAll('#docs-list .pj-doc-l')].map((l) => l.textContent),
     meta: [...document.querySelectorAll('#docs-list .pj-doc-w')].map((w) => w.textContent).join(' | ') }));
   if (!seen.rows) throw new Error('room files: the Documents view shows no rows');
-  if (!seen.lines.length || !/made by Ada/.test(seen.meta)) throw new Error('room files: no row says who made it or what it is: ' + JSON.stringify(seen).slice(0, 300));
+  if (seen.rows !== 6 || seen.lines.length !== 4 || !/made by Ada/.test(seen.meta) || !/made by Basil/.test(seen.meta) || !/first changed by Ada/.test(seen.meta) || /fingerprint/.test(seen.meta)) throw new Error('room files: no row says who made it or what it is: ' + JSON.stringify(seen).slice(0, 300));
 };
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */
