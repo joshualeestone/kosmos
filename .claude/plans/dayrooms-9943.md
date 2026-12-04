@@ -1,0 +1,25 @@
+# dayrooms-9943 (kosmos#9943): `kosmos feedback day` shows room posts and messages with other agents
+
+**Finished looks like:** the day summary an agent reads before its feedback report shows how much it posted in rooms and messaged other agents that day, so a day spent in rooms does not read as nearly empty. No message text in it.
+
+**Measured before:** `engine/feedbackday.js digest` lists the direct conversation with the person, tasks changed, and day notes. `hadDay` (#9033) already reads the message log for room posts and agent messages, to decide whether to ask for a report at all, but `digest` never showed them.
+
+## Change
+- `roomActivity(log, names, date, dateKey)`: from `messages.record()`, this agent's `post` rows by project, and its `message` rows sent and received, on that day. Counts only. A row is counted once by kind and id (a held message is logged again under its id when it goes). Received means another agent wrote it to this agent; a message between two other agents is not counted.
+- `digest` gains a section after the tasks: `Rooms and other agents today (counts only; read a room with kosmos room <project>):`, then `Room posts: N (project n, ...)` and `Messages with other agents: S sent, R received`. Empty: one line saying none. Unreadable: says Kosmos could not read them, never "none".
+- The "Nothing here today, read the day before" pointer now also needs no room or message activity (a room-only day is a day), and an unreadable log suppresses it, as the other readers do.
+- `readLog` is injectable, like the other readers; the three existing digest test files inject an empty log so none reads a live store.
+
+## Rejected
+- Showing message text or first lines (as the person conversation does). The card says described, not quoted, and the report rules forbid copying names and words.
+- Naming the other agents. The report must not carry names; counts are enough to remind the writer.
+- Listing each post with its time. A busy room day is dozens of lines; the count per room plus `kosmos room <project>` is enough.
+
+## Weakest premise
+That project ids in the digest are acceptable, since the report must not contain project names. The digest already prints project ids for tasks, with the same warning line at its top; this follows it.
+
+## Tests
+`engine/feedbackday-rooms-9943.test.js` (8 tests): counts by room, today only, this agent only; no text or other agent's name in the output (with a control that the rows were read); a held-then-sent message counts once (control: two ids count twice); other spellings of the agent count; messages-only day; unreadable log three ways, never an empty day; a room-only day is not empty (control: an empty day still points back); an asked-for earlier day. One mutant (counting other agents' posts) fails 3 of them.
+
+## Validation
+Focused (Splinter 11-30): the four feedbackday and feedbacknudge test files (48 tests), and the repo-wide meta tests (288 files that list and read files, plus audits and guards): 0 failures. CI runs the suite.
