@@ -388,6 +388,7 @@ const SITE_COUNTS = {
   'render-detail-header-1841.js': [1, 0],
   'render-detail-openai-model-2140.js': [1, 1],
   'render-device-signed-out-401-718.js': [1, 0],
+  'render-diagshow-9853.js': [3, 2],
   'render-dialog-gutter-4506.js': [3, 2],
   'render-disconnect-stop-2570.js': [2, 1],
   'render-dm-earlier-5841.js': [1, 0],
