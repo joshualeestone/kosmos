@@ -143,18 +143,14 @@ enum Board {
     }
 
     /// kosmos#8055 (Angel's read, 12-04): what the screen saw just before an open chat's link closed in front, added to the
-    /// line, so a press on back and the screen's own close no longer read the same. `touchSecondsBefore`: since the last
-    /// touch began anywhere on the window (nil: none this run). `listRemade`: the Agents list page under the chat was made
-    /// anew by SwiftUI since the chat opened, which resets the link without any touch.
+    /// line, so a press on back (which always touches) and the screen's own close (which never does) no longer read the
+    /// same. `touchSecondsBefore`: since the last touch began anywhere on the window (nil: none this run).
     static let chatClosedTouchWindow: Double = 3
-    static func chatClosedSeen(touchSecondsBefore: Double?, listRemade: Bool) -> String {
-        let touch: String
+    static func chatClosedSeen(touchSecondsBefore: Double?) -> String {
         if let t = touchSecondsBefore, t >= 0, t <= chatClosedTouchWindow {
-            touch = "the last touch on the screen was \(t < 1 ? "under 1 s" : "\(Int(t)) s") before it (a press on back looks like this)"
-        } else {
-            touch = "no touch on the screen in the \(Int(chatClosedTouchWindow)) s before it"
+            return "the last touch on the screen was \(t < 1 ? "under 1 s" : "\(Int(t)) s") before it (a press on back looks like this)"
         }
-        return listRemade ? touch + "; the list under it had been made again" : touch
+        return "no touch on the screen in the \(Int(chatClosedTouchWindow)) s before it"
     }
 
     /// kosmos#8055: the open chat kept across a cold start, as "<hash of the computer's host>\n<agent session>\n<name>\n<seconds
