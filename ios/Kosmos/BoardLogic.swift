@@ -104,6 +104,10 @@ enum Board {
         /// The app started with a chat recorded as open: iOS ended it while away, or the person did. Writes no line
         /// (chatClosedCause): a launch may reopen the chat instead (launchChat); otherwise the list shows.
         case relaunched
+        /// kosmos#8055 (Angel's read, 12-04): a chat a launch reopened, closed by the app once the first list came in
+        /// (checkReopened), with which of reopenedGoneWhy's reasons. It used to write no line, so a chat that showed for a
+        /// second and then gave way to the list left no note at all.
+        case reopenGone(why: String)
     }
     /// A close within this many seconds of the app coming back is taken as the screen's, not a press on back.
     static let chatClosedSoonAfterReturn: Double = 3
@@ -124,7 +128,33 @@ enum Board {
             // Josh 11-07 (TestFlight, "kind of a weird error"): iOS ending the app while away is not a loss the person needs
             // told about. A launch may reopen the chat instead (launchChat); otherwise the list shows, with no line.
             return nil
+        case .reopenGone(let why):
+            return "the app reopened it after starting again, then closed it: " + why
         }
+    }
+
+    /// kosmos#8055 (Angel's read, 12-04): which of checkReopened's conditions closed a reopened chat. Before, one device-log
+    /// line stood for all four, and none reached the screen.
+    static func reopenedGoneWhy(keptHost: String?, hostNow: String?, session: String, sessions: [String]) -> String {
+        if hostNow == nil { return "the first list came in with no computer address" }
+        if hostNow != keptHost { return "the first list came from another computer" }
+        if sessions.isEmpty { return "the first list came in empty" }
+        return sessions.contains(session) ? "the app did not record why" : "its agent was not on the first list"
+    }
+
+    /// kosmos#8055 (Angel's read, 12-04): what the screen saw just before an open chat's link closed in front, added to the
+    /// line, so a press on back and the screen's own close no longer read the same. `touchSecondsBefore`: since the last
+    /// touch began anywhere on the window (nil: none this run). `listRemade`: the Agents list page under the chat was made
+    /// anew by SwiftUI since the chat opened, which resets the link without any touch.
+    static let chatClosedTouchWindow: Double = 3
+    static func chatClosedSeen(touchSecondsBefore: Double?, listRemade: Bool) -> String {
+        let touch: String
+        if let t = touchSecondsBefore, t >= 0, t <= chatClosedTouchWindow {
+            touch = "the last touch on the screen was \(t < 1 ? "under 1 s" : "\(Int(t)) s") before it (a press on back looks like this)"
+        } else {
+            touch = "no touch on the screen in the \(Int(chatClosedTouchWindow)) s before it"
+        }
+        return listRemade ? touch + "; the list under it had been made again" : touch
     }
 
     /// kosmos#8055: the open chat kept across a cold start, as "<hash of the computer's host>\n<agent session>\n<name>\n<seconds

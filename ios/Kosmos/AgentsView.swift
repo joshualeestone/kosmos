@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // kosmos#6838 slice 1: the native Agents tab, built to Mona Lisa's slice 1 spec (#6838, 21 Oct): one inset list of
 // agents with picture, status dot, name, role and the board's own status word, the board's light and dark colours,
@@ -39,6 +40,8 @@ struct AgentsView: View {
     /// kosmos#8055: the chat a launch reopened, and the computer it was reopened on, until the first completed list read.
     @State private var reopenedSession: String?
     @State private var reopenedHost: String?
+    /// kosmos#8055 (Angel's read, 12-04): how many times the list page had been made when the open chat opened.
+    @State private var listMadeAtOpen = 0
     #if DEBUG
     private static var sampleOpened = false
     #endif
@@ -100,6 +103,7 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
+            .background(ListMadeProbe())   // kosmos#8055: counts the page being made anew, and notes touches
             .safeAreaInset(edge: .bottom) { if let closedNote { closedLine(closedNote) } }
             .navigationTitle("Agents")
             // kosmos#7343 (Josh 10-27, Mona Lisa's design): one bar on Agents, Projects and Tasks, no big title (the
@@ -149,6 +153,7 @@ struct AgentsView: View {
         .onChange(of: openAgent?.session) { _ in
             if let a = openAgent {
                 client.chatOpen = (session: a.session, name: a.name, epoch: client.chatEpoch); client.chatClosedAway = false; client.chatClosedAwaySaidBy = nil
+                listMadeAtOpen = ListMadeProbe.made
                 UserDefaults.standard.set(a.name, forKey: Board.openChatKey); closedNote = nil
                 // kosmos#8055: kept for a cold start, with the computer it is on, so a launch after iOS ended the app reopens it.
                 // A chat that continues the kept one (a reopen) keeps its first time, so the window does not restart.
@@ -218,7 +223,17 @@ struct AgentsView: View {
             guard visible else { return }
             // Only a return from the background restarts it, not a passing Face ID prompt or Control Center.
             if phase == .background { wasBackground = true; client.stop() }
-            else if phase == .active && wasBackground { wasBackground = false; client.start(); push.refreshPermission(registerIfAllowed: true) }
+            else if phase == .active && wasBackground {
+                wasBackground = false; client.start(); push.refreshPermission(registerIfAllowed: true)
+                #if DEBUG
+                // kosmos#8055 (Angel's read, 12-04), KOSMOS_SAMPLE_SCREENCLOSE=1: one second after a return, what the link's own
+                // setter does when the screen closes the chat (linkClosed, then closed), so a UI test can read the line a close
+                // with no touch writes. A Debug sample run only.
+                if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCREENCLOSE"] == "1", openAgent != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if openAgent != nil { linkClosed(); openAgent = nil } }
+                }
+                #endif
+            }
         }
     }
 
@@ -228,9 +243,13 @@ struct AgentsView: View {
         guard let s = reopenedSession,
               let stays = Board.reopenedChatStays(session: s, keptHost: reopenedHost, hostNow: client.macURL?.host, listRead: client.fresh,
                                                   sessions: client.agents.map(\.session)) else { return }
+        let reopenedHostWas = reopenedHost
         reopenedSession = nil; reopenedHost = nil
         guard !stays, openAgent?.session == s else { return }
-        NSLog("[Chat] a reopened chat's agent is not on this computer's list: back to the list")
+        let gone = Board.reopenedGoneWhy(keptHost: reopenedHostWas, hostNow: client.macURL?.host, session: s,
+                                         sessions: client.agents.map(\.session))
+        NSLog("[Chat] a reopened chat closed: %@", gone)
+        noteClosed(openAgent?.name ?? "", .reopenGone(why: gone))
         // The record goes here, not only in the open chat's change handler, which a same-turn open and close may skip.
         UserDefaults.standard.removeObject(forKey: Board.openChatKey)
         UserDefaults.standard.removeObject(forKey: Board.openChatKeptKey)
@@ -292,11 +311,22 @@ struct AgentsView: View {
         let seconds = client.cameBackAt.map { Date().timeIntervalSince($0) }
         // Every link close goes to the device log with its timing, line or not, so the log can rule the screen in or out.
         NSLog("[Chat] the open chat's link closed, %@", seconds.map { String(format: "%.1f s after the app came back", $0) } ?? "with no return seen since the app last left")
-        noteClosed(a.name, .popped(secondsSinceReturn: seconds))
+        // kosmos#8055 (Angel's read, 12-04): a press on back always touches the screen and a rebuild of the page under the link
+        // never does, so the line says which it saw. A page made again just after the close is added half a second later.
+        let touch = TouchNoter.lastTouch.map { Date().timeIntervalSince($0) }
+        let madeAtOpen = listMadeAtOpen, remadeAtClose = ListMadeProbe.made > madeAtOpen
+        NSLog("[Chat] at the close: last touch %@, list made %d times since the chat opened", touch.map { String(format: "%.1f s before", $0) } ?? "none this run",
+              ListMadeProbe.made - madeAtOpen)
+        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, listRemade: remadeAtClose))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard !remadeAtClose, ListMadeProbe.made > madeAtOpen else { return }
+            NSLog("[Chat] the list under the closed chat was made again just after the close")
+            if let note = closedNote, note.hasSuffix(".") { closedNote = String(note.dropLast()) + "; the list under it was made again just after." }
+        }
     }
 
     // kosmos#8055: shows the line, and logs the cause to the device log too, so it survives a dismissed line.
-    private func noteClosed(_ name: String, _ close: Board.ChatClose, noticedLater: Bool = false) {
+    private func noteClosed(_ name: String, _ close: Board.ChatClose, noticedLater: Bool = false, seen: String? = nil) {
         guard let cause = Board.chatClosedCause(close) else {
             // kosmos#8055 review 6: a relaunch shows no line, but the device log still records it.
             if close == .relaunched { NSLog("[Chat] the app had started again with a chat recorded open (no line shown)") }
@@ -305,7 +335,7 @@ struct AgentsView: View {
         let change = client.lastTabsChange
         let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) },
                                      // Review 1: a close found later happened in a state nobody recorded, so none is named.
-                                     connection: noticedLater ? "" : client.phase.word)
+                                     connection: noticedLater ? "" : client.phase.word) + (seen.map { "; " + $0 } ?? "")
         NSLog("[Chat] an open chat closed: %@", why)
         closedNote = Board.chatClosedLine(name: name, why: why, at: Date().formatted(date: .omitted, time: .shortened), noticedLater: noticedLater)
     }
@@ -315,6 +345,7 @@ struct AgentsView: View {
         HStack(alignment: .top, spacing: 8) {
             Text(text).font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+                .accessibilityIdentifier("chat-closed-note")
             Button { closedNote = nil } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44) }
                 .accessibilityLabel("Dismiss")
         }
@@ -1227,4 +1258,44 @@ private struct StarSparks: View {
         .allowsHitTesting(false)
         .onAppear { withAnimation(.easeOut(duration: 0.55)) { flown = true } }
     }
+}
+
+/// kosmos#8055 (Angel's read, 12-04): an empty view behind the Agents list page. SwiftUI makes it again only when it makes the
+/// page again, which also resets the open chat's link to closed, so the count says whether that happened. It also puts a
+/// TouchNoter on its window, once.
+struct ListMadeProbe: UIViewRepresentable {
+    static var made = 0
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let w = window, !(w.gestureRecognizers ?? []).contains(where: { $0 is TouchNoter }) else { return }
+            w.addGestureRecognizer(TouchNoter())
+        }
+    }
+    func makeUIView(context: Context) -> Probe {
+        Self.made += 1
+        let v = Probe()
+        v.isUserInteractionEnabled = false
+        v.isAccessibilityElement = false
+        return v
+    }
+    func updateUIView(_ uiView: Probe, context: Context) {}
+}
+
+/// kosmos#8055 (Angel's read, 12-04): notes when a touch begins anywhere on its window, a back button and the edge swipe
+/// included, and then fails at once, so it never takes, delays or cancels a touch meant for anything else.
+final class TouchNoter: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    static var lastTouch: Date?
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        Self.lastTouch = Date()
+        state = .failed
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
