@@ -6453,7 +6453,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     /// The last line written, so a loop that asks every few seconds writes only when its answer changes.
     private var lastRelaunchLog: String?
-    /// kosmos#9901: read once per process and removed, so a later start does not show it again.
+    /// kosmos#9901: read once per process and removed, so a later start does not show it again; handed to the first web
+    /// view only, since a web view built later starts with empty sessionStorage and would show it a second time.
     private var carriedWhatsNewRead = false
     private var carriedWhatsNewSource: String?
     func carriedWhatsNew() -> String? {
@@ -6463,6 +6464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             carriedWhatsNewSource = Self.carriedWhatsNewScript(record: rec, now: Date().timeIntervalSince1970, myPid: Int(getpid()))
             if rec != nil { UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey) }
         }
+        defer { carriedWhatsNewSource = nil }
         return carriedWhatsNewSource
     }
     /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
@@ -6544,6 +6546,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 let go = { [weak self] in
                     guard let self else { return }
                     if self.ownDialogOpen {
+                        // The kept What's New is for this restart only: a later restart may come after it was closed.
+                        UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
                         DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                             self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt, toldGaveUp: toldGaveUp,
                                                askedBefore: askedBefore)

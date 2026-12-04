@@ -30,14 +30,14 @@ function appQuestion() {
 
 /* The page's restart answer, published as the page publishes it, with nothing typed or sent (updateNothingToLose true).
    whatsNewOpen: the What's New window is in the document. lastActivity: ms ago the person last used the window. */
-function ask({ whatsNewOpen = false, pending = false, lastActivityAgo = 10 * 60 * 1000, loading = false } = {}) {
+function ask({ whatsNewOpen = false, pending = false, lastActivityAgo = 10 * 60 * 1000, loading = false, nothingToLose = true } = {}) {
   const win = { kosmosLastActivity: Date.now() - lastActivityAgo, kosmosWhatsNewPending: pending, kosmosWhatsNewSince: Date.now() };
   const doc = { readyState: loading ? 'interactive' : 'complete', getElementById: (id) => (id === 'whatsnew' && whatsNewOpen ? {} : null) };
   const pubs = SCRIPT.match(/^if \(typeof window !== 'undefined'\) window\.kosmos(SafeToRestart|RestartHoldWhy) = \(\) => \{\n[\s\S]*?\n\};$/mg) || [];
   assert.ok(pubs.some((p) => p.includes('kosmosSafeToRestart')), 'CONTROL: the page no longer publishes kosmosSafeToRestart');
   const lifted = page.liftAll(SCRIPT, ['restartHold'].concat(SCRIPT.includes('function restartHoldWhy(') ? ['restartHoldWhy'] : []));
   new Function('window', 'document', 'updateNothingToLose',
-    'const RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + lifted + '\n' + pubs.join('\n'))(win, doc, () => true);
+    'const RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + lifted + '\n' + pubs.join('\n'))(win, doc, () => nothingToLose);
   return new Function('window', 'document', 'return ' + appQuestion() + ';')(win, doc);
 }
 
@@ -50,6 +50,9 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
   assert.equal(ask(), true, 'CONTROL: nothing open and nothing to lose: the restart goes ahead');
   assert.equal(ask({ whatsNewOpen: true, lastActivityAgo: 5 * 1000 }), 'hold', 'the person just used the window: a plain hold, never cut short');
   assert.equal(ask({ pending: true }), 'hold', 'What\'s New still deciding (not yet open): a plain hold, as before');
+  assert.equal(ask({ whatsNewOpen: true, nothingToLose: false }), 'hold',
+    'words not sent yet under What\'s New: a plain hold, never the unattended restart that would lose them');
+  assert.equal(ask({ nothingToLose: false }), false, 'CONTROL: the same words with What\'s New closed are reported as would-lose');
   assert.equal(ask({ loading: true }), 'loading', 'a page still loading says so');
 });
 
