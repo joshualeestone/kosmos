@@ -231,6 +231,9 @@ if [ "$uikit" = 1 ]; then
   classes="$classes UnsentDraftUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
   classes="$classes TableBubbleUITests:2"
+  # kosmos#9644 step 2: GoToRowUITests (4), the list goes to one row and puts it in the middle of what shows (above the
+  #   screen; at a large text size; near the end it goes to the end; a row that is not there moves nothing).
+  classes="$classes GoToRowUITests:4"
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
