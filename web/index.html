@@ -21561,10 +21561,10 @@ window.kosmosMeasureScrollbarWidth();
            turned on, kept on this computer through updates. It changes only what the cards show; nothing recorded changes. -->
       <div class="setrow" id="diagshow-row">
         <div><b>Show diagnostic messages</b>
-          <p class="dhint" style="margin:2px 0 0;">Shows a short note on an agent's card when Kosmos missed some of its reports or could not check on it just now. It is for finding problems, and you can leave it off.</p></div>
+          <p class="dhint" style="margin:2px 0 0;">Shows a short note on an agent's card when Kosmos missed some of its reports. It is for finding problems, and you can leave it off.</p></div>
         <button class="toggle" id="diagshow-toggle" role="switch" aria-label="Show diagnostic messages" hidden><i></i></button>
       </div>
-      <p class="dhint" id="diagshow-note" role="status" style="margin:4px 0 0;"></p>
+      <p class="dhint" id="diagshow-note" role="status" tabindex="-1" style="margin:4px 0 0;"></p>
       <div class="setrow" id="diag-row">
         <div><b>Save a diagnostics file</b>
           <p class="dhint" style="margin:2px 0 0;">For the people who build Kosmos: each agent's state, recent problems and the board's last log lines. Keys, email addresses, user folders and this computer's names are taken out first. Your messages are not collected, though a log line can quote a few words of one. It is saved on this computer; nothing is sent anywhere.</p></div>
@@ -23735,9 +23735,6 @@ const STATE_READ_SAY = {
 };
 function stateReadOf(a) {
   const r = a && typeof a === 'object' && 'stateRead' in a ? a.stateRead : '';
-  /* kosmos#9853: "remembered" (an older reading shown while a check failed) is a diagnostic; "unreadable" explains the
-     card's Can't tell and stays. typeof-guarded: page tests lift this function alone. */
-  if (r === 'remembered' && !(typeof diagShown === 'function' && diagShown())) return '';
   return Object.prototype.hasOwnProperty.call(STATE_READ_SAY, r) ? r : '';
 }
 /* The attributes for a state pill: a title to hover and the mark the CSS draws. Empty for a fresh look. */
@@ -51315,8 +51312,8 @@ readTextSize().then((size) => { if (bootTextSize === TSZ_EPOCH) applyTextSize(si
 /* kosmos#9853: Show diagnostic messages, #4025's App icon switch's shape (review round 1): painted only from what the
    board holds (a failed read hides it with a sentence, never a guessed Off), read at load for the cards and again each
    time Settings opens, and a click saves and draws the board's answer. One epoch for reads and saves, so an older answer
-   never paints over a newer one; DIAG_SHOW only ever takes a value the board said. The cards read DIAG_SHOW on their
-   next paint (the poll repaints every few seconds). */
+   never paints over a newer one; DIAG_SHOW only ever takes a value the board said. The cards in this window read DIAG_SHOW
+   on their next paint; a change made in another window reaches this one when it reloads or opens Settings. */
 let DS_EPOCH = 0;
 let DS_SAVING = false;
 async function paintDiagShow() {
