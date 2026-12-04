@@ -44,7 +44,7 @@
 # beta "merge fast" call, #835), so this cannot block a merge. It is the second
 # visible signal create-pr's CI-watch already honors, and it is the signal a page
 # change should read before merging. Since #9889 it runs on ubuntu-latest, with the
-# Mac-only checks in browser-checks-macos (see the #9889 note above).
+# Mac-only checks in browser-checks-macos (see the #9889 note below).
 #
 # 🛑 IF THIS IS EVER MADE A REQUIRED STATUS CHECK, DO NOT LEAVE IT PATH-FILTERED. A
 # required check that is path-filtered NEVER REPORTS on a PR that touches none of the
@@ -115,8 +115,12 @@
 #   - `browser-checks-macos` (macos-latest) runs the listed names only, and is skipped when the PR runs none.
 #     Today it runs on every PR that runs this workflow: 4 checks in the fixed allowlist are on the list
 #     (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
-#   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so the check name
-#     merge watchers read never shows a skip (which reads as a pass) for a broken selection.
+#   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so that name never
+#     shows a skip (which reads as a pass) for a broken selection.
+#   - 🛑 browser-checks-macos IS A GATE OF THE SAME WEIGHT, not an extra. The #2085 keystone pair this workflow exists
+#     for (render-gated-next, click-first-run) is on the Mac-only list (a Linux board drops those first-run panes,
+#     #5877), so on a PR it runs ONLY there. A reader or merge watcher that reads only `browser-checks` would merge
+#     with the keystone red or pending: read both names.
 # The full layer still runs on macOS every night (browser-checks-full.yml) and in every cut on Mortals, so a
 # check that is green on Linux and red on a Mac is caught before anything is served (Baron's ruling on #9889).
 # Where the caveats below say macos-latest, that is now true of browser-checks-macos and the nightly only.
@@ -222,7 +226,6 @@ jobs:
       # kosmos#9889: the fixed allowlist PLUS the checks the selection step named, split by
       # docs/browser-checks/mac-only.txt. A malformed list makes bc-mac-only.js throw and fails this job, and
       # browser-checks then goes red at its first step.
-      # set -f: the names are passed unquoted so they split into words; no name may expand as a glob.
       - name: 'which checks run on Linux and which on macOS (docs/browser-checks/mac-only.txt, #9889)'
         id: split
         env:
@@ -297,8 +300,7 @@ jobs:
             render-muse-signin-3939
         run: |
           set -o pipefail
-          set -f
-          node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-} | tee -a "$GITHUB_OUTPUT"
+          node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}" | tee -a "$GITHUB_OUTPUT"
 
   browser-checks:
     needs: select
@@ -362,7 +364,8 @@ jobs:
       # 🔑 CI RUNS ONLY THE TIMING-INSENSITIVE, HEADLESS-ROBUST DOM-STATE SUBSET
       # (#2445). The full 3b suite has many timing/animation/paint checks ("within
       # 20s a progress row appeared", "the mark drew") that FLAKE on the slow,
-      # headless macos-latest runner -- they are both slow-runner-fragile AND
+      # headless macos-latest runner (measured 2026-09-07; since #9889 this job is on ubuntu-latest, and the
+      # list stands as the timing-robust DOM-state class it names) -- they are both slow-runner-fragile AND
       # headless-weak (SwiftShader software rendering), so in CI they are
       # false-RED-prone and low-confidence. KOSMOS_BC_CI_ALLOWLIST names the
       # DOM-state gate class this card exists for (the #2085 class: element

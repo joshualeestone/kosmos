@@ -13,7 +13,10 @@ Baron picked the shape on #9889 (issuecomment-7416745462), from April's proposal
 ## Baron's conditions
 1. reasons, a stale-name test, untraced needs a card: done (0 untraced: update-toast traced to the Linux update pointer #7281, orgchart-phone-718 to #5052's touch finding).
 2. Linux job keeps `browser-checks`, Mac job `browser-checks-macos`, plus `browser-checks-select`: done. Say all three in Fleet Builders when the PR opens (it runs the Mac job on every page PR from then on) and again at merge. A select failure turns `browser-checks` red, never a skip.
-3. Before/after Mac minutes on the PR; after merge, read the first 20 PR runs on Linux for reds that pass on a rerun.
+3. Before/after Mac minutes AND Mac queue wait on the PR (the Mac job still runs on every page PR, so the number of Mac jobs per PR does not fall until the 4 fixed-list Mac-only checks can run on Linux); after merge, read the first 20 PR runs on Linux for reds that pass on a rerun.
+
+## Gate weight
+The #2085 keystone pair (render-gated-next, click-first-run) is on the Mac-only list, so on a PR it runs only in browser-checks-macos. Baron's merge pool and every watcher must read browser-checks-macos as a gate of the same weight as browser-checks; say so when the PR opens.
 
 ## Validation
 Focused (Splinter 11-30): the new test 5/5 and a stale-name mutant red; test-browser-checks-workflow.sh green with three mutants red (Mac job on ubuntu, no skip condition, no pipefail); the split step's script run from the parsed YAML with a malformed list (rc 1) and a no-pipefail control (rc 0); browser-checks-pr-select-4119, tools.browser-checks-wired, test-ci-created-url-6742 green. The pull request's own run is the end-to-end proof (it changes the workflow, so it runs it).
