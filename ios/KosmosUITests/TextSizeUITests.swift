@@ -20,8 +20,18 @@ final class TextSizeUITests: XCTestCase {
 
     // The row is one stepper to accessibility, with no child buttons a test can reach, so the test taps the real minus
     // (left end) and plus (right end) where a finger would. Its value is read from the stepper.
-    private func press(_ row: XCUIElement, up: Bool) {
+    private func press(_ row: XCUIElement, up: Bool, in app: XCUIApplication) {
+        if !row.waitForExistence(timeout: 3) {
+            print("TEXTSIZE-TREE the size row is gone before a tap:\n\(app.debugDescription)")
+            XCTFail("the Text size row cannot be found after a size change"); return
+        }
         row.coordinate(withNormalizedOffset: CGVector(dx: up ? 0.94 : 0.06, dy: 0.5)).tap()
+    }
+
+    // The step is stored on the simulator, so a test that changed it leaves it for the next launch: start at the default.
+    private func resetIfNeeded(_ app: XCUIApplication) {
+        let reset = element(app, "settings-text-size-reset")
+        if reset.waitForExistence(timeout: 3) { reset.tap() }
     }
 
     private func waitValue(_ row: XCUIElement, _ value: String) -> Bool {
@@ -33,13 +43,14 @@ final class TextSizeUITests: XCTestCase {
         defer { app.terminate() }
         let row = element(app, "settings-text-size-row")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
-        XCTAssertEqual(row.value as? String, "100% (default)", "the row's value at the default")
+        resetIfNeeded(app)
+        XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
         XCTAssertFalse(element(app, "settings-text-size-reset").exists, "Reset shows at the default")
         let preview = element(app, "settings-text-size-preview")
         XCTAssertTrue(preview.exists, "no preview")
         let before = preview.frame.height
 
-        press(row, up: true)
+        press(row, up: true, in: app)
         if !waitValue(row, "112.5%") {
             print("TEXTSIZE-TREE after one tap on plus:\n\(app.debugDescription)")
             XCTFail("one tap on plus did not read 112.5% (the row \(row.exists ? "reads \(row.value as? String ?? "nothing")" : "is gone"))")
@@ -50,7 +61,7 @@ final class TextSizeUITests: XCTestCase {
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
         XCTAssertGreaterThan(after, before, "the preview's bubble did not grow with a step up")
 
-        press(row, up: false); press(row, up: false)
+        press(row, up: false, in: app); press(row, up: false, in: app)
         XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
     }
@@ -63,7 +74,8 @@ final class TextSizeUITests: XCTestCase {
         defer { app.terminate() }
         let size = element(app, "settings-text-size-row")
         XCTAssertTrue(size.waitForExistence(timeout: 20), "no Text size row in Settings")
-        for _ in 0..<taps { press(size, up: true); Thread.sleep(forTimeInterval: 0.4) }
+        resetIfNeeded(app)
+        for _ in 0..<taps { press(size, up: true, in: app); Thread.sleep(forTimeInterval: 0.4) }
         let value = size.value as? String ?? ""
         if taps > 0 { XCTAssertNotEqual(value, "100% (default)", "taps on plus did not change the size") }
         let row = app.buttons["settings-account"]
