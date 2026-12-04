@@ -213,11 +213,14 @@ function tellStuck({ rows, told, now, tell }) {
         told.add(row.key);
         // told before this board started, within the day: not again this episode
         if (onDisk && onDisk.state === r.state && onDisk.toldAt !== null && onDisk.toldAt <= now && now - onDisk.toldAt < TOLD_HOLD_MS) continue;
-        writeTold(row.key, { state: r.state, toldAt: now });
         // tell writes stdout + fires a phone push; wrap it exactly as crashloop.tellLoops does, so a throw
         // (EPIPE on stdout, a phonenotify error) for one agent neither aborts this tick's remaining rows and
         // the two prune loops below, nor is retried this episode (told is already set -- the sibling's choice).
-        try { tell(row.key, r, row.shown || row.key); } catch { /* a failed push is not retried this episode */ }
+        let answer = false;
+        try { answer = tell(row.key, r, row.shown || row.key); } catch { /* a failed push is not retried this episode */ }
+        // kosmos#7446 review 2: recorded on disk only when the push was not refused (ownbounds.tellBounds' shape: a
+        // false answer is not told), so a push that never went is tried again after a restart.
+        if (answer !== false) writeTold(row.key, { state: r.state, toldAt: now });
       }
     } else {
       told.delete(row.key);

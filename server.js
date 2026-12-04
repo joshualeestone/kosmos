@@ -33731,7 +33731,9 @@ function start(port = PORT) {
             tell: (key, r, shown) => {
               process.stdout.write(`stuck-terminal: ${shown} (${key}) stuck on ${r.state} for ${Math.round(r.forMs / 60000)} min; told the person\n`);
               const stuckId = 'stuckterminal:' + key + ':' + r.sinceAt;
-              if (phonenotify.happened({ kind: 'needs_you', id: stuckId, agent: shown, session: key, project: null })) require('./engine/needsyouack').remember(key, stuckId);   // kosmos#8024
+              const sent = phonenotify.happened({ kind: 'needs_you', id: stuckId, agent: shown, session: key, project: null });
+              if (sent) require('./engine/needsyouack').remember(key, stuckId);   // kosmos#8024
+              return sent;   // kosmos#7446: a refused push is not recorded as told, so a restart tries it again
             },
           });
           /* #5154 slice B: the own-bounds sweep, over the SAME roster read. sweepRoster owns the null-skip
