@@ -15,7 +15,7 @@ report on the card.
 "Its last turn failed, so it is not answering" and grok's own reason after a colon when it gives one
 (one line, at most 300 characters).
 
-Nothing on the board changes. The board already knows this report: an automatic working does not clear it, a second
+No board code changes. The board already knows this report: an automatic working does not clear it, a second
 failure keeps it, and the next turn that completes (grok's `Stop`, an automatic idle) clears it (selfreport, #6209).
 
 ## Calls I made
@@ -45,8 +45,28 @@ failure keeps it, and the next turn that completes (grok's `Stop`, an automatic 
 
 - `StopCancelled` (an interrupted turn) still reports idle, and that idle clears a standing failed-turn block though
   an interrupt proves nothing about the provider. The next failed turn puts the block back.
-- A failed-turn block that lands over an agent's own wait on a person keeps the block after a good turn (the #6209
-  review 7 residual, unchanged, the same as for Claude).
+- A failed-turn block that lands over an agent's own wait on a person replaces that question on the card, and keeps
+  the block after a good turn until the agent reports again (the #6209 review 7 residual, the same as for Claude).
+  Before this change Grok's idle could not take a person's question off the card; now a failed turn can.
+
+## What a Grok agent now shares with a Claude agent in this state (review 1, all minor, none changed)
+
+The board's rules for a standing automatic provider block were written for Claude and name no runner, so a Grok agent
+with a failed turn now gets them too. Read by the reviewer in the code, not run:
+
+- Room posts held while the failed turn worked are not flushed at its end (the flush is on idle only). They go with
+  the next completed turn or the next typed arrival.
+- Unaddressed room posts are typed into the agent instead of held while the block stands, so each can start another
+  failing turn while the provider refuses.
+- A failed turn does not end a turn for the repeating-tool-failure count.
+- No phone push, no restart, no nudge, no usage-limit or sign-in hold, and nothing withholds a message from the
+  agent: the reviewer traced each of those and none keys on this block.
+
+## Review
+
+One round, nothing above minor. Taken: two stale comments in the bridge, and this section. Not taken: a test of the
+route's own mapping of `text` to the report's words (read as correct, not pinned for this body), and tests of the two
+residuals above.
 
 ## Tests
 
