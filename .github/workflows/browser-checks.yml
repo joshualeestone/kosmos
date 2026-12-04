@@ -111,10 +111,10 @@
 # check's own Mac setup, 11 fonts, 2 WebKit on Linux, 1 synthetic touch). So:
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
-#   - `browser-checks` (ubuntu, the check name merge watchers read) runs every name not on the list;
+#   - `browser-checks` (ubuntu) runs every name not on the list;
 #   - `browser-checks-macos` (macos-latest) runs the listed names only, and is skipped when the PR runs none.
-#     Today it runs on every PR that runs this workflow: 4 checks in the fixed allowlist are on the list
-#     (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
+#     As of 2026-12-04 it runs on every PR that runs this workflow: 4 checks in the fixed allowlist were on the
+#     list then (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
 #   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so that name never
 #     shows a skip (which reads as a pass) for a broken selection.
 #   - 🛑 browser-checks-macos IS A GATE OF THE SAME WEIGHT, not an extra. The #2085 keystone pair this workflow exists
@@ -401,8 +401,8 @@ jobs:
           fi
 
   # kosmos#9889: the checks measured red on Linux and green on a Mac, each with its cause in
-  # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them (today every PR that runs
-  # this workflow: 4 fixed-allowlist checks are on the list).
+  # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them (as of 2026-12-04 every PR
+  # that runs this workflow: 4 fixed-allowlist checks were on the list then).
   browser-checks-macos:
     needs: select
     if: needs.select.outputs.mac != ''
