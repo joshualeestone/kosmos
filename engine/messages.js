@@ -2769,7 +2769,7 @@ function atRuns(text, oneLine) {
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
   'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
   'output', 'inject', 'autowired', 'entity', 'bean', 'get', 'post', 'put', 'delete', 'prop', 'watch', 'ignore', 'all', 'everyone']);
-function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
+function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint, projectId) {
   try {
     const nameKey = require('./agentnames').nameKey;
     const members = (Array.isArray(recipients) ? recipients : []).filter((m) => typeof m === 'string' && m);
@@ -2857,7 +2857,11 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
       /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
          by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
-      + " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
+      /* kosmos#9874: the room's own id when it is a plain one (letters, digits, - and _, as a project id is made), so the
+         step can be run as written; anything else keeps the placeholder, never a shell character in a command. */
+      + ' If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold '
+      + (typeof projectId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(projectId) ? projectId : '<project-id>')
+      + " <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
          person (personNote then says it), so the pointer is given once. */
@@ -3334,7 +3338,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
-    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys)),
+    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys), projectId),
     /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */

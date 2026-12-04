@@ -57,7 +57,7 @@ const note = (text, agents, members) => send({ text }, agents, members).ambiguou
 test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
+const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold " + PROJECT + " <task-number> --for-you --because '<what you need>'.";
 
 test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
   for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @Marla.', '@Marla']]) {
@@ -167,4 +167,18 @@ test('kosmos#9874: in a post of several lines, a run before a lower-case word is
   { const text = 'fix:\n@Sendable @MainActor any Foo'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   // Accepted, the quiet side: a request that opens with another verb is silent in a post of several lines.
   assert.equal(send({ text: 'Hi\n@Marla and @Quist open the PR when ready' }).ambiguousNote, undefined);
+});
+
+/* kosmos#9874: the note names the room's own id in the hold step, so it can be run as written; an id that is not a plain
+   one (a shell character, a space, empty, not a string) keeps the placeholder, so no command it prints runs anything
+   but the hold. */
+test('kosmos#9874: the hold step names this room by its id, and only a plain id', () => {
+  const roster = [];
+  const note = (pid) => messages.unmatchedNote('@Marla: sign', ['kano'], roster, 'leo', '@Marla: sign', [], false, pid);
+  assert.match(note('henderson-lease'), /kosmos task hold henderson-lease <task-number> --for-you/);
+  assert.match(note('Fleet_2'), /kosmos task hold Fleet_2 <task-number>/);
+  for (const pid of ['a;rm -rf x', 'two words', '$(id)', '-x', '', undefined, null, 7, 'x'.repeat(65)]) {
+    const n = note(pid);
+    assert.match(n, /kosmos task hold <project-id> <task-number>/, 'kosmos#9874: ' + JSON.stringify(pid) + ': ' + n);
+  }
 });
