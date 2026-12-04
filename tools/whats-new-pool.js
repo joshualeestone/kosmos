@@ -206,6 +206,11 @@ function stampCommand(pool, platform, version, commit, before) {
    stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
    shown note with no stamp files under since even after the floor; since kosmos#9841 an unreadable commit still stamps
    the notes that release showed (stampShipped), so only its other notes wait. */
+/* kosmos#9841 review 2: is any note this platform marked shown still without a stamp here? (Then the clause about shown
+   notes filing under since is still true.) */
+function shownLeft(pool, platform) {
+  return pool.items.some((it) => it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && !(it.shipped && it.shipped[platform]));
+}
 function neverStamped(pool, platform, shownStamped) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
@@ -317,7 +322,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
       + '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
-      + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, had) + ')' };   // the shown ones were stamped above
+      + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform)) + ')' };   // review 2: the clause while any shown one is unstamped
   }
   let stamped = 0, legacy = 0;
   const stampedTitles = [], legacyTitles = [], earlierTitles = [];
@@ -327,6 +332,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
+    /* kosmos#9841 review 2: carried is a set of TITLES and titles are not unique, so a note written after this release
+       that shares a carried note's title is not this release's (notesFor never carries a since newer than it). */
+    if (typeof it.since === 'string' && /^\d+\.\d+\.\d+$/.test(it.since) && newerFirst(it.since, version) < 0) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
@@ -503,7 +511,8 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing).'
-      + (st.stamped ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
+      + (st.stamped ? (st.note ? ' The notes ' + served.version + ' showed were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand'
+        : ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand') : '') : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
@@ -613,7 +622,8 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
     + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version, ' on Windows'))
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand'
-      + (st.stamped ? '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand' : '') : '')   // review 5
+      + (st.stamped ? (st.note ? '. The notes ' + served.version + ' showed on Windows were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand'
+        : '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand') : '') : '')   // review 5
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
 
@@ -743,11 +753,11 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     const bad = buildRefProblem(platform, positional[1], full, root);
     if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
     const st = stampShipped(pool, platform, positional[1], root, full, after || null);
-    const said = full !== ref ? ' (--ref ' + ref + ' is ' + full + ')' : '';   // kosmos#9841 review 1: a wrong expansion is seen
+    const said = full !== ref ? '--ref ' + ref + ' is ' + full + '. ' : '';   // kosmos#9841 review 1: a wrong expansion is seen
     // kosmos#9841 review 1: a note with stamps (the release's shown notes, its commit's pool unreadable) still writes them.
     if (st.stamped) writePool(pool, poolFile);
-    if (st.note) { process.stderr.write(st.note + (st.stamped ? '; those are written to the pool: commit it' : '') + said + '\n'); return 3; }
-    process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + said + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
+    if (st.note) { process.stderr.write(said + st.note + (st.stamped ? '. The stamps above are written to the pool: commit it' : '') + '\n'); return 3; }
+    process.stdout.write(said + stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
     return 0;
   }
   /* #5713 review 1, kosmos#8924, kosmos#9779: `prod-check` is the cut's read-only check (release.sh 1b-ii); see prodCheck. */

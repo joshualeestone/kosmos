@@ -499,7 +499,7 @@ test('kosmos#9841: an unreadable commit after the floor still stamps the notes t
   } finally { cleanup(h.dir, p.dir, pf.dir); }
 });
 
-test('kosmos#9841: a Windows release stamps only Windows-only shown notes; a hand-recorded release still says its shown notes wait', () => {
+test('kosmos#9841: a Windows release stamps only Windows-only shown notes; stampHint (a release recorded by hand) still says its shown notes wait', () => {
   const h = history();
   try {
     // An untagged note marked shown in 0.8.42 is the Mac's record: a Windows 0.8.42 with an unreadable commit leaves it.
@@ -546,7 +546,8 @@ test('kosmos#9841 review 1: through the real paths, an unreadable commit stamps 
     const short = h.nopool.slice(0, 10);
     const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--pool=' + pf2.file], h.dir));
     assert.equal(r.code, 3, r.said);
-    assert.match(r.said, /those are written to the pool: commit it \(--ref [0-9a-f]{10} is [0-9a-f]{40}\)/);
+    assert.match(r.said, /^--ref [0-9a-f]{10} is [0-9a-f]{40}\. the pool at /);
+    assert.match(r.said, /\. The stamps above are written to the pool: commit it$/m);
     assert.deepEqual(byTitle(pf2.file).P, { mac: '0.8.42' }, 'stamp said it stamped P and did not write it');
     cleanup(pf2.dir);
   } finally {
@@ -583,6 +584,39 @@ test('kosmos#9841 review 1: two promotes before one build still say the stamps a
     const mac = tool.syncWithProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /only the 1 note\(s\) 0\.8\.43 showed/);
-    assert.match(mac.note, /one release late; correct their "shipped" by hand/, 'the late warning was dropped when the commit could not be read');
+    assert.match(mac.note, /The notes 0\.8\.43 showed were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand/, 'the in-between warning was dropped when the commit could not be read');
+    assert.doesNotMatch(mac.note, /Notes that version carried were just stamped/, 'review 2: it says carried, of notes stamped because they were shown');
   } finally { cleanup(r.dir, r.p); }
+});
+
+test('kosmos#9841 review 2: an unreadable commit that stamps none of the shown notes still says they wait', () => {
+  const h = history();
+  try {
+    // Floor set; a note shown in 0.8.42 but written after it, so it is not stamped: the clause about shown notes stays.
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('Late', 1, 'shown', { since: '0.8.43', shownIn: '0.8.42' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.equal(st.stamped, 0);
+    assert.match(st.note, /, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
+    // CONTROL: once every shown note is stamped, the clause goes.
+    const ok = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'shown', { since: '0.8.41', shownIn: '0.8.42' })] };
+    const st2 = tool.stampShipped(ok, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.equal(st2.stamped, 1);
+    assert.match(st2.note, /one release late or more\)$/);
+  } finally { cleanup(h.dir); }
+});
+
+test('kosmos#9841 review 2: a readable commit never stamps a note written after it that shares a carried note\u2019s title', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-dup2-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [item('X', 1, 'pending', { since: '0.8.40' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'c');
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'pending', { since: '0.8.44' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), null);
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.42' }, 'CONTROL: the carried note is stamped');
+    assert.equal(pool.items[1].shipped, undefined, 'a note written after 0.8.42 was stamped as shipped in it');
+    assert.equal(st.stamped, 1);
+  } finally { cleanup(dir); }
 });
