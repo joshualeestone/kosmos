@@ -228,6 +228,60 @@ let unsentIdNext = 0;
    words put back in the box later (the person's own up-arrow history) and press them. */
 const UNSENT_KEEP_MS = 24 * 60 * 60 * 1000;
 const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retry (30 s)
+/* kosmos#9947: a hash of each long line this board pasted into a pane, kept for days. On Mortals (12-04) four agents'
+   boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
+   over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". A box whose text hashes to one of
+   these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).
+   A hash, never the words, and only of a line at least TYPED_MIN long, so a short message cannot be guessed back. */
+const TYPED_FILE = () => path.join(store.ROOT, 'typed-lines.json');
+const TYPED_MIN = 200;
+const TYPED_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const TYPED_PER_PANE = 5;
+const TYPED_PANES = 200;
+let typedLines = null;   // target -> [{ h, at }], newest last
+function typedHash(text) { return require('node:crypto').createHash('sha256').update(squash(text), 'utf8').digest('hex'); }
+function loadTyped() {
+  if (typedLines) return;
+  typedLines = new Map();
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8')); } catch { return; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  for (const [target, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue;
+    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at));
+    if (keep.length) typedLines.set(target, keep.slice(-TYPED_PER_PANE));
+  }
+}
+function saveTyped() {
+  const out = {};
+  for (const [target, list] of typedLines) out[target] = list;
+  try {
+    const file = TYPED_FILE();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    require('./securewrite').writeSecret(file, JSON.stringify(out), 0o600, { atomicOnly: true });
+  } catch { /* best effort: this run still has it in memory */ }
+}
+function rememberTyped(target, wire) {
+  if (squash(wire).length < TYPED_MIN) return;
+  loadTyped();
+  const h = typedHash(wire);
+  const list = (typedLines.get(target) || []).filter((e) => e.h !== h);
+  list.push({ h, at: Date.now() });
+  typedLines.delete(target);   // re-inserted last, so the pane typed into longest ago is the one dropped
+  typedLines.set(target, list.slice(-TYPED_PER_PANE));
+  while (typedLines.size > TYPED_PANES) typedLines.delete(typedLines.keys().next().value);
+  saveTyped();
+}
+/* Is `text` (a box as read) exactly one long line this board pasted into `target`, whole and alone? */
+function typedWhole(target, text) {
+  if (squash(text).length < TYPED_MIN) return false;
+  loadTyped();
+  const list = typedLines.get(target);
+  if (!list) return false;
+  const h = typedHash(text);
+  const now = Date.now();
+  return list.some((e) => e.h === h && now - e.at <= TYPED_KEEP_MS);
+}
 /* kosmos#9398 slice 2: when a line that read as sent is looked at again, and how long it is watched (just past the
    last look). On 0.8.36 the line was back in the box by 65 s. */
 const SENT_WATCH_MS = [20 * 1000, 45 * 1000, 90 * 1000];
@@ -299,7 +353,7 @@ function rememberUnsent(target, entry) {
 }
 function forgetUnsent(target) { loadUnsent(); if (unsentWires.delete(target)) saveUnsent(); }
 /* kosmos#6436 test seam: what a board restart does to the memory (gone from the process, still on disk). */
-function restartUnsentForTests() { unsentWires.clear(); unsentLoaded = false; }
+function restartUnsentForTests() { unsentWires.clear(); unsentLoaded = false; typedLines = null; }
 /* #6256 item 2: each remembered line has a number, given back on its verdict (`unsentSeq`), so whoever recorded that
    line can be told when a later delivery sends it (the hook below): chat itself does not know message ids. */
 let unsentSeq = 0;
@@ -360,6 +414,8 @@ function resetForTests() {
   unsentWires.clear();
   unsentLoaded = true;
   try { fs.rmSync(UNSENT_FILE(), { force: true }); } catch { /* the sandbox's own file */ }
+  typedLines = null;   // kosmos#9947
+  try { fs.rmSync(TYPED_FILE(), { force: true }); } catch { /* the sandbox's own file */ }
   unsentRetryScheduler = null;
   rosterSource = null;
   MOVED_TELL = null;   // #5400
@@ -1612,7 +1668,9 @@ async function recoverStuckInput(card, since) {
       return { outcome: 'waiting', because: answer };
     }
     if (STUCK_FOLDED.test(box.text)) return { outcome: 'left', because: 'it holds a pasted block or image whose words are not on screen' };
-    if ((box.rows || 0) > STUCK_ROWS_MAX) return { outcome: 'left', because: 'it is too long to read whole' };
+    /* kosmos#9947: unless the box reads exactly as a long line this board pasted there (typedWhole): that goes the draft
+       path below as a short box does, whose clearing stops if anything else shows as the box shrinks. */
+    if ((box.rows || 0) > STUCK_ROWS_MAX && !typedWhole(target, box.text)) return { outcome: 'left', because: 'it is too long to read whole' };
     /* Someone has this agent's terminal window open (an attached tmux client): the text in the box is in front of them,
        and clearing it there would make words vanish under their hands with nothing on that screen to say where. */
     const seen = tmux(['display-message', '-p', '-t', target, '#{session_attached}']);
@@ -2923,6 +2981,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
   const typed = pasteWire(target, wire);
+  if (typed.ran && typed.status === 0) rememberTyped(target, wire);   // kosmos#9947: whole in the box, before any Enter
   // ⚠️ A MULTI-CHUNK PASTE THAT FAILED PART-WAY is UNCONFIRMED, not COULD_NOT,
   // and this branch must come first because the failure below it would otherwise
   // call it "safe to re-send". `pasteWire` sets `pastedAny` when at least one
