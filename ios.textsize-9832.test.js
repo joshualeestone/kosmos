@@ -41,7 +41,9 @@ test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carr
   const list = read('ChatList.swift');
   const at = list.indexOf('c.contentConfiguration = UIHostingConfiguration {');
   assert.ok(at > 0, 'ChatList hosts its rows where this test looks');
-  assert.match(list.slice(at, at + 1600), /\.environment\(\\\.dynamicTypeSize, env\.dynamicTypeSize\)/,
+  const end = list.indexOf('.margins(', at);   // review 2: the hosted block's own end, not a fixed length
+  assert.ok(end > at, 'the hosted block ends in .margins( where this test looks');
+  assert.match(list.slice(at, end), /\.environment\(\\\.dynamicTypeSize, env\.dynamicTypeSize\)/,
     'a hosted cell does not inherit the app\'s size, so it must be carried in');
 });
 
