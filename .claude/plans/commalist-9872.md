@@ -21,7 +21,10 @@ same @-word; when it cannot be found there, the cleaned text is used.
 ## Weakest premise
 That people address with a greeting from a short fixed list or at a clause start. 'Please @Marla, sign it' is now silent
 (quiet side, as #8270 chose). On the loud side, a dotted token before a colon or full stop counts as a clause start, so
-'see foo.js: @Transactional, @Cacheable' is still told.
+'see foo.js: @Transactional, @Cacheable' is still told, and so is any one-line list of code words that starts a
+clause and ends the post or meets a lower-case word ('Annotations: @Transactional, @Cacheable', 'fix: @Transactional,
+@Cacheable and @Async public class X'). Placement cannot tell those from people; only a list of code words could, and
+#9871 already chose not to rely on one being complete.
 
 ## Tests
 engine/messages.outsider-9871.test.js: two list controls (silent), two addressed runs (after a sentence, after a
@@ -51,3 +54,6 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
   removed. A run followed by a lower-case word after a space (no comma) is an address again ('@Marla and @Quist please',
   'Thanks. @Marla, @Quist can you'); both pinned. Timing samples are the best of three. Comments now say what is
   bounded and what is not, and that the raw/cleaned count check is a backstop, not proof of alignment.
+- Round 5: a run, a comma and a capitalised word ('@Marla, @Quist, I need') is an address again (pinned). atRuns takes
+  oneLine from the raw post, so a multi-line code span no longer makes it read the post as one line. The one-line code
+  list residual is named in the weakest premise. A comment says why @scope/pkg is counted in atRuns.
