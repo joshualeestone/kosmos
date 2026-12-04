@@ -27763,8 +27763,13 @@ async function waitForUnansweredPress(rollingBack, gen, hadFocus, pressedOn) {
    THIS press's, by exact equality, never by clocks. */
 function updateVerdict(v) {
   const mine = v.attempt && v.myStart && v.attempt.startedAt === v.myStart;
-  if (mine && v.attempt.endedAt && v.attempt.code !== 0) return 'failed';
-  if (v.reached && v.before && v.now && v.now !== v.before) return 'done';
+  const changed = !!(v.reached && v.before && v.now && v.now !== v.before);
+  /* kosmos#9881: an end with NO exit code (the child was killed by a signal, or its spawn error fired) is not the
+     installer's word on the install. A board back on another version shows the install ran, so it is done; a Cloud
+     box said "did not take ... still on 0.8.45" after an update that worked. A real non-zero exit still outranks a
+     changed version (the installer may have stopped after the swap), as #553 pins. */
+  if (mine && v.attempt.endedAt && v.attempt.code !== 0 && !(v.attempt.code == null && changed)) return 'failed';
+  if (changed) return 'done';
   /* "Went away and came back" is a CHANGE OF BOOT IDENTITY, never a
      client-side fetch throw: a wifi toggle or a sleep aborts a localhost
      fetch while the server lives, and a failure sentence on that guess

@@ -74,3 +74,15 @@ test('failed outranks everything, including a version that looks changed', () =>
   const failed = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: 2, log: null };
   assert.equal(v({ attempt: failed, now: '0.5.13' }), 'failed');
 });
+
+test('#9881: an end with no exit code and the board back on another version is done; on the same version it is still failed', () => {
+  const noCode = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: null, log: null };
+  assert.equal(v({ attempt: noCode, now: '0.5.13' }), 'done');
+  assert.equal(v({ attempt: noCode, now: '0.5.13', bootNow: 'boot-B' }), 'done');
+  // Control: no exit code and nothing changed is still the installer not starting.
+  assert.equal(v({ attempt: noCode }), 'failed');
+  // A board not reached cannot show a change, so the record stands.
+  assert.equal(v({ attempt: noCode, reached: false, now: null }), 'failed');
+  // Another press's record is not this one's, whatever it says.
+  assert.equal(v({ attempt: { ...noCode, startedAt: '2026-08-24T15:00:00.000Z' }, now: '0.5.13' }), 'done');
+});
