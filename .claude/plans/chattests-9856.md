@@ -4,8 +4,8 @@ Cards: kosmos#9856 (three of the chat-stays-open UI tests for kosmos#8055 could 
 kosmos#9863 item 2 (the client's own retry counters had no test). Sits on top of chatdrop-8055 (pull request #9883).
 
 ## What finished looks like
-- Each of the three return tests in `WarmReturnChatUITests` (Kosmos+ not answering, the brief wait, the first connect)
-  fails when the page-keeping rule is switched off, and passes with it on.
+- Each of the three fix tests in `WarmReturnChatUITests` (the returns through Kosmos+ not answering and the brief wait,
+  and the chat opened during the first connect) fails when the page-keeping rule is switched off, and passes with it on.
 - The client's retry counters under a held chat are driven through the client itself in the logic suite: counted,
   reset by Try again, reset by the board answering, and the give-up; each check fails on a client broken on purpose.
 
@@ -14,15 +14,16 @@ kosmos#9863 item 2 (the client's own retry counters had no test). Sits on top of
   (`BoardClient.samplePage(open:list:)`), and two marks show it to a UI test: `sample-page-under-chat` (value "list"
   or "screen") and `sample-page-swapped` (appears once the page under an open chat has ever been the connection
   screen, and stays for the launch).
-- The three tests read the marks. The chat staying open is still checked.
+- The three fix tests and the plain return read the marks. The chat staying open is still checked.
 - `ios/LogicTests/main.swift`: two cases, a refusal (403) through five tries, the give-up, a further step, Try again,
-  and the board answering; and Kosmos+ down (503) through twenty tries with no give-up. 11 checks.
+  and the board answering with the give-up standing; and Kosmos+ down (503) through twenty tries with no give-up.
 
 ## Not covered, and said in the test file
 - The chat's "Not updating" line: it is drawn only after the chat's own reads fail three times, and the sample
   chat's reads never fail.
 - The Today and Tasks tabs ask the same function; only Agents is marked.
-- The marks report what the Agents tab decided to draw, not what is on the glass.
+- The marks report what the Agents tab decided to draw, not what is on the glass, and mean one column only: in two
+  panes the list has its own column and the mark for a swap says nothing useful.
 
 ## Proof so far (on the branch before its rebase onto #9883's head; see kosmos#9856 and kosmos#9863)
 - The class 5 of 5 with the fix as it is; each of the three tests failed with the matching piece switched off.

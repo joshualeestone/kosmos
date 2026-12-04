@@ -470,7 +470,8 @@ final class BoardClient: ObservableObject {
     /// or "screen" while a chat is open, nil with none. A page under a pushed chat is not in what a UI test can read.
     @Published private(set) var samplePageUnderChat: String?
     /// kosmos#9856: the page under an open chat has been the connection screen at some point in this launch. Sticky, so a
-    /// one-second swap between two looks of the test cannot be missed.
+    /// one-second swap between two looks of the test cannot be missed. One column only: in two panes the list has its own
+    /// column and may rightly be the connection screen beside a chat, so a two-pane test must not read this mark.
     @Published private(set) var samplePageSwapped = false
     func samplePage(open: Bool, list: Bool) {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" else { return }
