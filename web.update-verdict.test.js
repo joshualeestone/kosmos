@@ -99,4 +99,8 @@ test('#9881: the cut-off sentence names the version running now and the notes, a
   assert.doesNotMatch(text, /did not take|could not be started|still on/);
   // Control: the failed arm for the same record still says what it said.
   assert.match(updateSettleText('failed', '0.8.45', { code: null }, null, 'linux', false), /could not be started/);
+  // A rollback or a Windows board never reads the update-only cut-off sentence; each keeps its own failed wording.
+  assert.equal(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'linux', true), updateSettleText('failed', '0.8.45', { code: null }, null, 'linux', true));
+  assert.equal(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'win32', false), updateSettleText('failed', '0.8.45', { code: null }, null, 'win32', false));
+  assert.doesNotMatch(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'win32', false), /stopped before it finished/);
 });
