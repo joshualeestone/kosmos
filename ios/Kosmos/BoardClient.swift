@@ -583,6 +583,24 @@ final class BoardClient: ObservableObject {
             // Train 1 review 5: KOSMOS_SAMPLE_RETURN_FLIP=refused is that return into a refusal that stays, and one second
             // later the state a fifth failed try leaves (the tries used, given up), so ChatCloseSeenUITests can see the Agents
             // tab close the chat and say why. The counting itself is the logic suite's.
+            // kosmos#8055 (Josh 12-04 5:06 pm: dropped again 1 s after a return, while the agent's row turned to Issue with
+            // unread items): KOSMOS_SAMPLE_RETURN_FLIP=issue is a plain return on which, one second later, the sample's
+            // Dana turns from working to needing the person with more unread, so the list sorts her row elsewhere under
+            // an open chat. The start itself carries on below as any return. If the sample's text for Dana has changed,
+            // nothing turns and the mark is never set, so the UI test fails instead of passing on nothing.
+            if flipKind == "issue", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    let was = #""sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1"#
+                    let now = #""sessionName":"dana","name":"Dana","role":"Writer","state":"needs_you","dmUnread":4"#
+                    let turned = self.sampleAgentsJSON.replacingOccurrences(of: was, with: now)
+                    guard turned != self.sampleAgentsJSON else { return }
+                    self.agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(turned.utf8)) ?? []), sort: self.agentSort, projects: self.sortProjects, stars: self.shownStars)
+                    self.waitingCount = Board.waitingCount(Data(turned.utf8))
+                    self.sampleFlipped = true
+                }
+            }
             if flipKind == "refused", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
