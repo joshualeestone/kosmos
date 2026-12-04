@@ -241,8 +241,8 @@ function stampWords(st, version, where) {
     + (st.olderReworded && st.olderReworded.length ? '; written before the stamps began and reworded since, so not marked older:'
       + ' if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or a pending one files'
       + ' under every later build' + (where || '') + ': ' + names(st.olderReworded) : '')
-    + (st.held && st.held.length ? '; carried by ' + version + ' but held now, so not stamped (the first release that carries it'
-      + ' after it is released will be stamped on it, late): ' + names(st.held) : '');
+    + (st.held && st.held.length ? '; its title was carried by ' + version + ' but the note is held now, so not stamped (the first'
+      + ' release that carries it after it is released will be stamped on it, late): ' + names(st.held) : '');
 }
 /* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
@@ -303,8 +303,8 @@ function buildRefProblem(platform, version, ref, root) {   // -> { problem } or 
    note with no stamp is this release's, whatever its since, except a note shown in an earlier release: it is stamped
    as filedUnder files it (kosmos#9841: the newer of shownIn and since, or, shown at or before the floor, since or
    before-stamps), so a stamp never moves a note later. Never a held note, or one whose title another of this platform's
-   notes has or whose since or line changed since the build's commit (kosmos#9859: which shipped cannot be told; named
-   instead). With no floor and no
+   notes has or whose since or line changed since the build's commit, except a note shown here in an earlier release,
+   which is stamped from its own shown record (kosmos#9859: which shipped cannot be told; named instead). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
    (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous, held, olderReworded } or { stamped: 0, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
