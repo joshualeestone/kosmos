@@ -61,7 +61,12 @@ enum TextSize {
     /// of top, middle and bottom, because the list's scrollTo honours only those three (runs 14 and 15: a row held at 11%
     /// down landed in the middle, a 320-point jump). A row near the top moves a short way to the top once, then holds.
     enum HoldPlace: Equatable { case top, middle, bottom }
+    /// A row partly past an edge counts as that end (run 17: a row the list had put at the bottom reaches a little past
+    /// the measured height, and read as unknown it jumped 324 points to the middle on the next step).
     static func holdPlace(rowTop top: Double, rowHeight height: Double, viewport: Double) -> HoldPlace? {
+        guard top.isFinite, height.isFinite, viewport.isFinite, height > 0, viewport > height else { return nil }
+        if top < 0 { return .top }
+        if top + height > viewport { return .bottom }
         guard let y = holdAnchorY(rowTop: top, rowHeight: height, viewport: viewport) else { return nil }
         return y < 0.25 ? .top : (y > 0.75 ? .bottom : .middle)
     }
