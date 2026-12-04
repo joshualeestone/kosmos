@@ -2703,7 +2703,7 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
 }
 
 /* kosmos#8566: the sentence for a post that woke no member, whose own arrow header ("Leo -> Josh:") named someone no
-   member is, saying which name and the members' exact handles. It says only what is true whoever the name meant: the
+   member is (kosmos#9871: or that @-named one, placed as an address, capitalised and not a code word), saying which name and the members' exact handles. It says only what is true whoever the name meant: the
    person reads every post here (so it never says "did not reach them"). Silent for a name that may mean a member: one a
    member or the poster answers to, a word of one, or a run of three or more letters inside one ("Kitty" in
    icecreamkitty, "Mona" in MonaLisa, "Renet" in renet-tilley); for a name outsidersNote names; and for a part that is not name-shaped (letters,
@@ -2744,9 +2744,17 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
        all (feedback 12-04: an agent @-named a person outside Kosmos in a room for two weeks). The same filters as a header
        name, on the word as outsidersNote reads it: not in a code span, not an e-mail address, not a package path
        (@scope/name), and one word only, since an @-name is. */
-    for (const m of String(cleaned || '').replace(/`[^`]*`/g, ' ').matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._-]+)(\/?)/g)) {
+    const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
+    for (const m of said.matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._'-]+)(\/?)/g)) {
       if (m[3]) continue;   // @scope/name: a package, not a name
-      const bare = m[2].replace(/[._-]+$/, '');
+      // Round 2 of review: only an @-word placed as an address counts, at the start of a line, or followed by a comma, a
+      // colon, a ? or !, or the end of the post. Mid-sentence it is more often code (@Transactional, @MainActor) than a
+      // person, and no list of code words is complete.
+      const at = m.index + m[1].length;
+      const after = said.slice(at + 1 + m[2].length);
+      const lineStart = /(^|\n)[ \t>*-]*$/.test(said.slice(0, at));
+      if (!lineStart && !/^\s*([,:?!]|[.]?\s*$)/.test(after)) continue;
+      const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, and the commonest code words after @ are excluded, so prose about
       // @media, @param or @Override outside backticks is not told it named nobody (round 1 of review).
       if (!/^[A-Z][A-Za-z.'-]*$/.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
@@ -3240,7 +3248,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* kosmos#8270: an agent's post that addressed someone off the project is told so, in the same sentence slot. */
   const note4653 = [ambiguous.size ? ambiguousNote(ambiguous, atNamed.mentioned, shown) : '',
     operator === true ? '' : outsidersNote(cleaned, recipients, roster, from, text),
-    // kosmos#8566: a header name that named no one here; not for a name outsidersNote just named, nor in a shared room.
+    // kosmos#8566: a header name (kosmos#9871: or an @-name) that named no one here; not for a name outsidersNote just named, nor in a shared room.
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.

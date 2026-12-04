@@ -8149,18 +8149,18 @@ function notOnProjectRefusal(who, id, verb, notDone, doing) {
 /* kosmos#8501: the agent this board runs that a typed name means: the one named exactly so, else the one agent whose
    store key it matches (the rule project membership uses, sameAgentName by key), so a remote member stored by its key
    is found by its shown name too. Null when there is none, or more than one by key. */
-/* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
-   that is some agent's is never told it is no agent here. */
-function rosterAnyNamed(name, roster) {
-  if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return false;
-  return roster.some((a) => a && typeof a.sessionName === 'string' && (a.sessionName === name || sameAgentName(a.sessionName, name.trim(), true)));
-}
 function rosterNameFor(name, roster) {
   if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return null;
   const names = roster.map((a) => a && a.sessionName).filter((x) => typeof x === 'string' && x);
   if (names.includes(name)) return name;
   const byKey = names.filter((x) => sameAgentName(x, name.trim(), true));
   return byKey.length === 1 ? byKey[0] : null;
+}
+/* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
+   that is some agent's is never told it is no agent here. */
+function rosterAnyNamed(name, roster) {
+  if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return false;
+  return roster.some((a) => a && typeof a.sessionName === 'string' && (a.sessionName === name || sameAgentName(a.sessionName, name.trim(), true)));
 }
 /* kosmos#8501: `kosmos task add --who <agent> --add-member` and `kosmos task assign ... --add-member` put an agent that
    is not on the project on it, then give it the task, in one request. Without it the non-member refusal named no way
@@ -8243,12 +8243,13 @@ async function sayJoinedForTask(id, name, roster) {
 }
 /* kosmos#8501: the non-member refusal, with the one step that fixes it when the name is an agent this board runs. Not
    for the page (it has no command to run); the --add-member step is not offered to a caller on an agent token alone (it
-   would only meet the 403). kosmos#9871: a name that matches no agent at all gets notAnAgentRefusal instead, token or not. */
+   would only meet the 403). kosmos#9871: a name that matches no agent at all, on a complete read of the roster, gets notAnAgentRefusal instead,
+   token or not. */
 const NOT_ON_PROJECT_GIVE_RE = /^that agent is not on this project, so the (?:task|part) cannot be given to it$/;
 function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false, projectId = null, number = null } = {}) {
   if (viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
   const name = rosterNameFor(typed, roster);
-  if (!name) return Array.isArray(roster) && !rosterAnyNamed(typed, roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
+  if (!name) return Array.isArray(roster) && roster.complete !== false && !rosterAnyNamed(typed, roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
   if (tokenOnly) return msg;
   return msg + '. To put ' + oneLinePlain(name) + ' on the project and give it the task in one step, run the same command again with --add-member';
 }
@@ -8264,8 +8265,8 @@ function notAnAgentRefusal(typed, projectId, number) {
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
   const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
   const n = Number.isSafeInteger(number) && number > 0 ? String(number) : '<task-number>';
-  return shown + ' is not an agent on this computer, so the task cannot be given to them: a task goes only to an agent on the project.'
-    + ' If it waits on someone outside Kosmos, keep it with an agent (--who me) and park it on the person who runs this computer:'
+  return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
+    + ' If it waits on someone outside Kosmos, keep it with an agent on the project and park it on the person who runs this computer:'
     + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + shown + ">'";
 }
 /* #4887, shared with #4914's `task assign`: the agent a CLI's `who` names on project `id`. For an agent caller
@@ -34307,7 +34308,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it

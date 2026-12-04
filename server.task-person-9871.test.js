@@ -72,8 +72,8 @@ const fresh = (sentence, who = 'mara') => tasks.create(projectId, { sentence, wh
 function zedOff() { projects.mutate(projectId, (p) => ({ ...p, agents: (p.agents || []).filter((a) => a !== 'zed') })); }
 const HINT = /run the same command again with --add-member$/;
 
-const PERSON = (pid, n, name) => name + ' is not an agent on this computer, so the task cannot be given to them: a task goes only to an agent on the project.'
-  + ' If it waits on someone outside Kosmos, keep it with an agent (--who me) and park it on the person who runs this computer:'
+const PERSON = (pid, n, name) => name + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
+  + ' If it waits on someone outside Kosmos, keep it with an agent on the project and park it on the person who runs this computer:'
   + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + name + ">'";
 
 test('task add to a name no agent has: told it is no agent here, and how to park the task; nothing is added', async () => {
@@ -111,6 +111,30 @@ test('a name with quotes or shell characters is shown without them, and the line
   assert.match(r.json.error, /^Marla Q xy is not an agent on this computer/);
 });
 
+test('an agent let in on its agent token alone gets the same line (it names no step the token cannot take)', async () => {
+  zedOff();
+  const BOARD = 'b'.repeat(64);
+  boardAuthState.on = true;
+  boardAuthState.token = BOARD;
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Marla' });
+    assert.equal(r.code, 400, r.text);
+    assert.equal(r.json.error, PERSON(projectId, '<task-number>', 'Marla'));
+    const z = await post('/tasks', { sentence: 'x', who: 'zed' });
+    assert.doesNotMatch(z.json.error, /--add-member|outside Kosmos/, 'CONTROL: an agent the board runs gets neither on a token alone: ' + z.json.error);
+  } finally { boardAuthState.on = false; boardAuthState.token = null; }
+});
+
+test('on an incomplete read of the roster, a name it did not find is not called no agent (it may be one it could not read)', () => {
+  const hint = require('./server')._withAddMemberHintForTest;
+  const MSG = 'that agent is not on this project, so the task cannot be given to it';
+  const roster = [{ sessionName: 'mara' }];
+  assert.equal(hint(MSG, 'Marla', roster, { projectId: 'p1' }), PERSON('p1', '<task-number>', 'Marla'), 'CONTROL: a complete read says it');
+  const partial = [{ sessionName: 'mara' }]; partial.complete = false;
+  assert.equal(hint(MSG, 'Marla', partial, { projectId: 'p1' }), MSG);
+});
+
+// Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
 test('a name two agents answer to is no stranger: it keeps the old line, never told it is no agent here', async () => {
   zedOff();
   const twins = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' }),
