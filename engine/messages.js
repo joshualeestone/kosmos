@@ -2710,40 +2710,46 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
-/* kosmos#9872: the run of @-words that the @-word at `at` belongs to (@-words joined only by a comma, spaces, or and /
-   or / &), and whether that run reads as an address. Only a run of two or more is judged here; a single @-word keeps the
-   placement rule above. A run is an address when it starts a clause (the post's opening, a line break, after
+/* kosmos#9872: the @-words of a post, in order, each with its run (@-words joined only by a comma, spaces, or and / or
+   / &) and whether that run reads as an address. Only a run of two or more is judged; a single @-word keeps the
+   placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : or a greeting) and is followed, on the same line, by : ? or !, by a lower-case word, or, in a post of one
    line, by the end of the post. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
-   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. Line breaks are read in
-   `raw` at the same occurrence of the same word (the cleaned text, `said`, only collapses whitespace and trims, and code
-   spans are blanked in both, so the occurrence lines up); `said` is used when the word is not found in `raw`. Linear in
-   the post: one pass finds the @-words, and only the short gap between two of them, and a bounded tail before the run,
-   are matched (a $-anchored repeated pattern here backtracked exponentially, review round 2 of kosmos#9872). */
-const AT_WORD = /@[\p{L}\p{N}._'-]+/gu;
-const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/;
+   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post:
+   each gap between two @-words (16 characters at most) and a 64-character tail before each run are the only text
+   matched, so the cost is linear in the post. AT_ADDR must be the pattern unmatchedNote's loop uses, so the n-th entry
+   here is the n-th @-word there. */
+const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
+const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
 const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
-function atRun(said, raw, at, word) {
-  const nth = said.slice(0, at).split('@' + word).length - 1;
-  let from = -1;
-  for (let i = 0; i <= nth; i += 1) { from = raw.indexOf('@' + word, from + 1); if (from < 0) break; }
-  const text = from >= 0 ? raw : said;
-  const pos = from >= 0 ? from : at;
-  const words = [...text.matchAll(AT_WORD)];
-  let k = words.findIndex((w) => w.index === pos);
-  if (k < 0) return { size: 1, addressed: true };
-  const joined = (a, b) => { const gap = text.slice(a.index + a[0].length, b.index); return gap.length <= 16 && AT_GAP.test(gap); };
-  let l = k; while (l > 0 && joined(words[l - 1], words[l])) l -= 1;
-  let r = k; while (r < words.length - 1 && joined(words[r], words[r + 1])) r += 1;
-  const before = text.slice(Math.max(0, words[l].index - 64), words[l].index);
-  const startsClause = words[l].index <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before);
-  const rest = text.slice(words[r].index + words[r][0].length);
-  const afterComma = rest.replace(/^[ \t]*,[ \t]*/, '');
+function atRuns(text) {
+  const words = [];
+  for (const m of text.matchAll(AT_ADDR)) {
+    const start = m.index + m[1].length;
+    words.push({ start, end: start + 1 + m[2].replace(/[._'-]+$/, '').length });
+  }
   const oneLine = !/\n/.test(text);
-  const addressed = startsClause
-    && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(afterComma) || (oneLine && /^[ \t]*[.]?[ \t]*$/.test(rest)));
-  return { size: r - l + 1, addressed };
+  const out = new Array(words.length);
+  let l = 0;
+  while (l < words.length) {
+    let r = l;
+    while (r < words.length - 1) {
+      const gap = text.slice(words[r].end, words[r + 1].start);
+      if (gap.length > 16 || !AT_GAP.test(gap)) break;
+      r += 1;
+    }
+    const at = words[l].start;
+    const before = text.slice(Math.max(0, at - 64), at);
+    const startsClause = at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before);
+    const rest = text.slice(words[r].end, words[r].end + 64);
+    const afterComma = rest.replace(/^[ \t]*,[ \t]*/, '');
+    const addressed = startsClause && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(afterComma)
+      || (oneLine && /^[ \t]*[.]?[ \t]*$/.test(text.slice(words[r].end))));
+    for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
+    l = r + 1;
+  }
+  return out;
 }
 // kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
@@ -2781,7 +2787,16 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
        path (@scope/name), one word, capitalised, not a code word, and placed as an address. */
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
     const rawText = String(raw || '').replace(/`[^`]*`/g, ' ');
-    for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
+    const oneLine = !/\n/.test(String(raw || ''));
+    // kosmos#9872: runs are read in the raw text, which keeps its line breaks, when it holds the same @-words in the
+    // same order (the cleaned text only collapses whitespace); otherwise in the cleaned text.
+    const saidRuns = atRuns(said);
+    const rawRuns = atRuns(rawText);
+    const runs = rawRuns.length === saidRuns.length ? rawRuns : saidRuns;
+    const seen = new Set(unmatched.map((u) => nameKey(u) || u.toLowerCase()));
+    let nth = -1;
+    for (const m of said.matchAll(AT_ADDR)) {
+      nth += 1;
       if (m[3]) continue;   // @scope/name: a package, not a name
       // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
       // at its end or opening it before a lower-case word ('@Marla can you sign it'). Anywhere else, and at either end
@@ -2789,13 +2804,11 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       // code words is complete.
       const at = m.index + m[1].length;
       const after = said.slice(at + 1 + m[2].length);
-      const oneLine = !/\n/.test(String(raw || ''));
       const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
       const ends = oneLine && /^[.]?\s*$/.test(after);
-      if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
-      // kosmos#9872: a run of several @-words (a list) is an address only as atRun reads it.
-      const run = atRun(said, rawText, at, m[2]);
-      if (run.size > 1 && !run.addressed) continue;
+      // kosmos#9872: an @-word in a run of several (a list) is judged by its run, as atRuns reads it.
+      const run = runs[nth];
+      if (run && run.size > 1 ? !run.addressed : (!opens && !ends && !/^[ \t]*[,:?!]/.test(after))) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
@@ -2804,7 +2817,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       if (personInTarget(bare, personKeys)) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
       const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
-      if (!unmatched.some((u) => (nameKey(u) || u.toLowerCase()) === key)) unmatched.push(shown);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unmatched.push(shown);
     }
     if (!unmatched.length) return '';
     const handle = (m) => (/^[A-Za-z0-9._-]+$/.test(m) ? m : '');
