@@ -1382,10 +1382,13 @@ if [ "$_suite_exit" -ne 0 ]; then
   # kosmos#9878: when the shell part ran here for the first time (#9713), its count is in its own log; read its last
   # attempt, the one the verdict above rests on.
   if [ -s "$_suite_log.shell-part.log" ]; then
-    awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null || true
+    if awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null; then
     # Labelled: this is the rerun's run of the shell part, which can differ from the first run's line above.
     _shell_line="$(kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO")" || true
     printf '(isolation rerun) %s\n' "$_shell_line"
+    else
+      echo "(isolation rerun) shell part: its log could not be read"
+    fi
     rm -f "$_suite_log.shell-last.log"
   else
     # The whole-gate route (cut-rerun-guard.sh) keeps no output, so there is no count to read; say what it does show.
@@ -1393,7 +1396,7 @@ if [ "$_suite_exit" -ne 0 ]; then
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
-rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log" "$_suite_log.shell-last.log"
+rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log"
 rm -f "$_suite_log.failures.json.gates"   # kosmos#9708: the leak guards' record
 
 if [ "$_cut_parallel" != 1 ]; then

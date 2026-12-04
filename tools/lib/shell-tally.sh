@@ -53,12 +53,15 @@ kosmos_shell_tally() {
     case " $idx " in *" $i "*) ;; *) failed="$line"; break ;; esac
   done <<< "$fails"
   if [ -n "$failed" ]; then
-    echo "shell part: RED: $failed"
+    # Not the word "FAILED": step 3's isolation rerun can still dismiss this red, and a scan of a cut log for FAILED
+    # must not count it (release.sh says the same of node files).
+    i="${failed#shell-shard }"; i="${i%%:*}"
+    echo "shell part: red in this run: shard $i ${failed#*: FAILED }"
     return 1
   fi
   if [ "$seen" -eq 0 ]; then
-    # A shard prints "shell-shard i/n: M of T test:shell commands" the moment it starts (the line
-    # tools/lib/cut-rerun-guard.sh reads for the same question), so its absence and its presence are different answers.
+    # A shard prints "shell-shard i/n: M of T test:shell commands" the moment it starts (the
+    # guard in tools/lib/cut-rerun-guard.sh asks the same question of any "shell-shard 1/1: " line), so its absence and its presence are different answers.
     if grep -Eqx 'shell-shard [0-9]+/[0-9]+: [0-9]+ of [0-9]+ test:shell commands' "$log"; then
       echo "shell part: started, but no shard printed its pass line, so it did not finish${want:+ ($want test:shell commands were due)}"
     else

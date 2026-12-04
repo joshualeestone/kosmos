@@ -36,7 +36,7 @@ check "a shard missing its pass line is short, never all" \
   1 "shell part: 8 of 10 test:shell commands shown passing (3 pass line(s), shards of 4): not the whole part"
 check "a red shard is named" \
   'shell-shard 1/4: all 3 passed\nshell-shard 2/4: FAILED (exit 1): bash tools/test-x.sh (its own output is between its [2/3] start and time lines)\n' \
-  1 "shell part: RED: shell-shard 2/4: FAILED (exit 1): bash tools/test-x.sh (its own output is between its [2/3] start and time lines)"
+  1 "shell part: red in this run: shard 2/4 (exit 1): bash tools/test-x.sh (its own output is between its [2/3] start and time lines)"
 check "no shard line at all: did not start" \
   'ℹ tests 5\nℹ pass 5\nℹ fail 0\n' \
   1 "shell part: did not start: no shard line in the suite output (10 test:shell commands were due)"
@@ -63,7 +63,10 @@ check "a FAILED line for a shard that printed its pass line is not this run's re
   0 "shell part: all 10 of 10 test:shell commands passed (1 shard)"
 check "a FAILED shard among others that passed is the run's red" \
   'shell-shard 1/2: all 5 passed\nshell-shard 2/2: FAILED (exit 1): bash x.sh (its own output is between its [3/5] start and time lines)\n' \
-  1 "shell part: RED: shell-shard 2/2: FAILED (exit 1): bash x.sh (its own output is between its [3/5] start and time lines)"
+  1 "shell part: red in this run: shard 2/2 (exit 1): bash x.sh (its own output is between its [3/5] start and time lines)"
+check "no FAILED word reaches the cut log for a red shard" \
+  'shell-shard 1/1: FAILED (exit 2): bash y.sh (its own output is between its [4/10] start and time lines)\n' \
+  1 "shell part: red in this run: shard 1/1 (exit 2): bash y.sh (its own output is between its [4/10] start and time lines)"
 check "more passing than due is not all either" \
   'shell-shard 1/1: all 12 passed\n' \
   1 "shell part: 12 of 10 test:shell commands shown passing (1 pass line(s), shards of 1): not the whole part"
@@ -74,7 +77,7 @@ out="$(kosmos_shell_tally "$T/nothing-here" "$T/repo")" && rc=0 || rc=$?
 [ "$rc" = 1 ] && [ "$out" = "shell part: cannot be read: no readable suite output was given" ] && ok "no suite output: cannot be read" || { bad "no suite output: cannot be read"; echo "         got rc=$rc: $out"; }
 
 # CONTROL: the real shell-shard.js's count, so the stand-in's shape is the real one's.
-real="$(cd "$HERE/.." && node tools/shell-shard.js list 1 1 | grep -c .)"
+real="$(cd "$HERE/.." && node tools/shell-shard.js list 1 1 | grep -c .)" || real=""
 [ "${real:-0}" -gt 100 ] && ok "control: the real tools/shell-shard.js lists $real test:shell commands for list 1 1" || bad "control: the real tools/shell-shard.js listed '${real:-}' for list 1 1"
 
 echo "FAILS: $fails"
