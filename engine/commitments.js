@@ -144,7 +144,19 @@ const FUTURE_TOLERANCE_MS = 60 * 1000;
    and readAll reads every agent, so records refused on every read (a real access denial) pay up to 15 ms each on every
    poll. Other platforms try once. */
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const READ_DEFAULT = (file) => fs.readFileSync(file, 'utf8');
+// The size and file checks again on the file actually opened (a writer can rename a new one in after the lstat), so an
+// oversized replacement is refused before it is read.
+const TOO_LARGE = Symbol('too large');
+const NOT_FILE = Symbol('not a file');
+const READ_DEFAULT = (file) => {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return NOT_FILE;
+    if (st.size > MAX_RECORD_BYTES) return TOO_LARGE;
+    return fs.readFileSync(fd, 'utf8');
+  } finally { fs.closeSync(fd); }
+};
 const LSTAT_DEFAULT = (file) => fs.lstatSync(file);
 const PAUSE_DEFAULT = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no pause */ } };   // as win32presence.js
 let platformNow = process.platform;
@@ -249,8 +261,8 @@ function parseRecord(agent) {
     };
   }
 
-  // kosmos#9450: the cap again, on what was read (a writer can rename a new file in after the lstat above).
-  if (Buffer.byteLength(raw, 'utf8') > MAX_RECORD_BYTES) {
+  if (raw === NOT_FILE) return { ok: false, absent: false, because: 'its record is not a file we can read' };
+  if (raw === TOO_LARGE) {
     return { ok: false, absent: false, because: 'its record is far larger than we can read' };
   }
 

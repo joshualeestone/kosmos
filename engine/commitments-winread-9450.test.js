@@ -185,25 +185,46 @@ test('win32: the real pause runs (nothing swapped in but the refusal) and the re
   assert.ok(ms >= 4, 'the 5 ms pause ran (took ' + ms.toFixed(1) + ' ms)');
 });
 
-test('win32: a retried read that lands on an oversized file (renamed in after the lstat) is refused by size', (t) => {
-  c.report('swapped', ITEMS);
-  let reads = 0;
-  c.setReadForTests({
-    platform: 'win32',
-    read: () => { reads++; if (reads === 1) { const e = new Error('EPERM: refused'); e.code = 'EPERM'; throw e; } return 'x'.repeat(c.MAX_RECORD_BYTES + 1); },
-    pause: () => {},
-  });
+/* A record that the lstat saw small and whole, replaced by an oversized one before the open (the rename race). */
+function swappedForLarge(name) {
+  c.report(name, ITEMS);
+  const small = fs.lstatSync(c.recordPath(name));
+  fs.writeFileSync(c.recordPath(name), 'x'.repeat(c.MAX_RECORD_BYTES + 1));
+  return () => small;
+}
+
+test('win32: a retried read that opens an oversized file (renamed in after the lstat) is refused by its own size, before reading it', (t) => {
+  const lstat = swappedForLarge('swapped');
+  let opens = 0;
+  c.setReadForTests({ platform: 'win32', lstat, pause: () => {} });
   t.after(() => c.setReadForTests());
+  const origOpen = fs.openSync;
+  fs.openSync = (...a) => { opens++; if (opens === 1) { const e = new Error('EPERM: refused'); e.code = 'EPERM'; throw e; } return origOpen(...a); };
+  t.after(() => { fs.openSync = origOpen; });
   const got = c.read('swapped');
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /far larger than we can read/);
+  assert.equal(opens, 2);
 });
 
-test('any platform: a read with no refusal that returns an oversized file (renamed in after the lstat) is refused by size', (t) => {
-  c.report('swapquiet', ITEMS);
-  c.setReadForTests({ platform: 'darwin', read: () => 'x'.repeat(c.MAX_RECORD_BYTES + 1) });
+test('any platform: a read with no refusal that opens an oversized file (renamed in after the lstat) is refused by its own size', (t) => {
+  const lstat = swappedForLarge('swapquiet');
+  c.setReadForTests({ platform: 'darwin', lstat });
   t.after(() => c.setReadForTests());
   const got = c.read('swapquiet');
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /far larger than we can read/);
+});
+
+test('any platform: a folder renamed in after the lstat is "not a file we can read", not "far larger"', (t) => {
+  c.report('swapdir', ITEMS);
+  const small = fs.lstatSync(c.recordPath('swapdir'));
+  fs.rmSync(c.recordPath('swapdir'));
+  fs.mkdirSync(c.recordPath('swapdir'));
+  c.setReadForTests({ platform: 'darwin', lstat: () => small });
+  t.after(() => c.setReadForTests());
+  const got = c.read('swapdir');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  // Windows refuses to open a folder (could not be opened); elsewhere it opens and fstat says it is not a file.
+  assert.match(got.because, process.platform === 'win32' ? /could not be opened/ : /not a file we can read/);
 });
