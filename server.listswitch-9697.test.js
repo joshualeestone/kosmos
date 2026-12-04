@@ -42,7 +42,7 @@ test('#9697: no builds at first; a build keeps its first report, and a repeat on
   assert.deepEqual(await get(), { status: 200, body: { builds: {}, ok: true, note: listswitch.NOTE } });
   const ok = await post({ app: A, value: 'on', prev: 'none' });
   assert.equal(ok.status, 200);
-  // The phone counts a report delivered only on a 2xx JSON answer (Board.listSwitchOutcome), so the board must say JSON.
+  // The phone counts a report delivered only on a 2xx JSON answer (builds 79 to 83, Board.listSwitchOutcome; build 84 sends no report, kosmos#9857), so the board must say JSON.
   assert.match(ok.type || '', /json/, 'the board answered a report without saying JSON');
   assert.equal((await post({ app: B, value: 'off', prev: 'on' })).status, 200);
   assert.equal((await post({ app: B, value: 'on', prev: 'on' })).status, 200);

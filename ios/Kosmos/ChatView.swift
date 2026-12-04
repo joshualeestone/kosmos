@@ -701,10 +701,11 @@ struct ChatView: View {
     // is 16); at the largest text the line covered 30 pt of the newest message without this (measured 11-09).
     private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }
 
-    // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list is the one drawn. With the new list chosen and no thread
-    // yet, the lazy list is drawn while the chat loads; work it queued then (the keyboard's settled looks, a blank's rebuild)
-    // can run after the thread lands and the new list is shown, when scrollBox.view is the new list's. That work moves or
-    // rebuilds a list by the lazy list's rules, so it acts only while the lazy list is the one showing.
+    // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list may be the one drawn. With the new list chosen and no
+    // thread yet, conversationLazy shows its no-thread view (no list, kosmos#9857); work queued for the lazy list (the
+    // keyboard's settled looks, a blank's rebuild) can run after the thread lands and the new list is shown, when
+    // scrollBox.view is the new list's. That work moves or rebuilds a list by the lazy list's rules, so it acts only while
+    // the new list is not the one showing.
     private var lazyListShowing: Bool { !(uikitList && thread != nil) }
 
     @ViewBuilder private var conversation: some View {
