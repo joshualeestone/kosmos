@@ -54,11 +54,6 @@ test('#9943: a message kept on a usage limit counts as sent, unless the log says
   assert.ok(two.includes('  Messages with other agents: 2 sent, 0 received'), 'CONTROL: two ids are two messages');
 });
 
-test('#9943: a post the person deleted later still counts (the agent wrote it)', () => {
-  const out = run([ROWS[0], { kind: 'post-deleted', project: 'fleet', of: 'm1', at: at(9, 30), operator: true }]);
-  assert.ok(out.includes('  Room posts: 1 (fleet 1)'), out.join('\n'));
-});
-
 test('#9943: the agent\'s other spellings count as it (a session name and its card name)', () => {
   const out = run([{ kind: 'post', id: 'a', project: 'fleet', from: 'dana-discord', to: [], text: 't', at: at(9, 0) }], { also: ['dana-discord'] });
   assert.ok(out.includes('  Room posts: 1 (fleet 1)'), out.join('\n'));

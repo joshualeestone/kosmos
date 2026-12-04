@@ -68,8 +68,8 @@ function byAgent(r, name) {
  * (engine/messages.js record()), as counts only: { posts: [{ project, count }] by project, sent, received }. No text and
  * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent;
  * one kept on a usage limit counts on the day it was written, unless a `held-dropped` row says it never arrived. A post
- * the person deleted later still counts: the agent did write it. A row is counted once by its kind and id. null when
- * the log cannot be read.
+ * the person deleted is not counted, since record() leaves it out of `rows` (kosmos#7614). A row is counted once by its
+ * kind and id. null when the log cannot be read.
  */
 function roomActivity(log, names, date, dateKey) {
   if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
@@ -89,9 +89,10 @@ function roomActivity(log, names, date, dateKey) {
       seen.add(key);
       const project = String(r.project == null ? '' : r.project) || '(no room)';
       posts.set(project, (posts.get(project) || 0) + 1);
-    } else if (r.id != null && dropped.has(String(r.id))) continue;
-    else if (mine) { seen.add(key); sent += 1; }
-    else if (toIt(r.to)) { seen.add(key); received += 1; }
+    } else {
+      if (r.id != null && dropped.has(String(r.id))) continue;
+      if (mine) { seen.add(key); sent += 1; } else if (toIt(r.to)) { seen.add(key); received += 1; }
+    }
   }
   return { posts: [...posts].sort((a, b) => a[0].localeCompare(b[0])).map(([project, count]) => ({ project, count })), sent, received };
 }
