@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: filerows-9847
-diff_hash: 1ae60668e5319595c335f5f58240c7c968c9fc2674b6156a818e290249b0c255
+diff_hash: c3709fccacaa838414aa3895bef50eef2f6b2be1ded14dfea61932844dd62da7
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T05:08:10Z
@@ -110,3 +110,5 @@ converged: false
 - [NIT] pjDocMeta's comment said size, date. Fixed.
 - [NIT] The 12px comment named #9846 as if on main. Fixed.
 - [NIT] The phone's calendar can write an era year where the board writes Gregorian. Deferred: rare and cosmetic; stated in the code's comment.
+
+Update 12:05 CST: rebased onto main 5b46b6d707 for Baron's fresh-merge probe; one new per-check trailer for render-viewer-buttons-9855.js (#9855, merged after this went green): the only #pv-x line adds .pv-fp beside it. Surface gate run locally: rc 0.
