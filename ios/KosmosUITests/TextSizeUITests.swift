@@ -20,6 +20,15 @@ final class TextSizeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    // A stepper on iOS is driven by its two buttons (XCUIElement's increment() is macOS only): by name when the system
+    // names them, else first is minus and second is plus. A missing button is a failure, never a skipped step.
+    private func press(_ row: XCUIElement, up: Bool) {
+        let named = row.buttons[up ? "Increment" : "Decrement"]
+        let button = named.exists ? named : row.buttons.element(boundBy: up ? 1 : 0)
+        XCTAssertTrue(button.exists, "the stepper has no \(up ? "Increment" : "Decrement") button (children: \(row.buttons.count))")
+        button.tap()
+    }
+
     func testTheRowIsOneStepperAndAStepGrowsThePreview() {
         let app = launch(step: 1, scroll: "text-size")
         defer { app.terminate() }
@@ -31,7 +40,7 @@ final class TextSizeUITests: XCTestCase {
         XCTAssertTrue(preview.exists, "no preview")
         let before = preview.frame.height
 
-        row.increment()
+        press(row, up: true)
         let grown = NSPredicate(format: "value == '112.5%'")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: grown, evaluatedWith: row)], timeout: 5), .completed,
                        "one step up did not read 112.5% (it reads \(row.value as? String ?? "nothing"))")
@@ -40,7 +49,7 @@ final class TextSizeUITests: XCTestCase {
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
         XCTAssertGreaterThan(after, before, "the preview's bubble did not grow with a step up")
 
-        row.decrement(); row.decrement()
+        press(row, up: false); press(row, up: false)
         let shrunk = NSPredicate(format: "value == '87.5%'")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: shrunk, evaluatedWith: row)], timeout: 5), .completed,
                        "two steps down did not read 87.5%")
