@@ -88,7 +88,7 @@ final class EarlierPagesUITests: XCTestCase {
         let first = Self.label(app, "Message 41 of 260")
         let oldest = Self.label(app, "Checking the venue list, item 1.")
         let near = Self.label(app, "Message 6")
-        EarlierStart.arrived(app)   // kosmos#9889: the start place; without it the swipes below climb as before
+        EarlierStart.arrived(app)   // kosmos#9889: the start place, asserted; the swipes below then have nothing to do
         var swipes = 0
         while !near.exists && swipes < 60 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(near.exists, "never came near the top (\(swipes) swipes)")
