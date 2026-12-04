@@ -21,7 +21,7 @@
 # Prints one line, starting "shell part: ". Exit 0 when every due command is shown passing, 1 otherwise (red, short,
 # not run, or the count could not be read). It reports; it never decides: step 3's own exit and isolation rerun do.
 kosmos_shell_tally() {
-  local log="${1:-}" repo="${2:-}" want="" passes="" seen=0 sum=0 shards="" idx="" failed="" line m d i
+  local log="${1:-}" repo="${2:-}" want="" passes="" seen=0 sum=0 shards="" idx="" failed="" line m d i bad_index=0
   if [ -z "$log" ] || [ ! -r "$log" ]; then
     echo "shell part: cannot be read: no readable suite output was given"
     return 1
@@ -36,7 +36,10 @@ kosmos_shell_tally() {
     [ -n "$line" ] || continue
     m="${line##*: all }"; m="${m% passed}"
     d="${line#shell-shard }"; d="${d%%:*}"; i="$d"; d="${d#*/}"
-    seen=$((seen + 1)); sum=$((sum + m))
+    # 10#: a count written with a leading zero is still base ten (bash reads 08 as bad octal and stops the caller).
+    seen=$((seen + 1)); sum=$((sum + 10#$m))
+    # A shard number outside 1..n is no shard of that run.
+    [ "$((10#${i%%/*}))" -ge 1 ] && [ "$((10#${i%%/*}))" -le "$((10#$d))" ] || bad_index=1
     # idx holds each line's whole "i/n", to tell a repeated line from a different shard.
     case " $idx " in *" $i "*) ;; *) idx="${idx:+$idx }$i" ;; esac
     case " $shards " in *" $d "*) ;; *) shards="${shards:+$shards }$d" ;; esac
@@ -46,16 +49,22 @@ kosmos_shell_tally() {
     return 1
   fi
   if [ "$seen" -eq 0 ]; then
-    echo "shell part: no shard printed its pass line, so it did not run or did not finish${want:+ ($want test:shell commands were due)}"
+    # A shard prints "shell-shard i/n: M of T test:shell commands" the moment it starts (the line
+    # tools/lib/cut-rerun-guard.sh reads for the same question), so its absence and its presence are different answers.
+    if grep -Eqx 'shell-shard [0-9]+/[0-9]+: [0-9]+ of [0-9]+ test:shell commands' "$log"; then
+      echo "shell part: started, but no shard printed its pass line, so it did not finish${want:+ ($want test:shell commands were due)}"
+    else
+      echo "shell part: did not start: no shard line in the suite output${want:+ ($want test:shell commands were due)}"
+    fi
     return 1
   fi
   if [ -z "$want" ]; then
-    echo "shell part: $sum test:shell commands shown passing in $seen shard(s); how many were due could not be read (tools/shell-shard.js list 1 1)"
+    echo "shell part: $sum test:shell commands shown passing in $seen pass line(s); how many were due could not be read (tools/shell-shard.js list 1 1)"
     return 1
   fi
   # One run's shards share one denominator, and each prints one pass line: n different shards of n, adding up to the
   # total. A repeated line (the same shard twice) is not a different shard.
-  if [ "$shards" = "$seen" ] && [ "$(printf '%s\n' "$idx" | tr ' ' '\n' | grep -c .)" -eq "$seen" ] && [ "$sum" -eq "$want" ]; then
+  if [ "$bad_index" -eq 0 ] && [ "$shards" = "$seen" ] && [ "$(printf '%s\n' "$idx" | tr ' ' '\n' | grep -c .)" -eq "$seen" ] && [ "$sum" -eq "$want" ]; then
     echo "shell part: all $sum of $want test:shell commands passed ($seen shard$([ "$seen" -eq 1 ] || echo s))"
     return 0
   fi

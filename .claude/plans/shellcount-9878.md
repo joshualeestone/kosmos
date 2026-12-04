@@ -13,7 +13,7 @@
   both arms meet. It reports only (`|| true`): the suite's exit and the isolation rerun still decide.
 - `tools/test-shell-tally-9878.sh` (in test:shell): each outcome, including the ones that must not read as all.
 - `tools/test-cut-parallel-region.sh`: the region (run verbatim) prints the count on the serial and parallel arms;
-  a control with no shard line in the output prints "did not run". Mutant: with the call removed, 3 arms go red.
+  a control with no shard line in the output prints "did not run". With the call removed, the count arms go red (measured).
 
 **Rejected:** printing the parallel runner's own "ran as n shards ... all green" line: it carries no count, and on a
 single-shard run it is absent. Making the line a gate: the card asks for a record, and step 3 already refuses a red
@@ -21,7 +21,8 @@ exit; a second refusal on a log-shape question could stop a green cut.
 
 **Also counted:** when node is red and the isolation rerun dismisses it, the shell part first runs inside the rerun
 guard (#9713), into `$_suite_log.shell-part.log`; step 3 tallies that log's last attempt (the one the verdict rests
-on) before "Continuing the cut". When the first run has no shell line because node was red, step 3 says so.
+on) before "Continuing the cut". A shell part that never started (no shard's start line) after a red exit is said to have been stopped before
+test:shell; one that started and did not finish is said so instead.
 
 **Weakest premise:** that each pass line reaches the log whole at the start of a line. A cut runs test:shell as one
 shard (release.sh exports KOSMOS_SHELL_PARALLEL=1), which writes its lines directly; the summing of several shards
