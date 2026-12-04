@@ -59,6 +59,14 @@ decides.
    - **Below the bar** - fragments and pure sentiment, with the reason. Shown,
      not hidden, so a reviewer can rescue a mis-scored one.
 
+   Each item also names the Kosmos version and platform its report was **last
+   written on** (kosmos#9924): "last written on: 0.8.45 mac" under a candidate or
+   likely-carded item, in brackets on a below-the-bar line. A report written
+   before #9924 says "version not recorded"; it is never guessed. The version is
+   the one that last wrote to that day's report, so a note added after an update
+   carries the newer version for the whole day. The short daily #admin post does
+   not show versions; this digest does.
+
 3. **Human review and sign-off.** A person reads the candidates and, for each,
    decides: open a card, fold into an existing card, or discard. The tool's
    score and reasons are advisory; the person's call is the decision. Record

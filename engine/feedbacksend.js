@@ -62,7 +62,7 @@ const DEFAULT_ENDPOINT = 'https://installkosmos.com/api/feedback';
  * so the record is self-describing and a later wording change is traceable
  * server-side. Bump this whenever the disclosure copy changes.
  */
-const CONSENT_VERSION = '2026-12-04';   // kosmos#9924: the privacy page now names the version and platform sent
+const CONSENT_VERSION = '2026-09-05';
 
 /**
  * kosmos#4766: the shortest gap between two sends of the SAME day's report. A
