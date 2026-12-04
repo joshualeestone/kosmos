@@ -135,6 +135,16 @@ line and a wallet's seed words; and names like wallet.txt, creds.txt and logins.
 words are read joined), a seed phrase cut at 120, "no description shown". Known and left: a card number, a UUID or
 a 16-character TOTP seed with no digit may show; a signed URL's `sig=` under 16 characters may show.
 
+**Review 6 (on the review 5 fix): two majors, both mine from that fix.** A seed phrase was hidden only when written
+bare and lowercase: labelled, capitalised, comma'd or numbered it showed. And the "key is an adjective" exception
+I added for key-findings.md also let through keys-to-prod.txt and key-numbers.txt, which the commit before had
+hidden. Both fixed. Also taken: a key written in groups (and a card number), "my password is x", an invisible
+character is now removed and not spaced (the joined-words read is gone, with its false alarms on "Architecture
+2026"), "Key/value store design" and "Date: 2026-12-03" keep their line, a line over 120 characters is never
+shown. Measured by the reviewer: about 17 percent of a list of 121 lines chosen to stress the rules lose their
+line (a URL with a digit, a snake_case name with a digit, "Total: $1,250.00"); plain headings essentially never.
+Worst reachable cost 0.4 ms a line.
+
 ## Weakest premise
 
 That a file's first heading or line says what it is. It holds for the documents agents write for a person. It fails

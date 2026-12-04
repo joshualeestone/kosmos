@@ -295,7 +295,7 @@ test('kosmos#9843: a file whose first line is key-shaped has NO line; a file wit
 
 test('kosmos#9843: a file whose NAME says it holds a secret has no line, whatever its first line; ordinary names do', () => {
   const d = path.join(SB, 'secretnames'); fs.mkdirSync(d, { recursive: true });
-  for (const name of ['creds.txt', 'auth.txt', 'logins.md', 'pw.txt', 'wallet.txt', 'seed-phrase.md', 'mnemonic.txt', 'recovery-codes.txt', '2fa.md', 'sshkey.txt', 'accesskey.txt', 'keychain.txt', 'netrc.txt', 'cookies.txt', 'api-key-findings.md', 'secrets.txt', 'api-token.md', 'API_KEYS.txt', 'passwords.md', 'my-credentials.txt', 'prod.env.txt', 'keys.md', 'private-key.txt', 'id_rsa.txt', 'Client Secret.md']) {
+  for (const name of ['creds.txt', 'auth.txt', 'logins.md', 'pw.txt', 'wallet.txt', 'seed-phrase.md', 'mnemonic.txt', 'recovery-codes.txt', '2fa.md', 'sshkey.txt', 'accesskey.txt', 'keychain.txt', 'netrc.txt', 'cookies.txt', 'api-key-findings.md', 'keys-to-prod.txt', 'keys to the server.txt', 'key-to-staging.md', 'key-numbers.txt', 'Key_Dates_and_Pins.txt', 'key1.txt', 'secrets.txt', 'api-token.md', 'API_KEYS.txt', 'passwords.md', 'my-credentials.txt', 'prod.env.txt', 'keys.md', 'private-key.txt', 'id_rsa.txt', 'Client Secret.md']) {
     const f = path.join(d, name); fs.writeFileSync(f, 'An innocent heading\n');
     assert.equal(fl.lineOf(f), '', name + ' showed a line');
   }
@@ -319,19 +319,29 @@ test('kosmos#9843 review 5: what the diagnostics redactor lets through is not sh
     assert.equal(fl.shownLine('notes.txt', x), '', 'shown: ' + x.slice(0, 24));
     assert.equal(fl.shownLine('notes.md', fl.lineOfText('notes.md', '# ' + x + '\n')), '', 'shown as a heading: ' + x.slice(0, 24));
   }
-  // A seed phrase cut at 120 characters, and a key with an invisible character inside it (tidied to a space).
-  const seed24 = 'abandon ability able about above absent absorb abstract absurd abuse access accident acid acoustic acquire across act action actor actress actual adapt add addict';
+  // Review 6: rules nothing else covers, each with a fixture only it catches.
+  for (const x of ['deadbeefcafefacefeed', 'aB3d-Ef5g-Hj7k-Lm9n-Pq2r', 'my password is hunter', '3f9a 1c7b 22d0 9e4f 5a6b 7c8d', '4111 1111 1111 1111', 'aa:bb:cc:dd:ee:ff:00:11']) {
+    assert.equal(fl.shownLine('notes.txt', x), '', 'shown: ' + x);
+  }
+  // A seed phrase however it is written down, and cut at 120 characters.
+  const WORDS = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+  for (const x of [WORDS.join(' ').toUpperCase(), WORDS.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), WORDS.join(', '), WORDS.map((w, i) => (i + 1) + '. ' + w).join(' '),
+    'Seed: ' + WORDS.join(' '), 'Recovery phrase: ' + WORDS.join(' '), 'Wallet words: ' + WORDS.join(' ')]) {
+    assert.equal(fl.shownLine('notes.txt', fl.lineOfText('notes.txt', x + '\n')), '', 'a seed phrase shown: ' + x.slice(0, 28));
+  }
+  const seed24 = WORDS.join(' ') + ' acid acoustic acquire across act action actor actress actual adapt add addict';
   const cut = fl.lineOfText('w.txt', seed24 + '\n');
   assert.ok(cut.endsWith('\u2026') && cut.length <= 120, 'fixture: the phrase was not cut');
   assert.equal(fl.shownLine('w.txt', cut), '');
-  // Each half is too short for any rule by itself; only reading them joined catches it.
+  // A key with an invisible character inside it: tidying removes the character, so the key is one run again.
   const split = fl.lineOfText('n.txt', 'Qx7' + 'A1b2C3d4' + '\u200b' + 'E5f6G7h8I9j0' + '\n');
-  for (const half of split.split(' ')) assert.equal(fl.shownLine('n.txt', half), half, 'fixture: a half is caught by itself');
-  assert.ok(split.includes(' '), 'fixture: the invisible character did not become a space');
+  assert.equal(split.includes(' '), false, 'the invisible character became a space, which splits a key in two harmless halves');
   assert.equal(fl.shownLine('n.txt', split), '');
+  assert.equal(fl.shownLine('n.txt', 'x'.repeat(200)), '', 'an uncut line is never shown');
   // CONTROL: ordinary lines, digits and colons included, are shown whole.
   for (const x of ['Spring catalogue: the plan, the dates and who does what', 'Key findings from the vendor review', 'Password policy', 'API key rotation runbook',
     'Commit 3f9a1c7 broke the build', 'Meeting notes 2026-12-03', 'Release 0.8.44: what changed', 'Q3 budget: 12,000 for print', 'Step 2: review the quotes',
+    'Date: 2026-12-03', 'Architecture 2026', 'Key/value store design', 'Pass/fail criteria', 'Standup at 10:30', 'Session 2026-12-03 20:15', 'Password policy for the team',
     'notes from the call with the printer about the spring catalogue and the launch dates']) {
     assert.equal(fl.shownLine('notes.txt', x), x, 'an ordinary line lost: ' + x);
   }

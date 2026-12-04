@@ -42,7 +42,8 @@ function kindOf(name) {
    that speaks in Kosmos's voice), runs of space made one, cut to MAX_LINE on a whole word where one is near. */
 function tidy(raw) {
   const s = String(raw == null ? '' : raw)
-    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g, ' ')
+    .replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g, '')   // invisible: gone, so a key with one inside it stays one run (review 6)
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/\s+/g, ' ').trim();
   if (s.length <= MAX_LINE) return wellFormed(s);
   let cut = s.slice(0, MAX_LINE - 1);
@@ -168,11 +169,11 @@ function lineOfText(name, text) {
    Not caught: a secret with no shape at all (one plain word as a file's first line, in a file with an innocent name). */
 const NAME_WORDS = ['secrets?', 'tokens?', 'credentials?', 'creds?', 'passwords?', 'passwd', 'passphrases?', 'passcodes?', 'pw', 'pwd', 'pass',
   'keys?', 'keyfile', 'keychain', 'env', 'dotenv', 'envvars?', 'wallets?', 'seed', 'seeds', 'mnemonics?', 'logins?', 'auth', '2fa', 'otp', 'totp',
-  'pem', 'ssh', 'netrc', 'jwt', 'bearer', 'cookies?', 'vault', 'kubeconfig', 'htpasswd'];
+  'pem', 'ssh', 'netrc', 'jwt', 'bearer', 'cookies?', 'vault', 'kubeconfig', 'htpasswd', 'pins?', 'keys?[0-9]+', 'keystore', 'authkey'];
 const SECRET_NAME = new RegExp('(^|[^a-z0-9])(' + NAME_WORDS.join('|') + ')($|[^a-z0-9])'
   + '|secret|credential|passw|passphrase|(api|ssh|access|private|signing|master|encryption)[-_ .]?keys?|(recovery|backup)[-_ .]?(codes?|keys?|phrases?)|seed[-_ .]?phrase|id_(rsa|ed25519|ecdsa)', 'i');
 // "key-findings.md" is the commonest report name there is: a key that is plainly the adjective keeps its line.
-const KEY_ADJECTIVE = /(^|[^a-z0-9])keys?[-_ .]+(findings?|decisions?|points?|takeaways?|dates?|results?|facts?|questions?|risks?|numbers?|metrics?|messages?|people|contacts?|learnings?|lessons?|to[-_ .])/i;
+const KEY_ADJECTIVE = /(^|[^a-z0-9])keys?[-_ .]+(findings?|decisions?|points?|takeaways?|dates?|results?|facts?|questions?|risks?|metrics?|messages?|people|contacts?|learnings?|lessons?)/i;
 function secretName(name) {
   const base = path.basename(String(name == null ? '' : name));
   if (!SECRET_NAME.test(base)) return false;
@@ -185,15 +186,25 @@ const LINE_SECRET = [
   /[0-9a-f]{16,}/i,                                             // a hex key, bare or after words
   /(?=[A-Za-z0-9+\/_=]*[0-9])[A-Za-z0-9+\/_=]{16,}/,            // a run of key characters with a digit in it
   /(?=[A-Za-z0-9+\/_=-]*[0-9])(?=[A-Za-z0-9+\/_=-]*[A-Z])(?=[A-Za-z0-9+\/_=-]*[a-z])[A-Za-z0-9+\/_=-]{20,}/,   // the same with hyphens, mixed case
-  /(^|[^a-z0-9])(pw|pwd|pass|passcode|passphrase|password|passwd|pin|login|logon|token|secret|key|credentials?|user(name)?|auth)\s*[:=\/]\s*\S/i,   // "pw: x", "login: a / b"
-  /(^|[^a-z0-9])(pw|pwd|pass|passcode|passphrase|password|passwd|token|secret|key)\s+(is\s+|was\s+)?(?=\S*[0-9])\S{6,}/i,   // "password hunter22", "API key ab12cd34"
+  /(^|[^a-z0-9])(pw|pwd|pass|passcode|passphrase|password|passwd|pin|login|logon|token|secret|key|credentials?|user(name)?|auth|seed|mnemonic|phrase|recovery)\s*[:=]\s*\S/i,   // "pw: x", "login: a / b", "Seed: ..."
+  /(^|[^a-z0-9])(pw|pwd|pass|passcode|passphrase|password|passwd|token|secret|key)\s+(?=\S*[0-9])\S{6,}/i,   // "password hunter22", "API key ab12cd34"
+  /(^|[^a-z0-9])(pw|pwd|passcode|passphrase|password|passwd)\s+(is|was)\s+\S/i,   // "my password is hunter"
   /[A-Za-z][\w.-]*:(?![\/\s])(?=\S*[0-9$])\S{4,}/,              // "admin:hunter2", "curl -u a:b", an htpasswd line
-  /^\S+:\s+(?=\S*[^A-Za-z\s])\S{6,}$/,                          // the whole line is "service: value"
-  /^(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}[.…]?$/,               // twelve or more bare short words: a wallet's seed phrase
-  /^(?:[a-z]{3,8}\s+){11,}[a-z]{0,8}…$/,                   // the same, cut
+  /^\S+:\s+(?!\d{4}-\d{2}-\d{2}$)(?=\S*[^A-Za-z\s])\S{6,}$/,    // the whole line is "service: value" (a plain date is not one)
+  /^(?:\S+(?: \S+)?:\s*)?(?:(?:\d+[.)]\s*)?[a-z]{3,8}[\s,;]+){11,}(?:\d+[.)]?\s*)?[a-z]{0,8}[.\u2026]?$/i,   // twelve or more bare short words, any case, labelled, numbered or comma'd: a seed phrase
   /\bmachine\s+\S+\s+login\b/i,                                 // a netrc line
 ];
-function lineLooksSecret(line) { return LINE_SECRET.some((re) => re.test(line)); }
+/* A key written in groups ("3f9a 1c7b ...", "aa:bb:cc", a card number): four or more hex groups holding a digit and
+   16 or more hex characters in all. A date and time has fewer. */
+const GROUPED = /[0-9a-f]{2,}(?:[-:. ][0-9a-f]{2,}){3,}/ig;
+function groupedKey(line) {
+  for (const m of line.match(GROUPED) || []) {
+    const hex = m.replace(/[^0-9a-f]/ig, '');
+    if (hex.length >= 16 && /[0-9]/.test(hex)) return true;
+  }
+  return false;
+}
+function lineLooksSecret(line) { return LINE_SECRET.some((re) => re.test(line)) || groupedKey(line); }
 let REDACTOR;   // undefined: not built yet; null: it could not be built
 function looksPrivate(line, redactor) {
   let r = redactor;
@@ -204,19 +215,12 @@ function looksPrivate(line, redactor) {
   if (!r || typeof r.redactText !== 'function') return true;
   try {
     if (r.redactText(line) !== line) return true;
-    /* The line was tidied before it got here, and tidying turns an invisible character into a space: a key with
-       one inside it would pass in two harmless halves. So each pair of neighbouring words is also read joined. */
-    const words = line.split(' ');
-    for (let i = 0; i + 1 < words.length && i < 64; i++) {
-      const joined = words[i] + words[i + 1];
-      if (joined.length >= 16 && (lineLooksSecret(joined) || r.redactText(joined) !== joined)) return true;
-    }
     return false;
   } catch { return true; }
 }
 /* The line as it may be shown: '' when the name or the line itself says it may be a secret. `redactor` is for tests. */
 function shownLine(name, line, redactor) {
-  if (typeof line !== 'string' || !line) return '';
+  if (typeof line !== 'string' || !line || line.length > MAX_LINE + 1) return '';   // only a tidied line (the rules are quadratic in its length)
   if (secretName(name)) return '';
   if (lineLooksSecret(line)) return '';
   return looksPrivate(line, redactor) ? '' : line;
