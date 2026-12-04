@@ -58,6 +58,12 @@ check "the same shard twice is not two shards" \
 check "a FAILED word quoted flush-left in a test's output is not a shard's red" \
   'shell-shard 1/1: FAILED is what the stub printed\nshell-shard 1/1: all 10 passed\n' \
   0 "shell part: all 10 of 10 test:shell commands passed (1 shard)"
+check "a FAILED line for a shard that printed its pass line is not this run's red" \
+  'shell-shard 1/1: 10 of 10 test:shell commands\nshell-shard 1/1: FAILED (exit 1): bash nested.sh (its own output is between its [1/1] start and time lines)\nshell-shard 1/1: all 10 passed\n' \
+  0 "shell part: all 10 of 10 test:shell commands passed (1 shard)"
+check "a FAILED shard among others that passed is the run's red" \
+  'shell-shard 1/2: all 5 passed\nshell-shard 2/2: FAILED (exit 1): bash x.sh (its own output is between its [3/5] start and time lines)\n' \
+  1 "shell part: RED: shell-shard 2/2: FAILED (exit 1): bash x.sh (its own output is between its [3/5] start and time lines)"
 check "more passing than due is not all either" \
   'shell-shard 1/1: all 12 passed\n' \
   1 "shell part: 12 of 10 test:shell commands shown passing (1 pass line(s), shards of 1): not the whole part"
