@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: maconly-9889
-diff_hash: b511e32760bd8ca747c0d3b6e554a1d28113e4600db4effa590b56e07a6b8b01
+diff_hash: 31fbbc5929f5ce59ad84adf012d221c2012ca3e3790aeced857b6673265eebda
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T16:27:58Z
@@ -112,6 +112,8 @@ now also runs when select did not succeed and fails at its first step, so its on
 chose no Mac-only check. Focused validation: the workflow invariants hold; two mutants are red (the old `if`, a guard
 that does not exit 1); the guard script run with SELECT_RESULT success/failure/skipped exits 0/1/1. The diff_hash
 above covers this commit.
+Then CI (run 47376736716) found the new test file did not require test-support/tmpscope first (#9104): fixed in the
+next commit, and the three meta tests (tmpscope-first, fixture-discipline, all-node-tests-considered) pass with it.
 
 ### Final Ledger
 
