@@ -9411,6 +9411,13 @@ const server = http.createServer(async (req, res) => {
   async function buildStatusBody({ after = false } = {}) {
       const began = phonenotify.now();   // kosmos#9773: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
+      /* kosmos#9486 slice 14 (measured 12-05 on this Mac's 0.8.47 board: instructions.staleness in the card build below
+         held its loop 8.9 s in one night). Each card's staleness reads the session list (status.sessionText), kept
+         SESSION_CACHE_MS. The gather fills it off the board's thread, but a gather slowed by load ends after it has aged,
+         and the first card then refilled it with a blocking list-sessions. Refilled here off the thread once it is over
+         SESSION_REFILL_WITHIN_MS old (review 1: a margin, so a card a moment later does not find it aged), and here,
+         right after the gather, so everything read below (the removal records too, review 1) is read after the wait. */
+      try { await require('./engine/status').sessionsRefill(); } catch { /* the cards read it as before */ }
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
       // separate record that the agent wrote about itself.

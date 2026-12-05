@@ -1796,10 +1796,13 @@ function timedSnapshot() {
 }
 /* Review 1: the session list for a gather, from SESSION_CACHE while it is fresh, so a gather spawns at most one
    list-sessions per SESSION_CACHE_MS however many requests gather; a read it makes refreshes the cache. */
-async function sessionsForGather(now = Date.now()) {
-  if (SESSION_CACHE.text !== null && now - SESSION_CACHE.at >= 0 && now - SESSION_CACHE.at < SESSION_CACHE_MS) return SESSION_CACHE.text;
+/* kosmos#9486 slice 14: `within` is how old a kept list may be and still be used (GET /api/status asks with a margin,
+   so the cards it then builds do not find it aged a moment later). Review 1: the list is stamped when the read RETURNS:
+   tmux answered at the end of a call that load can slow to seconds, and a start stamp let it land already aged. */
+async function sessionsForGather(now = Date.now(), { within = SESSION_CACHE_MS } = {}) {
+  if (SESSION_CACHE.text !== null && now - SESSION_CACHE.at >= 0 && now - SESSION_CACHE.at < within) return SESSION_CACHE.text;
   const text = await tmuxSessionsAsync();
-  if (text !== null && text !== undefined) SESSION_CACHE = { at: now, text };
+  if (text !== null && text !== undefined) SESSION_CACHE = { at: Date.now(), text };
   return text;
 }
 function failedGather(e) {
@@ -11207,10 +11210,33 @@ function tmuxSessions() {
  * ⚠️ CACHED FOR A MOMENT, because staleness is computed once per agent and the
  * board polls every five seconds: without this, a fourteen-agent fleet would
  * ask the same question fourteen times a tick. Two seconds is shorter than the
- * poll, so no reading is ever carried across one.
+ * poll, so no reading is ever carried across one. (kosmos#9486 slice 14: a list
+ * read off the thread is stamped when its read returns, so its content can be
+ * that read's time older again; under load that can approach a poll.)
  */
 let SESSION_CACHE = { at: 0, text: null };
 const SESSION_CACHE_MS = 2000;
+const SESSION_REFILL_WITHIN_MS = SESSION_CACHE_MS - 1000;   // kosmos#9486 slice 14: the margin GET /api/status refills with
+/* kosmos#9486 slice 14: GET /api/status's refill. Review 2: behind the same test seam the gather uses, so a test that
+   sets the session source never spawns a list-sessions here (sessionText reads the source first anyway).
+   Review 3: the route waits at most SESSION_REFILL_WAIT_MS for it. A wedged tmux would otherwise hold every status
+   reply for list-sessions' own 5 s limit and then refill synchronously anyway; past the bound the cards read as before,
+   and a read that lands later still fills the list for the next poll. Requests arriving while a refill reads share it
+   (one list-sessions, not one each). */
+const SESSION_REFILL_WAIT_MS = 1000;
+let sessionsRefilling = null;
+async function sessionsRefill(waitMs = SESSION_REFILL_WAIT_MS) {
+  if (sessionSource) return null;
+  if (!sessionsRefilling) {
+    sessionsRefilling = sessionsForGather(Date.now(), { within: SESSION_REFILL_WITHIN_MS })
+      .catch(() => null)
+      .finally(() => { sessionsRefilling = null; });
+  }
+  let timer = null;
+  try {
+    return await Promise.race([sessionsRefilling, new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); })]);
+  } finally { if (timer) clearTimeout(timer); }
+}
 
 function sessionText(now) {
   /* 🛑 THE SEAM IS NEVER CACHED. A test that swaps the source and asks again
@@ -11321,7 +11347,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

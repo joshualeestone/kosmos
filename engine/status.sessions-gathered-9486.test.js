@@ -216,3 +216,150 @@ exit 0
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* kosmos#9486 slice 14: GET /api/status refills the session list off the thread (sessionsForGather) once its gather is
+   done, so the cards built after it (instructions.staleness -> sessionStartedAtFromTmux) read it kept rather than
+   refilling it with a blocking list-sessions when a slow gather let it age. */
+test('kosmos#9486 slice 14: a refill off the thread serves the next synchronous read; without it, that read spawns tmux', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-refill-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  let clock = realNow() + 10 * 60 * 1000;   // past anything an earlier test kept
+  Date.now = () => clock;
+  try {
+    await st.sessionsForGather();
+    const first = spawned();
+    assert.equal(st.sessionStartedAtFromTmux('one-discord'), 1700000000 * 1000, 'premise: the session start reads from the list');
+    assert.equal(spawned(), first, 'a read right after the refill spawned tmux');
+    // The list ages (a slow gather), then the route refills it off the thread before the cards read.
+    clock += 5000;
+    await st.sessionsForGather();
+    const afterRefill = spawned();
+    assert.equal(afterRefill, first + 1, 'an aged list was not refilled');
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), afterRefill, 'the card read spawned tmux after the refill');
+    // CONTROL: aged and NOT refilled, the same synchronous read spawns tmux, so the count above can tell.
+    clock += 5000;
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), afterRefill + 1, 'CONTROL: an aged list was served without a read, so this test measures nothing');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kosmos#9486 slice 14: the status route refills the session list after its gather and before it builds the cards', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf('async function buildStatusBody(');
+  assert.ok(at > 0, 'CONTROL: buildStatusBody not found');
+  const gather = src.indexOf('await snapshotUnheld(', at);
+  const refill = src.indexOf("await require('./engine/status').sessionsRefill();", at);
+  const cards = src.indexOf('const agents = snap.agents.filter(', at);
+  assert.ok(gather > at && cards > gather, 'CONTROL: the gather or the card build moved');
+  assert.ok(refill > gather && refill < cards, 'the session list is not refilled between the gather and the cards');
+  // Review 1: right after the gather, before anything else the build reads (the removal records too).
+  assert.doesNotMatch(src.slice(gather, refill).split('\n').slice(1).join('\n'), /^\s*(const|let|if|for)\b/m, 'the build reads something between the gather and the refill');
+  const staleness = src.indexOf('instructions.staleness(a.sessionName', cards);
+  assert.ok(staleness > cards && staleness - cards < 8000, 'CONTROL: the staleness read is not in the card build');
+});
+
+test('kosmos#9486 slice 14 review 1: the route refills a list that is fresh but within a second of aging, and stamps a read when it returns', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-margin-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; sleep 0.6; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  let offset = 20 * 60 * 1000;   // past anything an earlier test kept
+  Date.now = () => realNow() + offset;
+  try {
+    await st.sessionsForGather();
+    const first = spawned();
+    // Stamped on return: the 0.6 s read is not counted against the list's age, so 1.5 s after the read RETURNED a
+    // plain reader still has it (a start stamp would make it 2.1 s old). Review 2: 500 ms of slack for real time.
+    offset += 1500;
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), first, 'the list was stamped when the read began, so it aged during the read');
+    // About 1.5 s old: fresh for a plain reader, but within a second of aging, so the route's margin refills it.
+    await st.sessionsRefill(5000);   // review 4: a wait well past the read, so this measures the margin, not the bound
+    assert.equal(spawned(), first + 1, 'a list within a second of aging was not refilled by the route');
+    // CONTROL: without the margin the same age is served as is.
+    offset += 1500;
+    await st.sessionsForGather();
+    assert.equal(spawned(), first + 1, 'CONTROL: a list 1.5 s old was refilled without the margin');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kosmos#9486 slice 14 review 2: the route refill honours the session test seam and spawns nothing', async () => {
+  let asked = 0;
+  st.setSessionSource(() => { asked += 1; return SESSIONS; });
+  try {
+    assert.equal(await st.sessionsRefill(), null, 'the refill ran under the test seam');
+    assert.equal(asked, 0, 'the refill read the seam itself: it has nothing to refill there');
+  } finally { st.setSessionSource(null); }
+});
+
+test('kosmos#9486 slice 14 review 3: a wedged tmux holds the route at most the bound; requests meanwhile share one read', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-wedged-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; sleep 2; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  const offset = 30 * 60 * 1000;   // past anything an earlier test kept, so the list is aged
+  Date.now = () => realNow() + offset;
+  try {
+    const began = realNow();
+    const [a, b] = await Promise.all([st.sessionsRefill(300), st.sessionsRefill(300)]);
+    const took = realNow() - began;
+    assert.equal(a, null, 'the route waited past its bound for a wedged tmux');
+    assert.equal(b, null);
+    assert.ok(took < 1500, `the route was held ${took} ms by a 2 s list-sessions`);
+    assert.equal(spawned(), 1, 'two requests in the same moment spawned two list-sessions');
+    // The read that outlived the bound still lands, and fills the list for the next poll.
+    /* Review 5: wait on the read itself, not a clock. A refill asked now joins the read still in flight (or, once it
+       has landed, finds the list fresh), so this resolves when that read lands, however slow the machine is. */
+    await st.sessionsRefill(30000);
+    assert.equal(st.sessionStartedAtFromTmux('one-discord'), 1700000000 * 1000, 'the late read\'s list was not kept');
+    assert.equal(spawned(), 1, 'the late read did not fill the list, so the next reader spawned again');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
