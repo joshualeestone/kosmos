@@ -143,7 +143,7 @@ const SEEK_GLUE = new Set(['that', 'i', 'we', 'hit', 'saw', 'seen', 'found', 'co
 const ALL_CLEAR = new Set(['all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you', 'everything', 'is', 'was',
   'works', 'worked', 'and']);
 const QUANTIFIER_ANSWER = new Set(['nothing', 'none', 'zero']);
-/** Around the answer only Latin letters, digits-free punctuation and space are read; anything else ("同步很慢") is text
+/** Around the answer only Latin letters, plain punctuation and space are read (no digits); anything else ("同步很慢") is text
  *  the allow-list cannot judge, so the item is left as written. */
 const READABLE = /^[A-Za-z'\s.,;:!?*()\-]*$/;
 function wordsIn(text, ...sets) {
