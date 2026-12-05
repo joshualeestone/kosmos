@@ -54,9 +54,27 @@ test('kosmos#9998: eleven agents in one snapshot cost ONE folder listing, not a 
   assert.equal(create.jobPresence('nobody', 'win32'), 'no');
   const named = calls.filter((c) => /\/TN Kosmos\\agent-/.test(c));
   const listings = calls.filter((c) => /\/TN Kosmos\\ /.test(c + ' '));
-  assert.equal(named.length, 0, 'a per-agent query was made: ' + named.join(' | '));
+  // Only the agent with no task is asked by name (a NO is confirmed by name, review 1); none of the eleven is.
+  assert.deepEqual(named.map((c) => c.split(' ')[2]), ['Kosmos\\agent-nobody'], 'per-agent queries: ' + named.join(' | '));
   assert.equal(listings.length, 1, 'expected one listing, got ' + calls.join(' | '));
   job.setPresenceTtl(null);
+});
+
+test('kosmos#9998 review 1: a listing that hides tasks (ok, but nothing at this access level) never answers no; the name does', () => {
+  job.setRunner((args) => {
+    const tn = String(args[args.indexOf('/TN') + 1] || '');
+    if (args[0] === '/Query' && tn === 'Kosmos\\') return { ok: true, out: 'INFO: There are no scheduled tasks presently available at your access level.\n' };
+    return CANNOT_LOOK;   // the query by name: access denied
+  });
+  assert.equal(create.jobPresence('ava', 'win32'), 'unknown', 'a hidden task read as no job');
+  // And a task the listing does not show, but the name finds, is yes.
+  job.setRunner((args) => {
+    const tn = String(args[args.indexOf('/TN') + 1] || '');
+    if (args[0] === '/Query' && tn === 'Kosmos\\') return { ok: true, out: '"\\Kosmos\\agent-basil","N/A","Ready"\n' };
+    return tn === 'Kosmos\\agent-ava' ? { ok: true, out: 'Scheduled Task State: Enabled\n' } : NOT_THERE;
+  });
+  assert.equal(create.jobPresence('ava', 'win32'), 'yes');
+  assert.equal(create.jobPresence('nobody', 'win32'), 'no', 'the name still proves an absence');
 });
 
 test('kosmos#9998: the listing is case-blind, as a query by name is (agent-ava answers Ava)', () => {

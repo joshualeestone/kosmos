@@ -33,3 +33,12 @@ engine/firstsnap-9998.test.js: one listing for eleven agents (no per-agent query
 look staying unknown, another world by name; a warmed roster never takes the synchronous read with sparse snapshots and
 reads as slow as the timeout, with a control without the warm-up, and the cadence pinned. Mutants: no listing, a
 case-sensitive match, a warm-up that never repeats, every 20 s, no first read: each turns it red.
+
+#### Iteration 1: Round 1 (Sonnet, blind)
+- [WARNING, measured] A listing can come back ok and empty of tasks this account cannot see ("INFO: There are no scheduled
+  tasks presently available at your access level"), where the query by name says access denied; jobPresence then said
+  `no`, and installJob proceeds on `no`. Fixed: only a YES is taken from the listing; an agent it does not show is asked
+  by name, as before. A snapshot's agents all have tasks, so none is asked. Test added; the old shape turns it red.
+- [NIT] No test changes a task between two calls (the memo's forget is run() clearing FOLDER_MEMO, unchanged here). Accepted.
+- [NIT] The case-blind fake scheduler. Accepted (the code matches exactly on lower-cased names).
+- [NIT] warm()'s first read may overlap the boot read: two reads at start at most. Accepted.

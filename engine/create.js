@@ -886,7 +886,11 @@ function jobPresence(name, platform, worldId) {
       let l = null;
       try { const job = require('./win32job'); if (!job.sandboxed()) l = job.list(); } catch { l = null; }
       // Task Scheduler's names are case-blind (a /Query by name finds agent-ava as agent-Ava), so the listing is too.
-      if (l && l.known) { const want = String(name).toLowerCase(); return [...l.names].some((n) => String(n).toLowerCase() === want) ? 'yes' : 'no'; }
+      /* Review 1 (measured): only a YES is taken from the listing. A listing can come back ok and empty of tasks this
+         account cannot see ("INFO: There are no scheduled tasks presently available at your access level"), where the
+         query by name says access denied (unknown); a NO from it could let installJob start a second agent. So an agent
+         the listing does not show is asked by name, as before: in a snapshot every agent has its task, so none is. */
+      if (l && l.known) { const want = String(name).toLowerCase(); if ([...l.names].some((n) => String(n).toLowerCase() === want)) return 'yes'; }
     }
     let p;
     try { p = require('./win32job').presence(name, worldId); } catch { return 'unknown'; }
