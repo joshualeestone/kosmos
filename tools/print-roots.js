@@ -6,13 +6,20 @@
  *
  *   node tools/print-roots.js            (run it with exactly the environment the board will get)
  *   node tools/print-roots.js --json
- *   node tools/print-roots.js --probe-tmux   (also asks the configured tmux which sessions it lists; the only mode that runs anything)
+ *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
+ *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
  * Exit 0 only when the environment is a sandbox and nothing in it is the real install's ("Isolated"); 1 when something
  * is ("NOT ISOLATED"), or when no sandbox setting is set at all ("NOT A SANDBOX": a tester who forgot to export them);
  * 2 when something cannot be told. Two rows mean a full sandbox still reads NOT ISOLATED: on a Mac the Keychain sign-in
  * its default-account agents share, and on Windows the account's Claude folder they use. Network endpoints (the relay,
  * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
+ *
+ * What "Isolated" does NOT cover, because no environment shows it: ssh reads the account's ~/.ssh from the passwd
+ * entry whatever HOME says, so an agent's git push can still use the person's own ssh keys; and a sign-in kept in a
+ * variable or file a tool reads by a name not listed below. It judges every name it knows (the engine's folder
+ * settings, the common sign-in files, and any variable named like a token, key, secret, PAT or password), and links
+ * inside the sandbox's sign-in places.
  *
  * Read-only: it loads the engine's modules (create.js among them, which start nothing), calls the engine's own
  * resolvers where they can be called (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir), and copies the
@@ -21,6 +28,8 @@
  * starts nothing and reads no task, so it is safe to run beside a live board.
  *
  * It judges the ENVIRONMENT, not where the board's code runs from: run the board from a checkout or a copy of its own.
+ * (One row does use its own location: with no AGENT_WORKFORCE_RUNNERS_DIR the runners folder follows the engine it
+ * loads, as engine/runners.js does, so run this tool from the copy you will start.)
  * An installed app started directly (node ~/.local/share/kosmos/app/server.js) reads the secrets and runners beside
  * itself, which this tool never sees.
  *
@@ -61,7 +70,10 @@ const SETTING_FOLDERS = [
   [['AGENT_WORKFORCE_GH_CONFIG_DIR', 'GH_CONFIG_DIR'], 'the GitHub sign-in folder', 'engine/signedin.js, engine/github.js'],
   // read by the programs the board starts, which inherit its environment
   [['GOOGLE_APPLICATION_CREDENTIALS'], 'a Google sign-in file (Claude Code on Vertex reads it)', 'the programs the board starts'],
-  [['GIT_CONFIG_GLOBAL'], 'the git settings and credential helper an agent\'s git uses', 'the programs the board starts'],
+  [['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'], 'the git settings and credential helper an agent\'s git uses', 'the programs the board starts'],
+  [['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE'], 'the AWS sign-in files (Claude Code on Bedrock reads them)', 'the programs the board starts'],
+  [['KUBECONFIG', 'DOCKER_CONFIG', 'NETRC', 'NPM_CONFIG_USERCONFIG', 'GNUPGHOME', 'CLOUDSDK_CONFIG'], 'a sign-in file or folder a tool an agent runs reads', 'the programs the board starts'],
+  [['XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'], 'a per-user folder the programs it starts write to', 'engine/childenv.js passes it on'],
   [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
   [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
   [['AGENT_WORKFORCE_RUNNERS_DIR'], 'where Kosmos installs the agent programs', 'engine/runners.js'],
@@ -77,13 +89,14 @@ const SETTING_FOLDERS = [
 ];
 const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY',
-  'SSH_AUTH_SOCK'];   // the person's ssh agent: a git push from an agent goes out with their keys   // engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
+  'SSH_AUTH_SOCK', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_CONFIG_COUNT', 'AWS_PROFILE'];   // the person's ssh agent: a git push from an agent goes out with their keys   // engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
 // Any other variable shaped like a key or token (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the token-door names):
 // a program the board starts may read it natively, so it is judged too, never printed.
-const SIGNIN_SHAPE = /(^|_)(TOKEN|KEY|SECRET|PAT|PASSWORD|PASSWD)$/;
+const SIGNIN_SHAPE = /(^|_)(TOKEN|KEY|KEY_ID|SECRET|PAT|PASSWORD|PASSWD)$/;
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc'];
+const LINK_WALK_DEPTH = 5, LINK_WALK_MAX = 20000;
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -276,7 +289,8 @@ function realAnchors(env, platform) {
      agent program's dot folder). A sandbox folder at, around or inside one would make a real default look own. */
   const j = platform === 'win32' ? path.win32 : path.posix;
   const profile = accountProfile();
-  const trees = ['.local', '.config', 'Library', 'AppData', '.claude', '.claude.json', '.codex', '.gemini', '.grok'].map((t) => j.join(profile, t));
+  const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES.map((r) => r.split('/')[0])])];   // every sign-in place's top folder
+  const trees = tops.map((t) => j.join(profile, t));
   return { profile, real: [...real, ...trees] };
 }
 function trustedOwn(d, anchors, platform) {
@@ -293,8 +307,13 @@ function ownFolders(env, before = env, platform = process.platform) {
 }
 function untrustedOwn(env, before = env, platform = process.platform) {
   const anchors = realAnchors(env, platform);
-  return SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
-    .filter(([, d]) => !trustedOwn(d, anchors, platform));
+  /* the board's home, when moved: one inside the account's config or data trees is refused like a sandbox folder (the
+     real home itself is the product's, judged by the rows). */
+  const homeVar = platform === 'win32' ? 'USERPROFILE' : 'HOME';
+  const movedHome = env[homeVar] && relation(env[homeVar], anchors.profile, platform) !== 'same' && !trustedOwn(env[homeVar], anchors, platform)
+    ? [[homeVar, env[homeVar]]] : [];
+  return movedHome.concat(SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
+    .filter(([, d]) => !trustedOwn(d, anchors, platform)));
 }
 /* A TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own folders; one
    inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. tmux's own
@@ -538,21 +557,35 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     unknown.push({ key: 'refused', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js counts this a half sandbox and refuses to start it' });
   }
   if (sandboxed && auditFailed) unknown.push({ key: 'audit', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js could not be read: ' + auditFailed });
-  /* A link under the sandbox's own home to a real sign-in folder or file (a tester sharing ~/.codex or ~/.config with
-     the agents) makes the agents use and refresh the person's real sign-ins. Each default place a program the board
-     starts reads under a home is resolved through its links and judged where it really is. Read-only. */
+  /* A link inside the sandbox's sign-in places to a real one (a tester sharing ~/.codex, or only
+     ~/.claude/.credentials.json, with the agents) makes the agents use and refresh the person's real sign-ins. Every
+     default sign-in place under the sandbox's homes, and every folder setting the sandbox points inside itself, is
+     walked (a bounded depth and count), and every link in it is judged where it lands. A link to nothing yet is cannot
+     tell: the first sign-in writes through it. Read-only: lstat, readdir and realpath. */
   if (sandboxed && platform !== 'win32') {
+    const own = ownFolders(env, base, platform).map(realFromNearest);
+    const stays = (f) => own.some((d) => ['same', 'inside'].includes(relation(f, d, platform)));
     const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
-    for (const h of homes) for (const rel of SIGNIN_PLACES) {
-      const at = path.join(h, rel);
-      let link = false;
-      try { fs.lstatSync(at); link = realFromNearest(at) !== realFromNearest(h) + path.sep + rel.split('/').join(path.sep); } catch { /* not there: nothing to follow */ }
-      const lands = realFromNearest(at);
-      const stays = ownFolders(env, base, platform).some((d) => ['same', 'inside'].includes(relation(lands, realFromNearest(d), platform)));
-      if (link && !stays) {
-        flagged.push({ key: 'link:' + at, label: 'a sign-in place under the sandbox\'s home that leads to the real one', value: at + ' -> ' + realFromNearest(at), source: 'a link out of the sandbox' });
+    const starts = [...homes.flatMap((h) => SIGNIN_PLACES.map((rel) => path.join(h, rel))),
+      ...rows.filter((r) => r.key.startsWith('set:') && !r.realInstall && path.isAbsolute(String(r.value))).map((r) => String(r.value))];
+    const seen = new Set(); let budget = LINK_WALK_MAX; let cut = false;
+    const walk = (at, depth) => {
+      if (seen.has(at)) return; seen.add(at);
+      if (--budget < 0) { cut = true; return; }
+      let st; try { st = fs.lstatSync(at); } catch { return; }
+      if (st.isSymbolicLink()) {
+        let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
+        if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
+        else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
+        return;
       }
-    }
+      if (st.isDirectory() && depth > 0) {
+        let names = []; try { names = fs.readdirSync(at); } catch { return; }
+        for (const n of names) walk(path.join(at, n), depth - 1);
+      }
+    };
+    for (const at of starts) walk(at, LINK_WALK_DEPTH);
+    if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX + ' entries; the rest were not walked' });
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
