@@ -45,6 +45,10 @@ struct RoomView: View {
     @State private var appMoves = 0
     // kosmos#7654 round 3: the person is scrolling (iOS 18 and later); their first touch cancels goEnd's pending retries.
     @State private var roomScrolling = false
+    // kosmos#9644 slice 2: the new list's scroll view, so its blank check can ask whether a finger is on it (roomScrolling
+    // is set by the old list's PersonScroll only), as ChatView's scrollBox does.
+    @State private var roomScrollBox = ScrollBox()
+    private var roomUnderFinger: Bool { roomScrolling || roomScrollBox.underFinger }
     @State private var roomPosition: String?   // kosmos#7654 part 2: the id anchor, as the DM's
     // kosmos#7654 part 2 (traced 10-31 on iOS 26.5): as the keyboard starts to show, iOS shows the end marker for ~20 ms,
     // which set atBottom and stood the hold down. The hold reads its own "at the end": the marker still showing 0.1 s later.
@@ -981,7 +985,7 @@ struct RoomView: View {
         let posts = items.count
         let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
         let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
-        if roomDrawn.isEmpty, visible, uikitShowing, !searching, !roomDiagDone, roomScrolling {
+        if roomDrawn.isEmpty, visible, uikitShowing, !searching, !roomDiagDone, roomUnderFinger {
             guard !roomDiagRetrying else { return }
             roomDiagRetrying = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { roomDiagRetrying = false; roomDiagTick &+= 1 }
@@ -992,9 +996,12 @@ struct RoomView: View {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm) {
             guard at == roomListEpoch, visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
-                  !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomScrolling else { return }
+                  !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomUnderFinger else { return }
             roomDiagDone = true
             ChatView.trace("room: no post drawn (uikit), reported, not repaired")   // before the report, so it carries it
+            // Off since build 85 (see build84 "report"): the line and its Send button were on screen at each of Josh's dead
+            // boxes on build 84 and nothing shows them harmless. The trace above still records the blank.
+            guard RoomView.build84("report") else { return }
             // Never over a report still Sending, whose answer would then match nothing (as roomBlankLook).
             guard roomDiagSendState != .sending else { return }
             roomDiagReport = roomDiagText(what: "no post drawn, reported, not repaired"); roomDiagRebuilt = false
@@ -1164,7 +1171,7 @@ struct RoomView: View {
     // blank open in three to none in 101. The same cells as the old list (itemView, pendingView), the same lines above and
     // below them. The list keeps a reader at the newest post through every change (new posts, the keyboard, the tray, the
     // working line) and a reader higher up at their place, so the old list's keyboard hold, end retries and blank rebuild are
-    // not used here. Search and the archive still draw the old list (the next slice).
+    // not used here. The archive still draws the old list; search draws on this one (slice 2).
     @ViewBuilder private var threadUIKit: some View {
         let shown = items
         let byId = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1234,7 +1241,8 @@ struct RoomView: View {
             if !roomOlderLoading { roomLandingHold = false }
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
-        }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit",
+        }, scroller: { view in roomScrollBox.view = view },   // slice 2: the blank check's finger (roomUnderFinger)
+        goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit",
                  keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag, bouncesWhenShort: true)
         .onAppear {
             // Review 2: only the list made for the current epoch (listAt is this body's), so the list being replaced, appearing
@@ -1341,7 +1349,7 @@ struct RoomView: View {
     // Which of them kills the box is NOT established (it was not reproduced before this went in), so all four are off in
     // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Since kosmos#9983
     // a person's room is the new list (uikitRoomChosen), which reads "drag" too (ChatList.keyboardDismiss); the rest apply
-    // to the old list, still drawn for search and the archive, and the way back under Settings > Diagnostics. Other build 84
+    // to the old list, still drawn for the archive, and the way back under Settings > Diagnostics. Other build 84
     // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
     // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
     // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.
