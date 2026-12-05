@@ -55,13 +55,22 @@ class RoomsPollerTest {
     }
 
     @Test fun anEndedSessionBeforeAnyListHandsNothingBack() {
-        val cold = Rooms.listAfterRead(Rooms.ListState(), mac, BoardReply(401, null, contentType = json))
+        val cold = Rooms.listAfterRead(Rooms.ListState(), mac, BoardReply(401, null, contentType = json), 0L)
         assertTrue(cold.ended)
         assertFalse("nothing was shown, so the board page (maybe mid sign-in) is left as it is", cold.handBack)
-        val signedIn = Rooms.listAfterRead(Rooms.listAfterRead(Rooms.ListState(), mac, projects("a")), mac, BoardReply(401, null, contentType = json))
+        val listed = Rooms.listAfterRead(Rooms.ListState(), mac, projects("a"), 0L)
+        val gap = Rooms.listAfterRead(listed, mac, BoardReply(401, null, contentType = json), 1_000L)
+        assertFalse("one 401 under a shown list is a moment's gap, not the end (Agents' 15 s grace)", gap.ended)
+        assertTrue("so the list stays up", Rooms.listShown(gap) && !gap.handBack)
+        val still = Rooms.listAfterRead(gap, mac, BoardReply(401, null, contentType = json), 15_999L)
+        assertFalse("still inside the grace, counted from the first 401", still.ended)
+        val signedIn = Rooms.listAfterRead(still, mac, BoardReply(401, null, contentType = json), 16_000L)
+        assertTrue("15 s of 401s: the session ended", signedIn.ended)
         assertTrue(signedIn.handBack)
-        assertTrue("still ended on the next read: still handed back, never a second reload", Rooms.listAfterRead(signedIn, mac, BoardReply(401, null, contentType = json)).handBack)
-        assertFalse("signed in again: the list is back and the hand-back over", Rooms.listAfterRead(signedIn, mac, projects("a")).handBack)
+        val recovered = Rooms.listAfterRead(gap, mac, projects("a"), 5_000L)
+        assertNull("a list read in the gap ends it, so a later 401 starts a new grace", recovered.unauthorizedSince)
+        assertTrue("still ended on the next read: still handed back, never a second reload", Rooms.listAfterRead(signedIn, mac, BoardReply(401, null, contentType = json), 0L).handBack)
+        assertFalse("signed in again: the list is back and the hand-back over", Rooms.listAfterRead(signedIn, mac, projects("a"), 0L).handBack)
     }
 
     @Test fun anotherComputerDropsTheRoomAndItsWords() {
@@ -77,16 +86,16 @@ class RoomsPollerTest {
     }
 
     @Test fun aMissedReadKeepsTheListAndCounts() {
-        var s = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"))
+        var s = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"), 0L)
         assertTrue(Rooms.listShown(s))
-        repeat(3) { s = Rooms.listAfterRead(s, mac, reply(null, 502)) }
+        repeat(3) { s = Rooms.listAfterRead(s, mac, reply(null, 502), 0L) }
         assertTrue("the list as last read stays", Rooms.listShown(s))
         assertTrue("and says it is behind after three misses", Rooms.listBehind(s))
-        s = Rooms.listAfterRead(s, mac, projects("alpha"))
+        s = Rooms.listAfterRead(s, mac, projects("alpha"), 0L)
         assertFalse("a good read clears it", Rooms.listBehind(s))
-        val other = Rooms.listAfterRead(s, "https://other.kosmosplus.com/", reply(null, 502))
+        val other = Rooms.listAfterRead(s, "https://other.kosmosplus.com/", reply(null, 502), 0L)
         assertFalse("another Mac starts fresh: nothing of the first one's list", Rooms.listShown(other))
-        assertTrue("no session to send reads as ended", Rooms.listAfterRead(Rooms.ListState(), mac, null).ended)
+        assertTrue("no session to send reads as ended", Rooms.listAfterRead(Rooms.ListState(), mac, null, 0L).ended)
     }
 
     @Test fun aPostWakesTheOneLoopToReadAtOnce() = runBlocking {
@@ -131,7 +140,7 @@ class RoomsPollerTest {
         val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
         p.open("spring", emptyMap())
         // A room already read, with an earlier page behind cursor c1.
-        var s = Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap())
+        var s = Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap(), 0L)
         setRoom(p, s)
         p.loadOlder(mac)
         assertTrue(asked.single().url.endsWith("&cursor=c1"))
@@ -145,18 +154,30 @@ class RoomsPollerTest {
         assertFalse(dropped.loadingOlder)
         val failed = Rooms.olderAfterRead(s, "c2", reply(null, 502), emptyMap())
         assertTrue("a failed earlier read says so, with Try again", failed.olderFailed)
+        val shown = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1), olderCount = 5, cursor = "c2"), emptyMap(), 0L)
+            .copy(olderFailed = true)
+        val stillThere = Rooms.roomAfterRead(shown, 2, room(postRow("m1", 1), postRow("m2", 2), olderCount = 5, cursor = "c2"), emptyMap(), 0L)
+        assertTrue("a re-read keeping the same earlier page keeps its Try again", stillThere.olderFailed)
+        val moved = Rooms.roomAfterRead(shown, 2, room(postRow("m9", 9), olderCount = 3, cursor = "c3"), emptyMap(), 0L)
+        assertEquals("premise: no overlap, so the rows were replaced and the cursor moved", "c3", moved.older?.cursor)
+        assertFalse("one that moved the earlier page drops it", moved.olderFailed)
     }
 
     @Test fun aNewestPageReadLandingLateChangesNothing() {
         val s0 = Rooms.RoomState("spring")
-        val newer = Rooms.roomAfterRead(s0, 2, room(postRow("m1", 1), postRow("m2", 2)), emptyMap())
-        val late = Rooms.roomAfterRead(newer, 1, reply(null, 502), emptyMap())
+        val newer = Rooms.roomAfterRead(s0, 2, room(postRow("m1", 1), postRow("m2", 2)), emptyMap(), 0L)
+        val late = Rooms.roomAfterRead(newer, 1, reply(null, 502), emptyMap(), 0L)
         assertEquals("read 1 landing after read 2 changes nothing", newer, late)
-        val failed = Rooms.roomAfterRead(newer, 3, reply(null, 502), emptyMap())
+        val failed = Rooms.roomAfterRead(newer, 3, reply(null, 502), emptyMap(), 0L)
         assertTrue("a later failed read: shown rows kept, marked behind", failed.failed && failed.rows!!.size == 2)
-        val ended = Rooms.roomAfterRead(newer, 4, BoardReply(401, null, contentType = json), emptyMap())
-        assertTrue(ended.ended)
-        val held = Rooms.roomAfterRead(s0, 1, reply(mapOf("rows" to emptyList<Any>(), "held" to mapOf("until" to "2026-10-22T16:00:00.000Z"))), emptyMap())
+        val gap = Rooms.roomAfterRead(newer, 4, BoardReply(401, null, contentType = json), emptyMap(), 0L)
+        assertFalse("one 401 in a read room never closes it", gap.ended)
+        assertEquals("and its rows stay", newer.rows, gap.rows)
+        val ended = Rooms.roomAfterRead(gap, 5, BoardReply(401, null, contentType = json), emptyMap(), 15_000L)
+        assertTrue("15 s of them does", ended.ended)
+        val cold = Rooms.roomAfterRead(s0, 6, BoardReply(401, null, contentType = json), emptyMap(), 0L)
+        assertTrue("a room never read: the first 401 ends it", cold.ended)
+        val held = Rooms.roomAfterRead(s0, 1, reply(mapOf("rows" to emptyList<Any>(), "held" to mapOf("until" to "2026-10-22T16:00:00.000Z"))), emptyMap(), 0L)
         assertTrue(held.held)
         assertEquals(1792684800000L, held.heldUntil)
         assertTrue(Rooms.heldNotice(held.heldUntil) { "4:00 PM" }.contains("Otherwise it should lift on its own by 4:00 PM."))
@@ -174,13 +195,19 @@ class RoomsPollerTest {
         p.submit(mac, "spring", "first")
         assertEquals("refused: back in the box", "first", p.drafts.value["spring"])
         assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
+        assertEquals("handed to the screen once, whatever the draft did between frames", "first", p.returned.value["spring"])
+        p.takeReturned("spring")
+        assertNull("taken: not handed again", p.returned.value["spring"])
         p.setDraft("spring", "second")
         assertNull("typing clears the line", p.boxes.value["spring"]?.line)
         p.submit(mac, "spring", "second")
         assertEquals("unsure: back in the box too (the iPhone's RoomStore.post)", "second", p.drafts.value["spring"])
+        assertEquals("second", p.returned.value["spring"])
+        p.takeReturned("spring")
         assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
         p.submit(mac, "spring", "third")
         assertEquals("kept: the box stays empty", "", p.drafts.value["spring"])
+        assertNull("and nothing is handed back", p.returned.value["spring"])
         assertFalse(p.boxes.value["spring"]?.sending == true)
         assertNull(p.boxes.value["spring"]?.line)
     }
@@ -200,7 +227,7 @@ class RoomsPollerTest {
         val asked = CompletableDeferred<Unit>()
         val p = RoomsPoller({ asked.complete(Unit); awaitCancellation() }, { "tok" }, sleep = { yield() })
         p.open("spring", emptyMap())
-        setRoom(p, Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap()))
+        setRoom(p, Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap(), 0L))
         val job = launch { p.loadOlder(mac) }
         withTimeout(5_000) { asked.await() }
         assertTrue("premise: loading", p.room.value!!.loadingOlder)
@@ -211,7 +238,7 @@ class RoomsPollerTest {
 
     @Test fun theBoardPageOverTheTab() {
         val p = RoomsPoller({ awaitCancellation() }, { "tok" })
-        val list = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"))
+        val list = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"), 0L)
         assertTrue(io.kosmos.app.rooms.roomsListShown(true, mac, list, boardOver = false))
         p.openBoard()
         assertTrue(p.boardOver.value)

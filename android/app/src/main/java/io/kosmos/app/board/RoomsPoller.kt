@@ -24,6 +24,7 @@ class RoomsPoller(
     private val send: suspend (BoardRequest) -> BoardReply,
     private val cookie: suspend (mac: String) -> String?,
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    private val now: () -> Long = { System.currentTimeMillis() },
 ) {
     private val _list = MutableStateFlow(Rooms.ListState())
     val list: StateFlow<Rooms.ListState> = _list
@@ -42,6 +43,15 @@ class RoomsPoller(
     val boxes: StateFlow<Map<String, Box>> = _boxes
     private fun setBox(project: String, b: Box) { _boxes.value = _boxes.value + (project to b) }
 
+    /**
+     * Words given back after a post that did not go, by project, until the screen takes them ([takeReturned]): a one-shot
+     * hand-off (the iPhone's returned/takeReturned), because the draft going "" and back to the same words between two
+     * frames is no change the screen could see.
+     */
+    private val _returned = MutableStateFlow<Map<String, String>>(emptyMap())
+    val returned: StateFlow<Map<String, String>> = _returned
+    fun takeReturned(project: String) { _returned.value = _returned.value - project }
+
     /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
     private val _boardOver = MutableStateFlow(false)
     val boardOver: StateFlow<Boolean> = _boardOver
@@ -56,7 +66,7 @@ class RoomsPoller(
         while (coroutineContext.isActive) {
             val reply = Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) }
             coroutineContext.ensureActive()
-            _list.value = Rooms.listAfterRead(_list.value, mac, reply)
+            _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
             sleep(Rooms.pollEveryMs)
         }
     }
@@ -73,6 +83,7 @@ class RoomsPoller(
             _room.value = null
             _drafts.value = emptyMap()
             _boxes.value = emptyMap()
+            _returned.value = emptyMap()
         }
         forMac = mac
     }
@@ -107,9 +118,9 @@ class RoomsPoller(
             val read = ++reads
             val reply = Rooms.roomRequest(mac, project, cookie(mac))?.let { send(it) }
             coroutineContext.ensureActive()
-            val now = _room.value
-            if (now == null || now.project != project) continue   // another room opened meanwhile: read that one
-            _room.value = Rooms.roomAfterRead(now, read, reply, names)
+            val current = _room.value
+            if (current == null || current.project != project) continue   // another room opened meanwhile: read that one
+            _room.value = Rooms.roomAfterRead(current, read, reply, names, now())
             waitOrWake()
         }
     }
@@ -140,9 +151,9 @@ class RoomsPoller(
         var landed = false
         try {
             val reply = Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) }
-            val now = _room.value ?: return
-            if (now.project != state.project) return
-            _room.value = Rooms.olderAfterRead(now, cursor, reply, names)
+            val current = _room.value ?: return
+            if (current.project != state.project) return
+            _room.value = Rooms.olderAfterRead(current, cursor, reply, names)
             landed = true
         } finally {
             // Cancelled or failed on the way: never leave the room marked as loading, or it could not load again.
@@ -177,7 +188,9 @@ class RoomsPoller(
     }
 
     private fun giveBack(project: String, words: String) {
-        if (_drafts.value[project].isNullOrEmpty()) _drafts.value = _drafts.value + (project to words)
+        if (!_drafts.value[project].isNullOrEmpty()) return   // typed meanwhile: never overwritten
+        _drafts.value = _drafts.value + (project to words)
+        _returned.value = _returned.value + (project to words)
     }
 
     /**

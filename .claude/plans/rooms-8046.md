@@ -58,6 +58,8 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   is opened again. It belongs with the archive view, which is not in this piece either.
 - Day lines: a post's time is the clock time only, so a run from another day does not say which day.
 - The iPhone's one automatic retry of a failed earlier page: here the first failure shows Try again.
+- The project folder's state line (the iPhone's folderState / folderProblem, the board's pjFolderLine): a project whose
+  folder is missing or unreadable is listed like any other; the board page says what is wrong with it.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
   (#8625). Google Play has its own policy on apps with user-generated content. Whether it applies to a room the person
   shares with their own agents and outside members is to be measured and written on #8046, not assumed here.
@@ -73,6 +75,9 @@ Mac. The plan's device list below is what still needs a phone.
   gesture navigation.
 - Dark mode on a real screen.
 - Reaching the top of the room reads the earlier page (the reversed list's far end); the spinner there and Try again.
-- A room whose session ends while open closes back to the list, whose next read then hands to the board page.
+- A room whose session ends while open closes back to the list, whose next read then hands to the board page (both
+  after the 15 s grace for 401s that the Agents list has).
+- TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
+- Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address
   (Agents.target falls back to seenMac), so a cold start on Today then Projects is the path to check.

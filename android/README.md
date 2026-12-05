@@ -87,6 +87,19 @@ Not yet verified on a device: the cookie read, the chat link opening the right a
 
 The 5 MB cap on an answer's body (`UrlBoardNet.send`) applies to every `send` caller, sign-in and the Macs list included, not only `/api/status`.
 
+## Native Projects tab (kosmos#8046)
+
+The Projects tab draws the project list and one project's room natively, over the board WebView, ported from the iPhone app (ProjectsView, RoomView, BoardRoom). Its rules are in `board/RoomsLogic.kt` (pure, unit-tested in `RoomsLogicTest`), its read loops in `board/RoomsPoller.kt` (`RoomsPollerTest`), and its wiring in `rooms/RoomsHost.kt` and `rooms/RoomsScreen.kt`.
+
+- **Reading.** While the tab is up, the app is in front and the board page is not open over it, it reads the Mac's `/api/projects` every 5 s, and, while a room is open, that room's newest page beside it. A post wakes the room's one read loop rather than reading beside it. Earlier messages are read by the room's own cursor when the person reaches the top.
+- **The session.** The same gate session as the Agents tab, from the WebView's cookie jar. The list is drawn only once the Mac has answered with one.
+- **Hand-back.** As on the Agents tab: 401s under a list already shown end the session only after a 15 s grace (the room has the same grace); the gate's sign-in page ends it at once. Then the board page is loaded afresh under the tab, and the list comes back by itself once the Mac answers with one again.
+- **Board.** The Board button (on the list and in a room) opens the board's own Projects page over the tab, for what this screen does not do (making a project, the archive). Archived projects open there too, never as a live room. Close, Back or a tab press takes it down.
+- **Back.** Back closes the board page first, then the room. Pressing Projects while in a room goes back to the list.
+- **Posting.** Each room keeps its own unsent words and its own box line. Words that did not go, or could not be told, come back into the box if it is still empty; a draft is never posted to another computer.
+
+Not yet verified on a device: the list over the real gate, the keyboard, gesture Back, dark mode, reaching the earlier page, a room's ended session, TalkBack reading of a post, and a cold start onto Projects. The full list and the reasoning are in `.claude/plans/rooms-8046.md`.
+
 ## Browser warmup
 
 Before Android Browser Helper launches the TWA, `KosmosLauncherActivity` binds to the browser's Custom Tabs service and calls `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.

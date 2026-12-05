@@ -434,17 +434,26 @@ object Rooms {
         val ended: Boolean = false,
         /** The session ended under a list that was shown: the board page under it is reloaded fresh (Agents' hand-back). */
         val handBack: Boolean = false,
+        /** When 401s began under a shown list: a gap shorter than [Agents.unauthorizedGraceMs] is not the session's end. */
+        val unauthorizedSince: Long? = null,
     )
 
     /** One /api/projects answer for [mac] ([reply] null: no session to send, read as a 401). Another Mac starts fresh. */
-    fun listAfterRead(state: ListState, mac: String, reply: BoardReply?): ListState {
+    fun listAfterRead(state: ListState, mac: String, reply: BoardReply?, now: Long): ListState {
         val base = if (state.mac == mac) state else ListState(mac = mac)
         val status = reply?.status ?: 401
         if (Agents.sessionEnded(status, reply?.contentType)) {
-            return base.copy(list = null, ended = true, handBack = base.handBack || (base.list != null && !base.ended))
+            // The Agents list's rule (Agents.read): 401s under a list already read end the session only after 15 s of
+            // them; the gate's sign-in page, or a 401 before any list, ends it at once.
+            if (status == 401 && base.list != null && !base.ended) {
+                val since = base.unauthorizedSince ?: now
+                if (now - since < Agents.unauthorizedGraceMs) return base.copy(unauthorizedSince = since)
+            }
+            return base.copy(list = null, ended = true, unauthorizedSince = null,
+                handBack = base.handBack || (base.list != null && !base.ended))
         }
         val parsed = if (status in 200..299) parseProjects(reply?.body) else null
-        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false)
+        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false, unauthorizedSince = null)
         else base.copy(failures = base.failures + 1)
     }
 
@@ -467,17 +476,28 @@ object Rooms {
         val ended: Boolean = false,
         /** The number of the newest read applied, so a slower, older read never puts back what a newer one took out. */
         val landed: Int = 0,
+        /** When 401s began under a read room (the list's grace, so a moment's gap never closes the room). */
+        val unauthorizedSince: Long? = null,
     )
 
     /** Read number [read] of the newest page, answered. */
-    fun roomAfterRead(state: RoomState, read: Int, reply: BoardReply?, names: Map<String, String>): RoomState {
+    fun roomAfterRead(state: RoomState, read: Int, reply: BoardReply?, names: Map<String, String>, now: Long): RoomState {
         if (read < state.landed) return state
         val status = reply?.status ?: 401
-        if (Agents.sessionEnded(status, reply?.contentType)) return state.copy(ended = true, landed = read)
+        if (Agents.sessionEnded(status, reply?.contentType)) {
+            if (status == 401 && state.rows != null) {
+                val since = state.unauthorizedSince ?: now
+                if (now - since < Agents.unauthorizedGraceMs) return state.copy(unauthorizedSince = since, landed = read)
+            }
+            return state.copy(ended = true, landed = read, unauthorizedSince = null)
+        }
         val page = if (status == 200) parseRoom(reply?.body, names) else null
         page ?: return state.copy(failed = true, landed = read)
         val (rows, older) = refresh(state.rows, state.older, page)
-        return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false, landed = read)
+        // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
+        val olderFailed = state.olderFailed && older.cursor == state.older?.cursor
+        return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false,
+            landed = read, unauthorizedSince = null, olderFailed = olderFailed)
     }
 
     /** Whether there is an earlier page to read now. */

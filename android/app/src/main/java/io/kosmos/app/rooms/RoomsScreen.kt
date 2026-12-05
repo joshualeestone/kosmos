@@ -89,6 +89,7 @@ fun ProjectsScreen(
         }
         HorizontalDivider(color = p.separator)
         if (shown.open.isEmpty() && shown.archived.isEmpty()) {
+            if (behind) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Banner(p, Rooms.listUnreadable + " " + Rooms.listUnreadableWhy) }
             Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
             return@Column
         }
@@ -234,6 +235,9 @@ fun RoomScreen(
     onLoadOlder: () -> Unit,
     /** The room's unsent words, kept by the poller so a tab switch never loses them. */
     draft: String,
+    /** Words given back after a post that did not go, until taken ([onReturnedTaken]). */
+    returned: String?,
+    onReturnedTaken: () -> Unit,
     onDraft: (String) -> Unit,
     /** A post on its way, and what the last one came to, for this room (the poller's Box). */
     box: RoomsPoller.Box,
@@ -250,15 +254,24 @@ fun RoomScreen(
     val line = box.line
     var tooLong by remember(project.id) { mutableStateOf(false) }
     // The field's own text, so typing never waits a frame for the poller (a field fed back through a flow drops keys
-    // and breaks the keyboard's composing). The poller keeps a copy for a tab switch, and words it gives back after a
-    // post that did not go come in here when the field is empty.
+    // and breaks the keyboard's composing). The poller keeps a copy for a tab switch. Words it gives back after a post
+    // that did not go arrive once, as [returned], and come in here when the field is empty.
     var text by remember(project.id) { mutableStateOf(draft) }
-    LaunchedEffect(draft) { if (text.isEmpty() && draft.isNotEmpty()) text = draft }
+    LaunchedEffect(returned) {
+        if (returned != null) {
+            if (text.isEmpty()) text = returned
+            onReturnedTaken()
+        }
+    }
     val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val listState = rememberLazyListState()
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
-    val atTop by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1 } }
+    // An empty list is at its top too (a newest page with nothing drawable, and earlier pages to read).
+    val atTop by remember { derivedStateOf {
+        val info = listState.layoutInfo
+        info.totalItemsCount == 0 || info.visibleItemsInfo.lastOrNull()?.index == info.totalItemsCount - 1
+    } }
     // At the top, the earlier page reads by itself; after a failure only Try again reads it.
     LaunchedEffect(atTop, state.older?.cursor) { if (atTop && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder() }
 
@@ -296,7 +309,7 @@ fun RoomScreen(
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
                             name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) })
                     }
-                    if (state.loadingOlder || state.olderFailed) item(key = "older") {
+                    if (state.loadingOlder || state.olderFailed) item(key = "meta:older") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             if (state.olderFailed) TextButton(onClick = onLoadOlder) { Text(Rooms.olderFailed, color = p.primary) }
                             else AndroidView(factory = { SweepDots(it) })

@@ -80,6 +80,7 @@ fun RoomsHost(
     val boardOver by poller.boardOver.collectAsState()
     val drafts by poller.drafts.collectAsState()
     val boxes by poller.boxes.collectAsState()
+    val returned by poller.returned.collectAsState()
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
@@ -109,8 +110,9 @@ fun RoomsHost(
 
     val projects = list.list
     val project = open?.let { id -> projects?.projects?.firstOrNull { it.id == id } }
-    // The open room's project gone from a fresh list (removed on the computer): back to the list, its loop stops.
-    LaunchedEffect(open, projects) { if (open != null && projects != null && project == null) poller.close() }
+    // The open room's project gone from a fresh list (removed on the computer), or archived there (an archived project
+    // is never a live room here, as on the iPhone): back to the list, its loop stops.
+    LaunchedEffect(open, projects) { if (open != null && projects != null && (project == null || project.archived)) poller.close() }
     LaunchedEffect(project?.members) { project?.let { poller.members(it.members) } }
 
     if (!shown || projects == null) return
@@ -122,6 +124,8 @@ fun RoomsHost(
             onBack = { poller.close() },
             onLoadOlder = { scope.launch { poller.loadOlder(mac!!) } },
             draft = drafts[project.id].orEmpty(),
+            returned = returned[project.id],
+            onReturnedTaken = { poller.takeReturned(project.id) },
             onDraft = { poller.setDraft(project.id, it) },
             box = boxes[project.id] ?: RoomsPoller.Box(),
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
