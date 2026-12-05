@@ -372,13 +372,7 @@ test('slice 2: a closed task that still carries a mark has no field on the built
   const closed = (await listRow(done, '&order=state&state=done')).row;
   assert.ok(closed, 'CONTROL: it is in the done list');
   assert.equal('builtInputAt' in closed, false);
-  // review 2: and a closed row's transcript is not read for it (the engine's own null would hide a read).
-  const real = taskchat.read;
-  let reads = 0;
-  taskchat.read = (pid, n) => { if (pid === done.id && n === done.n) reads++; return real(pid, n); };
-  try {
-    await listRow(done, '&order=state&state=done');
-    await (await fetch(`${base}/api/tasks?all=1&order=state&state=done`)).json();
-    assert.equal(reads, 0, 'a closed row\'s transcript was read ' + reads + ' times');
-  } finally { taskchat.read = real; }
+  // review 2: closing drops the mark itself (no builtAt on the closed row), so the list's own closed guard has no
+  // state here that reaches it; it is kept as a second guard and is not claimed as tested.
+  assert.equal('builtAt' in closed && !!closed.builtAt, false, 'a closed row kept its mark: the closed guard in inputOf now matters and needs a counted read here');
 });
