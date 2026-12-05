@@ -1834,8 +1834,10 @@ do {
     func img(_ size: Int?) -> Board.Attachment {
         Board.Attachment(id: "x", name: "p.jpg", type: "image/jpeg", size: size, kind: "image", url: "/api/attachment/x", preview: "/api/attachment/x/preview")
     }
-    check(Board.hasThumbnail(img(3 * 1024 * 1024)) && !Board.hasThumbnail(img(3 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
-          "an image's picture is the whole image, so one over 3 MB (or of unknown size) draws the symbol")
+    check(Board.hasThumbnail(img(12 * 1024 * 1024)) && !Board.hasThumbnail(img(12 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
+          "an image's picture is the whole image, so one over 12 MB (or of unknown size) draws the symbol")
+    // kosmos#10095: Josh's 4.1 MB screenshot (07.20.39.png) drew the symbol at the old 3 MB limit; it draws its picture now.
+    check(Board.hasThumbnail(img(4_300_000)), "a 4.1 MB phone screenshot draws its picture")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
     check(cjk.utf8.count <= 200 && cjk.hasSuffix(".pdf") && cjk.hasPrefix("報報"), "a long name in Japanese fits iOS's 255 bytes and keeps its extension")

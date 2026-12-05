@@ -2655,9 +2655,12 @@ enum Board {
     }
 
     // The picture on the card: only an image or a PDF with a preview from the Mac (pjAttachmentCard). An image's preview
-    // is the whole image (the Mac's previewFile), so a large one draws the symbol instead of costing megabytes on
+    // is the whole image (the Mac's previewFile), so a very large one draws the symbol instead of costing many megabytes on
     // cellular for a 64 pt square; a PDF's is a drawn first page.
-    static let thumbnailMaxImageBytes = 3 * 1024 * 1024
+    // kosmos#10095 (Josh on build 84, 12-05): a 4.1 MB phone screenshot drew the symbol at a 3 MB limit, beside two smaller
+    // ones that drew. 12 MB covers phone screenshots and photos; the shrink (smallPicture) never holds the whole image, so
+    // the cost is the download, once per picture per run. A small copy made by the Mac would need no limit (follow-up).
+    static let thumbnailMaxImageBytes = 12 * 1024 * 1024
     static func hasThumbnail(_ a: Attachment) -> Bool {
         guard a.preview != nil else { return false }
         if a.kind == "pdf" { return true }
