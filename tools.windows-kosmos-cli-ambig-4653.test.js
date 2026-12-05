@@ -55,7 +55,7 @@ test('kosmos#7246 slice 2: a post that left members quiet says so and how to add
 
 test('kosmos#7246 round 5: a post that woke no one says so, and a folded retry of a quiet post never says everyone has it', async () => {
   const none = await post({ state: 'placed', outcomes: { mara: 'quiet', april: 'quiet' } });
-  assert.equal(none.out[0], 'Posted to proj. It woke no agent: it addresses no member. The person can still read it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+  assert.equal(none.out[0], 'Posted to proj. It woke no agent on this computer: it addresses no member. The person can still read it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
   const dup = await post({ state: 'placed', outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
   assert.match(dup.out[0], /It reached only the members it addresses/);
   const dupAll = await post({ state: 'placed', outcomes: { mara: 'placed' }, duplicate: true });
@@ -110,7 +110,7 @@ test('kosmos#8566: a post addressed to a name no member has prints the verdict, 
   const r = await post({ state: 'placed', id: 'm1', outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
   assert.equal(r.code, 0);
   assert.equal(r.out.length, 2, r.out.join('\n'));
-  assert.match(r.out[0], /^Posted to proj\. It woke no agent: it addresses no member/);
+  assert.match(r.out[0], /^Posted to proj\. It woke no agent on this computer: it addresses no member/);
   assert.equal(r.out[1], UNMATCHED);
 });
 
