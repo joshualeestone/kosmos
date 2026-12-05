@@ -603,3 +603,88 @@ test('#9549: a sandboxed board refuses to put back a task it did not create, and
     reset(name);
   }
 });
+
+/* kosmos#7451: a Windows stop that is refused (the pid the list of running agents gave is the board itself or the
+   process that started it) says why, in the removal's and the restart's own answer, not only in the board log. Before
+   this the callers kept only whether the stop worked, so the person read a bare "could not". Each has a control: the
+   same call with the pid not ours closes the window, so the sentence comes from the refusal and nothing else. */
+const OWN_PID = /this program or the one that started it/;
+test('kosmos#7451: a removal whose stop is refused as our own pid says why, and the agent is reported still going', () => {
+  const name = 'winownrm';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);                                  // the list gives pid 4242
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /we could not shut it down, so it is still going\. The process the list of running agents gave for it is this program/);
+    assert.match(out.because, /restart the board\. You can put it back/, 'the reason is its own sentence, then the way back');
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451 control: the same removal with the pid not ours closes the window and names no refusal', () => {
+  const name = 'winownrmctl';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  const killed = [];
+  stop.setRunner((args) => { killed.push(args.join(' ')); return { ok: true, out: '' }; });   // the sync close uses win32stop's own runner
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.ok((out.steps || []).some((s) => s.label === 'closed its window' && s.ok), JSON.stringify(out));
+    assert.deepEqual(killed, ['/PID 4242 /T /F'], 'control: the close ran the one taskkill');
+    assert.doesNotMatch(String(out.because || ''), OWN_PID);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart whose stop is refused as our own pid says why, and changes nothing else', async () => {
+  const name = 'winownrs';
+  const calls = recordRemote();
+  remove.setAsyncRunner(async (file, args) => { calls.push([file].concat(args).join(' ')); return { ok: true, stdout: '' }; });
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /could not close winownrs's window, so it is still running the older instructions\. The process the list of running agents gave/);
+    assert.match(out.because, /restart the board\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
+    assert.deepEqual(calls.filter((c) => /taskkill|\/End\b|\/Run\b/.test(c)), [], 'a refused stop still ended or ran something');
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451 control: the same async restart with the pid not ours gets past the close', async () => {
+  const name = 'winownrsctl';
+  const calls = recordRemote();
+  remove.setAsyncRunner(async (file, args) => { calls.push([file].concat(args).join(' ')); return { ok: true, stdout: '' }; });
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  job.setLiveness(() => ({ pid: process.pid, sessionId: 'new' }));
+  fastDeadlineClock();
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.doesNotMatch(String(out.because || ''), OWN_PID);
+    assert.ok(calls.some((c) => /taskkill/.test(c)), 'control: the window close ran: ' + JSON.stringify(calls));
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});

@@ -299,7 +299,8 @@ function finishKill(r, pid, sessionId) {
    loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
    parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
    this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
-   The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   remove.js's removal and restart put the reason in what the person reads (sessionOps keeps `because`), and the
+   board log has the note.
    The guard protects the process that CALLS a stop: today that is always the board (remove.js, create's rollback),
    where process.ppid is the host conhost win32orphan watches. Another caller would protect itself, not the board.
    `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
@@ -322,7 +323,7 @@ function isOwn(pid) {
   try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
-/* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
+/* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
 const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
