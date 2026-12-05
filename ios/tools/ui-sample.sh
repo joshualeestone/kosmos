@@ -107,7 +107,7 @@ classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:11"
 #   Recommender's guards under the page's heading (1 check; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes AutomationUITests:1"
 # kosmos#8632: FilesSortUITests, an agent's and a project's Files in the four orders, Newest first by default, the choice
-#   kept across a relaunch and per screen (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
+#   kept across a relaunch and per screen (2 checks; a chat is opened only for its info button, so this lazy-arm run only). Its own line, as above.
 classes="$classes FilesSortUITests:2"
 # kosmos#8959 slice D1b1: GlobalSkillsUITests, Settings' Global skills row opening the native list, Remove asking once,
 #   and a skill added (1 check; lazy arm only). Its own line, as above.
