@@ -289,7 +289,7 @@ function readToml(src) {
     if (src[e] !== '=') return refused('a line could not be read');
     e = ws(e + 1);
     const top = ky.parts[0];
-    if (rootLevel && top === 'plugins') return refused('the file sets plugins as a dotted key or an inline table');
+    if (rootLevel && top === 'plugins') return refused(ky.parts.length > 1 ? 'the file sets plugins as a dotted key or an inline table' : src[e] === '{' ? 'the file sets plugins as a dotted key or an inline table' : 'the file sets plugins as a value, not a table');
     if (inPlugins && top === 'disabled') {
       if (ky.parts.length > 1) return refused('plugins.disabled is not a list');
       if (disabled) return refused('the file sets plugins.disabled twice');
@@ -362,7 +362,11 @@ function ensureDisabled(configPath, names) {
     if (st.isSymbolicLink()) return { written: false, because: 'the config path is a link' };
     if (!st.isFile()) return { written: false, because: 'the config path is not a file' };
     mode = st.mode & 0o777;
-    text = fs.readFileSync(configPath, 'utf8');
+    /* Bytes first: a file that is not UTF-8 would be read with a stand-in character for each bad byte and written
+       back that way, changing bytes this never meant to touch (review 3). Such a file is left alone. */
+    const raw = fs.readFileSync(configPath);
+    text = raw.toString('utf8');
+    if (!Buffer.from(text, 'utf8').equals(raw)) return { written: false, because: 'the config file is not UTF-8 text' };
   } catch (e) {
     if (!e || e.code !== 'ENOENT') return { written: false, because: 'the config file could not be read' };
   }

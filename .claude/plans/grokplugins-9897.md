@@ -48,8 +48,8 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 
 ## Tests
 
-- `engine/grokplugins.test.js`: 39 (names, the merge on each file shape, refusals, the write, and one for each
-  finding of reviews 1 and 2).
+- `engine/grokplugins.test.js`: 41 (names, the merge on each file shape, refusals, the write, and one for each
+  finding of reviews 1 to 3).
 - `supervisor.grokplugins-9897.test.js`: 10, running the shipped launcher with a fake tmux and a fake grok. With the
   launcher's call removed, 6 of the first 8 failed when I removed it (the two that passed are the controls for another
   runner and for no engine); not measured again with the two tests added in review 1.
@@ -93,3 +93,18 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
   says so in the agent's log. About 1 MB inputs: 20 ms at most, none throws.
 - Not read, stated: `managed-settings.d/` drop-ins and policy set by device management or the Windows registry.
 - Not measured: that Grok's TOML reader agrees with this one.
+
+## Review round 3 (blind): no blocker, one major, fixed
+
+- **A byte that is not UTF-8, anywhere in the file, was rewritten** (one byte became three) when a name was added,
+  with nothing in the log. So "every other byte stays" was false for such a file. Fixed: the file is read as bytes
+  and refused unless it is UTF-8; a test compares the bytes, with a control for UTF-8 beyond ASCII.
+- The reviewer's differential test: 9,000 generated documents that Python's TOML parser accepts (seeds 9897, 1,
+  20261204), each merged and parsed again. 0 wrong. 145 refused, all forms this plan states as refused. The same
+  checker on the commit before round 2's fix: 394 wrong on one seed, so it can fail.
+- 37 hand-made inputs correct, among them a comment before the closing bracket (the names go before the comment).
+- The CLI: no exception escaped in any case tried; each failure is exit 1 with one line. 50 MB took about 1 s.
+- Minor, fixed: `plugins = 1` at the root now gives its own reason.
+- Minor, not changed: the escapes `\e` and `\xHH`, which only TOML 1.1 has, are refused. If Grok's reader is 1.1 a
+  file using them is left alone and the log says so.
+- Nit, not changed: a settings key that starts with `@` and has no second one is taken whole as the name.
