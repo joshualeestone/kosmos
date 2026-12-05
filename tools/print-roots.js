@@ -109,9 +109,9 @@ const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', 
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc',
   '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure'];   // kosmos#10018: more sign-in places walked for links
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
-/* kosmos#10018 items 1 and 2: package trees are code, not sign-in places. A runner install under a walked folder setting
-   (RUNNERS_DIR and the like) put node_modules past the depth limit and over the folder budget, so every used sandbox read
-   cannot tell. The walk does not go into them; the report says how many it left, so the skip is never silent. */
+/* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
+   past the depth limit and over the folder budget, so every used sandbox read cannot tell. A package folder is read at
+   its top level only (a link put straight into one is still judged), and the report says how many it cut short. */
 const PACKAGE_TREES = ['node_modules'];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
@@ -777,17 +777,24 @@ function report(env = process.env, platform = process.platform, opts = {}) {
        makes the answer cannot tell. Files are only lstat'ed, so a large sandbox home costs one call per entry. */
     const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Set();
     const isPackageTree = (at) => { const b = path.basename(at); return PACKAGE_TREES.some((n) => platform === 'win32' ? b.toLowerCase() === n : b === n); };
-    const walk = (at, depth) => {
+    /* kosmos#10018: a package folder (not a start place or a chosen folder) is read at its top level only, so a link put
+       straight into it is still judged; the levels below are not read, and the note says so. */
+    const walk = (at, depth, start = false, shallow = false) => {
       let st; try { st = fs.lstatSync(at); } catch { return; }
       if (st.isSymbolicLink()) {
         let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
         if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
         else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
-        else walk(lands, depth);
+        else if (!shallow) walk(lands, depth, start);
         return;
       }
-      if (!st.isDirectory()) return;
-      if (isPackageTree(at)) { packages.add(realFromNearest(at)); return; }
+      if (!st.isDirectory() || shallow) return;
+      if (!start && isPackageTree(at)) {
+        const pkg = realFromNearest(at); if (packages.has(pkg)) return; packages.add(pkg);
+        let top = []; try { top = fs.readdirSync(at); } catch { return; }
+        for (const n of top) walk(path.join(at, n), 0, false, true);
+        return;
+      }
       const real = realFromNearest(at);
       if ((depthAt.get(real) ?? -1) >= depth) return;
       depthAt.set(real, depth);
@@ -796,10 +803,10 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       let names = []; try { names = fs.readdirSync(at); } catch { return; }
       for (const n of names) walk(path.join(at, n), depth - 1);
     };
-    for (const at of starts) walk(at, LINK_WALK_DEPTH);
+    for (const at of starts) walk(at, LINK_WALK_DEPTH, true);
     if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });
-    if (packages.size) notes.push('Links in sign-in places: ' + packages.size + ' package folder' + (packages.size === 1 ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') not walked; they hold code, not sign-ins.');
+    if (packages.size) notes.push('Links in sign-in places: ' + packages.size + ' package folder' + (packages.size === 1 ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') read at their top level only; the levels below were not read.');
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
