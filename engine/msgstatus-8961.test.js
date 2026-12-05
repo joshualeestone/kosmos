@@ -144,21 +144,23 @@ test('an automatic blocked (a provider stop) is a standing wait; the hook\'s per
   assert.equal(run([sent()], [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }]).status, STATUS.UNKNOWN);
 });
 
-// kosmos#9496: a wait that stood since the message is named, and nothing else is.
-test('a question or a block standing since the message is named as that; other unknowns and answers are not', () => {
-  const stop = (s) => ({ state: 'blocked', at: ms(s), by: 'auto' });
-  for (const hist of [
-    [end(-60), stop(-10)], [end(-60), start(1), stop(2)],                    // a provider stop
-    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }],            // its own question
-    [end(-60), { state: 'blocked', at: ms(-10), by: 'agent' }],              // its own block
-    [end(-60), start(-30), stop(2), end(5)],                                 // stood after the message, cleared since
-  ]) {
+// kosmos#9496: only an agent never seen to report a turn is marked; a cut history, or a wait standing, is not.
+test('no report history, or a whole one with no turn mark, is marked as no turn reports; nothing else is', () => {
+  const cut = (rows) => Object.assign(rows, { truncated: true });
+  for (const hist of [null, [], [beat(-5), beat(3)]]) {
     const s = run([sent()], hist);
     assert.equal(s.status, STATUS.UNKNOWN, JSON.stringify(hist));
-    assert.equal(s.waitStanding, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(s));
+    assert.equal(s.noTurnReports, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(s));
   }
-  for (const hist of [null, [], [end(-60)], [end(-60), start(1), end(3)], [end(-60), stop(-30), end(-20)]]) {
-    assert.equal(run([sent()], hist).waitStanding, undefined, JSON.stringify(hist));
+  for (const hist of [
+    cut([beat(-600), beat(-5), beat(30)]),                                   // a long turn whose start is beyond the tail: it may be hung
+    cut([beat(-5), start(1)]),                                               // cut, then a start and no end
+    cut([end(5)]),                                                           // does not reach back to the message
+    [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }],               // a provider stop standing
+    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }],            // its own question standing
+    [end(-60)], [end(-60), start(1), end(3)],
+  ]) {
+    assert.equal(run([sent()], hist).noTurnReports, undefined, JSON.stringify(hist));
   }
 });
 

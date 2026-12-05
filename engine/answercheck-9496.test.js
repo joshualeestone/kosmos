@@ -78,8 +78,8 @@ test('only a turn that ended after the message is an answer; only an agent nothi
     assert.match(r.words, words);
     if (secs !== undefined) assert.equal(r.secs, secs);
     assert.equal(ac.view(id, 'writer', () => st).done, kind !== 'waiting', JSON.stringify(st));
-    // kosmos#9496 (the Codex board): only a row Kosmos cannot tell about is marked, so only it leaves "No answer".
-    assert.equal(r.unsure === true, /^cannot tell: /.test(r.words), 'unsure and the words disagree: ' + JSON.stringify(r));
+    // kosmos#9496: none of these says the agent reports no turns, so none leaves "No answer" (the test below marks them).
+    assert.equal(r.unsure, undefined, JSON.stringify(r));
   }
   assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
 });
@@ -144,37 +144,48 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.equal(ac.lines([], 60).code, 1);
 });
 
-// The real reader's every "cannot say", through outcome(): which are unknown, and the one that stays a missing answer.
-test('each reason the status reader cannot say is unknown, except a question or a block standing', async () => {
+// The real reader's every "cannot say", through outcome(): unknown only for an agent never seen to report a turn.
+test('only an agent never seen to report a turn is unknown; every other "cannot tell" stays a missing answer', async () => {
   const { status } = require('./msgstatus');
   const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
   const ms = (s) => T0 + s * 1000;
   const msg = { kind: 'message', id: 'm1', from: 'writer', to: 'a', text: 'x', at: at(0), state: 'placed' };
   const end = (s) => ({ state: 'idle', at: ms(s), by: 'auto', turn: 'end' });
   const start = (s) => ({ state: 'working', at: ms(s), by: 'auto', turn: 'start' });
-  const read = (hist) => row(id, status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }));
+  const hb = (s) => ({ state: 'working', at: ms(s), by: 'auto' });
+  const read = (hist, rows) => row(id, status('m1', { rows: rows || [msg], history: () => hist, sessionOf: (n) => n }));
   const cut = (rows) => Object.assign(rows, { truncated: true });
-  const unknown = [null /* no history at all: a provider with no report hook */, [] /* no turn marks */,
-    [{ state: 'working', at: ms(-5), by: 'auto' }] /* heartbeats only */, cut([end(5)]) /* does not reach back */];
-  for (const hist of unknown) {
+  for (const hist of [null /* no history at all: a provider with no report hook */, [] /* a whole history, no turn marks */, [hb(-5), hb(4)]]) {
     const r = read(hist);
     assert.equal(r.unsure, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
     assert.match(r.words, /^cannot tell: /);
     assert.equal(ac.lines([r], 30).code, 4);
   }
-  // A wait standing (a provider stop, or the agent's own question): on main this was "No answer", exit 1, and it stays
-  // one. Kosmos cannot say a turn did not end, and the words do not; an agent stopped or waiting is one to look at.
-  for (const hist of [[end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }], [end(-60), start(1), { state: 'blocked', at: ms(2), by: 'auto' }],
-    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]]) {
+  // An agent that does report turns: a hung or stopped one can be behind each of these, so each is a missing answer.
+  const missing = [
+    cut([hb(-600), hb(-5), hb(30)]),                                         // a long turn, its start beyond the kept tail
+    cut([hb(-5), start(1)]),                                                 // cut, then started and never finished
+    cut([end(5)]),                                                           // the history does not reach back
+    [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }],               // a provider stop standing
+    [end(-60), start(1), { state: 'blocked', at: ms(2), by: 'auto' }],
+    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }],            // its own question standing
+  ];
+  for (const hist of missing) {
     const r = read(hist);
-    assert.equal(r.unsure, undefined, 'a stopped or waiting agent is hidden as unknown: ' + JSON.stringify(r));
+    assert.equal(r.unsure, undefined, 'hidden as unknown: ' + JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
     assert.equal(r.kind, 'waiting');
-    assert.match(r.words, /^no answer seen: it had a question or a block standing/);
+    assert.equal(ac.lines([r], 30).code, 1, JSON.stringify(hist));
+  }
+  // A message record that cannot be read, or has no time, is not about the agent's provider either.
+  for (const r of [row(id, null), row(id, { found: false, because: 'gone' }), read([end(-60)], [{ ...msg, at: 'never' }])]) {
+    assert.equal(r.unsure, undefined, JSON.stringify(r));
     assert.equal(ac.lines([r], 30).code, 1);
   }
   // The control: the same reader on an ordinary missing answer and an ordinary answer.
   assert.match(read([end(-60)]).words, /^no answer: it has not started a turn/);
   assert.equal(read([end(-60), start(1), end(3)]).kind, 'answered');
+  // A row nothing could be typed to is never unknown, whatever a board of another version sends with it.
+  assert.equal(ac.lines([{ name: 'a', kind: 'no', unsure: true, words: 'not reached: x' }], 30).code, 1);
 });
 
 // kosmos#9496, staged 2026-12-05: five healthy Codex agents (no end-of-turn report, so no history) all read "No answer",

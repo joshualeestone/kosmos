@@ -21,8 +21,11 @@ and the exit code were not. After a crash that reads as everyone down when every
   both CLIs) and not 3 (a start that may have happened), so 4.
 - **The row is still waited for.** A Claude agent's history that cannot say yet often can once its next turn ends, so
   the wait is not cut short for these rows; `done` is unchanged.
-- **The mark is a field (`unsure: true`), not the words.** lines() reads the field strictly; a row that only says
-  "cannot tell" without it stays a missing answer.
+- **The mark is a field (`unsure: true`), not the words, and it is set for one thing only** (after four review rounds,
+  see the record): an agent never seen to report a turn (no report history, or a whole one with no turn mark). The
+  status reader says so with `noTurnReports`. Every other "cannot tell" (a cut history, a wait standing, an unreadable
+  message record) is about an agent that does report turns, and a hung or stopped agent can be behind it: it stays
+  under "No answer", exit 1, exactly as on main, words unchanged.
 
 ## Rejected
 - Reading "answered" for a report-less provider from the pane leaving its working state: that is the next slice, and
@@ -66,3 +69,13 @@ three-condition version (a passing kind, nothing under it, not at the front of a
 on the recorder's refusal rules staying as they are, to say something a person reading "stopped or waiting" already acts on.
 Weakest premise of this call: an agent whose own question stands and which did answer the check is listed as a missing
 answer, exit 1. That is main's behaviour, and such an agent is waiting on someone.
+#### Iteration 4
+[MAJOR] a Claude agent hung in a long turn whose start is beyond the kept tail of its history read "Cannot tell",
+exit 4 (main: exit 1). Three rounds running found another "cannot tell" reason with a hung or stopped agent behind it,
+so the rule is turned round: unknown is no longer the default for every reason the reader cannot say. It is set only
+where the agent has never been seen to report a turn (`noTurnReports`), which is the staged Codex case. `waitStanding`
+and the "no answer seen" words are removed; those rows read as on main. A row nothing could be typed to is never
+unknown, whatever its fields say. Left: the reader's words for a cut history with heartbeats only ("no turn reports
+... are recorded") are loose, and are main's. Left: an explicit `answered` case (cannot occur; it would be exit 1 now).
+Weakest premise now: a hook-less agent of a provider that DOES report turns, hung before its first turn ever ended,
+has a start mark, so it is not marked; one whose install lost its hook entirely is marked and reads "Cannot tell".
