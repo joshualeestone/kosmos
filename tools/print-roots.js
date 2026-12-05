@@ -805,6 +805,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       if (shallow) {
         if (shallow === 'top' && (path.basename(at).startsWith('@') || path.basename(at) === '.bin')) {
           let inner = []; try { inner = fs.readdirSync(at); } catch { cutShort.add(pkg); return; }
+          folders -= inner.length; if (folders < 0) { cut = true; return; }
           for (const n of inner) walk(path.join(at, n), depth - 1, false, 'scope', pkg);
         } else cutShort.add(pkg);
         return;
@@ -812,6 +813,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       if (!start && isPackageTree(at) && !startReals.has(realFromNearest(at))) {
         const p = realFromNearest(at); if (packages.has(p)) return; packages.add(p);
         let top = []; try { top = fs.readdirSync(at); } catch { cutShort.add(p); return; }
+        folders -= top.length; if (folders < 0) { cut = true; return; }   // every entry read is charged to the budget
         for (const n of top) walk(path.join(at, n), depth - 1, false, 'top', p);
         return;
       }
@@ -828,7 +830,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });
     if (cutShort.size) {
       const one = cutShort.size === 1;
-      notes.push('Links: ' + cutShort.size + ' package folder' + (one ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') ' + (one ? 'was' : 'were')
+      notes.push('Links: ' + cutShort.size + ' ' + PACKAGE_TREES.join(' or ') + ' folder' + (one ? ' was' : 's were')
         + ' checked only at the top level and one level into @scope and .bin folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox outside every package folder were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
     }
   }
