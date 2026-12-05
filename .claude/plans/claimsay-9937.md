@@ -83,3 +83,10 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 5 | Sonnet | NIT: the PowerShell line names stdin | NO CHANGE: the same sentence names the words form |
 | 5 | Sonnet | NIT: suffix untested on timeout | DUPLICATE of round 1 |
 | 5 | Sonnet | NIT: words joined by IFS | NO CHANGE: no IFS is set in the file (the reviewer checked) |
+| 6 | Opus | WARNING: the PowerShell refusal repeats "nothing was claimed" and suggests stdin, the route that just failed | FIXED: claim passes its own PowerShell sentence, pointing only at the words after --say; pinned exactly |
+| 6 | Opus | WARNING: "Nothing was posted." untested on error, unreadable, unreachable | FIXED: tests both CLIs (error and unreadable on the Mac; plus unreachable on Windows); four mutants red. Timeout not tested: the Mac waits 15 s for it |
+| 6 | Opus | NIT: a post failure prints kosmos post's "piped message" line before the claim's line | NO CHANGE: cautious, as round 4 |
+| 6 | Opus | NIT: exit 3 means a claim timeout or a post that may have arrived | NO CHANGE: both mean "look before acting again", and the words differ |
+| 6 | Opus | NIT: the Mac waits on an open empty pipe | DUPLICATE of round 5 |
+| 6 | Opus | NIT: the usage line has no placeholder after --say | NO CHANGE: the bracketed text names it |
+| 6 | Opus | CONVENTION: a stale test comment | FIXED |

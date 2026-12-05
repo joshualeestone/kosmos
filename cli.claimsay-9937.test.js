@@ -113,7 +113,7 @@ test('kosmos#9937: --say with nothing to say claims nothing and sends nothing', 
     for (const [extra, input] of [[[], ''], [[], '  \n\n'], [[''], 'never read'], [[' ', ' '], 'never read']]) {
       const out = await claim(port, ['payroll', 'm3', '--say', ...extra], input);
       assert.equal(out.code, 2, JSON.stringify(input));
-      // the words form says so itself; stdin goes through kosmos post's own reader, which names --say in its usage
+      // the words form and stdin both refuse in the claim's own sentence (the shared reader takes it), never naming --stdin
       assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed: .*\(or as the words after --say\)\./);
       assert.doesNotMatch(out.stdout + out.stderr, /--stdin/);
     }
@@ -221,3 +221,14 @@ test('kosmos#9937 round 5: the shared reader still refuses blank input to kosmos
     });
     child.stdin.end(' \n');
   }));
+
+test('kosmos#9937 round 6: an error or an unreadable answer posts nothing and says so', { skip: SKIP_POSIX_SHELL }, async () => {
+  for (const [label, reply] of [['error', { error: 'that project is archived' }], ['unreadable', { weird: 1 }]]) {
+    await withBoard(() => reply, async (port, seen) => {
+      const out = await claim(port, ['payroll', 'm3', '--say', 'taking', 'it'], 'never read');
+      assert.equal(out.code, 1, label + ': ' + out.stdout + out.stderr);
+      assert.deepEqual(seen.map((s) => s.route), ['/api/react'], label + ': posted');
+      assert.match(out.stdout + out.stderr, /Nothing was posted\./, label);
+    });
+  }
+});

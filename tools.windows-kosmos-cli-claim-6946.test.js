@@ -246,7 +246,7 @@ test('kosmos#9937 round 4: nothing on stdin, or a PowerShell pipe, is refused in
     readFile: () => JSON.stringify(['claim', 'p', 'm3', '--say']), readStdin: stdinOf(SAID), fetch: async (u) => { calls.push(u); return { status: 200, text: async () => '{}' }; } });
   assert.equal(code, 2, err.join('\n'));
   assert.equal(calls.length, 0);
-  assert.match(err.join('\n'), /^Nothing was claimed: text piped into kosmos in PowerShell does not reach it\. --say posts what you will say/);
+  assert.equal(err.join('\n'), 'Nothing was claimed: text piped into kosmos in PowerShell does not reach it. Give what you will say as the words after --say instead (one quoted string, or a here-string).');
   assert.doesNotMatch(err.join('\n'), /--stdin/);
 });
 
@@ -256,4 +256,14 @@ test('kosmos#9937 round 5: the shared reader still refuses blank input to kosmos
   assert.equal(r.calls.length, 0);
   assert.match(r.err, /^--stdin reads the message from a pipe or file, and nothing was piped in: kosmos post /, r.err);
   assert.doesNotMatch(r.err, /--say|nothing was claimed/);
+});
+
+test('kosmos#9937 round 6: an error, an unreadable answer or an unreachable board posts nothing and says so', async () => {
+  for (const [label, answer] of [['error', claimThen({ error: 'that project is archived' })], ['unreadable', claimThen({ weird: 1 })],
+    ['unreachable', () => { throw new Error('connect ECONNREFUSED'); }]]) {
+    const r = await run(['claim', 'p', 'm3', '--say', 'taking', 'it'], answer, undefined, stdinOf('never read'));
+    assert.notEqual(r.code, 0, label);
+    assert.deepEqual(r.calls.map((c) => c.route).filter((x) => x === '/api/post'), [], label + ': posted');
+    assert.match(r.err, /Nothing was posted\./, label + ': ' + r.err);
+  }
 });
