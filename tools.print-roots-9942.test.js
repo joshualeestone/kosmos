@@ -777,6 +777,9 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   // Two package folders count as two, and one reached by two starts (.local and .local/share) counts once.
   const pk2 = path.join(sb.HOME, '.config', 'tool', 'node_modules'); fs.mkdirSync(pk2, { recursive: true });
   assert.ok(lin(sb).notes.some((n) => /^Links: 1 node_modules folder /.test(n)), 'round 3: an empty package folder, with nothing left unread, was counted: ' + JSON.stringify(lin(sb).notes));
+  // Review round 6, W2: a .bin link that lands on a file leaves nothing unread, so it does not count either.
+  fs.writeFileSync(path.join(pk2, 'x.js'), ''); fs.mkdirSync(path.join(pk2, '.bin')); fs.symlinkSync(path.join(pk2, 'x.js'), path.join(pk2, '.bin', 'x'));
+  assert.ok(lin(sb).notes.some((n) => /^Links: 1 node_modules folder /.test(n)), 'round 6: a .bin link to a file counted its folder as cut short: ' + JSON.stringify(lin(sb).notes));
   fs.mkdirSync(path.join(pk2, 'dep'));
   assert.ok(lin(sb).notes.some((n) => /^Links: 2 node_modules folders were checked/.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
   fs.rmSync(path.join(sb.HOME, '.config', 'tool'), { recursive: true });
