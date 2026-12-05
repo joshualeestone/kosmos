@@ -2608,8 +2608,22 @@ do {
     // only the ring since its showing started, with the rebuild line already in it.
     check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
     check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
-    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after the keyboard hold, list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
+    // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
+    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
+    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\") {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+}
+// kosmos#9644: a room whose posts arrive is looked at a second later, from any cause, and repairs itself if none drew (the
+// same guards and the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in the main suite).
+do {
+    let room = roomTraceSource
+    check(room.contains(".onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty); roomBlankLook(proxy, why: \"the posts arrived\") } }"),
+          "kosmos#9644: posts arriving start the room's look for a blank")
+    check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why)"), "kosmos#9644: the look after a rebuild keeps the first look's reason")
+    check(room.contains("guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }\n            guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }"),
+          "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a search, a scroll or a room off screen")
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

@@ -927,7 +927,9 @@ struct RoomView: View {
     // list that draws nothing (kosmos#7420), a new one opened at the newest does. A blank screen keeps no place worth holding.
     // In the chat's order (recoverEmpty): a new list with no anchor, its end asked for once it exists, then one look more, since
     // a new list that draws nothing never has a row leave. Created already anchored, a long list stayed empty there.
-    private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook) {
+    // kosmos#9644: also asked when a room's posts arrive (why: "the posts arrived"), so a room left blank by a late first
+    // page is looked at after a second, not only one the keyboard hold placed. why is a fixed event name, never a post's words.
+    private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook, why: String = "the keyboard hold") {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
@@ -935,7 +937,7 @@ struct RoomView: View {
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
-            ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")   // review 1: before the report, so it carries it
+            ChatView.trace("room: no post drawn after \(why), list rebuilt")   // review 1: before the report, so it carries it
             // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
             // Review 1: never over a report still Sending, whose answer would then match nothing.
             // Review 2: the showing counts as reported even then, so a later rebuild in it never replaces the sent report.
@@ -957,7 +959,7 @@ struct RoomView: View {
                     toEnd(proxy, animated: false)
                 }
             }
-            roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump)
+            roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why)
         }
     }
 
@@ -1083,6 +1085,16 @@ struct RoomView: View {
                         .accessibilityElement().accessibilityLabel("sample scroll rested").accessibilityIdentifier("sample-scroll-rested")
                 }
             }
+            // kosmos#9644: the list has been rebuilt at least once in this showing (roomDiagDone, set by roomBlankLook's first
+            // rebuild and cleared when a showing starts), so a UI test can tell "drew by itself" from "drew after a repair"
+            // (RoomSlowArrivalUITests). Sample rows only.
+            .overlay(alignment: .bottomLeading) {
+                if RoomStore.sample, roomDiagDone {
+                    Color.clear.frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityElement().accessibilityLabel("sample room rebuilt").accessibilityIdentifier("sample-room-rebuilt")
+                }
+            }
             #endif
             // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
             .modifier(BlankListRing(isBlank: {
@@ -1094,7 +1106,9 @@ struct RoomView: View {
             }))
             .modifier(PersonScroll(scrolling: $roomScrolling) {})
             .onChange(of: roomScrolling) { s in if s { endJumps &+= 1 } }   // kosmos#7654: the person's scroll ends the opening retries
-            .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty) } }   // kosmos#9644: a slow load is not a blank
+            // kosmos#9644: the posts arrived, so one look a second later: a room that drew them does nothing (roomBlankLook's
+            // guards), one left blank rebuilds itself then, where it used to wait 10 s for a tap on Try again.
+            .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty); roomBlankLook(proxy, why: "the posts arrived") } }   // kosmos#9644: a slow load is not a blank
             .onChange(of: rows.last?.id) { _ in
                 if rowsPart != (archiveShown != nil) { rowsPart = archiveShown != nil; return }   // the archive's handler places the reader
                 if !settledAtBottom {
