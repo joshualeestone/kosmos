@@ -2832,7 +2832,7 @@ const CONSENT_PROMPT_SELECTED = /^\u276f (?!\d+\.\s)\S/;
 const CONSENT_PROMPT_SELECTED_REACH = 8;
 /* kosmos#9948: the label for Claude Code's one-time question about its new auto-compact default. Its title row, read
    from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
-const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted, before it reaches its prompt';
+const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted';
 /* kosmos#8039: the label for Claude Code's external imports question (in the list below). */
 const IMPORTS_BECAUSE = 'it is asking whether its instructions may import files from outside its folder';
 /* Headings that LABEL a recognised dialog for evidence + `because`. NOT the detection
@@ -5279,7 +5279,9 @@ function consentPrompt(tail) {
   /* kosmos#9948: or a confirm footer as the LAST row with a highlighted option row above it, whatever the options say.
      A provider's first-run notice (the auto-compact question) offers neither "Yes" nor "No, exit", so it read as
      nothing at all while the agent sat behind it. Both rows are chrome every observed dialog of this family draws, and
-     the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count. */
+     the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count.
+     Like the rest of consentPrompt it runs for every non-Codex pane `classify` reads, not only Claude Code's: another
+     runner drawing this shape reads needs_you (the safe side), though only Claude panes get the typing refusal. */
   const generic = CONSENT_PROMPT_CONFIRM.test(rows[last])
     && raw.slice(Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH), last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
   const family = (hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept));

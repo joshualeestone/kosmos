@@ -48,11 +48,13 @@ async function settle(target, pidBefore, opts = {}) {
   let boxSince = null;
   let dialogRun = 0;
   let lastDialog = null;
+  let pidSeen = null;   // the first new pid; a second change (a crash-relaunch, a second switch) starts the watch over
   try {
     for (;;) {
       const p = pid(target);
       // No pid yet (the new session is not up), or still the old one: nothing to read this pass; wait and ask again.
       const text = p && p !== pidBefore ? read(target) : null;
+      if (text !== null && p !== pidSeen) { if (pidSeen !== null) { boxSince = null; dialogRun = 0; lastDialog = null; } pidSeen = p; }
       if (typeof text === 'string' && text) {
         const dialog = status.startupMenuIn(text);
         if (dialog) {
