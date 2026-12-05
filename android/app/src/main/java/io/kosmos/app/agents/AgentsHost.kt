@@ -159,7 +159,10 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     }
     if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed)) return null
     return NotifyAsk(
-        allow = {
+        allow = allow@{
+            // A second tap before the card leaves would launch a second request, which Android answers at once with a
+            // refusal while the first box is still up, and that would read as no box and open the settings over it.
+            if (asked) return@allow
             // Kept before the box shows, so the in-app ask is offered once. Unlike the iPhone's alert, Android's box can
             // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
             store.markAsked()

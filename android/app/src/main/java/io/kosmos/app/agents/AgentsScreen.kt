@@ -62,7 +62,8 @@ import io.kosmos.app.sweep.SweepDots
  * kosmos#6838, and the pills and bubbles of kosmos#7342): one list of agents with picture, presence dot, name, role and
  * status pill, the board's light and dark colours, rows that hold still during live updates (Agents.keepingOrder), and
  * the states for reaching, no agents and not updating. Every decision is in Agents (AgentsLogic.kt, unit-tested); this
- * file only draws. Compile-verified; not yet seen on a device or emulator.
+ * file only draws. Drawn on an Android 15 emulator over fixed rows by the debug AgentsFixtureActivity (kosmos#10105);
+ * not yet seen against a live Mac's list.
  *
  * Not drawn here, as on the iPhone (each a later slice): the + to add an agent and the empty state's "Make an agent"
  * button (TODO kosmos#8046 slice 2b), the sort menu and stars, the memory ring round the picture,
@@ -339,7 +340,8 @@ class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
 /**
  * kosmos#10105: the one ask for notification permission, with the iPhone's words (AgentsView.notifyAsk, kosmos#9671).
  * The buttons sit side by side, wrap onto two lines when they do not fit (a narrow phone, a larger text size), and stack
- * full width at the largest text sizes, so neither label is squeezed (the iPhone's review 1). A plain Row would give the
+ * full width at the largest text sizes, so neither label is squeezed (the iPhone's review 1). The iPhone stacks them at
+ * their own width; full width here is deliberate, matching Material's stacked buttons. A plain Row would give the
  * second button only what the first left over.
  */
 @OptIn(ExperimentalLayoutApi::class)

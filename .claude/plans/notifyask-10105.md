@@ -27,10 +27,15 @@ agents-8046 worktree during the CI-jump hold; not yet on origin).
   be closed unanswered. So `PushLogic.afterAsk` reads Android's rationale flag before and after the request: allowed,
   or refused in the box (the flag true after a first refusal, or true before a second), ends it; refused with the flag
   false both times (no box, or none answered) opens the app's notification settings, where the switch is.
-- For Josh's eyes as a design call, not a code fix: closing Android's very first box without answering (Back, or a tap
-  outside) also opens the notification settings, since Android reports it exactly as it reports no box. The person
-  pressed Turn on notifications, so the settings are where that leads; a reviewer read it as pushy for a first-time
-  user. The alternative is to do nothing on that path and accept that a refused-for-good phone's button does nothing.
+- Decided (reversible, Josh may overrule): closing Android's very first box without answering (Back, or a tap outside)
+  also opens the notification settings, because Android reports it exactly as it reports no box, and nothing on the
+  app's side tells the two apart before the answer (timing the answer would be a guess). The person pressed Turn on
+  notifications, so the settings are where that leads. Rejected: doing nothing on that path, because a phone refused
+  for good (the web app's notifications can do that before this ask ever shows) would then get a button that does
+  nothing. Weakest part: two reviewers read the settings page after a dismissal as pushy for a first-time user. What
+  would change it: Josh preferring silence there; the change is one branch in PushLogic.afterAsk.
+- A double tap on Turn on notifications launches one request only: a second launch is answered at once with a
+  refusal while the first box is up, which would otherwise open the settings over it.
 - Known gap, accepted: asked is kept before the box shows, so if the process dies with the box up, or a build closes
   its box unanswered while leaving the flag set, the card is gone and only Android's settings turn notifications on
   (as on the iPhone after any refusal). Rejected:
@@ -78,3 +83,7 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
   sit side by side at the default text size and wrap at 1.3, no crash (shots in the evidence folder).
 - After the iteration 4 fixes: Gradle exit 0, 319 tests, 0 failures, 0 errors, 0 skipped; at text size 1.5 the buttons
   stack full width, no crash.
+- After the iteration 5 fixes: Gradle exit 0, 319 tests, 0 failures, 0 errors, 0 skipped; on the emulator two taps sent
+  in one shell command left Android's permission box in front (GrantPermissionsActivity), not the settings, no crash.
+  Not run: the same double tap on a build without the guard, so the failure it prevents is reasoned from Android's
+  behaviour, not seen.
