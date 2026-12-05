@@ -90,6 +90,7 @@ function rollouts(home) {
  * for never re-reading a rollout head; a periodic prune can be added if that ever matters.
  */
 const META_CACHE = new Map();   // file -> payload | null
+const HEAD_UNREAD = new Set();  // files whose head could not be opened or read at the last try (kosmos#9496)
 
 /**
  * The first line of a rollout is its `session_meta`, which carries the folder
@@ -102,6 +103,7 @@ const META_CACHE = new Map();   // file -> payload | null
 function metaOf(file) {
   if (META_CACHE.has(file)) return META_CACHE.get(file);
   const r = metaOfUncached(file);
+  if (r.unread) HEAD_UNREAD.add(file); else HEAD_UNREAD.delete(file);
   /* Cache only a CLEAN read (a parsed payload, or a confirmed-null non-session_meta head). A transient
      open/read failure (the file briefly gone, too many fds) is NOT cached: a rollout head never changes,
      so caching a transient null would hide a real session until a board restart. It is retried next call. */
@@ -110,10 +112,11 @@ function metaOf(file) {
 }
 function metaOfUncached(file) {
   let fd;
-  try { fd = fs.openSync(file, 'r'); } catch { return { ok: false, payload: null }; }
+  try { fd = fs.openSync(file, 'r'); } catch { return { ok: false, payload: null, unread: true }; }
   try {
     const buf = Buffer.alloc(64 * 1024);
-    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    let n;
+    try { n = fs.readSync(fd, buf, 0, buf.length, 0); } catch { return { ok: false, payload: null, unread: true }; }
     const first = buf.slice(0, n).toString('utf8').split('\n')[0];
     const row = JSON.parse(first);
     if (!row || row.type !== 'session_meta') return { ok: true, payload: null };
@@ -358,9 +361,12 @@ function read(dir, home) {
    turn writes turn_aborted. Words from a turn that was aborted, or that ended in an error, do not count for a later
    turn's end. A later turn that does end well still is an answer. An event_msg of type error or stream_error also
    clears the words: no such row was seen in those files, it is kept only as a guard.
+   Review 6: the check's message tells the agent there is nothing to reply, so an agent that obeys in silence writes no
+   words. A count of what its model sent back (an event_msg token_count whose last_token_usage has output tokens)
+   stands in for words: measured, all 22 healthy turn ends had one in the turn and none of the 4 failed ends did.
    `failedAt`: the turn end after the message that carried an error, while nothing has happened since (no good end,
-   no interruption, no new turn). `quietAt` (review 4): the same for a turn that ended with no error and no words from
-   the agent, and `abortedAt` (review 5) for a turn that was interrupted (10 of the 36 real turn ends). None is an
+   no interruption, no new turn). `quietAt` (review 4): the same for a turn that ended with no error and nothing back
+   from the agent's model (no words, no count), and `abortedAt` (review 5) for a turn that was interrupted (10 of the 36 real turn ends). None is an
    answer; each is there so the caller's words are true (the turn did end).
    Review 2 and 3: if a NEW turn starts after the message while one is still open, and the part of the file that is
    read holds no turn end this reader knows (no task_complete, no turn_aborted, before the message or after), this
@@ -390,7 +396,7 @@ function answerIn(file, want, tail) {
   let failedAt = null;
   let quietAt = null;
   let abortedAt = null;
-  let said = false;      // the agent's words in the turn now open, since the message
+  let said = false;      // in the turn now open, since the message: the agent's words, or a count of what its model sent back
   let open = false;      // since the message, or the last turn start, no turn end has been seen
   let overOpen = false;  // a turn started while one was still open
   let knownEnd = false;  // a turn end this reader knows, anywhere in what is read
@@ -401,7 +407,7 @@ function answerIn(file, want, tail) {
       if (!knownEnd && (line.includes('task_complete') || line.includes('turn_aborted'))) { try { knownEnd = isEnd(JSON.parse(line)); } catch { /* not a row */ } }
       continue;
     }
-    if (receivedAt !== null && !(line.includes('task_complete') || line.includes('assistant') || line.includes('error') || line.includes('task_started') || line.includes('turn_aborted'))) continue;
+    if (receivedAt !== null && !(line.includes('task_complete') || line.includes('assistant') || line.includes('token_count') || line.includes('error') || line.includes('task_started') || line.includes('turn_aborted'))) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (!row || typeof row !== 'object' || !row.payload || typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) continue;
@@ -411,6 +417,7 @@ function answerIn(file, want, tail) {
       if (row.type === 'response_item' && p.type === 'message' && p.role === 'user' && Array.isArray(p.content)
         && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) { receivedAt = row.timestamp; open = true; }
     } else if (row.type === 'response_item' && p.type === 'message' && p.role === 'assistant') { said = true; }
+    else if (row.type === 'event_msg' && p.type === 'token_count') { if (p.info && p.info.last_token_usage && p.info.last_token_usage.output_tokens > 0) said = true; }
     else if (row.type !== 'event_msg' || typeof p.type !== 'string') { continue; }
     else if (p.type === 'task_complete') {
       knownEnd = true;
@@ -433,9 +440,10 @@ function answerTo(dir, home, needle, tail) {
   let unreadable = false;
   for (const file of rollouts(home)) {
     const meta = metaOf(file);
-    // Review 5: a session whose head could not be opened or read (not kept in the cache, unlike a clean read) may be
-    // the one that holds the message, so it counts as unreadable too.
-    if (!meta) { if (!META_CACHE.has(file)) unreadable = true; continue; }
+    // Review 5: a session whose head could not be opened or read may be the one that holds the message, so it counts
+    // as unreadable too. Review 6: only that. A head that was read and is no session start (an empty file, a first
+    // line cut at the head reader's limit) is passed over as before, or one such file would hide every missing answer.
+    if (!meta) { if (HEAD_UNREAD.has(file)) unreadable = true; continue; }
     if (!meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
     let a;
     // Review 4: a session that cannot be read is passed over, and then nothing is claimed about a message not found.
@@ -448,6 +456,6 @@ function answerTo(dir, home, needle, tail) {
 }
 
 /* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */
-function _resetForTests() { ROLLOUT_CACHE.clear(); META_CACHE.clear(); }
+function _resetForTests() { ROLLOUT_CACHE.clear(); META_CACHE.clear(); HEAD_UNREAD.clear(); }
 
 module.exports = { read, forWorkdir, rollouts, metaOf, SESSIONS, answerTo, _resetForTests };

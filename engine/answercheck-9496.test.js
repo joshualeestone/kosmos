@@ -292,7 +292,7 @@ test('an agent whose turns are not reported is read from its own session file, w
   assert.equal(ac.lines([cx], 30).code, 1);
   // Its turn ended with no words and no error: a missing answer too, in words that do not claim an open turn (review 4).
   [cx] = await read({ found: true, receivedAt: at(1), completeAt: null, failedAt: null, quietAt: at(2) });
-  assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: its turn ended with nothing said']);
+  assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: its turn ended with nothing back from its model']);
   // Its turn was interrupted: a missing answer, in words that do not claim an open turn (review 5).
   [cx] = await read({ found: true, receivedAt: at(1), completeAt: null, failedAt: null, quietAt: null, abortedAt: at(2) });
   assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: its turn was interrupted']);
