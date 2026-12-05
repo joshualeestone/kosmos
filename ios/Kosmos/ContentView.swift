@@ -998,7 +998,10 @@ struct ContentView: View {
             allowCode: sampleComputers == nil ? board.allowCode : "QR-RX",
             askComputer: { address in
                 if sampleComputers != nil { sampleAsk(address) } else { board.askOne(address) }
-            })
+            },
+            // kosmos#9745: the icon number switched off in iOS, read again on each visit to Settings.
+            badgesOff: pushManager.badgesOff,
+            rereadPermission: { pushManager.refreshPermission() })
         } else {
             webBoard(which)
         }

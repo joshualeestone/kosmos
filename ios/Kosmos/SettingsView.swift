@@ -28,6 +28,10 @@ struct SettingsView: View {
     var computers: [Board.AllowRow] = []
     var allowCode: String? = nil
     var askComputer: (String) -> Void = { _ in }
+    // kosmos#9745: the icon number is off in iOS while notifications are on (PushNotificationManager.badgesOff), and a
+    // fresh read of that on each visit (a change made in iOS Settings is seen when the person comes back).
+    var badgesOff: Bool = false
+    var rereadPermission: () -> Void = {}
 
     private enum Load: Equatable {
         case reading
@@ -133,6 +137,7 @@ struct SettingsView: View {
         }
         .navigationViewStyle(.stack)
         .task { await read() }
+        .onAppear { rereadPermission() }   // kosmos#9745
     }
 
     // MARK: Profile (kosmos#7266 slice B)
@@ -199,6 +204,8 @@ struct SettingsView: View {
                     ForEach(Settings.Kind.allCases, id: \.self) { kind in switchRow(s, kind: kind) }
                 }
             }
+            // kosmos#9745: this phone's own switch, not the computer's, so it shows whatever the computer answered.
+            if badgesOff { badgesOffRow }
         } header: {
             Text("Phone notifications")
         } footer: {
@@ -209,6 +216,21 @@ struct SettingsView: View {
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
         }
+    }
+
+    // kosmos#9745: iOS hides the number on the Kosmos icon without a word when its Badges switch is off. One line and
+    // the way to it: iOS's own page for Kosmos's notifications (iOS 16, the app's lowest, has the link).
+    private var badgesOffRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The number on the Kosmos icon is off in iOS Settings.")
+                .font(.subheadline).foregroundColor(Palette.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open iOS Settings") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings-badges-off")
     }
 
     private func key(_ kind: Settings.Kind?) -> String { kind?.rawValue ?? "master" }
