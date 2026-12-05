@@ -810,7 +810,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
         } else cutShort.add(pkg);
         return;
       }
-      if (!start && isPackageTree(at) && !startReals.has(realFromNearest(at))) {
+      if (!start && depth > 0 && isPackageTree(at) && !startReals.has(realFromNearest(at))) {   // at the depth limit it is cut like any folder
         const p = realFromNearest(at); if (packages.has(p)) return; packages.add(p);
         let top = []; try { top = fs.readdirSync(at); } catch { cutShort.add(p); return; }
         folders -= top.length; if (folders < 0) { cut = true; return; }   // every entry read is charged to the budget

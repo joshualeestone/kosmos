@@ -789,6 +789,11 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   const chR = lin({ ...sb, CODEX_HOME: chosen });
   assert.ok(chR.unknown.some((x) => x.key === 'link-depth'), 'a chosen folder named node_modules was cut short: ' + JSON.stringify(chR.unknown.map((x) => x.key)));
   fs.rmSync(chosen, { recursive: true });
+  // Review round 7, W1: a node_modules reached at the depth limit is cut like any folder there (cannot tell).
+  let atLimit = path.join(sb.HOME, '.config'); for (let i = 0; i < 7; i++) atLimit = path.join(atLimit, 'L' + i);
+  fs.mkdirSync(path.join(atLimit, 'node_modules', 'pkg'), { recursive: true });
+  assert.ok(lin(sb).unknown.some((x) => x.key === 'link-depth'), 'a node_modules at the depth limit was read instead of cut');
+  fs.rmSync(path.join(sb.HOME, '.config', 'L0'), { recursive: true });
   // Review round 3, W1: a sandbox that itself sits under a node_modules path still follows a workspace link.
   const under = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10018-')), 'node_modules', '.cache', 'sb');
   const sb2 = sandboxEnv(under);
