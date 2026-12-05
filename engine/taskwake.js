@@ -628,6 +628,7 @@ function tellText(item, holderCard = null) {
     + (item.wake.kind === 'at' ? ', and that time has come.' : ', and ' + plain(item.met && item.met.words, 120) + '.')
     + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
     // A blocked report stands through the agent's next turns (automatic reports do not replace it), so say how to end it.
+    // Only the agent's own report reaches here blocked (tellableCard): widen that and this sentence must be re-read.
     + (holderCard && holderCard.state === 'blocked' ? ' Your card still says you are blocked; if this was what you were waiting for, run kosmos report clear.' : '');
 }
 
