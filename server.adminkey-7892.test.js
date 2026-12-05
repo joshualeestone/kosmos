@@ -287,3 +287,18 @@ test('#7892 slice 3 review 1: every line the route sends goes through withoutMak
   assert.deepEqual(route.match(/because: ak\.SAY\.\w+/g) || [], []);
   assert.match(route, /because: busy \? ak\.SAY\.busy : ak\.SAY\.asideFailed/, 'premise: the one ternary is still there');
 });
+
+test('#7892 slice 3 review 2: on a build WITH a helper the route keeps the plain lines (CONTROL: the same states without one say the no-make lines)', async (t) => {
+  const es = require('./engine/enrolsign');
+  const was = es.helperPath;
+  t.after(() => { es.helperPath = was; clear(); });
+  enroll();
+  keep({ ...REC, org: 'org_2' });
+  es.helperPath = () => '/stand-in/kosmos-se';   // read at call time by the route's canMake()
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
+  const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.aside }]);
+  es.helperPath = () => null;
+  keep({ ...REC, org: 'org_2' });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrgNoMake, aside: true });
+});

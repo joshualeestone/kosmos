@@ -344,7 +344,7 @@ test('#7892 slice 3: with no kosmos-se, the stuck lines and the set-aside line p
     assert.equal(ak.withoutMake(plain, false), noMake, 'no helper: ' + plain);
     assert.doesNotMatch(noMake, /you can make|to make a new one/i, noMake);
     assert.match(plain, /you can make|to make a new one/i, 'premise: the plain line makes the promise: ' + plain);
-    assert.match(noMake, /cannot make a new one until it is updated/, noMake);
+    assert.match(noMake, /This Kosmos cannot make admin keys\./, noMake);
   }
   // Any other line passes through either way (CONTROL: the promise above is the only thing taken out).
   for (const other of [S.busy, S.already, S.signIn, S.asideFailed, 'anything']) {
