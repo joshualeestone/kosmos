@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: onestate-10009
-diff_hash: e1be9acd628aaa08d74a833b53982a789663875b4555a29ec83bfe4468535917
+diff_hash: bba99f310ec378af108c87ac45b98a652567c311f6524a5f93867ae8ad661f80
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by the page, engine projects and policy test files with the no-schtasks preload, the gated browser check through a Playwright stand-in driving headless Edge, and both browser-check gates, listed below)
 subdir_audit: passed
 timestamp: 2026-12-05T12:11:22Z
