@@ -897,11 +897,22 @@ function setAutoLog(f) { autoLog = typeof f === 'function' ? f : (line) => { try
 function autoRecordFile() { const r = absoluteRoot(); return r ? path.join(r, 'logs', 'install.auto') : null; }
 /* Versions compared as the update check compares them (newer()), not as strings: 0.8.4 and 0.8.04 are one version. */
 function sameVersion(a, b) { return typeof a === 'string' && typeof b === 'string' && !newer(a, b) && !newer(b, a); }
-function noteAutoStart() {
-  /* Review 1: Mac only (Linux cannot self-install yet: autoInstallWouldStart refuses it, #7935). On win32 the launch is asynchronous (begin() can still refuse: OneDrive, Program
-     Files, a failed download), nothing reports its end here, and it keeps no install.log, so the line would claim a
-     stop that may not happen and name a file that does not exist. The Windows half is specified on kosmos#8421. */
-  if (updatePlatform() === 'win32') return;
+/* The Windows update helper's own log (win32apply writes it in the update's work folder), named in the Windows lines
+   where the Mac's name install.log, which Windows does not keep. */
+function windowsApplyLog() {
+  const root = absoluteRoot();
+  return root ? path.join(root, require('./win32anchor').UPDATE_WORK_DIRNAME, require('./win32apply').APPLY_LOG_NAME) : 'update-apply.log';
+}
+function noteAutoStart(o) {
+  /* Review 1: on the Mac (Linux cannot self-install yet: autoInstallWouldStart refuses it, #7935) this runs as the
+     installer launches. On win32 the launch is asynchronous (begin() can still refuse: OneDrive, Program Files, a failed
+     download), so the synchronous call after beginInstall returns here; kosmos#9915: beginWindowsInstall calls it again
+     with { windowsBegun: true } once begin() has answered ok, that is once the helper is starting and will stop this
+     board. The record it leaves is what holds the NEXT board life back for the hour when that attempt does not land
+     (seedAutoFailure): before it, a Windows swap that failed and was rolled back started again on the restarted
+     board's first look, measured on the served 0.8.47 (#9915 harness). */
+  const windows = updatePlatform() === 'win32';
+  if (windows && !(o && o.windowsBegun === true)) return;
   const to = cache && cache.latest && cache.latest.version ? String(cache.latest.version) : 'a newer version';
   const channel = installPointer();
   const file = autoRecordFile();
@@ -911,7 +922,8 @@ function noteAutoStart() {
       fs.writeFileSync(file, JSON.stringify({ from: RUNNING, to, channel, startedAt: lastAttempt && lastAttempt.startedAt }) + '\n');
     } catch { /* the line below still says it */ }
   }
-  autoLog(`Kosmos is updating itself to ${to} from the ${channel} channel (an automatic update, from ${RUNNING}). The board stops while it installs and starts again on the new version; the installer's own record is in ${installLog() || 'install.log'}.`);
+  if (windows) autoLog(`Kosmos is updating itself to ${to} from the ${channel} channel (an automatic update, from ${RUNNING}). The board stops while the update helper swaps it in and starts again on the new version; the helper's own record is in ${windowsApplyLog()}.`);
+  else autoLog(`Kosmos is updating itself to ${to} from the ${channel} channel (an automatic update, from ${RUNNING}). The board stops while it installs and starts again on the new version; the installer's own record is in ${installLog() || 'install.log'}.`);
 }
 /* kosmos#8421 review 5: does a live installer hold its pause on this install? The name setup.sh writes while it has
    this board paused (#6651); its pid alive (EPERM is alive too, another user's) means the install is still running. */
@@ -1009,7 +1021,9 @@ function noteAutoUpdateAtBoot() {
   let line;
   if (sameVersion(rec.to, RUNNING)) line = `Kosmos started again on ${RUNNING} after its automatic update from ${rec.from || 'the version before'} (${channel} channel).`;
   else if (newer(RUNNING, rec.to)) line = `Kosmos started on ${RUNNING}, newer than the ${rec.to} its last automatic update was installing (${channel} channel).`;
-  else line = `Kosmos's automatic update to ${rec.to} (${channel} channel) did not finish; this board is running ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`;
+  else line = `Kosmos's automatic update to ${rec.to} (${channel} channel) did not finish; this board is running ${RUNNING}. ` + (updatePlatform() === 'win32'
+    ? `The update helper's own record is in ${windowsApplyLog()}.`   // kosmos#9915: Windows keeps no install.log
+    : `The installer's own record is in ${installLog() || 'install.log'}.`);
   autoLog(line);
   return line;
 }
@@ -1686,7 +1700,13 @@ function beginWindowsInstall(opts) {
       boardPid: Number.isInteger(boardContext.pid) ? boardContext.pid : undefined,
     }))
     .then((r) => {
-      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return; }   // the helper is starting; it stops and restarts this board
+      if (r && r.ok) {   // the helper is starting; it stops and restarts this board
+        armWindowsHelperWitness(owner, opts);
+        // kosmos#9915: an automatic attempt leaves its record now (noteAutoStart), so a swap that fails and is rolled
+        // back holds the restarted board for the hour instead of starting again at its first look. Best effort.
+        if (opts && opts.auto) { try { noteAutoStart({ windowsBegun: true }); } catch { /* the in-memory hold still applies */ } }
+        return;
+      }
       installStarted = false;
       noteAttemptEnd(owner, null, (r && r.because) || 'the update could not be started');
       if (opts && opts.auto) autoFailedAt = Date.now();
