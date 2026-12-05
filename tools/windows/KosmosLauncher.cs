@@ -6394,8 +6394,7 @@ static class BoardProof
 // ---- #3996: the waiting count on the taskbar button, the Windows twin of the Mac Dock badge ----
 //
 // The number is the board's, never worked out here: counts.waiting on /api/status (engine/status.js
-// waitingTotal: agents that need the person + unread direct messages + tasks held for the person;
-// unread project messages stay in the app, kosmos#9745).
+// waitingTotal: agents that need the person + unread direct messages + unread project messages).
 // Null (Settings > Computer > App icon switched off, #4025, or a board older than #3996), zero, or
 // anything that is not a whole number clears the badge. The badge itself is ITaskbarList3's overlay
 // icon on the window's taskbar button: a red circle with the count in white, 1 to 9, then "9+"
