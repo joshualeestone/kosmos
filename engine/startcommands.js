@@ -1302,8 +1302,9 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
       if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
     }
     /* kosmos#10023: when Claude Code does not USE a CLAUDE_CODE_GIT_BASH_PATH (none set, or every value it would get is one
-       it ignores: empty, not a string, relative or driveless, not named bash or sh, or a file that does not exist; read from
-       its binary, review 1), it finds the bash itself: C:\Program Files\Git\bin\bash.exe, then C:\Program Files (x86)\Git\
+       it ignores: empty, not a string, relative, not named bash or sh, or a file that does not exist; read from its binary,
+       review 1. It does use a driveless or UNC value; this check counts those as not used, which only adds a report, and
+       #10020's block above reports them anyway), it finds the bash itself: C:\Program Files\Git\bin\bash.exe, then C:\Program Files (x86)\Git\
        bin\bash.exe, then the first git (git.com, .exe, .bat or .cmd) on the agent's PATH. A Program Files one is judged as
        #10020 judges a set value. With neither present, the bash comes from the agent's PATH, which takes in folders the agent
        can write (a per-user Git, ~\.local\bin, WindowsApps) and which it can change before its next start: reported,
@@ -1311,7 +1312,8 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
        tier sets the key (Claude Code applies that over its environment), else the registry's (its logon environment). */
     const usable = (v) => typeof v === 'string' && /^[A-Za-z]:[\\/]/.test(v) && BASH_FILE.test(path.win32.basename(v.replace(/[\\/]+$/, '')))
       && (() => { try { return fs.statSync(v).isFile(); } catch { return false; } })();
-    const settingsVals = [...envValues].filter(([k]) => k.toLowerCase() === 'claude_code_git_bash_path').flatMap(([, vs]) => [...vs]);
+    // Review 2: this agent's own settings tiers only; another account's home is not what this agent starts with.
+    const settingsVals = [...envOwn].filter(([k]) => k.toLowerCase() === 'claude_code_git_bash_path').flatMap(([, vs]) => [...vs]);
     const candidates = settingsVals.length ? settingsVals : (reg.values || []);
     const used = candidates.length > 0 && candidates.every(usable);
     if (!used) {

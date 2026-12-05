@@ -69,7 +69,56 @@ test('kosmos#10023 (control): a Git under Program Files, which Claude Code finds
   assert.deepEqual(finds(scan({ env: () => ({}) })), []);
 });
 
-test('kosmos#10023 (control): a value Claude Code uses (an existing bash) means it does not look for one itself', WIN_ONLY, (t) => {
-  if (!HAS_PF_GIT) { t.skip('no Git under Program Files on this machine'); return; }
-  assert.deepEqual(finds(scan({ env: () => ({ CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe' }) })), []);
+/* Review 2: real files, with Program Files hidden, so each case can only pass for the reason it names. */
+function withFile(rel, dir = false) {
+  const base = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-file-'));
+  const at = nodePath.join(base, rel);
+  fs.mkdirSync(dir ? at : nodePath.dirname(at), { recursive: true });
+  if (!dir) fs.writeFileSync(at, '');
+  return { at, done: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+
+test('kosmos#10023 review 2: an existing bash Claude Code would use means it does not look for one itself', WIN_ONLY, () => {
+  const f = withFile('PG\\bin\\bash.exe');
+  try {
+    assert.deepEqual(finds(scan({ env: () => ({ CLAUDE_CODE_GIT_BASH_PATH: f.at }), hidePF: true })), [], 'a used value still triggered the finder\'s report');
+  } finally { f.done(); }
+});
+
+test('kosmos#10023 review 2: existing files Claude Code would still ignore (not a shell, a folder named bash.exe, no drive) leave the judgment on', WIN_ONLY, () => {
+  const notShell = withFile('Tools\\git.exe');
+  const folder = withFile('PG\\bin\\bash.exe', true);
+  const forDriveless = withFile('PG2\\bin\\bash.exe');
+  try {
+    const driveless = forDriveless.at.replace(/^[A-Za-z]:/, '');   // \Users\...\bash.exe: an existing file, named without its drive
+    for (const v of [notShell.at, folder.at, driveless]) {
+      const r = scan({ env: () => ({ CLAUDE_CODE_GIT_BASH_PATH: v }), hidePF: true });
+      assert.equal(finds(r).length, 1, v + ' read as a value Claude Code uses: ' + JSON.stringify(r.unsafe));
+    }
+  } finally { notShell.done(); folder.done(); forDriveless.done(); }
+});
+
+test('kosmos#10023 review 2: another account\'s settings do not stand for this agent\'s', WIN_ONLY, () => {
+  // startCommandScripts' other homes: a value set only there, to an existing bash, must not switch the judgment off.
+  const f = withFile('PG\\bin\\bash.exe');
+  const other = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-other-'));
+  try {
+    fs.writeFileSync(nodePath.join(other, 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_GIT_BASH_PATH: f.at } }));
+    const agent = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-agent2-'));
+    const home = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-home2-'));
+    const realExists = fs.existsSync, realStat = fs.statSync;
+    const hidden = (p) => /[\\/]program files/i.test(String(p));
+    fs.existsSync = (p) => (hidden(p) ? false : realExists(p));
+    fs.statSync = (p, o) => { if (hidden(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return realStat(p, o); };
+    sc.setGitBashRegistryReaderForTests(() => ({ values: [], programFiles: PF, failed: false }));
+    try {
+      fs.mkdirSync(nodePath.join(agent, '.claude'), { recursive: true });
+      fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.json'), '{}');
+      const r = sc.startCommandScripts(agent, { homes: [home, other], home, platform: 'win32' });
+      assert.equal(finds(r).length, 1, 'another account\'s value switched the judgment off: ' + JSON.stringify(r.unsafe));
+    } finally {
+      fs.existsSync = realExists; fs.statSync = realStat; sc.setGitBashRegistryReaderForTests(null);
+      fs.rmSync(agent, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true });
+    }
+  } finally { f.done(); fs.rmSync(other, { recursive: true, force: true }); }
 });
