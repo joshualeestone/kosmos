@@ -100,7 +100,9 @@ touched worked: ...") is scored as written, so it stays a candidate: the tool ca
 list of what worked from a gap in words it does not know, and a hidden report costs more than
 a glance at a clean one. A question that asks for the cause ("Did you find what went wrong?
 No.") is never read as all-clear: its "No" is the problem. Not every phrasing is recognised
-(a bold answer, "No :)", a chain of more than four answers): those stay candidates.
+(a bold answer, "No :)", curly quotes or dashes, a chain of more than four answers, or an
+all-clear in the same clause as "none" or "nothing", as in "None, all good."): those stay
+candidates.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.

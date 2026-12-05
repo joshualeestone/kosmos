@@ -140,12 +140,17 @@ const ANSWER_SCOPE = new Set(['today', 'so', 'far', 'yet', 'this', 'time', 'to',
 const ALL_CLEAR = new Set(['all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you', 'everything', 'is', 'was',
   'works', 'worked', 'and']);
 const QUANTIFIER_ANSWER = new Set(['nothing', 'none', 'zero']);
+/** Before the label only time words may stand ("Today: is anything broken? No."): "We hit that." may be the report. */
+const BEFORE_SCOPE = new Set(['today', 'so', 'far', 'yet', 'this', 'time']);
 /** Around the answer only Latin letters, digits-free punctuation and space are read; anything else ("同步很慢") is text
  *  the allow-list cannot judge, so the item is left as written. */
 const READABLE = /^[A-Za-z'\s.,;:!?*()\-]*$/;
 function onlyScope(text, scopeOnly) {
   return READABLE.test(text) && normalize(text).split(' ').filter(Boolean)
     .every((w) => ANSWER_SCOPE.has(w) || (!scopeOnly && ALL_CLEAR.has(w)));
+}
+function onlyTimeWords(text) {
+  return READABLE.test(text) && normalize(text).split(' ').filter(Boolean).every((w) => BEFORE_SCOPE.has(w));
 }
 /** After a "nothing"/"none"/"zero" answer, its own clause (up to the next . ; ! or line) may hold scope words only. */
 function restIsClear(rest, answer) {
@@ -171,7 +176,7 @@ function rewriteAnsweredLabels(item, depth) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
     const restLeft = rest.split(REWRITTEN).join(' ');   // a later answered question, already rewritten
-    return onlyScope(s.slice(0, m.index)) && restIsClear(restLeft, m[3]) ? s.slice(0, m.index) + m[1] + REWRITTEN + rest : s;
+    return onlyTimeWords(s.slice(0, m.index)) && restIsClear(restLeft, m[3]) ? s.slice(0, m.index) + m[1] + REWRITTEN + rest : s;
   }
   return s;
 }

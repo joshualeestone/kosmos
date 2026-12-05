@@ -245,6 +245,8 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
     'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
     'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
+    // Words before the question that may be the report itself.
+    'We hit that. Is anything broken? No.', 'I found that. Any errors? None.',
     // After "nothing", the rest of its clause is governed by it: these say everything is broken.
     'Is anything broken? Nothing that I saw works.', 'What broke? Nothing that I hit worked.', 'Is anything broken? Nothing so far that works.',
     // A question asking for the cause: its "No" is the problem.
