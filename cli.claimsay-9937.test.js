@@ -180,3 +180,21 @@ test('kosmos#9937 round 1: an answer that is not a claim answer posts nothing un
     assert.match(out.stdout + out.stderr, /Nothing was posted\./);
     assert.deepEqual(seen.map((s) => s.route), ['/api/react']);
   }));
+
+test('kosmos#9937 round 2: a post that may have arrived (exit 3) says to look first, never to say it again', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
+    assert.equal(out.code, 3, out.stdout + out.stderr);
+    assert.equal(seen.length, 2);
+    assert.match(out.stdout + out.stderr, /The claim is yours, and that post may already be in the room: run kosmos room before saying anything again\./);
+    assert.doesNotMatch(out.stdout + out.stderr, /say in the room what you are doing/);
+  }, () => [200, { delivery: { state: 'unconfirmed', because: null, id: 'm1', outcomes: { ann: 'unconfirmed' } } }]));
+
+test('kosmos#9937 round 2: words before --say past the post id are refused, as for a plain claim', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    for (const args of [['payroll', 'm3', '--no-reply', '--say', 'taking it'], ['payroll', 'm3', 'extra', '--say', 'taking it'], ['payroll', '--say', 'm3', 'taking it']]) {
+      const out = await claim(port, args, 'never read');
+      assert.equal(out.code, 2, args.join(' ') + ': ' + out.stdout + out.stderr);
+    }
+    assert.equal(seen.length, 0);
+  }));
