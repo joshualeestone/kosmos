@@ -11,7 +11,13 @@ the right order loses to an agent running them together.
 after the post id (PowerShell cannot pipe into kosmos), before anything is claimed. Then the claim. Only when it is won,
 or already the caller's, is the text posted, through the ordinary `kosmos post --stdin` path, so every post rule
 (addressing, notes, held input) applies unchanged.
-- Refused, timed out, unreachable, unreadable, wrong Kosmos: nothing is posted, and the reply says "Nothing was posted."
+- Every word after `--say` is the message, even one that looks like a flag (PowerShell has only the words form).
+- Text from stdin goes through kosmos post's own reader before the claim (a terminal, over 6 MB, control characters,
+  a cut pipe are refused there), and the words form drops control characters the same way.
+- Refused, timed out, unreachable, unreadable, wrong Kosmos, or any answer that is not won or already-held: nothing
+  is posted, and the reply says "Nothing was posted."
+- A post refused AFTER the claim was won (the room's own text limit, a closed room): the reply says the claim is still
+  the caller's and how to give it back.
 - Nothing to say (empty or blank): refused before any claim, exit 2.
 - With --release or --status: a usage error, nothing sent.
 - The usage line, the help line and `kosmos claim --how` name it.
@@ -38,3 +44,14 @@ nothing-to-say mutant first stayed green (stdin's own reader already refuses bla
 Every test that reads either CLI and mentions claim, usage or help: 127 files, 3197 pass. The 6 failures are all
 cli.notice-7153.test.js, which fails the same in a worktree without this change: run from an agent session,
 kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
+
+## Review ledger
+| round | model | finding | outcome |
+|---|---|---|---|
+| 1 | Sonnet | WARNING: text the post then refuses (control-only, over 6 MB, the room's cap) leaves a won claim with nothing said | FIXED: stdin goes through kosmos post's reader before the claim; words drop control characters; a post refused after a won claim says the claim is still held and how to give it back. Tests both platforms; mutants red |
+| 1 | Sonnet | WARNING: a bare cat hangs on a terminal | FIXED by the same reader (it refuses a terminal at once) |
+| 1 | Sonnet | WARNING: a message word like --release is read as a flag | FIXED: every word after --say is the message. Tests both platforms; mutants red |
+| 1 | Sonnet | WARNING: an unexpected op under --say exits 0 and posts nothing silently | FIXED: refused as unreadable, "Nothing was posted.", exit 1. Tests both platforms; mutants red |
+| 1 | Sonnet | NIT: the pipeline subshell | NO CHANGE: the status passes; now tested via the refused-post case |
+| 1 | Sonnet | NIT: the PowerShell refusal names --stdin | NO CHANGE: kosmos post's shared wording; it still tells them the words form |
+| 1 | Sonnet | NIT: no tests for the suffix on timeout and unreachable | DEFERRED: the suffix is one expansion shared by every refusal; the refused case pins it |

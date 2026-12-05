@@ -21,7 +21,7 @@ const SAID = 'Taking this one: I will have the invoice export fixed by tonight. 
 const PLACED = { delivery: { state: 'placed', outcomes: { ann: 'woken' } } };
 
 /* A board that records every POST in order (route and parsed body) and answers /api/react with `claimReply()`. */
-function withBoard(claimReply, fn) {
+function withBoard(claimReply, fn, postReply = () => [200, PLACED]) {
   const seen = [];
   const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
@@ -32,8 +32,9 @@ function withBoard(claimReply, fn) {
         try { body = JSON.parse(buf || '{}'); } catch { body = { _unparsed: buf }; }
         const route = req.url.split('?')[0];
         seen.push({ route, body });
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(route === '/api/react' ? claimReply() : PLACED));
+        const [code, reply] = route === '/api/react' ? [200, claimReply()] : postReply();
+        res.writeHead(code, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(reply));
       });
       return;
     }
@@ -111,19 +112,29 @@ test('kosmos#9937: --say with nothing to say claims nothing and sends nothing', 
     for (const [extra, input] of [[[], ''], [[], '  \n\n'], [[''], 'never read'], [[' ', ' '], 'never read']]) {
       const out = await claim(port, ['payroll', 'm3', '--say', ...extra], input);
       assert.equal(out.code, 2, JSON.stringify(input));
-      assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed/);
+      // the words form says so itself; stdin goes through kosmos post's own reader, which names --say in its usage
+      assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed|nothing was piped in: kosmos claim <project-id> <post-id> --say/);
     }
     assert.equal(seen.length, 0);
   }));
 
-test('kosmos#9937: --say with --release or --status is a usage error that sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
+test('kosmos#9937: --release or --status before --say is a usage error that sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
     for (const flag of ['--release', '--status']) {
-      const out = await claim(port, ['payroll', 'm3', '--say', flag], SAID);
+      const out = await claim(port, ['payroll', 'm3', flag, '--say'], SAID);
       assert.equal(out.code, 2, flag);
       assert.match(out.stdout + out.stderr, /Usage: kosmos claim/);
     }
     assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#9937: every word after --say is the message, flags and dashes included', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say', '--release', 'is', 'not', 'it;', '--status', 'neither', '--say'], 'never read');
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/post']);
+    assert.equal(seen[0].body.claim, 'claim');
+    assert.equal(seen[1].body.text, '--release is not it; --status neither --say');
   }));
 
 test('kosmos#9937: two agents racing for one post make exactly one taking-it post', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -138,3 +149,34 @@ test('kosmos#9937: two agents racing for one post make exactly one taking-it pos
     assert.equal(seen.filter((s) => s.route === '/api/post').length, 1, 'one taking-it post');
   });
 });
+
+test('kosmos#9937 round 1: words that are only control characters are refused before the claim', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say', '\x01\x7f'], 'never read');
+    assert.equal(out.code, 2, out.stdout + out.stderr);
+    assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed/);
+    assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#9937 round 1: a post refused after the claim was won says the claim is still held', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
+    assert.notEqual(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/post']);
+    assert.match(out.stdout + out.stderr, /The claim is still yours: .*kosmos claim payroll m3 --release to give it back\./);
+  }, () => [400, { error: 'that room is closed' }]));
+
+test('kosmos#9937 round 1 CONTROL: a post that went through says nothing about the claim being held', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.doesNotMatch(out.stdout + out.stderr, /still yours/);
+  }));
+
+test('kosmos#9937 round 1: an answer that is not a claim answer posts nothing under --say', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'remove' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
+    assert.equal(out.code, 1, out.stdout + out.stderr);
+    assert.match(out.stdout + out.stderr, /Nothing was posted\./);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react']);
+  }));

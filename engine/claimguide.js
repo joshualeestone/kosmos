@@ -35,7 +35,8 @@ function guideText() {
     // kosmos#9937: two agents racing for one post each posted that they were taking it before the claim came back.
     'To claim a post and say you are taking it in one step, so nothing is posted unless the',
     'claim is yours: `kosmos claim <project> <postId> --say`, with what you will say on',
-    'stdin (or as the words after the post id).',
+    'stdin (or as the words after --say: every word after it is said, even one that looks like a flag).',
+    'If the post is refused after the claim is won, the claim is still yours: say so another way, or give it back.',
   ].join('\n');
 }
 
