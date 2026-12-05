@@ -522,3 +522,4 @@ test('kosmos#9486: a reminder held because the agent was no longer idle at the s
     deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; } });
   assert.equal(sent, 1, 'the held reminder spent its one try');
 });
+
