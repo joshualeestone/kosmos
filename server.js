@@ -8064,7 +8064,8 @@ function oneLinePlain(x) {
 }
 const TASK_MESSAGE_TO_MAX = 10;   // #7408: how many agents one task message may name with --to
 /* #6359: `kind` 'built' is a built mark's answer (`kosmos task built`): a kept line there is the built notice, not a
-   message the marker sent. The same mark again tells nobody, and a new note replaces the kept notice, so the marker is
+   message the marker sent. The same mark again tells nobody (whether it recorded nothing, or was recorded because new
+   input had arrived since the mark, kosmos#9945: `sameAgain`), and a new note replaces the kept notice, so the marker is
    not told not to send it again. */
 function taskMessageSummary(delivered, assigned, kind) {
   const plain = oneLinePlain;
@@ -26236,6 +26237,17 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
+      const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
+      /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
+         and for whether new input has arrived since the mark (tasks.builtInputSinceOf). Whatever group the row is shown
+         in (built, on hold, needs your decision), since the page draws the "Marked built" line on all of them (review 1).
+         builtInputSinceOf itself answers null for an unmarked or a closed task. The field goes when the built time is
+         next restamped, by any mark, whoever makes it; a wait-only correction does not restamp it. Any other row is read by lastActivityOf,
+         as before. */
+      const marked = typeof t.builtAt === 'string' && t.builtAt && state !== 'closed';
+      let builtEvents;
+      if (marked) { try { builtEvents = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { builtEvents = []; } }
+      const builtInputAt = marked ? tasks.builtInputSinceOf(t, builtEvents) : null;
       return Object.assign({}, t, {
         claim,
         waitingOnPerson,
@@ -26245,8 +26257,10 @@ const server = http.createServer(async (req, res) => {
         /* #6157: who put it in Needs your decision, and why ({ who, reason }, the project page's reason codes), from the
            same cards. Empty when it is not waiting; a missed run the person reviews names no agent itself (its repeat line says it). */
         waitingOn: !waitingOnPerson ? [] : tasks.waitingOnOf(t, roster, membersOf.get(t.projectId)),
-        state: tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson })),
-        lastActivityAt: tasks.lastActivityOf(t.projectId, t),
+        state,
+        lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtEvents),
+        /* kosmos#9945: when new input last arrived since the built mark; the field is left out when there is none. */
+        ...(builtInputAt ? { builtInputAt } : {}),
         /* kosmos#4787: a repeating task's rule in words and its next run (this board's local time), worked out here so
            the page never computes the rule again. */
         ...repeatFields(t),   // review 1: only the added fields, never the task again over the computed ones
@@ -26404,8 +26418,8 @@ const server = http.createServer(async (req, res) => {
           const here = projectId + '#' + number;
           if (closedHere.has(here) || tasks.progressOf(found).closed) { results.push({ projectId, number, ok: true, already: true }); continue; }
           /* CLOSE FIRST, then the note: a close that fails leaves no note behind to be written a
-             second time on a retry. The note is recorded exactly as tasks.say records it (a 'said'
-             event); say() itself would re-read and re-join the store just to find the task we
+             second time on a retry. The note is recorded as the 'said' event tasks.say records, without
+             a writer (kosmos#9945: the task is closed by then, and nothing reads a closed task's writers); say() itself would re-read and re-join the store just to find the task we
              already hold. Length and emptiness were checked above. A note that cannot be saved does
              not undo the close; the result says so. */
           const t = tasks.close(projectId, number);
@@ -30354,11 +30368,15 @@ const server = http.createServer(async (req, res) => {
       if (out.changed) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }
       let delivered = null;
       let summary = null;
-      /* #6330: an agent's new mark (not a clear, not the same mark again) tells the people the work goes to, through the
+      /* #6330: an agent's new mark (not a clear, not the same mark again, recorded or not) tells the people the work goes to, through the
          task-message valve (AGENT_WORKFORCE_TASK_MSG_CAP, 0 = switched off). The mark is recorded by now, so nothing in
          here may fail it: every step after the mark answers 200. */
       // kosmos#8934 review 4: a mark that changed only what it waits on is not new work, so nobody is told of it again.
-      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true) {
+      /* kosmos#9945 review 3: nor is the same mark again that was recorded only because new input had arrived since the
+         mark (`sameAgain`): it restamps the mark, which clears the row's "New input", and is told like a wait-only
+         correction, to nobody. Everything a wait-only mark still does (the breaker's count and the holders' instruction
+         re-sync above, the answer below) it does too. */
+      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && out.sameAgain !== true) {
         // tellBuiltMark can throw only before any line goes (each line's own step catches), so its throw alone is "nobody was told".
         let told = null;
         try {
@@ -30420,7 +30438,7 @@ const server = http.createServer(async (req, res) => {
       // kosmos#8934 review 4, and review 8: not for work the mark says waits on a review or a release, which is not
       // waiting for the person's check (the notice's own words).
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {
-        try {
+        if (out.sameAgain !== true) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
           const pj = projects.get(id, roster);
           phonenotify.happened({ kind: 'ready', id: 'built:' + id + ':' + taskBuilt[2] + ':' + Date.now(),
             agent: card.name || card.sessionName, session: card.sessionName, project: pj ? pj.name : null, levelProjectId: id });   // #7210, board-only
@@ -30450,7 +30468,8 @@ const server = http.createServer(async (req, res) => {
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same
       // task send none.
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && card) {   // kosmos#8934 review 4
-        promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
+        // kosmos#9945 review 3: nor for the same mark again, recorded only because new input arrived since the mark.
+        if (out.sameAgain !== true) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
       }
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });
@@ -30600,7 +30619,9 @@ const server = http.createServer(async (req, res) => {
            unchanged. Two callers are not masked: one nobody could identify (recorded as "An agent"), and one that
            claims the screen, which is taken as the person whoever sent it (isViaScreen). */
         const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, body.text) : body.text;
-        const t = tasks.say(id, taskSay[2], saidText);
+        /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
+           nobody could identify records none), so a built task can tell new input from its builder's own word. */
+        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: viaScreen ? null : ((senderCard && senderCard.sessionName) || null) });
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
            answers the hold, and each holder's line says to take it off hold if it does. Best-effort, after the record. */
         const holdtold = require('./engine/holdtold');

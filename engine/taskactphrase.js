@@ -8,7 +8,7 @@
  *
  * `opts.forAgent` (the CLIs, whose reader is an agent): the page speaks to the person as "You"; read by an agent, "You"
  * would name the agent, so it says "The person". And words a person or an agent wrote are QUOTED, as `kosmos task list`
- * quotes words Kosmos did not write: a message (`said`, which carries no author on the board, tasks.say, so it is
+ * quotes words Kosmos did not write: a message (`said`: its words are its writer's, an agent's or the person's, tasks.say, so it is
  * marked too), a part's sentence, the done-when checks, and a run's or a built mark's note. None can then pass for one
  * of the lines Kosmos writes about the task. A repeat's words are Kosmos's own (from the schedule) and are not quoted.
  * Names are not quoted either: they are the agents' card names (what the page's member rows and its tskAgentName both
