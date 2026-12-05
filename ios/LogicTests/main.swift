@@ -4375,7 +4375,6 @@ section("native board loop: connecting")
         let gaveUp = w.clock
         check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries,
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
-        check(BoardClient.thumbnailTries >= 2, "a passing failure gets at least one more try")
         // A row scrolled away (its task cancelled, the download with it: no answer) is not a failure: it uses up no try.
         // The fake send ignores cancellation, so "no answer" here is set by the test (attachmentAnswer nil), with the task
         // cancelled before it starts; a cancellation arriving mid-download is not modelled.

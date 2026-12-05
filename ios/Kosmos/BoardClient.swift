@@ -1545,7 +1545,9 @@ final class BoardClient: ObservableObject {
         return Board.thumbnailWaitOver(gaveUp: gave, now: env.now(), after: Self.thumbnailRetryAfter)
     }
     // Written as an actor so the shrinks take turns and none runs on the main actor (no check measures either). Downloads
-    // are not limited, so each file waiting here (up to 12 MB) is held in memory until its turn.
+    // are not limited, so each file waiting here (up to 12 MB) is held in memory until its turn. Taking turns also bounds
+    // the decode's memory to one picture's bitmap at a time. Unlike offMain, a shrink holds one of Swift's shared task
+    // threads while it runs; one at a time, so at most one.
     private actor Shrinker { func small(_ data: Data) -> Data? { BoardClient.smallPicture(data) } }
     private static let shrinker = Shrinker()
 
