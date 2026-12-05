@@ -154,7 +154,7 @@ fun ChatScreen(
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (state.loading || state.signedOut) Loading(p)   // signed out: the host is handing back
-                        else Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
+                        else Failure(state.refused?.let(Chat::sentence) ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
                     // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
@@ -294,7 +294,8 @@ private fun Conversation(
             }
         }
         if (unseen) {
-            Text(Chat.newMessagesLine, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
+            Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50))
                     .background(p.link).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(lines.size - 1) } }
                     .padding(horizontal = 14.dp, vertical = 7.dp))

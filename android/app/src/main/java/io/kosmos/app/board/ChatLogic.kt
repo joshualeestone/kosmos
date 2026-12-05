@@ -436,8 +436,7 @@ object Chat {
         return pending.filter { it.id !in gone }
     }
 
-    /** The newest row time shown: what a new send must be matched after. */
-    /** The newest row's time by date, as the iPhone's newestSeen (a row listed out of time order does not lower it). */
+    /** What a new send must be matched after: the newest row's time by date, as the iPhone's newestSeen (a row listed out of time order does not lower it). */
     fun newestAt(rows: List<Row>): String? =
         rows.filter { !it.atRaw.isNullOrEmpty() }.maxByOrNull { Agents.isoDate(it.atRaw) ?: Long.MIN_VALUE }?.atRaw
 
