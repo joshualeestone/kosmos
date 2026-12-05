@@ -1,0 +1,140 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9937: `kosmos claim <project> <postId> --say` claims and announces in one step. What will be said (stdin, or
+ * the words after the post id) is taken BEFORE anything is claimed, and posted to the room only once the claim is the
+ * agent's own. Two agents racing for one post then make exactly one taking-it post. Harness from cli.claim-6946.test.js.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-cli-claimsay-9937-'));
+process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true }); } catch { /* best effort */ } });
+const CLI = path.join(__dirname, 'install', 'kosmos');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+const SAID = 'Taking this one: I will have the invoice export fixed by tonight. `$HOME` stays as written.';
+const PLACED = { delivery: { state: 'placed', outcomes: { ann: 'woken' } } };
+
+/* A board that records every POST in order (route and parsed body) and answers /api/react with `claimReply()`. */
+function withBoard(claimReply, fn) {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST') {
+      let buf = '';
+      req.on('data', (c) => (buf += c));
+      req.on('end', () => {
+        let body = null;
+        try { body = JSON.parse(buf || '{}'); } catch { body = { _unparsed: buf }; }
+        const route = req.url.split('?')[0];
+        seen.push({ route, body });
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(route === '/api/react' ? claimReply() : PLACED));
+      });
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<title>Kosmos</title>Agent Workforce');
+  });
+  return new Promise((resolve, reject) => {
+    server.listen(0, '127.0.0.1', async () => {
+      let failure = null;
+      try { await fn(server.address().port, seen); } catch (e) { failure = e; }
+      server.close(() => (failure ? reject(failure) : resolve()));
+    });
+  });
+}
+
+function claim(port, args, input) {
+  const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42' };
+  return new Promise((resolve, reject) => {
+    const child = spawn(CLI, ['claim', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const kill = setTimeout(() => child.kill('SIGKILL'), 15000);
+    child.stdout.on('data', (c) => (stdout += c));
+    child.stderr.on('data', (c) => (stderr += c));
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      clearTimeout(kill);
+      if (code === null) { reject(new Error('the CLI gave no exit code (' + signal + '). ' + stderr)); return; }
+      resolve({ code, stdout, stderr });
+    });
+    child.stdin.end(input == null ? '' : input);
+  });
+}
+
+test('kosmos#9937: a won claim posts what was piped in, after the claim and never before', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add', emoji: '\u{1F64B}', of: 'm3' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID + '\n');
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/post'], 'the claim first, then the post');
+    assert.equal(seen[0].body.claim, 'claim');
+    assert.equal(seen[1].body.project, 'payroll');
+    assert.equal(seen[1].body.text, SAID, 'posted word for word: backticks and $ as written');
+    assert.match(out.stdout, /Claimed: that post is yours, and the room shows it\.\n\s*Posted to payroll\./, 'the claim said, then the post');
+    assert.doesNotMatch(out.stdout, /Say in the room what you are doing/, 'it has just been said');
+    assert.match(out.stdout, /Posted to payroll\./);
+  }));
+
+test('kosmos#9937: a refused claim posts nothing, says so, and exits 1', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: false, claimedBy: 'ann', because: 'ann claimed that post 3 minutes ago' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
+    assert.equal(out.code, 1);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react'], 'nothing posted');
+    assert.match(out.stdout + out.stderr, /Not claimed: ann claimed that post 3 minutes ago\. Nothing was posted\./);
+  }));
+
+test('kosmos#9937 CONTROL: a plain claim (no --say) posts nothing and keeps its old sentence', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add', emoji: '\u{1F64B}', of: 'm3' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3'], SAID);
+    assert.equal(out.code, 0);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react']);
+    assert.match(out.stdout, /Claimed: that post is yours, and the room shows it\. Say in the room what you are doing with it\./);
+  }));
+
+test('kosmos#9937: a claim already yours posts what was given, here as the words after the post id', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'already', emoji: '\u{1F64B}', of: 'm3' }), async (port, seen) => {
+    const out = await claim(port, ['payroll', 'm3', '--say', 'still', 'on', 'it']);
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/post']);
+    assert.equal(seen[1].body.text, 'still on it');
+    assert.match(out.stdout, /That post is already yours\./);
+  }));
+
+test('kosmos#9937: --say with nothing to say claims nothing and sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    for (const [extra, input] of [[[], ''], [[], '  \n\n'], [[''], 'never read'], [[' ', ' '], 'never read']]) {
+      const out = await claim(port, ['payroll', 'm3', '--say', ...extra], input);
+      assert.equal(out.code, 2, JSON.stringify(input));
+      assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed/);
+    }
+    assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#9937: --say with --release or --status is a usage error that sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(() => ({ ok: true, op: 'add' }), async (port, seen) => {
+    for (const flag of ['--release', '--status']) {
+      const out = await claim(port, ['payroll', 'm3', '--say', flag], SAID);
+      assert.equal(out.code, 2, flag);
+      assert.match(out.stdout + out.stderr, /Usage: kosmos claim/);
+    }
+    assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#9937: two agents racing for one post make exactly one taking-it post', { skip: SKIP_POSIX_SHELL }, async () => {
+  let held = false;
+  await withBoard(() => {
+    if (held) return { ok: false, claimedBy: 'first', because: 'first claimed that post just now' };
+    held = true;
+    return { ok: true, op: 'add', emoji: '\u{1F64B}', of: 'm3' };
+  }, async (port, seen) => {
+    const outs = await Promise.all([claim(port, ['payroll', 'm3', '--say'], 'mine'), claim(port, ['payroll', 'm3', '--say'], 'mine too')]);
+    assert.deepEqual(outs.map((o) => o.code).sort(), [0, 1]);
+    assert.equal(seen.filter((s) => s.route === '/api/post').length, 1, 'one taking-it post');
+  });
+});

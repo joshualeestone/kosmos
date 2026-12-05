@@ -32,6 +32,10 @@ function guideText() {
     'not see it: there, still say in the room that you are taking it.',
     '',
     'To see who holds a post without taking it: `kosmos claim <project> <postId> --status`.',
+    // kosmos#9937: two agents racing for one post each posted that they were taking it before the claim came back.
+    'To claim a post and say you are taking it in one step, so nothing is posted unless the',
+    'claim is yours: `kosmos claim <project> <postId> --say`, with what you will say on',
+    'stdin (or as the words after the post id).',
   ].join('\n');
 }
 

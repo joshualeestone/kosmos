@@ -6283,18 +6283,35 @@ cmd_claim() {
       || { say "Kosmos could not find its own runtime to print this."; exit 1; }
     exit 0
   fi
-  local release=0 status=0 usage="Usage: kosmos claim <project-id> <post-id> [--release | --status]   (plain claim TAKES the post; --status only says who holds it; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then"
+  local release=0 status=0 saying=0 usage="Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then"
   local -a words=()
   local w
   for w in "$@"; do
-    case "$w" in --release) release=1 ;; --status) status=1 ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
+    case "$w" in --release) release=1 ;; --status) status=1 ;; --say) [ "$saying" = 0 ] && saying=1 || words+=("$w") ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
   done
-  if [ "$release" = 1 ] && [ "$status" = 1 ]; then say "$usage"; exit 2; fi
+  if [ $((release + status + saying)) -gt 1 ]; then say "$usage"; exit 2; fi
   local project="${words[0]:-}" post="${words[1]:-}"
   if [ -z "$project" ] || [ -z "$post" ]; then say "$usage"; exit 2; fi
-  _no_more_words claim 2 "$usage" "${words[@]}"
+  [ "$saying" = 1 ] || _no_more_words claim 2 "$usage" "${words[@]}"
+  # kosmos#9937: --say claims and announces in one step, so an agent never says it is taking a post before it knows
+  # the claim is its own (two agents racing for one post each posted that they had it). The announcement is read from
+  # stdin (or from the words after the post id, as kosmos post takes either) before anything is claimed, and posted
+  # through kosmos post --stdin only once the claim is won.
+  local _saytext=""
+  if [ "$saying" = 1 ] && [ "${#words[@]}" -gt 2 ]; then
+    _saytext="${words[*]:2}"
+  elif [ "$saying" = 1 ]; then
+    _saytext=$(cat; printf x) || true
+    _saytext="${_saytext%x}"
+  fi
+  if [ "$saying" = 1 ]; then
+    case "$_saytext" in *[![:space:]]*) ;; *)
+      say "--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after the post id)."
+      exit 2 ;;
+    esac
+  fi
   if ! healthy; then
-    if [ "$status" = 1 ]; then say_not_up "we could not tell who holds that post"; else say_not_up "the claim could not be kept"; fi
+    if [ "$status" = 1 ]; then say_not_up "we could not tell who holds that post"; else say_not_up "the claim could not be kept${_saytext:+, and nothing was posted}"; fi
     exit 1
   fi
   local esc_project esc_post esc_pane mode=claim
@@ -6315,23 +6332,30 @@ cmd_claim() {
     say "Kosmos was slow to answer and we stopped waiting, so we could not tell who holds that post. Nothing was claimed; run the same command again."
     exit 1
   elif [ "$rc" -eq 28 ]; then
-    say "Kosmos was slow to answer and we stopped waiting. Run the same command again: it is safe, and it says whether the claim is yours."
+    say "Kosmos was slow to answer and we stopped waiting.${_saytext:+ Nothing was posted.} Run the same command again: it is safe, and it says whether the claim is yours."
     exit 3
   elif [ "$rc" -ne 0 ] && [ "$status" = 1 ]; then
     say_unreached "tell who holds that post" "$rc"   # kosmos#8721: a read, so never "it may still have happened"
     exit 1
   elif [ "$rc" -ne 0 ]; then
     say_unreached "keep that claim" "$rc" write
+    [ -z "$_saytext" ] || say "Nothing was posted."
     exit 1
   fi
-  case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open."; exit 1 ;; esac
+  case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open.${_saytext:+ Nothing was posted.}"; exit 1 ;; esac
   case "$body" in
     '{"error":'*)
       because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
-      if [ "$status" = 1 ]; then say "Could not check: ${because:-it did not say why}."; else say "Kosmos could not read that claim: ${because:-it did not say why}."; fi
+      if [ "$status" = 1 ]; then say "Could not check: ${because:-it did not say why}."; else say "Kosmos could not read that claim: ${because:-it did not say why}.${_saytext:+ Nothing was posted.}"; fi
       exit 1 ;;
-    '{"ok":true,"op":"add"'*)     say "Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it." ;;
-    '{"ok":true,"op":"already"'*) say "That post is already yours." ;;
+    '{"ok":true,"op":"add"'*)
+      if [ "$saying" = 1 ]; then say "Claimed: that post is yours, and the room shows it."
+        printf '%s' "$_saytext" | cmd_post --stdin "$project"; exit $?   # kosmos#9937: posted only now, the claim won
+      fi
+      say "Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it." ;;
+    '{"ok":true,"op":"already"'*)
+      say "That post is already yours."
+      if [ "$saying" = 1 ]; then printf '%s' "$_saytext" | cmd_post --stdin "$project"; exit $?; fi ;;
     '{"ok":true,"op":"status"'*)   # kosmos#8721: a read; nothing was claimed or given back
       local holder age
       holder=$(printf '%s' "$body" | sed -n 's/.*"claimedBy":"\([^"]*\)".*/\1/p')
@@ -6352,11 +6376,12 @@ cmd_claim() {
     '{"ok":false'*)
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
       if [ "$status" = 1 ]; then say "Could not check: ${because:-we could not tell why}."
-      elif [ "$release" = 1 ]; then say "Not given back: ${because:-we could not tell why}."; else say "Not claimed: ${because:-we could not tell why}."; fi
+      elif [ "$release" = 1 ]; then say "Not given back: ${because:-we could not tell why}."
+      else say "Not claimed: ${because:-we could not tell why}.${_saytext:+ Nothing was posted.}"; fi
       exit 1 ;;
     *)
       if [ "$status" = 1 ]; then say "Kosmos gave an answer we could not read, so we could not tell who holds that post. Run kosmos room to see."
-      else say "Kosmos gave an answer we could not read, so we cannot tell whether the claim changed. Run kosmos room to see."; fi
+      else say "Kosmos gave an answer we could not read, so we cannot tell whether the claim changed.${_saytext:+ Nothing was posted.} Run kosmos room to see."; fi
       exit 1 ;;
   esac
 }
@@ -6892,7 +6917,7 @@ kosmos_command_list() {
   printf '  kosmos attachments   what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees\n'
   printf '  kosmos file-notices  take the notices Kosmos kept for you when another agent was about to change a file of yours\n'
   printf '  kosmos react         react to a post in a project room\n'
-  printf '  kosmos claim         claim a request in a project room before you take it on (--status: see who holds it, taking nothing; --how: the cases)\n'
+  printf '  kosmos claim         claim a request in a project room before you take it on (--say: claim it and post what you will say, only if it is yours; --status: see who holds it, taking nothing; --how: the cases)\n'
   printf '  kosmos report        say what you are doing: working, blocked, waiting on someone\n'
   printf '  kosmos room          read a project room\n'
   printf '  kosmos notice        a job on this computer writes a line in a room, in Kosmos'"'"'s voice\n'
