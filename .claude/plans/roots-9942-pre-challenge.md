@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: be7909f90dde876a1ac94f7774a52b33a5e5ebec38331c795122cff53b2a822f
+diff_hash: 9360d7e3724ede18f2189125c5ccb5122b3dec8ad176abfab4f5aa8a9efa267b
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
 subdir_audit: passed
-timestamp: 2026-12-05T03:47:47Z
-iterations: 4
+timestamp: 2026-12-05T03:52:46Z
+iterations: 5
 converged: false
 ---
 
@@ -37,3 +37,9 @@ converged: false
 ### Validation actually run (this Windows box, no-schtasks preload)
 - tools.print-roots-9942.test.js: 10 pass, 2 skipped (the Mac/Linux arms, which run on Mac/Linux CI).
 - engine.reachable, fixture-discipline, no-name-refs-3071, windows-tests-1777: green.
+
+#### Iteration 5
+- No issues found that give a false clean for the cases rounds 1-4 fixed.
+- [WARNING] Mac case-sensitive compare and links. FIXED (case fold on darwin, realpath), test.
+- [WARNING] a real tmux program as the stub. FIXED (full-size check unless TMUX_TMPDIR), test.
+- [NIT] any AGENT_WORKFORCE_* is a sandbox; unresolved is flagged; inclusion assertion. FIXED.
