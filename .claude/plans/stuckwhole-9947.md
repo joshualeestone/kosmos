@@ -84,6 +84,16 @@
 | 7 | Sonnet | NIT: "kept for days" does not say 14 | FIXED |
 | 7 | Sonnet | NIT: require per call; future-stamped entries | REJECTED (as rounds 2 and 3) |
 | 7 | Sonnet | NIT: the plan's wider-suite count is from before review | RERUN at final validation (below) |
+| 8 | Opus, whole branch, no plan | WARNING: nothing in the code shows the Mortals boxes were over 7 rows; if they drew 7 this does not fix them | MEASURED, read only on Mortals with the sweep's own capture and composerText: Johnny Cage and Kano 14 rows, Raiden 13 (covered); Scorpion 6 rows plus a blank row, read as 7 (NOT covered). Comment now says so. The blank-row miscount is slice 2 on this card |
+| 8 | Opus | WARNING: a synchronous save between paste and Enter | REJECTED (as rounds 4 and 7) |
+| 8 | Opus | NIT: a failed save is not logged | TO FOLLOW-UP (8-round rule) |
+| 8 | Opus | NIT: a future-stamped entry never expires | REJECTED (as rounds 2 and 7): fails safe, capped |
+| 8 | Opus | NIT: "a few thousand characters" understates a whole box | TO FOLLOW-UP: still far under MAX_TEXT |
+| 8 | Opus | NIT: STUCK_SCROLL_ROWS duplicates STUCK_ROWS_MAX + 1 | TO FOLLOW-UP: STUCK_ROWS_MAX is declared below it |
+| 8 | Opus | NIT: CLAUDE.md routing row does not name the record | FIXED |
+| 8 | Opus | NIT: a dropped notice is not told to its sender | TO FOLLOW-UP |
+
+Loop ended at round 8 with no BLOCKER open (8-round rule): the round-8 items marked TO FOLLOW-UP go to the card.
 
 ## Tests
 engine/chat.stuckinput-6717.test.js alone: 46 (14 new); with rawwrites-8718: 48. Mutants: no check in the sweep, nothing recorded, every long box ours,
