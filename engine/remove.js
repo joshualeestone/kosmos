@@ -592,6 +592,19 @@ function isRemoved(name) {
   return readRemoved().some((r) => r.name === clean);
 }
 
+/* kosmos#10141: the removed name that this one matches in other capitals, or null. Only for refusing a NEW name (create):
+   isRemoved stays exact, because Kosmos wrote removed records in capitals for agents still running under the lowercase
+   name before #8112 and #8177, and a caseless isRemoved would read those live agents as removed (win32inbox would then
+   advance past their messages). The restart lookup and guard in server.js fold case themselves, on purpose:
+   Restart is refused for such an agent on Linux now as it already was on a Mac and Windows (the card's call). */
+function removedOtherCase(name) {
+  const want = create.cleanName(name).toLowerCase();
+  if (!want) return null;
+  const exact = create.cleanName(name);
+  const hit = readRemoved().find((r) => r.name !== exact && String(r.name).toLowerCase() === want);   // review 4: other capitals only
+  return hit ? hit.name : null;
+}
+
 /**
  * The account directory this agent ran on, IF restoring it would point at a
  * directory that is gone. `null` when a restore is not blocked for this reason.
@@ -3072,6 +3085,7 @@ module.exports = {
   jobOps,   // #570: exported so the win32 job-act dispatch is assertable from a Mac
   sessionOps, // #570: same, for the session-ending dispatch both remove and restart share
   setRunner,
+  removedOtherCase /* kosmos#10141 */,
   setAsyncRunner,   // #6173: the async driver's command seam
   holdForMove,      // #6173: engine/accountmove.js holds the agents it has yet to restart
   releaseFromMove,

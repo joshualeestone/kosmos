@@ -6683,7 +6683,11 @@ function createAgentInner(opts) {
    * the way rather than that an agent they can see is not running exists.
    */
   const { folder: hasFolder, job: hasJob } = nameHeld(name, jobPlatform);
-  if (hasFolder && hasJob) {
+  /* kosmos#10141 review 4: a folder held ONLY in other capitals (Leo for leo) is another agent's; the exact refusals below
+     speak only of this name's own folder, and that case gets its own words after them. */
+  const otherCaseFolder = hasFolder ? folderOtherCase(name) : null;
+  const ownFolder = hasFolder && !(otherCaseFolder && !folderListed(name));
+  if (ownFolder && hasJob) {
     return {
       outcome: OUTCOME.REFUSED,
       because: `there is already an agent called ${takenName(name, shown)}. If it never came up, it is half made rather than missing. Pick another name, or open it under Agents and delete what was left of it, which frees the name.`,
@@ -6691,7 +6695,33 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasJob) {
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
+     refusals (review 4: an old capital record beside a live leo must not answer for leo); its
+     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
+  const removedAs = removedList.removedOtherCase(name);
+  /* Review 6: before the other-capitals folder, since Remove keeps a removed agent's folder (and job): a removed Leo
+     almost always still has its Leo folder, and only this sentence says it was removed and how to free the name.
+     Not when leo has a folder of its own (an old capital record beside a live leo, review 4). */
+  if (removedAs && !ownFolder && !(hasJob && !otherCaseFolder)) {   // review 7: nor when leo's own job holds the name (the job arm's words)
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
+  /* Review 5: before the job arm, which on a case-folding disk would find Leo's job for leo and call it a job with no
+     folder. */
+  if (otherCaseFolder && !ownFolder) {   // review 3: read from the listing, so any disk answers it
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `there is already an agent folder called ${otherCaseFolder}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  if (hasJob) {   // review 4/5: no folder at all (an other-case folder was answered above)
     /* #4918 review 31: on Linux no page lists a leftover unit (the roster reads .plist files), so the advice is the
        command that frees the name, as the loaded-unit-with-no-file refusal gives. Quoted: a named world's \x2b. */
     const lj = jobPlatform === 'linux' ? require('./linuxjob') : null;
@@ -6706,7 +6736,7 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasFolder) {
+  if (ownFolder) {
     return {
       outcome: OUTCOME.REFUSED,
       because: `there is already a folder for an agent called ${takenName(name, shown)}. If you removed that agent, its folder was left behind. Pick another name, or delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name.`,
@@ -6714,6 +6744,7 @@ function createAgentInner(opts) {
       steps,
     };
   }
+
 
   /* ⚠️ AND A SERVICE THAT IS LOADED WITH NO PLIST ON DISK, which is what the
    * README's own removal recipe produces if the `rm` runs without the
@@ -8274,7 +8305,30 @@ function nameHeld(name, platform) {
   const job = plat === 'linux' ? require('./linuxjob').unitPath(name)
     : plat === 'win32' ? require('./win32job').taskFilePath(name)
       : plistPath(name);
-  return { folder: fs.existsSync(workerDir(name)), job: fs.existsSync(job) };
+  return { folder: fs.existsSync(workerDir(name)) || !!folderOtherCase(name), job: fs.existsSync(job) };
+}
+
+/* kosmos#10141 review 4: does the workers folder list this exact name (a disk that folds case answers existsSync for Leo
+   when asked for leo, so only the listing can say whose folder it is)? A recorded folder elsewhere counts as listed. */
+function folderListed(name) {
+  try {
+    if (path.dirname(workerDir(name)) !== workersDir()) return true;
+    return fs.readdirSync(workersDir()).includes(String(name));
+  } catch { return true; }
+}
+
+/* kosmos#10141: is there a worker folder whose name differs from this one only by capitals? A Mac's and Windows' disks
+   answer existsSync without case already; Linux's does not, so there "leo" could be made beside an adopted "Leo" and
+   every lookup by name would then be ambiguous. Read once from the workers folder; it answers the folder's own
+   spelling, or null (also when the folder cannot be read, as existsSync's own failure is no answer). */
+function folderOtherCase(name) {
+  const want = String(name == null ? '' : name).toLowerCase();
+  if (!want) return null;
+  try {   // review 7: a folder (or a link to one), not a stray file
+    const hit = fs.readdirSync(workersDir(), { withFileTypes: true })
+      .find((d) => d.name !== name && d.name.toLowerCase() === want && (d.isDirectory() || d.isSymbolicLink()));
+    return hit ? hit.name : null;
+  } catch { return null; }
 }
 
 /* kosmos#8466: what create says on Windows for a name whose Scheduled Task is still registered with no folder found. The
@@ -8341,6 +8395,7 @@ module.exports = {
   DEFAULT_BOARD_PORT,
   linuxRun,   // #4918 review 10: worldstarts' Linux arm runs through create's seam too
   nameHeld,
+  folderOtherCase /* kosmos#10141 */,
   win32HeldTaskWords,   // kosmos#8466: the team step says the same for a seat a leftover Windows task holds
   MODELS,
   /* #4479: the name the person sees, for machine.js's login-job row (one derivation with the board's). */
