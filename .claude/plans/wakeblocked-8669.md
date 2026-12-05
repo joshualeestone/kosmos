@@ -25,5 +25,7 @@ needs state idle.
 is what keeps a between-tools pause from counting; it is the same evidence the idle tell already trusts.
 
 ## Not covered
-- duepasttell and the repeat-end tell copy the same gates and still ask for an idle card; same gap, separate change.
+- duepasttell and the repeat-end tell copy the same gates and still ask for an idle card, so a holder blocked by its
+  own report gets a woken task's tell but not a due-passed or repeat-end one. Deliberate for this change: those tells
+  are about a task's date, not about an event the agent said it was waiting for; widening them is its own change.
 - The Prompter and the Assigner are unchanged: a blocked agent is not handed new work.

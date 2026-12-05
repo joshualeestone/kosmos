@@ -656,7 +656,6 @@ function markTold(item, who, outcome, now = Date.now()) {
  */
 function tellableCard(c) {
   if (require('./agentnudge').nudgeableCard(c)) return true;
-  // `in` first: a card that never had the field (a paneless card) is read without touching it.
   return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked' && 'blockedAtPrompt' in c && c.blockedAtPrompt === true
     && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
 }
