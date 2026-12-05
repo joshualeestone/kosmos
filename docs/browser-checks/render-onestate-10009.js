@@ -52,12 +52,16 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       base('quill', { state: 'working' }),                                   // a reply landed after this sample
       base('pip', { state: 'needs_trust', running: false }),                 // not on the projects roster
       base('oona', { state: 'working' }),                                    // just answered: the projects poll still says needs_you
+      base('nell', { state: 'needs_you', because: 'Which file?' }),            // in step: both polls, a counted red (#5688)
+      base('mo', { state: 'needs_you', because: 'Ship it?' }),                 // in step, quieted by the engine (#6341)
     ];
     /* The projects poll, an older reading. */
     const proj = {
-      wanda: { state: 'idle' }, vinny: { state: 'idle' }, ursa: { state: 'idle' }, tobin: { state: 'unknown', tied: false },
+      wanda: { state: 'idle' }, vinny: { state: 'idle', deliveryStall: { since: now - 600000, count: 2 } }, ursa: { state: 'idle' }, tobin: { state: 'unknown', tied: false },
       sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { present: false, state: 'unknown' },
       oona: { state: 'needs_you', needsYouHere: 'error' },
+      nell: { state: 'needs_you', because: 'Which file?', needsYouHere: 'question' },
+      mo: { state: 'needs_you', because: 'Ship it?', needsYouHere: null, needsYouQuiet: { reason: 'question', because: 'dismissed' } },   // as the engine sends a quieted one
     };
     const members = cards.map((c) => Object.assign({ sessionName: c.sessionName, name: c.name, nameDerived: true, present: true, tied: true }, proj[c.sessionName]));
     LAST = cards;
@@ -85,7 +89,9 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       out.push({
         who: c.sessionName, dmWord, dmSt, colWord: st ? st.textContent : null, colSt: st ? st.dataset.st : null,
         red: !!(row && /\bpjm-attn\b/.test(row.className)), unseen: !!(row && row.classList.contains('unseen')),
-        flag: !!(row && row.querySelector('.auntied')), inNotice: notice.indexOf(c.name) > -1,
+        /* The untied flag is in the Settings members list, not the project column (#3437: name and role only there). */
+        flag: (() => { const d = document.createElement('div'); d.innerHTML = pjMember(members.find((x) => x.sessionName === c.sessionName), true, false, false); return !!d.querySelector('.auntied'); })(),
+        colFlag: !!(row && row.querySelector('.auntied')), inNotice: notice.indexOf(c.name) > -1,
       });
     }
     /* The board poll itself (tick, every five seconds) is what calls the repaint: the "same moment" half. */
@@ -94,7 +100,8 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
   });
   let apart = 0;
   for (const r of got.out) {
-    const same = r.colWord === r.dmWord && r.colSt === r.dmSt;
+    /* The word is always the agent's own; the state class too, except on a row this project deliberately calms (quiet). */
+    const same = r.colWord === r.dmWord && (r.colSt === r.dmSt || (r.colSt === 'quiet' && !EXPECT_APART));
     if (!same) apart++;
     if (EXPECT_APART) { console.log((same ? 'same  ' : 'APART ') + r.who + '  ' + JSON.stringify(r)); continue; }
     say(same, r.who + ': the project row and the agent page say the same', JSON.stringify(r));
@@ -105,12 +112,16 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     const by = Object.fromEntries(got.out.map((r) => [r.who, r]));
     say(got.viaPoll, 'the rows were painted by the board poll\'s own repaint (pjRepaintOnBoardPoll)');
     say(got.tickCalls, 'the board poll (tick) calls that repaint, so the rows move with the agent page, not five seconds apart');
-    say(by.tobin.flag && !by.tobin.red && !by.tobin.inNotice, 'tobin (an untied window asking): flagged "Not linked to Kosmos", not red, not in the needs-you notice', JSON.stringify(by.tobin));
+    say(by.tobin.flag && !by.tobin.colFlag && !by.tobin.red && !by.tobin.inNotice, 'tobin (an untied window asking): flagged "Not linked to Kosmos" in the Settings list, not in the project column, not red, not in the needs-you notice', JSON.stringify(by.tobin));
     say(!by.sable.unseen && !by.pip.unseen, 'sable and pip (cards the projects roster lacks) read their cards, not "cannot see"', JSON.stringify([by.sable.unseen, by.pip.unseen]));
+    say(by.nell.red && by.nell.inNotice, 'CONTROL: nell (in step, a counted question) is red and in the notice: the project red still works', JSON.stringify(by.nell));
+    say(!by.mo.red && by.mo.colSt === 'quiet' && !by.mo.inNotice, 'mo (in step, quieted by the engine) is calm, with no red dot in the new look', JSON.stringify(by.mo));
+    say(by.tobin.colSt === 'quiet', 'tobin has no red dot in the new look either', JSON.stringify(by.tobin));
+    say(by.vinny.red, 'vinny (a stall the projects poll carries too, in step) is red, as the engine now judges it', JSON.stringify(by.vinny));
     say(!by.oona.red, 'oona (the projects poll still says needs_you; the board says working): the row is not red on the stale flag', JSON.stringify(by.oona));
     say(!by.wanda.flag, 'CONTROL: a tied agent carries no "Not linked" flag');
   }
-  say(got.out.length === 9, 'every agent was painted in both views', String(got.out.length));
+  say(got.out.length === 11, 'every agent was painted in both views', String(got.out.length));
   say(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
   console.log(fails.length ? 'FAILED: ' + fails.length : 'ALL PASS');

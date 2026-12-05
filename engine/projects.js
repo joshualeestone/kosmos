@@ -1205,6 +1205,11 @@ function describe(project, roster, all) {
       state: (card && card.isNamedOurs) ? card.state : 'unknown',
       /* #4006: its needs_you is a restart that did not come back, not a question (the thread must not claim one). */
       restartFailed: Boolean(card && card.isNamedOurs && card.disruption && card.disruption.failed === true),
+      /* kosmos#10009: a stalled delivery ("Messages stuck", engine/deliverystreak.js) reads red on the member's row as on
+         its own page, so it is judged here like every other red: status.needsPerson counts it (needsYouReason 'other'), so it
+         lights the Issue pill in a live room, is quieted in a silent one (#6341), and can be dismissed. Same tied gate as
+         `state`. */
+      deliveryStall: (card && card.isNamedOurs && card.deliveryStall) || null,
       /* #4034: which program runs it, so the project thread can find a Gemini question box (chat.questionIn). Same
          tied gate as `state`: a pane we cannot tie to this name is not known to be this agent's program. */
       runner: (card && card.isNamedOurs && typeof card.runner === 'string' && card.runner) ? card.runner : null,
