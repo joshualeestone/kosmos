@@ -5713,6 +5713,14 @@ function swarmSweepDeps(roster) {
   };
 }
 
+/* kosmos#9486 slice 6: is `session` still idle in a fresh reading, from a live look (not a remembered idle, #5949)? A
+   sweep that decided on the shared 20 s reading asks this at the send. No reading, or no card, is not idle. */
+function stillIdleIn(roster, session) {
+  if (!Array.isArray(roster)) return false;
+  const card = roster.find((c) => c && c.sessionName === session);
+  if (!card || card.state !== 'idle') return false;
+  try { return !require('./engine/status').stateIsRemembered(card); } catch { return false; }
+}
 /* #3769 (Josh, 2026-09-25 11:54: the guide must never give out passwords or keys): is `name` the setup
    guide? Either its folder carries the guide marker (create.js writes it for EVERY setup-role agent
    before it starts, so this holds even when the seed's name record was never written), or it is the
@@ -32707,7 +32715,13 @@ function start(port = PORT) {
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
         laterBook: OWED_REPLY_BOOK,
         persistLater: persistOwedReplyBook,
-        deliver: (session, text) => chat.deliverAutomatic(session, text, safeRoster(), undefined, undefined),   // kosmos#9486: fresh at the send
+        /* kosmos#9486: fresh at the send. The decision's idle came from a reading up to 20 s old, so the fresh card must
+           still read idle from a live look (plan's own rule, #5949), or it is held: nothing typed, no try spent. */
+        deliver: (session, text) => {
+          const fresh = safeRoster();
+          if (!stillIdleIn(fresh, session)) return { held: true, heldBy: 'busy' };
+          return chat.deliverAutomatic(session, text, fresh, undefined, undefined);
+        },
         DELIVERY: chat.DELIVERY,
         log: (r) => {
           process.stdout.write(`firstreply-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`);
@@ -34550,6 +34564,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   givePart, // #3595: the assign-and-tell path, exported so the Assigner's real write path is tested
   federateOut, // #3311: what leaves this computer for a federated room, exported so the agent arm is tested
   swarmSweepDeps, // #3564: the limit sweep's wiring, exported so it is tested
+  _stillIdleInForTest: stillIdleIn,   // kosmos#9486 slice 6
   HOOK_RATE, // #1307: the webhook limits, so a test reads the number it asserts
   markGuide, // #3739: the guide row's mark and title, for its tests
   withCardWords, // #7004: the card word and tone on the finished rows, for its tests

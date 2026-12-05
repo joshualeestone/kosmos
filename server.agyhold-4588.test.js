@@ -260,7 +260,7 @@ function windowAfter(anchor) {
 
 const AUTOMATIC = [
   ['autohandoff', 'lastBand: autohandoffBands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{\s*try\s*\{\s*return chat\.deliverAutomatic\(session, textToSend, roster,/],
-  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // kosmos#9486: fresh at the send
+  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text\)\s*=>\s*\{\s*const fresh = safeRoster\(\);[\s\S]*?return chat\.deliverAutomatic\(session, text, fresh,/],   // kosmos#9486: fresh at the send, still idle
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
   ['assigner ask', 'give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),', /ask:\s*\(session, text, roster\)\s*=>\s*chat\.deliverAutomatic\(session, text, sendRoster\(\) \|\| roster\)/],
@@ -378,4 +378,16 @@ test('#4588 ask 3 review 3 pin: the restart pickup and the wake hello (sends aft
     'the account move\'s pickup skips the cap for the automatic mover too');
   const exempt = CODE.match(/\{ cap: false \}/g) || [];
   assert.equal(exempt.length, 3, 'only those three sends may skip the cap, got ' + exempt.length);
+});
+
+/* kosmos#9486 slice 6: the first-reply nudge decides on a reading up to 20 s old, so its send asks the fresh reading
+   whether the agent is still idle from a live look. */
+test('kosmos#9486: stillIdleIn is true only for an idle card read from a live look', () => {
+  const { _stillIdleInForTest: stillIdleIn } = require('./server');
+  const idle = { sessionName: 'a', state: 'idle' };
+  assert.equal(stillIdleIn([idle], 'a'), true, 'CONTROL: an idle card read live');
+  assert.equal(stillIdleIn([{ ...idle, state: 'working' }], 'a'), false, 'started working since the reading');
+  assert.equal(stillIdleIn([{ ...idle, screenRead: 'remembered' }], 'a'), false, 'a remembered idle (#5949)');
+  assert.equal(stillIdleIn([idle], 'b'), false, 'no card for it');
+  assert.equal(stillIdleIn(null, 'a'), false, 'no reading');
 });
