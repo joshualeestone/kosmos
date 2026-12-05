@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#10083: the opt-in stream trace records shapes and times only, is off without its flag, can be turned on while
 // the agent runs, stops at its size cap, and never changes what the publisher is told or returns.
 const test = require('node:test');
