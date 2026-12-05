@@ -261,7 +261,7 @@ function windowAfter(anchor) {
 const AUTOMATIC = [
   /* #9486 slice 9: the send moved into autohandoffTick, whose `send` seam defaults to chat.deliverAutomatic (pinned below). */
   ['autohandoff', 'lastBand: bands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{[\s\S]*?return send\(session, textToSend, freshRoster,/],
-  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text, r\)\s*=>\s*chat\.deliverAutomatic\(session, text, r,/],
+  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // kosmos#9486: fresh at the send
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
   ['assigner ask', 'give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),', /ask:\s*\(session, text, roster\)\s*=>\s*chat\.deliverAutomatic\(session, text, sendRoster\(\) \|\| roster\)/],
