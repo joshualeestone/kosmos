@@ -283,3 +283,13 @@ test('#10083 review 4 W1: a gap in the middle of the window is said, not only on
   assert.equal(t.entries[0].kind === 'started' || t.entries[0].kind === 'wrote', true, 'the head is still the old entries');
   assert.equal(t.cut, true, 'events from inside the window left, so it is cut');
 });
+
+test('#10083 review 5 W1: the traces in one diagnostics file share a budget; past it a trace is its line', () => {
+  const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 400 }, () => ({ kind: 'wrote', pad: 'p'.repeat(700) })) };
+  const cards = Array.from({ length: 6 }, (_, n) => ({ sessionName: 'a' + n }));
+  const file = diagnostics.build({ cards, now: new Date(), readStallTrace: () => big });
+  const whole = file.agents.filter((a) => Array.isArray(a.stallTrace.entries)).length;
+  const lines = file.agents.filter((a) => a.stallTrace.overBudget === true).length;
+  assert.ok(whole >= 1 && lines >= 1 && whole + lines === 6, whole + ' whole, ' + lines + ' as a line');
+  assert.ok(JSON.stringify(file.agents.map((a) => a.stallTrace)).length < 1.2 * 1024 * 1024);
+});
