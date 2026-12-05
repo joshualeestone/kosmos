@@ -245,6 +245,8 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
     'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
     'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
+    // After "nothing", the rest of its clause is governed by it: these say everything is broken.
+    'Is anything broken? Nothing that I saw works.', 'What broke? Nothing that I hit worked.', 'Is anything broken? Nothing so far that works.',
     // A question asking for the cause: its "No" is the problem.
     'Did you find what went wrong? No.', 'Do you see what is wrong? No.', 'Have you found what is wrong? No.',
     // A sentence BEFORE the question, in words the tool does not know.
@@ -278,16 +280,18 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   assert.match(day.candidates[0].text, /slow to open/);
 });
 
-/* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: seconds). Compared
-   with the same length of letters in CPU time, least of five, as engine/instructionadds does (#9527). */
-test('#9949: a long run of spaces or newlines costs about what the same length of letters does', () => {
+/* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: 0.5 to
+   5 s). Classifying 40 KB of letters costs well under 16 ms, so the 16 ms floor sets the line: this is a budget of
+   64 ms of CPU time (least of five), about a hundred times the linear cost, which catches backtracking and not a small
+   slowdown. */
+test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', () => {
   const t = require('./feedback-triage');
   // Many short runs, and one long one: each shape has broken a version of the pattern.
   for (const shape of [(c) => ('.' + c.repeat(200)).repeat(200), (c) => '.' + c.repeat(40000)]) {
     const letters = Math.max(16, leastCpuMs(() => t.classify(shape('y'))));
     for (const [what, run] of [['spaces', ' '], ['newlines', '\n']]) {
       const cost = leastCpuMs(() => t.classify(shape(run)));
-      assert.ok(cost < 4 * letters, what + ' cost ' + cost.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+      assert.ok(cost < 4 * letters, what + ' cost ' + cost.toFixed(1) + ' ms of work; the line is four times ' + letters.toFixed(1) + ' ms (letters, at least 16)');
     }
   }
 });
