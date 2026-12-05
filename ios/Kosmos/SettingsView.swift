@@ -373,7 +373,7 @@ struct SettingsView: View {
             Toggle(Board.diagnosticsSwitchWord, isOn: $showDiagnostics).foregroundColor(Palette.primary)
                 .accessibilityIdentifier("settings-show-diagnostics")
             // kosmos#9644: shown only while diagnostics are, so it never reads as a list switch to everyone (kosmos#9857).
-            // Left on when diagnostics are turned off again, it still holds: the row shows again to turn it off.
+            // Turning diagnostics off turns it off too, so nobody is left on the old list by a row they cannot see.
             if showDiagnostics {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle(Board.roomsEarlierWord, isOn: $roomsEarlier).foregroundColor(Palette.primary)
@@ -386,6 +386,7 @@ struct SettingsView: View {
         } footer: {
             Text(Board.diagnosticsFooter).font(.footnote).foregroundColor(Palette.secondary)
         }
+        .onChange(of: showDiagnostics) { on in if !on { roomsEarlier = false } }
     }
 
     // kosmos#9857 (Josh 12-03, build 84): the Chat section held only the New chat list switch, which is gone; an agent's

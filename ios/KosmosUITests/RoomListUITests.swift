@@ -184,7 +184,8 @@ final class RoomListUITests: XCTestCase {
             XCTAssertTrue(answers.allSatisfy { $0.minX >= edge + 8 },
                           "post \(i): an answer lost its inset: x \(answers.map { Int($0.minX) }), list edge \(Int(edge))")
             if i == 2 {
-                let picture = list.descendants(matching: .any).matching(identifier: "file-card-picture").firstMatch
+                // RoomView.samplePictureMark: the bubble's one element hides its file cards, so the mark beside it is read.
+                let picture = app.descendants(matching: .any).matching(identifier: "room-picture-shown").firstMatch
                 XCTAssertTrue(picture.waitForExistence(timeout: 5), "Eli's picture showed no small preview")
             }
         }
