@@ -10212,6 +10212,13 @@ const server = http.createServer(async (req, res) => {
       /* #4025: null when the person switched the icon count off in Settings; the apps clear the badge on null. */
       let badgeSettings;
       try { badgeSettings = store.readSettings(); } catch { badgeSettings = {}; }
+      // kosmos#10146: repeating tasks in Needs Your Decision for a missed run (the Tasks route's rule), on the icon too.
+      try {
+        const at = Date.now();
+        let downsAt = [];
+        try { downsAt = require('./engine/boardup').downs(at); } catch { downsAt = []; }
+        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt);
+      } catch { counts.missedForYou = 0; }
       // kosmos#7788 review 5: tasks an agent held for the person are in Needs Your Decision with no agent asking.
       // Review 6: less those whose holder the needs-you count already carries (the same needsPerson rule).
       try {
@@ -26417,6 +26424,10 @@ const server = http.createServer(async (req, res) => {
       if (!x || !x.id) continue;
       membersOf.set(x.id, [...new Set([...(membersOf.get(x.id) || []), ...(x.agents || [])])]);
     }
+    // kosmos#10146: one time and one read of when Kosmos was not running, for every row's missed-run wait below.
+    const readAt = Date.now();
+    let downsNow = [];
+    try { downsNow = require('./engine/boardup').downs(readAt); } catch { downsNow = []; }
     const landedBudget = { left: 10 };   // kosmos#7508: new checks this read may start (each at most four 3 s git calls, run in parallel and off the event loop)
     const rows = scoped.filter((t) => !t.projectArchived || t.projectId === withArchived).map((t) => {
       let claim = claims.get(t.projectId + '\u0000' + t.number) || null;
@@ -26429,7 +26440,8 @@ const server = http.createServer(async (req, res) => {
       /* #3949: Needs Your Decision, from the same roster read (the engine's rule, tasks.waitingOnPerson). */
       /* #5034: with the project's members, so a holder taken off the project does not keep its card red. */
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
-      const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
+      // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
+      const runMissed = missedtell.personReviewMissed(t) || missedtell.unreviewedMissedDown(t, readAt, downsNow);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
       /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
