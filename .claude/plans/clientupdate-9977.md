@@ -39,3 +39,13 @@ shell said nothing.
   mutant red: reading the wrong field.
 - NIT: ps and lsof by their macOS paths (/bin/ps, /usr/sbin/lsof), so a short PATH still reads them.
 - NIT deferred: every agent is read in the same 10-minute tick (26 small processes for 13 agents; lsof measured 0.036 s).
+
+## Review round 2 (Opus, blind), applied
+- WARNING: after a restart the warm pid could stay the dead old one for about 5 to 10 minutes, keeping the line. A pid
+  whose process is gone (process.kill 0, which starts nothing) is now unread, so the line goes at once. Mutant red.
+- WARNING: on a board nobody watches, the first `kosmos agent list` calls say nothing (the pid map fills on the status
+  page's snapshot). Silence, never a false line: now said in the comment. Not changed: reading the pid in the route
+  would add the tmux call per agent this design avoids.
+- NIT: a new pid's read waited for the old pid's read still out. It now starts at once. Mutant red.
+- NIT: the comment's "minutes, never longer" replaced with the measured bound.
+- NIT deferred: every agent's read in the same 10-minute tick (2N small processes; lsof about 40 ms).
