@@ -1,0 +1,180 @@
+'use strict';
+/**
+ * kosmos#9403: does an account move's async restart hold the board's thread on Windows, measured with the REAL reads?
+ *
+ * engine/remove.win32-restart-3431.test.js shows it with the processes faked: inside `node --test` the real readers
+ * never start a process (win32job refuses schtasks in a test run, and an injected runner is called on the thread). This
+ * script runs outside the test runner, on a GitHub-hosted Windows runner only (a machine thrown away after the job), so
+ * both reads start real processes:
+ *   - the job lookup: the real `schtasks.exe /Query` against real scheduled tasks this script registers;
+ *   - the session close's live read: `claude agents --json`, answered by a stub claude.exe that waits STUB_DELAY_MS
+ *     (tools/windows/stub-claude-agents-9403.cs), so a read that holds the thread shows as at least that much lag.
+ * Only the restart's own commands (/End, /Run, taskkill) are faked; they are async steps already (#6183).
+ *
+ * Arm A, the async restart (what an account move runs): three agents, one after another, with an event-loop probe.
+ *   PASS when every agent restarts, the stub really ran and real schtasks /Query calls were made, NONE of them through a
+ *   synchronous call, and the longest gap between probe ticks stays under LAG_LIMIT_MS.
+ * Arm B, the control: the sync restart on three other agents. It must make both reads synchronously and block for at
+ *   least the stub's delay, or arm A's small gap would prove nothing.
+ * Prints PASS/FAIL per check and exits 1 on any FAIL. Run by .github/workflows/windows-restart-lag-9403.yml.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+
+if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
+  console.error('Refused: this registers real scheduled tasks and starts real processes; it runs only on a GitHub-hosted Windows runner.');
+  process.exit(2);
+}
+
+const REPO = path.join(__dirname, '..', '..');
+const STUB_DELAY_MS = 600;
+const LAG_LIMIT_MS = 250;
+
+let fails = 0;
+const say = (what, ok, detail) => {
+  if (!ok) fails += 1;
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + what + (detail !== undefined ? '  --  ' + detail : ''));
+};
+
+/* Every process this run starts is counted by file and by kind (sync or async), BEFORE the engine is required: win32roster
+   takes execFileSync at load. Counting adds no blocking. */
+const calls = [];
+const isSchtasksQuery = (file, args) => /schtasks(\.exe)?$/i.test(String(file)) && Array.isArray(args) && args[0] === '/Query';
+const kindOf = (file, args) => (isSchtasksQuery(file, args) ? 'query' : /claude/i.test(path.basename(String(file))) ? 'claude' : 'other');
+for (const [fn, sync] of [['execFile', false], ['execFileSync', true]]) {
+  const real = cp[fn];
+  cp[fn] = function counted(file, args, ...rest) {
+    calls.push({ kind: kindOf(file, args), sync });
+    return real.call(this, file, args, ...rest);
+  };
+}
+const count = (since, kind, sync) => calls.slice(since).filter((c) => c.kind === kind && c.sync === sync).length;
+
+/* The sandbox, before the engine is required, as the unit test does: every root the restart path writes to. */
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'restart-lag-9403-'));
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
+
+/* The stub claude.exe, built here. */
+const CSC = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+const STUB = path.join(SANDBOX, 'claude.exe');
+const build = cp.spawnSync(CSC, ['/nologo', '/out:' + STUB, path.join(__dirname, 'stub-claude-agents-9403.cs')], { encoding: 'utf8', windowsHide: true });
+if (build.status !== 0 || !fs.existsSync(STUB)) {
+  console.log('FAIL  the stub claude.exe could not be built  --  ' + (build.stdout || '') + (build.stderr || '') + (build.error || ''));
+  process.exit(1);
+}
+const STUB_LOG = path.join(SANDBOX, 'stub.log');
+const AGENTS_JSON = path.join(SANDBOX, 'agents.json');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = STUB;
+process.env.STUB_DELAY_MS = String(STUB_DELAY_MS);
+process.env.STUB_LOG = STUB_LOG;
+process.env.STUB_AGENTS_JSON = AGENTS_JSON;
+const stubRuns = () => { try { return fs.readFileSync(STUB_LOG, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+
+const remove = require(path.join(REPO, 'engine', 'remove'));
+const job = require(path.join(REPO, 'engine', 'win32job'));
+const stop = require(path.join(REPO, 'engine', 'win32stop'));
+const streamstate = require(path.join(REPO, 'engine', 'win32streamstate'));
+const status = require(path.join(REPO, 'engine', 'status'));
+const disruption = require(path.join(REPO, 'engine', 'disruption'));
+const sessions = require(path.join(REPO, 'engine', 'win32sessions'));
+const fleet = require(path.join(REPO, 'test-support', 'fleet'));
+
+const ASYNC_NAMES = ['lagone', 'lagtwo', 'lagthree'];
+const SYNC_NAMES = ['syncone', 'synctwo', 'syncthree'];
+const ALL = ASYNC_NAMES.concat(SYNC_NAMES);
+const SCHTASKS = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe');
+
+/* Real scheduled tasks, so /Query answers from the real Task Scheduler. Their action does nothing; /Run is faked anyway. */
+function registerTasks() {
+  for (const name of ALL) {
+    const r = cp.spawnSync(SCHTASKS, ['/Create', '/TN', job.taskName(name), '/TR', 'cmd.exe /c exit 0', '/SC', 'ONCE', '/ST', '23:59', '/F'],
+      { encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) throw new Error('schtasks /Create ' + name + ': ' + r.stdout + r.stderr);
+  }
+}
+function deleteTasks() {
+  for (const name of ALL) cp.spawnSync(SCHTASKS, ['/Delete', '/TN', job.taskName(name), '/F'], { encoding: 'utf8', windowsHide: true });
+}
+
+/* The board sees every agent live; each has an ownership record and a row in the stub's `claude agents --json`; each
+   has a pre-restart baseline, and comes back as a new identity (the liveness seam, which starts no process). */
+function seed(names) {
+  status.setPaneSource(() => ALL.map((n) => fleet.line({ session: n, claim: n, title: '✳ Claude Code' })).join('\n'));
+  const agents = [];
+  for (const name of names) {
+    const sid = require('node:crypto').randomUUID();
+    const rec = sessions.record(sid, { name });
+    if (!rec || rec.ok === false) throw new Error('the ownership record for ' + name + ' was not written: ' + JSON.stringify(rec));
+    agents.push({ sessionId: sid, pid: 4242, status: 'busy', name });
+    streamstate.publisher(name).started(100, 'old');
+  }
+  fs.writeFileSync(AGENTS_JSON, JSON.stringify(agents));
+  stop.setAlive(() => false);
+  job.setLiveness(() => ({ pid: process.pid, sessionId: 'new' }));
+  let t = 0;
+  job.setRunningClock(() => { const v = t; t += 20000; return v; });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  registerTasks();
+  remove.setRunner(() => ({ ok: false, code: 99 }));   // the blocking command runner: an async restart never asks it
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  remove.setDryRun(false);
+
+  /* ---- Arm A: the async restart, three agents in a row, as an account move runs them ---- */
+  seed(ASYNC_NAMES);
+  const fromA = calls.length, stubA = stubRuns();
+  let last = Date.now(), maxGap = 0;
+  const probe = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; }, 5);
+  const t0 = Date.now();
+  const outcomes = [];
+  let allRestarted = true;
+  for (const name of ASYNC_NAMES) {
+    const out = await remove.restartAsync(name, 'account', { platform: 'win32', startIfDead: true });
+    if (out.outcome !== remove.OUTCOME.RESTARTED) allRestarted = false;
+    outcomes.push(name + '=' + out.outcome + (out.outcome === remove.OUTCOME.RESTARTED ? '' : ' (' + out.because + ')'));
+  }
+  const tookA = Date.now() - t0;
+  clearInterval(probe);
+  say('async: every agent restarted', allRestarted, outcomes.join(', '));
+  say('async: the stub `claude agents --json` really ran during the move', stubRuns() - stubA >= 1, 'runs ' + (stubRuns() - stubA));
+  say('async: real schtasks /Query calls were made', count(fromA, 'query', false) >= 1, 'async ' + count(fromA, 'query', false));
+  say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0, 'sync ' + count(fromA, 'query', true));
+  say('async: no `claude agents --json` through execFileSync', count(fromA, 'claude', true) === 0, 'sync ' + count(fromA, 'claude', true));
+  say('async: the board thread was never held for ' + LAG_LIMIT_MS + ' ms (longest gap between 5 ms probe ticks)', maxGap < LAG_LIMIT_MS,
+    'longest gap ' + maxGap + ' ms over a move of ' + tookA + ' ms');
+
+  /* ---- Arm B, the control: the sync restart. The roster's answer is kept 2 s, so wait it out: a cold read. ---- */
+  await sleep(2500);
+  seed(SYNC_NAMES);
+  remove.setRunner(() => ({ ok: true, stdout: '' }));   // the sync restart's /End, /Run and taskkill, faked as in the unit test's control
+  const fromB = calls.length, stubB = stubRuns();
+  const held = [];
+  for (const name of SYNC_NAMES) {
+    const s = Date.now();
+    const out = remove.restart(name, 'restart', { platform: 'win32', startIfDead: true });
+    held.push(Date.now() - s);
+    if (out.outcome !== remove.OUTCOME.RESTARTED) say('control: ' + name + ' restarted', false, out.outcome + ': ' + out.because);
+  }
+  say('control: the sync restart read `claude agents --json` synchronously', count(fromB, 'claude', true) >= 1 && stubRuns() - stubB >= 1,
+    'sync ' + count(fromB, 'claude', true) + ', stub runs ' + (stubRuns() - stubB));
+  say('control: the sync restart asked schtasks /Query synchronously', count(fromB, 'query', true) >= 1, 'sync ' + count(fromB, 'query', true));
+  say('control: the sync restart held the thread for at least the stub\'s ' + STUB_DELAY_MS + ' ms (so the probe above could have seen it)',
+    Math.max(...held) >= STUB_DELAY_MS, 'held ' + held.join(', ') + ' ms');
+}
+
+main()
+  .catch((e) => { say('the run finished', false, e && e.stack ? e.stack : String(e)); })
+  .finally(() => {
+    try { deleteTasks(); } catch { /* the runner is thrown away anyway */ }
+    for (const n of ALL) { try { disruption.clear(n); } catch { /* best effort */ } }
+    console.log(fails ? 'FAILED: ' + fails : 'ALL PASS');
+    process.exit(fails ? 1 : 0);
+  });
