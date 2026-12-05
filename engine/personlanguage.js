@@ -302,7 +302,7 @@ function tellAgent(sessionName, roster, opts) {
     if (!current.exists && !somethingAt(current.path)) return { state: projects.TOLD.TOLD, because: null, changed: false };
     // #5080: Automatic with no sure read only ever takes out a block an earlier choice in Settings wrote. A file it cannot
     // read, or one with two blocks, is left exactly as it is and reported as nothing to do, as before the picker (no boot
-    // noise on every Windows and Linux start).
+    // noise on every Linux start, or on a Mac or Windows computer whose read failed).
     if (!got.sure && !(current.exists && hasStaleSettingsBlock(current.text || ''))) {
       return { state: projects.TOLD.TOLD, because: null, changed: false };
     }
