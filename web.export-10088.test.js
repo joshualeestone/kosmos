@@ -169,7 +169,7 @@ test('#10088 button review 2: edges: no files, the GB switch, a failed read afte
   assert.equal(h.doc.activeElement, h.els['export-note'], 'focus fell off the hidden button');
 });
 
-test('#10088 button review 3: a look the board did not recognise (403, no code) says nothing; a sign-in refusal (with its code) is said', async () => {
+test('#10088 button review 3: a look the board did not recognise (403, export_look_unrecognised) says nothing; a sign-in refusal (with its code) is said', async () => {
   const h = harness();
   h.click();
   h.asks.shift().resolve(h.answer(403, { ok: false, code: 'export_look_unrecognised', because: 'only you can download your Kosmos, from the board' }));
