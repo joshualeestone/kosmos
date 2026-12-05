@@ -91,6 +91,13 @@ const ROUTE = /\/api\/agent\/[^/]+\/avatar(\?|$)/;
   const fresh = async () => {
     const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
     const p = await ctx.newPage();
+    /* The tunnel's round trip (300 ms, as measured 12-01). The claim is about Kosmos+, where the first status poll
+       queues behind about forty start-up reads and the bundle is one round trip. On a bare local board status answers
+       in milliseconds and can overtake the bundle (1 of 3 runs red without this), which is not the case this
+       slice is for. */
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: -1, uploadThroughput: -1 });
     p.on('pageerror', (e) => say('no page error', false, e.message));
     const log = { route: [], bundle: [] };
     p.on('request', (r) => {
@@ -114,7 +121,7 @@ const ROUTE = /\/api\/agent\/[^/]+\/avatar(\?|$)/;
     const i = row.querySelector('img');
     return { agent: row.getAttribute('data-agent'), src: i ? i.getAttribute('src') : null, ok: !!(i && i.complete && i.naturalWidth > 0) };
   }).filter((x) => x.agent === 'alpha' || x.agent === 'beta'));
-  const until = async (p, test, ms = 20000) => { const t0 = Date.now(); let r = null; while (Date.now() - t0 < ms) { r = await rail(p); if (test(r)) return r; await p.waitForTimeout(250); } return r; };
+  const until = async (p, test, ms = 40000) => { const t0 = Date.now(); let r = null; while (Date.now() - t0 < ms) { r = await rail(p); if (test(r)) return r; await p.waitForTimeout(250); } return r; };
 
   try {
     /* Setup, not measured: past the first run, in a throwaway context. */

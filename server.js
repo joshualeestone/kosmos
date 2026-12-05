@@ -10428,10 +10428,13 @@ const server = http.createServer(async (req, res) => {
        nothing: not cross-site, and not another computer's page on the same account. */
     const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only this computer\'s own board page can read every picture at once' : null);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    /* Review 3: async, so a slow tmux never holds the board's thread (paneRosterAsync, as the session-start reads). */
+    /* ONE synchronous roster read, deliberately (review 3 asked for paneRosterAsync, and it was measured): this answer
+       must land before the first status poll, or the first paint draws every picture from the route and spends the
+       round trips this exists to save. Async, the poll overtook it in 1 of 2 runs of render-avatar-bundle-9672.js. One
+       read is what every single picture request already costs today (borrowedName), so it is 22 reads fewer per load. */
     (async () => {
       let roster = null;
-      try { roster = await require('./engine/status').paneRosterAsync(); } catch { roster = null; }
+      try { roster = paneRoster(); } catch { roster = null; }
       let p;
       try {
         const r = require('./engine/remove').removedNames();
