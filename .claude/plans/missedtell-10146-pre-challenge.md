@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedtell-10146
-diff_hash: 3d42d31e8efd05f15817f2464f662402c784414f0dae8ef97c005553de08baa8
+diff_hash: f82ce94b9e3b3d583a9b1a22facbcdfedb9c4d50aee00bfce85a2f263bc1d1a4
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T23:47:08Z
@@ -82,3 +82,6 @@ converged: true
 
 ### Mutants (each guard removed once; a named test failed every time)
 route wiring, icon sum term, any-miss rule, no-owner skip, needs-you skip, minutes exclusion, LONG_DOWN_MS, WAKE_WINDOW_MS, joinedDowns, closed skip, decision check on the flag, iPhone parse, latest-slot rule.
+
+### Addendum after convergence (test only)
+The 10146 server test used a fixed 9am rule, so it failed when run between about 9:15 and 11am local time (today's run fell after the down time it set). Its rule's time is now three hours before the test runs, always inside that down time. No product code changed; diff_hash recomputed.
