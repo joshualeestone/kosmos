@@ -91,10 +91,11 @@ A candidate is worth a card when it is:
   act on it.
 
 A line that says nothing went wrong is not actionable, however it is phrased: "nothing is
-broken", "no errors", or an answer to the form's own question such as "Is anything broken? No."
-or "Broken: nothing today" (kosmos#4415, kosmos#9949). An answered question counts as clean only
-when the rest of the line says nothing more or is itself clean ("Everything else worked fine");
-anything else after it ("No. The board is sluggish after an hour") keeps the line a candidate.
+broken", "no errors", or a bare answer to the form's own question such as "Is anything broken?
+No." or "Broken: nothing today" (kosmos#4415, kosmos#9949). An answered question with anything
+more after it ("No. Sync lags.", "No. Everything I touched worked: ...") is scored as written,
+so it stays a candidate: the tool cannot tell a list of what worked from a gap in words it does
+not know, and a hidden report costs more than a glance at a clean one.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.
