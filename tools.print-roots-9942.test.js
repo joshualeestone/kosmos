@@ -1,6 +1,4 @@
-/* What the tool found, less the rows every sandbox under the person's account shares by design (SHARED): 'shared',
-   'undecided' (something could not be told) or 'nothing found'. Never a pass: the tool exits 2 for both of the last two. */
-const found = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 'shared' : r.unknown && r.unknown.length ? 'undecided' : 'nothing found'; };'use strict';
+'use strict';
 /**
  * kosmos#9942: tools/print-roots.js prints every folder a board started with a given environment would use, and flags
  * the ones that are the real install's while the environment is sandboxed. Pure (report() reads only the env handed to
@@ -53,9 +51,9 @@ const MAC = process.platform === 'darwin';
 const REAL_PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/usr/bin', '/bin'].join(':');
 const REAL_TMUX_HERE = roots.REAL_TMUX_PLACES.some((f) => fs.existsSync(f));
 const SHARED = (WIN ? ['claude', 'credman'] : MAC ? ['login'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
-/* Test-only reading, finer than the tool's exit (which is never 0, kosmos#10018): 1 something not shared by design was
-   found, 2 something could not be decided, 0 neither. The tool itself prints and exits 2 for both 2 and 0. */
-const iso = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 1 : r.unknown && r.unknown.length ? 2 : 0; };
+/* What the tool found, less the rows every sandbox under the person's account shares by design (SHARED): 'shared',
+   'undecided' (something could not be told) or 'nothing found'. Never a pass: the tool exits 2 for both of the last two. */
+const found = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 'shared' : r.unknown && r.unknown.length ? 'undecided' : 'nothing found'; };'use strict';
 function sandboxNoSock(dir) { const e = sandboxEnv(dir); delete e.TMUX_TMPDIR; return e; }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
 
@@ -203,7 +201,7 @@ test('kosmos#9942 review 3 (Mac/Linux): a sandbox on the real tmux server is fla
   assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a sandbox on the real tmux server went unflagged');
   // Round 4: with a socket folder of its own, even the real tmux program is a server of its own.
   const own = { ...sandboxEnv(dir) }; delete own.AGENT_WORKFORCE_TMUX_BIN;
-  assert.equal(roots.report(own).tmux.verdict, 'own', 'CONTROL');
+  assert.equal(roots.report(own).tmux.verdict, 'no-real-found', 'CONTROL');
 });
 
 test('kosmos#9942 review 5: a link to a real folder is the real folder, and an unresolved folder is never quiet', { skip: skipUnlessWin }, () => {
@@ -238,7 +236,7 @@ test('kosmos#9942 (PigeonPete): a tmux program cannot be judged by reading it; a
   const probe = (mine, real) => (env) => roots.probeTmux(env, answers(mine, real), [REAL], () => true);
   const asked = (mine, real) => roots.report(noSock, process.platform, { probeTmux: true, probe: probe(mine, real) });
   assert.ok(asked(['claudebot-discord', 'x'], ['claudebot-discord', 'mikey']).flagged.some((x) => x.key === 'tmux'), 'a wrapper listing the real sessions passed');
-  assert.equal(found(asked([], ['claudebot-discord'])), 'nothing found', 'a stub listing nothing, beside a real server with sessions, is its own');
+  assert.equal(found(asked([], ['claudebot-discord'])), 'nothing found', 'a stub listing nothing, beside a real server with sessions, finds none of the real server\'s sessions');
   assert.equal(found(asked(['a'], [])), 'undecided', 'with no real session to compare, it cannot tell');
   assert.equal(found(asked('fail', ['claudebot-discord'])), 'undecided', 'round 1: a probe that failed was read as finding nothing');
   // Round 1: the real tmux is found by its own places, never through the sandbox's PATH, and a stub that IS that file is real.
@@ -248,10 +246,10 @@ test('kosmos#9942 (PigeonPete): a tmux program cannot be judged by reading it; a
   assert.equal(roots.probeTmux(noSock, () => ({ status: 0, stdout: '' }), [path.join(dir, 'none-here')]).verdict, 'unknown', 'no real tmux to compare with');
   // Without the flag nothing is run (the stand-in would throw if called).
   let ran = 0;
-  const quiet = roots.report(noSock, process.platform, { probe: () => { ran += 1; return { verdict: 'own', why: 'x' }; } });
+  const quiet = roots.report(noSock, process.platform, { probe: () => { ran += 1; return { verdict: 'no-real-found', why: 'x' }; } });
   assert.equal(ran, 0, 'the probe ran without --probe-tmux');
   assert.equal(quiet.tmux.verdict, 'unknown');
-  assert.equal(roots.report(noSock, process.platform, { probeTmux: true, probe: () => { ran += 1; return { verdict: 'own', why: 'x' }; } }).tmux.verdict, 'own');
+  assert.equal(roots.report(noSock, process.platform, { probeTmux: true, probe: () => { ran += 1; return { verdict: 'no-real-found', why: 'x' }; } }).tmux.verdict, 'no-real-found');
   assert.equal(ran, 1, 'CONTROL: with the flag the probe runs');
 });
 
@@ -279,7 +277,7 @@ test('kosmos#9942 review 6: the Mac case fold, and a bare tmux name, and the rea
 test('kosmos#9942 review 7: an inherited TMUX_TMPDIR is the real server; a stub alone marks a sandbox; a missing stub path is real', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const inherited = roots.report({ ...sandboxNoSock(dir), AGENT_WORKFORCE_TMUX_BIN: 'tmux', TMUX_TMPDIR: '/tmp/someones-own' });
-  assert.notEqual(inherited.tmux.verdict, 'own', 'a TMUX_TMPDIR outside the sandbox passed as private');
+  assert.notEqual(inherited.tmux.verdict, 'no-real-found', 'a TMUX_TMPDIR outside the sandbox passed as private');
   // PigeonPete: a tmux program alone no longer marks a sandbox (round 9: a person's small shim is the product). A stub-only
   // environment uses every real folder, so it is the product's own, and nothing is called safe.
   const stubOnly = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB });
@@ -437,9 +435,9 @@ test('kosmos#9942 (PigeonPete round 3): a bare program name other than tmux cann
   // Round 4: a name found nowhere runs the tmux in the known places (bin/agent-supervisor.sh), so it is real.
   assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'not-installed-anywhere' }).tmux.verdict, 'real');
   if (REAL_TMUX_HERE) assert.equal(roots.report({ ...noSock, PATH: REAL_PATH, AGENT_WORKFORCE_TMUX_BIN: 'tmux' }).tmux.verdict, 'real', 'CONTROL');
-  assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'fake-tmux' }, process.platform, { probeTmux: true, probe: () => ({ verdict: 'own', why: 'x' }) }).tmux.verdict, 'own', 'the probe was not asked about a bare name');
+  assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'fake-tmux' }, process.platform, { probeTmux: true, probe: () => ({ verdict: 'no-real-found', why: 'x' }) }).tmux.verdict, 'no-real-found', 'the probe was not asked about a bare name');
   // Its own socket folder decides before a launcher re-pick: a re-picked real tmux on the sandbox's socket is its own server.
-  assert.equal(roots.report({ ...sandboxEnv(dir), KOSMOS_TMUX_BIN_PICKED: '1' }).tmux.verdict, 'own');
+  assert.equal(roots.report({ ...sandboxEnv(dir), KOSMOS_TMUX_BIN_PICKED: '1' }).tmux.verdict, 'no-real-found');
 });
 
 test('kosmos#9942 (PigeonPete round 3): on a Mac, a sandbox in a named world the real install does not have keeps its own labels', { skip: process.platform !== 'darwin' }, () => {
@@ -497,10 +495,10 @@ test('kosmos#9942 (PigeonPete round 4): the shared Mac sign-in and the real boar
 
 test('kosmos#9942 (PigeonPete round 4): the real tmux on PATH is the real server even beside a stub (engine/runningas.js uses a bare tmux)', { skip: WIN || !REAL_TMUX_HERE ? 'needs a real tmux in a known place' : false }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
-  const r = roots.report({ ...sandboxNoSock(dir), PATH: REAL_PATH }, process.platform, { probeTmux: true, probe: () => ({ verdict: 'own', why: 'stub lists nothing' }) });
+  const r = roots.report({ ...sandboxNoSock(dir), PATH: REAL_PATH }, process.platform, { probeTmux: true, probe: () => ({ verdict: 'no-real-found', why: 'stub lists nothing' }) });
   assert.equal(r.tmux.verdict, 'real', JSON.stringify(r.tmux));
   assert.match(r.tmux.why, /runningas/);
-  assert.equal(roots.report(sandboxEnv(dir)).tmux.verdict, 'own', 'CONTROL: with its own socket folder it is its own server');
+  assert.equal(roots.report(sandboxEnv(dir)).tmux.verdict, 'no-real-found', 'CONTROL: with a socket folder of its own, no sign of the real server is found');
 });
 
 test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or inside the real install trusts nothing under it', () => {
@@ -516,7 +514,7 @@ test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or insid
   assert.ok(real({ AGENT_WORKFORCE_DATA: '/' }).flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_DATA'), 'a sandbox at / passed');
   // tmux's default socket folder /tmp, even as a sandbox folder, is the person's real server.
   const tmp = roots.report({ ...sandboxNoSock(dir), AGENT_WORKFORCE_DATA: '/tmp', TMUX_TMPDIR: '/tmp' });
-  assert.notEqual(tmp.tmux && tmp.tmux.verdict, 'own', 'TMUX_TMPDIR=/tmp read as a socket folder of its own');
+  assert.notEqual(tmp.tmux && tmp.tmux.verdict, 'no-real-found', 'TMUX_TMPDIR=/tmp read as a socket folder of its own');
   // Inside a product folder (not around the home): only the product-folder check sees it.
   const realData = roots.rootsFor(roots.withoutSandbox(base), 'linux', prof).find((x) => x.key === 'data').value;
   const inData = real({ AGENT_WORKFORCE_LAUNCH: path.join(realData, 'zz-9942-sb') });
@@ -667,10 +665,10 @@ test('kosmos#9942: a link under the sandbox\'s home to a real sign-in place, mor
     fs.writeFileSync(path.join(stubs, 'faketmux'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     fs.symlinkSync(real, path.join(stubs, 'tmux'));
     const noSock = { ...sb, AGENT_WORKFORCE_TMUX_BIN: path.join(stubs, 'faketmux'), PATH: '/nowhere' }; delete noSock.TMUX_TMPDIR;
-    const says = () => ({ verdict: 'own', why: 'a probe that lists no sessions' });
+    const says = () => ({ verdict: 'no-real-found', why: 'a probe that lists no sessions' });
     assert.equal(roots.tmuxVerdict(noSock, says).verdict, 'real', 'the real tmux beside the stub passed');
     const alone = path.join(dir, 'alone'); fs.mkdirSync(alone); fs.copyFileSync(path.join(stubs, 'faketmux'), path.join(alone, 'faketmux'));
-    assert.equal(roots.tmuxVerdict({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: path.join(alone, 'faketmux') }, says).verdict, 'own', 'CONTROL: a stub alone in its folder');
+    assert.equal(roots.tmuxVerdict({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: path.join(alone, 'faketmux') }, says).verdict, 'no-real-found', 'CONTROL: a stub alone in its folder');
   }
 });
 
@@ -734,9 +732,9 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
     const kh = path.join(sb.HOME, 'kh'); fs.mkdirSync(path.join(kh, 'tmux', 'bin'), { recursive: true });
     fs.symlinkSync(real, path.join(kh, 'tmux', 'bin', 'tmux'));
     const e = { ...sb, KOSMOS_HOME: kh, AGENT_WORKFORCE_TMUX_BIN: path.join(stubs, 'faketmux'), PATH: '/nowhere' }; delete e.TMUX_TMPDIR;
-    const says = () => ({ verdict: 'own', why: 'a probe that lists no sessions' });
+    const says = () => ({ verdict: 'no-real-found', why: 'a probe that lists no sessions' });
     assert.equal(roots.tmuxVerdict(e, says).verdict, 'real', 'the bundled real tmux the kosmos command puts on PATH passed');
-    assert.equal(roots.tmuxVerdict({ ...e, KOSMOS_HOME: path.join(sb.HOME, 'nokh') }, says).verdict, 'own', 'CONTROL: no bundled tmux');
+    assert.equal(roots.tmuxVerdict({ ...e, KOSMOS_HOME: path.join(sb.HOME, 'nokh') }, says).verdict, 'no-real-found', 'CONTROL: no bundled tmux');
   }
   const sock = path.join(sb.TMUX_TMPDIR, 'tmux-1000'); fs.mkdirSync(sock, { recursive: true });
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(sock, 'default'));
@@ -1020,4 +1018,19 @@ test('kosmos#10018 review 10: the session bus, and the sign-in places a clean ac
   fs.symlinkSync(realGpg, path.join(sb.HOME, '.gnupg'));
   const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);   // links are read on the host only
   assert.ok(host.includes('link:' + path.join(sb.HOME, '.gnupg')), 'a link from the sandbox home to the real .gnupg passed: ' + JSON.stringify(host));
+});
+
+test('kosmos#10018 short loop: --json carries the outcome and the not-proof sentence; NOT A SANDBOX says stop', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const run = (env) => cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env, encoding: 'utf8' });
+  const j = JSON.parse(run(sandboxEnv(dir)).stdout);
+  assert.ok(['SHARED', 'NO SHARED FOLDER FOUND'].includes(j.result) && [1, 2].includes(j.exit), JSON.stringify({ result: j.result, exit: j.exit }));
+  assert.match(j.notProof, /not proof of isolation/);
+  const nothing = { ...roots.report(sandboxEnv(dir), 'linux', { uid: 1000, accountHasInstall: false }), flagged: [] };
+  const out = []; roots.print(nothing, (l) => out.push(l));
+  assert.ok(out[out.length - 1].endsWith(JSON.parse(run(sandboxEnv(dir)).stdout).notProof), 'the text and the JSON say the same sentence');
+  const bare = JSON.parse(run(base).stdout);
+  assert.equal(bare.result, 'NOT A SANDBOX'); assert.equal(bare.exit, 1);
+  const o2 = []; roots.print(roots.report(base), (l) => o2.push(l));
+  assert.match(o2[o2.length - 1], /^NOT A SANDBOX: .* Stop:/);
 });
