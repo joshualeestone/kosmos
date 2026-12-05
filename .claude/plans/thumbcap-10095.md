@@ -9,10 +9,12 @@ The post carried three PNGs. The 1.2 MB and 1.4 MB ones drew their pictures; the
 
 ## Change
 - `ios/Kosmos/BoardLogic.swift`: `thumbnailMaxImageBytes` 3 MB to 12 MB, with the reason.
-- `ios/LogicTests/main.swift`: the boundary check moves to 12 MB, and a 4.1 MB screenshot must draw its picture (fails at the old limit).
+- `ios/Kosmos/BoardClient.swift`: the shrink off the main actor; the retry cap.
+- `ios/LogicTests/main.swift`: the boundary check moves to 12 MB, a 4.1 MB screenshot must draw its picture (fails at the old limit), and a picture that keeps failing is downloaded exactly thumbnailTries times.
 
 ## Decided
-- 12 MB, not 25 MB: covers phone screenshots and ordinary photos; the download is the cost (the shrink, `smallPicture`, is an ImageIO thumbnail and never holds the whole image).
+- 12 MB, not 25 MB: covers phone screenshots and ordinary photos. The cost is the download plus a short shrink to 192 px; peak memory of that shrink on a 12 MB PNG was not measured.
+- Review 1: the shrink now runs off the main actor (as a link preview's picture), so a large picture cannot hitch a scroll; and a picture whose download keeps failing (no answer, 5xx, a page in place of a picture) is downloaded at most `BoardClient.thumbnailTries` (3) times a run, not on every scroll.
 - Rejected for now: a small copy made by the Mac. It needs no limit but needs an image shrinker on Windows and Linux boards, which they lack. Follow-up line on the card.
 - Not changed: a 4xx, or a picture that could not be shrunk, is still not asked again (not what happened here).
 
