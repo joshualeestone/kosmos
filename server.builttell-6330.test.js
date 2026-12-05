@@ -398,8 +398,11 @@ test('built lines count against the task-message valve: past a low cap the mark 
   const n = tasks.create(projectId, { sentence: 'Publish the changelog', who: 'mona' }).number;
   tasks.addPart(projectId, n, { sentence: 'Review it', who: 'zed' });
   // CONTROL, and one send on the valve whatever ran before: under the default cap zed is told.
+  const before = srv.taskMessageSendCountForTests('mona');
   const first = await mark(n, asAgent('mona'), { note: 'drafted' });
   assert.deepEqual(told(first), ['zed'], JSON.stringify(first.json));
+  // kosmos#9936 review 2: the built line lands in the MARKER's own count (read in another case: the key is folded).
+  assert.equal(srv.taskMessageSendCountForTests('MONA'), before + 1, 'the built line did not land in the marker\'s own count');
   srv.setTaskMsgCapForTests(1);
   try {
     const r = await mark(n, asAgent('mona'), { note: 'drafted and checked' });

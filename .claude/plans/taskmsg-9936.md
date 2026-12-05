@@ -30,6 +30,12 @@ That one agent never legitimately needs more than 500 task messages an hour. The
 together; nothing in it says one agent came near 500.
 Second: the count is keyed on the agent's board name, so an agent renamed mid-loop starts a fresh count. Renaming
 an agent takes the person, so a loop cannot do it to itself.
+Third: the senders Kosmos cannot name (a person at a terminal, or an agent with no token whose pane names no card) still
+share one count, and are told so. Several such agents on one busy afternoon could still meet the card's failure among
+themselves; agents started by Kosmos carry a token, so this is the rare path.
+Fourth: the ceiling for the whole computer is now 500 for each named agent plus 500 unnamed. A process holding the board
+token can claim another member's pane and spend that member's count; that needs the board token, which is already
+the operator's own trust.
 
 ## Tests
 server.task-msg-valve-768.test.js: new, one agent at its limit does not pause another, and each is stopped at its own
@@ -47,3 +53,10 @@ the branch touches no spreadsheet code, and both files pass alone (16 and 54).
 | 1 | Sonnet | WARNING: an agent renamed mid-loop starts a fresh count | NO CODE: renaming takes the person; recorded under Weakest premise |
 | 1 | Sonnet | NIT: the count getter and the no-name test seam count every sender | FIXED (comments say so) |
 | 1 | Sonnet | NIT: the perAgent words on the --to paths are covered only by the CLI test | NO CHANGE: cli.task-message-to-7408 covers them, 18/18 |
+| 2 | Opus | WARNING: #4491 spent the unnamed count, so it could not see the valve moved above membership | FIXED: seeds the outsider's own count; red under that mutant |
+| 2 | Opus | WARNING: unnamed senders share one count but were told "this agent" | FIXED: runawayRefusal perAgent 'unnamed', and the --to words; recorded under Weakest premise |
+| 2 | Opus | WARNING: nothing pins which key each route uses, or the case fold | FIXED: route and built-mark tests read the count in another case; red under 3 mutants |
+| 2 | Opus | NIT: runaway.js doc comment still said all agents together | FIXED |
+| 2 | Opus | NIT: the counted form on the --to path did not say whose count | FIXED |
+| 2 | Opus | NIT: ceiling is now 500 per named agent; from_pane is advisory | NO CODE: recorded under Weakest premise |
+| 2 | Opus | NIT: memory and cost per distinct name | NO CHANGE: bounded by roster size |
