@@ -231,7 +231,9 @@ test('#10088 button review 1: the page\'s marked reads (Safari before 16.4 sends
   assert.equal((await get('/api/export/download?check=1', marked)).status, 204, 'the look');
   assert.notEqual((await get('/api/export/download', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark, on the download');
   assert.notEqual((await get('/api/export/summary', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark');
-  assert.notEqual((await get('/api/export/download?check=1', {})).status, 204, 'CONTROL: unmarked, with no browser headers, the look is refused');
+  const unmarked = await get('/api/export/download?check=1', {});
+  assert.equal(unmarked.status, 403, 'CONTROL: unmarked, with no browser headers, the look is refused');
+  assert.equal(JSON.parse(unmarked.body.toString()).code, 'export_look_unrecognised', 'the page cannot tell this refusal from the others');
   assert.notEqual((await get('/api/export/summary', {})).status, 200, 'CONTROL: unmarked, with no browser headers, the summary is refused');
 });
 

@@ -172,7 +172,7 @@ test('#10088 button review 2: edges: no files, the GB switch, a failed read afte
 test('#10088 button review 3: a look the board did not recognise (403, no code) says nothing; a sign-in refusal (with its code) is said', async () => {
   const h = harness();
   h.click();
-  h.asks.shift().resolve(h.answer(403, { ok: false, because: 'only you can download your Kosmos, from the board' }));
+  h.asks.shift().resolve(h.answer(403, { ok: false, code: 'export_look_unrecognised', because: 'only you can download your Kosmos, from the board' }));
   await h.tick(); await h.tick();
   assert.equal(h.els['export-note'].textContent.startsWith('Kosmos is making the zip'), true, 'a wrong refusal under a working download');
   assert.equal(h.els['export-save'].textContent, 'Making the zip');
@@ -182,6 +182,10 @@ test('#10088 button review 3: a look the board did not recognise (403, no code) 
   await h.tick(); await h.tick();
   assert.equal(h.els['export-note'].textContent, 'Sign in again to download your Kosmos.', 'CONTROL: a sign-in refusal is said');
   assert.equal(h.els['export-save'].textContent, 'Download');
+  h.click();
+  h.asks.shift().resolve(h.answer(403, { ok: false, because: 'that request came from another website, so we will not fetch for it' }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-note'].textContent, 'That request came from another website, so we will not fetch for it.', 'a code-less refusal was swallowed');
 });
 
 test('#10088 button review 3: in the Mac app the app\'s watch (#8120) holds the button and its key rides the address; no minute', async () => {
