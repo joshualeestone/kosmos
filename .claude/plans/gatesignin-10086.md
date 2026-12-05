@@ -80,6 +80,12 @@ still carries `isDefault`, which is all this change reads.
 - NITs fixed: the doc says when the SIGN-IN line appears and why a default listed later is not a fallback; a comment
   at the hold says the same; the promote's HOLD line names the new cause; this plan's wording and case count.
 
+## Review round 4 (sonnet)
+- WARNING: an agent that stays stopped on a fallback account still refuses, though its cause can be the account
+  too. Left at 1 on purpose and now said in the doc, with a control case: the change covers the one case seen
+  (0.8.48), and widening a hold to "never came online" is the gate's main refusal.
+- NIT fixed: DEFAULT_LATER starts empty.
+
 ## Tests (tools/test-staging-agent-online-check.sh)
 A new account fixture `claude-default-out` (the default row at state none, badge signed_out; a signed-in
 secondary; OpenAI), and nine cases at first (fifteen after review rounds 1 and 2, listed in those sections):
