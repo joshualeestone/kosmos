@@ -66,6 +66,13 @@ test('#10153: none on an archived or paused project, a held or closed task, or a
   assert.equal(summaryOf(c.id).missedForYou, 0, 'closed');
 });
 
+test('#10153 review 1: a missed run the person reviews counts too, Kosmos running or not', () => {
+  awake();
+  const before = new Date(Date.now() - 2 * 24 * H).toISOString();
+  const { id } = missedTask('pjm person reviews', { repeatReviewerPerson: true, repeatReviewerSetAt: before });
+  assert.equal(summaryOf(id).missedForYou, 1, 'the person-reviewed miss (#4787) lost its pill');
+});
+
 test('#10153: an unreadable down-time record leaves the summary whole', () => {
   const { id } = missedTask('pjm broken');
   fs.writeFileSync(boardup.file(), '{not json');

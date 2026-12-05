@@ -967,7 +967,8 @@ extension Board {
 
     enum ProjectWord: Equatable { case question, questionHeld, issue, missedRun, paused, working, restarting, builtWaiting }
 
-    // The board's one status word (pjPillOf): Question (only agents' own questions, calm) > Issue > Paused > Working >
+    // The board's one status word (pjPillOf): Question (only agents' own questions, calm) > Issue > Question (a task
+    // held for the person) > Missed run (kosmos#10153) > Paused > Working >
     // Restarting > Built but waiting (kosmos#9011) > none. None when nothing is running or the agents could not be read (#4730).
     // kosmos#7918 (pjPillOf, #7916): when every one of those questions is held until the person is back, Question held.
     static func projectWord(_ p: ProjectRow, agentsUnreadable: Bool) -> ProjectWord? {

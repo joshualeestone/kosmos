@@ -75191,7 +75191,8 @@ function pjTilesUnknown() {
    none (Josh 2026-09-30), and it never shows Working or Issue it could not read. */
 /* kosmos#8592: the one test for "this project needs the person", used by the Issue tile's count, its filter marker
    (data-attn on the row) and its click. An agent on it needs the person (only while the roster can be read, as the tile
-   always said), or a task waits on the person's answer (kosmos#7797). */
+   always said), or a task waits on the person's answer (kosmos#7797), or a repeating task waits on the person for a missed
+   run (kosmos#10153). */
 function pjNeedsPerson(p, unreadable) {
   const s = (p && p.summary) || {};
   if (unreadable) return false;
