@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: signinlive-9727
-diff_hash: efba7d7018497434758a45099e032e4d947202f4b9770b8808af939eaea5e924
+diff_hash: 13f1260f6f697b0712af95836db0ebd345b81d302bbb22c945bfa4fcd091668e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T19:53:38Z
+timestamp: 2026-12-05T12:24:30Z
 iterations: 8
 converged: false
 ---
@@ -82,3 +82,6 @@ converged: false
 [WARNING] a failed run did not say whether its session was ended. FIXED.
 [CONVENTION] two header lines over 120; a dangling clause. FIXED.
 [NIT] a direct run without the wrapper; a fetcher trapping TERM; --origin taking any https host. DEFERRED: hand-run only, through the wrapper.
+
+#### After the pull request (2026-12-05)
+[CI] two Windows checks red on #10058: server.ios-routes-6838.test.js read this tool's three requests to the sign-in server as board requests it could not account for. FIXED: that guard leaves out ios/tools (hand-run, not in the Xcode project). Control: a request planted in an app file is still reported. No blind round read this fix. Validation helper PASSED on 180b1203b3 (rc 0), subdir audit rc 0.
