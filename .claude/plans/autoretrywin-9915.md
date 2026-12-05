@@ -32,3 +32,6 @@ Tests: the file 6/6; update + policy 296, 291 pass, 2 skipped, 3 failing = updat
 - NIT (noted): the record is written just after the helper is spawned, before it can stop the board; the gap is nil in practice.
 - NIT (noted): the "pending" half of the guard test also passes on origin/main; it still fails if the windowsBegun guard is removed.
 - NIT (noted): the "landed" test writes its record by hand; the staged-version test covers the writer's half.
+
+## Round 3: Windows CI (shard 1) failure, fixed
+- engine/update.win32-arm.test.js "maybeAutoInstall win32 ... single-flight" failed on Windows CI only: its install root is a made-up absolute path (C:\Users\someone\Kosmos); the runner (admin) let noteAutoStart CREATE it and write install.auto, so the test's later "new board life" step was correctly held (0 installs, not 1). Locally the folder could not be created, so it passed. Fix: on Windows the record is written only into an install folder that EXISTS (a real install always does). Test added (an absolute, creatable, missing root: no folder, no record); it fails against round 2's code. The Mac path is unchanged.

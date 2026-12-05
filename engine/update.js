@@ -921,7 +921,10 @@ function noteAutoStart(o) {
   const startedAt = (o && o.startedAt) || (lastAttempt && lastAttempt.startedAt);
   const channel = installPointer();
   const file = autoRecordFile();
-  if (file) {
+  /* Review 3 (#9915 Windows, measured on Windows CI): on Windows, only into an install folder that EXISTS. A real one always
+     does; a test that names a made-up absolute root (C:\Users\someone\Kosmos) would otherwise have that folder CREATED on a
+     runner that may write there, outside its temp area, and the record would then hold its later steps. */
+  if (file && (!windows || fs.existsSync(absoluteRoot()))) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ from: RUNNING, to, channel, startedAt }) + '\n');
