@@ -890,7 +890,7 @@ async function firstLineGo(page, data) {
   const chatEng = require(path.join(REPO, 'engine', 'chat'));
   const mine = { at: new Date(Date.now() - 5 * 60 * 1000).toISOString(), text: 'Hi! Please draft a short welcome note for the new starters.', from: null,
     delivery: { state: 'placed', because: null, paneState: null, paneNote: null } };
-  const messages = chatEng.withFirstLineRow([mine], data.chatAgent, { neverTurned: true });
+  const messages = chatEng.withFirstLineRow([mine], data.chatAgent, { neverTurned: true, launchedMs: Date.now() - 6 * 60 * 1000 });
   if (messages.length !== 2) throw new Error('the engine made no first-message line for the staged conversation');
   const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
     asking: false, question: null, questionBecause: null, codexHooks: null, answerNote: null, messages };

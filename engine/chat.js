@@ -4774,8 +4774,13 @@ function withAccountRow(messages, agentName, problem) {
  *     turn, it can be typed to, and nothing else on its card needs the person first;
  *   - the LAST thing in the conversation is a message the person typed, recorded placed, and it WENT
  *     FIRST_LINE_WAIT_MS or more ago (longer than the watch of slice 2 runs, so a line that watch recovers never
- *     shows this). When it went is the latest of its `at`, a Try again (`delivery.retriedAt`) and a held row's
- *     release (`delivery.releasedAt`): a row can be typed into the agent long after the person wrote it.
+ *     shows this in practice: the watch's last look is 90 s after the delivery settled, a second or two after the
+ *     row's time). When it went is the latest of its `at`, a Try again (`delivery.retriedAt`) and a held row's
+ *     release (`delivery.releasedAt`, stamped when the row is rewritten, which can be a sweep later than the typing:
+ *     the line then comes later, never sooner): a row can be typed into the agent long after the person wrote it;
+ *   - it went AFTER the agent's latest launch (`launchedMs`, selfreport.launchedAtOf): the line is about a message
+ *     to this launch. An older message under a card that reads never turned (a record that lost its turns, a name
+ *     used before, a launch row that came late) gets no line. No launch time is doubt: no line.
  * It says what the board's record shows (no turn since the launch, so not picked up; the card says "Not started yet"
  * of the same agent) and a remedy that fits it. A second send goes; or, while the box still holds the first, it is
  * refused or kept to send later, each with its own sentence (and a row that is not placed takes this line away).
@@ -4837,6 +4842,7 @@ function withFirstLineRow(messages, agentName, opts) {
       if (!Number.isFinite(t)) return list;
       if (t > wentMs) wentMs = t;
     }
+    if (!Number.isFinite(o.launchedMs) || wentMs < o.launchedMs) return list;
     const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
     if (nowMs - wentMs < FIRST_LINE_WAIT_MS) return list;
     return list.concat([{

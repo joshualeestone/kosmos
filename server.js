@@ -23837,12 +23837,16 @@ const server = http.createServer(async (req, res) => {
        account problem has its own remedy. Any doubt is no line (chat.firstLineNeverTaken). */
     const accountProblem = accountProblemOf(card);
     let firstLineNeverTaken = false;
-    try { firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence); } catch { firstLineNeverTaken = false; }
+    let firstLineLaunchedMs = null;
+    try {
+      firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence);
+      if (firstLineNeverTaken) firstLineLaunchedMs = selfreport.launchedAtOf(card.sessionName);
+    } catch { firstLineNeverTaken = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */
       ? chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
-        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken })
+        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken, launchedMs: firstLineLaunchedMs })
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.

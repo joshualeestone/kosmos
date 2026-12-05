@@ -40,11 +40,24 @@ const fleet = require('./test-support/fleet');
 
 /* nova: started, never took a turn. tess: started and took a turn. rex: a Codex agent, started, no turn reported.
    quin: never reported anything (no hooks), so its record cannot say. */
-const NAMES = ['nova', 'tess', 'rex', 'quin', 'late'];
+const NAMES = ['nova', 'tess', 'rex', 'quin', 'late', 'old1'];
 let base;
 const OLD = 5 * 60 * 1000;
 const said = (ms, extra = {}) => ({ at: new Date(Date.now() - ms).toISOString(), text: 'Please draft the welcome note', delivery: { state: 'placed', because: null }, ...extra });
 const hook = (who, state, because) => assert.equal(selfreport.record(who, { state, because, auto: true }).recorded, true, who + ' ' + state);
+/* A launch `ms` ago: the hook's own start report, written by the engine, with only its time moved back (a report is
+   stamped when it is recorded, and these tests need a message that went AFTER the launch and is minutes old). */
+function launched(who, ms) {
+  hook(who, 'started', 'session started');
+  const file = selfreport.fileFor(who);
+  const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const last = rows[rows.length - 1];
+  assert.equal(last.state, 'started', 'the staging is wrong: the last report should be the start');
+  last.at = new Date(Date.now() - ms).toISOString();
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  assert.ok(Math.abs(Date.now() - ms - selfreport.launchedAtOf(who)) < 5000, 'the staging is wrong: the launch time did not move');
+}
+const LAUNCHED = 6 * 60 * 1000;   // before OLD: every staged message went after its agent's launch unless a test says so
 
 test.before(async () => {
   status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, ...(n === 'rex' ? { runner: 'codex' } : {}) })).join('\n') + '\n');
@@ -67,7 +80,7 @@ const firstLines = (rows) => rows.filter((m) => m && String(m.id || '').startsWi
 const put = (name, row) => assert.equal(chat.appendMessage(chat.DIRECT, name, row).recorded, true, 'could not stage a message for ' + name);
 
 test('#9398 the line shows for a started Claude agent that never took a turn, and goes when it takes one', async () => {
-  hook('nova', 'started', 'session started');
+  launched('nova', LAUNCHED);
   assert.equal(selfreport.turnTakenOf('nova'), false, 'the staging is wrong: nova should read as started with no turn');
   put('nova', said(OLD));
   const before = await thread('nova');
@@ -91,19 +104,19 @@ test('#9398 the line shows for a started Claude agent that never took a turn, an
 });
 
 test('#9398 CONTROLS: an agent that has taken a turn, a fresh message, another provider, and a record that cannot say', async () => {
-  hook('tess', 'started', 'session started');
+  launched('tess', LAUNCHED);
   hook('tess', 'working', 'answering a prompt');
   hook('tess', 'idle', 'finished responding');
   put('tess', said(OLD));
   assert.equal(firstLines(await thread('tess')).length, 0, 'an agent that has worked got the line');
 
   // Started and never turned, but the message is seconds old: the watch that presses Enter again is still running.
-  hook('late', 'started', 'session started');
+  launched('late', LAUNCHED);
   put('late', said(5000));
   assert.equal(firstLines(await thread('late')).length, 0, 'a message five seconds old got the line');
 
   // A Codex agent: its turns are not reported by a prompt hook the same way, so the board cannot say this of it.
-  hook('rex', 'started', 'session started');
+  launched('rex', LAUNCHED);
   put('rex', said(OLD));
   assert.equal(firstLines(await thread('rex')).length, 0, 'an agent of another provider got the line');
 
@@ -111,6 +124,17 @@ test('#9398 CONTROLS: an agent that has taken a turn, a fresh message, another p
   assert.equal(selfreport.turnTakenOf('quin'), null, 'the staging is wrong: quin should have no record');
   put('quin', said(OLD));
   assert.equal(firstLines(await thread('quin')).length, 0, 'an agent with no start report got the line');
+});
+
+test('#9398 a message from before the agent\'s latest launch gets no line; the launch time is the record\'s own', async () => {
+  // old1: an old conversation, then a launch with no turn (its earlier record lost, or the name used before).
+  put('old1', said(60 * 60 * 1000));
+  hook('old1', 'started', 'session started');
+  assert.equal(selfreport.turnTakenOf('old1'), false, 'the staging is wrong: old1 should read as started with no turn');
+  const launched = selfreport.launchedAtOf('old1');
+  assert.ok(Number.isFinite(launched) && Math.abs(Date.now() - launched) < 60 * 1000, 'launchedAtOf did not give the start just recorded: ' + launched);
+  assert.equal(firstLines(await thread('old1')).length, 0, 'a message an hour older than the launch got the line');
+  assert.equal(selfreport.launchedAtOf('quin'), null, 'no record: no launch time');
 });
 
 test('#9398 an agent at a question and a stopped agent get no line (their cards are not idle; the route\'s own asking and presence gates are tested on the function)', async () => {
@@ -123,7 +147,7 @@ test('#9398 an agent at a question and a stopped agent get no line (their cards 
   try {
     for (const n of ['ask', 'gone', 'ida']) {
       fs.mkdirSync(create.workerDir(n), { recursive: true });
-      hook(n, 'started', 'session started');
+      launched(n, LAUNCHED);
       assert.equal(selfreport.turnTakenOf(n), false, n + ' should read as started with no turn');
       put(n, said(OLD));
     }
