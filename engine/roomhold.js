@@ -756,6 +756,21 @@ async function flushDigests(roster, { readReport, now, decayMs, deliver, shownOf
    same gated path (a held verdict puts the ids back again). `isAgy` picks those cards; #5805 adds a Claude member
    holding an ask a usage limit kept (see the loop), and #6256 a project holding a post that text in a Claude member's
    input box held, once the box reads empty (see the loop). Every other #4624 hold is exactly as before. Never throws. */
+/* kosmos#9486: does any member hold a post at all? flushReleased tells nothing unless one does (every path starts from
+   heldIn), so the board's minute sweep asks this first and takes its whole-board snapshot only then. A held file is
+   `<safeKey>.json`, and safeKey strips dots, so the `.told.json` files are never counted. Read the same way
+   heldProjects reads them. A directory that cannot be listed (other than missing) answers true: the sweep then reads,
+   as it always did. */
+function anyHeld() {
+  let names;
+  try { names = fs.readdirSync(dir()); }
+  catch (err) { return !(err && err.code === 'ENOENT'); }
+  for (const f of names) {
+    const m = /^([a-z0-9_-]+)\.json$/.exec(f);
+    if (m && heldProjects(m[1]).length) return true;
+  }
+  return false;
+}
 async function flushReleased(roster, { isAgy, isLimitable, readReport, now, decayMs, deliver, shownOf, DELIVERY, env, stale, afterOf, boxEmpty, modeOf }) {
   const out = [];
   if (off(env)) return out;
@@ -917,4 +932,4 @@ function carriedLine(name, projectId, ids, after, state) {
     : `room-hold: ${name} could not yet be told of ${ids.length} held post(s) in ${projectId} on an arrival there (delivery=${state || 'none'})\n`;
 }
 
-module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, pausedBackingOff, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };
+module.exports = { anyHeld, QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, pausedBackingOff, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };

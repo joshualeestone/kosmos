@@ -32453,11 +32453,13 @@ function start(port = PORT) {
            paneRoster-vs-snapshot confusion this file's own docblock
            warns about, one more time. */
         /* kosmos#9486: read only when a nudge is due (most minutes none is), and then fresh at the send. One of this
-           minute's two snapshots; flushReleased below still takes the other (a later slice). */
+           minute's two snapshots; flushReleased below takes the other only when a post is held. */
         try { messages.sweepUnanswered(() => safeRoster()); } catch { /* the line still shows */ }
         /* #4588 PR B: room posts held for an Antigravity agent while the shared Google quota was out are told once
            its timers are released (engine/roomhold.js flushReleased), when no idle report arrives to flush them. */
-        try {
+        /* kosmos#9486: only when a member holds a post (roomhold.anyHeld); otherwise it tells nothing and the snapshot
+           is wasted. */
+        if (roomhold.anyHeld()) try {
           const r = safeRoster();
           roomhold.flushReleased(r, {
             isAgy: (c) => c.runner === 'antigravity' && c.isNamedOurs !== false,

@@ -379,3 +379,10 @@ test('#4588 ask 3 review 3 pin: the restart pickup and the wake hello (sends aft
   const exempt = CODE.match(/\{ cap: false \}/g) || [];
   assert.equal(exempt.length, 3, 'only those three sends may skip the cap, got ' + exempt.length);
 });
+
+test('kosmos#9486: the minute sweep takes flushReleased\'s snapshot only when a member holds a post', () => {
+  const at = CODE.indexOf('roomhold.flushReleased(r, {');
+  const gate = CODE.lastIndexOf('if (roomhold.anyHeld()) try {', at);
+  assert.ok(gate > -1, 'the snapshot is not behind roomhold.anyHeld()');
+  assert.match(CODE.slice(gate, at), /^if \(roomhold\.anyHeld\(\)\) try \{\s*const r = safeRoster\(\);\s*$/, 'something sits between the gate and the snapshot');
+});
