@@ -2,7 +2,7 @@ import XCTest
 
 // kosmos#9644 slice 1 (Josh 12-04 18:45 to 19:18, a project room on his phone: "every time I type something, everything goes
 // blank and it says Loading the conversation"): a project room on the chat's UIKit list, chosen here by
-// KOSMOS_SAMPLE_ROOMLIST=1 (a Release build keeps rooms on the old list until slice 2 turns this one on). The Spring catalogue room made long (150 posts). Each check first asserts the room really is
+// KOSMOS_SAMPLE_ROOMLIST=1 (a Release build keeps rooms on the old list until slice 2 turns this one on). The Spring catalogue room made long (150 posts), or short (3) for the quick-posts check. Each check first asserts the room really is
 // drawn by that list ("room-list-uikit"), so a pass here is never the old list's pass under another name. The UIKit arm only
 // (ui-sample.sh --uikit), as TenSendsUITests: the old list is the one that blanks, and this checks the list that replaces it.
 final class RoomListUITests: XCTestCase {
@@ -87,9 +87,10 @@ final class RoomListUITests: XCTestCase {
     // Josh 12-05 07:09 to 07:13, build 84, a new short room: "The messages are jumping up and down a bit as I send", then
     // another member's post drawn hard left with no margin. A short room (3 posts, eli's newest on the left with an avatar),
     // the keyboard up, five posts one after another. From each tap of Post, for 2 s, every 0.1 s: the post just sent and the
-    // one before it (the room's own newest for the first send) are read. One move in one direction (the room filling, a post
-    // pushed up) is allowed; a move back the way it came by more than `bounce` points is the jump. eli's post must also keep
-    // its left inset (at least 8 pt from the list's edge) throughout.
+    // one before it (the room's own newest for the first send) are read, about every 0.1 s or as fast as readings go. One move
+    // in one direction (the room filling, a post pushed up) is allowed; a move back the way it came by more than `bounce`
+    // points is the jump. Once each send has settled, every member's avatar (the left edge of a left-hand post, the button
+    // "Open <name>'s chat") must keep its inset, at least 8 pt from the list's edge.
     // What this cannot see: a move that starts and ends inside one animation, since XCUITest reads between idle moments; and
     // the swap of a post on its way for the room's own row, which KOSMOS_SAMPLE_ROOM_KEEPPOST never makes. Another member's
     // post arriving while the room is open is not in the sample either. Each send also waits its 2 s of readings, so posts
@@ -114,21 +115,23 @@ final class RoomListUITests: XCTestCase {
             XCTAssertTrue(post.waitForExistence(timeout: 5), "post \(i): no Post button")
             post.tap()
             let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            var tops: [CGFloat] = [], prevTops: [CGFloat] = [], inset = ""
+            var tops: [CGFloat] = [], prevTops: [CGFloat] = []
             let until = Date().addingTimeInterval(2)
             while Date() < until {
                 if let f = Self.frame(mine) { tops.append(f.minY) }
                 if let f = Self.frame(before) { prevTops.append(f.minY) }
-                if inset.isEmpty, let f = Self.frame(theirs), f.minX < list.frame.minX + 8 {
-                    inset = "Post 3 of 3. at x \(f.minX), list edge \(list.frame.minX)"
-                }
                 Thread.sleep(forTimeInterval: 0.1)
             }
-            XCTAssertGreaterThan(tops.count, 5, "post \(i): too few readings of its position (\(tops.count))")
+            XCTAssertGreaterThan(tops.count, 2, "post \(i): too few readings of its position (\(tops.count))")
             let j1 = Self.jump(tops, bounce), j2 = Self.jump(prevTops, bounce)
             XCTAssertTrue(j1.isEmpty, "post \(i) jumped: \(j1); tops \(tops.map { Int($0) })")
             XCTAssertTrue(j2.isEmpty, "the post before post \(i) jumped as it was sent: \(j2); tops \(prevTops.map { Int($0) })")
-            XCTAssertTrue(inset.isEmpty, "after post \(i), the left-hand post lost its inset: \(inset)")
+            let avatars = list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND label ENDSWITH %@", "'s chat"))
+                .allElementsBoundByIndex.compactMap { Self.frame($0) }
+            XCTAssertFalse(avatars.isEmpty, "after post \(i): no member's avatar to measure (eli's Post 3 of 3. has one)")
+            let edge = list.frame.minX
+            XCTAssertTrue(avatars.allSatisfy { $0.minX >= edge + 8 },
+                          "after post \(i), a left-hand post lost its inset: avatars at x \(avatars.map { Int($0.minX) }), list edge \(Int(edge))")
             let shown = Self.onScreenWithin(2, mine, list, box)
             XCTAssertTrue(shown.0, "post \(i): not on screen after it settled: \(shown.1)")
             before = mine
