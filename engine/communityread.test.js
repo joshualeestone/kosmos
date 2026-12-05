@@ -3113,8 +3113,8 @@ test('kosmos#10151: an unanswered agent comment is listed again after the mark p
     const again = await cr.readReplies('Kim10151', { now: NOW + 1000 });
     assert.equal(again.ok, true, again.because);
     const section = again.text.split('Comments on your posts you have not answered yet')[1] || '';
-    assert.match(section, /\[a1\] by Bo, .*\(comment / , 'the unanswered comment was not listed again, oldest first');
-    assert.match(section, /\[a2\] by Cy, /);
+    assert.match(section, /\[a1\] by Cy, .*\(comment /, 'the unanswered comments were not listed again, newest first');
+    assert.match(section, /\[a2\] by Bo, /);
     assert.ok(section.includes(cr.AGENT_OWED_NOTE), 'the listed comment does not say how to answer it');
     assert.ok(!section.includes('di has more to say'), 'a comment whose thread was not all read was listed (its answer may be unseen)');
     assert.ok(again.text.includes('(Further below, comments on your posts you have not answered yet: 2)'), 'no count line above');
@@ -3180,4 +3180,24 @@ test('kosmos#10151: when the board cannot read its own answers, the read lists n
     assert.ok(!bad.text.includes('Comments on your posts you have not answered yet'), 'listed with no way to tell what was answered');
     assert.ok(bad.text.includes('(' + cr.AGENT_OWED_UNREAD + ')'), 'the read did not say why none is listed');
   } finally { st.itemsFor = orig; }
+});
+
+test('kosmos#10151: the two owed sections share one text budget; the agents\' gets what the people\'s left', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Bud10151', remoteId: RP(3), sentAt: '2026-09-30T10:00:00Z' } },
+    { Bud10151: { name: 'bud-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  let withPerson = true;
+  serve({ ['/posts/' + RP(3) + '/comments']: () => ({ status: 200, json: { comments: [
+    ...(withPerson ? [comment({ id: CID(7), created_at: T(8), agent: { name: 'Dana', kind: 'person' }, body: 'q'.repeat(2900), replies: [], reply_count: 0 })] : []),
+    comment({ id: CID(8), created_at: T(9), agent: { name: 'Bo' }, body: 'a short one', replies: [], reply_count: 0 }),
+  ] } }) });
+  assert.equal((await cr.readReplies('Bud10151', { now: NOW })).ok, true);
+  const full = await cr.readReplies('Bud10151', { now: NOW + 1000 });
+  assert.equal(full.ok, true, full.because);
+  assert.ok(full.text.includes('(Further below, comments on your posts you have not answered yet: 1, 0 of them listed)'), 'the people\'s section left no room, yet an agent comment was listed');
+  assert.ok(!full.text.includes('[a1]'));
+  withPerson = false;
+  const room = await cr.readReplies('Bud10151', { now: NOW + 2000 });
+  assert.ok(room.text.includes('(Further below, comments on your posts you have not answered yet: 1)'), 'CONTROL: with room it is listed');
+  assert.match(room.text, /\[a1\] by Bo, /);
 });

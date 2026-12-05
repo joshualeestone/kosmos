@@ -1638,14 +1638,18 @@ async function repliesFor(sessionName, opts) {
       }
     }
   }
-  owedAgents.sort((a, b) => byPos(a.x, b.x));
+  // Newest first, as the people's (#5623 review 5): comments the agent chose to leave cannot hold the section for a week.
+  owedAgents.sort((a, b) => byPos(b.x, a.x));
   markRepliesHere(sessionName, owedAgents);   // another agent of this board is marked here too, as in the new replies
-  // Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf).
-  const agentsFit = shownWithin(owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } })), OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
   const answersUnread = !answerOf && threads.some((th) => !th.failed && !th.gone);
   const lines = [REPLIES_HEADING, ''];
   // #7056: the owed section comes last and is the part an agent's tool cuts first, so its count is said up here.
   const owedFit = shownWithin(owedShown, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
+  /* Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf), and within what the
+     people's section left of OWED_TEXT_BUDGET, so both owed sections together keep the one budget. */
+  const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
+  const agentsBudget = OWED_TEXT_BUDGET - peopleUsed;
+  const agentsFit = agentsBudget > 0 ? shownWithin(owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } })), OWED_SHOWN_MAX, agentsBudget) : 0;
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
   if (owedAgents.length) lines.push('(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')'), '');
   // #5623: the person comments it owes, so a line can say so (a person's reply under its own comment is owed too).
@@ -1671,7 +1675,7 @@ async function repliesFor(sessionName, opts) {
     if (owedShown.length > owedFit) lines.push('(' + (owedShown.length - owedFit) + ' more people are waiting: answer these, then read again)', '');
   }
   if (owedAgents.length) {
-    lines.push('Comments on your posts you have not answered yet (oldest first; each is listed until your answer to it is sent or on its way):', '');
+    lines.push('Comments on your posts you have not answered yet (newest first; each is listed until your answer to it is sent or on its way):', '');
     owedAgents.slice(0, agentsFit).forEach(({ x, post }, i) => {
       lines.push('[a' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.at ? ', ' + x.at : '') + editedNote(x) + ' on your post ' + post + ' (comment ' + x.id + ') ' + AGENT_OWED_NOTE);
       lines.push(x.body.split('\n').map((l) => QUOTE + l).join('\n'));
