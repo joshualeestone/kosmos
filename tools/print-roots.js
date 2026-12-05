@@ -31,6 +31,19 @@ const path = require('node:path');
 const ENGINE = path.join(__dirname, '..', 'engine');
 const store = require(path.join(ENGINE, 'store'));
 
+/* Round 4 (PigeonPete's loop): settings that point the board at a folder or file of the person's (each read where named). */
+const SETTING_FOLDERS = [
+  ['AGENT_WORKFORCE_CLAUDE_CONFIG', 'the Claude config file trust settings are written to', 'engine/trust.js'],
+  ['AGENT_WORKFORCE_CLAUDE_CONFIG_DIR', 'the Claude folder a connection is made in', 'engine/connect.js'],
+  ['AGENT_WORKFORCE_SKILLS_DIR', 'the skills folder Remove deletes from', 'engine/skills.js'],
+  ['CODEX_HOME', 'the Codex folder the board writes its version file to', 'engine/codexupdate.js'],
+  ['GEMINI_CLI_HOME', 'the Gemini folder the board reads sessions from', 'engine/geminisession.js'],
+  ['GROK_HOME', 'the Grok folder the board reads sessions from', 'engine/groksession.js'],
+  ['AGENT_WORKFORCE_TRASH', 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
+  ['AGENT_WORKFORCE_RUNNERS_DIR', 'where Kosmos installs the agent programs', 'engine/runners.js'],
+  ['AGENT_WORKFORCE_SCAN_ROOTS', 'a folder the import scan reads', 'engine/discover.js'],
+  ['AGENT_WORKFORCE_TUNNEL_STATE', 'the remote-access state', 'engine/remote.js'],
+];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -113,6 +126,13 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     add('board-claude', "the Claude folder the board itself reads for agents", env.AGENT_WORKFORCE_CONFIG_ROOT || env.CLAUDE_CONFIG_DIR,
       env.AGENT_WORKFORCE_CONFIG_ROOT ? 'AGENT_WORKFORCE_CONFIG_ROOT' : 'CLAUDE_CONFIG_DIR (scanned when it holds a projects folder)');
   }
+  /* Round 4: every other folder or file setting the board honours. Each one set is judged like the board's Claude folder:
+     real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge. */
+  for (const [k, label, where] of SETTING_FOLDERS) {
+    if (!env[k]) continue;
+    const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
+    parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
+  }
   /* Review 4: the board's OWN home (os.homedir(): USERPROFILE on Windows, HOME elsewhere), which it reads whatever
      AGENT_WORKFORCE_HOME says: the import scan (discover.defaultScanRoots) walks it, and the agents' Claude-folder
      fallback (create.agentClaudeRoot) can read ~/.claude under it. A sandbox that moves AGENT_WORKFORCE_HOME but leaves
@@ -135,6 +155,19 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   return out;
 }
 
+/* Round 4 (PigeonPete's loop): a folder through its nearest existing parent's real path, as the engine resolves one
+   (store.realish, create.js canonicalDir), so a folder not made yet under a link into the real tree is that real
+   folder. Read-only. */
+function realFromNearest(s) {
+  let head = path.resolve(s); const rest = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(head), ...rest); } catch { /* not there yet: one level up */ }
+    const up = path.dirname(head);
+    if (up === head) return path.resolve(s);
+    rest.unshift(path.basename(head)); head = up;
+  }
+}
+
 /* Review 1: one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
 function samePath(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
@@ -142,7 +175,7 @@ function samePath(a, b, platform = process.platform) {
     let s = String(x);
     /* Review 5: a link to a real folder is the real folder. Only when this platform's paths are being compared and the
        folder exists (read-only; nothing is created). */
-    if (platform === process.platform) { try { s = fs.realpathSync.native(s); } catch { /* not there: compare as spelled */ } }
+    if (platform === process.platform && path.isAbsolute(s)) s = realFromNearest(s);
     s = p.normalize(s);
     if (platform === 'win32') s = s.replace(/\//g, '\\');
     // Review 5: Windows and the default Mac disk (APFS) both ignore case.
@@ -159,7 +192,7 @@ function relation(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const norm = (x) => {
     let v = String(x);
-    if (platform === process.platform) { try { v = fs.realpathSync.native(v); } catch { /* not there */ } }
+    if (platform === process.platform && path.isAbsolute(v)) v = realFromNearest(v);
     v = p.normalize(v);
     if (platform === 'win32') v = v.replace(/\//g, '\\');
     if (platform === 'win32' || platform === 'darwin') v = v.toLowerCase();
@@ -200,18 +233,36 @@ function tmuxVerdict(env, probe = null, before = env) {
   /* No AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js audit's own verdict (tmuxInert false), whatever the socket folder. */
   let inert = Boolean(env.AGENT_WORKFORCE_TMUX_BIN);
   try { inert = require(path.join(ENGINE, 'sandbox')).audit(env).tmuxInert; } catch { /* the fallback above is the same rule */ }
-  if (!inert) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js counts tmux as the real fleet\'s (and refuses to start such a board)' };
+  // Round 4: a socket folder of its own decides first: every tmux the board runs (its own, a re-picked one, a bare tmux) talks to it.
   if (ownSocketDir(env, before)) return { verdict: 'isolated', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
+  if (!inert) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN and no socket folder of its own: the real tmux on the default socket (engine/sandbox.js refuses such a board unless told to start a half sandbox)' };
   if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
+  /* Round 4 (PigeonPete's loop): judged by the FILE the board would run: a bare name is found on PATH (bin/agent-supervisor.sh
+     command -v), and a file whose real path is one of the places the engine looks for tmux is the real tmux. Read-only. */
   const bin = env.AGENT_WORKFORCE_TMUX_BIN;
-  if (bin === 'tmux') return { verdict: 'real', why: 'the bare name tmux runs the tmux on PATH' };
-  /* Another bare name is a program found on PATH (bin/agent-supervisor.sh: command -v), which reading cannot judge. */
-  if (!/[\\/]/.test(bin)) return probe ? probe(env) : { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN names a program on PATH (' + bin + '); reading it cannot say whether it runs the real tmux (run again with --probe-tmux to ask it)' };
-  let file = false;
-  try { file = fs.statSync(bin).isFile(); } catch { file = false; }
-  if (!file) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN names no file, so the tmux on PATH runs' };
-  if (!probe) return { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program; reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
-  return probe(env);
+  const binFile = /[\\/]/.test(bin) ? (isFile(bin) ? bin : null) : whichIn(env, bin);
+  if (!binFile) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN names no program found, so the tmux in the known places runs (bin/agent-supervisor.sh)' };
+  if (isRealTmux(binFile)) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN is the real tmux (' + binFile + ') on the default socket' };
+  /* engine/runningas.js lists panes with a bare `tmux` from PATH, whatever AGENT_WORKFORCE_TMUX_BIN says: the real tmux there
+     is the real server on the default socket; another program there cannot be judged, and the probe does not ask it. */
+  const onPath = whichIn(env, 'tmux');
+  const other = Boolean(onPath) && realOf(onPath) !== realOf(binFile);
+  if (other && isRealTmux(onPath)) return { verdict: 'real', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), the real tmux, on the default socket' };
+  const pathNote = other ? { verdict: 'unknown', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), a program reading cannot judge (--probe-tmux asks AGENT_WORKFORCE_TMUX_BIN, not it)' } : null;
+  if (!probe) return pathNote || { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program (' + binFile + '); reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
+  const v = probe(env);
+  return v.verdict === 'isolated' && pathNote ? pathNote : v;
+}
+const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+const realOf = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
+function isRealTmux(f) { const r = realOf(f); return Boolean(r) && REAL_TMUX_PLACES.map(realOf).includes(r); }
+/* The first file called `name` on this environment's PATH, as a bare `name` would find it; null when there is none. */
+function whichIn(env, name) {
+  for (const d of String(env.PATH || '').split(':').filter(Boolean)) {
+    const f = path.join(d, name);
+    if (isFile(f)) return f;
+  }
+  return null;
 }
 
 /* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
@@ -281,7 +332,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform)
       : r.key === 'board-home' ? (() => { const x = relation(r.value, productValue, platform); return x === 'inside' ? null : x; })()
       : (samePath(r.value, productValue, platform) ? 'same' : null);
-    if (r.key === 'board-claude') { const real = !insideOwn(r.value, env, base); return { ...r, realInstall: real, relation: real ? 'outside the sandbox' : null }; }
+    if (r.key === 'board-claude' || r.key.startsWith('set:')) { const real = !insideOwn(r.value, env, base); return { ...r, realInstall: real, relation: real ? 'outside the sandbox' : null }; }
     return { ...r, realInstall: Boolean(rel), relation: rel };
   });
   const baseRows = inherited ? rootsFor(base, platform, homeUnder) : null;
@@ -334,6 +385,21 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     flagged.push({ key: 'systemd', label: 'the user manager systemctl --user acts on, by unit name', value: 'the real one',
       source: env.AGENT_WORKFORCE_SYSTEMD_DIR ? 'AGENT_WORKFORCE_SYSTEMD_DIR is set, which turns real systemctl --user back on (engine/linuxjob.js)' : 'no AGENT_WORKFORCE_LAUNCH (engine/linuxjob.js)' });
   }
+  /* Round 4: macOS keeps a Claude sign-in in the Keychain under a name from CLAUDE_CONFIG_DIR alone, not HOME
+     (engine/loginexpiry.js serviceNameFor), and a default-account agent's plist passes none (engine/create.js), so a
+     sandbox's default-account agents sign in as, and refresh the token of, the person's own default account. */
+  if (sandboxed && platform === 'darwin') {
+    let item = 'Claude Code-credentials';
+    try { item = require(path.join(ENGINE, 'loginexpiry')).serviceNameFor(null); } catch { /* the engine's name, as above */ }
+    flagged.push({ key: 'login', label: 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')', value: 'the real one',
+      source: 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own' });
+  }
+  /* Round 4: server.js listens on PORT, else 16180, the port the real agents and the app call. A sandbox on it, while the
+     real board is down, answers them. */
+  if (sandboxed && (!env.PORT || Number(env.PORT) === 16180)) {
+    flagged.push({ key: 'port', label: 'the port the board listens on', value: '16180, the real board\'s', source: env.PORT ? 'PORT' : 'no PORT (server.js: PORT, else 16180)' });
+  }
+  if (sandboxed) notes.push('Started from the installed app rather than this checkout, the board installs agent programs in the real install\'s runners folder whatever these say (engine/runners.js managedRoot).');
   let tmux = null;
   if (sandboxed && platform !== 'win32') {
     tmux = tmuxVerdict(env, opts.probeTmux ? (opts.probe || probeTmux) : null, base);
