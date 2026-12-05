@@ -68,7 +68,8 @@ const SETTING_FOLDERS = [
   [['XDG_CONFIG_HOME'], 'the config home Muse reads', 'engine/musestatus.js'],
   [['XDG_DATA_HOME'], 'the data home Muse sessions are backed up from', 'engine/backupsessions.js'],
 ];
-const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
+const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY'];   // round 10: engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -152,7 +153,8 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
       env.AGENT_WORKFORCE_CONFIG_ROOT ? 'AGENT_WORKFORCE_CONFIG_ROOT' : 'CLAUDE_CONFIG_DIR (scanned when it holds a projects folder)');
   }
   /* Round 4: every other folder or file setting the board honours. Each one set is judged like the board's Claude folder:
-     real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge. */
+     real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge, except
+     KOSMOS_HOME, judged unset below (the kosmos command's install). */
   for (const [names, label, where] of SETTING_FOLDERS) {
     for (const k of names.filter((n) => env[n])) {   // round 6: every name set, since a program the board starts may read the other
     const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
@@ -321,7 +323,7 @@ function tmuxVerdict(env, probe = null, before = env) {
   if (other && isRealTmux(onPath)) return { verdict: 'real', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), the real tmux, on the default socket' };
   const pathNote = other ? { verdict: 'unknown', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), a program reading cannot judge (--probe-tmux asks AGENT_WORKFORCE_TMUX_BIN, not it)' } : null;
   if (!probe) return pathNote || { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program (' + binFile + '); reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
-  const v = probe(env);
+  const v = probe === probeTmux ? probeTmux(env, undefined, undefined, undefined, before) : probe(env);
   return v.verdict === 'isolated' && pathNote ? pathNote : v;
 }
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
@@ -343,7 +345,7 @@ const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/hom
 /* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
    removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
    the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
-function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) {
+function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }, before = env) {
   const names = (r) => (r && r.status === 0 && !r.error ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
   const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
   const fmt = ['list-sessions', '-F', '#{session_name}'];
@@ -357,7 +359,7 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   const realEnv = withoutSandbox(env); delete realEnv.TMUX; delete realEnv.TMUX_PANE; delete realEnv.TMUX_TMPDIR;
   /* A TMUX_TMPDIR that is not the sandbox's own is the person's own socket folder (ownSocketDir), so the real server is
      the one there, not the default socket. */
-  if (env.TMUX_TMPDIR && !ownSocketDir(env)) realEnv.TMUX_TMPDIR = env.TMUX_TMPDIR;
+  if (env.TMUX_TMPDIR && !ownSocketDir(env, before)) realEnv.TMUX_TMPDIR = env.TMUX_TMPDIR;
   const real = names(run(realBin, fmt, { env: realEnv, encoding: 'utf8', timeout: 5000 }));
   if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
   const shared = mine.filter((n) => real.includes(n));
@@ -487,6 +489,13 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const hit = ports.find((n) => real.has(n));
     if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
       source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + (env.KOSMOS_PORT ? ', KOSMOS_PORT=' + env.KOSMOS_PORT : '') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
+  }
+  /* Round 10: the kosmos command with no KOSMOS_HOME runs the install it lives in, the real one (install/kosmos: its
+     own folder), and there removes the real board's stop marker, writes its pid file and runs its app. How the board
+     will be started cannot be read, so an unset KOSMOS_HOME is flagged: set it inside the sandbox, or it is not one. */
+  if (sandboxed && platform !== 'win32' && !env.KOSMOS_HOME) {
+    flagged.push({ key: 'kosmos-home', label: 'the install the kosmos command starts the board from', value: 'the real one (the folder the kosmos command lives in)',
+      source: 'no KOSMOS_HOME (install/kosmos: its own folder; there it removes board.stopped, writes board.pid and runs app/server.js)' });
   }
   /* Round 8 (PigeonPete's loop): sign-ins carried in the environment. bin/agent-supervisor.sh hands GH_TOKEN and
      CLOUDFLARE_API_TOKEN to every agent pane, gh reads GH_TOKEN or GITHUB_TOKEN before its folder, and Claude Code

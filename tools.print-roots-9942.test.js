@@ -23,7 +23,7 @@ for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[
 delete base.CLAUDE_CONFIG_DIR;
 delete base.TMUX_TMPDIR;   // review 7: never inherit the runner's own socket folder
 for (const k of roots.SIGNIN_VARS) delete base[k];   // CI sets GH_TOKEN for its steps; a sign-in is judged on its own test
-for (const k of ['KOSMOS_PORT', 'KOSMOS_TMUX_BIN_PICKED']) delete base[k];
+for (const k of ['KOSMOS_PORT', 'KOSMOS_TMUX_BIN_PICKED', 'KOSMOS_HOME', 'KOSMOS_INSTALLED_HOME']) delete base[k];
 delete base.KOSMOS_TMUX_BIN_PICKED; delete base.KOSMOS_TMUX_BIN_PICKED_AS;   // review 8: nor a launcher's tmux pick
 
 /* Review 6: an inert tmux is an existing SMALL file (a stub script); a missing path or a bare name runs the real one. One
@@ -35,7 +35,7 @@ function sandboxEnv(dir) {
   const home = path.join(dir, 'home');
   return {
     ...base,
-    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999',
+    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999', KOSMOS_HOME: path.join(home, 'kosmos-install'),
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
     AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: a stub, as a whole sandbox has
     TMUX_TMPDIR: path.join(dir, 'data', 'tmux'),   // PigeonPete: and its own socket folder, the one thing that decides its server without running anything
@@ -201,6 +201,7 @@ test('kosmos#9942 review 5: a link to a real folder is the real folder, and an u
   const link = path.join(dir, 'link-to-real-workers');
   let linked = true;
   try { fs.symlinkSync(realWorkers, link, 'junction'); } catch { linked = false; }   // a junction needs no admin rights
+  assert.ok(linked, 'premise: a junction could not be made, so the link arm would not run');
   if (linked) {
     const keys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: link }, 'win32').flagged.map((x) => x.key);
     assert.ok(keys.includes('workers'), 'a junction to the real workers folder passed as isolated: ' + JSON.stringify(keys));
@@ -606,4 +607,16 @@ const oo = fs.openSync; fs.openSync = function (...a) { if (/[wa+]/.test(String(
   const log = fs.readFileSync(out, 'utf8');
   assert.match(log, /WRITE writeFileSync .*x\.txt/, 'CONTROL: the logger missed a write: ' + log);
   assert.match(log, /SPAWN /, 'CONTROL: the logger missed a spawn: ' + log);
+});
+
+test('kosmos#9942 (PigeonPete round 10): no KOSMOS_HOME means the kosmos command starts the real install; every sign-in variable', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const noKh = { ...sb }; delete noKh.KOSMOS_HOME;
+  const r = roots.report(noKh, 'linux', { uid: 1000 });
+  assert.ok(r.flagged.some((x) => x.key === 'kosmos-home'), 'no KOSMOS_HOME read as the sandbox\'s own install');
+  assert.ok(!roots.report(sb, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'kosmos-home'), 'CONTROL: a KOSMOS_HOME of its own flagged');
+  for (const k of ['ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY']) {
+    assert.ok(roots.report({ ...sb, [k]: 'x' }, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'token:' + k), k + ' passed');
+  }
 });
