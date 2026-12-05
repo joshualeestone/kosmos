@@ -110,3 +110,23 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
   forms is a wider engine change than this card).
 - NIT fixed: the socket folder compares as relation() does (links, Mac case). NIT left: a corrupt world marker drops
   the three roots, which is the engine's own rule (preWorldEnv), so the tool follows it.
+
+### PigeonPete's loop, round 2 (Opus, blind): one BLOCKER, three WARNINGs, all fixed
+- BLOCKER (measured): a tester's own DATA/PROJECTS/WORKERS over an INHERITED named-Kosmos marker of the real install
+  were erased by preWorldEnv, so a half-sandbox read as "the product's own", exit 0. The board reads its roots straight
+  from its environment, so the marker is now put back only while all three roots are still the world's own
+  (worlds.envOverridesFor); otherwise the roots set are the ones judged, with a note. Test; the old rule (both places)
+  turns it red. The round 9 sandbox-world fixture moved only DATA; it now uses envOverridesFor, as a real world does.
+- WARNING (measured): macOS launchd labels. Every board shares the account's one gui domain; only the label keeps a
+  sandbox's agents apart. The tool now asks engine/create.js launchScopeFor with a live board's inputs
+  (accountLaunchAgentsDir, folderHasScopedJob, folderHasBareJob, now exported): bare labels are flagged; a named
+  world's labels are flagged when the real install has that world, and cannot-tell when that cannot be read. Test with
+  a control; mutant red.
+- WARNING (measured): --probe-tmux listed the real server on the default socket while ownSocketDir called the person's
+  own TMUX_TMPDIR the real one. It now keeps that TMUX_TMPDIR. Test with a control; mutant red.
+- WARNING: a relative (unresolved) folder now counts as cannot tell (exit 2), not real (exit 1). Test changed; mutant red.
+- NIT fixed: a board home AROUND the real home (the import scan walks it) is flagged; one inside it is not (control).
+- NIT fixed: Linuxbrew's tmux is among the real tmux places. NIT left: KOSMOS_TMUX_BIN_PICKED=1 says real even for a
+  board started without the CLI; the note says so and it errs toward caution.
+- Live: the tool spawns nothing and writes nothing on a product run and a sandbox run (a logger whose control, the
+  --probe-tmux run, logs 2 spawns).
