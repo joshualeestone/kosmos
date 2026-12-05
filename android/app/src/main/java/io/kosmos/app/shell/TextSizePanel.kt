@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +35,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -43,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -71,6 +74,19 @@ private fun saveStep(context: Context, step: Int) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(TextSizeLogic.storeKey, step).apply()
 }
 
+/**
+ * A density whose sp is linear: 1 sp is exactly fontScale dp. Compose's own Density routes sp through Android 14's
+ * non-linear font tables for a fontScale of about 1.03 and up (FontScaling's default toDp/toSp), while the board's rem
+ * text is linear, so the preview would drift from a real message at every step above 100% (review 1).
+ */
+internal class LinearDensity(override val density: Float, override val fontScale: Float) : Density {
+    override fun TextUnit.toDp(): Dp {
+        check(type == TextUnitType.Sp) { "Only sp can convert to dp" }
+        return Dp(value * fontScale)
+    }
+    override fun Dp.toSp(): TextUnit = (value / fontScale).sp
+}
+
 /** The app's root: reads the phone's own scale, then draws everything under it at [TextSizeLogic.factor]. */
 @Composable
 fun AppTextSize(content: @Composable () -> Unit) {
@@ -80,7 +96,7 @@ fun AppTextSize(content: @Composable () -> Unit) {
     val state = AppTextSizeState(step, phoneScale) { s -> step = TextSizeLogic.step(s); saveStep(context, step) }
     val density = LocalDensity.current.density
     CompositionLocalProvider(
-        LocalDensity provides Density(density, state.factor.toFloat()),
+        LocalDensity provides LinearDensity(density, state.factor.toFloat()),
         LocalAppTextSize provides state,
     ) { content() }
 }
@@ -99,7 +115,8 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     Column(modifier = modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("Text size", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+        // A fixed size, so the row under it, and its two buttons, stay at one place on screen at every step (Mona Lisa).
+        Text("Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp), lineHeight = fixedSp(20.dp), color = colors.onSurfaceVariant)
 
         // 1. The control row: a fixed height, the two buttons pinned to its ends.
         Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -132,10 +149,13 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
                 },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Bubble(TextSizeLogic.previewMine, mine = true)
+            // The board's bubble is at most 85% of the conversation's width: here, of the panel's.
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Box(modifier = Modifier.fillMaxWidth(0.85f), contentAlignment = Alignment.CenterEnd) {
+                    Bubble(TextSizeLogic.previewMine, mine = true)
+                }
             }
-            Row(modifier = Modifier.fillMaxWidth()) { Bubble(TextSizeLogic.previewAgent, mine = false) }
+            Box(modifier = Modifier.fillMaxWidth(0.85f)) { Bubble(TextSizeLogic.previewAgent, mine = false) }
         }
 
         // 3. Reset, only while not at 100%, below the preview so its coming and going moves nothing under the thumb.
@@ -159,7 +179,11 @@ private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boo
         modifier = Modifier.size(48.dp)
             .alpha(if (enabled) 1f else 0.35f)   // at an end it stays in place, dimmed: never hidden
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .clearAndSetSemantics {
+                contentDescription = label   // TalkBack says "Smaller text" or "Larger text", not the glyph
+                role = Role.Button
+                if (!enabled) disabled()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(glyph, fontSize = fixedSp(glyphSize), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -171,7 +195,7 @@ private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boo
 private fun Bubble(text: String, mine: Boolean) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
-    val base = Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.85f).dp).padding(0.dp)
+    val base = Modifier
     val drawn = if (mine) base.border(1.dp, colors.outlineVariant, shape).background(colors.surface, shape)
     else base.background(colors.surfaceVariant, shape)
     Text(

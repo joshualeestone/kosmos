@@ -13,7 +13,8 @@ import java.util.Locale
  * One number drives everything, [factor]: the phone's font scale times the step, capped at [largestTotal]. Compose
  * text gets it as LocalDensity's fontScale; board pages get it as the root font size ([pageScript]), which is the
  * board's own #9468 rule (every size in rem follows; the px it kept for badges and avatars stays fixed). So the
- * preview and a real message are the same size by construction (the #9831 lesson).
+ * preview and a direct message are the same size by construction (the #9831 lesson), provided both are linear: the
+ * Compose density is LinearDensity (Compose's own would put sp through Android 14's non-linear font tables).
  */
 object TextSizeLogic {
     /** The five positions, as on the board: one smaller, the default, three larger. */
@@ -36,7 +37,8 @@ object TextSizeLogic {
     const val previewAgent = "Yes. They are in your Files, with the three decisions at the top."
 
     /** A real message's size and line height on the board at 100% (--msg-text-size .8125rem, --msg-text-leading
-     *  1.125rem, at the WebView's 16px root): the preview draws these times [factor], as the page does. */
+     *  1.125rem, at the WebView's 16px root): the preview draws these times [factor], as the page does. That is a
+     *  direct message (#d-dmthread .msg-bd), as on the board's own preview; a project room's message is 15 on 24. */
     const val messageSize = 13.0
     const val messageLeading = 18.0
 
@@ -88,11 +90,13 @@ object TextSizeLogic {
     fun cssNumber(factor: Double): String = String.format(Locale.ROOT, "%.4f", factor).trimEnd('0').trimEnd('.')
 
     /** The style board pages get. The root font size is the app's factor alone: the Mac's own Text Size (the board's
-     *  --text-scale) does not reach pages in the app, so "100%" here means what the phone gives. The board's own Text
-     *  Size section and its button are hidden in the app, so there are not two controls called Text Size. */
+     *  --text-scale) does not reach pages in the app, so "100%" here means what the phone gives. The ways into the
+     *  board's own Text Size are hidden in the app (its Settings button, and the profile menu's copy that pnavFill
+     *  makes from that button), so there are not two controls called Text Size. The section itself is left alone: a
+     *  ?sec=text address then shows the board's control rather than an empty page. */
     fun pageCss(factor: Double): String =
         "html { font-size: calc(100% * " + cssNumber(factor) + ") !important; } " +
-            "#s-sec-text, [data-go=\"text\"] { display: none !important; }"
+            "#s-nav [data-go=\"text\"], #pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"
 
     /** Whether a page shown now gets the style on a step: only the board's own origin, the one the document-start
      *  script is allowed on (BoardSessionScripts allows no other). A Mac-hosted page is not reached, as markScript is not. */

@@ -141,4 +141,10 @@ class BoardTextSizeScript(
         }
         if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
     }
+
+    /** After a page finishes: only a WebView with no document-start feature needs the size put on again (review 1). */
+    fun afterLoad(factor: Double) {
+        if (handler != null) return
+        if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)
+    }
 }

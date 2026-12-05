@@ -1,6 +1,9 @@
 package io.kosmos.app
 
+import io.kosmos.app.shell.LinearDensity
 import io.kosmos.app.shell.TextSizeLogic
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,9 +29,9 @@ class TextSizeLogicTest {
     }
 
     @Test fun itStartsFromThePhonesOwnScale() {
-        near(1.3, TextSizeLogic.factor(1.3f, 1), "100% is what the phone gives")
-        near(1.3 * 1.125, TextSizeLogic.factor(1.3f, 2), "112.5% of the phone's own")
-        near(0.85 * 0.875, TextSizeLogic.factor(0.85f, 0), "smaller is never capped")
+        near(1.3f.toDouble(), TextSizeLogic.factor(1.3f, 1), "100% is what the phone gives")
+        near(1.3f.toDouble() * 1.125, TextSizeLogic.factor(1.3f, 2), "112.5% of the phone's own")
+        near(0.85f.toDouble() * 0.875, TextSizeLogic.factor(0.85f, 0), "smaller is never capped")
     }
 
     @Test fun aStoredOrUnreadableValueFallsBackSafely() {
@@ -94,7 +97,8 @@ class TextSizeLogicTest {
         val css = TextSizeLogic.pageCss(1.25)
         assertTrue(css, css.contains("html { font-size: calc(100% * 1.25) !important; }"))
         assertFalse("the Mac's --text-scale does not multiply in", css.contains("--text-scale"))
-        assertTrue("the board's own section and its button are hidden", css.contains("#s-sec-text, [data-go=\"text\"] { display: none !important; }"))
+        assertTrue("its Settings button and the profile menu's copy are hidden", css.contains("#s-nav [data-go=\"text\"], #pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"))
+        assertFalse("the section itself is left, so ?sec=text is not an empty page", css.contains("#s-sec-text"))
         val js = TextSizeLogic.pageScript(1.25)
         assertTrue("one style element, replaced on each step", js.contains("getElementById('kapp-textsize')"))
         assertTrue(js.contains("s.textContent = 'html { font-size: calc(100% * 1.25) !important; }"))
@@ -110,13 +114,28 @@ class TextSizeLogicTest {
         assertFalse(TextSizeLogic.appliesTo("https://login.kosmosplus.com/", "not a url"))
     }
 
+    /** Review 1: Compose's own Density puts sp through Android 14's non-linear tables, the board's rem is linear. The
+     *  app's density must keep 1 sp = fontScale dp at every step, or the preview drifts from a real message. */
+    @Test fun nativeTextIsLinearLikeTheBoardsRem() {
+        for (f in listOf(0.875f, 1f, 1.125f, 1.375f, 2f)) {
+            val d = LinearDensity(density = 2.625f, fontScale = f)
+            with(d) {
+                assertEquals("18 sp at $f", 18f * f, 18.sp.toDp().value, 1e-4f)
+                assertEquals("13 sp at $f", 13f * f, 13.sp.toDp().value, 1e-4f)
+                assertEquals("and back", 20f, 20.dp.toSp().toDp().value, 1e-4f)
+                assertEquals("18 sp in px at $f", 18f * f * 2.625f, 18.sp.toPx(), 1e-3f)
+            }
+        }
+    }
+
     /** The words and names the app hides or copies are the board's: if the board renames them, this goes red. */
     @Test fun theBoardStillHasWhatTheAppCopiesAndHides() {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null && !File(dir, "web/index.html").isFile) dir = dir.parentFile
         val page = File(dir ?: error("no web/index.html above ${System.getProperty("user.dir")}"), "web/index.html").readText()
         assertTrue("the board's Text Size section id", page.contains("id=\"s-sec-text\""))
-        assertTrue("its Settings button", page.contains("data-go=\"text\""))
+        assertTrue("its Settings button, in #s-nav", Regex("<nav[^>]*id=\"s-nav\"").containsMatchIn(page) && page.contains("data-go=\"text\""))
+        assertTrue("the profile menu is filled from #s-nav buttons, keyed data-pnav-sec", page.contains("id=\"pnav-settings\"") && page.contains("it.dataset.pnavSec = b.dataset.go"))
         assertTrue("the steps", page.contains("const TSZ_STEPS = [87.5, 100, 112.5, 125, 137.5];"))
         assertTrue("the default's label", page.contains("'100% (default)'"))
         assertTrue("the preview, mine", page.contains(">" + TextSizeLogic.previewMine + "<"))
