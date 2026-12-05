@@ -45,13 +45,17 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller =
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
 object ChatPollers {
     private val pollers = HashMap<String, ChatPoller>()
-    private val scopes = HashMap<String, kotlinx.coroutines.CoroutineScope>()
+    /** Keyed by the poller itself, not its Mac and agent: after [clear], a poller still held by an open chat is not the
+     *  new one for its key, and its taps must never run in the new one's scope. */
+    private val scopes = java.util.IdentityHashMap<ChatPoller, kotlinx.coroutines.CoroutineScope>()
+    private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
     fun get(mac: String, session: String): ChatPoller = pollers.getOrPut("$mac|$session") { makeChatPoller(mac, session) }
     /** Where a poller's sends and retries run: lives as the poller does, so leaving the chat or rotating never cancels a
      *  send in flight (BoardClient owns them on the iPhone, not the view). */
-    fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope = scopes.getOrPut(poller.mac + "|" + poller.session) {
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
-    }
+    fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope =
+        // A poller dropped by clear() (an account change) gets a cancelled scope: its sends do not go out at all.
+        if (pollers[poller.mac + "|" + poller.session] !== poller) dead
+        else scopes.getOrPut(poller) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
     fun clear() {
         scopes.values.forEach { it.cancel() }
         scopes.clear(); pollers.clear()

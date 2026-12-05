@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -152,8 +153,11 @@ fun ChatScreen(
                         else Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
-                    for (pending in state.pending) SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,
-                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted.
+                    for (pending in state.pending) key(pending.id) {
+                        SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,
+                            onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                    }
                 }
             }
             if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
@@ -341,7 +345,8 @@ private fun SentRow(
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
         Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
-            role = Role.Button,
+            // A button only when tapping does something; otherwise only the long press (Copy, Delete) is offered.
+            role = if (pending.failed && agentRunning) Role.Button else null,
             onClickLabel = if (pending.failed && agentRunning) "Try again" else null,
             onLongClickLabel = "More",
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
@@ -409,7 +414,9 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
                     value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
                     textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
                     cursorBrush = SolidColor(p.link),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).semantics { contentDescription = Chat.placeholder(name) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp)
+                        // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
+                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
                 )
             }
             // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.

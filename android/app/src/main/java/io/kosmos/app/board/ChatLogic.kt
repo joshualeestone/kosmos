@@ -108,11 +108,32 @@ object Chat {
     // MARK: what can be sent
 
     /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
-    fun sameWords(s: String): String = s.split(unicodeSpace).filter { it.isNotEmpty() }.joinToString(" ")
+    /** A deny-only permission the Mac described well enough to act on (the iPhone's parseDenyOnly): a choice 1 to 9, and
+     *  a label and the question asked, both non-empty. Anything less is not read as a permission. */
+    fun denyOnly(any: Any?): Boolean {
+        val d = any as? Map<*, *> ?: return false
+        val n = (d["n"] as? Number)?.toDouble() ?: return false
+        return n == Math.floor(n) && n in 1.0..9.0 &&
+            (d["label"] as? String)?.isNotEmpty() == true && (d["asked"] as? String)?.isNotEmpty() == true
+    }
 
-    /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it (Java's
-     *  plain `\s` is ASCII only). */
-    private val unicodeSpace = Regex("(?U)\\s+")
+    fun sameWords(s: String): String = s.foldSpaces { isSpace(it) }
+
+    /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it. Not a
+     *  regex: Java's plain `\s` is ASCII only, and the `(?U)` flag that widens it on a desktop JVM is a syntax error on
+     *  Android's ICU engine (it crashed the chat on a device while every JVM test passed). */
+    private fun isSpace(c: Char): Boolean = Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFEFF'
+
+    private inline fun String.foldSpaces(space: (Char) -> Boolean): String {
+        val out = StringBuilder()
+        var gap = false
+        for (c in this) {
+            if (space(c)) { gap = out.isNotEmpty(); continue }
+            if (gap) { out.append(' '); gap = false }
+            out.append(c)
+        }
+        return out.toString()
+    }
 
     fun fitsBoard(text: String): Boolean {
         val said = sameWords(text)
@@ -199,7 +220,7 @@ object Chat {
                 retryable = d["retryable"] == true
                 retrying = d["retrying"] == true
             }
-            val permission = kind == "question" && (row["permission"] is Map<*, *> || row["denyOnly"] != null)
+            val permission = kind == "question" && (row["permission"] is Map<*, *> || denyOnly(row["denyOnly"]))
             val files = row["attachment"] != null || (row["attachments"] as? List<*>)?.isNotEmpty() == true
             val way = when {
                 row["draft"] == true -> WayThrough.DRAFT

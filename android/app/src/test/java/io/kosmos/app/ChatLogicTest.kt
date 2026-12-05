@@ -76,6 +76,16 @@ class ChatLogicTest {
         assertNull(Chat.sendBlocked("hi"))
     }
 
+    @Test fun aDenyOnlyPermissionMustBeWellFormedLikeTheIPhones() {
+        assertTrue(Chat.denyOnly(mapOf("n" to 2, "label" to "No", "asked" to "Run it?")))
+        assertTrue(Chat.denyOnly(mapOf("n" to 2.0, "label" to "No", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(emptyMap<String, Any>()))
+        assertFalse(Chat.denyOnly(false))
+        assertFalse(Chat.denyOnly(mapOf("n" to 10, "label" to "No", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(mapOf("n" to 2, "label" to "", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
+    }
+
     @Test fun noBreakSpacesFoldLikeTheBoardsWhitespace() {
         assertEquals("a b", Chat.sameWords("a\u00A0\u00A0b"))
         assertFalse(Chat.fitsBoard("\u00A0\u2003"))

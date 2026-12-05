@@ -241,6 +241,19 @@ class ChatPollerTest {
         assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
     }
 
+    @Test fun tryAgainOnARowNotOfferedSaysNothingEvenWithNoSession() = runBlocking {
+        val kept = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "placed")))), contentType = json)
+        var cookie: String? = "tok"
+        val m = Mac(kept)
+        val p = ChatPoller(mac, "dana", m.net, { cookie })
+        p.readOnce()
+        cookie = null
+        p.retryRow(p.state.value.thread!!.rows.single())
+        assertNull(p.state.value.note)
+        assertEquals(1, m.calls)
+    }
+
     @Test fun tryAgainOnARowWithNoSessionSaysSo() = runBlocking {
         val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
             "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)

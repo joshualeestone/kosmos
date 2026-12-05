@@ -187,6 +187,9 @@ class ChatPoller(
     /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
     suspend fun retryRow(row: Chat.Row) {
         val at = row.atRaw ?: return
+        // Offered at all? Checked first, as the iPhone's sendAgain does, so a tap on a row not offered says nothing.
+        val offered = _state.value.let { s0 -> Chat.failedLine(row, s0.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s0.flying) }
+        if (offered?.canRetry != true) return
         // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
         // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
         val request = Chat.retryRequest(mac, session, cookie(), row.text, at)

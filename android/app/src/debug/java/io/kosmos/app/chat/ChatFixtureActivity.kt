@@ -15,7 +15,7 @@ import io.kosmos.app.board.ChatPoller
 /**
  * Debug builds only: ChatScreen over fixed rows, so the screen can be photographed on an emulator without a Mac
  * (kosmos#8046 slice 3). `am start -n io.kosmos.app/.chat.ChatFixtureActivity --es show <conversation|empty|loading|failed>`.
- * Sends here go nowhere: a send is shown as kept by the Mac.
+ * Sends here go nowhere: the box clears and nothing is shown.
  */
 class ChatFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
