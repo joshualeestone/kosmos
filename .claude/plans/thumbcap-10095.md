@@ -15,7 +15,8 @@ The post carried three PNGs. The 1.2 MB and 1.4 MB ones drew their pictures; the
 ## Decided
 - 12 MB, not 25 MB: covers phone screenshots and ordinary photos. The cost is the download plus a short shrink to 192 px; peak memory of that shrink on a 12 MB PNG was not measured.
 - Review 1: the shrink now runs off the main actor (as a link preview's picture), so a large picture cannot hitch a scroll; and a picture whose download keeps failing (no answer, 5xx, a page in place of a picture) is downloaded at most `BoardClient.thumbnailTries` (3) times, not on every scroll.
-- Review 2: after those 3 it is tried again once `thumbnailRetryAfter` (120 s) has passed, so a short outage does not leave the symbol for the whole run; and shrinks run one at a time (an actor), since each holds a whole file while it decodes.
+- Review 2: after those 3 it is tried again once `thumbnailRetryAfter` (120 s) has passed, so a short outage does not leave the symbol for the whole run; and decodes run one at a time (an actor). Downloads are not limited.
+- Review 3: a download cancelled because its row scrolled away counts no try; the wait reads the client's clock (env.now), so tests move it.
 - Rejected for now: a small copy made by the Mac. It needs no limit but needs an image shrinker on Windows and Linux boards, which they lack. Follow-up line on the card.
 - Not changed: a 4xx, or a picture that could not be shrunk, is still not asked again (not what happened here).
 
@@ -23,4 +24,4 @@ The post carried three PNGs. The 1.2 MB and 1.4 MB ones drew their pictures; the
 That a few MB per picture on cellular is acceptable. Low Data Mode is not handled separately.
 
 ## Verify
-iPhone logic suites (room, settings, main) and build-for-testing. No simulator on the shared Mac while Josh uses its board.
+iPhone logic suites (room, settings, main) and build-for-testing. No simulator on the shared Mac while Josh uses its board, so the card's outcome (his 4.1 MB picture drawing on his phone) is reasoned from the code and the logic tests, not observed; it is checked on his phone once the build carrying it ships.
