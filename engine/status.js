@@ -7276,42 +7276,6 @@ function newestReplyAt(text) {
   return null;
 }
 
-/* kosmos#9965: whether the agent's session that started at `startMs` (ms, tmux's start, whole seconds) has answered
-   anything: true when its transcript's newest reply (newestReplyAt: a real assistant row, not an API error or a
-   `<synthetic>` row) is at or after that start, false when it is before it, and null when it cannot be told. Claude Code
-   writes no transcript before a session's first message, so a fresh session's newest transcript is the previous
-   session's, whose last reply is older than this start: that reads false. Review 2: that old file is also what is found
-   when the CURRENT session's file cannot be seen (a folder configRoots does not scan, a vendor account's `~/.kosmos-*`)
-   or when the session resumed an old conversation, so false needs more than an old reply:
-   - `opts.root`, the config folder the running process reads (paneProcessReadAsync): the file must be under that
-     folder's `projects` (real paths, so a projects folder shared by link still matches), or the reading is null;
-   - the file must not have been written at or after the start (a resume, a prompt or any row of this session writes to
-     it), or the reading is null.
-   Null also for no start, no transcript, a root not given, or no reply with a readable timestamp in the tail. Only the
-   Mac and Linux job starts a NEW conversation every time (the Windows supervisor resumes the same one): the caller
-   decides where false means "has nothing in context". Never throws. */
-function repliedSinceStart(agentName, exactSession, startMs, opts = {}) {
-  if (!Number.isFinite(startMs) || typeof opts.root !== 'string' || !opts.root) return null;
-  try {
-    const file = transcriptFor(agentName, exactSession);
-    if (!file) return null;
-    const real = fs.realpathSync(file);
-    const under = fs.realpathSync(path.join(opts.root, 'projects')) + path.sep;
-    if (!real.startsWith(under)) return null;
-    const at = newestReplyAt(tailBytes(file, 65536).text);
-    if (at === null) return null;
-    if (at >= startMs) return true;
-    if (fs.statSync(file).mtimeMs >= startMs) return null;
-    /* Review 3: the file is the registry's pick when there is one (transcriptFor), and a stale registry entry names an
-       old file while the session writes another. Any transcript beside it written since the start says this session
-       has a file: cannot be told. */
-    const dir = path.dirname(file);
-    for (const f of fs.readdirSync(dir)) {
-      if (f.endsWith('.jsonl') && fs.statSync(path.join(dir, f)).mtimeMs >= startMs) return null;
-    }
-    return false;
-  } catch { return null; }
-}
 /* kosmos#9965 review 3: the config folder a process reads, from its `ps eww` text: its CLAUDE_CONFIG_DIR, or ~/.claude
    when that is unset. "Unset" only when the text shows the environment at all (a HOME= entry, which the supervisor
    always passes): text with no environment in it is unreadable, null, never the default folder. */
@@ -7322,21 +7286,52 @@ function rootFromPsEnv(text) {
   if (ccd) return ccd;
   return /(^|\s)HOME=\S/.test(t) ? path.join(os.homedir(), '.claude') : null;
 }
-/* kosmos#9965 review 2: the running claude of a pane, read from its own process (pane_pid IS the claude process, as
-   paneCcdRead measured): { root, cmd }. `root` is the config folder it reads (its CLAUDE_CONFIG_DIR, or ~/.claude when
-   that is unset), `cmd` its command line; either is null when it cannot be read. Never throws. */
-async function paneProcessReadAsync(target) {
-  const none = { root: null, cmd: null };
+/* kosmos#9965 review 4: the conversation a pane's claude holds, from Claude Code's own record of its process,
+   `<config>/sessions/<pid>.json`: { root, sessionId }, or null when it cannot be read. The record follows the
+   conversation the process holds, whatever led to it (measured 12-04 on 2.1.337: `/clear` gave it a new id, an
+   in-session `/resume` put the resumed id back, and `--resume` starts with that id). The claude is the pane's first
+   process (the supervisor execs it) or a child of it (/recover-sessions types `claude --resume` into a shell). A record
+   counts only when it names this process and this pane (its `tmux` ends in the pane's id). Never throws. */
+async function paneSessionReadAsync(target) {
   try {
-    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid}']);
-    if (!d.ran || d.status !== 0) return none;
-    const pid = String(d.out).trim();
-    if (!/^\d+$/.test(pid)) return none;
-    const c = await shDetailAsync('ps', ['-o', 'command=', '-p', pid]);
-    const cmd = c.ran && c.status === 0 && String(c.out).trim() ? String(c.out).trim() : null;
-    const e = await shDetailAsync('ps', ['eww', pid]);
-    return { root: e.ran && e.status === 0 ? rootFromPsEnv(e.out) : null, cmd };
-  } catch { return none; }
+    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid} #{pane_id}']);
+    if (!d.ran || d.status !== 0) return null;
+    const [pid, paneId] = String(d.out).trim().split(/\s+/);
+    if (!/^\d+$/.test(pid || '') || !/^%\d+$/.test(paneId || '')) return null;
+    const kids = await shDetailAsync('pgrep', ['-P', pid]);
+    const pids = [pid].concat(kids.ran && kids.status === 0 ? String(kids.out).split(/\s+/).filter((p) => /^\d+$/.test(p)) : []);
+    for (const p of pids) {
+      const e = await shDetailAsync('ps', ['eww', p]);
+      if (!e.ran || e.status !== 0) continue;
+      const root = rootFromPsEnv(e.out);
+      if (!root) continue;
+      let rec;
+      try { rec = JSON.parse(fs.readFileSync(path.join(root, 'sessions', p + '.json'), 'utf8')); } catch { continue; }
+      if (!rec || String(rec.pid) !== p || typeof rec.sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(rec.sessionId)) continue;
+      if (!String(rec.tmux || '').endsWith('.' + paneId)) continue;
+      return { root, sessionId: rec.sessionId };
+    }
+    return null;
+  } catch { return null; }
+}
+/* kosmos#9965 review 4: whether the conversation `sessionId` has answered anything: false when it has no transcript
+   under `root`'s projects (Claude Code writes none before the first message) or one with no real reply (hasReplied:
+   not an API error or a `<synthetic>` row), true when it has a reply (a resumed conversation's old replies count:
+   that session holds them), null when it cannot be told (no root or id, more than one file, the projects folder
+   unreadable). Never throws. */
+function conversationReplied(root, sessionId) {
+  if (typeof root !== 'string' || !root || typeof sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(sessionId)) return null;
+  try {
+    const projects = path.join(root, 'projects');
+    const found = [];
+    for (const dir of fs.readdirSync(projects)) {
+      const f = path.join(projects, dir, sessionId + '.jsonl');
+      if (fs.existsSync(f)) found.push(f);
+    }
+    if (found.length === 0) return false;
+    if (found.length > 1) return null;
+    return hasReplied(found[0], '', false);
+  } catch { return null; }
 }
 
 /* kosmos#8601 review 1: whether the agent's job names a Claude model other than `readId` (the transcript's). Only a
@@ -11341,7 +11336,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
      transcript is the most-shipped defect in this codebase, and the two would
      disagree the first time the synthetic-row rule below moves. */
   readModel,
-  repliedSinceStart, paneProcessReadAsync, rootFromPsEnv, // kosmos#9965
+  paneSessionReadAsync, conversationReplied, rootFromPsEnv, // kosmos#9965
   // ⚠️ EXPORTED so `engine/chat.js` can show the person the part of the screen
   // that produced the NEEDS_YOU verdict. It is exported rather than copied for
   // the reason `countAgents` is: a private second copy is two derivations of

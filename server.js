@@ -3997,26 +3997,23 @@ function moveHandoffDeps(o = {}) {
   const cannotTurn = (card) => !!card && (card.state === 'rate_limited' || card.state === 'auth_failed');
   /* kosmos#9965: a session that has answered nothing since it started has nothing to hand over: asked, it rebuilds a
      handoff from notes and git, and the next session acts on that as if it were the agent's own (PigeonPete's switch,
-     12-04). Asked only of a Claude agent on a Mac or Linux pane, where every start is a new conversation (the Windows
-     supervisor resumes the same one, so a session there keeps its context with no new turn). Only a measured "no reply
-     since this start" skips the ask: a session start or transcript that cannot be read asks, as before. Review 1: only an
-     IDLE card is skipped; a fresh session busy on its first turn has a request in hand and no reply row yet, and is
-     asked. */
-  const repliedSince = o.repliedSince || ((n, session, startMs, opts) => require('./engine/status').repliedSinceStart(n, session, startMs, opts));
-  const paneProcess = o.paneProcess || ((target) => require('./engine/status').paneProcessReadAsync(target));
+     12-04). Judged only for a Claude agent on a Mac or Linux pane (Windows has no tmux pane to read; its supervisor
+     resumes the same conversation anyway). Only a measured "the conversation it holds has no reply" skips the ask:
+     anything that cannot be read asks, as before. Review 1: only an IDLE card is skipped; a fresh session busy on its
+     first turn has a request in hand and no reply row yet, and is asked. */
+  const paneSession = o.paneSession || ((target) => require('./engine/status').paneSessionReadAsync(target));
+  const replied = o.conversationReplied || ((root, id) => require('./engine/status').conversationReplied(root, id));
   const platform = o.platform || process.platform;
-  /* Review 2: a claude started with --resume / -r or --continue / -c (a person, or /recover-sessions, resuming by hand)
-     holds an old conversation with no new reply: it has context, so it is asked. */
-  const RESUMED = /(^|\s)(--resume|--continue|-r|-c)(?=\s|=|$)/;
-  const freshAndEmpty = async (name, session, card, start) => {
-    if (platform === 'win32' || !card || card.state !== 'idle' || String(card.runner || 'claude') !== 'claude') return false;
-    if (!card.target) return false;
-    let proc = null;
-    try { proc = await paneProcess(card.target); } catch { proc = null; }
-    if (!proc || !proc.root || !proc.cmd || RESUMED.test(proc.cmd)) return false;
-    let replied = null;
-    try { replied = repliedSince(name, session, start, { root: proc.root }); } catch { replied = null; }
-    return replied === false;
+  /* Review 4: read from Claude Code's own record of the pane's process, which follows the conversation it holds
+     (a resume by flag, by /resume, or by /recover-sessions' shell): only a conversation with no reply at all skips. */
+  const freshAndEmpty = async (card) => {
+    if (platform === 'win32' || !card || card.state !== 'idle' || String(card.runner || 'claude') !== 'claude' || !card.target) return false;
+    let sess = null;
+    try { sess = await paneSession(card.target); } catch { sess = null; }
+    if (!sess || !sess.root || !sess.sessionId) return false;
+    let r = null;
+    try { r = replied(sess.root, sess.sessionId); } catch { r = null; }
+    return r === false;
   };
   return {
     ask: async (rawName) => {
@@ -4032,9 +4029,9 @@ function moveHandoffDeps(o = {}) {
       }
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
-      if (await freshAndEmpty(name, session, card, start)) {
+      if (await freshAndEmpty(card)) {
         // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
-        return { asked: false, why: 'it had answered nothing since its session started, so it had nothing to hand over.' };
+        return { asked: false, why: 'it had not answered anything yet, so it had nothing to hand over.' };
       }
       const snap = handoffFileSnap(session);
       before.set(name, { start, at: Date.now() });

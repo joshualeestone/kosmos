@@ -1,134 +1,140 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * kosmos#9965: status.repliedSinceStart, the reading an account move uses to skip asking a session that has answered
- * nothing since it started (it has nothing to hand over). Claude Code writes no transcript before a session's first
- * message, so a fresh session's newest transcript is the previous session's: its last reply is older than the start.
- * Transcripts are planted in the agent's own folder, as status.earlier-model-6716.test.js plants them.
+ * kosmos#9965: what an account move reads to skip asking a session that has answered nothing (it has nothing to hand
+ * over). Review 4: read from Claude Code's own record of the pane's process, `<config>/sessions/<pid>.json`, whose
+ * sessionId follows the conversation that process holds (measured 12-04 on 2.1.337: `/clear` gave a new id, `/resume`
+ * put the resumed one back). Claude Code writes no transcript before a conversation's first message.
+ * - conversationReplied(root, id): false for no transcript or one with no real reply, true for any reply, else null.
+ * - paneSessionReadAsync(target): real processes (spawned here, carrying a sandbox CLAUDE_CONFIG_DIR) read by the real
+ *   ps and pgrep; only tmux is a stub (AGENT_WORKFORCE_TMUX_BIN), answering "<pane_pid> <pane_id>".
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 
-const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-replied-since-'));
+const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-replied-9965-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SB, 'workers');
 process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SB, 'config');
 process.env.AGENT_WORKFORCE_HOME = path.join(SB, 'home');
 
-const create = require('./create');
 const status = require('./status');
 test.after(() => fs.rmSync(SB, { recursive: true, force: true }));
 
-function session(name, file, rows, ageSec) {
-  const dir = create.workerDir(name);
+const ROOT = path.join(SB, 'acct');
+const ID = '11111111-2222-3333-4444-555555555555';
+const reply = { type: 'assistant', timestamp: '2026-12-04T18:00:00Z', message: { model: 'claude-opus-5-5' } };
+const prompt = { type: 'user', timestamp: '2026-12-04T18:00:00Z', message: { content: 'hi' } };
+const apiError = { type: 'assistant', isApiErrorMessage: true, message: { model: '<synthetic>', content: 'Login expired' } };
+function transcript(root, folder, id, rows) {
+  const dir = path.join(root, 'projects', folder);
   fs.mkdirSync(dir, { recursive: true });
-  const real = fs.realpathSync(dir);
-  const proj = path.join(SB, 'config', 'projects', real.replace(/[^A-Za-z0-9]/g, '-'));
-  fs.mkdirSync(proj, { recursive: true });
-  const full = path.join(proj, file);
-  fs.writeFileSync(full, rows.map((r) => JSON.stringify({ cwd: real, ...r })).join('\n') + '\n');
-  const t = Date.now() / 1000 - ageSec;
-  fs.utimesSync(full, t, t);
-  // kosmos#9965 review 2: the reader also asks whether the file was written since the start, so a file stands dated by
-  // its own newest row (as Claude Code leaves it), not by when the test wrote it.
-  const times = rows.map((r) => Date.parse(r.timestamp)).filter(Number.isFinite);
-  if (times.length) { const m = Math.max(...times) / 1000; fs.utimesSync(full, m, m); }
-  return full;
+  const f = path.join(dir, id + '.jsonl');
+  fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return f;
 }
-const START = Date.parse('2026-12-04T18:30:33Z');
-const ROOT = { root: path.join(SB, 'config') };   // the config folder the running process reads
-const at = (ms) => new Date(ms).toISOString();
-const reply = (ms, model = 'claude-opus-5-5') => ({ type: 'assistant', timestamp: at(ms), message: { model } });
-const prompt = (ms) => ({ type: 'user', timestamp: at(ms), message: { content: 'hi' } });
 
-test('a fresh session: the newest transcript is the previous session\'s, last answered before this start, so false', () => {
-  session('fresh', 'old.jsonl', [prompt(START - 120000), reply(START - 60000)], 60);
-  assert.equal(status.repliedSinceStart('fresh', 'fresh', START, ROOT), false);
+test('no transcript for the conversation (nothing was ever sent in it): false', () => {
+  const root = path.join(SB, 'r-none');
+  transcript(root, '-work-x', 'some-other-id', [prompt, reply]);
+  assert.equal(status.conversationReplied(root, ID), false);
+  transcript(root, '-work-x', ID, [prompt, reply]);
+  assert.equal(status.conversationReplied(root, ID), true, 'CONTROL: the same id with a reply reads true');
 });
 
-test('CONTROL: a session that has answered since its start reads true', () => {
-  session('worked', 'old.jsonl', [reply(START - 600000)], 600);
-  session('worked', 'new.jsonl', [prompt(START + 5000), reply(START + 9000)], 5);
-  assert.equal(status.repliedSinceStart('worked', 'worked', START, ROOT), true);
+test('a transcript with no real reply (a prompt, an API error row): false', () => {
+  const root = path.join(SB, 'r-noreply');
+  transcript(root, '-work-x', ID, [prompt, apiError]);
+  assert.equal(status.conversationReplied(root, ID), false);
 });
 
-test('a reply in the same second as the start counts as since it (tmux reads whole seconds)', () => {
-  session('edge', 'new.jsonl', [reply(START)], 5);
-  assert.equal(status.repliedSinceStart('edge', 'edge', START, ROOT), true);
-  assert.equal(status.repliedSinceStart('edge', 'edge', START + 1, ROOT), false, 'CONTROL: one millisecond later the same reply is before the start');
+test('a resumed conversation holds its old replies: true, wherever its folder is', () => {
+  const root = path.join(SB, 'r-resumed');
+  transcript(root, '-Users-a-Work-x', ID, [prompt, reply, prompt]);
+  assert.equal(status.conversationReplied(root, ID), true);
 });
 
-test('a new session holding a prompt and no answer yet cannot be told: null (the move asks, as before)', () => {
-  session('midturn', 'old.jsonl', [reply(START - 600000)], 600);
-  session('midturn', 'new.jsonl', [prompt(START + 5000)], 5);
-  assert.equal(status.repliedSinceStart('midturn', 'midturn', START, ROOT), null);
+test('a reply past the first megabyte is still found', () => {
+  const root = path.join(SB, 'r-big');
+  transcript(root, '-work-x', ID, [{ type: 'user', message: { content: 'z'.repeat(1.5 * 1024 * 1024) } }, reply]);
+  assert.equal(status.conversationReplied(root, ID), true);
 });
 
-test('an API error or a <synthetic> row is not an answer: a new file holding only those cannot be told', () => {
-  session('erred', 'old.jsonl', [reply(START - 600000)], 600);
-  session('erred', 'new.jsonl', [prompt(START + 5000), { type: 'assistant', timestamp: at(START + 6000), isApiErrorMessage: true, message: { model: '<synthetic>' } }], 5);
-  assert.equal(status.repliedSinceStart('erred', 'erred', START, ROOT), null);
+test('cannot be told: null (no root, a bad id, no projects folder, the id in two folders)', () => {
+  assert.equal(status.conversationReplied('', ID), null);
+  assert.equal(status.conversationReplied(path.join(SB, 'r-none'), '../escape'), null);
+  assert.equal(status.conversationReplied(path.join(SB, 'nowhere'), ID), null);
+  const root = path.join(SB, 'r-two');
+  transcript(root, '-a', ID, [prompt]);
+  transcript(root, '-b', ID, [prompt]);
+  assert.equal(status.conversationReplied(root, ID), null);
 });
 
-test('no transcript at all, or no readable start: null', () => {
-  assert.equal(status.repliedSinceStart('nobody-ever', 'nobody-ever', START, ROOT), null);
-  session('nostart', 'old.jsonl', [reply(START - 60000)], 60);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', null, ROOT), null);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', NaN, ROOT), null);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', START, ROOT), false, 'CONTROL: the same file with a start reads false');
-});
-
-/* Review 2: an old reply alone is not enough. The file found is the agent's own OLD one also when its current session's
-   file cannot be seen, or when the session resumed an old conversation. */
-test('review 2: a file not under the running process\'s own projects folder (a vendor account\'s) cannot be told', () => {
-  session('vendor', 'old.jsonl', [reply(START - 60000)], 60);
-  const other = path.join(SB, 'kosmos-deepseek-work');
-  fs.mkdirSync(path.join(other, 'projects'), { recursive: true });
-  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, { root: other }), null);
-  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, ROOT), false, 'CONTROL: under its own folder it reads false');
-  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, {}), null, 'no root given: cannot be told');
-});
-
-test('review 2: a projects folder shared by link still matches', () => {
-  session('linked', 'old.jsonl', [reply(START - 60000)], 60);
-  const acct = path.join(SB, 'claude-account-x');
-  fs.mkdirSync(acct, { recursive: true });
-  fs.symlinkSync(path.join(SB, 'config', 'projects'), path.join(acct, 'projects'), 'dir');
-  assert.equal(status.repliedSinceStart('linked', 'linked', START, { root: acct }), false);
-});
-
-test('review 2: a file written at or after the start (a resumed conversation, a prompt) cannot be told', () => {
-  const f = session('resumed', 'old.jsonl', [reply(START - 3600000)], 3600);
-  const t = (START + 2000) / 1000;
-  fs.utimesSync(f, t, t);
-  assert.equal(status.repliedSinceStart('resumed', 'resumed', START, ROOT), null);
-  const b = (START - 1000) / 1000;
-  fs.utimesSync(f, b, b);
-  assert.equal(status.repliedSinceStart('resumed', 'resumed', START, ROOT), false, 'CONTROL: untouched since before the start');
-});
-
-/* Review 3 (W2): a stale registry entry names an OLD file while the session writes another. transcriptFor takes the
-   registry's pick first, so a newer transcript beside it must make the reading "cannot be told". */
-test('review 3: a stale registry pick with a newer transcript beside it cannot be told', () => {
-  session('staled', 'old-id.jsonl', [reply(START - 3600000)], 3600);
-  const reg = path.join(SB, 'config', 'agent-registry');
-  fs.mkdirSync(reg, { recursive: true });
-  fs.writeFileSync(path.join(reg, 'staled_0.0.json'), JSON.stringify({ session_name: 'staled', session_id: 'old-id' }));
-  assert.equal(status.repliedSinceStart('staled', 'staled', START, ROOT), false, 'CONTROL: the registry pick alone, nothing newer beside it');
-  const other = session('staled', 'current.jsonl', [prompt(START + 3000)], 1);
-  const t = (START + 3000) / 1000;
-  fs.utimesSync(other, t, t);
-  assert.equal(status.repliedSinceStart('staled', 'staled', START, ROOT), null);
-});
-
-/* Review 3 (W1): "unset" only when the ps text shows an environment at all. */
-test('review 3: rootFromPsEnv reads the folder, the default only with an environment shown, else null', () => {
-  const home = require('node:os').homedir();
+test('rootFromPsEnv: the folder, the default only with an environment shown, else null', () => {
   assert.equal(status.rootFromPsEnv('123 claude --model m HOME=/Users/a PATH=/bin CLAUDE_CONFIG_DIR=/Users/a/.claude-account-b'), '/Users/a/.claude-account-b');
-  assert.equal(status.rootFromPsEnv('123 claude --model m HOME=/Users/a PATH=/bin'), path.join(home, '.claude'), 'unset, with the environment shown');
+  assert.equal(status.rootFromPsEnv('123 claude --model m HOME=/Users/a PATH=/bin'), path.join(os.homedir(), '.claude'), 'unset, with the environment shown');
   assert.equal(status.rootFromPsEnv('123 claude --model m'), null, 'no environment shown: unreadable, never the default');
   assert.equal(status.rootFromPsEnv(''), null);
+});
+
+/* paneSessionReadAsync, against real processes. */
+const children = [];
+test.after(() => { for (const c of children) try { c.kill('SIGKILL'); } catch { /* gone */ } });
+function proc(cmd, args) {
+  const c = spawn(cmd, args, { env: { HOME: os.homedir(), PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: ROOT }, stdio: 'ignore' });
+  children.push(c);
+  return c;
+}
+function tmuxAnswers(out) {
+  const stub = path.join(SB, 'tmux-' + Math.random().toString(36).slice(2));
+  fs.writeFileSync(stub, '#!/bin/sh\nprintf "%s\\n" ' + JSON.stringify(out) + '\n', { mode: 0o755 });
+  process.env.AGENT_WORKFORCE_TMUX_BIN = stub;
+}
+function record(pid, over = {}) {
+  fs.mkdirSync(path.join(ROOT, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'sessions', pid + '.json'), JSON.stringify({ pid: Number(pid), sessionId: ID, tmux: 'mara-discord:@4.%7', ...over }));
+}
+/* Not /bin/sleep: macOS shows no environment for its own system programs in `ps eww` (measured), and claude is not one. */
+const IDLE = ['-e', 'setTimeout(() => {}, 30000)'];
+const settle = () => new Promise((r) => setTimeout(r, 150));
+
+test('the pane\'s own process: its record, for this pane', async () => {
+  const c = proc(process.execPath, IDLE);
+  await settle();
+  record(c.pid);
+  tmuxAnswers(c.pid + ' %7');
+  assert.deepEqual(await status.paneSessionReadAsync('mara-discord:0.0'), { root: ROOT, sessionId: ID });
+  tmuxAnswers(c.pid + ' %8');
+  assert.equal(await status.paneSessionReadAsync('mara-discord:0.0'), null, 'a record for another pane does not count');
+});
+
+test('a child of the pane\'s process (a shell that ran claude --resume): its record', async () => {
+  const sh = proc('/bin/sh', ['-c', JSON.stringify(process.execPath) + ' -e "setTimeout(() => {}, 30000)"; true']);
+  await settle();
+  const kid = require('node:child_process').execFileSync('pgrep', ['-P', String(sh.pid)], { encoding: 'utf8' }).trim();
+  assert.match(kid, /^\d+$/, 'the fixture has no child');
+  record(kid);
+  tmuxAnswers(sh.pid + ' %7');
+  assert.deepEqual(await status.paneSessionReadAsync('mara-discord:0.0'), { root: ROOT, sessionId: ID });
+});
+
+test('cannot be read: null (no record, a record naming another pid, a bad id, tmux failing)', async () => {
+  const c = proc(process.execPath, IDLE);
+  await settle();
+  tmuxAnswers(c.pid + ' %7');
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'no record');
+  record(c.pid, { pid: 1 });
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'a record naming another process');
+  record(c.pid, { sessionId: '../../etc' });
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'an id that is not an id');
+  record(c.pid);
+  assert.deepEqual(await status.paneSessionReadAsync('x'), { root: ROOT, sessionId: ID }, 'CONTROL: the same process with a good record');
+  const stub = path.join(SB, 'tmux-fail');
+  fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  process.env.AGENT_WORKFORCE_TMUX_BIN = stub;
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'tmux failed');
 });
