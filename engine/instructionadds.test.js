@@ -641,7 +641,7 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
 });
 /* kosmos#9527: compared with the same length of letters, not with a limit in ms a slow machine can cross. Linear work costs
    about the same for both (measured: 0.7 times, in either); one quadratic trim put in made it 11 times for the text and 48
-   for the file (#9527's measure; about 10 and 58 or more with this one), so the line is four. CPU time of this process, the least of five goes each, so
+   for the file (#9527's measure; with this one, text about 9, file about 58), so the line is four. CPU time of this process, the least of five goes each, so
    waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
    CPU time in steps of about that.
    kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
@@ -677,7 +677,7 @@ function asCheapAsLetters(what, cycles, setUp) {
   const FLOOR = 16;   // rarely binds now that a go is 6 cycles; kept for a very fast machine
   const letters = Math.max(FLOOR, Math.min(...lettersGoes)), run = Math.min(...wsGoes);
   assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters '
-    + letters.toFixed(1) + ' ms (floor ' + FLOOR + '; every go in the order run, W whitespace, L letters, ms: ' + order.join(', ') + ')');
+    + letters.toFixed(1) + ' ms (floor ' + FLOOR + '; every go in run order (W whitespace, L letters), ms: ' + order.join(', ') + ')');
 }
 test('review 12: a long run of whitespace in the file is handled in linear time', () => {
   asCheapAsLetters('file', 6, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
