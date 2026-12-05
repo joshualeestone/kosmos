@@ -288,6 +288,13 @@ class RoomsLogicTest {
         assertEquals("", Rooms.spoken(blank, "", null))
     }
 
+    @Test fun aPostWithNoWordsSaysWhereToSeeIt() {
+        val bare = rows[2].copy(text = "")
+        assertEquals(Rooms.moreOnBoard, Rooms.shownText(bare))
+        assertEquals("Cleo. " + Rooms.moreOnBoard, Rooms.spoken(bare, "Cleo", null))
+        assertEquals("words of its own are shown as they are", rows[2].text, Rooms.shownText(rows[2]))
+    }
+
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)

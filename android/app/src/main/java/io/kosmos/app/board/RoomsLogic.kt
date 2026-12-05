@@ -405,10 +405,16 @@ object Rooms {
         return if (isProjectId(project)) "$origin?tab=projects&project=$project" else null
     }
 
+    /** A post with no words of its own (an attachment, a preview this build does not draw yet) says where to see it. */
+    const val moreOnBoard = "This message has more than words. Open the room on the board page to see it."
+
+    /** The words a row shows: its own, or [moreOnBoard] for a post that has none. */
+    fun shownText(r: Row): String = r.text.ifBlank { moreOnBoard }
+
     /** What a post says read aloud: who, the words, and the lines under it, as one sentence for the whole row. */
     fun spoken(r: Row, name: String, time: String?): String = listOfNotNull(
         name + if (r.kind == Kind.EXTERNAL) (if (r.externalAgent) ", external agent" else ", external") else "",
-        r.text,
+        shownText(r),
         unverifiedLine.takeIf { r.unverified },
         silenceLine(r),
         time,

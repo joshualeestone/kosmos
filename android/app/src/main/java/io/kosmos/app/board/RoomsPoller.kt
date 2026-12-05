@@ -131,7 +131,7 @@ class RoomsPoller(
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
                 // Its answer changes nothing shown; a miss is put right by the next newest post, or the next visit.
-                Rooms.seenRequest(mac, project, cookie(mac))?.let { runCatching { send(it) }.onFailure { if (it is CancellationException) throw it } }
+                Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) }   // send answers, never throws
             }
             waitOrWake()
         }

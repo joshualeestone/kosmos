@@ -142,8 +142,11 @@ private fun BoardHost(session: String?) {
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                // Not into the gate's sign-in page the Projects hand-back put there either (no board tabs to press).
-                if (reachesBoard && !roomsList.ended) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                // Not into the gate's sign-in page the Projects hand-back put there either (no board tabs to press). Only
+                // for Projects: the list's ended is cleared by its own next read, which runs only on that tab, so after a
+                // sign-in another tab's press must still reach the board.
+                val onSignIn = tab == AppTabs.Tab.PROJECTS && roomsList.ended
+                if (reachesBoard && !onSignIn) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
             }
         },
     ) { innerPadding ->

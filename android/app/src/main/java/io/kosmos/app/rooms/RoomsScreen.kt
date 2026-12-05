@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -377,7 +378,8 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
         // The bubble takes the width its words need, up to its share of the row, on the sender's side.
         Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
             Text(
-                row.text, color = if (mine) p.card else p.primary, fontSize = 15.sp,
+                Rooms.shownText(row), color = if (mine) p.card else p.primary, fontSize = 15.sp,
+                fontStyle = if (row.text.isBlank()) FontStyle.Italic else FontStyle.Normal,
                 modifier = Modifier.background(if (mine) p.primary else p.card, RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )

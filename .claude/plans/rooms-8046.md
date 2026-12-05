@@ -62,6 +62,11 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - Surviving an Activity recreation (rotation, a dark-mode or locale switch): the poller is held by `remember`, as the
   Agents tab's is, so the open room and unsent words go with the recreation (a post on its way is given back). Keeping
   them needs a ViewModel, a new dependency for this app; it belongs with the Agents tab's holder, not one tab alone.
+- Compose or instrumented tests of the host wiring (Close, Back and tab presses over the board page, the hand-back
+  reload): this app has none for the Agents tab either. The decisions are pure steps with unit tests; the wiring is
+  checked by compile and on the device list below.
+- Attachments, link previews, replies and reactions inside a post: a post with no words says to open the room on
+  the board page rather than drawing an empty bubble.
 - `Rooms.macRequest` repeats `Agents.macRequest`, which is private on agents-8046; a test pins the two to the same
   headers. Follow-up once agents-8046 lands: make the Agents one internal and drop the copy.
 - The room's `ok == false` flag (the iPhone's page.unread, "this room could not be read"): a page the Mac marks so is
