@@ -932,14 +932,11 @@ function defaultTmux(platform) {
 }
 /* kosmos#7451: the reason a platform gave for a close that failed, as its own sentence (capitalised, with its full stop
    and a trailing space), to follow "we could not shut it down" or "we could not close its window". Empty when there is
-   none: the Mac's tmux close gives none, so its sentences read exactly as before. A reason can carry taskkill's own
-   words in brackets, which is why it is a sentence of its own and not a bracket inside ours. */
-/* Reasons that only say again what our sentence already says ("still going"), so they add nothing. */
-const CLOSE_WHY_SAYS_NOTHING_NEW = /^it is still running after we asked it to close$/;
+   none: the Mac's tmux close gives none, so its sentences read exactly as before. sessionOps('win32') has already
+   chosen what to say (a plain line for taskkill's own failure, nothing for a reason that repeats "still going"). */
 function closeWhy(sops) {
-  // An empty bracket is what a failed taskkill with no words leaves ("we could not close it ()"): dropped.
-  const why = String((sops && sops.because) || '').replace(/\s*\(\s*\)/g, '').trim();
-  if (!why || CLOSE_WHY_SAYS_NOTHING_NEW.test(why)) return '';
+  const why = String((sops && sops.because) || '').trim();
+  if (!why) return '';
   return why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]\)?$/.test(why) ? '' : '.') + ' ';
 }
 function sessionOps(platform, tmuxBin) {
@@ -949,7 +946,13 @@ function sessionOps(platform, tmuxBin) {
        so the removal and the restart can say it instead of a bare "could not". Null after a close that worked. One
        object per call of sessionOps, so two removals never read each other's reason. */
     const ops = { win32: true, because: null };
-    const keep = (r) => { ops.because = r && r.ok !== true && typeof r.because === 'string' && r.because ? r.because : null; return Boolean(r && r.ok); };
+    const keep = (r) => {
+      const failed = Boolean(r && r.ok !== true);
+      ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
+        : r.windowsRefused ? 'Windows would not let Kosmos close it'   // taskkill's own words stay in the board log
+        : typeof r.because === 'string' && r.because ? r.because : null;
+      return Boolean(r && r.ok);
+    };
     ops.end = (session) => keep(win32stop.end(session));
     /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
        pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its

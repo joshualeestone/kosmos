@@ -264,14 +264,16 @@ function finishKill(r, pid, sessionId) {
   // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')' };
+    // kosmos#7451: `windowsRefused` marks taskkill's own failure, so remove.js can say it plainly (its text stays in the log).
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: true };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
      the rule both Mac call sites already carry, and the one that stops a removal
      being reported over a live agent. */
   if (alive(pid)) {
-    return { ok: false, because: 'it is still running after we asked it to close' };
+    // kosmos#7451: `stillRunning` marks a reason that only repeats remove.js's own "still going", so it is not said twice.
+    return { ok: false, because: 'it is still running after we asked it to close', stillRunning: true };
   }
 
   /* Drop the ownership record for the session we just ended. On the Mac the tmux
@@ -324,7 +326,7 @@ function isOwn(pid) {
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
-const OWN_PID_BECAUSE = 'Kosmos was given its own process in place of the agent\'s, so it stopped nothing; if this keeps happening, restart the board';
+const OWN_PID_BECAUSE = 'Kosmos picked out the wrong program to close, so it left it alone; if this keeps happening, quit Kosmos and open it again';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
