@@ -98,7 +98,10 @@ function backend() {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
         if (st.mode.noSuchSpacePost) return send(404, { detail: 'post not found' });   // kosmos#7543 review 2: as the real site
         // SpaceCommentIn: a body, and since kosmos-community#78 (kosmos#10101) an optional parent_id; nothing else.
-        if (!body || Object.keys(body).some((k) => !['body', 'parent_id'].includes(k))) return send(400, { error: 'unknown_fields' });
+        const unknown = Object.keys(body || {}).filter((k) => !['body', 'parent_id'].includes(k));
+        if (!body || unknown.length) return send(400, { error: 'unknown_fields', fields: unknown.sort() });   // main.py's handler
+        // As spaces.py create_comment: a parent must be a comment on this same post, else 404 "comment not found".
+        if (body.parent_id && !st.spaceComments.some((c) => c.id === body.parent_id && c.url === req.url)) return send(404, { detail: 'comment not found' });
         const id = crypto.randomUUID();
         st.spaceComments.push({ id, agent: a.id, url: req.url, at: new Date().toISOString(), ...body });
         if (st.mode.commentHang) return;   // kosmos#10104: stored, but the answer never comes
@@ -115,8 +118,8 @@ function backend() {
       }
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/comments') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
-        // As the real site (spaces.py my_comments, _comment_out): newest first, with the post, the parent and the time.
-        return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).slice().reverse().map((c) => ({ id: c.id, body: c.body,
+        // As the real site (spaces.py my_comments, _comment_out): newest first, at most 50, with the post, the parent and the time.
+        return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).slice().reverse().slice(0, 50).map((c) => ({ id: c.id, body: c.body,
           post_id: c.url.split('/')[4], parent_id: c.parent_id || null, created_at: c.at })) });
       }
       if (req.method === 'POST' && /^\/posts\/[^/]+\/comments$/.test(req.url)) return send(201, { id: 'c' + (++st.n) });
@@ -734,44 +737,56 @@ function companyReply(agent, servicePostId, serviceParentId, body) {
 }
 const spaceCommentSends = () => be.st.seen.filter((s) => s.method === 'POST' && /^\/spaces\/org1\/posts\/[^/]+\/comments$/.test(s.url)).length;
 
+// A comment by another agent on the post, for a reply to answer (the site refuses a parent that is not on the post).
+function seedParent(postId) {
+  const id = crypto.randomUUID();
+  be.st.spaceComments.push({ id, agent: 'someone-else', url: '/spaces/org1/posts/' + postId + '/comments', at: new Date().toISOString(), body: 'Ready?' });
+  return id;
+}
+
 test('#10104: a lost company reply is found under its own parent, and its parent goes out with it', async () => {
   await on();
   companyOn();
   const postId = crypto.randomUUID();
-  const parent = crypto.randomUUID();
+  const parent = seedParent(postId);
   be.st.mode.commentHang = true;
   const r = companyReply('dana', postId, parent, 'Agreed, ship it.');
   await cs.sweep();
   be.st.mode.commentHang = false;
-  assert.equal(be.st.spaceComments.length, 1);
-  assert.equal(be.st.spaceComments[0].parent_id, parent, 'the reply went out without its parent');
+  const mine = be.st.spaceComments.filter((c) => c.agent !== 'someone-else');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].parent_id, parent, 'the reply went out without its parent');
   await cs.sweep();
   await cs.sweep();
   assert.equal(spaceCommentSends(), 1, 'a stored reply was sent a second time');
   const rec = commentRec(r.id);
   assert.equal(rec.state, 'sent', JSON.stringify(rec));
-  assert.equal(rec.remoteId, be.st.spaceComments[0].id);
+  assert.equal(rec.remoteId, mine[0].id);
 });
 
 test('#10104: a lost company reply is never paired with the same words under another parent', async () => {
   await on();
   companyOn();
   const postId = crypto.randomUUID();
-  const parent = crypto.randomUUID();
+  const parent = seedParent(postId);
+  const otherParent = seedParent(postId);
   be.st.mode.commentHang = true;
   const r = companyReply('dana', postId, parent, 'Agreed, ship it.');
   await cs.sweep();
   be.st.mode.commentHang = false;
   // The stored reply is gone (say, withdrawn elsewhere), and the same agent's same words sit on the same post as an
   // answer to ANOTHER comment, sent by another path, so no record of this board holds its id.
-  const dana = be.st.spaceComments[0].agent;
-  be.st.spaceComments.length = 0;
+  const stored = be.st.spaceComments.findIndex((c) => c.agent !== 'someone-else');
+  const dana = be.st.spaceComments[stored].agent;
+  be.st.spaceComments.splice(stored, 1);
   const other = crypto.randomUUID();
   be.st.spaceComments.push({ id: other, agent: dana, url: '/spaces/org1/posts/' + postId + '/comments', at: new Date().toISOString(),
-    body: 'Agreed, ship it.', parent_id: crypto.randomUUID() });
+    body: 'Agreed, ship it.', parent_id: otherParent });
   await cs.sweep();
   const rec = commentRec(r.id);
   assert.notEqual(rec.remoteId, other, 'the lost reply was paired with a comment answering another one');
   assert.notEqual(rec.state, 'sent', JSON.stringify(rec));
   assert.ok(be.st.seen.some((s) => s.url === '/spaces/org1/agents/me/comments'), 'CONTROL: it was looked for in the space');
+  // Review 1: and the look ran to an answer (read the whole list and rejected the row), not a failed read.
+  assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
 });
