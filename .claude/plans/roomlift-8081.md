@@ -37,13 +37,9 @@ A scratch build logged the room's and the box's laid-out frames and the keyboard
 
 ## Weakest premise
 Two, the same mechanism from both sides. That a frame with minHeight 0 and maxHeight infinity takes the size it is offered
-even when its content is larger, and that SWIFTUI stretches a view into an area it ignores only when the view's edge
+even when its content is larger, and that SwiftUI stretches a view into an area it ignores only when the view's edge
 touches that area. Both fit every arm measured (17e and 16 Plus, with and without the frame, chat control); neither is
 documented that I found, and no smaller phone (SE) or iPad split view was run.
-
-Previously stated:
-That SwiftUI stretches a view into an area it ignores only when the view's edge touches that area. It fits all three
-arms measured; I have not found it documented.
 
 ## Validation
 AttachMenuUITests, RoomKeyboardUITests and RoomOpensAtNewestUITests on the 17e (queued); room logic tests 1254/1254.

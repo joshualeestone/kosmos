@@ -853,7 +853,7 @@ do {
     let above = roomSource.range(of: ruleLine).map { roomSource[..<$0.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).dropLast() }
     let lastCode = above?.last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
     check(roomSource.components(separatedBy: ruleLine).count == 2 && lastCode == "        .frame(minHeight: 0, maxHeight: .infinity)",
-          "kosmos#8081: the room can shrink to fit right before its keyboard rule, so the box holds as the keyboard comes back over the tray")
+          "kosmos#8081: the room can shrink to fit right before its keyboard rule (only comment lines may sit between), so the box holds as the keyboard comes back over the tray")
 }
 check(roomSource.contains("let low = reduceMotion ? 0.35 : 0.45, half = (reduceMotion ? 1.6 : 1.1) / 2") && roomSource.contains(".delay(Double(i) * 0.16), value: up)") && roomSource.contains(".offset(y: up && !reduceMotion ? -4 : 0)"), "kosmos#7427: WaveDots, build 15's chat dots and now the Debug control (KOSMOS_SAMPLE_SWIFTDOTS), are the board's wave")
 // kosmos#7427 build 16: the chat's dots are drawn by layers, each a fixed phase 0.16 s behind the one before, on the board's
