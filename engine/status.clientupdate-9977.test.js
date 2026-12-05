@@ -131,7 +131,7 @@ exit 0
     assert.ok(before, 'premise: the good reading is there');
     t += 6 * 60 * 1000; st.snapshot();
     assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, String(process.pid), 'a failed held read replaced the good reading');
-    // Round 7: nor does a half reading: tmux gives a pid, but ps cannot read its environment (a pid that does not exist).
+    // nor does a half reading: tmux gives a pid, but ps cannot read its environment (a pid that does not exist).
     fakeTmux(`printf '%s\\n' 2147483646; exit 0`);
     t += 6 * 60 * 1000; st.snapshot();
     assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, String(process.pid), 'a reading with a pid but no Claude folder replaced the good reading');
@@ -171,7 +171,7 @@ test('at most four reads run at once, the rest start on later snapshots; a read 
     assert.deepEqual(reads.slice(6), ['1001'], 'the unread one was not asked again after a minute, or an answered one was');
     assert.ok(out.length === 1 && !out[0].agents.includes('a1'), 'an unread agent got a line: ' + JSON.stringify(out));
     release.splice(0).forEach((f) => f()); await tick();
-    // Round 7: unread again, it waits twice as long (two minutes), so a process that can never be read stops taking slots.
+    // unread again, it waits twice as long (two minutes), so a process that can never be read stops taking slots.
     t += 61 * 1000; st.computeClientUpdates(panes, t, {}); await tick();
     assert.equal(reads.length, 7, 'an unread-twice process was asked again after one minute');
     t += 60 * 1000; st.computeClientUpdates(panes, t, {}); await tick();
@@ -203,7 +203,7 @@ test('a restarted agent\'s new read, started while its old one is still out, cou
   } finally { st.setClientUpdateSeamsForTests(null); }
 });
 
-test('round 8: a pid given to another process between snapshots shows no line (its start time differs); ps that cannot run shows none', async () => {
+test('a pid given to another process between snapshots shows no line (its start time differs); ps that cannot run shows none', async () => {
   let starts = new Map([['1101', 'Fri Dec  4 10:00:00 2026'.replace(/\s+/g, ' ')]]);
   const reads = [];
   st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true, pidOf: () => '1101',
@@ -227,7 +227,7 @@ test('round 8: a pid given to another process between snapshots shows no line (i
   } finally { st.setClientUpdateSeamsForTests(null); }
 });
 
-test('round 8: a line names the version the launcher points at now; a rollback shows none', async () => {
+test('a line names the version the launcher points at now; a rollback shows none', async () => {
   const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cu-9977-'));
   const vers = path.join(dir, 'claude', 'versions'); fs.mkdirSync(vers, { recursive: true });
@@ -247,4 +247,28 @@ test('round 8: a line names the version the launcher points at now; a rollback s
     point('2.1.336');
     t += 1000; assert.deepEqual(st.computeClientUpdates([pane('d1')], t, {}), [], 'a rollback kept the line');
   } finally { st.setClientUpdateSeamsForTests(null); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the production start-time wiring: a pid given to another process mid-read gives no reading; real ps lists a live pid and not a gone one', { skip: process.platform !== 'darwin' && process.platform !== 'linux' }, async () => {
+  const U2 = { running: '2.1.336', installed: '2.1.337', launcher: '/x/claude' };
+  let starts = ['S1', 'S1'];
+  const deps = { startOf: async () => starts.shift(), readProcess: async () => U2 };
+  assert.deepEqual(await st.readWithStart('42', deps), { ...U2, start: 'S1' }, 'CONTROL: the same process before and after');
+  starts = ['S1', 'S2'];
+  assert.equal(await st.readWithStart('42', deps), undefined, 'a pid that changed process during the read gave a reading');
+  starts = [undefined];
+  assert.equal(await st.readWithStart('42', deps), undefined, 'an unreadable start time gave a reading');
+  // Real ps, against a child this test owns.
+  const child = require('node:child_process').spawn('/bin/sleep', ['30'], { stdio: 'ignore' });
+  try {
+    const m = st.startsOfPids([String(child.pid)], 1e15);
+    assert.ok(m && /\d{4}$/.test(m.get(String(child.pid)) || ''), 'ps gave no start time for a live child: ' + JSON.stringify(m && [...m]));
+    assert.equal(st.startsOfPids([String(child.pid)], 1e15 + 1000).get(String(child.pid)), m.get(String(child.pid)), 'the 2 s cache');
+    child.kill('SIGKILL'); await new Promise((r) => child.once('exit', r));
+    const gone = st.startsOfPids([String(child.pid)], 1e15 + 5000);
+    assert.ok(gone && !gone.has(String(child.pid)), 'a gone pid still had a start time after the cache window');
+    assert.ok(st.startsOfPids([String(child.pid)], 1e15 + 5000, () => ({ ran: false })) === gone, 'CONTROL: inside the window the cache answers (no second ps)');
+    const failed = st.startsOfPids(['1'], 2e15, () => ({ ran: false }));
+    assert.equal(failed, null, 'ps that could not run read as an answer');
+  } finally { try { child.kill('SIGKILL'); } catch { /* gone */ } }
 });

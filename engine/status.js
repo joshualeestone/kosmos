@@ -10288,6 +10288,33 @@ function warmPaneLeaderPid(target) {
   const w = paneCcdWarm.get(target);
   return w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
 }
+/* A reading carries its process's start time, read before and after the version reads: a pid given to another process
+   between them gives two different times, and so no reading (undefined: asked again). */
+async function readWithStart(pid, deps = {}) {
+  const cu = require('./clientupdate');
+  const startOf = deps.startOf || (async (p) => { const d = await shDetailAsync('/bin/ps', ['-o', 'pid=,lstart=', '-p', String(p)]); return d && d.ran && d.status === 0 ? cu.parseStarts(d.out).get(String(p)) : undefined; });
+  const readProcess = deps.readProcess || ((p) => cu.readProcess(p, (c, a) => shDetailAsync(c, a)));
+  const before = await startOf(pid);
+  if (!before) return undefined;
+  const got = await readProcess(pid);
+  if (!got) return got;
+  return before === await startOf(pid) ? { ...got, start: before } : undefined;
+}
+/* The start time of each pid now: Map, or null when ps could not run. One ps for all of them, run only while some agent
+   has a line, and kept for CLIENT_UPDATE_STARTS_MS so a board polled many times a second does not run it each time (a
+   pid would have to die and be given to another process inside that window, and pass the signal-0 check, to slip by).
+   A pid ps does not list (gone) is simply absent. */
+const CLIENT_UPDATE_STARTS_MS = 2000;
+let clientUpdateStarts = { key: '', at: -Infinity, map: null };
+function startsOfPids(pids, nowMs = Date.now(), run = shDetail) {
+  const key = [...pids].sort().join(',');
+  if (clientUpdateStarts.key === key && clientUpdateStarts.map && nowMs - clientUpdateStarts.at < CLIENT_UPDATE_STARTS_MS) return clientUpdateStarts.map;
+  const d = run('/bin/ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], 2000);
+  const map = d && d.ran ? require('./clientupdate').parseStarts(d.out) : null;
+  clientUpdateStarts = { key, at: nowMs, map };
+  return map;
+}
+
 function computeClientUpdates(panes, nowMs, opts = {}) {
   const seams = clientUpdateSeams;
   if (!seams && paneSource) return [];
@@ -10295,21 +10322,8 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
   const pidOf = seams && seams.pidOf ? seams.pidOf : warmPaneLeaderPid;
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); } };
   const cu = require('./clientupdate');
-  /* Round 8: a reading carries its process's start time, read before and after the version reads (a pid reused between
-     them gives two different times, and so no reading). */
-  const startAsync = async (pid) => { const d = await shDetailAsync('/bin/ps', ['-o', 'pid=,lstart=', '-p', String(pid)]); return d && d.ran && d.status === 0 ? cu.parseStarts(d.out).get(String(pid)) : undefined; };
-  const read = seams && seams.read ? seams.read : async (pid) => {
-    const before = await startAsync(pid);
-    if (!before) return undefined;
-    const got = await cu.readProcess(pid, (c, a) => shDetailAsync(c, a));
-    if (!got) return got;
-    return before === await startAsync(pid) ? { ...got, start: before } : undefined;
-  };
-  /* The start time of each pid now, in one ps call, run only when a line would print: Map, or null when ps could not run. */
-  const startsNow = seams && seams.startsNow ? seams.startsNow : (pids) => {
-    const d = shDetail('/bin/ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], 2000);
-    return d && d.ran ? cu.parseStarts(d.out) : null;   // ps exits 1 when one pid is gone, and still lists the rest
-  };
+  const read = seams && seams.read ? seams.read : (pid) => readWithStart(pid);
+  const startsNow = seams && seams.startsNow ? seams.startsNow : (pids) => startsOfPids(pids, nowMs);
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
     && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
@@ -10335,10 +10349,11 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
     }
     readings.push([p.name, e]);
   }
-  /* Round 8 (PigeonPete's loop): a pid can die and be given to another process between two snapshots (they run only when
-     something asks for one), and the signal-0 check then says alive. So before a line is shown, the pid must still be
+  /* A pid can die and be given to another process between two snapshots (they run only when something asks for one),
+     and the signal-0 check then says alive. So before a line is shown, the pid must still be
      the process that was read: the same start time. A different one drops the reading and reads again; when ps cannot
-     run, nothing is shown this time. One ps for every line, and only while some agent has one. */
+     run, nothing is shown this time. See startsOfPids. A process read as current is read again only after the TTL, so a version installed meanwhile
+     shows up to ten minutes late (silence, not a false line). */
   const shown = readings.filter(([, e]) => e.got && e.got.start);
   const starts = shown.length ? startsNow(shown.map(([, e]) => e.pid)) : null;
   return cu.groupUpdates(readings.map(([name, e]) => {
@@ -11527,7 +11542,9 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   computeClientUpdates,
   warmPaneLeaderPid,
   paneCcdWarmForTests: () => paneCcdWarm,
-  setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); },
+  setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
+  readWithStart,
+  startsOfPids,
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into

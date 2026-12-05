@@ -137,3 +137,21 @@ shell said nothing.
 - NIT 5, 6 (accepted): dead `const next` removed; two test labels corrected (a "CONTROL" that was not one, a premise
   that could not fire).
 - Live (measured): on this Mac, 20 Claude processes read, 13 run 2.1.336 with 2.1.337 installed, every start time read.
+
+### Final whole-branch read (Sonnet, blind, nothing marked settled): no BLOCKER; two WARNINGs, four NITs
+Run past 8 because round 8's own fixes (the start-time check) had not been read (the review-usage rule, point 4).
+- WARNING (measured by the reviewer: about 65 ms for 40 pids; accepted): the start-time ps was synchronous on every
+  snapshot while any agent had a line, which after an update is every snapshot for hours. Now one ps per pid set per
+  2 s (startsOfPids). Residual, stated in the comment: a pid would have to die and be given to another process inside
+  that window, and pass the signal-0 check, to slip by.
+- WARNING (accepted): the production wiring was never run by a test. It is now two module functions, readWithStart and
+  startsOfPids, tested directly: the before/after comparison with a control, and real ps on a child this test spawns
+  (a live pid has a start time, a killed one has none after the window, the cache answers inside it, a ps that cannot
+  run is null). Mutants red (comparison dropped; no cache; cache forever).
+- NIT (accepted as a comment): a process read as current shows a later install up to 10 minutes late (silence).
+- NIT (accepted): the comment said ps exits 1 for a gone pid; the reviewer measured 0 here. The comment is gone with
+  the code moved; the code reads `ran` either way.
+- CONVENTION (accepted for this branch's lines): round history removed from the new code's comments and test titles.
+  "Review N" comments in the login notice's code predate this branch and are left.
+- NIT (declined): rosterRow's undefined `now` argument; the parameter order is the existing signature's, and moving it
+  would touch every caller for no behaviour.
