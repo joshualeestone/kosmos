@@ -83,7 +83,7 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
 
 const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
 /* kosmos#9496, the next slice: for an agent whose turn ends are not reported, the caller may be able to read its own
-   session file (`sessionAnswer(session, needle)`, today a Codex agent's: engine/codexsession.js answerTo). Measured on
+   session file (`sessionAnswer(session, needle, since)`, `since` being when the check began; today a Codex agent's: engine/codexsession.js answerTo). Measured on
    five real Codex agents (12-05): the file holds the check's message as the agent received it and a turn-complete
    entry when that turn ends. So: both there, answered; the message there and no turn end after it, a missing answer
    (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
@@ -165,7 +165,7 @@ function fromRecord(row, s, runsNow) {
  * view(id, asker, statusOf, runsNow, sessionAnswer) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
  * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
  * given, says whether that agent is a running agent window right now (false: it is not).
- * `sessionAnswer(session, needle)`, when given, reads that agent's own session file for the check's message (fromSession).
+ * `sessionAnswer(session, needle, since)`, when given, reads that agent's own session file for the check's message (fromSession).
  */
 function view(id, asker, statusOf, runsNow, sessionAnswer) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
