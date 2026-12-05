@@ -2113,10 +2113,12 @@ chk "Pete's-convention plist's AGENT_WORKFORCE_DATA is under KOSMOS_HOME" "grep 
 chk "Pete's-convention plist's AGENT_WORKFORCE_PROJECTS is under KOSMOS_HOME" "grep -q \"<key>AGENT_WORKFORCE_PROJECTS</key><string>$PETE_HOME/projects</string>\" \"$PETE_PLIST\""
 chk "Pete's-convention plist's AGENT_WORKFORCE_WORKERS is under KOSMOS_HOME" "grep -q \"<key>AGENT_WORKFORCE_WORKERS</key><string>$PETE_HOME/workers</string>\" \"$PETE_PLIST\""
 chk "Pete's-convention plist ALSO carries the #634 override for the NEXT restart" "grep -q '<key>AGENT_WORKFORCE_HALF_SANDBOX_OK</key><string>1</string>' \"$PETE_PLIST\""
-# kosmos#10087: count the four keys by name. This harness also sets AGENT_WORKFORCE_CREATED_URL
-# (above), which the installer writes into the same plist (#6760), so a count of every
-# AGENT_WORKFORCE_ key is 5 and says nothing about these four.
-chk "the four new keys sit one per line, not squished onto one" "[ \"\$(grep -cE '<key>AGENT_WORKFORCE_(DATA|PROJECTS|WORKERS|HALF_SANDBOX_OK)</key>' \"\$PETE_PLIST\")\" = 4 ] &&[ \"\$(grep -c '<key>AGENT_WORKFORCE_DATA</key>.*<key>AGENT_WORKFORCE_PROJECTS</key>' \"\$PETE_PLIST\")\" = 0 ]"
+# kosmos#10087: each of the four keys must be a whole line of its own (indent, key, string,
+# end of line). This harness also sets AGENT_WORKFORCE_CREATED_URL (above), which the
+# installer writes into the same plist right after these four (#6760): counting every
+# AGENT_WORKFORCE_ key gives 5, and counting lines that merely contain one of the four
+# misses a squish into CREATED_URL or into the closing </dict>.
+chk "the four new keys sit one per line, not squished onto one" "[ \"\$(grep -cE '^[[:space:]]*<key>AGENT_WORKFORCE_(DATA|PROJECTS|WORKERS|HALF_SANDBOX_OK)</key><string>[^<]*</string>\$' \"\$PETE_PLIST\")\" = 4 ]"
 
 echo "-- #883 challenge-loop iteration 4: a REBOOT uses only the plist's own env, not this session's exports --"
 # 🔑 THE FIX THAT ITERATION 3 SHIPPED ONLY COVERED THE SAME-SESSION START.
