@@ -2334,7 +2334,7 @@ function builtTag(x) {
    built mark (the board's builtInputAt: a message or a change that is not the marker's own). A fact only; no time, as
    the other marks. Nothing on a board from before it, which sends no such field. */
 function builtInputTag(x) {
-  return x && x.builtAt && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt)) ? '[new input since built] ' : '';
+  return x && x.builtAt && x.builtForCaller !== false && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt)) ? '[new input since built] ' : '';
 }
 /* kosmos#7180, as install/kosmos's task list: what a held task waits for, as the board stored it, or nothing. */
 function holdUntilWords(x) {

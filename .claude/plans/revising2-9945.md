@@ -27,3 +27,10 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 - [LOW] no test for --mine --built --> FIXED
 - [NIT] three checks pin source text --> KEPT (this suite's convention for "the view draws it")
 - [NIT] `task show` says nothing --> KEPT, named under Rejected
+
+#### Iteration 2
+- [LOW] the words ignored a mark that does not cover the caller (builtForCaller false) --> FIXED in all three printers, pinned
+- [NIT] VoiceOver added a second stop after a stop inside a closing bracket or quote --> FIXED (the web row's rule)
+- [NIT] the code comment said every list already paid a read; the one-project held lists did not --> FIXED (comment says so)
+- [NIT] the closed-row test could not fail on the board's own guard --> FIXED (a counted read; fails with the guard removed)
+- [NIT] every marked row's transcript was held until the answer was sent --> FIXED (kept for one row only)

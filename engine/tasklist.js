@@ -137,9 +137,11 @@ function seenWords(x) {
    builtInputAt, tasks.builtInputSinceOf: a message or a change that is not the marker's own, cleared by the next mark
    that restamps the built time). A fact only, as the Tasks view's row says it: whether the work must change is the
    reader's to judge. No field (an older board, or no new input) or a time that is no date: nothing is said. Said on
-   the built group's rows and on the held group's (--blocked), where a task both held and marked built is listed. */
+   the built group's rows and on the held group's (--blocked), where a task both held and marked built is listed.
+   Review 2: nothing for a mark that does not cover the caller (builtForCaller false, kosmos#9177), as builtWaitWords:
+   the task is not built for that reader, and the input may be its own. */
 function inputWords(x) {
-  return x && typeof x.builtAt === 'string' && x.builtAt && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt))
+  return x && x.builtForCaller !== false && typeof x.builtAt === 'string' && x.builtAt && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt))
     ? '  (new input since built)' : '';
 }
 /* kosmos#8576 (feedback: a coordinator could tell waiting from drift only with the --stale threshold, or by opening each
