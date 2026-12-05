@@ -2825,8 +2825,11 @@ const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, co
    the trimmed RAW row (the chrome is still on). The live composer's glyph is followed by a NO-BREAK SPACE (composerText),
    so an idle composer, empty or holding text, is never an option row; a slash menu's glyph is indented and never sits
    over a confirm footer. Shape measured on Claude Code 2.1.337 (2026-12-04): its trust dialog draws "❯ No, exit" this
-   way over "Enter to confirm · Esc to cancel". */
-const CONSENT_PROMPT_SELECTED = /^\u276f \S/;
+   way over "Enter to confirm · Esc to cancel". A NUMBERED row (❯ 1. ...) is not one: Claude Code's own pickers draw
+   those over a confirm footer too, and drawsOptionMenu below already reads a numbered menu as asking. */
+const CONSENT_PROMPT_SELECTED = /^\u276f (?!\d+\.\s)\S/;
+/* kosmos#9948: how far above the footer the highlighted row may sit (the auto-compact notice: 2 rows; a few options more). */
+const CONSENT_PROMPT_SELECTED_REACH = 8;
 /* kosmos#9948: the label for Claude Code's one-time question about its new auto-compact default. Its title row, read
    from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
 const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted, before it reaches its prompt';
@@ -5245,6 +5248,8 @@ function trustPrompt(tail) {
  * TOWARD needs_you rather than tightening back into unknown. Requiring the confirm footer,
  * or a reach constraint, would trade that glance-cost false-positive for an hour-cost
  * false-NEGATIVE on a clipped-footer real dialog -- the wrong trade for this card.
+ * kosmos#9948 adds a third way in (`generic`, below) that DOES require the confirm footer as the last row and an
+ * un-numbered highlighted row within reach above it. It is an extra way in, not a tightening of the other two.
  */
 function consentPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
@@ -5271,7 +5276,7 @@ function consentPrompt(tail) {
      nothing at all while the agent sat behind it. Both rows are chrome every observed dialog of this family draws, and
      the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count. */
   const generic = CONSENT_PROMPT_CONFIRM.test(rows[last])
-    && raw.slice(0, last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
+    && raw.slice(Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH), last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
   if (!((hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept)) || generic)) return null;
   const cap = (s) => (s.length > 240 ? cutUnits(s, 240) + '…' : s);
   let because = CONSENT_PROMPT_GENERIC_BECAUSE;
