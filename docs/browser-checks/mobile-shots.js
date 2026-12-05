@@ -458,6 +458,37 @@ const newLook = async (page) => {
   if (await page.$('#firstrun:not([hidden])')) await page.keyboard.press('Escape');   // as the render check does after a reload
   await page.waitForTimeout(900);
 };
+/* kosmos#10115: the My Agents rows screen, in either look, and FLAT (Josh 12:55: the gray and green go edge to edge, no rounded
+   bubbles, no gaps). FLAT is a style added for this shot only, so Josh can pick it before anything ships. */
+const MYAGENTS_FLAT_10115 = '.myagents-list { padding: 0 !important; display: block !important; } .myagents-list .lrow { border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; } .myagents-list .lrow.current { box-shadow: inset 3px 0 0 var(--k-ink-2) !important; }';
+async function myAgentsRow10115(page, data, look, flat) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
+    await page.route('**/api/status*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET') return await r.fallback();
+        let resp;
+        try { resp = await fetchBoard(r); } catch { return await r.fallback(); }
+        const j = await resp.json().catch(() => null);
+        if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
+        const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
+        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
+        if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
+        if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
+        if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
+        return await r.fulfill({ response: resp, json: j });
+      } catch { await r.abort().catch(() => {}); }
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
+    if (look === 'new') await newLook(page);
+    if (flat) await page.addStyleTag({ content: MYAGENTS_FLAT_10115 });
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(600);
+}
+async function myAgentsRow10115After(page, data) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
+}
 /* kosmos#8628: the My Agents rings screens (see their entries in SCREENS). */
 async function myAgentsRings(page, data, folded) {
   // My Agents is drawn only from 1160px (web/index.html MY_AGENTS_MIN_WIDTH); a narrower size says so here.
@@ -3771,32 +3802,10 @@ const SCREENS = [
      name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
      the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
      star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
-  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
-    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
-    await page.route('**/api/status*', async (r) => {
-      try {
-        if (r.request().method() !== 'GET') return await r.fallback();
-        let resp;
-        try { resp = await fetchBoard(r); } catch { return await r.fallback(); }
-        const j = await resp.json().catch(() => null);
-        if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
-        const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
-        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
-        if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
-        if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
-        if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
-        return await r.fulfill({ response: resp, json: j });
-      } catch { await r.abort().catch(() => {}); }
-    });
-    await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
-    await newLook(page);
-    await at(page, '?agent=' + data.chatAgent);
-    await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
-    await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
-    await page.waitForTimeout(600);
-  }, after: async (page, data) => {
-    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
-  } },
+  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', false), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic', false), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-flat', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', true), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-classic-flat', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic', true), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },
