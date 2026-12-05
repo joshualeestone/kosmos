@@ -228,7 +228,7 @@ Which fingerprints go in that list:
   repo's Android release runbook has a `tools/android-publish.sh --check-signing-key
   <SHA-256>` step for this (site PR 214, recorded on #4761), and `docs/phone-push-go-live.md`
   "Artifact checks" shows the same file by hand. A mismatch means Play rotated the key,
-  the wrong certificate was copied, or the login site serves an older list; stop the rollout either way.
+  the wrong certificate was copied, or the login site serves an older list; stop the rollout in every case.
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
