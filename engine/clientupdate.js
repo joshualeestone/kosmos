@@ -44,7 +44,7 @@ function pendingUpdate(running, installed) {
 }
 
 /* Reads one process. `run(cmd, args)` resolves to { ran, status, out } (status.js's shDetailAsync); `realpath` is
-   fs.realpathSync, injectable for tests. Resolves to pendingUpdate's answer; null when the process was read and has
+   fs.realpathSync, injectable for tests. Resolves to pendingUpdate's answer with the launcher's path; null when the process was read and has
    nothing waiting (or is not a native-installer Claude); undefined when ps or lsof could not be read, so the caller
    can ask again sooner. */
 async function readProcess(pid, run, realpath = fs.realpathSync) {
@@ -59,7 +59,29 @@ async function readProcess(pid, run, realpath = fs.realpathSync) {
   if (!installed) return null;
   const txt = await run('/usr/sbin/lsof', ['-p', String(pid), '-a', '-d', 'txt', '-Fn']);
   if (!ok(txt)) return undefined;
-  return pendingUpdate(runningFromLsof(txt.out), installed);
+  const pu = pendingUpdate(runningFromLsof(txt.out), installed);
+  return pu ? { ...pu, launcher } : null;   // the launcher, so the installed version can be read again before it is shown
+}
+
+/* The update a reading names, with the installed version read again now (one realpath, no process): a launcher moved
+   on to a newer version names that one, and one moved back to the running version (a rollback) names nothing. */
+function currentUpdate(got, realpath = fs.realpathSync) {
+  if (!got || !got.launcher) return got || null;
+  let now;
+  try { now = versionFromPath(realpath(got.launcher)); } catch { return null; }
+  const pu = pendingUpdate(got.running, now);
+  return pu ? { ...got, installed: pu.installed } : null;
+}
+
+/* Process start times from `ps -o pid=,lstart= -p <pids>`: Map pid -> start, spaces folded. A pid ps did not list is
+   absent (it has exited). The start time is what tells a pid's process from a later one given the same number. */
+function parseStarts(out) {
+  const m = new Map();
+  for (const line of String(out || '').split('\n')) {
+    const x = line.trim().match(/^(\d+)\s+(\S.*)$/);
+    if (x) m.set(x[1], x[2].trim().replace(/\s+/g, ' '));
+  }
+  return m;
 }
 
 /* Group per-agent readings into the status notice: [{ running, installed, agents: [pane names] }], oldest first. */
@@ -77,4 +99,4 @@ function groupUpdates(readings) {
   return out;
 }
 
-module.exports = { versionFromPath, compareVersions, runningFromLsof, pendingUpdate, readProcess, groupUpdates };
+module.exports = { currentUpdate, parseStarts, versionFromPath, compareVersions, runningFromLsof, pendingUpdate, readProcess, groupUpdates };

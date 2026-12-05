@@ -31,7 +31,7 @@ test('readProcess: launcher resolved through its link against the mapped binary'
   const lsof = 'p123\nftxt\nn/usr/lib/dyld\nftxt\nn/Users/x/.local/share/claude/versions/2.1.336\n';
   const run = (out) => async (cmd) => (cmd === '/bin/ps' ? { ran: true, status: 0, out: out.ps } : { ran: true, status: 0, out: out.lsof });
   const real = (p) => (p === '/Users/x/.local/bin/claude' ? '/Users/x/.local/share/claude/versions/2.1.337' : p);
-  assert.deepEqual(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof }), real), { running: '2.1.336', installed: '2.1.337' });
+  assert.deepEqual(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof }), real), { running: '2.1.336', installed: '2.1.337', launcher: '/Users/x/.local/bin/claude' });
   assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof: lsof.replace('2.1.336', '2.1.337') }), real), null, 'CONTROL: current');
   assert.equal(await cu.readProcess('123', run({ ps: '-zsh\n', lsof }), real), null, 'a shell is not read');
   assert.equal(await cu.readProcess('123', run({ ps: '/bin/zsh\n', lsof }), real), null, 'a launcher that is not a version says nothing');
@@ -61,4 +61,17 @@ test('rosterRow carries the update for our own card only, and only version strin
   assert.equal(rosterRow({ name: 'A', isNamedOurs: false, cardWord: 'Idle' }, null, null, undefined, u).clientRunning, undefined, 'not ours');
   assert.equal(rosterRow({ name: 'A', isNamedOurs: true, cardWord: 'Idle' }, null, null, undefined, { running: '2.1.336\nX', installed: '2.1.337' }).clientRunning, undefined, 'not a version');
   assert.equal(rosterRow({ name: 'A', isNamedOurs: true, cardWord: 'Idle' }, null, null).clientRunning, undefined, 'no notice');
+});
+
+test('round 8: the installed version is read again when a line is shown, and ps start times are parsed per pid', () => {
+  const got = { running: '2.1.336', installed: '2.1.337', launcher: '/Users/x/.local/bin/claude' };
+  const at = (v) => () => '/Users/x/.local/share/claude/versions/' + v;
+  assert.deepEqual(cu.currentUpdate(got, at('2.1.338')), { ...got, installed: '2.1.338' }, 'a newer install was not named');
+  assert.equal(cu.currentUpdate(got, at('2.1.336')), null, 'a rollback to the running version kept the line');
+  assert.equal(cu.currentUpdate(got, () => { throw new Error('ENOENT'); }), null, 'an unresolvable launcher kept the line');
+  assert.deepEqual(cu.currentUpdate(got, at('2.1.337')), got, 'CONTROL: unchanged');
+  const m = cu.parseStarts('  101 Fri Dec  4 10:00:00 2026\n 2202 Thu Nov 19 08:13:29 2026   \n');
+  assert.equal(m.get('101'), 'Fri Dec 4 10:00:00 2026');
+  assert.equal(m.get('2202'), 'Thu Nov 19 08:13:29 2026');
+  assert.equal(m.has('3'), false);
 });
