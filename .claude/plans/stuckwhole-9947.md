@@ -73,7 +73,12 @@
 | 5 | Sonnet | CONVENTION: the premise section was garbled | FIXED: one premise per item |
 | 5 | Sonnet | NIT: TYPED_MIN boundary untested | FIXED: 399 and 400 test |
 | 5 | Sonnet | NIT: two tests leave the record file behind | REJECTED: beforeEach resets it for every test |
+| 6 | Opus | WARNING: unsentdrafts MAX_TEXT comment says a whole box is at most six rows | FIXED: one line |
+| 6 | Opus | NIT: 400 letters rarely reaches 8 rows on an 80-wide pane | COMMENT FIXED; value kept: it is what lets a 60-wide pane benefit, and an unused hash costs one slot |
+| 6 | Opus | NIT: no test for an attached terminal on this path | FIXED: test with a detached control |
+| 6 | Opus | NIT: the comment reads as notices only; a person's long message is hashed too | FIXED: comment says both |
+| 6 | Opus | NIT: the scrolled-box test is held by two causes | FIXED: a note above it names which tests pin each |
 
 ## Tests
-engine/chat.stuckinput-6717.test.js alone: 45 (13 new); with rawwrites-8718: 47. Mutants: no check in the sweep, nothing recorded, every long box ours,
+engine/chat.stuckinput-6717.test.js alone: 46 (14 new); with rawwrites-8718: 48. Mutants: no check in the sweep, nothing recorded, every long box ours,
 short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste, off by one at TYPED_MIN: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
