@@ -206,6 +206,123 @@ test('#4415: the report form\'s own questions are not items, matched exactly, an
     'control: a question followed by its answer is an answer');
 });
 
+test('#9949: a negative answer to "is anything wrong?" after the problem word is below the bar; any other answer is kept', () => {
+  const t = require('./feedback-triage');
+  // Each of these cleared the bar before #9949, as "names something to change or fix".
+  const below = [
+    'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken? Nothing that I hit today.',
+    'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
+    'What broke today? Nothing.', 'Is anything broken or wrong? No.', 'Have you seen any crashes? No.',
+    'Any errors? None. Any crashes? No.', 'Is anything broken? No. All good.', 'Is anything broken? No, everything is fine. Thanks!',
+    'Is anything broken? No, everything works. Any errors? None.', 'Today. Is anything broken? No.', 'Any errors? None that I could find.',
+  ];
+  for (const l of below) {
+    const c = t.classify(l);
+    assert.equal(c.score, 0, 'a nothing-is-broken line cleared the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
+  }
+  const kept = [
+    // Mixed: nothing broke, then a real gap, in a problem word or in words the tool does not know.
+    'Is anything broken? No, but the settings page is slow to open.',
+    'Broken: nothing today, but the export button is missing on the phone.',
+    'Is anything broken? No. The board is sluggish after an hour of use.',
+    'Any issues? No. Settings page loads slowly on the phone.',
+    'Problems: none so far, though the sync is flaky.',
+    'Bugs: none today. The export to PDF cuts off the last page.',
+    'Anything wrong? No. Would love a way to pin a project to the top of the list.',
+    'Anything wrong? Nothing, the agent froze and I had to restart it.',
+    'What is wrong? Nothing, it just takes forever to load the board.',
+    // The answer is not "nothing went wrong".
+    'Broken: nothing works after the update.',
+    'Broken: nothing on the settings page responds.',
+    'Is anything broken? Yes: the export crashes every time on a large project.',
+    // The question asks whether something works or was fixed, so "No" is the problem.
+    'Is the crash fixed? No.', 'Did the crash fix land? No.', 'Is the stuck task resolved yet? No.',
+    'Can I add a provider? No.', 'Any way to add a provider? None.',
+    // The label names the problem; the answer describes it.
+    'Upload broken: nothing in the logs.', 'Export crashes: nothing in the console.',
+    'Agent stuck: nothing on screen for ten minutes.', 'Export still failing: no.',
+    'Why does export crash? No idea, it just does.',
+    // A negative statement after the answer in plain words, a second question answered no, or a script the tool cannot read.
+    'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
+    'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
+    'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
+    // The same words after the answer, outside a "that I/we ..." clause, and a cause question with other verbs.
+    'Is anything broken? No. We hit that.', 'Any errors? No. I hit that today.', 'Anything broken? No, i saw that.',
+    'Did you hit what went wrong? No.', 'Have you run into what is wrong? No.',
+    // Words before the question that may be the report itself.
+    'We hit that. Is anything broken? No.', 'I found that. Any errors? None.',
+    // After "nothing", the rest of its clause is governed by it: these say everything is broken.
+    'Is anything broken? Nothing that I saw works.', 'What broke? Nothing that I hit worked.', 'Is anything broken? Nothing so far that works.',
+    // A question asking for the cause: its "No" is the problem.
+    'Did you find what went wrong? No.', 'Do you see what is wrong? No.', 'Have you found what is wrong? No.',
+    // A sentence BEFORE the question, in words the tool does not know.
+    'How are tasks going? Slowly, the board takes a minute to load. Is anything broken? No.',
+    'The board is sluggish after an hour. Is anything broken? No.', 'Would be nice to have dark mode. Is anything broken? No.',
+    'Tasks are going well, though the sync is flaky on the phone. Is anything broken? No.',
+    // A short gap, or a gap after a clean phrase with no contrast word.
+    'Is anything broken? No, but laggy.', 'Is anything broken? No. Sync lags.', 'Any errors? None. Login sluggish.',
+    'Is anything broken? No. Everything I touched worked, the colors are ugly and hard to read.',
+    'Any errors? None. Everything else worked fine. The sync is flaky on the phone.',
+    // Anything after the answer leaves the line as written, so a list of what worked stays a candidate too (the
+    // real-store shape): telling it from a gap in unknown words needs words the tool does not have.
+    'Anything broken: No. Everything I touched worked: the relays over two channels and this feedback flow.',
+    // A clean phrase with a gap after it, in words the tool does not know or after a contrast word.
+    'Everything I touched worked, but the colors are ugly and hard to read.',
+    'Nothing else is broken. The color of the button is ugly and hard to read.',
+    'Is anything broken? No. Everything worked fine, except the board froze.',
+    'Anything broken? Nothing today. Everything else worked fine but sync lags.',
+    'Export fails with this error: none of the files saved and the upload is stuck.',
+  ];
+  for (const l of kept) {
+    const c = t.classify(l);
+    assert.ok(c.score > 0, 'a real report fell below the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
+  }
+  // Left as written means scored exactly as without the answered label rule: the rest decides, not the rewrite.
+  assert.deepEqual(t.classify('Is anything broken? No. The board is sluggish after an hour of use.').reasons.slice(0, 1),
+    ['names something to change or fix (broken)'], 'a mixed line was rewritten');
+  // Through the digest: a day of clean answers and one real report gives exactly one candidate.
+  const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any errors? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});
+  assert.equal(day.candidates.length, 1, 'candidates: ' + JSON.stringify(day.candidates.map((c) => c.text)));
+  assert.match(day.candidates[0].text, /slow to open/);
+});
+
+/* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: 0.5 to
+   5 s). Classifying 40 KB of letters costs well under 16 ms, so the 16 ms floor sets the line: this is a budget of
+   64 ms of CPU time (least of five), about a hundred times the linear cost, which catches backtracking and not a small
+   slowdown. */
+test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', () => {
+  const t = require('./feedback-triage');
+  // Many short runs, and one long one: each shape has broken a version of the pattern.
+  for (const shape of [(c) => ('.' + c.repeat(200)).repeat(200), (c) => '.' + c.repeat(40000)]) {
+    const letters = Math.max(16, leastCpuMs(() => t.classify(shape('y'))));
+    for (const [what, run] of [['spaces', ' '], ['newlines', '\n']]) {
+      const cost = leastCpuMs(() => t.classify(shape(run)));
+      assert.ok(cost < 4 * letters, what + ' cost ' + cost.toFixed(1) + ' ms of work; the line is four times ' + letters.toFixed(1) + ' ms (letters, at least 16)');
+    }
+  }
+});
+
+/* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
+   Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
+   with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that. */
+test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
+  const t = require('./feedback-triage');
+  const one = Math.max(16, leastCpuMs(() => t.classify('Any errors? None. '.repeat(2240))));
+  const two = leastCpuMs(() => t.classify('Any errors? None. '.repeat(4480)));
+  assert.ok(two < 3 * one, 'a chain twice as long cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
+});
+
+function leastCpuMs(fn) {
+  let min = Infinity;
+  for (let i = 0; i < 5; i += 1) {
+    const a = process.cpuUsage();
+    fn();
+    const b = process.cpuUsage(a);
+    min = Math.min(min, (b.user + b.system) / 1000);
+  }
+  return min;
+}
+
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
   const t = require('./feedback-triage');
   const now = Date.parse('2026-09-28T14:00:00Z') / 1000;
