@@ -124,4 +124,6 @@ test('kosmos#9951: the page strip says until when, why, and offers Reopen; nothi
   // The valve's hold, when both are on, is drawn instead (paintRoom: pjHeldNotice || pjWakeNotice).
   const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   assert.ok(page.includes('pjHeldNotice(PJ_ROOM_HELD, PJ_CURRENT) || pjWakeNotice(PJ_ROOM_WAKE, PJ_CURRENT)'));
+  // A pause that runs out adds no row, so the repaint stamp must carry it or a scrolled-back reader keeps a stale strip.
+  assert.ok(page.includes("JSON.stringify(body.wakePaused || null)"), 'the room repaint stamp does not carry wakePaused');
 });

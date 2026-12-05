@@ -210,8 +210,8 @@ function readerNote(projectId, now = Date.now(), clock = null, opts = {}) {
   } catch { return ''; }
 }
 
-/* kosmos#9951: the pause the board page draws on the room (a strip above the composer, with Reopen): when it frees and
-   the cap that set it, or null when agents' posts wake each other as usual. Reads only, like readerNote: it never starts,
+/* kosmos#9951: the pause the board page draws on the room (a strip above the composer, with Reopen): when it began, when
+   it frees and the cap in force, or null when agents' posts wake each other as usual. Reads only, like readerNote: it never starts,
    ends or moves a pause, so a page polling the room cannot change when one began. A pause past its hour reads as none
    even before the next post clears it. */
 function pauseState(projectId, now = Date.now()) {

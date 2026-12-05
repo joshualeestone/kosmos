@@ -83787,6 +83787,7 @@ async function pjHeldReopenClick(e) {
   /* The band comes off now, from the room as last read, so a reread that fails (loadRoom keeps the old paint then)
      cannot leave a held band with a dead button on screen. */
   const box = document.getElementById('pj-room');
+  const wasWakeOnly = !PJ_ROOM_HELD && Boolean(PJ_ROOM_WAKE);   // kosmos#9951: what the strip said, for the words below
   if (box && box.__lastBody && typeof box.__lastBody === 'object') {
     delete box.__lastBody.held;
     delete box.__lastBody.wakePaused;   // kosmos#9951: Reopen ends the wake pause too (messages.reopenRoom)
@@ -83795,7 +83796,7 @@ async function pjHeldReopenClick(e) {
   }
   const composer = document.getElementById('pj-post');   // focus first: the button it was on has just gone
   if (composer) composer.focus();
-  pjRoomAnnounce('Reopened the room. Your agents can post here again.');
+  pjRoomAnnounce(wasWakeOnly ? 'Reopened the room. Your agents can wake each other here again.' : 'Reopened the room. Your agents can post here again.');
   await loadRoom();
 }
 document.getElementById('pj-held').addEventListener('click', pjHeldReopenClick);
@@ -88294,6 +88295,7 @@ async function loadRoom() {
          so a reader deep in history does not rebuild every held row each poll (review 7). A room holding only its
          newest page paints as before (its times and working line refresh with it). */
       const stamp = JSON.stringify(body.rows) + '|' + JSON.stringify(body.unanswered || null) + '|' + JSON.stringify(body.held || null)
+        + '|' + JSON.stringify(body.wakePaused || null)   // kosmos#9951: a pause that runs out adds no row
         + '|' + PJ_WIN.older.length + '|' + ((PJ_WIN.older[0] && PJ_WIN.older[0].key) || '')
         + '|' + PJ_WIN.archivedCount;   // kosmos#7365: an archive set elsewhere repaints (the boundary row), review 3
       const same = stamp === PJ_WIN.stamp;
