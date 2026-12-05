@@ -34,3 +34,38 @@ Stopped at round 8 (the cap): its only behaviour finding was minor, and was fixe
 
 ## Not measured (to check on the served app in connect mode before the card closes)
 A real microphone in use; whether a page in a window that starts closed loads and answers; whether the computer's sign-in survives the reopen.
+
+## Iteration 1
+- [BLOCKER] VOICE.listening never cleared: a dictation that ended held every later restart. Fixed: VOICE.btn.
+- [BLOCKER] A failed connect restart was never retried. Fixed.
+- [WARNING] The loop flag stuck in decide; the kpt ticket fragment was kept; the bar wording; a loose test regex. Fixed.
+
+## Iteration 2
+- [BLOCKER] The reopen dropped the board's place (it lives in the query). Fixed: the six place keys kept.
+- [WARNING] Conversation mode not held; front-window idle; downloads; record deletion and synchronize. Fixed.
+
+## Iteration 3
+- [NIT] The app's own microphone, a put-away window, the came-back loop, conditional bar words, log wording. Applied.
+
+## Iteration 4
+- [BLOCKER] A call or presentation with no input could be restarted. Fixed: display assertion and microphone checks.
+- [WARNING] Time asleep counted as away; a closed window waited forever; reading aloud said "would lose". Fixed.
+
+## Iteration 5
+- [BLOCKER] The microphone check counted sound going out (headsets). Fixed: per-process input.
+- [WARNING] One log reason for six causes; the came-back marker stuck for good; Cmd-H came back closed. Fixed.
+
+## Iteration 6
+- [BLOCKER] A came-back process refused every later version. Fixed: refuse only the version it was for.
+- [WARNING] A permanently busy Mac promised a restart forever. Fixed: 24-hour ceiling.
+
+## Iteration 7
+- [BLOCKER] The ceiling stopped the loop for good and counted input and sleep. Fixed: words only, uptime, unused only.
+- [NIT] Untested clock inputs; wake observer and occlusion pins. Fixed.
+
+## Iteration 8
+- [WARNING] The ceiling ignored waits on the page (the other computer switched off). Fixed, pin perturbed.
+- [NIT] Repeated system reads per poll; the Cmd-H-in-the-Dock plan line. Plan fixed; the reads left as they are (cheap, every 30 s).
+
+## Final ledger
+Converged at iteration 8: no BLOCKER found in the last round.
