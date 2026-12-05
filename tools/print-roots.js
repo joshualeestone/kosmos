@@ -14,9 +14,11 @@
  * its default-account agents share, and on Windows the account's Claude folder they use. Network endpoints (the relay,
  * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
  *
- * Read-only (it does load the engine's modules, create.js among them, which start nothing): it asks the engine's own resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
- * the Windows task-file folder (as engine/win32job.js builds it), the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
- * no task, so it is safe to run beside a live board.
+ * Read-only: it loads the engine's modules (create.js among them, which start nothing), calls the engine's own
+ * resolvers where they can be called (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir), and copies the
+ * engine's rule where they cannot (the Windows task-file folder, engine/win32job.js; the Mac launch folder,
+ * engine/create.js; the Linux unit folder, engine/linuxjob.js; each named where it is built). It writes nothing,
+ * starts nothing and reads no task, so it is safe to run beside a live board.
  *
  * Each folder is also resolved with every AGENT_WORKFORCE_* variable removed (the product's own folders). A folder that
  * comes out the same both ways while this environment sets any of them is the real install's, and is flagged: that is
@@ -63,6 +65,7 @@ const SETTING_FOLDERS = [
   [['XDG_CONFIG_HOME'], 'the config home Muse reads', 'engine/musestatus.js'],
   [['XDG_DATA_HOME'], 'the data home Muse sessions are backed up from', 'engine/backupsessions.js'],
 ];
+const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -250,7 +253,13 @@ const REAL_ANCHOR_KEYS = new Set(['data', 'workers', 'projects', 'launch', 'anch
 function realAnchors(env, platform) {
   const real = rootsFor(withoutSandbox(env), platform, accountProfile())
     .filter((r) => REAL_ANCHOR_KEYS.has(r.key) && typeof r.value === 'string' && !/^unresolved \(/.test(r.value)).map((r) => r.value);
-  return { profile: accountProfile(), real };
+  /* Round 8: the account's own config and data trees, where every setting's default lives (the runners folder and
+     XDG_DATA_HOME under ~/.local, gh and the secrets under ~/.config, the Mac's Library, Windows' AppData, and each
+     agent program's dot folder). A sandbox folder at, around or inside one would make a real default look own. */
+  const j = platform === 'win32' ? path.win32 : path.posix;
+  const profile = accountProfile();
+  const trees = ['.local', '.config', 'Library', 'AppData', '.claude', '.claude.json', '.codex', '.gemini', '.grok'].map((t) => j.join(profile, t));
+  return { profile, real: [...real, ...trees] };
 }
 function trustedOwn(d, anchors, platform) {
   const p = relation(d, anchors.profile, platform);
@@ -288,7 +297,8 @@ function launcherPick(env) {
    them apart, so this one does not try: it says 'unknown' unless what it can read decides it, and with probe set it
    ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
 function tmuxVerdict(env, probe = null, before = env) {
-  /* No AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js audit's own verdict (tmuxInert false), whatever the socket folder. */
+  /* Whether the board's tmux is a stand-in (engine/sandbox.js audit's tmuxInert); a socket folder of its own decides
+     before it (below). */
   let inert = Boolean(env.AGENT_WORKFORCE_TMUX_BIN);
   try { inert = require(path.join(ENGINE, 'sandbox')).audit(env).tmuxInert; } catch { /* the fallback above is the same rule */ }
   // Round 4: a socket folder of its own decides first: every tmux the board runs (its own, a re-picked one, a bare tmux) talks to it.
@@ -465,9 +475,22 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const real = new Set([16180]);
     if (platform !== 'win32' && Number.isInteger(uid) && uid !== 501) real.add(16180 + 1 + (uid % 3999));
     const listens = Number(env.PORT || 16180), calls = Number(env.PORT) || 16180;
-    const hit = [listens, calls].find((n) => real.has(n));
+    /* Round 8: KOSMOS_PORT is what the agents and the kosmos command use (install/kosmos: PORT=KOSMOS_PORT, else this
+       account's port, so a board started through it listens there whatever PORT says). */
+    const own = Number.isInteger(uid) && uid !== 501 && platform !== 'win32' ? 16180 + 1 + (uid % 3999) : 16180;
+    const ports = [listens, calls];
+    if (env.KOSMOS_PORT) ports.push(Number(env.KOSMOS_PORT));
+    if (cliRepicks(env)) ports.push(Number(env.KOSMOS_PORT) || own);
+    const hit = ports.find((n) => real.has(n));
     if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
-      source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
+      source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + (env.KOSMOS_PORT ? ', KOSMOS_PORT=' + env.KOSMOS_PORT : '') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
+  }
+  /* Round 8 (PigeonPete's loop): sign-ins carried in the environment. bin/agent-supervisor.sh hands GH_TOKEN and
+     CLOUDFLARE_API_TOKEN to every agent pane, gh reads GH_TOKEN or GITHUB_TOKEN before its folder, and Claude Code
+     reads CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY. One inherited from the person's shell is their real sign-in,
+     whatever folders the sandbox moved. The value is never printed. */
+  if (sandboxed) for (const k of SIGNIN_VARS) {
+    if (env[k]) flagged.push({ key: 'token:' + k, label: 'a sign-in its agents get from the environment (' + k + ')', value: 'set (not shown)', source: k });
   }
   let tmux = null;
   if (sandboxed && platform !== 'win32') {
@@ -475,6 +498,11 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const row = { key: 'tmux', label: 'the agents\' terminal server (tmux)', value: tmux.verdict === 'real' ? 'the real one' : tmux.verdict === 'unknown' ? 'cannot tell' : 'its own', source: tmux.why };
     if (tmux.verdict === 'real') flagged.push(row);
     else if (tmux.verdict === 'unknown') unknown.push(row);
+  }
+  /* Round 8: a board engine/sandbox.js refuses to start (a half sandbox) is not Isolated, whatever the rows say: the
+     tester's next step fails. Counted as cannot tell, with the reason. */
+  if (sandboxed && sandboxVerdict && sandboxVerdict.partial && !flagged.length) {
+    unknown.push({ key: 'refused', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js counts this a half sandbox and refuses to start it' });
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
@@ -509,4 +537,4 @@ if (require.main === module) {
   process.exitCode = exitCodeOf(r);
 }
 
-module.exports = { trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = { SIGNIN_VARS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
