@@ -2,24 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: tornread-9450
-diff_hash: 3ed46e64abe2106912d3f5e03dc315b078eba3d066e1c6649feafa8fbb2dd40d
+diff_hash: 76efa7e0b1a505ca5e472910e58d6b98167d9def4ed40cc42d117e4e267aafde
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T23:25:14Z
-iterations: 6
+timestamp: 2026-12-05T00:02:43Z
+iterations: 11
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 11 (6, converged; reopened by a Windows CI red, then 5 more)
 **Converged:** Yes
-**Total findings:** 9 actionable (1 BLOCKER from the initial validation, 7 WARNINGs, 1 CONVENTION), plus NITs
-**Fixed:** 8 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Total findings:** 16 actionable (2 BLOCKERs from validation and CI, 11 WARNINGs, 3 CONVENTIONs), plus NITs
+**Fixed:** 14 | **Deferred:** 2 | **Asked (awaiting user):** 0
 
 The initial validation (6.0) ran concurrently with iteration 1 rather than before it; its one red (the reachability
-test) was fixed in the iteration 5 commit, and the final validation (6j) passed on the converged HEAD 7d0f7bcb91:
-1620 tests, 0 failed, build passed, subdir audit passed.
+test) was fixed in the iteration 5 commit, and the final validation passed on the converged HEAD 472b887686:
+1622 tests, 0 failed, subdir audit passed.
 
 ### Per-Iteration Breakdown
 
@@ -77,6 +77,38 @@ test) was fixed in the iteration 5 commit, and the final validation (6j) passed 
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
 
+#### Reopened: Windows CI (run 47446738187, shard 4)
+- [BLOCKER] engine/commitments-winread-9450.test.js:219 the folder-swap test expected "could not be opened" on win32; Windows opens a folder too and fstat names it not a file --> FIXED (8d63b07bef): one expectation on every platform. Origin BRANCH (a platform guess in the test).
+
+#### Iteration 7
+**Reviewer model:** sonnet
+- [WARNING] engine/commitments.js:152 a FIFO renamed in after the lstat could block the synchronous open --> FIXED (bd706a7aff): O_NONBLOCK (0 on Windows), test added
+- [NIT] x3 (pause fallback comment, global openSync patch, message change for a folder) --> noted
+
+#### Iteration 8
+**Reviewer model:** opus
+- [WARNING] engine/commitments.js:152 a symlink renamed in after the lstat was followed --> FIXED (34f6dcbd2e): O_NOFOLLOW (0 on Windows), test added, control: without the flag it fails
+- [WARNING] engine/commitments.js:146 EACCES retried, a lasting denial costs 15 ms per poll --> DEFERRED: Node reports some Windows sharing refusals (a file pending delete) as EACCES; the cost is stated in the comment and the plan
+- [CONVENTION] .claude/plans/tornread-9450.md the plan did not describe the fstat re-check and the swap tests --> FIXED (34f6dcbd2e)
+
+#### Validation after iteration 8
+- [BLOCKER] engine/windows-coupling-audit-1732.test.js:413 the two new platform flags were not in the #1732 inventory --> FIXED (60aa3c6f54): two classified rows, as instructionreread.js
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 actionable, 3 NITs (closeSync in finally, timing margin, global openSync patch)
+
+#### Iteration 10
+**Reviewer model:** opus
+- [WARNING] engine/commitments-winread-9450.test.js the pipe test could hang, not fail, on a regression (no test timeout interrupts a blocked sync open) --> FIXED (472b887686): the read runs in a child with a 5 s kill timer; control: without O_NONBLOCK it fails in 5 s
+- [CONVENTION] engine/windows-coupling-audit-1732.test.js:346 guarded-vanish names a protection that is absent on win32 --> DEFERRED: follows the instructionreread.js row's precedent; its reason states the win32 gap
+- [NIT] symlink comment overstated on Windows --> fixed (472b887686); plan claimed the racing test outcome --> fixed; ENOENT at a rename not retried --> noted (pre-existing; a Windows replace-rename keeps the name)
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Converged** - no new actionable findings. Final validation on 472b887686: 1622 tests, 0 failed, subdir audit passed.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -91,6 +123,14 @@ test) was fixed in the iteration 5 commit, and the final validation (6j) passed 
 | 8 | 3 | WARNING | engine/commitments.js:205 | BRANCH | size cap checked on the old file | FIXED | 1ed33a9188 |
 | 9 | 4 | WARNING | engine/commitments.js:254 | SELF | re-check only after a retry | FIXED | 5906fb1e69 |
 | 10 | 5 | WARNING | engine/commitments.js:252 | SELF | re-check after the file was in memory | FIXED | 7d0f7bcb91 |
+| 11 | CI | BLOCKER | engine/commitments-winread-9450.test.js:219 | BRANCH | win32 folder expectation was a guess | FIXED | 8d63b07bef |
+| 12 | 7 | WARNING | engine/commitments.js:152 | BRANCH | FIFO could block the open | FIXED | bd706a7aff |
+| 13 | 8 | WARNING | engine/commitments.js:152 | BRANCH | symlink renamed in was followed | FIXED | 34f6dcbd2e |
+| 14 | 8 | WARNING | engine/commitments.js:146 | BRANCH | EACCES retried | DEFERRED | Windows reports sharing refusals as EACCES too |
+| 15 | 8 | CONVENTION | .claude/plans/tornread-9450.md | SELF | plan behind the code | FIXED | 34f6dcbd2e |
+| 16 | V | BLOCKER | engine/windows-coupling-audit-1732.test.js:413 | SELF | flags not in the inventory | FIXED | 60aa3c6f54 |
+| 17 | 10 | WARNING | engine/commitments-winread-9450.test.js | SELF | pipe test could hang | FIXED | 472b887686 |
+| 18 | 10 | CONVENTION | engine/windows-coupling-audit-1732.test.js:346 | SELF | guarded-vanish label | DEFERRED | follows the instructionreread.js row |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
