@@ -7218,13 +7218,8 @@ function readContext(agentName, model, exactSession) {
  * case-divergent launch folder matches its rollout. That door -- the #2406 class --
  * was closed by the #2417 canonicalOnDisk sweep.
  */
-/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
-   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
-   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
-   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
-   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
-   readCodexContext used to do inline, including the {found:false} fallbacks for an
-   unresolvable folder or a read that throws. */
+/* Where a Codex agent's session files are: its launch folder and its own Codex home, or null when it has none to
+   read (not a Codex agent, or its job cannot be read). Shared by readCodexSession and codexAnswerTo (kosmos#9496). */
 function codexSessionPlace(agentName) {
   const create = require('./create');
   let dir;
@@ -7251,6 +7246,13 @@ function codexSessionPlace(agentName) {
   return { dir, home };
 }
 
+/* #2413: resolve a codex agent's launch folder to its rollout session, ONCE. Both the
+   OpenAI liveness overlay (codexCompletionAt) and the context ring (readCodexContext)
+   need it, and codexsession.read WALKS THE SESSIONS TREE (rollouts() + a metaOf on each
+   file) to match by workdir -- so deriving it twice per codex pane per sweep is real
+   avoidable work. snapshot() reads it once and threads it into both. Mirrors the read
+   readCodexContext used to do inline, including the {found:false} fallbacks for an
+   unresolvable folder or a read that throws. */
 function readCodexSession(agentName) {
   const at = codexSessionPlace(agentName);
   if (!at) return { found: false };

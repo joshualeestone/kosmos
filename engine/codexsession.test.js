@@ -226,34 +226,94 @@ test('#2417: a case-divergent launch folder still matches its rollout (canonical
 });
 
 // kosmos#9496: the session file's own record of a message taken in and the turn end after it (measured 12-05).
-test('answerTo: a message the agent was given, then a turn end after it', () => {
-  const wd = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-ans-'));
-  const t = (s) => new Date(Date.parse('2026-12-05T13:11:00.000Z') + s * 1000).toISOString();
-  const ev = (s, type) => ({ timestamp: t(s), type: 'event_msg', payload: { type } });
-  const user = (s, text) => ({ timestamp: t(s), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
-  const said = (s, text) => ({ timestamp: t(s), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
-  const count = (s) => ({ timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5 } } } });
-  const need = 'Answer check c0123abcd,';
-  let n = 0;
-  const read = (rows) => { n += 1; writeRollout('rollout-2026-12-05T13-11-0' + n + '-ans.jsonl', wd, rows); codex._resetForTests(); return codex.answerTo(wd, undefined, need); };
+const ANS_T = (s) => new Date(Date.parse('2026-12-05T13:11:00.000Z') + s * 1000).toISOString();
+const ansEv = (s, type) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type } });
+const ansUser = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+const ansSaid = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
+const ansCount = (s) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5 } } } });
+const NEED = 'Answer check c0123abcd,';
+let ansFiles = 0;
+function ansFolder() { return fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-ans-')); }
+// Each call writes one more session for the folder, later by name than the last.
+function ansWrite(wd, rows) { ansFiles += 1; codex._resetForTests(); return writeRollout('rollout-2026-12-05T13-11-' + String(ansFiles).padStart(2, '0') + '-ans.jsonl', wd, rows); }
+const ansRead = (rows) => { const wd = ansFolder(); ansWrite(wd, rows); return codex.answerTo(wd, undefined, NEED); };
+
+test('answerTo: a message the agent was given, then its words, then a turn end', () => {
+  const t = ANS_T;
   // As measured: a mark from the turn in flight lands BEFORE the message; the turn end comes after the answer.
-  assert.deepEqual(read([ev(0, 'task_started'), user(1, 'Run sleep 20'), count(12.767), user(12.773, need + ' asked for by Writer'), said(52.376, 'ok'), count(52.38), ev(52.386, 'task_complete')]),
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, 'Run sleep 20'), ansCount(12.767), ansUser(12.773, NEED + ' asked for by Writer'), ansSaid(52.376, 'ok'), ansCount(52.38), ansEv(52.386, 'task_complete')]),
     { found: true, receivedAt: t(12.773), completeAt: t(52.386) });
   // Taken in, the turn not over: marks and words after it are not a turn end.
-  assert.deepEqual(read([ev(0, 'task_started'), user(1, need), count(2), said(3, 'working on it: task_complete soon')]), { found: true, receivedAt: t(1), completeAt: null });
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansCount(2), ansSaid(3, 'working on it: task_complete soon')]), { found: true, receivedAt: t(1), completeAt: null });
   // A turn that ended BEFORE the message is not its answer; nor is a mark newer than it.
-  assert.deepEqual(read([ev(0, 'task_started'), ev(1, 'task_complete'), user(2, need), count(3)]), { found: true, receivedAt: t(2), completeAt: null });
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansSaid(0.5, 'earlier'), ansEv(1, 'task_complete'), ansUser(2, NEED), ansCount(3)]), { found: true, receivedAt: t(2), completeAt: null });
   // Not in the file: another check's message, the agent's own words quoting the id, an event naming it.
-  assert.deepEqual(read([user(1, 'Answer check c9999ffff, asked'), said(2, need), { timestamp: t(3), type: 'event_msg', payload: { type: 'user_message', message: need } }, ev(4, 'task_complete')]),
+  assert.deepEqual(ansRead([ansUser(1, 'Answer check c9999ffff, asked'), ansSaid(2, NEED), { timestamp: t(3), type: 'event_msg', payload: { type: 'user_message', message: NEED } }, ansEv(4, 'task_complete')]),
     { found: true, receivedAt: null, completeAt: null });
   // Only words the agent was GIVEN: not its own, whatever the part is called, and not a part that is not typed text.
-  assert.deepEqual(read([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'input_text', text: need }] } }, ev(2, 'task_complete')]),
+  assert.deepEqual(ansRead([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'input_text', text: NEED }] } }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]),
     { found: true, receivedAt: null, completeAt: null });
-  assert.deepEqual(read([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', text: need }] } }, ev(2, 'task_complete')]),
+  assert.deepEqual(ansRead([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', text: NEED }] } }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]),
     { found: true, receivedAt: null, completeAt: null });
   // A row with no readable time is not counted either way.
-  assert.deepEqual(read([{ type: 'response_item', payload: user(1, need).payload }, ev(2, 'task_complete')]), { found: true, receivedAt: null, completeAt: null });
+  assert.deepEqual(ansRead([{ type: 'response_item', payload: ansUser(1, NEED).payload }, ansSaid(1.5, 'x'), ansEv(2, 'task_complete')]), { found: true, receivedAt: null, completeAt: null });
   // No session for the folder, or nothing to look for.
-  assert.deepEqual(codex.answerTo(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-none-')), undefined, need), { found: false });
+  assert.deepEqual(codex.answerTo(ansFolder(), undefined, NEED), { found: false });
+  const wd = ansFolder(); ansWrite(wd, [ansUser(1, NEED)]);
   assert.deepEqual(codex.answerTo(wd, undefined, ''), { found: false });
+  assert.deepEqual(codex.answerTo('', undefined, NEED), { found: false });
+});
+
+// Review 1. What a failed Codex turn writes was not measured, so a turn end is an answer only after the agent's own words.
+test('answerTo: a turn that ended with no words from the agent, or after an error, is not an answer', () => {
+  const t = ANS_T;
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
+  // Words, then an error, then the end: the error is what the turn ended on.
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'stream_error'), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
+  // The agent's words from BEFORE the message do not count for the turn after it.
+  assert.deepEqual(ansRead([ansSaid(0.5, 'earlier'), ansUser(1, NEED), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
+  // A later turn that ends well is an answer (the agent is back).
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete'), ansUser(5, 'hello'), ansSaid(6, 'hi'), ansEv(7, 'task_complete')]),
+    { found: true, receivedAt: t(1), completeAt: t(7) });
+});
+
+// Review 1: a newer session for the same folder (a run the agent started there) must not hide the one holding the message.
+test('answerTo: the message is looked for in the next few sessions for the folder, not only the newest', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  ansWrite(wd, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  ansWrite(wd, [ansUser(10, 'something else'), ansSaid(11, 'ok'), ansEv(12, 'task_complete')]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3) });
+  // The newest that holds it wins: a later session with the message not yet answered is the live one.
+  ansWrite(wd, [ansUser(20, NEED)]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(20), completeAt: null });
+  // Another folder's session is never read, however new.
+  const other = ansFolder();
+  ansWrite(other, [ansUser(30, 'not it')]);
+  assert.deepEqual(codex.answerTo(other, undefined, NEED), { found: true, receivedAt: null, completeAt: null });
+  // Five at most: with the message six sessions back it reads as not there.
+  const deep = ansFolder();
+  ansWrite(deep, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  for (let i = 0; i < 4; i += 1) ansWrite(deep, [ansUser(40 + i, 'later')]);
+  assert.equal(codex.answerTo(deep, undefined, NEED).receivedAt, t(1), 'the fifth file back is read');
+  ansWrite(deep, [ansUser(50, 'later still')]);
+  assert.deepEqual(codex.answerTo(deep, undefined, NEED), { found: true, receivedAt: null, completeAt: null });
+});
+
+// Review 1: only the end of a long file is read.
+test('answerTo: only the end of the file is read, and a line cut at the start of that is not a row', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  const pad = ansUser(4, 'x'.repeat(3000));
+  const file = ansWrite(wd, [ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete'), pad]);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: t(1), completeAt: t(3) }, 'control: the whole file holds it');
+  // Past the part that is read: not there.
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, 2000), { found: true, receivedAt: null, completeAt: null });
+  // A read that starts INSIDE the message's own line does not take the rest of that line for a row.
+  const size = fs.statSync(file).size;
+  const startOfUser = fs.readFileSync(file, 'utf8').indexOf(JSON.stringify(ansUser(1, NEED)));
+  assert.ok(startOfUser > 0);
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser - 5), { found: true, receivedAt: null, completeAt: null });
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, size - startOfUser), { found: true, receivedAt: t(1), completeAt: t(3) }, 'a read starting exactly on the line reads the whole row');
 });
