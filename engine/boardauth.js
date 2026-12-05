@@ -56,6 +56,8 @@ const TOKEN_FILE = 'board.token';
 const REAUTH_SEEDED_FILE = '.reauth-seeded';
 const COOKIE_NAME = 'kosmos_board';
 const HEADER_NAME = 'x-kosmos-board-token';
+/* relay#928: the Windows test runners' way to run sandboxed boards without the token (tokenEnforced). */
+const TEST_TOKEN_OFF = 'AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS';
 
 /**
  * A board is fully sandboxed exactly when `sandbox.audit` finds nothing live --
@@ -86,6 +88,17 @@ function fullySandboxed(env) {
 /** Enforce the token unless the board is a fully-sandboxed fixture. */
 function enforced(env) {
   return !fullySandboxed(env);
+}
+
+/** relay#928: whether this board checks the token. On Windows always, whatever the sandbox variables say; a Windows
+ * throwaway reads its own board.token from its data folder. Elsewhere it is `enforced(env)`. `enforced` itself is
+ * unchanged: it still means "a real board", which server.js uses for the start-up steps that belong to a real board only. */
+function tokenEnforced(env, platform) {
+  if (platform !== 'win32') return enforced(env);
+  /* The one way off on Windows is a sentence in the environment, like HALF_SANDBOX_OK: the Windows test runners set it
+     (tools/windows-tests.js, tools/windows-rest.js, the Windows workflows, tools/run-tests.sh) and nothing a person sets up
+     by hand does. It counts only on a fully sandboxed board, so a real board never reads it. */
+  return !(fullySandboxed(env) && (env || {})[TEST_TOKEN_OFF] === '1');
 }
 
 /**
@@ -760,7 +773,7 @@ function tokenOkAny({ tokens, req, routingBase }) {
 }
 
 module.exports = {
-  fullySandboxed, enforced, TOKEN_FILE, tokenPath, enforcedTokenPath, generateToken, readToken, ensureToken,
+  fullySandboxed, enforced, tokenEnforced, TEST_TOKEN_OFF, TOKEN_FILE, tokenPath, enforcedTokenPath, generateToken, readToken, ensureToken,
   cookieToken, presentedToken, queryToken, matches, cookieHeader, pathWithoutToken,
   pathWithoutParam, bootstrap, tokenOk, COOKIE_NAME, HEADER_NAME,
   // #3055: the multi-world board-token gate -- read a specific world's token, and

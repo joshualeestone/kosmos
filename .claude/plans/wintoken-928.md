@@ -1,0 +1,34 @@
+# wintoken-928: the token check on Windows
+
+Card: private tracker 928 (claimed:pigeonpete). This PR says only "the token check on Windows".
+
+## Decision
+- `engine/boardauth.js` `tokenEnforced(env, platform)`: on win32 the board token is checked on every board, a fully
+  sandboxed one included. Elsewhere it is `enforced(env)`, unchanged.
+- The one way off on win32 is `AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS=1`, read only on a fully sandboxed board. It is
+  set by every Windows test runner: tools/windows-tests.js, tools/windows-rest.js, windows.yml, windows-rootacl-8439.yml,
+  and tools/run-tests.sh (where it is inert off Windows).
+- `server.js`: `boardAuthState.on` comes from `tokenEnforced(LAUNCH_ENV_OVERRIDES, process.platform)`. The three start-up
+  steps that belong to a real board (removal reapply, owner-only root, the Windows folder ACL) key on
+  `realBoard = enforced(...)`, so a Windows throwaway that now checks the token does not also take a real board's steps.
+
+## Rejected
+- Requiring HOME/USERPROFILE moved plus a Task Scheduler stub before turning the token off on Windows: a second
+  set-therefore-safe test, keyed on variables that can point anywhere.
+- Flipping `boardAuthState.on` alone: it also gated the three real-board start-up steps, which would then run on a
+  throwaway's folders.
+
+## Weakest premise
+That every test which starts a sandboxed board on Windows inherits the runner's environment. 35 of the 76 Windows-run
+files that start a board without a token spread process.env, and most of the rest run the board in-process; a file that
+builds a fresh env for a spawned board would now meet a refusal on Windows. The PR's Windows CI run is what names them.
+
+## Tests
+`engine.boardauth.win32-928.test.js` (selected for Windows by its name):
+- tokenEnforced on win32, darwin and linux, the sentence only on a fully sandboxed Windows board, only "1" counts.
+- source pins: server.js uses tokenEnforced on its own platform; the real-board steps use realBoard.
+- every Windows runner sets the sentence.
+- Windows only: a fully sandboxed board started without the sentence refuses a tokenless compact and takes its own
+  token (404 past the check); CONTROL: the same board with the sentence answers the tokenless call (404).
+Mutant: `tokenEnforced` returning `enforced(env)` (today's rule) turns the first test red.
+Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoard` where they found `boardAuthState.on`.

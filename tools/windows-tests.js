@@ -663,6 +663,9 @@ function main() {
   /* #5080: Windows reads the person's language from the registry as a sure read, so a run on a person's own Windows
      computer pins English as every other runner does (run-tests.sh, windows-rest.js, windows.yml); a value already set wins. */
   if (!process.env.AGENT_WORKFORCE_PERSON_LOCALE) process.env.AGENT_WORKFORCE_PERSON_LOCALE = 'en';
+  /* relay#928: a sandboxed test board on Windows checks the board token unless this says otherwise (engine/boardauth.js
+     tokenEnforced); the tests' boards are throwaway and call themselves without one. */
+  process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS = '1';
   const env = childEnv();
   const line = schedulerLine();
   if (line) console.log('windows-tests: ' + line);

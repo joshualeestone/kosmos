@@ -40,6 +40,7 @@ env:
   # #5080: Windows now reads the person's language from the registry as a sure read; the tests get English, as
   # tools/windows-rest.js and the other runners set it, not whatever the runner image puts first.
   AGENT_WORKFORCE_PERSON_LOCALE: en
+  AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1'   # relay#928: the tests' sandboxed boards run without the token
 
 jobs:
   # The shard jobs are named "windows shard 1" to "windows shard 4". The check named `windows` is the job at the end

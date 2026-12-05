@@ -33,6 +33,7 @@ const ISOLATION = {
   KOSMOS_CATALOGUE_BASE: 'http://127.0.0.1:9/',
   QUEUED_HEAVY_ANNOUNCE: '0',
   AGENT_WORKFORCE_PERSON_LOCALE: 'en',
+  AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1',   // relay#928: the tests' sandboxed boards run without the token
   KOSMOS_SLOW_REQUEST_MS: '86400000',
 };
 const GUARDS = ['launch-guard.js', 'tool-guard.js', 'fresh-connections.js'];

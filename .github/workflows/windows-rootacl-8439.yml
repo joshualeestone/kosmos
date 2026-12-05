@@ -37,6 +37,7 @@ env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
   # #5080: the board here reads the person's language from the registry; pin English, as windows.yml does.
   AGENT_WORKFORCE_PERSON_LOCALE: en
+  AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1'   # relay#928: the tests' sandboxed boards run without the token
 
 jobs:
   liveboard:
