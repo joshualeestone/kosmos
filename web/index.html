@@ -11908,9 +11908,21 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow > .lname .namego { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .myagents-list .lrow > .lname b > :not(.namego) { flex: none; }   /* the stale triangle stays beside a name that truncates */
 .myagents-list .lrow > .lname b { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; }
-.myagents-list .lrow > .lname:has(.astar) { padding-right: 70px; }
-.myagents-list .lrow > .lname .astar { right: 26px; width: 26px; height: 20px; }   /* clear of the unread count, as the rail's (render-star-6719) */
+/* kosmos#10115 (Josh 12-05 12:48): star, name, working dots, then the unread bubble at the far right. The star sits in
+   the flow left of the name (no gap kept for the bubble), the dots follow the name, and only the NAME shortens: the
+   star and dots never shrink, and a row with an unread bubble keeps the bubble's room on the right. */
+.myagents-list .lrow > .lname { padding-right: 0; }
+.myagents-list .lrow[data-has-msgs] > .lname { padding-right: 30px; }
+.myagents-list .lrow > .lname .astar { position: static; order: -1; flex: none; transform: none; width: 22px; height: 20px; margin-left: -4px; margin-right: -2px; }
+.myagents-list .lrow > .lname .lwork { display: inline-flex; flex: none; order: 1; align-self: center; height: 10px; }
+/* kosmos#10115 done-when 8 (Josh 12:50: the unfilled stars "almost look like a bright silver outline star"): an unfilled
+   star is dimmed toward the ground so it reads as unselected, kept at 3:1 or more against the row (measured in the
+   design shots); hover and keyboard focus bring it back to full ink. The gold star is unchanged. */
+.myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
+.myagents-list .lrow > .lname .astar:not(.on) { color: var(--star-off); }
+.myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); }
 .myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow > .lname .lwork { display: none; }   /* kosmos#10115: the dots show only in the My Agents column */
 .myagents-list .lrow > :not(.lav):not(.lname):not(.ltitle):not(.dmbadge):not(.lstate) { display: none; }
 .myagents-list .lrow > .lstate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* out of sight, but a screen reader still gets each agent's state */
 .myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 4px; }
@@ -25617,6 +25629,10 @@ function card(a) {
    stopped agent, and reading a field the route does not emit is the defect
    the roster fixture exists to throw on. */
 const LROW_WARN = '<svg class="lwarn" viewBox="0 0 22 20" role="img" aria-label="Issue"><path d="M11 1.5 20.5 18h-19z" fill="#b3261e" stroke="var(--k-bg)" stroke-width="1.5" stroke-linejoin="round"/><rect x="10" y="6.5" width="2" height="6" rx="1" fill="#fff"/><circle cx="11" cy="15" r="1.2" fill="#fff"/></svg>';
+/* kosmos#10115 (Josh 12-05 12:48): the working dots beside the name in My Agents. The board's one working glyph (.act),
+   so it fades instead of moving under reduced motion (#4591). Shown only in the My Agents column (its CSS); the board's
+   own list keeps its state cell. aria-hidden: the row's .lstate already says the state to a screen reader. */
+const LROW_WORK = '<span class="lwork act" aria-hidden="true"><i></i><i></i><i></i></span>';
 /* #3212 (Josh, 6.72 follow-up, 2026-09-17): when a message cannot reach an agent, mark that
    agent's avatar with a question mark instead of any delivery status TEXT ("if it can't reach
    someone it puts a question mark icon over their avatar, then we stick with not having to print
@@ -25778,7 +25794,7 @@ function lrow(a) {
     : `<span class="bar"><i class="${band}" style="width:${pct}%"></i></span><span class="pct">${memPrint(a.context, pct)}</span>`;
   return `<div class="lrow ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
     <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span></div>${dmBadge(a)}
-    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
+    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
     <div class="ltitle">${twinNote(a) ? twinNote(a) + ' ' : ''}${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <!-- #569: the said line stacks INSIDE the state cell -- the seven-slot
          rule above forbids an eighth child, and .lstate already stacks a
