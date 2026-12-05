@@ -439,3 +439,22 @@ test('review 8: a stale tmux socket (Connection refused) is no server, so no pin
     assert.strictEqual(sd.pinnedDefault({ exists: (f) => f === '/nonexistent-sd9977/a/tmux', exec: () => { throw e; } }), '');
   } finally { if (was === undefined) delete process.env.KOSMOS_TMUX_KNOWN; else process.env.KOSMOS_TMUX_KNOWN = was; }
 });
+
+test('review 9: credExists on a sandboxed board never asks the keychain: the stand-in date is "exists", any refusal "cannot tell", never absent', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const was = { v: process.env.KOSMOS_BC_LOGIN_UNTIL_MS, h: process.env.AGENT_WORKFORCE_HOME };
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-sandbox-'));
+  const exec = () => { throw new Error('the real keychain was asked'); };
+  try {
+    process.env.AGENT_WORKFORCE_HOME = sandbox;
+    process.env.KOSMOS_BC_LOGIN_UNTIL_MS = String(NOW + 30 * 24 * H);
+    assert.strictEqual(le.credExists(le.DEFAULT_SERVICE, undefined, { platform: 'darwin', exec }), true);
+    assert.strictEqual(le.credExists(le.serviceNameFor('/h/.claude-b'), '/h/.claude-b', { platform: 'darwin', exec }), null);   // not the default
+    process.env.KOSMOS_BC_LOGIN_UNTIL_MS = 'not-a-date';
+    assert.strictEqual(le.credExists(le.DEFAULT_SERVICE, undefined, { platform: 'darwin', exec }), null);
+  } finally {
+    for (const [k, v] of [['KOSMOS_BC_LOGIN_UNTIL_MS', was.v], ['AGENT_WORKFORCE_HOME', was.h]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
