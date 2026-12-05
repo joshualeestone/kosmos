@@ -32,5 +32,5 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 - [LOW] the words ignored a mark that does not cover the caller (builtForCaller false) --> FIXED in all three printers, pinned
 - [NIT] VoiceOver added a second stop after a stop inside a closing bracket or quote --> FIXED (the web row's rule)
 - [NIT] the code comment said every list already paid a read; the one-project held lists did not --> FIXED (comment says so)
-- [NIT] the closed-row test could not fail on the board's own guard --> FIXED (a counted read; fails with the guard removed)
+- [NIT] the closed-row test could not fail on the board's own guard --> NOT FIXABLE AS ASKED: closing drops the built mark, so no closed row reaches that guard (measured: the counted read stayed 0 with the guard removed). The guard stays as a second one, untested, and the test now fails if a closed row ever keeps its mark.
 - [NIT] every marked row's transcript was held until the answer was sent --> FIXED (kept for one row only)
