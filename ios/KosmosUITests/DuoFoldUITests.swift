@@ -20,12 +20,14 @@ final class DuoFoldUITests: DuoPanesCase {
         // Three pages deep: a member's chat from that page.
         let member = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cleo'")).firstMatch
         // kosmos#8956 made the page one scrolling screen with Members below what it is for and its settings, so on a folded
-        // or landscape screen the members can start below the fold (train 2, run 47431774469). Up the page, in its own half.
-        for _ in 0..<6 where !(member.exists && member.isHittable) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.75))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.35)))
+        // or landscape screen the members can start below the fold (train 2, run 47431774469). Up the page, in its own half,
+        // a quarter of the screen at a time, slowly and held, so the page never coasts past them.
+        for _ in 0..<8 where !(member.exists && member.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.7))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        XCTAssertTrue(member.waitForExistence(timeout: 5), "CONTROL: no Cleo in the page's members")
+        XCTAssertTrue(member.waitForExistence(timeout: 5) && member.isHittable, "CONTROL: no Cleo in the page's members (exists \(member.exists))")
         member.tap()
         let chat = labelled(app, "label == %@", "Message Cleo")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, chat) && self.tabsShow(app) }, "a chat three pages deep is not beside the list with the tabs")
