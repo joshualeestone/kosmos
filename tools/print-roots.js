@@ -143,13 +143,26 @@ function samePath(a, b, platform = process.platform) {
 
 /* Review 5: a tmux binary given as AGENT_WORKFORCE_TMUX_BIN that is the real program (a full-size executable, not a small
    stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
-function realTmux(env) {
+/* Review 7: a TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own
+   folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
+function ownSocketDir(env) {
+  const t = env.TMUX_TMPDIR;
+  if (!t) return false;
+  const own = SANDBOX_VARS.map((k) => env[k]).filter(Boolean);
+  const norm = (x) => path.posix.normalize(String(x)).replace(/\/+$/, '');
+  return own.some((d) => norm(t) === norm(d) || norm(t).startsWith(norm(d) + '/'));
+}
+/* Is AGENT_WORKFORCE_TMUX_BIN a small stub script (an existing FILE under 64 KB, named by a path)? Read-only. */
+function tmuxStub(env) {
   const bin = env.AGENT_WORKFORCE_TMUX_BIN;
-  if (env.TMUX_TMPDIR) return false;   // its own socket folder: not the fleet's server
-  if (!bin) return true;   // review 6: no stub, so the tmux on PATH: the real server
-  /* Review 6: a bare name ("tmux") or a path that is not there runs the tmux on PATH: real. Only an existing small file
-     (a stub script) counts as inert. A small wrapper that itself calls the real tmux cannot be told apart: a stated limit. */
-  try { return fs.statSync(bin).size > 64 * 1024; } catch { return true; }
+  if (!bin || !/[\\/]/.test(bin)) return false;   // review 7: a bare name runs the tmux on PATH, never a stub
+  try { const st = fs.statSync(bin); return st.isFile() && st.size <= 64 * 1024; } catch { return false; }
+}
+function realTmux(env) {
+  if (ownSocketDir(env)) return false;   // its own socket folder, inside the sandbox: not the fleet's server
+  /* Review 6/7: no stub, a bare name, a missing path or a full-size program all run a real tmux on the default socket.
+     A small wrapper that itself calls the real tmux cannot be told apart: a stated limit. */
+  return !tmuxStub(env);
 }
 
 function report(env = process.env, platform = process.platform) {
@@ -167,7 +180,8 @@ function report(env = process.env, platform = process.platform) {
   // Review 5: any AGENT_WORKFORCE_* variable at all (e.g. only a tmux stub) also makes it a sandbox.
   /* Review 6: only the five folder variables (or a folder already moved) make it a sandbox: the Mac/Linux CLI exports
      AGENT_WORKFORCE_TMUX_BIN for the REAL board too (install/kosmos), so that one alone is the product. */
-  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall);
+  // Review 7: a small tmux stub is also a sandbox's mark (the CLI only ever exports a real tmux program).
+  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall) || tmuxStub(env);
   const notes = [];
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
