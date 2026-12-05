@@ -72,3 +72,8 @@ converged: false
 **Amended after the loop (12-01):** a narrow read of round 8's unreviewed fix (Ice Cream Kitty, at Splinter's ask, on PR #9626) found one WARNING, a lost-message window while a late-read hold waited for the running turn. Fixed with a stop-inside-the-window test (two arms) and mutants that fail. Detail in the plan. Kitty reads only that fix next. diff_hash recomputed.
 
 **Amended (12-01, test only):** added the drain branch's stop-between-send-and-clear test (Kitty's last question); a mutant that drops the owed flag fails it. diff_hash recomputed.
+
+#### Rebase onto main (12-05)
+- Rebased onto origin/main ba062ce4b7. Conflicts in engine/win32codexsup.js with the Windows Muse work (#5953 slice 4b, #9820): resolved by keeping both. The batch is the branch's { text, parts } with main's DM bookkeeping; a turn's stop or throw keeps the branch's put-back and retry before main's Muse failure count and held DM answer; a send records the DM's arrival time and then saves the kept batch. The two features never meet on one agent (keeps is Gemini and Grok only, front is Muse only).
+- [WARNING] FIXED: the two new test files did not require test-support/tmpscope first, which failed the #9104 policy test in CI (test and windows runs, 12-01).
+- 474 tests across every supervisor, keyed-runner, Muse and policy test file: all pass after the rebase.
