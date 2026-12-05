@@ -13,6 +13,8 @@ final class RoomStore: ObservableObject {
     @Published private(set) var listState: ListState = .reaching
     @Published private(set) var rows: [String: [Board.RoomRow]] = [:]
     @Published private(set) var older: [String: (count: Int, cursor: String?)] = [:]
+    // kosmos#9644 slice 2: bumped when a read takes away rows the room had loaded (Board.roomRowsDropped); the new list's dropped.
+    @Published private(set) var dropped: [String: Int] = [:]
     @Published private(set) var roomFailed: Set<String> = []
     // kosmos#7096: rooms whose last read said it could not read all of it (ok false): a search there cannot say nothing
     // matches (the board's paint holds the sentence back on body.ok === false).
@@ -293,6 +295,7 @@ final class RoomStore: ObservableObject {
                                           fresh: fresh.rows, unread: page.unread, at: Date())
         spokeAt[project] = stamped.spokeAt
         if stamped.baselined { spokeBaseline.insert(project) }
+        if Board.roomRowsDropped(before: rows[project], after: fresh.rows) { dropped[project, default: 0] &+= 1 }
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }
