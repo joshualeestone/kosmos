@@ -9,12 +9,15 @@ import XCTest
 // that long, then its row replaces the pending bubble) and Dana answering each one (KOSMOS_SAMPLE_ROOM_ANSWER=<seconds>).
 // Four posts sent one after another with the keyboard up, the room read for 14 s, then a drag on the posts and a tap on the box.
 //
-// Three CHECKS, on the room as a person's build has it since build 85 (build 84's three room changes off,
-// RoomView.build84): the room never says it rebuilt or did not load, an agent's words never move left of where they
-// started, and the box takes typing with the keyboard up, takes a tap, and takes typing again.
-// Two PROBES, the same with build 84's changes on (KOSMOS_SAMPLE_ROOM_84=looks,drag,pull): they print what that room does
-// and cannot fail on the product. Whether the simulator shows his dead box at all is not known; a probe that prints a
-// working box does not show his phone was fine.
+// Three CHECKS, on the room as a person's build has it since build 85 (build 84's room changes off, RoomView.build84):
+// the room never says it rebuilt or did not load, an agent's words never move left of where they started, and the box
+// goes on taking typing through the sends, the drag and a tap. What they do NOT show: a box coming back after its
+// keyboard went down. With the drag off nothing in this staging takes the keyboard down, so the tap lands on a box that
+// still has it; each check prints whether the keyboard went down, and a "down" there would be news.
+// One more CHECK: a sideways shift given to the room's list (KOSMOS_SAMPLE_SIDEWAYS, the chat's own staging) is put back.
+// Two PROBES, the same staging with build 84's changes on (KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report): they print what
+// that room does and do not fail on the product (a box that will not take typing is printed, not failed). Whether the
+// simulator shows his dead box at all is not known; a probe that prints a working box does not show his phone was fine.
 // What none of this shows: a phone. His room held an agent's very tall posts on iOS 26.7; this is a simulator's guess at it.
 // Run by ios/tools/ui-sample.sh (the lazy arm), and by hand with TEST_RUNNER_KOSMOS_UI_PLUS=1 and
 // -only-testing:KosmosUITests/RoomQuickSendsUITests.
@@ -30,17 +33,17 @@ final class RoomQuickSendsUITests: XCTestCase {
     private func f(_ e: XCUIElement) -> String { e.exists ? "x\(Int(e.frame.minX)) y\(Int(e.frame.minY))-\(Int(e.frame.maxY))" : "none" }
 
     // The sample room as it ships: seven rows.
-    func testQuickSendsInAShortRoom() throws { try run("short", long: nil, tall: false, build84: false) }
+    func testQuickSendsInAShortRoom() throws { try stage("short", long: nil, tall: false, build84: false) }
     // Three one-line posts, which fit above the keyboard with space to spare.
-    func testQuickSendsInAThreePostRoom() throws { try run("three", long: "3", tall: false, build84: false) }
+    func testQuickSendsInAThreePostRoom() throws { try stage("three", long: "3", tall: false, build84: false) }
     // Nine posts with one about 30 lines tall near the end, as his room had an agent's long posts: the lazy list's guesses
     // at heights it has not drawn are far off there.
-    func testQuickSendsInARoomWithATallPost() throws { try run("tall", long: "9", tall: true, build84: false) }
+    func testQuickSendsInARoomWithATallPost() throws { try stage("tall", long: "9", tall: true, build84: false) }
     // Probes: build 84's room, printed only.
-    func testProbeBuild84ShortRoom() throws { try run("probe84-short", long: nil, tall: false, build84: true) }
-    func testProbeBuild84RoomWithATallPost() throws { try run("probe84-tall", long: "9", tall: true, build84: true) }
+    func testProbeBuild84ShortRoom() throws { try stage("probe84-short", long: nil, tall: false, build84: true) }
+    func testProbeBuild84RoomWithATallPost() throws { try stage("probe84-tall", long: "9", tall: true, build84: true) }
 
-    private func run(_ name: String, long: String?, tall: Bool, build84: Bool) throws {
+    private func stage(_ name: String, long: String?, tall: Bool, build84: Bool) throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         // A check fails; a probe prints what a check would have failed on.
         func expect(_ ok: Bool, _ what: String) {
@@ -51,7 +54,7 @@ final class RoomQuickSendsUITests: XCTestCase {
                                  "KOSMOS_SAMPLE_ROOM_SEND": "1.2", "KOSMOS_SAMPLE_ROOM_ANSWER": "3", "KOSMOS_SAMPLE_TRACE": "1"]
         if let long { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_LONG"] = long }
         if tall { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_TALL"] = "1" }
-        if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = "looks,drag,pull" }
+        if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = "looks,drag,pull,report" }
         app.launch()
         let box = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
         guard box.waitForExistence(timeout: 30) else { XCTFail("no message box"); return }
@@ -65,11 +68,17 @@ final class RoomQuickSendsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         print("UI-NOTE \(name): keyboard up, an agent's words \(f(agentPost)), box \(f(box)), keyboard top \(Int(app.keyboards.firstMatch.frame.minY))")
         shot(app, "\(name)-1-keyboard-up")
+        // Typing only into a box that has the keyboard: XCTest fails a typeText on its own otherwise, which a probe must not.
+        func type(_ text: String) -> Bool {
+            guard app.keyboards.firstMatch.exists, box.exists, (box.value(forKey: "hasKeyboardFocus") as? Bool) == true else { return false }
+            box.typeText(text)
+            return true
+        }
         let send = app.buttons["composer-send"]
         let t0 = Date()
         var sent = 0
         for i in 1...4 {
-            box.typeText("Quick \(i)")
+            guard type("Quick \(i)") else { expect(false, "the box had no keyboard for post \(i)"); break }
             guard send.waitForExistence(timeout: 5) else { expect(false, "no send button for post \(i): the box did not take the words"); break }
             send.tap()
             sent = i
@@ -104,9 +113,11 @@ final class RoomQuickSendsUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.15)
         }
         shot(app, "\(name)-3-after-watching")
-        print("UI-NOTE \(name): an agent's words started at x\(Int(x0)), least x seen \(Int(minX)); the newest words changed direction \(turns) times; no sent or answered words drawn in \(blankLooks) of \(looks) looks; the newest ended \(gap) pt above the box; rebuilt \(sawRebuilt), loading \(sawLoading), did not load \(sawFailed)")
+        print("UI-NOTE \(name): an agent's words started at x\(Int(x0)), least x seen \(Int(minX)); the newest words changed direction \(turns) times")
+        print("UI-NOTE \(name): no sent or answered words drawn in \(blankLooks) of \(looks) looks; the newest ended \(gap) pt above the box")
+        print("UI-NOTE \(name): while watching: rebuilt \(sawRebuilt), loading \(sawLoading), did not load \(sawFailed)")
         // The box still takes typing with the keyboard up.
-        box.typeText("still typing")
+        let typed1 = type("still typing")
         let v1 = (box.value as? String) ?? ""
         // A drag from the middle of the posts down into the keyboard, as RoomKeyboardUITests' drag (build 84 takes the
         // keyboard down on it; before and since, it only scrolls), then a tap on the box.
@@ -122,20 +133,47 @@ final class RoomQuickSendsUITests: XCTestCase {
         let downAfterDrag = !app.keyboards.firstMatch.exists
         if rebuilt.exists { sawRebuilt = true }
         shot(app, "\(name)-4-after-drag")
-        box.tap()
+        if box.exists && box.isHittable { box.tap() }
         let up = app.keyboards.firstMatch.waitForExistence(timeout: 5)
-        if up { box.typeText(" again") }
+        let typed2 = up && type(" again")
         let v2 = (box.value as? String) ?? ""
         Thread.sleep(forTimeInterval: 3)
         if rebuilt.exists { sawRebuilt = true }
         if failed.exists { sawFailed = true }
-        print("UI-NOTE \(name): typed with the keyboard up, box held '\(v1)'; after the drag the keyboard was \(downAfterDrag ? "down" : "up"); after a tap on the box it was \(up ? "up" : "DOWN") and the box held '\(v2)'; rebuilt by the end \(sawRebuilt)")
+        print("UI-NOTE \(name): typed with the keyboard up \(typed1); after the drag the keyboard was \(downAfterDrag ? "down" : "up"); after a tap on the box it was \(up ? "up" : "DOWN")")
+        print("UI-NOTE \(name): typed after the tap \(typed2), the box held '\(v2.suffix(24))'; rebuilt by the end \(sawRebuilt), did not load \(sawFailed)")
         shot(app, "\(name)-5-end")
         expect(!sawRebuilt, "the room said it went blank and was rebuilt")
         expect(!sawLoading && !sawFailed, "the room showed its loading or did-not-load words")
         expect(minX >= x0 - 2, "an agent's words moved left of where they started (x\(Int(x0)) to x\(Int(minX)))")
-        expect(v1.contains("still typing"), "the box did not take typing with the keyboard up (it held '\(v1)')")
-        expect(up, "a tap on the box did not bring the keyboard up")
-        expect(v2.contains("again"), "the box did not take typing after the tap (it held '\(v2)')")
+        expect(typed1 && v1.contains("still typing"), "the box did not take typing after the sends (it held '\(v1)')")
+        expect(up, "no keyboard after a tap on the box")
+        expect(typed2 && v2.contains("again"), "the box did not take typing after the drag and the tap (it held '\(v2)')")
+    }
+
+    // The room's list is given a sideways offset of 16 pt, as the chat's staging does (KOSMOS_SAMPLE_SIDEWAYS=<seconds>,
+    // the lock's own probe), and an agent's words are back where they started. Not run here: the control without the
+    // lock (KOSMOS_SAMPLE_NOLOCK=1), where they stay 16 pt left; by hand only.
+    func testASidewaysShiftOfTheRoomIsPutBack() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                                 "KOSMOS_SAMPLE_SIDEWAYS": "8", "KOSMOS_SAMPLE_TRACE": "1"]
+        if let v = ProcessInfo.processInfo.environment["KOSMOS_NOLOCK"] { app.launchEnvironment["KOSMOS_SAMPLE_NOLOCK"] = v }
+        let launched = Date()
+        app.launch()
+        let agentPost = words(app, "Copy for pages 1 to 8")
+        guard agentPost.waitForExistence(timeout: 30) else { XCTFail("no sample posts"); return }
+        Thread.sleep(forTimeInterval: 2)
+        let x0 = agentPost.frame.minX
+        // The shift comes 8 s after the list is found, which is after the launch: read from 1 s before that could be to 6 s after.
+        var least = x0, last = x0
+        while Date().timeIntervalSince(launched) < 45 {
+            if agentPost.exists { last = agentPost.frame.minX; least = min(least, last) }
+            Thread.sleep(forTimeInterval: 0.1)
+            if Date().timeIntervalSince(launched) > 20, abs(last - x0) < 1 { break }
+        }
+        print("UI-NOTE sideways: an agent's words started at x\(Int(x0)), least x seen \(Int(least)), ended at x\(Int(last))")
+        XCTAssertEqual(last, x0, accuracy: 1, "an agent's words stayed \(Int(x0 - last)) pt left of where they started")
     }
 }

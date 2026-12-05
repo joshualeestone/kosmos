@@ -2660,11 +2660,15 @@ do {
     check(room.contains("            .scrollDismissesKeyboard(RoomView.build84(\"drag\") ? .interactively : .automatic)"), "kosmos#9964: a drag on a room's posts takes the keyboard down only where a sample run asks")
     check(room.components(separatedBy: ".scrollDismissesKeyboard(").count == 3 && room.components(separatedBy: ".interactively").count == 2, "kosmos#9964: on the posts' list only")
     // kosmos#9644, build 85: each of build 84's three room changes is behind RoomView.build84, which is false outside a Debug sample run.
-    check(room.contains("    static func build84(_ part: String) -> Bool {\n        #if DEBUG\n        if RoomStore.sample, let on = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_84\"] { return on.split(separator: \",\").contains(Substring(part)) }\n        #endif\n        return false\n    }"), "kosmos#9644: build 84's room changes are off outside a Debug sample run")
+    check(room.contains("    static func build84(_ part: String) -> Bool {\n        #if DEBUG\n        if RoomStore.sample, let on = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_84\"] { return on.split(separator: \",\").contains { $0.trimmingCharacters(in: .whitespaces) == part } }\n        #endif\n        return false\n    }"), "kosmos#9644: build 84's room changes are off outside a Debug sample run")
     check(room.contains("    private var sampleNoLook: Bool {\n        if !RoomView.build84(\"looks\") { return true }"), "kosmos#9644: the added looks are off")
-    check(room.contains("                guard !sampleNoLook else { return }   // off since build 85"), "kosmos#9644: the keyboard going down asks for no look")
+    check(room.contains(".onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in\n                guard !sampleNoLook else { return }"), "kosmos#9644: the keyboard going down asks for no look")
     check(room.contains("        guard RoomView.build84(\"pull\") else { return false }"), "kosmos#9644: no pull to the newest after an own post")
-    check(room.contains("                .background(SideScrollLock(off: RoomView.sampleNoSideLock))"), "kosmos#9644: the room's list puts a sideways offset back, as the chat's (kosmos#7420)")
+    check(room.contains("                .background(SideScrollLock(off: RoomView.sampleNoSideLock || !RoomView.idAnchor))"), "kosmos#9644: the room's list puts a sideways offset back under its id anchor, as the chat's (kosmos#7420)")
+    check(room.contains("            if !RoomView.build84(\"report\") { roomDiagDone = true }\n            if !roomDiagDone {"), "kosmos#9644: a rebuild offers no report outside a sample run that asks")
+    check(room.contains("                    if ChatView.followsScrollPhase, RoomView.build84(\"pull\") {"), "kosmos#9644: an own post is not remembered or timed")
+    // The older checks above and below that say a room looks, pulls or reports pin code that is kept behind
+    // RoomView.build84: since build 85 their words hold only for a sample run that asks for that part.
     // kosmos#9644, the stopgap after the person's own post (Board.ownSendPullsToEnd, checked in the main suite): the send
     // is remembered with the scroll count, two later looks and a new newest post go back to the newest while it is fresh.
     check(room.contains("ownSend = (Date(), personScrolls)"), "kosmos#9644: a send remembers when, and the person's scrolls so far")

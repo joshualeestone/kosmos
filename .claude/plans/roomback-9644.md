@@ -16,6 +16,13 @@ rebuilt", seconds before he found the box dead. Not reproduced before this was w
 - A sample post can be kept as a real one is (`KOSMOS_SAMPLE_ROOM_SEND`, `KOSMOS_SAMPLE_ROOM_ANSWER`, Debug only), and
   `RoomQuickSendsUITests` stages his sitting with it: three checks on the room as shipped and two probes of build 84's room that only print. In CI's list (the lazy arm), because no simulator may be booted on the fleet's Mac while he is using the board.
 
+## Changed after review round 1
+- A fourth part is off too: the line "This room went blank and was rebuilt" with its Send button ("report"). It was on screen at each dead box and is not shown harmless. A rebuild that remains says nothing, as in build 83. (This reverses "Removing the report line" under Rejected.)
+- "As build 83" means how a room scrolls, rebuilds and treats its keyboard. Other build 84 work stays: the count a room sends when left, the text size setting.
+- The sideways lock is on only under the room's id anchor (iOS 26 and later). Below that the room animates its scrolls and the lock's immediate write could stop one.
+- An own post is no longer remembered or timed at all when the pull is off.
+- The UI class: probes cannot fail on a dead box (typing is guarded), a fourth check stages a sideways shift, and the three checks say plainly they do not show a box coming back after its keyboard went down.
+
 ## The calls
 - All three off, not only the keyboard-down look. That look is the likeliest single cause, but the drag is what takes a
   room's keyboard down at all, and the pull adds moves to a list that was jumping. None is shown harmless.

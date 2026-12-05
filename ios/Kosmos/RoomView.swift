@@ -968,6 +968,9 @@ struct RoomView: View {
             // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
             // Review 1: never over a report still Sending, whose answer would then match nothing.
             // Review 2: the showing counts as reported even then, so a later rebuild in it never replaces the sent report.
+            // Off since build 85 (see build84): the line and its Send button were on screen at each of Josh's dead boxes, and
+            // nothing shows them harmless. A rebuild that is left (the keyboard hold's, Try again) then says nothing, as in build 83.
+            if !RoomView.build84("report") { roomDiagDone = true }
             if !roomDiagDone {
                 roomDiagDone = true
                 if roomDiagSendState != .sending {
@@ -1005,11 +1008,13 @@ struct RoomView: View {
     // kosmos#9644, Josh on build 84 (12-05, his first long test of a project room, iOS 26.7): the room's box stopped taking
     // taps ("tapped about 25 times ... had to go out and come back in"), again and again. His phone's three reports each end
     // "no post drawn after the keyboard went down, list rebuilt", seconds before he found the box dead. Build 84 added three
-    // things to a room: looks for a blank when posts arrive and when the keyboard goes down ("looks"), a drag on the posts
-    // taking the keyboard down (kosmos#9964, "drag"), and the pull back to the newest after the person's own post ("pull").
-    // Which of them kills the box is NOT established (it was not reproduced before this went in), so all three are off in
-    // every build a person gets, and a room behaves as it did in build 83. The code stays, each part behind its name:
-    // KOSMOS_SAMPLE_ROOM_84=looks,drag,pull (a Debug build, sample rows only) turns the named parts on for a UI check.
+    // things to how a room scrolls and repairs itself: looks for a blank when posts arrive and when the keyboard goes down
+    // ("looks"), a drag on the posts taking the keyboard down (kosmos#9964, "drag"), and the pull back to the newest after
+    // the person's own post ("pull"); and a line saying the room was rebuilt, with a Send button ("report").
+    // Which of them kills the box is NOT established (it was not reproduced before this went in), so all four are off in
+    // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Other build 84
+    // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
+    // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
     // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.
     static let sampleNoSideLock: Bool = {
         #if DEBUG
@@ -1020,7 +1025,7 @@ struct RoomView: View {
     }()
     static func build84(_ part: String) -> Bool {
         #if DEBUG
-        if RoomStore.sample, let on = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_84"] { return on.split(separator: ",").contains(Substring(part)) }
+        if RoomStore.sample, let on = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_84"] { return on.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == part } }
         #endif
         return false
     }
@@ -1115,7 +1120,9 @@ struct RoomView: View {
                 // kosmos#9644 (Josh on build 84, 12-05: an agent's post "popped up and over to the left where we lost the margin
                 // and your avatar touched the side"): the chat's fault of kosmos#7420, every row moved left by the side margin,
                 // on the one list that never got its lock. The list only scrolls up and down, so a sideways offset is put back.
-                .background(SideScrollLock(off: RoomView.sampleNoSideLock))
+                // Only under the room's id anchor (iOS 26 and later, his phone's): the lock writes the offset at once, which
+                // below iOS 26 could stop one of the room's animated scrolls partway. Below it the room is as it was.
+                .background(SideScrollLock(off: RoomView.sampleNoSideLock || !RoomView.idAnchor))
                 // kosmos#7654 part 2: the DM's keyboard hold (kosmos#7609/#7645): with the anchor holding the bottom edge, a reader
                 // higher up lost their row off the top when the keyboard came up. Put back, then the anchor lets go of a row id.
                 .background(KeyboardHold(hold: visible && !holdAtEnd && !searchMode, above: store.older[project.id]?.count ?? 0, moves: "\(endJumps)|\(appMoves)|\(searchMode)", rows: rowTops) {
@@ -1261,7 +1268,7 @@ struct RoomView: View {
                     // a leaving after that is the person's, by a finger or not. After the second look it stays armed only for
                     // a new newest post, up to Board.ownSendWindow. What remains: a status-bar tap or an assistive scroll in the
                     // first moments after posting, before the room has reached the newest, is still pulled back once.
-                    if ChatView.followsScrollPhase {
+                    if ChatView.followsScrollPhase, RoomView.build84("pull") {   // off since build 85 (see build84): nothing is remembered or timed
                         ownSend = (Date(), personScrolls)
                         for look in [0.6, 1.5] {
                             DispatchQueue.main.asyncAfter(deadline: .now() + look) {
@@ -1314,7 +1321,7 @@ struct RoomView: View {
             }
             // kosmos#9644 review 2 (kosmos#7420: a chat's list blanked as its keyboard went down, its bottom inset falling by the
             // keyboard's height, and the chat looks at its list then): the room's keyboard now leaves on a drag (kosmos#9964),
-            // so the same look here. It does nothing for a room with a post drawn, or under a finger.
+            // so the same look here. It does nothing for a room with a post drawn, or under a finger. (A sample run only since build 85.)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 guard !sampleNoLook else { return }   // off since build 85 (see build84): every report from Josh's phone ended with this look's rebuild
                 if visible { roomBlankLook(proxy, why: "the keyboard went down") }
