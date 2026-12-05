@@ -1,5 +1,6 @@
 'use strict';
 /* kosmos#9977 slice 3: the pure half of the Claude Code update reader, and rosterRow's handling of its notice. */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const cu = require('./clientupdate');
