@@ -12,7 +12,8 @@
  * It is a FINDER of what a sandbox shares with the real install, never a proof that it shares nothing. Two outcomes:
  *   exit 1, "SHARED": it found something of the real install's (marked), or no sandbox setting is set at all ("NOT A
  *     SANDBOX": a tester who forgot to export them). A reason to stop.
- *   exit 2, "NO SHARED FOLDER FOUND in N checks": it found nothing. This is not proof of isolation.
+ *   exit 2, "NO SHARED FOLDER FOUND in N checks": it found nothing (some rows may read CANNOT TELL), or the check
+ *     itself failed. None of these is proof of isolation.
  * 🛑 Nothing may treat exit 2 as permission, and nothing may gate on it as a pass: a caller may only use exit 1 as a
  * reason to stop. (kosmos#10018: nine blind review rounds each found another way a search could miss something
  * shared, so the tool says only what it found.) There is no exit 0.
@@ -32,7 +33,7 @@
  * resolvers where they can be called (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir), and copies the
  * engine's rule where they cannot (the Windows task-file folder, engine/win32job.js; the Mac launch folder,
  * engine/create.js; the Linux unit folder, engine/linuxjob.js; each named where it is built). It writes nothing,
- * starts nothing and reads no task, so it is safe to run beside a live board.
+ * starts nothing and reads no task, so running it does not disturb a live board.
  *
  * It judges the ENVIRONMENT, not where the board's code runs from: run the board from a checkout or a copy of its own.
  * (One row does use its own location: with no AGENT_WORKFORCE_RUNNERS_DIR the runners folder follows the engine it
@@ -831,7 +832,8 @@ if (require.main === module) {
     else print(r);
     process.exitCode = exitCodeOf(r);
   } catch (e) {
-    process.stderr.write('CANNOT TELL: the check itself failed: ' + (e && e.stack || e) + '\n');
+    process.stderr.write('CANNOT TELL: the check itself failed: ' + (e && e.stack || e) + '\n' + NOT_PROOF + '\n');
+    if (process.argv.includes('--json')) process.stdout.write(JSON.stringify({ result: 'NO SHARED FOLDER FOUND', exit: 2, notProof: NOT_PROOF, error: String(e && e.message || e) }, null, 2) + '\n');
     process.exitCode = 2;
   }
 }

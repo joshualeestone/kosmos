@@ -397,3 +397,48 @@ go to the follow-up card kosmos#10018 rather than another round: a used sandbox 
 depth, or more than 20000 folders) reads cannot tell; a Windows sandbox under the default %TEMP% is flagged because all
 of AppData is an account tree; more sign-in places (.gnupg and others); case-insensitive names on Windows; the Linux
 CLI test's arm depends on the runner having an install.
+
+## Follow-up loop after the PR opened (kosmos#10018), 2026-12-05
+
+Windows CI was red on e00cc97b0b (13 tests). Fixing it made the tool trust the account temp folder on Windows, so Splinter asked for a blind round, and Homer named the real board's folders under Temp. Nine blind rounds (alternating Sonnet and Opus) read the follow-up, commits 23b720255d to 5524451bd4. Each commit message lists its round's findings.
+- Every round found at least one false "Isolated". Each was fixed with a test that a mutant turns red.
+- Rounds 6, 7 and 8 each found a BLOCKER: the link resolver read from the lexical parent, folded B/.. as text, and rested on a Linux CI test premise. All three are fixed; landing() now resolves one piece at a time on disk.
+- Homer's rule is in: Temp itself, and any kosmos-* entry directly under it, is refused, with a test per fixed name. The same rule holds for the Mac and Linux temp folders.
+- Round 9 ran past the cap because round 8's BLOCKER was open. It found no BLOCKER, plus three older false-Isolated paths: the session bus, another account's port, and .gnupg and other sign-in places. All three are fixed in 5524451bd4 and had no blind round of their own.
+
+## Splinter's ruling, 2026-12-05 03:15 CST: a finder, never a gate
+
+A clean round may never come for a search of this kind, so the tool stops claiming what it cannot know.
+- No "Isolated" and no exit 0.
+- exit 1: SHARED or NOT A SANDBOX, a reason to stop.
+- exit 2: NO SHARED FOLDER FOUND in N checks, "not proof of isolation".
+- Nothing may treat exit 2 as permission or gate on it as a pass.
+- Every fix and test stays.
+- **Rejected:** not shipping, and a tenth round on the old question.
+- **What would change it:** a real need for a pass verdict, which would need a sandbox the tool builds itself.
+
+The new contract got its own short loop: three blind rounds at most, each asked only whether anything still reads as a safe verdict.
+
+### Short loop, round 1 (Sonnet, blind): no BLOCKER, no exit 0; three WARNINGs, two NITs
+- **WARNING (fixed):** the test helper iso() read 0 as isolated. It is now found(), naming 'shared', 'undecided' or 'nothing found'.
+- **WARNING (fixed):** test names and messages said 'isolated'. They are reworded.
+- **WARNING (fixed):** the header promised a board "truly separate". It now says which folders the board shares.
+- **NIT (declined):** a failure of the check exits 2, like nothing found. Neither is permission, and a third code would break the two-outcome contract.
+- **NIT (fixed in round 2):** the tmux 'own' value.
+
+### Short loop, round 2 (Opus, blind): no BLOCKER, no exit 0; four WARNINGs, one CONVENTION, two NITs
+- **WARNING (fixed):** the tmux row said 'its own'. It now says 'no sign of the real one found' (verdict 'no-real-found').
+- **WARNING (fixed):** --json had no outcome. It now carries result, exit and notProof, one constant shared with the text.
+- **WARNING (fixed):** NOT A SANDBOX never said stop. It does now.
+- **WARNING (fixed):** my round-1 perl edit had displaced 'use strict' and left the old helper. Both are fixed.
+- **CONVENTION (fixed):** "is its own" in test messages is reworded.
+- **NIT (no change):** "the product's own" heading and "safe to run" (the latter reworded in round 3).
+
+### Short loop, round 3 (Sonnet, blind, whole branch, the final read): no BLOCKER, no WARNING; five NITs
+- **NIT (fixed):** the header now says exit 2 also covers cannot-tell rows and a failed check.
+- **NIT (fixed):** the check-failure path now prints the not-proof sentence and, under --json, result, exit and notProof.
+- **NIT (fixed):** "safe to run beside a live board" is now "does not disturb a live board".
+- **NIT (declined):** the test variable names ok and clean. They are internal and not user-facing; renaming is churn.
+- **NIT (declined):** the wording of the test-66 message. It is accurate.
+
+The loop ends here: round 3 was the last allowed, and it found nothing that reads as a safe verdict.
