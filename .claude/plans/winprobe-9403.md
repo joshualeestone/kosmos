@@ -13,13 +13,16 @@ own workflow, triggered by its own paths and by hand.
 
 ## What it does (tools/windows/restart-lag-9403.js)
 - Counts every execFile and execFileSync by kind (schtasks /Query, claude, other), installed before the engine loads.
-- Sandboxes every root the restart writes to, as the unit test does.
+- Moves the workers, Claude config and launch folders to a temp folder, but NOT the data folder: AGENT_WORKFORCE_DATA
+  makes the board count as sandboxed, and the #9549 guard then reads each task synchronously to refuse the restart, a
+  path a person's board never takes (review round 1). Asserted before arm A with the real guard.
+- Warms up outside the probe: one run of the stub and one whole async restart of a seventh agent.
 - Builds a stub claude.exe (tools/windows/stub-claude-agents-9403.cs) with the .NET Framework csc.exe. It waits 600 ms,
   logs one line per run, and prints the agents list.
-- Registers real scheduled tasks for six agents, so /Query answers from the real Task Scheduler. Deletes them after.
+- Registers real scheduled tasks for seven agents, so /Query answers from the real Task Scheduler. Deletes them after.
 - Arm A: restartAsync of three agents in a row, with a 5 ms setInterval probe. PASS: all restarted, the stub ran, real
   /Query calls were made, none of either read went through execFileSync, and the longest probe gap is under 250 ms.
-- Arm B (control): the sync restart of three other agents, after the roster's 2 s cache has expired. It must read both
+- Arm B (control): the sync restart of three other agents (the sync live read is uncached). It must read both
   synchronously and hold the thread for at least the stub's 600 ms, or arm A's small gap would prove nothing.
 - Only the restart's own commands (/End, /Run, taskkill) stay faked: they were already async steps (#6183).
 

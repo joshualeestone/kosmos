@@ -19,6 +19,10 @@ on:
       - engine/win32live.js
       - engine/win32stop.js
       - engine/win32roster.js
+      - engine/win32sessions.js
+      - engine/win32codexlive.js
+      - engine/status.js
+      - engine/runners.js
       - tools/windows/restart-lag-9403.js
       - tools/windows/stub-claude-agents-9403.cs
       - .github/workflows/windows-restart-lag-9403.yml

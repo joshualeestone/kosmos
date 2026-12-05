@@ -52,12 +52,16 @@ for (const [fn, sync] of [['execFile', false], ['execFileSync', true]]) {
 }
 const count = (since, kind, sync) => calls.slice(since).filter((c) => c.kind === kind && c.sync === sync).length;
 
-/* The sandbox, before the engine is required, as the unit test does: every root the restart path writes to. */
+/* Folders, before the engine is required. NOT the data folder: AGENT_WORKFORCE_DATA (or _HOME) makes the board count as
+   sandboxed, and a sandboxed board's restart reads each task synchronously to refuse it (win32job.sandboxRefusal, the
+   #9549 guard), a path a person's board never takes. On this thrown-away runner the data folder is the runner's own
+   profile, as in windows-rootacl-8439's arm A. Asserted below, before arm A. */
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'restart-lag-9403-'));
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');
-process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'support');
+delete process.env.AGENT_WORKFORCE_DATA;
+delete process.env.AGENT_WORKFORCE_HOME;
 
 /* The stub claude.exe, built here. */
 const CSC = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -84,9 +88,10 @@ const disruption = require(path.join(REPO, 'engine', 'disruption'));
 const sessions = require(path.join(REPO, 'engine', 'win32sessions'));
 const fleet = require(path.join(REPO, 'test-support', 'fleet'));
 
+const WARM_NAME = 'lagwarm';   // one restart before the probe starts: first module loads and the stub's first start
 const ASYNC_NAMES = ['lagone', 'lagtwo', 'lagthree'];
 const SYNC_NAMES = ['syncone', 'synctwo', 'syncthree'];
-const ALL = ASYNC_NAMES.concat(SYNC_NAMES);
+const ALL = [WARM_NAME].concat(ASYNC_NAMES, SYNC_NAMES);
 const SCHTASKS = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe');
 
 /* Real scheduled tasks, so /Query answers from the real Task Scheduler. Their action does nothing; /Run is faked anyway. */
@@ -128,6 +133,20 @@ async function main() {
   remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
   remove.setDryRun(false);
 
+  /* The precondition: this board is not sandboxed, so the restart takes a person's path (no synchronous task read to
+     refuse it). Asked of the real guard; it must start no process. */
+  const fromGuard = calls.length;
+  const refusal = job.sandboxRefusal(ASYNC_NAMES[0]);
+  say('precondition: the board is not sandboxed (the #9549 guard does not apply), and asking started no process',
+    refusal === null && calls.length === fromGuard, JSON.stringify(refusal) + ', processes ' + (calls.length - fromGuard));
+
+  /* Warm-up, outside the probe: the stub's first start (a new exe may be scanned) and one whole async restart, so the
+     modules the restart loads on first use are loaded before the measured window. */
+  cp.spawnSync(STUB, ['agents', '--json'], { encoding: 'utf8', windowsHide: true });
+  seed([WARM_NAME]);
+  const warm = await remove.restartAsync(WARM_NAME, 'account', { platform: 'win32', startIfDead: true });
+  say('warm-up: the first async restart ran', warm.outcome === remove.OUTCOME.RESTARTED, warm.outcome + (warm.because ? ': ' + warm.because : ''));
+
   /* ---- Arm A: the async restart, three agents in a row, as an account move runs them ---- */
   seed(ASYNC_NAMES);
   const fromA = calls.length, stubA = stubRuns();
@@ -144,14 +163,16 @@ async function main() {
   const tookA = Date.now() - t0;
   clearInterval(probe);
   say('async: every agent restarted', allRestarted, outcomes.join(', '));
-  say('async: the stub `claude agents --json` really ran during the move', stubRuns() - stubA >= 1, 'runs ' + (stubRuns() - stubA));
+  say('async: the stub `claude agents --json` really ran during the move, through execFile', stubRuns() - stubA >= 1 && count(fromA, 'claude', false) >= 1,
+    'runs ' + (stubRuns() - stubA) + ', async ' + count(fromA, 'claude', false));
   say('async: real schtasks /Query calls were made', count(fromA, 'query', false) >= 1, 'async ' + count(fromA, 'query', false));
   say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0, 'sync ' + count(fromA, 'query', true));
   say('async: no `claude agents --json` through execFileSync', count(fromA, 'claude', true) === 0, 'sync ' + count(fromA, 'claude', true));
   say('async: the board thread was never held for ' + LAG_LIMIT_MS + ' ms (longest gap between 5 ms probe ticks)', maxGap < LAG_LIMIT_MS,
     'longest gap ' + maxGap + ' ms over a move of ' + tookA + ' ms');
 
-  /* ---- Arm B, the control: the sync restart. The roster's answer is kept 2 s, so wait it out: a cold read. ---- */
+  /* ---- Arm B, the control: the sync restart, on other agents. (The sync live read is uncached; the pause only lets
+     win32job's 2 s presence memo lapse, which the restart steps also clear.) ---- */
   await sleep(2500);
   seed(SYNC_NAMES);
   remove.setRunner(() => ({ ok: true, stdout: '' }));   // the sync restart's /End, /Run and taskkill, faked as in the unit test's control
