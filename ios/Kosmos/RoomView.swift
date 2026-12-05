@@ -229,12 +229,13 @@ struct RoomView: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        // kosmos#8081: a frame that can shrink to anything, so the room always fits the space it is offered. As the keyboard comes
-        // back over an open tray, a room is offered the space above it (408 pt on an iPhone 17e) while the box and tray alone need
-        // more (446.7 with the lines around them); it overflowed, was centred, and so never reached the keyboard's edge, which is
-        // when the rule below stretches it: the box rose 38.7 pt for a moment (measured 12-05). The chat holds its box in
-        // .safeAreaInset, so it never overflows.
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        // kosmos#8081: a frame that can shrink to anything, so the room always fits the space it is offered. In the sample room
+        // on an iPhone 17e (measured 12-05), as the keyboard came back over an open tray the room was offered the space above
+        // it (408 pt) while the box, tray and lines needed 446.7; it overflowed, was centred, and so never reached the
+        // keyboard's edge, which is when the rule below stretches it: the box rose 38.7 pt for a moment. The chat holds its
+        // box in .safeAreaInset, so it never overflows. Bottom: if the room ever does not fit (landscape with a panel open),
+        // the lines at the top give way, never the box.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
