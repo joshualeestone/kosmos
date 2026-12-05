@@ -32,7 +32,9 @@ changing now; it follows once that has merged.
 - `KosmosWKWebView`: the board window's web view, with one addition. "Open Link" and "Open Link in New Window"
   from the right-click menu reach the app exactly as a page opening a window by itself does, so the first version
   of the fix above refused the person's own pick (review 3, measured). The web view now notes the pick as it is
-  made and the next new window within 2 s is the person's; one pick, one window.
+  made and the next new window within 1 s is the person's. One pick, one window: the pick ends at the next
+  new window or link navigation of any kind, before anything else is decided (review 4 measured the first
+  version letting a page's own new window through after a pick that had opened no window).
 - From the Kosmos+ site's page, the scripted hand-off to the browser (checkout) no longer applies to an address
   on this computer.
 - `AppDelegate.localLoadsAllowedForSelftest`: set only by the download selftest (whose stand-in for "another site"
@@ -70,6 +72,14 @@ changing now; it follows once that has merged.
 - A page that runs script can lay an unseen link over the whole window, so the person's next real click anywhere
   is "their click" on it and opens their browser at that address. That follows from letting a real click through
   at all; what the page can no longer do is go there with no click.
+- Between the person's pick from the menu and the web view acting on it (a moment), a new window the page
+  asks for by itself would be taken for the pick, and the person's own would then be refused. The page cannot
+  know when the pick happens.
+- A link pressed through an accessibility tool (VoiceOver, Voice Control, Switch Control) is NOT measured. If
+  the web view reports no button for it, as it does for a page's own click, such a press on a link to another
+  port on this computer is refused where it used to open. Return on a focused link is measured and opens.
+- A page's own window.open with no click is stopped by the web view before the app is asked; that is the web
+  view's doing, not this change's.
 - The selftest compiles its rules under the same name as every other unbundled run on a computer (one folder,
   one identifier). Twelve runs at once showed no interference (review 3).
 - A board on port 80 would be refused its own page (the web view drops ":80" from the address and the rule that
@@ -87,10 +97,11 @@ compiles them differently the app logs it and runs without them; it does not bre
 
 - `--kosmos-app-mode-selftest`: 28 new rows (357), 4 of them for `isPersonsClick`: which hosts are this computer (6 controls), which loads are
   refused (2 controls), the rules with a board, with none, and with a board address that is not plain 127.0.0.1.
-- `--kosmos-app-localload-selftest`, new, 44 rows. The last six: the board loads from a page that is not the
+- `--kosmos-app-localload-selftest`, new, 46 rows. The last eight: the board loads from a page that is not the
   board under its rules; a link the page clicks is not handed to the browser, same window and new; a link the
   person presses is, both ways, as the control; and the person's pick of Open Link in New Window from the
-  right-click menu is. A board refused its own loads prints a wrong row and a verdict the build reads as the
+  right-click menu is, as is Open Link on a link with no new window, and a new window the page asks for right
+  after that pick is not. A board refused its own loads prints a wrong row and a verdict the build reads as the
   product's fault. It runs in a real web view with the app's own delegate and two local
   listeners. The first 10 rows are a control with local loads allowed: every load must arrive, and the new window
   must reach the browser hand-off (which the selftest takes over, so nothing opens). Then: the delegate's check

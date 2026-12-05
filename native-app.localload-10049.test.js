@@ -55,6 +55,7 @@ test('#10049: a frame inside the page is refused by the delegate too', () => {
 test('#10049: a new window nobody clicked for is not handed to the browser; every rule allows a user@ part', () => {
   const at = SRC.indexOf('createWebViewWith configuration: WKWebViewConfiguration');
   const fn = SRC.slice(at, SRC.indexOf('THE REFUSAL SPEAKS', at));
+  assert.ok(fn.indexOf('personPickedOpenLinkUntil = .distantPast   // one pick, one window') < fn.indexOf('guard let url = navigationAction.request.url'), 'the pick is no longer ended before the first return, so it can outlive its window');
   assert.match(fn, /!pickedFromMenu, isOtherLocalLoad\(url, board: badgeOrigin\),\n\s+!isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated, buttonNumber: navigationAction\.buttonNumber, otherLocal: true\) \{\n[^\n]*\n\s+return nil/,
     'a form the page submits to a new window, or a link it clicks itself, reaches the browser');
   const nav = SRC.slice(SRC.indexOf('@objc(webView:decidePolicyForNavigationAction:decisionHandler:)'), SRC.indexOf('@objc(webView:decidePolicyForNavigationResponse:decisionHandler:)'));
@@ -74,9 +75,11 @@ test('#10049: the person\'s pick from the right-click menu is known, once, and o
   const cls = SRC.slice(SRC.indexOf('final class KosmosWKWebView: WKWebView {'), SRC.indexOf('final class BadgeMessageProxy'));
   assert.ok(cls.length > 500, 'the board window\'s web view class is gone');
   assert.match(cls, /id == "WKMenuItemIdentifierOpenLink" \|\| id == "WKMenuItemIdentifierOpenLinkInNewWindow"/, 'one of the two menu items is no longer watched');
-  assert.match(cls, /web\?\.personPickedOpenLinkUntil = Date\(\)\.addingTimeInterval\(2\)\n\s+NSApp\.sendAction\(action, to: target, from: sender\)/, 'the pick is not noted, or not handed on to the web view');
+  assert.match(cls, /web\?\.personPickedOpenLinkUntil = Date\(\)\.addingTimeInterval\(1\)\n\s+NSApp\.sendAction\(action, to: target, from: sender\)/, 'the pick is not noted, or not handed on to the web view');
   assert.match(SRC, /let web = KosmosWKWebView\(frame: frame, configuration: config\)/, 'the board window is a plain web view again, so a menu pick is refused');
   assert.match(SRC, /\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast   \/\/ one pick, one window/, 'one pick lets more than one window through');
+  assert.match(SRC, /if navigationAction\.navigationType == \.linkActivated, navigationAction\.targetFrame != nil \{\n\s+\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast\n/, 'a link navigation no longer ends the pick');
+  assert.match(cls, /!\(item\.target is OpenLinkMenuRelay\)/, 'a menu shown twice would wrap its own relay');
   assert.equal((SRC.match(/menuPickForSelftest = /g) || []).length, 2, 'the menu is picked from somewhere besides the selftest (set, then cleared)');
 });
 
@@ -84,11 +87,12 @@ test('#10049: the live selftest counts its rows and has its control, and the bun
   const hatch = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
   assert.ok(hatch.length > 1000, 'the --kosmos-app-localload-selftest hatch is gone');
-  assert.match(hatch, /let expected = 44[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
+  assert.match(hatch, /let expected = 46[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
   for (const row of ['CONTROL, local loads allowed: ', 'delegate alone: a frame', 'the rules alone, put on a showing page: ', 'a page loaded under the rules: ', 'with no board of its own, a load to the old board',
     'a new window nobody clicked for', 'a board set after none loads its own page straight away',
     'under its rules, the board loads from a page that is not the board', 'a link the PAGE clicks, to another port', 'CONTROL: a link the person presses',
-    'Open Link in New Window, picked by the person from the menu']) {
+    'Open Link in New Window, picked by the person from the menu', 'Open Link, picked on a link with no new window',
+    'and a new window the page asks for right after that pick is not']) {
     assert.ok(hatch.includes('"' + row), 'the selftest no longer checks: ' + row);
   }
   assert.match(hatch, /d\.webView = web/, 'the hatch does not wire webView as the app does, so no rules would be put on it');
