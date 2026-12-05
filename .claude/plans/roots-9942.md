@@ -270,3 +270,16 @@ Round 10 is a whole-branch read of these fixes (a BLOCKER was open at 9).
   identical ternary).
 - NIT (accepted in part): GEMINI_CLI_TRUSTED_FOLDERS_PATH added. KOSMOS_BOARD_TOKEN_FILE is set by the board for its
   children (round 5), and the sign-in socket names are sockets the board creates.
+
+### PigeonPete's loop, round 10 (Opus, blind, whole branch): one BLOCKER, one WARNING, three NITs
+- BLOCKER (reasoned from install/kosmos; the Isolated reading measured): the kosmos command with no KOSMOS_HOME runs the
+  install it lives in, the real one: it removes the real board.stopped, writes the real board.pid and runs the real
+  app. The tool judged KOSMOS_HOME only when set. An unset KOSMOS_HOME is now flagged (POSIX; the start method cannot be
+  read, so the safe direction), with the fix in its label. The test sandbox sets one under its home. Test with control;
+  mutant red. The comment "unset, each follows a home already judged" was false for it and is corrected by this row.
+- WARNING (measured, accepted): ANTHROPIC_AUTH_TOKEN, OPENAI_API_KEY, GEMINI_API_KEY and XAI_API_KEY added to the
+  sign-ins (engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js). Test; mutant red.
+- NIT (accepted): probeTmux judged TMUX_TMPDIR without the pre-named-Kosmos roots; it takes `before` now.
+- NIT (accepted): the Windows junction arm could skip silently; a failed junction now fails the test.
+- NIT (declined): another account's board port on the same Linux machine is another person's install, not this one's.
+- Live: product exit 1; no spawn, no write.
