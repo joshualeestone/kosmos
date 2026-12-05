@@ -935,9 +935,10 @@ struct RoomView: View {
     // kosmos#9955: as the chat's lookAfterSqueeze: up to three looks (1.8 s) for a list still laying out after the keyboard.
     private func roomLookAfterSqueeze(_ proxy: ScrollViewProxy, tries: Int) {
         let at = roomListEpoch
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard at == roomListEpoch, roomDrawn.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
-            if threadHeight < 1, tries < 2 { roomLookAfterSqueeze(proxy, tries: tries + 1); return }   // then checked as a fault
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.squeezeLookEvery) {
+            guard at == roomListEpoch, roomDrawn.isEmpty, scenePhase == .active else { return }
+            if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // a send filling the end, as the ring excuses   // the app going to the background posts a will-hide
+            if threadHeight < 1, tries < Board.squeezeLooks - 1 { roomLookAfterSqueeze(proxy, tries: tries + 1); return }   // then checked as a fault
             roomBlankLook(proxy)   // its own wait (Board.roomBlankLook), so rows drawing late are not rebuilt
         }
     }

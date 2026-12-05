@@ -1494,9 +1494,8 @@ struct ChatView: View {
         diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
     }
 
-    // kosmos#9955: called after each write that can start or end a squeeze, with the value read just before it. Two handlers
-    // for one event (two lists' readers, two will-shows) see the first one's write, so a change is acted on once whichever
-    // runs first; were it twice, a second look is harmless.
+    // kosmos#9955: called after each write that can start or end a squeeze, with the value read just before it, so each
+    // change is acted on once (a will-show and a size change for one keyboard each see the other's write).
     private func squeezeChanged(from before: Bool) {
         if !before && squeezed { openCount.squeezeStarted() }
         if Board.squeezeEnded(before: before, after: squeezed) { squeezeEndedAt = Date(); lookAfterSqueeze() }
@@ -1507,11 +1506,11 @@ struct ChatView: View {
     private func lookAfterSqueeze(tries: Int = 0) {
         if tries == 0 { openCount.squeezeEnded() }   // the blank clock restarts
         let chatAt = epoch
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.squeezeLookEvery) {
             guard epoch == chatAt, visible, onScreen.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
             // A list still laying out after the keyboard went down is given up to three looks (1.8 s) to regain its height;
             // past that a list with no height and no keyboard is checked as the fault it is (rebuilds bounded as ever).
-            if diagViewport.height < 1, tries < 2 { lookAfterSqueeze(tries: tries + 1); return }
+            if diagViewport.height < 1, tries < Board.squeezeLooks - 1 { lookAfterSqueeze(tries: tries + 1); return }
             diagTick &+= 1
         }
     }

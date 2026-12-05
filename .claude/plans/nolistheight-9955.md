@@ -7,21 +7,28 @@ read "list 814x0, keyboard 309") raises neither the "no message on screen" diagn
 still checked, since a collapse there is a fault.
 
 ## Decision
-One pair of rules in BoardLogic, Board.squeezedByKeyboard(listHeight:keyboardUp:) and Board.squeezeEnded(before:after:),
-read wherever the app acts on a list with no row on screen: the chat's two diagnostic arms and their delayed re-checks,
-the keyboard-settled look's three rebuild arms, diagCapture's later-blank arm, both blank rings, roomBlankLook, and both
-blank counts (ChatOpenCount). "Keyboard up" is Board.keyboardCover, the end frame's height on screen, in the chat and the
-room alike. A squeeze ending, by any route, looks again.
+Rules in BoardLogic, pinned by the logic tests:
+- Board.keyboardCover: "keyboard up" is a will-show end frame's height on screen (a frame below the screen, a hardware
+  keyboard, covers nothing), read the same in the chat and the room.
+- Board.squeezedByKeyboard: a list under 1 pt with the keyboard up is squeezed; Board.squeezeEnded: squeezed before a
+  write and not after. Every write of a list's height (onAppear and onChange) or of the keyboard goes through one
+  squeezeChanged per view, which tells the blank count the squeeze started, and on its end looks again.
+- Board.squeezeHeld: what the checks skip, the squeeze or one that ended under 1.5 s ago on a list not laid out again.
+  Read at every check that acts on an empty list: the chat's two diagnostic arms and their delayed re-checks, the
+  keyboard-settled look's three arms, diagCapture's later-blank arm, both rings, and roomBlankLook.
+- The look after a squeeze (Board.squeezeLookEvery 0.6 s, squeezeLooks 3, so its last at 1.8 s, after the grace) waits
+  for the list's height, then checks it; a list still with none is checked as the fault it is.
+- ChatOpenCount judges the blank count (step 7).
 Rejected: keying on height alone (would silence a genuine collapse); a landscape layout change (see the card: about
 100 pt is left by the keyboard on a 15 Pro Max, so a cap buys a sliver of one bubble).
 Weakest premise: that the list's height (diagViewport, threadHeight) and the keyboard value are current at each check.
-Each height is written by the list's own GeometryReader on every size change; the keyboard by will-show and will-hide.
-The checks read Board.squeezeHeld: the squeeze, or one that ended under 1.5 s ago on a list not yet laid out again
-(a check scheduled before it ends skips that moment; the look after the squeeze, last at 1.8 s, checks it). A list's
-first size report (onAppear) goes through the same start/end handling.
+Each height is written by the list's own GeometryReader; the keyboard by will-show and will-hide.
 Known edges: a chat created with the keyboard already up reads no keyboard (checked as before); a chat kept alive off
 screen can hold a keyboard raised elsewhere until will-hide clears it, which errs toward skipping a check only if its
-list also has no height. The call sites are SwiftUI views with no unit test; the logic tests pin the rules.
+list also has no height; a keyboard that rises before the list first reports its size reads as a squeeze of the
+unmeasured list, which ends when the list mounts (one extra look, the blank clock restarted at about that moment).
+The room's look after a squeeze leaves a room whose end shows a send in progress, as its ring does. The call sites are
+SwiftUI views with no unit test; the logic tests pin the rules.
 
 ## Steps
 1. BoardLogic.squeezedByKeyboard with logic tests and controls (no keyboard: still checked; any height: checked).
@@ -42,7 +49,7 @@ list also has no height. The call sites are SwiftUI views with no unit test; the
 
 The two chat readers of diagViewport belong to the uikit and the lazy list, and only one is mounted (ChatView: the
 conversation body picks one).
-6. The board's count of blanks per build (ChatOpenCount): see step 7. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
+6. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
    screen, a hardware keyboard with the software one hidden, covers nothing), as AttachMenu reads it.
 7. The look after a squeeze waits for the list's height: at 0.6 s, if the list still has none, it looks again, up to
    three looks (1.8 s); past that a list with no height and no keyboard is treated as the fault it is.

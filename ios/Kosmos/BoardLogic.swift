@@ -1024,7 +1024,8 @@ enum Board {
         d.set(true, forKey: newListOnceKey)
         return true
     }
-    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): a list the keyboard leaves under 1 pt can show no row.
+    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): the keyboard can leave a list under 1 pt, showing no row
+    // (squeezedByKeyboard, below).
     // The height a will-show end frame takes from the screen: 0 for a frame that sits below it (a hardware keyboard with
     // the software one hidden), as AttachMenu reads it. A shortcut bar still counts, so a list that collapses with one up
     // is skipped until the keyboard goes down, when the look after the squeeze checks it.
@@ -1037,6 +1038,9 @@ enum Board {
     // kosmos#9955: a list whose keyboard went down under squeezeGrace ago and has not yet laid out again is still the
     // squeeze's: a check already scheduled skips it, and the look after the squeeze (its last at 1.8 s) checks it.
     static let squeezeGrace: Double = 1.5
+    // The look after a squeeze: every squeezeLookEvery seconds, at most squeezeLooks times, while the list has no height.
+    static let squeezeLookEvery: Double = 0.6
+    static let squeezeLooks = 3
     static func squeezeHeld(listHeight: Double, keyboardUp: Bool, endedAgo: Double?) -> Bool {
         squeezedByKeyboard(listHeight: listHeight, keyboardUp: keyboardUp) || (listHeight < 1 && (endedAgo.map { $0 < squeezeGrace } ?? false))
     }
