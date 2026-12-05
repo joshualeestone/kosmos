@@ -1547,7 +1547,8 @@ final class BoardClient: ObservableObject {
         let since = env.now().timeIntervalSince(gave)
         return since >= Self.thumbnailRetryAfter || since < 0
     }
-    // Decodes run one at a time, off the main actor. Downloads are not limited: a file waiting here is already held.
+    // Decodes run one at a time, off the main actor. Downloads are not limited, so each file waiting here (up to 12 MB) is
+    // held in memory until its turn.
     private actor Shrinker { func small(_ data: Data) -> Data? { BoardClient.smallPicture(data) } }
     private static let shrinker = Shrinker()
 
@@ -1567,9 +1568,12 @@ final class BoardClient: ObservableObject {
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
-        // A row scrolled away cancels its task, and the download with it: not a failure, asked again on its next draw.
-        if Task.isCancelled { thumbnailAsked.remove(a.id); return }
-        guard let (data, response) = answer else { thumbnailAskAgain(a.id); return }
+        // A row scrolled away cancels its task, and a download still under way with it: not a failure, asked again on its
+        // next draw. A download that finished is kept.
+        guard let (data, response) = answer else {
+            if Task.isCancelled { thumbnailAsked.remove(a.id) } else { thumbnailAskAgain(a.id) }
+            return
+        }
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         if ok, isImage {

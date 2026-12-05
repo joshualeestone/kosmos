@@ -4362,20 +4362,30 @@ section("native board loop: connecting")
         w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
         let beforeStubborn = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
-        check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries && BoardClient.thumbnailTries >= 2,
+        check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries,
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
-        // A row scrolled away (its task cancelled) is not a failure: it does not use up a try.
+        check(BoardClient.thumbnailTries >= 2, "a passing failure gets at least one more try")
+        // A row scrolled away (its task cancelled, the download with it: no answer) is not a failure: it uses up no try.
         let scrolled = Board.Attachment(id: "999999999999999999999a11", name: "c.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                         url: "/api/attachment/999999999999999999999a11", preview: "/api/attachment/999999999999999999999a11/preview")
-        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        w.attachmentAnswer = nil
         let beforeScrolled = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 1) {
             let t = Task { @MainActor in await c.loadThumbnail(scrolled) }
             t.cancel(); await t.value
         }
+        w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(scrolled)
-        check(w.attachmentAsks.count - beforeScrolled == BoardClient.thumbnailTries + 2,
-              "cancelled loads ask again and count no try (the load after them still downloads)")
+        check(w.attachmentAsks.count - beforeScrolled == BoardClient.thumbnailTries + 2 && c.thumbnails[scrolled.id] != nil,
+              "cancelled loads ask again and count no try (the load after them still downloads, and draws)")
+        // A download that finished as its row scrolled away is kept, not fetched again.
+        let late = Board.Attachment(id: "999999999999999999999a22", name: "l.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                    url: "/api/attachment/999999999999999999999a22", preview: "/api/attachment/999999999999999999999a22/preview")
+        let tLate = Task { @MainActor in await c.loadThumbnail(late) }
+        tLate.cancel(); await tLate.value
+        let afterLate = w.attachmentAsks.count
+        await c.loadThumbnail(late)
+        check(c.thumbnails[late.id] != nil && w.attachmentAsks.count == afterLate, "a finished download is kept even when its row has scrolled away")
         // No answer at all counts the same way.
         let silentPic = Board.Attachment(id: "9999999999999999999999ff", name: "n.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                          url: "/api/attachment/9999999999999999999999ff", preview: "/api/attachment/9999999999999999999999ff/preview")
@@ -4384,6 +4394,7 @@ section("native board loop: connecting")
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(silentPic) }
         check(w.attachmentAsks.count - beforeSilent == BoardClient.thumbnailTries, "no answer: downloaded thumbnailTries times, then not again")
         // Before thumbnailRetryAfter has passed it is still not asked; after it, it has thumbnailTries fresh tries.
+        let clockBefore = w.clock
         w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
         w.clock += BoardClient.thumbnailRetryAfter - 1
         let beforeWait = w.attachmentAsks.count
@@ -4397,7 +4408,7 @@ section("native board loop: connecting")
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(stubborn)
         check(c.thumbnails[stubborn.id] != nil, "a clock set back: asked again, and draws")
-        w.clock += 3600
+        w.clock = clockBefore
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))
