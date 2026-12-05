@@ -170,9 +170,14 @@ async function main() {
   say('async: every agent restarted', allRestarted, outcomes.join(', '));
   say('async: the stub `claude agents --json` really ran during the move, through execFile', stubRuns() - stubA === ASYNC_NAMES.length && count(fromA, 'claude', false) >= ASYNC_NAMES.length,
     'runs ' + (stubRuns() - stubA) + ', async ' + count(fromA, 'claude', false));
-  say('async: real schtasks /Query calls were made', count(fromA, 'query', false) >= 1, 'async ' + count(fromA, 'query', false));
+  /* At least one per agent: endSteps and startSteps clear the presence memo, so each agent's job lookup asks again. */
+  say('async: real schtasks /Query calls were made, at least one per agent', count(fromA, 'query', false) >= ASYNC_NAMES.length,
+    'async ' + count(fromA, 'query', false) + ' for ' + ASYNC_NAMES.length + ' agents');
   say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0, 'sync ' + count(fromA, 'query', true));
   say('async: no `claude agents --json` through execFileSync', count(fromA, 'claude', true) === 0, 'sync ' + count(fromA, 'claude', true));
+  /* Any other command started synchronously would hold the thread too, and could stay under the gap limit unseen. */
+  say('async: no other command started synchronously', count(fromA, 'other', true) === 0,
+    'sync ' + count(fromA, 'other', true) + ', async ' + count(fromA, 'other', false));
   say('async: the board thread was never held for ' + LAG_LIMIT_MS + ' ms (longest gap between 5 ms probe ticks)', maxGap < LAG_LIMIT_MS,
     'longest gap ' + maxGap + ' ms over a move of ' + tookA + ' ms');
 
@@ -181,17 +186,25 @@ async function main() {
   remove.setRunner(() => ({ ok: true, stdout: '' }));   // the sync restart's /End, /Run and taskkill, faked as in the unit test's control
   const fromB = calls.length, stubB = stubRuns();
   const held = [];
+  /* The same 5 ms probe as arm A, so the control also shows the instrument arm A's verdict rests on can see a block. */
+  let lastB = Date.now(), maxGapB = 0;
+  const probeB = setInterval(() => { const now = Date.now(); maxGapB = Math.max(maxGapB, now - lastB); lastB = now; }, 5);
+  await sleep(20);
   for (const name of SYNC_NAMES) {
     const s = Date.now();
     const out = remove.restart(name, 'restart', { platform: 'win32' });
     held.push(Date.now() - s);
     if (out.outcome !== remove.OUTCOME.RESTARTED) say('control: ' + name + ' restarted', false, out.outcome + ': ' + out.because);
+    await sleep(20);   // a timer turn after each restart, so the probe records each block
   }
+  maxGapB = Math.max(maxGapB, Date.now() - lastB);
+  clearInterval(probeB);
   say('control: the sync restart read `claude agents --json` synchronously', count(fromB, 'claude', true) >= SYNC_NAMES.length && stubRuns() - stubB === SYNC_NAMES.length,
     'sync ' + count(fromB, 'claude', true) + ', stub runs ' + (stubRuns() - stubB));
   say('control: the sync restart asked schtasks /Query synchronously', count(fromB, 'query', true) >= 1, 'sync ' + count(fromB, 'query', true));
   say('control: the sync restart held the thread for at least the stub\'s ' + STUB_DELAY_MS + ' ms (so the probe above could have seen it)',
     Math.max(...held) >= STUB_DELAY_MS, 'held ' + held.join(', ') + ' ms');
+  say('control: the 5 ms probe saw that block (longest gap at least ' + STUB_DELAY_MS + ' ms)', maxGapB >= STUB_DELAY_MS, 'longest gap ' + maxGapB + ' ms');
 }
 
 main()
