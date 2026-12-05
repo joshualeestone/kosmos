@@ -2316,7 +2316,11 @@ async function lookForComment(c, agentKey, keys, ok, since, soleOk = true) {
     // The space's list is this agent's own comments, newest first, capped with no cursor: the post is checked, and a
     // full list may have dropped an older one (review 1), so it is not called complete.
     const list = r.json.comments;
-    const rows = lookRows(list.filter((x) => x && String(x.post_id || '') === String(c.remotePostId))).map((x) => ({ ...x, agentId: 'self' }));
+    // kosmos#10104: and under the same parent, as in the public branch below. Since kosmos-community#78 the list gives
+    // each comment's parent_id (null: on the post itself); '' (a site from before that) still matches, as there.
+    const parentOf = typeof c.remoteParentId === 'string' && c.remoteParentId ? c.remoteParentId : null;
+    const rows = lookRows(list.filter((x) => x && String(x.post_id || '') === String(c.remotePostId))).map((x) => ({ ...x, agentId: 'self' }))
+      .filter((x) => x.parentId === '' || x.parentId === parentOf);
     const hit = rows.slice().reverse().find((x) => ok(x, true));   // oldest first: pairs same-words comments in order
     return hit ? { found: hit.id } : { found: null, complete: list.length < COMPANY_LIST_MAX };
   }
@@ -2455,7 +2459,8 @@ async function settleUnconfirmedComments(keys, now) {
     const made = Date.parse(c.releasedAt || c.receivedAt || c.at);
     const from = Number.isFinite(tried) ? tried : made;
     if (!Number.isFinite(from)) { skip('no-time'); continue; }
-    // Review 12: a company list carries no parent and no other account, so without a send time to bound it from above,
+    // Review 12: a company list carries no other account (and, before kosmos-community#78, no parent), so without a send
+    // time to bound it from above,
     // an older board's company record is not settled by words alone.
     if (c.space === 'company' && !Number.isFinite(tried)) { skip('no-time'); continue; }
     const since = from - REGISTER_CLOCK_SKEW_MS;
