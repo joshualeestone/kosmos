@@ -31,6 +31,7 @@ const store = require('./store');
 
 const PICTURE_MAX = 512 * 1024;
 const TOTAL_MAX = 4 * 1024 * 1024;
+const FORMAT = 'avatars-v1 512k 4m';   // bump with any change to the answer's shape, bounds or gate
 
 const FILE = /^([a-z0-9_-]+)\.(png|jpe?g|webp|gif)$/i;
 
@@ -64,6 +65,7 @@ function entries(dir, skip, refuse) {
 /** The validator for what bundle() would send now: from names, versions and sizes alone. */
 function etagOf(list) {
   const h = crypto.createHash('sha256');
+  h.update(FORMAT + '\n');   // review 3: a change of shape or rule is a new validator, never a 304 for the old body
   for (const e of list) h.update(e.key + ':' + e.v + ':' + e.size + '\n');
   return '"av-' + h.digest('hex').slice(0, 32) + '"';
 }
@@ -77,19 +79,21 @@ function plan({ dir, skip, refuse } = {}) {
   return { etag: etagOf(list), list };
 }
 function read(list) {
-  const pictures = {};
+  const pictures = Object.create(null);   // review 3: a key like __proto__ is a key, not the prototype
   let total = 0;
+  let incomplete = false;   // a read that failed for a passing reason (the route answers it; the answer is not stored)
   for (const e of list) {
     if (total + e.size > TOTAL_MAX) continue;
     let buf;
-    try { buf = fs.readFileSync(e.file); } catch { continue; }
+    try { buf = fs.readFileSync(e.file); } catch { incomplete = true; continue; }
+    if (buf.length !== e.size) { incomplete = true; continue; }   // changed since plan(): its version is stale
     if (buf.length === 0 || buf.length > PICTURE_MAX) continue;
     const type = store.imageTypeOf(buf);
     if (!type) continue;
     total += buf.length;
     pictures[e.key] = { v: e.v, type, data: buf.toString('base64') };
   }
-  return { pictures };
+  return { pictures, incomplete };
 }
 
 module.exports = { plan, read, etagOf, PICTURE_MAX, TOTAL_MAX };

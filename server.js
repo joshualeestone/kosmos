@@ -10426,27 +10426,36 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
     /* Review 2: the board's own page asks for this same-origin, so the guard its other whole-board reads carry costs it
        nothing: not cross-site, and not another computer's page on the same account. */
-    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read every picture at once' : null);
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only this computer\'s own board page can read every picture at once' : null);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    let p;
-    try {
-      const r = require('./engine/remove').removedNames();
-      const skip = new Set();
-      for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
-      /* The running agents are read ONCE for every key (review 2); a read that throws refuses every key, as nameRefusal's
-         'unreadable' does. A removed list that cannot be read is no pictures (the page draws each from the route). */
+    /* Review 3: async, so a slow tmux never holds the board's thread (paneRosterAsync, as the session-start reads). */
+    (async () => {
       let roster = null;
-      try { roster = paneRoster(); } catch { roster = null; }
-      p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || roster === null || nameRefusalIn(roster, k) !== null });
-    } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
-    const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
-    const asked = String(req.headers['if-none-match'] || '').split(',').map((s) => s.trim().replace(/^W\//, ''));
-    if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
-    if (req.method === 'HEAD') { res.writeHead(200, head); res.end(); return; }   // review 1: no picture read for nothing
-    let body;
-    try { body = strictStringify(require('./engine/avatarbundle').read(p.list)); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
-    res.writeHead(200, head);
-    res.end(body);
+      try { roster = await require('./engine/status').paneRosterAsync(); } catch { roster = null; }
+      let p;
+      try {
+        const r = require('./engine/remove').removedNames();
+        const skip = new Set();
+        for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
+        /* The running agents are read ONCE for every key (review 2); a read that throws refuses every key, as
+           nameRefusal's 'unreadable' does. A removed list that cannot be read is no pictures (the page draws each from
+           the route). */
+        p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || !Array.isArray(roster) || nameRefusalIn(roster, k) !== null });
+      } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
+      const asked = String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim().replace(/^W\//, ''));
+      if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
+      if (req.method === 'HEAD') { res.writeHead(200, head); res.end(); return; }   // review 1: no picture read for nothing
+      let got;
+      try { got = require('./engine/avatarbundle').read(p.list); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      /* Review 3: a picture that failed to read for a passing reason must not be kept out under this etag until the
+         next change, so such an answer is not stored at all. */
+      const send = got.incomplete ? { 'content-type': 'application/json', 'cache-control': 'no-store' } : head;
+      let body;
+      try { body = strictStringify({ pictures: got.pictures }); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      res.writeHead(200, send);
+      res.end(body);
+    })().catch(() => { try { if (!res.headersSent) sendJson(res, 500, { error: 'the pictures could not be read just now' }); } catch { /* gone */ } });
     return;
   }
   const avatarGet = pathname.match(/^\/api\/agent\/([^/]+)\/avatar$/);

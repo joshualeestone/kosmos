@@ -101,6 +101,18 @@ test('left out, so the page draws it from the route: not an image by its bytes, 
   assert.deepEqual(Object.keys(bundle.read(p.list).pictures), ['good'], 'a file that is not an image is dropped on read');
 });
 
+test('a picture that fails to read, or changed since the plan, marks the answer incomplete (sent no-store, never cached)', () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'avinc-'));
+  for (const k of ['gone', 'grew', 'kept']) { const f = path.join(dir, k + '.png'); fs.writeFileSync(f, PNG); fs.utimesSync(f, 1700000000.5, 1700000000.5); }
+  const p = bundle.plan({ dir });
+  assert.equal(bundle.read(p.list).incomplete, false, 'CONTROL: nothing changed, a complete answer');
+  fs.rmSync(path.join(dir, 'gone.png'));
+  fs.writeFileSync(path.join(dir, 'grew.png'), Buffer.concat([PNG, Buffer.alloc(9)]));
+  const got = bundle.read(p.list);
+  assert.equal(got.incomplete, true);
+  assert.deepEqual(Object.keys(got.pictures), ['kept']);
+});
+
 test('the total is capped: past TOTAL_MAX the rest are left out, not cut', () => {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'avcap-'));
   const big = Buffer.concat([JPG, Buffer.alloc(bundle.PICTURE_MAX - JPG.length)]);
