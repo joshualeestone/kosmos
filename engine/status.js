@@ -3153,10 +3153,31 @@ function claudePermissionPromptKind(text) {
    over "Esc to cancel · Tab to amend". A bare digit answers at once: 1 approved the write, 3 rejected it ("User
    rejected write to ...") and the agent went back to its prompt. Only the `wording` kind (claudePermissionPromptKind):
    a highlighted option in other wording may be one of Claude Code's own pickers, which is not pressed on a guess.
-   Returns { at, question, options: [{ n, label, lasting? }], count, permission: true } or null. Refused (null): no footer within
+   Returns { at, question, options: [{ n, label, lasting?, asksAgain? }], count, permission: true } or null (asksAgain:
+   kosmos#10034, a saved rule Claude Code's safety check ignores). Refused (null): no footer within
    the last three non-blank lines, numbering that is not 1..count in order, not exactly one highlighted option, fewer than
    2 or more than 9 options (every answer is ONE key), or a control character in a label. A label wrapped onto
    indented next lines is joined into one whole option (the page shows and the key path checks the whole label). */
+/* kosmos#10034: Claude Code's own safety check on a sensitive path (a write under .git or .claude, a shell profile) asks
+   EVERY time, whatever rule was saved: measured on 2.1.337 (three `mkdir -p .git/zz-*` in a row, each asked, after
+   "Yes, and always allow access to <folder>/.git from this project" was chosen, on the board and on the agent's own
+   screen alike, and no settings file written). Its reason is one of two sentences in Claude Code's own code (2.1.337):
+   "Claude requested permissions to edit <path> which is a sensitive file." and "Path '<path>' resolves near a sensitive
+   file under quote-stripping ...". Read from the box only: the lines between its top rule (or the agent's last
+   transcript line) and the question, joined, so a sentence wrapped across two lines still matches. A false match only
+   leaves an always-allow button off a prompt; it never offers one. */
+const CLAUDE_SENSITIVE_REASON = /\bwhich is a sensitive file\b|\bresolves near a sensitive file\b/i;
+/* The options that save a rule (an allow rule, a folder) rather than switch a mode: the ones a safety check ignores.
+   "switch to auto mode" and "accept edits" are left as they are: a mode was not measured on a sensitive prompt. */
+const CLAUDE_SAVED_RULE_OPTION = /^Yes, and (?:always allow\b|don[’']t ask again\b)/;
+function claudeSensitiveFileBox(lines, q) {
+  const box = [];
+  for (let i = q - 1; i >= 0 && i >= q - 40; i -= 1) {
+    if (/^\s*─{8,}\s*$/.test(lines[i]) || /^\s*[⏺⎿✻]/.test(lines[i])) break;   // the box's top, as chat.permissionBox
+    box.unshift(lines[i].trim());
+  }
+  return CLAUDE_SENSITIVE_REASON.test(box.filter(Boolean).join(' ').replace(/\s+/g, ' '));
+}
 function claudePermissionPrompt(text) {
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;   // never the safeguards menu (#5051), as claudeQuestionMenu
   if (claudePermissionPromptKind(text) !== 'wording') return null;
@@ -3201,7 +3222,9 @@ function claudePermissionPrompt(text) {
      or session (an allow rule, auto mode, accept edits), so they are marked `lasting`: the page asks once more before it
      sends one, and the POST refuses one sent without that confirmation (#6054 review 5's mis-tap guard, kept). */
   if (opts[0].label !== 'Yes' || opts.filter((o) => /^No\b/.test(o.label)).length !== 1) return null;
-  const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o : { ...o, lasting: true }));
+  const sensitive = claudeSensitiveFileBox(lines, q);
+  const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o
+    : { ...o, lasting: true, ...(sensitive && CLAUDE_SAVED_RULE_OPTION.test(o.label) ? { asksAgain: true } : {}) }));
   return { at: q, question: lines[q].trim(), options, count: opts.length, permission: true };
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a

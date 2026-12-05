@@ -23832,7 +23832,11 @@ const server = http.createServer(async (req, res) => {
          for every other question. */
       answerNote: (question && view && view.text && trustPrompt(view.text) !== null) ? TRUST_DIALOG_SENTENCE : null,
       /* #3769: a menu's labels come from the same screen text, so they are masked too. */
-      options: guideThread && Array.isArray(options) ? options.map((o) => (o && typeof o.label === 'string' ? { ...o, label: guideMasked(guideName, o.label) } : o)) : options,
+      /* kosmos#10034: a saved rule Claude Code's own safety check ignores (status.claudePermissionPrompt's asksAgain) is
+         not served, so neither the page nor the phone offers "always allow" where Claude Code asks again anyway.
+         Left out after dmPressable, which compares the two menu readers' whole lists. */
+      options: guideThread && Array.isArray(options) ? options.map((o) => (o && typeof o.label === 'string' ? { ...o, label: guideMasked(guideName, o.label) } : o))
+        : Array.isArray(options) ? options.filter((o) => !(o && o.asksAgain === true)) : options,
       /* #5406 part 2 slice C: the question's identity (chat.questionAbove, the twin of the check the POST makes), sent
          with the options so a button press names the question it was drawn for; the page never re-derives it. Null in
          the setup guide's thread: everything served there is masked (#3769), and this is unmasked screen text. Claude
@@ -24386,6 +24390,12 @@ const server = http.createServer(async (req, res) => {
             /* #6172: an option that saves a lasting choice ("Yes, and don't ask again for ...", auto mode, accept edits) goes
                only with the page's second press (`lasting: true`), so one mis-tap cannot change what the agent may do from
                now on. Refused before any key, so nothing was answered. */
+            /* kosmos#10034: never offered (the thread route leaves it out), so a press of it came from an older page.
+               Refused before any key: choosing it would allow this once and promise what Claude Code does not keep. */
+            if (opt && opt.asksAgain) {
+              const e = new Error('Claude Code asks again for this kind of request whatever is chosen, so that choice would not last. Allow it once, or deny it. Nothing was sent.');
+              e.status = 409; throw e;
+            }
             if (opt && opt.lasting && body.lasting !== true) {
               const e = new Error('that choice changes what this agent may do from now on, so it needs a second press to confirm (reload this page if pressing it again does not ask). Nothing was sent.');
               e.status = 409; throw e;
