@@ -799,7 +799,7 @@ struct ChatView: View {
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
             // kosmos#9955: kept on screen or not, so a keyboard that rose while this chat was kept alive off screen counts.
-            diagKeyboard = CGFloat(Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))
+            diagKeyboard = Self.keyboardCover(n)
             guard visible else { return }
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
@@ -1171,7 +1171,7 @@ struct ChatView: View {
                     kbSettleTick &+= 1
                     // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
                     // say "keep" for the chat on screen, as the handler below that acts on it requires.
-                    diagKeyboard = CGFloat(Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))   // kosmos#9955: on screen or not
+                    diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
                     guard visible else { keepNewestInView = false; return }
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
@@ -1489,10 +1489,21 @@ struct ChatView: View {
 
     // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
     // (a delayed re-check that met the squeeze returned without one).
-    private func lookAfterSqueeze() {
-        openCount.squeezeEnded()   // the blank clock restarts
+    private func lookAfterSqueeze(tries: Int = 0) {
+        if tries == 0 { openCount.squeezeEnded() }   // the blank clock restarts
         let chatAt = epoch
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if epoch == chatAt, visible, onScreen.isEmpty { diagTick &+= 1 } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard epoch == chatAt, visible, onScreen.isEmpty else { return }
+            // A list still laying out after the keyboard went down is given up to three looks (1.8 s) to regain its height.
+            if diagViewport.height < 1, tries < 2 { lookAfterSqueeze(tries: tries + 1); return }
+            diagTick &+= 1
+        }
+    }
+
+    // kosmos#9955: the height a will-show takes from the screen (Board.keyboardCover); the room reads it too.
+    static func keyboardCover(_ n: Notification) -> CGFloat {
+        let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        return CGFloat(Board.keyboardCover(frameHeight: Double(f?.height ?? 0), frameMinY: Double(f?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))
     }
 
     private func diagLookAgain() {

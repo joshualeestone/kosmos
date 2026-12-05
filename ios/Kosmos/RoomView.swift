@@ -930,6 +930,16 @@ struct RoomView: View {
     // list that draws nothing (kosmos#7420), a new one opened at the newest does. A blank screen keeps no place worth holding.
     // In the chat's order (recoverEmpty): a new list with no anchor, its end asked for once it exists, then one look more, since
     // a new list that draws nothing never has a row leave. Created already anchored, a long list stayed empty there.
+    // kosmos#9955: as the chat's lookAfterSqueeze: up to three looks (1.8 s) for a list still laying out after the keyboard.
+    private func roomLookAfterSqueeze(_ proxy: ScrollViewProxy, tries: Int) {
+        let at = roomListEpoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard at == roomListEpoch, roomDrawn.isEmpty else { return }
+            if threadHeight < 1, tries < 2 { roomLookAfterSqueeze(proxy, tries: tries + 1); return }
+            roomBlankLook(proxy, after: 0)
+        }
+    }
+
     private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
@@ -1165,13 +1175,13 @@ struct RoomView: View {
                 if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }
             }
             // kosmos#9955: a squeeze ended (the keyboard went down, or the list grew back): one look at a room with no post drawn.
-            .onChange(of: roomSqueezeEnded) { _ in openCount.squeezeEnded(); if roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) } }
+            .onChange(of: roomSqueezeEnded) { _ in openCount.squeezeEnded(); roomLookAfterSqueeze(proxy, tries: 0) }
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
                 keepNewestOnKeyboard = visible && holdAtEnd && !searchMode
-                roomKeyboardUp = Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)) > 0   // kosmos#9955, as the chat reads it
+                roomKeyboardUp = ChatView.keyboardCover(n) > 0   // kosmos#9955, as the chat reads it
                 #if DEBUG
                 // kosmos#7645 review 4: what decided it, so a lost newest post can be read from the trace (the Debug file only:
                 // ring false keeps it out of the shareable diagnostic, where it would push a scroll event out, review 5).

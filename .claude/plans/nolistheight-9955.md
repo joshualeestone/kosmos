@@ -39,3 +39,10 @@ conversation body picks one).
    clock starts again when a squeeze ends (squeezeEnded), so a squeeze is never counted as a blank, and a blank that
    outlasts it by 3 s still is. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
    screen, a hardware keyboard with the software one hidden, covers nothing), as AttachMenu reads it.
+7. The look after a squeeze waits for the list's height: at 0.6 s, if the list still has none, it looks again, up to
+   three looks (1.8 s); past that a list with no height and no keyboard is treated as the fault it is.
+   Deferred: ChatOpenCount.squeezeEnded restarts the blank clock whatever started it, so a blank that began before the
+   keyboard rose and is closed within 3 s of the keyboard going down is not counted. Rare, and it errs toward not
+   counting a squeeze, which is the defect this card fixes.
+   Verified by: the logic tests (the rules, with controls) and a compile; the call sites are SwiftUI views with no unit
+   test here, and the simulator is not run on this Mac. The iPhone UI jobs in CI run the chat and room with the keyboard.
