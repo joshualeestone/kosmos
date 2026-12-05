@@ -103,3 +103,17 @@ shell said nothing.
 - NIT 6 (accepted): removed the assertion that could not fail.
 - Live (measured by the reviewer): ps 4 ms, lsof 31 ms per agent; a real agent on this Mac runs 2.1.336 with 2.1.337
   installed, a true positive.
+
+### Round 7 (Sonnet, blind): one WARNING, four NITs
+- WARNING (reasoned, accepted): a held reading with a pid but no Claude folder (ps eww failed after the pid read) still
+  replaced a good warm reading, dropping the agent from the login notice. Only a whole reading (pid AND folder) is kept
+  now. Writing its test found one more of my own: a rejected reading left the entry's `seen` stale, so after two TTLs
+  the prune removed a good reading of a pane that is still there. A rejected reading now marks the pane seen. Tests
+  (a free pid, so ps really fails; the prune case falls out of the same test); both mutants red.
+- NIT 2 (declined, reasoned): a held write does not reset the login cache. The held snapshot computes the login notice
+  from that same reading in that same call, so the cache it would reset is the one just written.
+- NIT 3 (accepted): the comment said a fresh board is silent "a round or two"; it is up to one login TTL (5 min) after
+  a start or restart, then the read. Corrected.
+- NIT 4 (accepted): an unreadable process was asked every minute forever. Now 1, 2, 4, 8 minutes, up to the TTL,
+  reset by a reading or a new pid. Test with control; mutant red.
+- NIT 5 (accepted as a comment): the silent cases (started through a versioned path; binary already deleted) are named.
