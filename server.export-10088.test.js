@@ -292,11 +292,11 @@ test('#10088 button review 3: the look says busy only for a download that is not
     const script = await get('/api/export/download');   // signed in, no Sec-Fetch-*, not the page's: the sentence
     assert.equal(script.status, 429, 'a script\u2019s refused download read as success');
     for (const t of ['b', 'c']) await get('/api/export/download?t=' + t, so);   // two more refused clicks
-    assert.equal((await get('/api/export/download?check=1&t=app', so)).status, 429, 'an earlier refused ticket was forgotten');
     assert.equal((await get('/api/export/download?t=late', so)).status, 429, 'a second click\u2019s download while this one runs');
     release();
     await done;
     assert.equal((await get('/api/export/download?check=1&t=theirs', so)).status, 204, 'CONTROL: once it ends, not busy');
     assert.equal((await get('/api/export/download?check=1&t=late', so)).status, 429, 'the refused click\u2019s late look, after the other download ended, said nothing');
+    assert.equal((await get('/api/export/download?check=1&t=app', so)).status, 429, 'an earlier refused ticket was forgotten once later ones were refused');
   } finally { release(); snap.yielder = real; }
 });
