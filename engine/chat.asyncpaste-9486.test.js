@@ -38,6 +38,11 @@ test('kosmos#9486 slice 15: the async paste sends the same calls and decides the
     assert.deepEqual(b.calls, a.calls, `failing at call ${failAt}: the async paste sent other calls`);
     assert.deepEqual({ ...got }, { ...sync }, `failing at call ${failAt}: the async paste decided otherwise`);
   }
+  // A failed set or paste cleans its buffer up (the steps are shared, so parity alone cannot see one dropped).
+  for (const failAt of [1, 2]) {
+    const c = scripted(failAt); chat.setRunner(c.fn); pasteWire('s:0.0', LONG); chat.setRunner(null);
+    assert.deepEqual(c.calls.slice(failAt), ['delete-buffer -b'], `failing at call ${failAt}: no clean-up of its buffer`);
+  }
   // CONTROL: the cases differ (a later failure leaves part of it pasted, a first one nothing).
   const first = scripted(1); chat.setRunner(first.fn); const f1 = pasteWire('s:0.0', LONG);
   const later = scripted(3); chat.setRunner(later.fn); const f3 = pasteWire('s:0.0', LONG);
