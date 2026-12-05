@@ -238,6 +238,41 @@ struct ContentView: View {
         signIn.continueToApp()
     }
 
+    // kosmos#9932: the New Agent sheet's content, out of body's modifier chain so Xcode 26.6 can type-check it.
+    private func newAgentSheet() -> some View {
+        NewAgentView(client: board, opened: { session, shown in
+            // Say hello: the new agent's chat, natively, as a notification's agent opens (kosmos#7418).
+            // On Agents, as a notification's agent opens, since the tab under the sheet may have changed meanwhile.
+            if let host = board.macURL?.host {
+                agentRequest = PushBridge.AgentTarget(host: host, session: session, name: shown)
+                tab = .agents; todayBoard = false; web.press(.agents)
+            }
+        }, afterMade: { session, projects, picture in
+            // Kept with the computer that made it: a tell names a project there, never on another Mac.
+            guard let host = board.macURL?.host else { return }
+            pendingTells[session] = (host, projects, picture, Date())
+            sendTells(board.agents)
+        }, teamBusy: $newTeamBusy)
+        .environmentObject(fresh)
+    }
+
+    // kosmos#9932: two .onAppear bodies, kept out of body's modifier chain so Xcode 26.6 can type-check that chain at an
+    // iOS 26.0 target. Called in the same places, so they run when they always did.
+    // kosmos#8791/#8795: the fresh sign-in's sessions go to the app, or are signed out, as the main sign-in's are.
+    private func wireFreshSignIn() {
+        fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
+        fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FRESH"] == "1" { fresh.showSample(at: .root) }
+        #endif
+    }
+
+    // kosmos#9028: which links stay in the app is judged against the account's own computers.
+    private func wireOwnComputers() {
+        web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
+        web.rereadComputers = { [weak board] in await board?.rereadMacs() }
+    }
+
     /// kosmos#9111: the sign-in screen's "Waiting for your Mac" is only true if the phone has knocked at the Mac's gate,
     /// and before, only the Agents tab knocked, after "Continue to the app". So while that screen waits, the board's own
     /// run (the Macs list, a handoff, the gate) starts here with the session just issued. One run at a time: the account
@@ -308,7 +343,14 @@ struct ContentView: View {
         #endif
     }
 
+    // kosmos#9932: body's modifier chain in three parts, applied in the same order, so each part is type-checked on its own:
+    // at an iOS 26.0 target Xcode 26.6 could not type-check it as one expression in reasonable time (CI, 12-04).
+    // bodyLast wraps bodyMiddle, which wraps bodyFirst: a new modifier goes at the end of the part it follows.
     var body: some View {
+        bodyLast
+    }
+
+    private var bodyFirst: some View {
         Group {
             if isUnlocked && nativeSignIn {
                 // The sign-in page itself, freshly loaded, whatever the tabs showed before (review round 6).
@@ -493,10 +535,7 @@ struct ContentView: View {
         // it from the native status poll (the engine's flag; once shown it stays, so this only ever adds the tab).
         .onChange(of: board.tasksTab) { earned in if earned == true { web.earnTasks() } }
         // kosmos#9028: which links stay in the app is judged against the account's own computers.
-        .onAppear {
-            web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
-            web.rereadComputers = { [weak board] in await board?.rereadMacs() }
-        }
+        .onAppear { wireOwnComputers() }   // kosmos#9932
         // kosmos#6255: "Help Kosmos grow", asked once per connection. Held back while locked or under another sheet, and it
         // comes up when those end. Only the person's own press answers it (the view's buttons), never the sheet going away.
         .task(id: board.macURL) { await board.checkInviteStep() }
@@ -506,6 +545,10 @@ struct ContentView: View {
                 Task { await board.inviteStepAnswered() }
             })
         }
+    }
+
+    private var bodyMiddle: some View {
+        bodyFirst
         // A sheet shown from a tab goes with it; a tab change must not leave it set to come back by itself.
         .onChange(of: tab) { _ in newProjectOpen = false }
         // kosmos#7488: another computer: the sheet's roles, managers and projects were the last one's.
@@ -562,13 +605,7 @@ struct ContentView: View {
         }
         // kosmos#8791/#8795: the fresh sign-in's new session goes to the app as the main sign-in's does; a session it
         // issued and then dropped (it ended before the Mac answered) is signed out as the main one's is.
-        .onAppear {
-            fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
-            fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FRESH"] == "1" { fresh.showSample(at: .root) }
-            #endif
-        }
+        .onAppear { wireFreshSignIn() }   // kosmos#9932
         .environmentObject(fresh)
         // kosmos#9727 review 1: "Kosmos+ did not let this iPhone in" (a 403) signs in again HERE, natively, never on a
         // web page: signed out first, so the stored session the 403 refused cannot bring the tabs back.
@@ -584,24 +621,13 @@ struct ContentView: View {
                 SignInView(model: m, notNow: { fresh.end() }).tint(Palette.primary)
             }
         }
+    }
+
+    private var bodyLast: some View {
+        bodyMiddle
         // kosmos#7488: New Agent is shown from here, above the tabs, so a tab change (a notification's room, say) never
         // takes it away in the middle of making a team.
-        .sheet(isPresented: $newAgentOpen) {
-            NewAgentView(client: board, opened: { session, shown in
-                // Say hello: the new agent's chat, natively, as a notification's agent opens (kosmos#7418).
-                // On Agents, as a notification's agent opens, since the tab under the sheet may have changed meanwhile.
-                if let host = board.macURL?.host {
-                    agentRequest = PushBridge.AgentTarget(host: host, session: session, name: shown)
-                    tab = .agents; todayBoard = false; web.press(.agents)
-                }
-            }, afterMade: { session, projects, picture in
-                // Kept with the computer that made it: a tell names a project there, never on another Mac.
-                guard let host = board.macURL?.host else { return }
-                pendingTells[session] = (host, projects, picture, Date())
-                sendTells(board.agents)
-            }, teamBusy: $newTeamBusy)
-            .environmentObject(fresh)
-        }
+        .sheet(isPresented: $newAgentOpen) { newAgentSheet() }   // kosmos#9932: its own method, so its closures type-check apart
         .onChange(of: board.agents) { rows in sendTells(rows) }
         // kosmos#8055: the other things that can draw the tabs again, in the device log beside the chat's own close lines.
         .onChange(of: nativeSignIn) { on in
