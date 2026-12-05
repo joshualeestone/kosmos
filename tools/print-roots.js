@@ -158,8 +158,20 @@ function tmuxStub(env) {
   if (!bin || !/[\\/]/.test(bin)) return false;   // review 7: a bare name runs the tmux on PATH, never a stub
   try { const st = fs.statSync(bin); return st.isFile() && st.size <= 64 * 1024; } catch { return false; }
 }
+/* Review 8: the Mac/Linux launcher marks a tmux it picked itself (KOSMOS_TMUX_BIN_PICKED=1, and PICKED_AS names the
+   value it picked). Its pick is always a real tmux (a system one, or the bundled one), however small: an asdf-style shim
+   is a small file too, so a launcher pick is never a stub (the engine/status.js rule). */
+function launcherPick(env) {
+  return env.KOSMOS_TMUX_BIN_PICKED === '1' && !!env.AGENT_WORKFORCE_TMUX_BIN
+    && env.KOSMOS_TMUX_BIN_PICKED_AS === env.AGENT_WORKFORCE_TMUX_BIN;
+}
+/* Review 8: with the marker set at all, install/kosmos re-picks (it takes the value for an earlier launcher's pick), so
+   a stub given over an inherited marker (a tester in an agent's pane inherits the server's environment) is swapped for
+   the real tmux when the board is started through the CLI. */
+function cliRepicks(env) { return env.KOSMOS_TMUX_BIN_PICKED === '1'; }
 function realTmux(env) {
   if (ownSocketDir(env)) return false;   // its own socket folder, inside the sandbox: not the fleet's server
+  if (cliRepicks(env)) return true;      // review 8: the launcher's pick, or its re-pick, is the real tmux
   /* Review 6/7: no stub, a bare name, a missing path or a full-size program all run a real tmux on the default socket.
      A small wrapper that itself calls the real tmux cannot be told apart: a stated limit. */
   return !tmuxStub(env);
@@ -181,11 +193,15 @@ function report(env = process.env, platform = process.platform) {
   /* Review 6: only the five folder variables (or a folder already moved) make it a sandbox: the Mac/Linux CLI exports
      AGENT_WORKFORCE_TMUX_BIN for the REAL board too (install/kosmos), so that one alone is the product. */
   // Review 7: a small tmux stub is also a sandbox's mark (the CLI only ever exports a real tmux program).
-  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall) || tmuxStub(env);
+  // Review 8: ... unless the launcher picked it (a small shim the launcher chose is the real tmux).
+  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall) || (tmuxStub(env) && !launcherPick(env));
   const notes = [];
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
     if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
+  }
+  if (platform !== 'win32' && cliRepicks(env) && !launcherPick(env)) {
+    notes.push('KOSMOS_TMUX_BIN_PICKED=1 is set but does not name this tmux (inherited from an agent\'s pane?): started through the kosmos command, the board re-picks the REAL tmux over AGENT_WORKFORCE_TMUX_BIN. Unset KOSMOS_TMUX_BIN_PICKED and KOSMOS_TMUX_BIN_PICKED_AS to keep a stub.');
   }
   let sandboxVerdict = null;
   try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }

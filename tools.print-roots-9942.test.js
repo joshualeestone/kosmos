@@ -22,6 +22,7 @@ const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
 delete base.TMUX_TMPDIR;   // review 7: never inherit the runner's own socket folder
+delete base.KOSMOS_TMUX_BIN_PICKED; delete base.KOSMOS_TMUX_BIN_PICKED_AS;   // review 8: nor a launcher's tmux pick
 
 /* Review 6: an inert tmux is an existing SMALL file (a stub script); a missing path or a bare name runs the real one. One
    shared stub, outside every sandbox folder, so "writes nothing into the sandbox" still sees an empty folder. */
@@ -192,7 +193,10 @@ test('kosmos#9942 review 6: the Mac case fold, and a bare tmux name, and the rea
   if (!WIN) {
     const bare = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: 'tmux' });
     assert.ok(bare.flagged.some((x) => x.key === 'tmux'), 'a bare tmux name (the real one on PATH) passed as isolated');
-    const product = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: '/usr/bin/tmux' });
+    // Review 8 NIT: a 128 KB file stands in for the real program (macOS has no /usr/bin/tmux, so a missing path tested nothing).
+    const big = path.join(dir, 'real-tmux');
+    fs.writeFileSync(big, Buffer.alloc(128 * 1024));
+    const product = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: big });
     assert.equal(product.sandboxed, false, 'the real board (with the CLI\'s real tmux) read as a sandbox');
   }
 });
@@ -206,4 +210,24 @@ test('kosmos#9942 review 7: an inherited TMUX_TMPDIR is the real server; a stub 
   assert.ok(stubOnly.flagged.length > 0, 'a stub-only environment (every folder real) passed as isolated');
   const missing = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: path.join(dir, 'no-such-tmux') });
   assert.ok(missing.flagged.some((x) => x.key === 'tmux'), 'a missing stub path passed as a stub');
+});
+
+test('kosmos#9942 review 8 (Mac/Linux): a small tmux the launcher picked is the real board, and a stub over an inherited pick marker is the real server', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  // An asdf-style shim (a small file) that the launcher picked and marked: the real board, not a sandbox.
+  const shim = path.join(dir, 'asdf-tmux');
+  fs.writeFileSync(shim, '#!/bin/sh\nexec asdf exec tmux "$@"\n');
+  const picked = { ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: shim, KOSMOS_TMUX_BIN_PICKED: '1', KOSMOS_TMUX_BIN_PICKED_AS: shim };
+  assert.equal(roots.report(picked).sandboxed, false, 'the real board with a launcher-picked small shim read as a sandbox');
+  // Control: the same small file with no marker is a stub, so a sandbox's mark.
+  assert.equal(roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: shim }).sandboxed, true, 'an unmarked stub no longer marks a sandbox (control)');
+  // A whole sandbox with a stub, but the marker inherited from an agent's pane (PICKED_AS names another tmux): the CLI
+  // re-picks the real tmux, so it is the real server, and a note says why.
+  const inherited = roots.report({ ...sandboxEnv(dir), KOSMOS_TMUX_BIN_PICKED: '1', KOSMOS_TMUX_BIN_PICKED_AS: '/opt/homebrew/bin/tmux' });
+  assert.ok(inherited.flagged.some((x) => x.key === 'tmux'), 'a stub over an inherited pick marker passed as isolated');
+  assert.ok(inherited.notes.some((n) => /KOSMOS_TMUX_BIN_PICKED/.test(n)), 'no note names the inherited marker');
+  // Control: the same sandbox without the marker keeps its stub and is not flagged for tmux.
+  const clean = roots.report(sandboxEnv(dir));
+  assert.ok(!clean.flagged.some((x) => x.key === 'tmux'), 'a clean stub sandbox flagged for tmux (control)');
+  assert.ok(!clean.notes.some((n) => /KOSMOS_TMUX_BIN_PICKED/.test(n)), 'a clean sandbox carries the marker note (control)');
 });
