@@ -4772,24 +4772,29 @@ function withAccountRow(messages, agentName, problem) {
  * already holds, so it clears itself the moment one stops being true:
  *   - `neverTurned` (firstLineNeverTaken below decides it): the agent's card says it launched and has never taken a
  *     turn, it can be typed to, and nothing else on its card needs the person first;
- *   - the LAST thing in the conversation is a message the person typed, recorded placed, FIRST_LINE_WAIT_MS or more
- *     ago (longer than the watch of slice 2 runs, so a line that watch recovers never shows this).
- * It says only what is known (not picked up) and a remedy that cannot double work: the agent has taken no turn. A
- * second send goes; or, while the box still holds the first, it is refused or kept to send later, each with its own
- * sentence (and a row that is not placed takes this line away).
+ *   - the LAST thing in the conversation is a message the person typed, recorded placed, and it WENT
+ *     FIRST_LINE_WAIT_MS or more ago (longer than the watch of slice 2 runs, so a line that watch recovers never
+ *     shows this). When it went is the latest of its `at`, a Try again (`delivery.retriedAt`) and a held row's
+ *     release (`delivery.releasedAt`): a row can be typed into the agent long after the person wrote it.
+ * It says what the board's record shows (no turn since the launch, so not picked up; the card says "Not started yet"
+ * of the same agent) and a remedy that fits it. A second send goes; or, while the box still holds the first, it is
+ * refused or kept to send later, each with its own sentence (and a row that is not placed takes this line away).
+ * The record can be wrong one way, as it can for the card: a turn whose reports never reached the board (it was
+ * restarting, say) leaves no row, so the line could stand under a message that was taken, until the agent answers
+ * here. A second send then reaches the agent twice.
  *
  * What it does NOT cover, on purpose (each is a miss, never a false line):
  *   - an agent restarted, or removed and made again under a name that has worked before: its record already holds a
  *     turn, so it never reads as never turned;
  *   - Kosmos's own wake "hello" (`automatic`): the person did not type it, so "your message" would be untrue;
- *   - a message that is only a command (starts with "/"): whether the agent's prompt report fires for one is not
- *     measured, so nothing is said about it;
+ *   - a message that is a command or a shell line (starts with "/" or "!"): whether the agent's prompt report fires
+ *     for one is not measured, so nothing is said about it;
  *   - a button answer (`wire`) as the last row: a dialog was answered there, and what followed is not known.
  * `now` is a time in ms, for tests. Never throws.
  */
 const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
 const FIRST_LINE_WAIT_MS = 120 * 1000;
-const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent had only just started, and a first message sometimes does not get through. Send it again.';
+const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent has not started working yet, and a first message sometimes does not get through. Send it again.';
 /* Whether the caller may pass `neverTurned: true`, from the agent's card and what the conversation route already knows:
    - `card.neverTurned` (engine/status.js neverTurnedOf): an IDLE card of ours whose record holds a launch and no turn,
      and NOT one whose reports are known to be missing (kosmos#9422: an agent seen working whose reports do not arrive
@@ -4820,11 +4825,20 @@ function withFirstLineRow(messages, agentName, opts) {
        row, or an agent's own row, last means the agent is there and talking: nothing to say. */
     if (!last || last.from || (last.kind && last.kind !== 'operator')) return list;
     if (last.automatic === true || (typeof last.wire === 'string' && last.wire)) return list;
-    if (typeof last.text !== 'string' || !last.text.trim() || last.text.trim().startsWith('/')) return list;
+    if (typeof last.text !== 'string' || !last.text.trim() || /^[/!]/.test(last.text.trim())) return list;
     if (!last.delivery || last.delivery.state !== DELIVERY.PLACED) return list;
-    const sentMs = Date.parse(last.at);
+    const wroteMs = Date.parse(last.at);
+    if (!Number.isFinite(wroteMs)) return list;
+    /* When it went: a time that is there and cannot be read is doubt, so no line. */
+    let wentMs = wroteMs;
+    for (const later of [last.delivery.retriedAt, last.delivery.releasedAt]) {
+      if (later === undefined || later === null) continue;
+      const t = Date.parse(later);
+      if (!Number.isFinite(t)) return list;
+      if (t > wentMs) wentMs = t;
+    }
     const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
-    if (!Number.isFinite(sentMs) || nowMs - sentMs < FIRST_LINE_WAIT_MS) return list;
+    if (nowMs - wentMs < FIRST_LINE_WAIT_MS) return list;
     return list.concat([{
       id: FIRST_LINE_ROW_ID_PREFIX + String(agentName),
       at: null,
@@ -5831,7 +5845,10 @@ function updateDmDelivery(agent, at, delivery) {
           return { ...m, delivery: { ...m.delivery, stuck: { because: stuck, at: new Date().toISOString() } } };
         }
         wrote = true;
-        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null } };
+        /* kosmos#9398 slice 4: when a held row is typed at last, the time it went (`releasedAt`): its `at` is when the
+           person wrote it, which can be long before, and withFirstLineRow counts its wait from when it went. */
+        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null,
+          ...(delivery.state === DELIVERY.PLACED ? { releasedAt: new Date().toISOString() } : {}) } };
       });
       if (wrote) store.saveFlushed(file, JSON.stringify({ ...thread, messages }, null, 2));
       return true;
@@ -6021,7 +6038,7 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
-  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_NOT_TAKEN,   // kosmos#9398 slice 4
+  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,

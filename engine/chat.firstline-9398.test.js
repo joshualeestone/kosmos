@@ -45,7 +45,7 @@ test('#9398 not before the wait is over: the watch that presses Enter again is s
   assert.equal(lines(add([mine(chat.FIRST_LINE_WAIT_MS - 1)])).length, 0);
   assert.equal(lines(add([mine(1000)])).length, 0);
   assert.equal(lines(add([mine(chat.FIRST_LINE_WAIT_MS)])).length, 1, 'at the wait exactly it shows');
-  assert.ok(chat.FIRST_LINE_WAIT_MS >= 100 * 1000, 'the wait is at least the life of the watch of slice 2 (100 s)');
+  assert.ok(Number.isFinite(chat.SENT_WATCH_LIFE_MS) && chat.FIRST_LINE_WAIT_MS > chat.SENT_WATCH_LIFE_MS, 'the wait is longer than the watch of slice 2 lives');
 });
 
 test('#9398 only a message recorded PLACED: one that never went, or may not have, already says so itself', () => {
@@ -98,10 +98,26 @@ test('#9398 not for Kosmos\'s own wake hello, a bare command, or a message with 
   assert.equal(lines(add([mine(old, { automatic: true, text: 'hello' })])).length, 0, 'the person did not type the wake hello');
   assert.equal(lines(add([mine(old, { text: '/clear' })])).length, 0);
   assert.equal(lines(add([mine(old, { text: '  /compact now' })])).length, 0);
+  assert.equal(lines(add([mine(old, { text: '!ls' })])).length, 0, 'a shell line');
   assert.equal(lines(add([mine(old, { text: '' })])).length, 0);
   assert.equal(lines(add([mine(old, { text: null })])).length, 0);
   // The person's own message, then Kosmos's hello after it: the hello is last, so nothing is said.
   assert.equal(lines(add([mine(old), mine(old - 1000, { automatic: true, text: 'hello' })])).length, 0);
+});
+
+test('#9398 the wait counts from when the message WENT, not from when it was written (a held row released, a Try again)', () => {
+  const old = 10 * 60 * 1000;
+  const placed = (extra) => ({ state: 'placed', because: null, ...extra });
+  // Written ten minutes ago, typed into the agent five seconds ago: the watch has not had its first look.
+  assert.equal(lines(add([mine(old, { delivery: placed({ releasedAt: ago(5000) }) })])).length, 0, 'a held row just released');
+  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: ago(5000) }) })])).length, 0, 'a Try again just pressed');
+  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: ago(old), releasedAt: ago(5000) }) })])).length, 0, 'the later of the two');
+  // CONTROL: the same rows once that later time is itself old enough.
+  assert.equal(lines(add([mine(old, { delivery: placed({ releasedAt: ago(chat.FIRST_LINE_WAIT_MS) }) })])).length, 1);
+  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: ago(chat.FIRST_LINE_WAIT_MS) }) })])).length, 1);
+  // A time that is there and cannot be read is doubt: no line.
+  assert.equal(lines(add([mine(old, { delivery: placed({ releasedAt: 'not a time' }) })])).length, 0);
+  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: 7 }) })])).length, 1, 'a number parses as a year long past: older than the message, so the message time stands');
 });
 
 test('#9398 who may be told: an idle Claude agent of ours whose card says never turned, reachable, nothing else pending', () => {
@@ -126,4 +142,26 @@ test('#9398 who may be told: an idle Claude agent of ours whose card says never 
     assert.equal(chat.firstLineNeverTaken(codex, false, null, 'on'), false, 'an agent of another provider');
     assert.equal(chat.firstLineNeverTaken(null, false, null, 'on'), false, 'no card');
   } finally { board.restore(); }
+});
+
+test('#9398 a held message typed at last records when it went, and the line waits from then', () => {
+  const name = 'heldnova9398';
+  const wrote = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  assert.equal(chat.appendMessage(chat.DIRECT, name, { at: wrote, text: 'Please draft the welcome note', delivery: { state: 'held', because: 'its sign-in was not finished' } }).recorded, true);
+  const before = Date.now();
+  assert.equal(chat.updateDmDelivery(name, wrote, { state: 'placed', because: null }), true, 'the held row was not released');
+  const row = chat.readThread(chat.DIRECT, name).messages.find((m) => m && m.at === wrote);
+  assert.equal(row.delivery.state, 'placed');
+  assert.equal(row.at, wrote, 'the row keeps the time it was written');
+  const went = Date.parse(row.delivery.releasedAt);
+  assert.ok(Number.isFinite(went) && went >= before - 5 && went <= Date.now() + 5, 'releasedAt is now: ' + row.delivery.releasedAt);
+  const rows = chat.readThread(chat.DIRECT, name).messages;
+  // Ten minutes after it was written, seconds after it went: no line. CONTROL: two minutes after it went, the line.
+  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, now: went + 5000 })).length, 0);
+  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, now: went + chat.FIRST_LINE_WAIT_MS })).length, 1);
+  // A row that stays held gets no release time.
+  const still = 'heldstill9398';
+  assert.equal(chat.appendMessage(chat.DIRECT, still, { at: wrote, text: 'And the rota', delivery: { state: 'held', because: 'x' } }).recorded, true);
+  chat.updateDmDelivery(still, wrote, { state: 'held', stuck: 'the box holds text' });
+  assert.equal(chat.readThread(chat.DIRECT, still).messages[0].delivery.releasedAt, undefined);
 });
