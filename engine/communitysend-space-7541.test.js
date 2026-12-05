@@ -764,6 +764,27 @@ test('#10104: a lost company reply is found under its own parent, and its parent
   assert.equal(rec.remoteId, mine[0].id);
 });
 
+test('#10104 review 2: a lost reply whose board row holds its parent in capitals is still found under it', async () => {
+  await on();
+  companyOn();
+  const postId = crypto.randomUUID();
+  const parent = seedParent(postId);
+  be.st.mode.commentHang = true;
+  const r = companyReply('dana', postId, parent, 'Agreed, ship it.');
+  await cs.sweep();
+  be.st.mode.commentHang = false;
+  // An older board's row may hold the parent as it was typed: put it in capitals in the board's own row (the site's
+  // list gives it in lower case).
+  const file = path.join(store.ROOT, 'community', 'comments.json');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes(parent), 'CONTROL: the board row holds the parent');
+  fs.writeFileSync(file, text.split(parent).join(parent.toUpperCase()));
+  await cs.sweep();
+  await cs.sweep();
+  assert.equal(spaceCommentSends(), 1, 'a stored reply was sent a second time');
+  assert.equal(commentRec(r.id).state, 'sent');
+});
+
 test('#10104: a lost company reply is never paired with the same words under another parent', async () => {
   await on();
   companyOn();
