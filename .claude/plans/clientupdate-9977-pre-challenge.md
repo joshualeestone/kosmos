@@ -19,8 +19,12 @@ converged: false
 
 ### Per-Iteration Breakdown
 
-Rounds 1 to 5 (Sonnet, Opus alternating): each applied; the plan names every finding and its fix.
-Round 6 (Opus): no BLOCKER; two WARNINGs, four NITs.
-Round 7 (Sonnet): one WARNING, four NITs.
-Round 8 (Opus, whole branch): two WARNINGs, four NITs.
-Round 9 (Sonnet, whole branch, nothing marked settled): no BLOCKER; two WARNINGs (fixed), four NITs.
+#### Iteration 1 (Sonnet): applied; a restart clears the line; macOS only, stated and gated; the real pid path tested.
+#### Iteration 2 (Opus): applied; a gone pid is unread; a new pid's read does not wait for the old one.
+#### Iteration 3 (Sonnet): applied; TTL, liveness and argument tests; pid 0 refused.
+#### Iteration 4 (Opus): applied; the held snapshot path keeps its pane read; an end-to-end test on the real pid source.
+#### Iteration 5 (Sonnet): applied; at most four reads at once; an unread process is asked again after a minute.
+#### Iteration 6 (Opus): no BLOCKER; two WARNINGs, four NITs.
+#### Iteration 7 (Sonnet): one WARNING, four NITs.
+#### Iteration 8 (Opus, whole branch): two WARNINGs, four NITs.
+#### Iteration 9 (Sonnet, whole branch, nothing marked settled): no BLOCKER; two WARNINGs (fixed), four NITs.
