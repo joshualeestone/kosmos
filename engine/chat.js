@@ -2616,7 +2616,9 @@ function claudeMenuRefusal(card, sessionName, roster) {
   const kind = status.claudePermissionPromptKind(view.text);   // #5754
   if (kind === 'wording') return permissionAnswerable(view.text) && labelsPressable(status.claudePermissionPrompt(view.text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
   if (kind === 'shape') return CLAUDE_WAITING_SENTENCE;   // other wording, or one of Claude Code's own pickers
-  const dialog = status.startupDialogIn(view.text);   // kosmos#9948: a startup dialog the card reads as needs_you
+  /* kosmos#9948: a startup dialog the card reads as needs_you. The consent family only, not startupMenuIn's numbered
+     fallback: a numbered menu on a card that has worked is one of Claude Code's own menus, read above in this branch. */
+  const dialog = status.startupDialogIn(view.text);
   return dialog ? startupDialogSentence(dialog) : null;
 }
 

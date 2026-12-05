@@ -8856,8 +8856,9 @@ async function switchSettled(watch, back) {
    it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
    gives a request 15 s of silence (BoardClient+App.swift), so it would read a watched switch as no answer at all. */
 function switchWatchWanted(body) { return !!(body && body.watch === true); }
-/* kosmos#9948: whether the switch watch applies to this agent's runner. Fails closed: a job that cannot be read, or is absent, is not taken for Claude Code; the switch then
-   keeps the old words, as for any other runner. A job naming no runner is the historical Claude default. */
+/* kosmos#9948: whether the switch watch applies to this agent's runner. A job that cannot be read, or no job at all, is
+   not watched (the switch keeps the old words, as for any other runner). A job that IS read but names no runner field
+   is Claude Code, the default every older job was written with. */
 function runsClaudeCode(name) {
   let job = null;
   try { job = create.readJob(name); } catch { return false; }

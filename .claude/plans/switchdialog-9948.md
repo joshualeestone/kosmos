@@ -66,7 +66,8 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   own limit), for at most 25 s per switch: the same shape as every other capture the board makes.
 - The switch route waits for its answer; the board has no request cutoff (it only logs slow requests), and the page
   keeps the switch button disabled meanwhile.
-- The watch is opt-in (`watch: true`): the board page and both CLIs ask for it; every other client (the iPhone app, whose
+- The watch is opt-in (`watch: true`): the board page (model and provider switches) and both CLIs' `agent model` ask
+  for it (the CLIs have no provider switch); every other client (the iPhone app, whose
   requests give up after 15 s of silence; scripts) is answered at once with today's words, no `reached`, and the page-
   side typing refusal still keeps any hello out of a dialog. Rejected: answering at once and reporting `reached` later
   (a second channel for one sentence), and a shorter budget (a healthy start plus the steady window is near 15 s).
