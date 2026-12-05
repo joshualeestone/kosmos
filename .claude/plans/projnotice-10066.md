@@ -33,3 +33,16 @@ file), not watched on a restarted agent.
 - NIT (accepted): the task-join caller (sayJoinedForTask) passes the member's stored verdict too.
 - NIT (declined): an unconfirmed line keeps the red line; it may have reached the agent, but the red is the safe side.
 - NIT (declined): not_tried reads as not written; syncAgent never returns it today, and it errs to the honest side.
+
+### Round 2 (Opus, blind, whole branch): no BLOCKER; three WARNINGs, two NITs
+- WARNING (accepted): the grey note covered every failed write, hiding reasons the person can fix (size limit, two
+  Kosmos sections, a file changed mid-write). Now grey only for the missing file (isNoInstructionsFile); any other
+  reason says the agent was told in its session, gives the reason, and stays red. A Node test pins the phone's
+  sentence to the one tellAgent stores.
+- WARNING (declined, residual): `placed` also covers a queued line or one whose box could not be read after Enter, a
+  few of which are lost (chat.js notes 6 of 55 first messages in one check). The board has no finer signal; the note
+  is grey, not a claim of proof. Stated here.
+- WARNING (declined): a re-add whose write fails after a leave whose write also failed would say "Your instructions do
+  not list it" while an old section may. Two failures in a row; the error is an understatement of what it knows.
+- NIT (accepted): a test that the Mac and Windows kosmos post hints are the same text (a mutant on one turns it red).
+- NIT (accepted): the wiring test counts all four joined callers, sayJoinedForTask included.
