@@ -257,3 +257,29 @@ test('#10083 review 3 NIT 1: a trace whose age cannot be read is carried as old'
     readStallTrace: () => ({ made: 'garbage', since: 'x', count: 1, entries: [{ kind: 'wrote' }] }) });
   assert.deepEqual(file.agents[0].stallTrace, { made: 'garbage', since: 'x', count: 1, entries: 1, old: true });
 });
+
+test('#10083 review 4 B1: a long-lived process\'s finished writes never crowd out the window\'s events', () => {
+  const { pub, to, traces } = rig();
+  let ms = 10;
+  for (let n = 0; n < 600; n += 1) {   // 600 ordinary messages, each run in its own turn
+    to(ms); pub.wrote(); to(ms + 5); pub.event(init); pub.event(reply); pub.event(result); ms += 20;
+  }
+  to(ms + 1000); pub.wrote();                         // the one that never starts
+  for (let n = 0; n < 200; n += 1) { to(ms + 1001 + n); pub.event(n % 2 ? { type: 'rate_limit_event' } : { type: 'stream_event' }); }
+  to(ms + 30 * 60 * 1000);
+  const t = traces[0];
+  const kinds = t.entries.map((x) => x.kind);
+  assert.equal(kinds.filter((k) => k === 'stream_event' || k === 'rate_limit_event').length, 200, 'every event in the window is kept');
+  assert.equal(kinds[kinds.length - 1], 'deadline');
+  assert.equal(t.cut, undefined, 'nothing in the window was dropped, and the trace says so truthfully');
+});
+
+test('#10083 review 4 W1: a gap in the middle of the window is said, not only one at its head', () => {
+  const { pub, to, traces } = rig();
+  to(10); pub.wrote();                               // waits: kept
+  for (let n = 0; n < ss.TRACE_MAX + 20; n += 1) { to(11 + n); pub.event(n % 2 ? { type: 'rate_limit_event' } : { type: 'stream_event' }); }
+  to(20 * 60 * 1000);
+  const t = traces[0];
+  assert.equal(t.entries[0].kind === 'started' || t.entries[0].kind === 'wrote', true, 'the head is still the old entries');
+  assert.equal(t.cut, true, 'events from inside the window left, so it is cut');
+});
