@@ -2809,6 +2809,25 @@ const SCREENS = [
     await page.waitForSelector('#diag-save', { state: 'visible', timeout: 8000 });
     await page.$eval('#diag-row', (el) => el.scrollIntoView({ block: 'center' }));
   } },
+  /* kosmos#10088: Settings > Advanced, "Download my Kosmos" above Diagnostics; then the same row after a click the
+     look refused (the route's own 413 sentence), with the download itself answered by refuseDownload's empty 204. */
+  { name: 'settings-export-10088', owner: 'Ice Cream Kitty', go: async (page) => {
+    await at(page, '?tab=settings&sec=advanced');
+    await page.waitForSelector('#export-save', { state: 'visible', timeout: 8000 });
+    await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
+  } },
+  { name: 'settings-export-refused-10088', owner: 'Ice Cream Kitty', go: async (page) => {
+    await page.route('**/api/export/download**', (r) => {
+      const look = new URL(r.request().url()).searchParams.get('check') === '1';
+      return (look ? r.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ error: 'this Kosmos holds more than 3.5 GB, more than one download can hold' }) })
+        : r.fulfill({ status: 204, body: '' })).catch(() => {});
+    });
+    await at(page, '?tab=settings&sec=advanced');
+    await page.waitForSelector('#export-save', { state: 'visible', timeout: 8000 });
+    await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
+    await page.click('#export-save');
+    await page.waitForFunction(() => /Not downloaded/.test((document.getElementById('export-note') || {}).textContent || ''), null, { timeout: 8000 });
+  } },
   /* kosmos#7504: Windows Settings > This computer, the start-at-sign-in switch just turned on while the crash-recovery
      watchdog was not registered: the line under the rows says so. The shot board is a Mac, so the rows and the
      route's answer are stubbed in the shape the Windows engine sends, and the page is told it is on Windows. */
