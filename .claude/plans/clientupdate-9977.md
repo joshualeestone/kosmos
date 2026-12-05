@@ -76,3 +76,15 @@ shell said nothing.
 - Removed my own "never over an in-flight read" guard: its mutant survived because it protects nothing (the in-flight
   read lands in the replaced entry). One unreproduced red in a 4-file run beside the 9486 timing test; two reruns and
   each file alone are green.
+
+## Review round 5 (Sonnet, blind), applied
+- WARNING (cost: every first read at once, then in lockstep every TTL): at most CLIENT_UPDATE_MAX_READS (4) reads run at
+  once; the rest start on later snapshots, which also staggers the re-reads. Test; mutant red.
+- WARNING (a failed read cached as nothing waiting for the TTL): readProcess now answers undefined when ps or lsof could
+  not be read (null still means read and nothing waiting), and an unread one is asked again after
+  CLIENT_UPDATE_RETRY_MS (60 s, as the login read retries). Tests; mutant red. Two readProcess assertions changed to the
+  new contract (an unreadable process and an unresolvable launcher are unread).
+- WARNING (comment): the rounds a fresh board needs now name both paths.
+- NIT: notePaneRead's comment states the shared-cache coupling with the login notice.
+- NIT: the EPERM arm of the liveness check is tested (pid 1, for a non-root user). Mutant red.
+- NIT left: the stale-pid residual is stated in the comment; the restart wording is accurate.
