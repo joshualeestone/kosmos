@@ -58,7 +58,7 @@ test('#10116: a failed restart on a connect computer goes back to the idle-gated
   assert.match(SRC.slice(at - 400, at), /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)\n\s+UserDefaults\.standard\.removeObject\(forKey: Self\.connectReturnKey\)/,
     'a failed restart leaves the page to return to behind');
   const offer = body('private func showInstalledOffer(_ v: String)');
-  assert.match(offer, /let note = connectRestartFor == v\n\s+\? "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or you can press Restart now\."\n\s+: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."/);
+  assert.match(offer, /let note = connectRestartFor == v && !connectPromiseDropped\n\s+\? "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or you can press Restart now\."\n\s+: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."/);
 });
 
 test('#10116: loadConnect opens the kept page, and only another process uses it up', () => {
@@ -134,12 +134,31 @@ test('#10116 review 5: the microphone check is input only, and the wait log name
   assert.doesNotMatch(SRC, /noteConnectWait\("the Mac is in use, or busy without input"\)/);
 });
 
-test('#10116 review 6: a Mac held busy with no input for 24 hours stops promising and leaves the bar to ask', () => {
+test('#10116 review 7: 24 hours held busy with nobody at the Mac changes the bar only; the loop keeps going', () => {
   const step = body('private func stepConnectRestart(to v: String)');
   assert.match(SRC, /static let connectBusyCeiling: TimeInterval = 24 \* 3600/);
-  assert.match(step, /if why\.hasPrefix\("the display is held awake"\) \|\| why == "a microphone is in use" \{\n\s+let since = connectBusySince \?\? Date\(\); connectBusySince = since\n\s+if Date\(\)\.timeIntervalSince\(since\) >= Self\.connectBusyCeiling \{[\s\S]*?connectRestartFor = nil\n\s+if installedUpdate == v \{ showInstalledOffer\(v\) \}\n\s+return/);
-  assert.match(step, /\} else \{ connectBusySince = nil \}/, 'any other reason (a person) must restart the 24 hours');
-  // Its two prefixes are the reasons connectWaitWhy really writes.
-  const why = body('private func connectWaitWhy(idle: TimeInterval) -> String');
-  assert.ok(why.includes('return "the display is held awake by "') && why.includes('return "a microphone is in use"'));
+  // The clock (rows in the update self-test) is fed a typed answer, never a log string.
+  assert.match(step, /connectBusySince = Self\.connectBusyClock\(since: connectBusySince, now: ProcessInfo\.processInfo\.systemUptime,\n\s+heldBusyOnly: connectHeldBusyOnly\(idle: idle\)\)/);
+  assert.doesNotMatch(step, /why\.hasPrefix|why ==/, 'the ceiling must not key on the words of a log line');
+  const held = body('private func connectHeldBusyOnly(idle: TimeInterval) -> Bool');
+  assert.match(held, /idle >= quiet/, 'a person using the Mac must not count toward the 24 hours');
+  // At the ceiling: the words change, the loop does not stop.
+  const at = step.indexOf('ProcessInfo.processInfo.systemUptime - since >= Self.connectBusyCeiling');
+  const block = step.slice(at, step.indexOf('\n            }\n', at));
+  assert.match(block, /connectPromiseDropped = true[\s\S]*showInstalledOffer\(v\)/);
+  assert.doesNotMatch(block, /connectRestartFor = nil|return/, 'the ceiling must not end the loop');
+  // Reset by a poll that reached the page, and by a wake.
+  assert.match(step, /connectBusySince = nil   \/\/ review 7: the first check passed[^\n]*\n\s+guard let web = webView/);
+  assert.match(SRC, /self\?\.lastWakeUptime = ProcessInfo\.processInfo\.systemUptime\n\s+self\?\.connectBusySince = nil/);
+  assert.match(body('private func showInstalledOffer(_ v: String)'), /let note = connectRestartFor == v && !connectPromiseDropped/);
+});
+
+test('#10116 review 7: the wake observer is registered at launch; a restart that opened closed counts as closed', () => {
+  const at = SRC.indexOf('cameBackFor = handoff ? UserDefaults.standard.string(forKey: Self.relaunchedTargetKey) : nil');
+  assert.ok(at > 0);
+  assert.match(SRC.slice(at, at + 600), /connectWakeObserver = NSWorkspace\.shared\.notificationCenter\.addObserver\(\n\s+forName: NSWorkspace\.didWakeNotification/);
+  assert.equal((SRC.match(/forName: NSWorkspace\.didWakeNotification, object: nil, queue: \.main\) \{ \[weak self\] _ in\n\s+self\?\.lastWakeUptime/g) || []).length, 1, 'one wake observer, at launch');
+  assert.match(SRC, /case "hidden": logLine\([^\n]*\); windowClosedByPerson = true/);
+  assert.match(SRC, /func windowDidChangeOcclusionState\(_ notification: Notification\) \{\n\s+if let w = notification\.object as\? NSWindow, w\.occlusionState\.contains\(\.visible\) \{ windowClosedByPerson = false \}/);
+  assert.match(SRC, /if newValue == nil \{ UserDefaults\.standard\.removeObject\(forKey: Self\.relaunchedTargetKey\) \}/);
 });
