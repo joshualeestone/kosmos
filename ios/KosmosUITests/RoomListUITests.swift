@@ -84,47 +84,72 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-post-from-higher-up"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    // Josh 12-05 07:09, build 84, a new short room with one member, several posts within a minute: "The messages are jumping
-    // up and down a bit as I send." A short room (3 posts), the keyboard up, five posts sent back to back without waiting for
-    // each to settle. After each send the new post's top is read every 0.1 s for 2 s: one move in one direction (the room
-    // filling and pushing it up) is allowed, a move back the way it came by more than `bounce` points is the jump he saw.
-    // KOSMOS_UITEST_ROOMLIST_OLD=1 runs the same check on the old list, the one his build draws (the control: it must be able
-    // to fail where he saw the jump).
+    // Josh 12-05 07:09 to 07:13, build 84, a new short room: "The messages are jumping up and down a bit as I send", then
+    // another member's post drawn hard left with no margin. A short room (3 posts, eli's newest on the left with an avatar),
+    // the keyboard up, five posts one after another. From each tap of Post, for 2 s, every 0.1 s: the post just sent and the
+    // one before it (the room's own newest for the first send) are read. One move in one direction (the room filling, a post
+    // pushed up) is allowed; a move back the way it came by more than `bounce` points is the jump. eli's post must also keep
+    // its left inset (at least 8 pt from the list's edge) throughout.
+    // What this cannot see: a move that starts and ends inside one animation, since XCUITest reads between idle moments; and
+    // the swap of a post on its way for the room's own row, which KOSMOS_SAMPLE_ROOM_KEEPPOST never makes. Another member's
+    // post arriving while the room is open is not in the sample either. Each send also waits its 2 s of readings, so posts
+    // sent faster than that are not covered.
+    // TEST_RUNNER_KOSMOS_UITEST_ROOMLIST_OLD=1 (xcodebuild passes it to the runner without the prefix) runs it on the old list,
+    // the one his build draws: the control, which must fail on a "jumped" or inset line, not on "too few readings".
     func testRoomShortRoomQuickPostsHoldStill() throws {
         let old = ProcessInfo.processInfo.environment["KOSMOS_UITEST_ROOMLIST_OLD"] == "1"
         if !old { guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") } }
         let (app, list, box) = try Self.open(self, long: "3", newList: !old)
+        let theirs = Self.post(list, 3, of: 3)
+        XCTAssertTrue(theirs.waitForExistence(timeout: 10), "the short room's newest post (Post 3 of 3.) is not drawn")
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         Thread.sleep(forTimeInterval: 1.5)
         let post = app.buttons["composer-send"]
         let bounce: CGFloat = 4
+        var before = theirs
         for i in 1...5 {
             let words = "Quick post \(i) here"
             box.typeText(words)
             XCTAssertTrue(post.waitForExistence(timeout: 5), "post \(i): no Post button")
             post.tap()
             let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            XCTAssertTrue(mine.waitForExistence(timeout: 10), "post \(i): it never appeared in the room")
-            var tops: [CGFloat] = []
+            var tops: [CGFloat] = [], prevTops: [CGFloat] = [], inset = ""
             let until = Date().addingTimeInterval(2)
             while Date() < until {
-                if let f = try? mine.snapshot().frame, !f.isNull, !f.isInfinite, f.height > 1 { tops.append(f.minY) }
+                if let f = Self.frame(mine) { tops.append(f.minY) }
+                if let f = Self.frame(before) { prevTops.append(f.minY) }
+                if inset.isEmpty, let f = Self.frame(theirs), f.minX < list.frame.minX + 8 {
+                    inset = "Post 3 of 3. at x \(f.minX), list edge \(list.frame.minX)"
+                }
                 Thread.sleep(forTimeInterval: 0.1)
             }
             XCTAssertGreaterThan(tops.count, 5, "post \(i): too few readings of its position (\(tops.count))")
-            // The first move sets the direction; a later move against it by more than `bounce` is a jump.
-            var dir: CGFloat = 0, peak = tops.first ?? 0, jump = ""
-            for y in tops.dropFirst() {
-                if dir == 0 { if abs(y - peak) > bounce { dir = y < peak ? -1 : 1; peak = y }; continue }
-                if (y - peak) * dir > 0 { peak = y } else if abs(y - peak) > bounce { jump = "moved \(y - peak) back after \(peak)"; break }
-            }
-            XCTAssertTrue(jump.isEmpty, "post \(i) jumped: \(jump); tops \(tops.map { Int($0) })")
+            let j1 = Self.jump(tops, bounce), j2 = Self.jump(prevTops, bounce)
+            XCTAssertTrue(j1.isEmpty, "post \(i) jumped: \(j1); tops \(tops.map { Int($0) })")
+            XCTAssertTrue(j2.isEmpty, "the post before post \(i) jumped as it was sent: \(j2); tops \(prevTops.map { Int($0) })")
+            XCTAssertTrue(inset.isEmpty, "after post \(i), the left-hand post lost its inset: \(inset)")
             let shown = Self.onScreenWithin(2, mine, list, box)
             XCTAssertTrue(shown.0, "post \(i): not on screen after it settled: \(shown.1)")
+            before = mine
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = old ? "room-short-quick-old" : "room-short-quick"
         shot.lifetime = .keepAlways; add(shot)
+    }
+
+    private static func frame(_ el: XCUIElement) -> CGRect? {
+        guard let f = try? el.snapshot().frame, !f.isNull, !f.isInfinite, f.height > 1 else { return nil }
+        return f
+    }
+
+    /// The first move past `bounce` sets the direction; a later move against it by more than `bounce` is a jump.
+    private static func jump(_ tops: [CGFloat], _ bounce: CGFloat) -> String {
+        var dir: CGFloat = 0, peak = tops.first ?? 0
+        for y in tops.dropFirst() {
+            if dir == 0 { if abs(y - peak) > bounce { dir = y < peak ? -1 : 1; peak = y }; continue }
+            if (y - peak) * dir > 0 { peak = y } else if abs(y - peak) > bounce { return "moved \(y - peak) back after \(peak)" }
+        }
+        return ""
     }
 
     // `long` is the sample room's length; `newList` false opens the old list (the short-room check's control), whose list is
@@ -147,8 +172,8 @@ final class RoomListUITests: XCTestCase {
         return (app, list, box)
     }
 
-    private static func post(_ list: XCUIElement, _ n: Int) -> XCUIElement {
-        list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of 150.'")).firstMatch
+    private static func post(_ list: XCUIElement, _ n: Int, of total: Int = 150) -> XCUIElement {
+        list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of \(total).'")).firstMatch
     }
 
     /// On screen by position (TenSendsUITests' reading): a real, non-empty frame inside the list's visible band and above the
