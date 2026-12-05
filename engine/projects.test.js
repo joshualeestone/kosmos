@@ -3055,9 +3055,23 @@ test('#10066: an agent whose instructions were not written is not pointed at a "
 test('#10066: the member route and project create pass the write verdict to the line they type', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
   const calls = src.match(/speakOfMembershipAsync\([^;]*'joined'[^;]*;/g) || [];
-  assert.ok(calls.length >= 3, 'premise: the joined callers were found: ' + calls.length);
-  const withVerdict = calls.filter((c) => /\{ told: verdict \}/.test(c));
-  assert.equal(withVerdict.length, 3, 'a caller that has the verdict did not pass it: ' + JSON.stringify(calls));
+  assert.equal(calls.length, 4, 'premise: the four joined callers were found: ' + JSON.stringify(calls));
+  const withVerdict = calls.filter((c) => /\{ told: /.test(c));
+  assert.equal(withVerdict.length, 4, 'a joined caller did not pass a verdict: ' + JSON.stringify(calls));
+});
+
+test('#10066 review 2: the phone names the same no-file reason the board stores, and the two kosmos post hints agree', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const swift = fs.readFileSync(path.join(root, 'ios', 'Kosmos', 'BoardRoom.swift'), 'utf8');
+  const engine = fs.readFileSync(path.join(__dirname, 'projects.js'), 'utf8');
+  const phone = (swift.match(/static func isNoInstructionsFile\(_ why: String\?\) -> Bool \{ why == "([^"]+)" \}/) || [])[1];
+  assert.ok(phone, 'premise: the phone\'s no-file sentence was found');
+  assert.ok(engine.includes("because: '" + phone + "',"), 'the phone\'s no-file sentence is not the one tellAgent stores: ' + phone);
+  const mac = (fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8').match(/_hint="([^"]+)"/) || [])[1];
+  const win = (fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8').match(/const hint = ' (.+)';$/m) || [])[1];
+  assert.ok(mac && win, 'premise: both hints were found');
+  assert.equal(win.replace(/\\'/g, "'"), mac, 'the Mac and Windows kosmos post hints differ');
 });
 
 test('#2808 class 2: describe carries stateReportedBy onto the member, so pjMember de-alarms a deliberate agent question on the project view (real data path, not a fabricated member)', () => {

@@ -1557,13 +1557,20 @@ extension Board {
         return status >= 500 ? .cannotTell : .refused("We could not change that project.")
     }
     /* The board's own words for a removal (dropMember); an add the board says nothing on, so its line says what is true. */
+    /* kosmos#10066: the board's reason for an agent with no instructions file (engine/projects.js tellAgent), the one
+       failed write that is a note rather than a problem: Kosmos will not create the file, and nothing needs fixing. */
+    static func isNoInstructionsFile(_ why: String?) -> Bool { why == "it has no instructions file yet, and we will not create one" }
     static func projectMemberLine(_ r: ProjectMemberResult, add: Bool, name: String) -> String {
         switch r {
         case .done(let t):
             switch (add, t) {
             case (true, .told), (true, .notTried): return addedMemberLine(name)   // review 3: the room's own add line; the board says nothing more
-            case (true, .toldInSession):
-                return "Added \(name) and told them in their session. Their instructions do not list this project, so they may not remember it after a restart."
+            case (true, .toldInSession(let why)):
+                // Review 2: only the missing file is a note. Any other reason is one the person can fix, so it is said.
+                if isNoInstructionsFile(why) {
+                    return "Added \(name) and told them in their session. Their instructions do not list this project, so they may not remember it after a restart."
+                }
+                return "Added \(name) and told them in their session, but we could not update their instructions." + (why.map { " " + sentence($0) } ?? "")
             case (true, .couldNot(let why)):
                 return "Added \(name), but we could not update them, so they may not know about this project yet." + (why.map { " " + sentence($0) } ?? "")
             case (false, .couldNot(let why)), (false, .toldInSession(let why)):   // the file may still name it, told or not

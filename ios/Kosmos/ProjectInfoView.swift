@@ -324,7 +324,7 @@ struct ProjectInfoView: View {
         let ok: Bool
         switch result {
         case .done(.told), .done(.notTried): ok = true
-        case .done(.toldInSession): ok = add   // kosmos#10066: an add it heard about is a note, not a problem
+        case .done(.toldInSession(let why)): ok = add && Board.isNoInstructionsFile(why)   // kosmos#10066: a note only for the missing file
         default: ok = false   // could_not is said as a problem
         }
         memberLine = spoken(Board.projectMemberLine(result, add: add, name: name), ok)
