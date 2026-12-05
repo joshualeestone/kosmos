@@ -19,7 +19,9 @@ puts the old size back and fails.
 - `web/index.html`: the tile rule is now `#firstrun .s7-app.s7-k .fc-k`, the same fix #10010 made for the Windows
   taskbar tile. The dock is drawn only inside `#firstrun` (one `.s7-dock` in the page), so nothing outside it loses
   the rule.
-- `docs/browser-checks/render-dockicon-10040.js`: hermetic (file://) check, six theme cases, and a control.
+- `docs/browser-checks/render-dockicon-10040.js`: hermetic (file://) check, six theme cases (tile 40x40, icon 40x40
+  and inside it), and a control that rebuilds main's cascade in the page (the tile rule renamed back to class-only), so
+  the cause is proved on every run, not only by a one-time run on main.
 - `docs/browser-checks/gated.txt` and `README.md`: registered.
 
 ## Decided, and rejected
