@@ -204,7 +204,12 @@ struct UpdatesView: View {
         await Task.yield()
         if sample {
             if state == nil {
-                let held = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "held"   // kosmos#9577
+                // kosmos#9577: the UI test's held offer. Debug builds only, like every sample switch a test reads.
+                #if DEBUG
+                let held = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "held"
+                #else
+                let held = false
+                #endif
                 state = Updates.state(status: 200, data: Data(Updates.sampleStatus(held: held).utf8))
             }
             if auto == nil { auto = Updates.auto(status: 200, data: Data(Updates.sampleAuto.utf8), cloud: false) }
