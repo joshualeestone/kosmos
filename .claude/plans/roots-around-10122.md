@@ -20,7 +20,8 @@ Rejected:
 
 ## Weakest premise / stated limit
 That the named places cover the real cases. A sandbox folder set around a person's temp folder somewhere else (a
-company D:\Scratch, a TMPDIR under the home) still reads as the sandbox's own. That is a limit of any rule that judges
+company D:\Scratch, a TMPDIR under the home) still reads as the sandbox's own, and so does a sandbox folder AT /tmp/user/<uid> with a TMPDIR strictly inside
+it. That is a limit of any rule that judges
 only the environment, stated on the card and in the code comment.
 
 ## Tests
@@ -32,3 +33,15 @@ only the environment, stated on the card and in the code comment.
 - Overlap: #10123 (roots-tmpdir-9942) also appends a test to the same file; the second to merge takes both.
 
 ## Review rounds
+
+### Round 1 (Sonnet, blind): no BLOCKER (one false safe found), one WARNING, NITs
+- False safe (accepted, measured by the reviewer): SystemRoot "\Windows" (rooted, no drive) passed path.win32.isAbsolute,
+  so the system Temp became "\Windows\Temp", matched nothing, and the C:\Windows fallback was skipped. Now
+  C:\Windows\Temp is always fixed, and SystemRoot's or windir's Temp is added only for a drive path. A test runs
+  SystemRoot E:\Win, "\Windows", "Windows", empty and unset.
+- WARNING (accepted): a SystemRoot on another drive dropped C:\Windows\Temp. Fixed by the same change.
+- NIT (accepted): the limit text names a sandbox folder AT /tmp/user/<uid> with a TMPDIR inside it.
+- NIT (accepted): the SystemRoot shapes are now asserted.
+- The reviewer measured no false alarm for ordinary sandboxes (/tmp/ci/x, /tmp/user/1000/sb, C:\Temp\x\d).
+- Mutants: round 1's SystemRoot rule and a list without the constant C:\Windows\Temp each turn the test red (both
+  first on the E:\Win arm; the "\Windows" arm under the round-1 rule was measured by the reviewer, not re-run by me).
