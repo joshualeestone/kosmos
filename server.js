@@ -7049,34 +7049,43 @@ function withUnread(list) {
    Claude folder keeps its old answer for up to SESSION_DIRS_TTL_MS. A session's folder is set when tmux starts it, so
    that is the only way the answer moves. `read` and `now` are seams for the tests. */
 const SESSION_DIRS_TTL_MS = 30 * 1000;
-let sessionDirsKept = new Map();   // session name -> the last answer ('' | folder | null)
-let sessionDirsReadAt = null;      // when the read that gave sessionDirsKept began
+/* Review 1: two callers ask for different sessions (every card for GET /api/status, one project's members for its
+   overview), so each read is MERGED name by name, each name with its own read time, never put in place of the whole
+   reading: a replace let each caller wipe the other's answers to unknown. A name nobody asked about for
+   SESSION_DIRS_FORGET_MS is dropped, so a removed agent does not stay kept. */
+const SESSION_DIRS_FORGET_MS = 4 * SESSION_DIRS_TTL_MS;
+let sessionDirsKept = new Map();   // session name -> { value: '' | folder | null, at: when its read began, asked: last asked }
 let sessionDirsRound = null;       // the read in flight
 function sessionDirsCached(names, now = Date.now(), read = null) {
-  const list = Array.isArray(names) ? names.filter((n) => typeof n === 'string' && n) : [];
-  const unread = list.some((n) => !sessionDirsKept.has(n));
-  const old = sessionDirsReadAt === null || now - sessionDirsReadAt >= SESSION_DIRS_TTL_MS || now < sessionDirsReadAt;
-  if (list.length && !sessionDirsRound && (unread || old)) {
-    const ask = [...new Set(list)];
-    sessionDirsReadAt = now;
+  const list = Array.isArray(names) ? [...new Set(names.filter((n) => typeof n === 'string' && n))] : [];
+  for (const [n, e] of sessionDirsKept) if (!(now - e.asked >= 0 && now - e.asked < SESSION_DIRS_FORGET_MS)) sessionDirsKept.delete(n);
+  for (const n of list) { const e = sessionDirsKept.get(n); if (e) e.asked = now; }
+  // A name not read yet, read SESSION_DIRS_TTL_MS ago or more, or dated after now (a clock moved back) is read again.
+  const need = list.filter((n) => { const e = sessionDirsKept.get(n); return !e || !(now - e.at >= 0 && now - e.at < SESSION_DIRS_TTL_MS); });
+  if (need.length && !sessionDirsRound) {
     const reader = typeof read === 'function' ? read : (n) => {
       let bin;
       try { bin = require('./engine/status').readerTmux() || undefined; } catch { bin = undefined; }   // the tmux status reads with
       return require('./engine/sessionccd').sessionClaudeDirsAsync(n, { bin });
     };
     sessionDirsRound = Promise.resolve()
-      .then(() => reader(ask))
-      .then((got) => { if (got instanceof Map) sessionDirsKept = got; })
-      .catch(() => { /* kept as it was; asked again once it is old */ })
+      .then(() => reader(need))
+      .then((got) => {
+        if (!(got instanceof Map)) return;
+        for (const n of need) if (got.has(n)) sessionDirsKept.set(n, { value: got.get(n), at: now, asked: now });
+      })
+      .catch(() => { /* kept as it was; asked again on the next call */ })
       .finally(() => { sessionDirsRound = null; });
   }
-  return new Map(list.map((n) => [n, sessionDirsKept.has(n) ? sessionDirsKept.get(n) : null]));
+  return new Map(list.map((n) => { const e = sessionDirsKept.get(n); return [n, e ? e.value : null]; }));
 }
 /* The tests' handle: reset the kept reading, and the read in flight to await. */
 const _sessionDirsForTest = {
-  reset() { sessionDirsKept = new Map(); sessionDirsReadAt = null; sessionDirsRound = null; },
+  reset() { sessionDirsKept = new Map(); sessionDirsRound = null; },
   round() { return sessionDirsRound; },
+  kept() { return sessionDirsKept; },
   TTL_MS: SESSION_DIRS_TTL_MS,
+  FORGET_MS: SESSION_DIRS_FORGET_MS,
 };
 function memberPluginReach(cards, opts) {
   const o = opts || {};

@@ -70,7 +70,7 @@ test('kosmos#9486 slice 13: a name not read yet, or an answer TTL old, starts th
   assert.deepEqual([...sd.cached(['a', 'n'], 10, read)], [['a', '/x'], ['n', null]]);
   await Promise.resolve();
   assert.equal(calls.length, 2, 'a new session was not read');
-  assert.deepEqual(calls[1].names, ['a', 'n']);
+  assert.deepEqual(calls[1].names, ['n'], 'only the session that needs it is read (review 1: each name has its own time)');
   calls[1].reject(new Error('tmux down'));
   await sd.round();
   assert.deepEqual([...sd.cached(['a'], 20, read)], [['a', '/x']], 'a failed read lost the kept answer');
@@ -111,4 +111,45 @@ test('kosmos#9486 slice 13: attachPluginReach reads the kept answer by default, 
   const body = src.slice(at, src.indexOf('\nfunction ', at + 10));
   assert.match(body, /sessionDirs = o\.sessionDirs \? o\.sessionDirs\(names\) : sessionDirsCached\(names\);/);
   assert.doesNotMatch(src, /sessionccd'\)\.sessionClaudeDirs\(/, 'the blocking reader is still called on the board\'s thread');
+});
+
+test('kosmos#9486 slice 13 review 1: two callers asking for different sessions never wipe each other\'s answers', async () => {
+  sd.reset();
+  const { calls, read } = heldReads();
+  const answer = (names) => new Map(names.map((n) => [n, '/' + n]));
+  // GET /api/status asks for every card; a project's overview asks for one member.
+  sd.cached(['a', 'b', 'c'], 0, read);
+  await Promise.resolve();
+  calls[0].resolve(answer(calls[0].names));
+  await sd.round();
+  // Both age out; the overview asks first, for a only.
+  sd.cached(['a'], sd.TTL_MS, read);
+  await Promise.resolve();
+  assert.deepEqual(calls[1].names, ['a']);
+  calls[1].resolve(answer(calls[1].names));
+  await sd.round();
+  const status = sd.cached(['a', 'b', 'c'], sd.TTL_MS + 1, read);
+  assert.deepEqual([...status], [['a', '/a'], ['b', '/b'], ['c', '/c']], 'the overview\'s read wiped the status answers to unknown');
+  await Promise.resolve();
+  assert.equal(calls.length, 3, 'CONTROL: b and c are old, so they are read again');
+  assert.deepEqual(calls[2].names, ['b', 'c'], 'a, read a moment ago, was read again');
+  calls[2].resolve(answer(calls[2].names));
+  await sd.round();
+});
+
+test('kosmos#9486 slice 13 review 1: a session nobody asks about is forgotten, one still asked about is kept', async () => {
+  sd.reset();
+  const { calls, read } = heldReads();
+  sd.cached(['a', 'gone'], 0, read);
+  await Promise.resolve();
+  calls[0].resolve(new Map([['a', ''], ['gone', '']]));
+  await sd.round();
+  // a is asked on every status poll; gone was removed from the board and is never asked again.
+  for (let t = 5000; t < sd.FORGET_MS + 10000; t += 5000) {
+    sd.cached(['a'], t, read);
+    await Promise.resolve();
+    while (calls.length && calls[calls.length - 1].settled !== true) { const c = calls[calls.length - 1]; c.settled = true; c.resolve(new Map(c.names.map((n) => [n, '']))); await sd.round(); }
+  }
+  assert.equal(sd.kept().has('gone'), false, 'a session not asked about for FORGET_MS is still kept');
+  assert.equal(sd.kept().has('a'), true, 'CONTROL: a session still asked about was forgotten');
 });
