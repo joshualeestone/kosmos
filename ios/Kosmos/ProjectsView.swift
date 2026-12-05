@@ -143,7 +143,7 @@ final class RoomStore: ObservableObject {
         #if DEBUG
         // kosmos#7945 follow-up: KOSMOS_SAMPLE_REACHING=1 holds the first wait, as on the Agents tab, to measure it.
         if Self.sample && ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REACHING"] == "1" { return false }
-        if Self.sample { list = Board.parseProjects(Data(Self.sampleProjects.utf8)); listState = .shown; return true }
+        if Self.sample { list = Board.parseProjects(Data(Board.sampleHeld(Self.sampleProjects, .projects).utf8)); listState = .shown; return true }
         #endif
         // Not connected yet (a cold start, or the Mac asking for Allow): still reaching. Signed out, no Mac, or
         // unreachable is a failed read; the tab then shows the connection screen (kosmos#8054).
@@ -1151,3 +1151,29 @@ struct ArchivedRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+#if DEBUG
+// kosmos#7918: KOSMOS_SAMPLE_HELD_QUESTION=1 (a Debug build only; KOSMOS_SAMPLE_HELD=1 is #7072's held room) is the sample board with Cleo's one question held until the person
+// is back (kosmos report needs_you --held): the Spring catalogue's only need is that question, held, so its pill reads
+// Question held, and the cover-photo task Cleo waits on reads Held until you are back. Eli's trust need is left out, as
+// any other need would make the pill Issue. Through the real parsers, as a board sends it.
+extension Board {
+    enum SampleHeldPart { case projects, tasks }
+    static func sampleHeld(_ json: String, _ part: SampleHeldPart) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD_QUESTION"] == "1" else { return json }
+        let swaps: [(String, String)] = part == .projects ? [
+            // Cleo's own entry, which the project's needs notice reads (review 1).
+            (#""because":"Which cover photo should we use?"}"#, #""because":"Which cover photo should we use?","stateHeld":true}"#),
+            (#""summary":{"needsYou":2,"needsYouQuestions":1,"working":1}"#, #""summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":1,"working":1}"#),
+            (#"{"sessionName":"eli","name":"Eli","needsYouHere":"trust","needsYouKey":"trust"}"#, #"{"sessionName":"eli","name":"Eli"}"#),
+        ] : [
+            (#""waitingOn":[{"who":"cleo","reason":"question"}]"#, #""waitingOn":[{"who":"cleo","reason":"question","held":true}]"#),
+        ]
+        // Each must find its text: one that matched nothing would quietly leave the plain board (review 1).
+        return swaps.reduce(json) { out, swap in
+            assert(out.contains(swap.0), "sampleHeld: the sample no longer has \(swap.0)")
+            return out.replacingOccurrences(of: swap.0, with: swap.1)
+        }
+    }
+}
+#endif
