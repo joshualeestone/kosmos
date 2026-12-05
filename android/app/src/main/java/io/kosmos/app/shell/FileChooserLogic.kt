@@ -10,8 +10,9 @@ package io.kosmos.app.shell
  * Rules, each pinned in FileChooserLogicTest:
  *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
  *    One exact image type (`image/png`) narrows it to that type; several exact image types open it for all images,
- *    since the photo picker takes one type or a whole kind, never a list. The board's own type check is what then
- *    refuses a picture outside its list (weakest part, below).
+ *    since the photo picker takes one type or a whole kind, never a list. A picture outside the list is refused when
+ *    it is saved: store.saveAvatar reads the file's bytes and takes only PNG, JPEG, WebP or GIF, with a sentence
+ *    saying so (weakest part, below).
  *  - Anything else opens the system document picker, with the accept's media types as its filter.
  *  - A file EXTENSION in the accept (`.md`, `.numbers`) opens the document picker unfiltered (all files): what type a
  *    phone's storage reports for such files varies by app and maker, and a filter that hides the right file is a dead
@@ -19,9 +20,10 @@ package io.kosmos.app.shell
  *  - `multiple` picks the several-files form of the same picker.
  *
  * Weakest part, named: the several-exact-image-types case (the board's picture inputs) lets the person choose an image
- * type the input does not list, such as HEIC. Rejected alternative: the document picker filtered to the exact list,
- * which honours it precisely but takes a person choosing a photo away from their photos. What would change it: a board
- * input that cannot refuse an unlisted image type itself.
+ * type the input does not list, such as HEIC, and learn only on saving that it is refused (the page itself does not
+ * check the type). Rejected alternative: the document picker filtered to the exact list, which honours it precisely
+ * but takes a person choosing a photo away from their photos. What would change it: a picture input whose save does
+ * not refuse an unlisted type, or evidence that people hit the refusal often.
  */
 object FileChooserLogic {
 
@@ -100,7 +102,27 @@ object FileChooserLogic {
         fun abandon() { waiting = null }
     }
 
-    /** A `type/subtype` media type (wildcards allowed); a `.ext` extension or anything malformed is not one. */
+    /**
+     * Opens [picker] for a chooser whose page answer is [answer], through [open], keeping onShowFileChooser's contract:
+     * true means a picker opened and [answer] will be called exactly once; false means none opened, [answer] is never
+     * called, and the WebView treats the chooser as cancelled. [open] throws when no picker can open (no app answers
+     * the intent, or the launcher is not registered).
+     */
+    fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
+        pending.begin(answer)
+        return try {
+            open(picker)
+            true
+        } catch (e: RuntimeException) {
+            pending.abandon()
+            false
+        }
+    }
+
+    /**
+     * A `type/subtype` media type, either part possibly a wildcard (so `*/png` passes too, and only filters); a `.ext`
+     * extension or anything malformed is not one.
+     */
     fun isMediaType(token: String): Boolean {
         val slash = token.indexOf('/')
         return slash > 0 && slash < token.length - 1 && token.indexOf('/', slash + 1) < 0 && !token.startsWith(".")

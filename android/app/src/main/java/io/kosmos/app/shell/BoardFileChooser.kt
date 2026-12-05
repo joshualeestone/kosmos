@@ -1,6 +1,7 @@
 package io.kosmos.app.shell
 
 import android.net.Uri
+import android.util.Log
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -16,9 +17,9 @@ import androidx.compose.runtime.rememberUpdatedState
 /**
  * kosmos#8046 slice 3 (attach): the thin wiring that makes a board `<input type=file>` work inside the app. Without a
  * WebChromeClient overriding onShowFileChooser the WebView does nothing on such a tap (attach in a chat, a picture).
- * Which picker opens is decided by FileChooserLogic.picker (unit-tested); that every chooser is answered exactly once
- * is FileChooserLogic.OneAnswer (unit-tested). What only a device shows: that each picker opens and returns its files
- * to the page.
+ * Which picker opens is FileChooserLogic.picker, the answer-once contract is FileChooserLogic.show and OneAnswer, and
+ * which launcher and media type a picker reaches is [Launchers]: all unit-tested. Not tested here: the Compose
+ * registration itself, and what only a device shows, that each picker opens and returns its files to the page.
  */
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
@@ -44,23 +45,24 @@ fun rememberBoardChromeClient(): WebChromeClient {
                     fileChooserParams.acceptTypes?.toList(),
                     fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
                 )
-                pending.begin { filePathCallback.onReceiveValue(it) }
-                return try {
-                    launchers.open(picker)
-                    true
-                } catch (e: RuntimeException) {
-                    // No app answers the intent (ActivityNotFoundException), or the launcher is not registered yet:
-                    // returning false tells the WebView no chooser opened, so the callback must not be called too.
-                    pending.abandon()
-                    false
+                return FileChooserLogic.show(pending, picker, { filePathCallback.onReceiveValue(it) }) { p ->
+                    try {
+                        launchers.open(p)
+                    } catch (e: RuntimeException) {
+                        // Logged so "the tap did nothing" can be traced on a device; show() then answers false.
+                        Log.w(TAG, "no picker opened for $p", e)
+                        throw e
+                    }
                 }
             }
         }
     }
 }
 
-/** The four registered pickers, as the plain functions that open them. */
-private class Launchers(
+private const val TAG = "KosmosAttach"
+
+/** The four registered pickers, as the plain functions that open them (JVM-tested with recording functions). */
+internal class Launchers(
     val photo: (PickVisualMediaRequest) -> Unit,
     val photos: (PickVisualMediaRequest) -> Unit,
     val document: (Array<String>) -> Unit,
@@ -79,7 +81,7 @@ private class Launchers(
         }
     }
 
-    private fun mediaType(p: FileChooserLogic.Picker.Photos): PickVisualMedia.VisualMediaType =
+    internal fun mediaType(p: FileChooserLogic.Picker.Photos): PickVisualMedia.VisualMediaType =
         p.exactType?.let { PickVisualMedia.SingleMimeType(it) } ?: when (p.media) {
             FileChooserLogic.Media.IMAGES -> PickVisualMedia.ImageOnly
             FileChooserLogic.Media.VIDEOS -> PickVisualMedia.VideoOnly

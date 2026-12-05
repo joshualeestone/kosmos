@@ -11,8 +11,8 @@ import org.junit.Test
 
 /**
  * kosmos#8046 slice 3 (attach): which picker a board `<input type=file>` opens. Plain JVM: FileChooserLogic has no
- * Android types. The first test runs the board's own five file inputs (web/index.html) as they reach the shell; the
- * rest pin each rule with a neighbour that must land on the OTHER picker, so a rule that matched everything (or
+ * Android types. The first test runs the board's own file inputs (web/index.html: seven inputs, five accept shapes),
+ * split on commas as Chromium's FileChooserParams.getAcceptTypes hands them over; the rest pin each rule with a neighbour that must land on the OTHER picker, so a rule that matched everything (or
  * nothing) cannot pass.
  */
 class FileChooserLogicTest {
@@ -24,16 +24,16 @@ class FileChooserLogicTest {
         assertEquals("chat attach: every file, several", Picker.Documents(listOf(ANY), multiple = true), pick("", multiple = true))
         // d-file / you-file: a picture.
         assertEquals("a picture: the photo picker, images", Picker.Photos(Media.IMAGES, null, multiple = false),
-            pick("image/png,image/jpeg,image/webp,image/gif"))
+            pick("image/png", "image/jpeg", "image/webp", "image/gif"))
         // create-avatar.
         assertEquals("an avatar: the photo picker, images", Picker.Photos(Media.IMAGES, null, multiple = false),
-            pick("image/png,image/jpeg,image/webp"))
+            pick("image/png", "image/jpeg", "image/webp"))
         // import-file: an extension in the list, so unfiltered (what a phone reports for .md varies).
         assertEquals("instructions import: every file", Picker.Documents(listOf(ANY), multiple = false),
-            pick(".md,text/markdown,text/plain"))
+            pick(".md", "text/markdown", "text/plain"))
         // orgchart-file: extensions only.
         assertEquals("org chart: every file", Picker.Documents(listOf(ANY), multiple = false),
-            pick(".csv,.tsv,.xlsx,.xls,.numbers,.png,.jpg,.jpeg,.webp,.gif,.pdf,.pptx,.key"))
+            pick(*".csv,.tsv,.xlsx,.xls,.numbers,.png,.jpg,.jpeg,.webp,.gif,.pdf,.pptx,.key".split(',').toTypedArray()))
     }
 
     @Test fun noAcceptIsEveryFile() {
@@ -113,6 +113,64 @@ class FileChooserLogicTest {
         assertEquals(before, got.size)
     }
 
+    @Test fun showKeepsTheChooserContract() {
+        val got = mutableListOf<String?>()
+        val pending = FileChooserLogic.OneAnswer<String>()
+        val photos = Picker.Photos(Media.IMAGES, null, false)
+
+        val opened = mutableListOf<Picker>()
+        assertTrue("a picker that opens: true", FileChooserLogic.show(pending, photos, { got.add(it) }) { opened.add(it) })
+        assertEquals("the picker asked for is the one opened", listOf<Picker>(photos), opened)
+        assertTrue(pending.isWaiting)
+        pending.answer("a.png")
+        assertEquals(listOf<String?>("a.png"), got)
+
+        // A picker that cannot open: false, and the page callback is never called (the WebView answers it itself).
+        got.clear()
+        assertFalse(FileChooserLogic.show(pending, photos, { got.add(it) }) { throw IllegalStateException("no app") })
+        assertFalse(pending.isWaiting)
+        pending.answer("late")
+        assertEquals(emptyList<String?>(), got)
+
+        // Still usable afterwards: the next tap opens and answers.
+        assertTrue(FileChooserLogic.show(pending, photos, { got.add(it) }) {})
+        pending.answer(null)
+        assertEquals(listOf<String?>(null), got)
+    }
+
+    @Test fun eachPickerReachesItsOwnLauncher() {
+        val calls = mutableListOf<String>()
+        val launchers = io.kosmos.app.shell.Launchers(
+            photo = { calls.add("photo:" + describe(it.mediaType)) },
+            photos = { calls.add("photos:" + describe(it.mediaType)) },
+            document = { calls.add("document:" + it.joinToString(",")) },
+            documents = { calls.add("documents:" + it.joinToString(",")) },
+        )
+        launchers.open(Picker.Photos(Media.IMAGES, null, false))
+        launchers.open(Picker.Photos(Media.IMAGES, null, true))
+        launchers.open(Picker.Photos(Media.VIDEOS, null, false))
+        launchers.open(Picker.Photos(Media.IMAGES_AND_VIDEOS, null, true))
+        launchers.open(Picker.Photos(Media.IMAGES, "image/png", false))
+        launchers.open(Picker.Documents(listOf(ANY), false))
+        launchers.open(Picker.Documents(listOf("text/plain", "text/csv"), true))
+        assertEquals(
+            listOf(
+                "photo:images", "photos:images", "photo:videos", "photos:both", "photo:exact image/png",
+                "document:*/*", "documents:text/plain,text/csv",
+            ),
+            calls,
+        )
+    }
+
+    private fun describe(t: androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VisualMediaType): String =
+        when (t) {
+            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly -> "images"
+            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly -> "videos"
+            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo -> "both"
+            is androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.SingleMimeType -> "exact " + t.mimeType
+            else -> "other"
+        }
+
     @Test fun whatCountsAsAMediaType() {
         assertTrue(FileChooserLogic.isMediaType("image/png"))
         assertTrue(FileChooserLogic.isMediaType("*/*"))
@@ -121,6 +179,7 @@ class FileChooserLogicTest {
         assertFalse(FileChooserLogic.isMediaType("image/"))
         assertFalse(FileChooserLogic.isMediaType("/png"))
         assertFalse(FileChooserLogic.isMediaType("image/png/x"))
+        assertTrue("a wildcard type with an exact subtype only filters", FileChooserLogic.isMediaType("*/png"))
         // A malformed token is treated like an extension: unfiltered, never a filter that matches nothing.
         assertEquals(Picker.Documents(listOf(ANY), false), pick("image/"))
     }
