@@ -4724,15 +4724,23 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
   background-image: linear-gradient(45deg, transparent 50%, var(--k-ink-2) 50%),
                     linear-gradient(135deg, var(--k-ink-2) 50%, transparent 50%); }
 .tsk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; margin: 16px 0 4px; }
-/* kosmos#9944: Your day, a short band above the tiles: two short lists in the page's own text styles. */
+/* kosmos#9944: Your day, a short band above the tiles. Every row is a button (opens its task); the project is quiet so the
+   task's own words carry the row (design review). */
 .tsk-day { background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: 12px; padding: 14px 16px; margin: 16px 0 0; }
 .tsk-day-h { font: 650 .9375rem var(--font-ui); margin: 0 0 8px; }
 .tsk-day-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
 .tsk-day-col h4 { font: 650 .8125rem var(--font-ui); margin: 0 0 4px; color: var(--k-ink-2); }
 .tsk-day-col ul { list-style: none; margin: 0; padding: 0; }
-.tsk-day-col li { font-size: .8125rem; line-height: 1.4; margin: 2px 0; overflow-wrap: anywhere; }
-.tsk-day-col .tsk-day-why { display: block; color: var(--k-ink-2); }
-.tsk-day-col .tsk-day-none, .tsk-day-err { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
+.tsk-day-col li { margin: 0; }
+.tsk-day-open { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 4px 6px; margin: 0 -6px;
+  font: 400 .8125rem/1.4 var(--font-ui); color: var(--k-ink); cursor: pointer; overflow-wrap: anywhere; }
+.tsk-day-open:hover { background: var(--agent-msg); }
+.tsk-day-open:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 1px; }
+@media (pointer: coarse) { #panel-tasks .tsk-day-open { min-height: 44px; } }
+.tsk-day-p { color: var(--k-ink-2); }
+.tsk-day-why { display: block; color: var(--k-ink-2); }
+.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; }
+.tsk-day-none, .tsk-day-err { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
 /* #4053: one shared tile height (Josh's taller tiles), across rows too: a lone short tile on a wrapped row
    would otherwise size to itself. */
 #tsk-tiles { grid-auto-rows: 1fr; }
@@ -30611,20 +30619,31 @@ let WB_SAVING = false;
 let YD_EPOCH = 0;
 let YD_SAVING = false;
 async function paintYourDay() {
-  if (YD_SAVING) return;
+  if (YD_SAVING) return;   // a save in flight paints the board's answer itself
+  await readYourDay();
+}
+/* The read itself, for paintYourDay and for a save whose answer was lost (that re-read runs with YD_SAVING still set,
+   as readWaitingBadge's does). */
+async function readYourDay() {
   const mine = ++YD_EPOCH;
   const note = document.getElementById('yd-note');
   try {
     const res = await fetch('/api/settings', { cache: 'no-store' });
-    const r = res.ok ? await res.json() : null;
+    if (mine !== YD_EPOCH) return;
+    if (!res.ok) throw new Error('not ok');
+    const r = await res.json();
     if (mine !== YD_EPOCH) return;
     if (!r || typeof r.yourDay !== 'boolean') throw new Error('no setting');   // an older board
     paintSwitch('yd-toggle', r.yourDay);
     if (note) note.textContent = '';
   } catch {
     if (mine !== YD_EPOCH) return;
+    /* The switch hides; if the keyboard was on it, the sentence under it takes focus, so focus never falls to the page. */
+    const tog = document.getElementById('yd-toggle');
+    const hadFocus = !!tog && document.activeElement === tog;
     paintSwitch('yd-toggle', null);
     if (note) note.textContent = 'We could not read this setting just now. Open Settings again to retry.';
+    if (hadFocus && note && typeof note.focus === 'function') note.focus();
   }
 }
 async function saveYourDay() {
@@ -30643,8 +30662,9 @@ async function saveYourDay() {
     if (note) note.textContent = '';
   } catch {
     if (mine === YD_EPOCH) {
-      YD_SAVING = false;
-      await paintYourDay();
+      /* The board may have stored it and only the answer was lost: draw what it holds, then say the save did not come
+         back. YD_SAVING stays set through the re-read, so a second click or a Settings repaint waits for it. */
+      await readYourDay();
       if (note && !tog.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
     }
   } finally { YD_SAVING = false; }
@@ -76351,40 +76371,87 @@ function tskScoped(all, st, now) {
 }
 /* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
    earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
-/* kosmos#9944: Your day. Read beside the tasks (its own route, its own epoch), painted only from the board's answer:
-   off in Settings hides it; an unread day says so, never "nothing finished". Shown on the all-projects view only, since
-   it is about the person's whole day. */
-let TSK_DAY_GEN = 0;
-const TSK_DAY_SHOWN = 5;   // items per list before "and N more"
-function tskDayList(title, items, more, none, withWhy) {
-  const n = items.length + (more || 0);
-  const rows = items.slice(0, TSK_DAY_SHOWN).map((x) => '<li><b>' + esc(x.projectName) + ' #' + esc(String(x.number)) + '</b> ' + esc(x.sentence)
-    + (withWhy && x.because ? '<span class="tsk-day-why">' + esc(x.because) + (x.suggest ? ' (suggested: ' + esc(x.suggest) + ')' : '') + '</span>' : '') + '</li>').join('');
-  const rest = n - Math.min(items.length, TSK_DAY_SHOWN);
-  return '<div class="tsk-day-col"><h4>' + esc(title) + ' (' + n + ')</h4>'
-    + (n === 0 ? '<p class="tsk-day-none">' + esc(none) + '</p>' : '<ul>' + rows + (rest > 0 ? '<li>and ' + rest + ' more</li>' : '') + '</ul>') + '</div>';
+/* kosmos#9944: Your day, a band above the tiles on the all-projects Tasks view.
+   Finished today comes from /api/your-day (engine/persondigest.js). Waiting on you is the SAME set the Needs Your
+   Decision tile counts in the same paint (its decision rows plus the agents' questions no task carries), so the band
+   and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
+   for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
+   search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
+const TSK_DAY = { gen: 0, read: null };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+function tskDayShown() { return window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 3 : 5; }
+function tskDayMore(rest) { return rest > 0 ? '<li class="tsk-day-more">and ' + rest + ' more</li>' : ''; }
+function tskDayRow(attr, value, project, number, words, why) {
+  return '<li><button type="button" class="tsk-day-open" ' + attr + '="' + esc(value) + '">'
+    + (project ? '<span class="tsk-day-p">' + esc(project) + (number ? ' #' + esc(String(number)) : '') + '</span> ' : '')
+    + '<span class="tsk-day-w">' + esc(words) + '</span>'
+    + (why ? '<span class="tsk-day-why">' + esc(why) + '</span>' : '') + '</button></li>';
 }
-async function tskDayRead() {
+/* The row's reason, in the words the list row below uses (tsk-for-you, kosmos#7788 and #8395). Plain text: escaped by tskDayRow. */
+function tskDayWhy(t) {
+  if (t.onHold === true && t.onHoldForPerson === true) {
+    const because = typeof t.onHoldBecause === 'string' ? t.onHoldBecause.trim() : '';
+    return (because ? 'On hold until you answer: ' + because + (/[.!?]$/.test(because) ? '' : '.') : 'On hold until you answer.') + tskHoldSuggestWords(t);
+  }
+  return 'Waiting for your answer.';
+}
+function tskDayPaint(scoped, asking) {
   const box = document.getElementById('tsk-day');
   const body = document.getElementById('tsk-day-body');
   if (!box || !body) return;
-  const mine = ++TSK_DAY_GEN;
-  if (TSK.proj) { box.hidden = true; return; }   // a single project's view: the day is about every project
+  const r = TSK_DAY.read;
+  if (!r || r.on === false || TSK.proj || String(TSK.q || '').trim() || TSK.win) { box.hidden = true; return; }
+  const cap = tskDayShown();
+  let fin;
+  let finN = null;
+  if (r.ok !== true || !Array.isArray(r.finished)) {
+    fin = '<p class="tsk-day-err">We could not read what finished today.</p>';
+  } else {
+    finN = r.finished.length + (Number(r.more && r.more.finished) || 0);
+    fin = '<ul>' + r.finished.slice(0, cap).map((x) => tskDayRow('data-day-task', x.project + '#' + x.number, x.projectName, x.number, x.sentence, '')).join('')
+      + tskDayMore(finN - Math.min(r.finished.length, cap)) + '</ul>';
+  }
+  let wait;
+  let waitN = null;
+  if (!TSK.data) {
+    if (!TSK.error) { box.hidden = true; return; }   // the tasks are still being read: show nothing rather than a guess
+    wait = '<p class="tsk-day-err">We could not read what is waiting on you.</p>';
+  } else {
+    const decide = (scoped || []).filter((t) => t.state === 'decision');
+    const ask = asking || [];
+    waitN = decide.length + ask.length;
+    const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'), ''))
+      .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), t.projectName, t.number, t.sentence, tskDayWhy(t))));
+    wait = '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap)) + '</ul>'
+      + (TSK.rosterUnknown ? '<p class="tsk-day-err">Kosmos could not read every agent just now, so this may be missing some.</p>' : '');
+  }
+  if (finN === 0 && waitN === 0 && !TSK.rosterUnknown) {
+    body.innerHTML = '<p class="tsk-day-none">Nothing finished yet today, and nothing is waiting on you.</p>';
+  } else {
+    const head = (t, n) => '<h4>' + esc(t) + (n === null ? '' : ' (' + n + ')') + '</h4>';
+    body.innerHTML = '<div class="tsk-day-col">' + head('Finished today', finN) + (finN === 0 ? '<p class="tsk-day-none">Nothing finished yet today.</p>' : fin) + '</div>'
+      + '<div class="tsk-day-col">' + head('Waiting on you', TSK.rosterUnknown ? null : waitN) + (waitN === 0 && !TSK.rosterUnknown ? '<p class="tsk-day-none">Nothing is waiting on you.</p>' : wait) + '</div>';
+  }
+  box.hidden = false;
+}
+async function tskDayRead() {
+  const mine = ++TSK_DAY.gen;
   let r = null;
   try {
     const res = await fetch('/api/your-day', { cache: 'no-store' });
     r = res.ok ? await res.json().catch(() => null) : null;
   } catch { r = null; }
-  if (mine !== TSK_DAY_GEN) return;
-  if (r && r.on === false) { box.hidden = true; return; }
-  if (!r || r.ok !== true || !Array.isArray(r.finished) || !Array.isArray(r.waiting)) {
-    body.innerHTML = '<p class="tsk-day-err">We could not read your day just now.</p>';
-    box.hidden = false;
-    return;
-  }
-  body.innerHTML = tskDayList('Finished today', r.finished, r.more && r.more.finished, 'Nothing finished yet today.', false)
-    + tskDayList('Waiting on you', r.waiting, r.more && r.more.waiting, 'Nothing is waiting on you.', true);
-  box.hidden = false;
+  if (mine !== TSK_DAY.gen) return;
+  TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
+  const mark = tskFocusMark(document.activeElement);
+  tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
+  tskFocusRestore(mark);
+}
+async function tskOpenDayTask(key) {
+  const i = key.lastIndexOf('#');
+  const id = key.slice(0, i);
+  const n = Number(key.slice(i + 1));
+  if (!id || !Number.isInteger(n)) return;
+  if (await tskGoToProject(id)) openTaskPage(n);
 }
 async function tskLoad(arrival) {
   tskDayRead();
@@ -76774,6 +76841,9 @@ function tskPaint() {
   document.getElementById('tsk-title').textContent = tskTitle(TSK.data, picked, scoped);
   TSK.oneProjectInView = tskLeaveOutProjectLine(scoped, picked);
   const asking = tskAskingShown(TSK.asking, TSK);   // kosmos#7797 item 1
+  /* kosmos#9944: the Your day band reads the same two arrays the Needs Your Decision tile counts below. */
+  TSK_DAY.scoped = scoped; TSK_DAY.asking = asking;
+  tskDayPaint(scoped, asking);
   tskSearchOpen();   // the compact search's open state follows TSK.q on every paint, whoever changed it
   /* #3949: Created: and Group by are dropdowns (they were button rows). */
   tskOptions(document.getElementById('tsk-win'), TSK_WINDOWS.map(([l, d]) => '<option value="' + d + '"' + (TSK.win === d ? ' selected' : '') + '>' + esc(l) + '</option>').join(''), String(TSK.win));
@@ -77033,14 +77103,14 @@ async function tskBulkClose() {
    same control: an agent's button repeats on every row it holds, and a row and its checkbox share a
    key. The dropdowns (#3949: project, Created:, Group by, Sort) keep their own focus, since a repaint
    replaces only their options. */
-const TSK_FOCUS_KEYS = ['data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
+const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
 function tskFocusMark(el) {
   const panel = document.getElementById('panel-tasks');
   if (!el || !panel || !panel.contains(el)) return null;
   const attr = TSK_FOCUS_KEYS.find((k) => el.hasAttribute(k));
   if (!attr) return null;
   const row = el.closest('.tsk-row');
-  const box = row ? null : el.closest('#tsk-crumb, #tsk-tiles');
+  const box = row ? null : el.closest('#tsk-crumb, #tsk-tiles, #tsk-day');
   return { tag: el.tagName.toLowerCase(), attr, value: el.getAttribute(attr), row: row ? row.dataset.key : null, box: box ? box.id : null, id: el.id || null };
 }
 function tskFocusRestore(mark) {
@@ -77079,6 +77149,9 @@ document.getElementById('panel-tasks').addEventListener('click', (e) => {
   if ((b = el('[data-close-parent]'))) { tskCloseParent(b.dataset.closeParent); return; }
   if ((b = el('[data-unbuild]'))) { tskUnbuild(b.dataset.unbuild); return; }
   if ((b = el('[data-open-task]'))) { tskOpenTask(b.dataset.openTask); return; }
+  if ((b = el('[data-day-open]'))) { tskOpenTask(b.dataset.dayOpen); return; }   // kosmos#9944: the Your day band
+  if ((b = el('[data-day-task]'))) { tskOpenDayTask(b.dataset.dayTask); return; }
+  if ((b = el('[data-day-agent]'))) { openDetail(b.dataset.dayAgent); return; }
   if ((b = el('[data-open-project]'))) { tskOpenProject(b.dataset.openProject); return; }
   if ((b = el('[data-agent]'))) { openDetail(b.dataset.agent); return; }
   /* #4880 (Josh 10/01): a click anywhere in a row outside its controls (its text included) opens the task, as its

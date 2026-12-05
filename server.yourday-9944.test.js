@@ -39,7 +39,7 @@ const post = async (p, body) => { const r = await fetch(base + p, { method: 'POS
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 
-test('kosmos#9944: Your day lists today\'s finished task and the one waiting on the person, and turns off', async () => {
+test('kosmos#9944: Your day lists today\'s finished task (not an open or held one), and turns off', async () => {
   assert.equal((await get('/api/settings')).json.yourDay, true, 'never set reads on');
   const p = projects.create({ name: 'Your Day ' + process.pid });
   const done = tasks.create(p.id, { sentence: 'finish the cover', made: { via: 'screen' } });
@@ -56,7 +56,7 @@ test('kosmos#9944: Your day lists today\'s finished task and the one waiting on 
   assert.equal(on.json.ok, true, JSON.stringify(on.json));
   assert.equal(on.json.on, true);
   assert.deepEqual(on.json.finished.map((x) => x.sentence), ['finish the cover']);
-  assert.deepEqual(on.json.waiting.map((x) => [x.sentence, x.because]), [['pick the title', 'which title']]);
+  assert.equal('waiting' in on.json, false, 'what waits on the person comes from the Tasks view, not this route');
   for (const bad of ['false', 0, null]) assert.equal((await post('/api/settings', { yourDay: bad })).status, 400, 'refused: ' + JSON.stringify(bad));
   const off = await post('/api/settings', { yourDay: false });
   assert.equal(off.json.yourDay, false, 'the reply says what was stored');

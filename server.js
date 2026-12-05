@@ -5598,6 +5598,7 @@ function refuseUpload(req, res, error) {
    Kosmos (engine/outbox.js); and whichever board serves that Kosmos drains it. */
 const launchidentity = require('./engine/launchidentity');
 const outbox = require('./engine/outbox');
+const persondigest = require('./engine/persondigest');   // kosmos#9944: Your day
 
 /* The agent routes a world mismatch is refused on. Only these: install/kosmos
    sends the header on EVERY call, including person-side ones such as `kosmos
@@ -19544,19 +19545,18 @@ const server = http.createServer(async (req, res) => {
      the delivery path reads (5086) to tell each agent the operator's local time.
      Never 500s for a state question, same contract as /api/machine below: a store
      that cannot be read answers with an unset timezone, not an error. */
-  /* kosmos#9944: "Your day" for the person: what finished today and what waits on them, from the task store
-     (engine/persondigest.js). Off when the person turned it off in Settings: then { on: false } and no lists. A store
-     that cannot be read answers ok: false, never two empty lists, so the page never says "nothing" when it could not
-     look. */
+  /* kosmos#9944: "Your day" for the person: what finished today, from the task store (engine/persondigest.js). What
+     waits on them is the Tasks screen's own Needs Your Decision set, which the page already holds. Off when the person
+     turned it off in Settings: then { on: false } and no list. A store that cannot be read answers ok: false, never an
+     empty list, so the page never says "nothing" when it could not look. */
   if (pathname === '/api/your-day' && (req.method === 'GET' || req.method === 'HEAD')) {
-    const pd = require('./engine/persondigest');
     let s;
     try { s = store.readSettings(); } catch { s = {}; }
-    if (!pd.yourDayOn(s)) { sendJson(res, 200, { ok: true, on: false }); return; }
+    if (!persondigest.yourDayOn(s)) { sendJson(res, 200, { ok: true, on: false }); return; }
     let projectList;
     try { projectList = projects.readAll(); } catch { projectList = null; }
     if (!Array.isArray(projectList)) { sendJson(res, 200, { ok: false, on: true }); return; }
-    sendJson(res, 200, { ok: true, on: true, ...pd.digest({ projects: projectList }) });
+    sendJson(res, 200, { ok: true, on: true, ...persondigest.digest({ projects: projectList }) });
     return;
   }
   if (pathname === '/api/settings' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -19565,7 +19565,7 @@ const server = http.createServer(async (req, res) => {
     /* timezone is null until the operator sets one; the UI then defaults its
        dropdown to the browser's own machine timezone (detected client-side,
        the authoritative source for the operator's machine). */
-    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), yourDay: require('./engine/persondigest').yourDayOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
+    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), yourDay: persondigest.yourDayOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
     return;
   }
   if (pathname === '/api/settings' && req.method === 'POST') {
@@ -19605,7 +19605,7 @@ const server = http.createServer(async (req, res) => {
           if (typeof body.waitingBadge !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid app icon setting' }); return; }
           patch.waitingBadge = body.waitingBadge;
         }
-        /* kosmos#9944: the "Your day" panel on the home screen, a plain on/off, on unless set off. */
+        /* kosmos#9944: the "Your day" band on the Tasks screen, a plain on/off, on unless set off. */
         if ('yourDay' in body) {
           if (typeof body.yourDay !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid Your day setting' }); return; }
           patch.yourDay = body.yourDay;
@@ -19626,7 +19626,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const saved = store.writeSettings(patch);
-        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: require('./engine/persondigest').yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
+        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
            now, and say what happened so the page can say it plainly (e.g. no model connected yet). */
