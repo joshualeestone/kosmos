@@ -56,7 +56,7 @@ final class RoomListUITests: XCTestCase {
 
     // Josh 12-04 19:32: "right after I post in the project room, the list sits far back in time and I scroll a long way to
     // reach my own new message". Scrolled well up the room (the newest post off screen), then a post: it is on screen at once
-    // and still 2 s later, when the sample's answer has landed.
+    // and still 2 s later (no late move takes it away; the sample keeps it on its way, KOSMOS_SAMPLE_ROOM_KEEPPOST).
     func testRoomOnTheNewListGoesToMyPostFromHigherUp() throws {
         guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)

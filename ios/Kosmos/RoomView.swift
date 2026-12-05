@@ -1036,7 +1036,12 @@ struct RoomView: View {
                     archiveWasShown = false   // back on the UIKit list, at the newest post (slice 2: the boundary row)
                 }
             }
-            .onChange(of: searchMode) { now in if roomUIKit && !now { filteredInMode = false } }
+            .onChange(of: searchMode) { now in
+                guard roomUIKit, !now else { return }
+                filteredInMode = false
+                // The magnifier held off earlier pages while open: a reader left at the top is asked for them now.
+                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
+            }
     }
 
     // kosmos#9644: the room's switch, as the chat's (ChatView.uikitListChosen): on unless turned off in Settings. Debug:
@@ -1139,13 +1144,19 @@ struct RoomView: View {
 
     // kosmos#9644: earlier posts on the UIKit list, asked by its top (atTop, topRead). The list keeps the reader's place as they
     // land above; one page at a time.
-    private func loadOlderUIKit() {
+    // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
+    // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
+    private func loadOlderUIKit(again: Bool = true) {
         guard !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
         roomOlderLoading = true
         Task {
             await store.loadOlder(project.id)
             roomOlderLoading = false
             roomLandings &+= 1
+            guard again else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
+            }
         }
     }
 

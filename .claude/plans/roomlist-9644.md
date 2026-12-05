@@ -146,3 +146,9 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R2 NIT fixed: "room-failed" is after the newest for ChatList's focus code.
 - R2 C1 fixed: conflict markers from the plan cherry-pick removed (the newer text kept).
 - R2 C2 deferred: no check stages earlier pages or the reply jump on the room (the sample room has no older cursor). Slice 2 adds a paged sample; until then this logic is reviewed, not run.
+- R3 WARNING fixed: a page that changes nothing tells the list nothing; a reader still at the top is asked once more a second later (the chat's backstop), never more than once.
+- R3 WARNING fixed: closing the magnifier asks for earlier pages if the reader was left at the top.
+- R3 WARNING deferred (same as R2 C2): paging, the reply jump and the pending-to-row swap have no running check yet; shipped on by default because the old list is the one blanking (Splinter 19:18), with the Settings switch as the way back.
+- R3 CONVENTION fixed: test 3's comment no longer claims a sample answer.
+- R3 CONVENTION rejected: "review N" in comments is this repo's practice for tying a line to its reason.
+- R3 NIT accepted: each swap builds the new list twice (onChange bumps the epoch after the build); harmless, the callbacks carry the same values.
