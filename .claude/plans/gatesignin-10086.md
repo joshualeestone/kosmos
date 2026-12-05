@@ -13,7 +13,8 @@ Item 3 (the cut's pre-flight prints the sign-in dates) waits for the reader on b
 
 ## Change (tools/staging-agent-online-check.sh)
 1. **The usual account.** While it reads `GET /api/accounts`, the parser remembers the Claude account the check
-   usually runs on: the default row, or the first Claude row listed when no row is marked default. When the agent is
+   usually runs on: the default row, or with no row marked default the first signed-in Claude row listed (narrowed
+   in review round 5). When the agent is
    made on another account, it prints one more line, `fellback <usual dir> <why>`. Why is either the #9079 skip
    reason ("its login has ended", "the board marks it rejected") or, for a row the board does not read as signed
    in, "the board reads it as not signed in (state S, badge B)", with S and B cut to letters, digits, `_` and `-`.
@@ -86,6 +87,13 @@ still carries `isDefault`, which is all this change reads.
   (0.8.48), and widening a hold to "never came online" is the gate's main refusal.
 - NIT fixed: DEFAULT_LATER starts empty.
 
+## Review round 5 (opus)
+- WARNING: nothing tested that the hold is the Claude arm's only. Added: an OpenAI first-run question on a fallback
+  machine stays PARTIAL (3); with the guard removed that case goes red.
+- WARNING (round 3's again, so the rule moved instead of the words): with no row marked default, a first row that
+  is simply not signed in made every later first-run question a hold. Narrowed: without a default mark the usual
+  account is the first signed-in row, so only a #9079 skip of it is a fallback. A control case pins it.
+
 ## Tests (tools/test-staging-agent-online-check.sh)
 A new account fixture `claude-default-out` (the default row at state none, badge signed_out; a signed-in
 secondary; OpenAI), and nine cases at first (fifteen after review rounds 1 and 2, listed in those sections):
@@ -98,6 +106,7 @@ secondary; OpenAI), and nine cases at first (fifteen after review rounds 1 and 2
   on the usual account stays exit 1 with no fallback words; with the usual account in use the check names it and
   says no SIGN-IN line.
 
-Whole file before review: 110 pass, 0 fail (101 before, 9 new); 12 new cases after round 1. Mutants, each run against the nine cases: the fallback hold
+Whole file before review: 110 pass, 0 fail (101 before, 9 new). After round 5 the file has 19 new cases; the
+review sections name them, and the count that ran last is in the proof file. Mutants, each run against the nine cases: the fallback hold
 removed (4 red), the parser never reporting a fallback (5 red), the hold widened to every account (1 red, the
 usual-account control), the account sentence not said (3 red). The unchanged script as control: 9 pass.
