@@ -17,6 +17,14 @@ Only CI's Xcode 26.6 can confirm it.
 
 **Kept on purpose:** the 29 `#available(iOS ...)` checks (ios/, by `git grep`) become always true, so their fallback branches cannot run in a shipped build, and some comments describe an "iOS 16 path". Left as they are so the minimum can be lowered again in one line. Swift reports always-true checks as warnings; the repo does not treat warnings as errors.
 
+**Also kept, and louder:** at 26.0 every one-parameter `.onChange(of:) { x in }` (deprecated since iOS 17, about 200 in
+ios/Kosmos) warns, and copy that names older versions stays ("Settings > Passwords before iOS 18", "needs iOS 17.4 or
+later"), now unreachable or moot. Warnings are not errors here; the copy goes with the code if the floor stays.
+
+**Margin on Xcode 26.6:** the 372 ms and "none at 300 ms" figures are Xcode 27's. Xcode 26.6 failed the old chain and
+the fix removes only two closures from it, so the margin there is unknown. Done means CI's 26.6 ui build and simulator
+build are green; if they are not, the next step is splitting body's chain into ViewModifiers.
+
 **Weakest premise:** that excluding phones which cannot run iOS 26 (iPhone XS and XR) costs nothing now. Nothing is on the App Store yet (#7352).
 
 **Validation:** CI's ios workflow (logic tests, simulator build, both UI jobs) on GitHub's runner. Nothing iOS runs on this Mac. Train 2 (#9930) does not touch the project file.
