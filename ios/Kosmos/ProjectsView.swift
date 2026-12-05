@@ -447,7 +447,8 @@ final class RoomStore: ObservableObject {
         pending[project, default: []].append(item)
         #if DEBUG
         if Self.sample {
-            // kosmos#9644 (Josh 12-05, build 84): KOSMOS_SAMPLE_ROOM_REPLY=1, sampleConfirmAndAnswer below.
+            // kosmos#9644 (Josh 12-05, build 84): KOSMOS_SAMPLE_ROOM_REPLY=1, sampleConfirmAndAnswer below. Which switch wins:
+            // REPLY, then SEND (with ANSWER), then KEEPPOST.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_REPLY"] == "1" { sampleConfirmAndAnswer(item, in: project); return }
             // kosmos#9644 (Josh on build 84: "the messages are jumping up and down a bit as I send"), KOSMOS_SAMPLE_ROOM_SEND=<seconds>:
             // a sample post is kept as a real one is. It stays in the air that long, then its row is in the room in the same
