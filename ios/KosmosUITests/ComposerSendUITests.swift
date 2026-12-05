@@ -27,11 +27,9 @@ final class ComposerSendUITests: XCTestCase {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
-    // kosmos#10143: one key at a time, and the box must read everything typed so far before the next key goes. A whole line
-    // in one typeText raced the box ("Rom one\nRoom twoo" on #9935's run 47459399494: a key dropped, a key doubled). A box
-    // that still reads the wrong text after the wait is the product dropping or doubling a key, and fails as that.
-    @discardableResult
-    private func typeSteadily(_ field: XCUIElement, _ text: String, after before: String) -> String {
+    // kosmos#10143: one key at a time, waiting after each for the box to read everything typed so far. These tests check
+    // what Return does; typing at full speed is #10145's question.
+    private func typeSteadily(_ field: XCUIElement, _ text: String, after before: String) {
         var sofar = before
         for ch in text {
             field.typeText(String(ch))
@@ -39,11 +37,10 @@ final class ComposerSendUITests: XCTestCase {
             let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sofar), object: field)
             if XCTWaiter().wait(for: [settled], timeout: 5) != .completed {
                 let now = (field.value as? String) ?? ""
-                XCTFail("after typing \(String(ch).debugDescription) the box reads \(now.debugDescription), not \(sofar.debugDescription), 5 s later: the box dropped or doubled a key")
-                return now
+                XCTFail("after typing \(String(ch).debugDescription), expected the box to read \(sofar.debugDescription); 5 s later it reads \(now.debugDescription)")
+                return
             }
         }
-        return sofar
     }
 
     private func returnAddsALineAndSendSends(dark: Bool) throws {
