@@ -90,7 +90,9 @@ function accountOf(accountProblemOf, card) {
    Review 2 W5: one older than STALL_TRACE_DAYS is said in a line (when, which report, how many entries), not carried
    whole, so a fleet's file does not grow with every report ever made. */
 const STALL_TRACE_DAYS = 7;
-const STALL_TRACES_BYTES = 4 * 1024 * 1024;   // review 7: room for several full traces (about 0.85 MB each, indented)
+/* Review 7: room for several full traces (about 0.85 MB each, indented). Review 8: counted with each trace at the top
+   level; inside the downloaded file each sits a few levels deeper, so the file's share can be up to about a third more. */
+const STALL_TRACES_BYTES = 4 * 1024 * 1024;
 const STALL_TRACE_MIN_BYTES = 64 * 1024;
 function stallTraceOf(read, sessionName, now, budget) {
   if (typeof read !== 'function') return null;
@@ -107,22 +109,31 @@ function stallTraceOf(read, sessionName, now, budget) {
     /* Review 5 W1: the traces in one file share STALL_TRACES_BYTES; past it a trace is its line, so a fleet that all
        reported this week still gives a small file. */
     const bytes = (v) => Buffer.byteLength(JSON.stringify(v, null, 2));   // review 6: as written (indented); review 7: bytes
+    if (STALL_TRACES_BYTES - budget.used < STALL_TRACE_MIN_BYTES) return line('overBudget');   // review 8 NIT: spent
     const size = bytes(t);
     if (budget.used + size <= STALL_TRACES_BYTES) { budget.used += size; return t; }
     /* Review 7: over the budget, the newest entries that fit are carried, marked cut: they are the window around the
        report, the part a builder reads. Too little left for a useful tail, and it is its line. */
     const left = STALL_TRACES_BYTES - budget.used;
     if (!Array.isArray(t.entries) || left < STALL_TRACE_MIN_BYTES) return line('overBudget');
-    const kept = [];
-    let used = bytes({ ...t, entries: [], cut: true, trimmed: true });
+    // An entry as it sits in the array (four spaces deeper than on its own), so the estimate is not short (review 8).
+    const inArray = (e) => Buffer.byteLength(JSON.stringify(e, null, 2).replace(/\n/g, '\n    ')) + 6;
+    let kept = [];
+    let used = bytes({ ...t, entries: [], cut: true, trimmed: 9999 });
     for (let n = t.entries.length - 1; n >= 0; n -= 1) {
-      const b = bytes(t.entries[n]) + 8;
+      const b = inArray(t.entries[n]);
       if (used + b > left) break;
       used += b; kept.unshift(t.entries[n]);
     }
+    // Review 8: measured whole, as the budget measures a whole trace; the oldest go until it fits.
+    let out = { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
+    while (kept.length && bytes(out) > left) {
+      kept = kept.slice(Math.max(1, Math.ceil(kept.length / 50)));
+      out = { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
+    }
     if (!kept.length) return line('overBudget');
-    budget.used += used;
-    return { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
+    budget.used += bytes(out);
+    return out;
   } catch { return { unreadable: true }; }
 }
 
