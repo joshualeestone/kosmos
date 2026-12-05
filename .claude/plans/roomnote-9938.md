@@ -18,7 +18,7 @@ The hints after each are unchanged. Tests that pin the exact text are updated in
   starts with "your post is in the room"; and the unmatched-name note, which already names the person.
 
 ## Weakest premise
-That the person sees every room post. True for a project room on this computer; in a room shared with another
+That the person can read every room post. True for a project room on this computer; in a room shared with another
 computer the post is sent there as well, and the person here can still read it.
 
 ## Tests
@@ -34,3 +34,7 @@ Every test that reads either CLI and mentions a post reply or the CLI text: 58 f
 | 2 | Opus | WARNING: in a room shared with another computer the post leaves this computer, so "woke no agent" overclaims | FIXED: "It woke no agent on this computer", as the switched-off branch says |
 | 2 | Opus | NIT: with an unmatched-name note the person is mentioned twice | NO CHANGE: the engine's note carries the name-specific reason |
 | 2 | Opus | NIT: the plan's Decisions quoted the old phrase | FIXED |
+| 3 | Sonnet | WARNING: is "it addresses no member" true whenever every outcome is quiet | ALREADY TRACED in round 2: all quiet with no reason only for a post that asked no member, the room not paused |
+| 3 | Sonnet | NIT: test titles still say "woke no one" | FIXED |
+| 3 | Sonnet | NIT: the premise said "sees", the text says "can read" | FIXED |
+| 3 | Sonnet | NIT: the wider-suite count is unverified by the reviewer | RERUN at final validation |
