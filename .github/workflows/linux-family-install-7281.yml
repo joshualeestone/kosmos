@@ -97,6 +97,19 @@ jobs:
           # The installer stamped the channel it was given (#7281 review 2 of slice B fixed a staging install stamped prod).
           grep -qx "${{ inputs.channel }}" "$HOME/Library/Application Support/Kosmos/source-channel"
 
+      - name: A new shell finds the kosmos command (kosmos#5358)
+        # A person's next terminal, from a bare environment so this step's own PATH cannot answer for it: a login shell
+        # (reads ~/.profile) and an interactive one (reads ~/.bashrc). Each must find kosmos and run it. The step only
+        # reads; what the installer wrote is printed for the record.
+        run: |
+          grep -n 'kosmos' "$HOME/.profile" "$HOME/.bashrc" 2>/dev/null || echo "no kosmos line in ~/.profile or ~/.bashrc"
+          for how in -lc -ic; do
+            got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' 2>/dev/null | tail -n 1)"
+            echo "bash $how: ${got:-<not found>}"
+            test -n "$got"
+            env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version' </dev/null
+          done
+
       - name: The board serves
         run: |
           K="$HOME/.local/share/kosmos"
