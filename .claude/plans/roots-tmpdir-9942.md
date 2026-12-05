@@ -79,3 +79,9 @@ That a tester reads the row's advice. If they do not, they still get the false a
 - NIT (accepted): the row reads plainly ("set it inside one of these sandbox folders: ... (set one if none is). A temp
   folder only inside a moved HOME still counts as shared."), names USERPROFILE on Windows, and drops the card number.
 - The reviewer confirmed the diff changes only text (nothing else reads it) and found the test stable for Linux CI.
+
+### Round 5 (Sonnet, blind, whole branch, last round): no BLOCKER, no WARNING, two NITs; CONVERGED
+- NIT 1 (declined): the advice holds only when the named folder is itself trusted; a sandbox variable at the real
+  install is refused by trustedOwn, so a TMPDIR inside it still reads shared (safe side), and other rows flag it.
+- NIT 2 (declined): on Windows the row names AGENT_WORKFORCE_HOME and USERPROFILE together; true, a little dense.
+- The reviewer confirmed text-only, true for every folder named, and each assertion able to fail on its case.
