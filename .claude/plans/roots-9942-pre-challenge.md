@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: 9360d7e3724ede18f2189125c5ccb5122b3dec8ad176abfab4f5aa8a9efa267b
+diff_hash: 58d4c64d7efb53d42e0db3c0de88f5dfec8e0d372f5f28102784018a297e959d
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
 subdir_audit: passed
-timestamp: 2026-12-05T03:52:46Z
-iterations: 5
+timestamp: 2026-12-05T03:55:04Z
+iterations: 6
 converged: false
 ---
 
@@ -43,3 +43,9 @@ converged: false
 - [WARNING] Mac case-sensitive compare and links. FIXED (case fold on darwin, realpath), test.
 - [WARNING] a real tmux program as the stub. FIXED (full-size check unless TMUX_TMPDIR), test.
 - [NIT] any AGENT_WORKFORCE_* is a sandbox; unresolved is flagged; inclusion assertion. FIXED.
+
+#### Iteration 6
+- No issues found at BLOCKER level.
+- [WARNING] the real Mac board read as a sandbox (CLI exports TMUX_BIN). FIXED, test.
+- [WARNING] a bare tmux name passed as a stub. FIXED, test; wrapper scripts are a stated limit.
+- [NIT] unresolved rows marked; case-fold test. FIXED.
