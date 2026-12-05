@@ -114,10 +114,7 @@ function sentence(name, wrote, back, RESTARTED, handoff = null) {
    old account until it restarts." (server.js switchRestartWhy does the same for a switch). remove.js is required here,
    at call time, as this module's other engine reads are. */
 function restartWhy(back) {
-  const why = String((back && back.because) || '').trim();
-  const remove = require('./remove');
-  const tail = [remove.RESTART_CHANGED_NOTHING, remove.RESTART_MAY_HAVE_CLOSED].find((t) => t && why.endsWith(t));
-  return tail ? why.slice(0, -tail.length).trim() : why;
+  return require('./remove').restartWhyAfterSave(back);   // the same helper server.js's switchRestartWhy uses
 }
 
 function prune(now) {
