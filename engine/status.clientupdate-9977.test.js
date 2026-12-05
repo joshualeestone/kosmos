@@ -17,7 +17,6 @@ test('a restart clears the line at once, and a late read for the old pid is drop
   st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: (p) => !dead.has(p), pidOf: () => pid, read: async (p) => { reads.push(p); if (p === '100' || p === '400') return U; await new Promise((r) => { release.set(p, r); }); return U; } });
   try {
     const panes = [pane('ann')];
-    if (!require('./status').computeClientUpdates) throw new Error('premise: exported');
     let t = 1e12;
     const look = () => st.computeClientUpdates(panes, t, {});
     const filt = (g) => g.flatMap((x) => x.agents);
@@ -69,7 +68,7 @@ test('a reading is read again after the TTL, and the real liveness check reads t
     st.computeClientUpdates([pane('cat')], t, {}); await tick();
     assert.equal(n, 1, 'premise: one read');
     t += 60 * 1000; st.computeClientUpdates([pane('cat')], t, {}); await tick();
-    assert.equal(n, 1, 'CONTROL: read again inside the TTL');
+    assert.equal(n, 1, 'read again inside the TTL');
     t += 10 * 60 * 1000; st.computeClientUpdates([pane('cat')], t, {}); await tick();
     assert.equal(n, 2, 'not read again after the TTL');
   } finally { st.setClientUpdateSeamsForTests(null); }
@@ -202,4 +201,50 @@ test('a restarted agent\'s new read, started while its old one is still out, cou
     assert.equal(reads.length, 6, 'CONTROL: once the reads finished, the two waiting did not start');
     release.splice(0).forEach((f) => f()); await tick();
   } finally { st.setClientUpdateSeamsForTests(null); }
+});
+
+test('round 8: a pid given to another process between snapshots shows no line (its start time differs); ps that cannot run shows none', async () => {
+  let starts = new Map([['1101', 'Fri Dec  4 10:00:00 2026'.replace(/\s+/g, ' ')]]);
+  const reads = [];
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true, pidOf: () => '1101',
+    read: async (p) => { reads.push(p); return { ...U, start: 'Fri Dec 4 10:00:00 2026' }; }, startsNow: () => starts });
+  try {
+    let t = 7e12;
+    st.computeClientUpdates([pane('c1')], t, {}); await tick();
+    t += 1000;
+    assert.equal(st.computeClientUpdates([pane('c1')], t, {}).length, 1, 'premise: the line shows while the pid is the process that was read');
+    starts = new Map([['1101', 'Fri Dec 4 10:07:00 2026']]);   // the agent restarted, and 1101 now belongs to a later process
+    t += 1000;
+    assert.deepEqual(st.computeClientUpdates([pane('c1')], t, {}), [], 'a reused pid kept the old process\'s line');
+    t += 1000; st.computeClientUpdates([pane('c1')], t, {}); await tick();
+    assert.equal(reads.length, 2, 'the new owner of the pid was not read on the next snapshot');
+    starts = new Map([['1101', 'Fri Dec 4 10:00:00 2026']]);   // (the fake's read answers the first start time)
+    t += 1000;
+    assert.equal(st.computeClientUpdates([pane('c1')], t, {}).length, 1, 'CONTROL: read again and the same process, the line is back');
+    starts = null;   // ps could not run
+    t += 1000;
+    assert.deepEqual(st.computeClientUpdates([pane('c1')], t, {}), [], 'a line shown with its pid unchecked');
+  } finally { st.setClientUpdateSeamsForTests(null); }
+});
+
+test('round 8: a line names the version the launcher points at now; a rollback shows none', async () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cu-9977-'));
+  const vers = path.join(dir, 'claude', 'versions'); fs.mkdirSync(vers, { recursive: true });
+  for (const v of ['2.1.336', '2.1.337', '2.1.338']) fs.writeFileSync(path.join(vers, v), '');
+  const launcher = path.join(dir, 'claude-launcher');
+  const point = (v) => { fs.rmSync(launcher, { force: true }); fs.symlinkSync(path.join(vers, v), launcher); };
+  point('2.1.337');
+  const START = 'Fri Dec 4 10:00:00 2026';
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true, pidOf: () => '1201',
+    read: async () => ({ running: '2.1.336', installed: '2.1.337', launcher, start: START }), startsNow: () => new Map([['1201', START]]) });
+  try {
+    let t = 8e12;
+    st.computeClientUpdates([pane('d1')], t, {}); await tick();
+    t += 1000; assert.equal(st.computeClientUpdates([pane('d1')], t, {})[0].installed, '2.1.337', 'premise');
+    point('2.1.338');
+    t += 1000; assert.equal(st.computeClientUpdates([pane('d1')], t, {})[0].installed, '2.1.338', 'the line named the version installed before');
+    point('2.1.336');
+    t += 1000; assert.deepEqual(st.computeClientUpdates([pane('d1')], t, {}), [], 'a rollback kept the line');
+  } finally { st.setClientUpdateSeamsForTests(null); fs.rmSync(dir, { recursive: true, force: true }); }
 });

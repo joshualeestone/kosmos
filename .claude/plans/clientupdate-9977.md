@@ -117,3 +117,23 @@ shell said nothing.
 - NIT 4 (accepted): an unreadable process was asked every minute forever. Now 1, 2, 4, 8 minutes, up to the TTL,
   reset by a reading or a new pid. Test with control; mutant red.
 - NIT 5 (accepted as a comment): the silent cases (started through a versioned path; binary already deleted) are named.
+
+### Round 8 (Opus, blind, whole branch; the last round): two WARNINGs, four NITs
+- WARNING (reasoned, then confirmed from the code; accepted): a pid freed by a restart and given to another process
+  before any snapshot saw it die kept the old process's line, because the signal-0 check reads the new owner as alive.
+  Snapshots run only when something asks (no timer), so with no board open the gap is unbounded, and pids wrap about
+  every 9 minutes here (measured by the reviewer). My round 6 comment ("a recycled pid can only give silence") was
+  wrong: it holds for a fresh read, not a cached one. Fix: each reading carries its process's start time (ps lstart,
+  read before and after the version reads, so a reuse between them gives no reading); before a line is shown, one ps
+  for every would-be line checks the pid still has that start time. A different time drops the reading and reads again;
+  ps failing shows nothing. The check runs only while some agent has a line. Tests (reuse, ps failure, control);
+  mutants red. Not tested: the before/after wrapper itself (it calls ps directly); reasoned.
+- WARNING (declined as its own fix): a half held reading's new pid is thrown away, so the update reader keeps the old
+  pid. With the start check that can only give silence (the old pid dead, or the old reading dropped as reused).
+- NIT 3 (accepted): the installed version is read again (the launcher's link, one realpath, no process) each time a line
+  is shown, so a newer install is named and a rollback shows nothing. Test with a real link; mutant red.
+- NIT 4 (accepted as is): held snapshots in other test files can start background reads; bounded by the cap and the
+  shell timeout, and they read nothing on a fake pid.
+- NIT 5, 6 (accepted): dead `const next` removed; two test labels corrected (a "CONTROL" that was not one, a premise
+  that could not fire).
+- Live (measured): on this Mac, 20 Claude processes read, 13 run 2.1.336 with 2.1.337 installed, every start time read.
