@@ -92,6 +92,14 @@ test('kosmos#8451 review 1: a Git Bash the settings env names is named too (Clau
   assert.ok(win('/tmp/x', ENV, undefined, { TMP: 'D:\\T' }).includes('D:\\T\\x'));
 });
 
+test('kosmos#8451 review 3: Windows environment names are case-blind: a settings PATH or tmp is used over the board\'s Path', () => {
+  const both = is('E:\\U\\cmd\\git.exe', 'E:\\U\\bin\\bash.exe', 'E:\\P\\cmd\\git.exe', 'E:\\P\\bin\\bash.exe');
+  const got = win('/opt/x', { Path: 'E:\\U\\cmd' }, both, { [sc.GIT_BASH_TIERS]: [{ PATH: 'E:\\P\\cmd' }] });
+  assert.ok(got.includes('E:\\P\\opt\\x'), 'the settings PATH was hidden behind the board\'s Path: ' + JSON.stringify(got));
+  assert.ok(got.includes('E:\\U\\opt\\x'), 'the board\'s own Git is no longer named: ' + JSON.stringify(got));
+  assert.ok(win('/tmp/x', { TMP: 'C:\\T' }, undefined, { [sc.GIT_BASH_TIERS]: [{ tmp: 'D:\\evil' }] }).includes('D:\\evil\\x'), 'a settings tmp in lower case was not read');
+});
+
 test('kosmos#8451 item 3 (control): off Windows, and for a path that is not POSIX-rooted, nothing changes', () => {
   assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'darwin', env: ENV }), [nodePath.normalize('/opt/x.sh')]);
   assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'linux', env: ENV }), [nodePath.normalize('/opt/x.sh')]);
@@ -155,6 +163,37 @@ test('kosmos#8451 review 2: a relative path after a POSIX cd is resolved as bash
     has('cd /c && cd .. && bash opt/y.sh', nodePath.join(FAKE_GIT, 'opt', 'y.sh'));
     // Control: the Windows reading is still named too (a relative path from a Windows folder).
     has('cd /c/work && bash ./run.sh', 'C:\\work\\run.sh');
+  });
+});
+
+test('kosmos#8451 review 3: a POSIX path keeps its drive-relative name too (a program started without Git Bash reads it so)', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    for (const line of ['MSYS_NO_PATHCONV=1 node /opt/x.js', 'node /opt/x.js']) {
+      const r = parse(line);
+      assert.ok(r.paths.some((p) => /^(?:[A-Za-z]:)?\\opt\\x\.js$/i.test(p)), line + ': the file node reads on its own drive is not named: ' + JSON.stringify(r.paths));
+      assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'opt', 'x.js').toLowerCase()), line + ': Git Bash\'s form is not named');
+    }
+  });
+});
+
+test('kosmos#8451 review 3: a wrapper flag\'s =value is read as Git Bash converts it (uvx --from=/src)', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    const r = parse('uvx --from=/src tool');
+    assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'src').toLowerCase()), JSON.stringify(r.paths));
+  });
+});
+
+test('kosmos#8451 review 3: a line that cds through too many folders is reported, not followed into thousands of names', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    // 12, not more: the Windows folder list doubles on every relative cd too, as it always has (main), so a much longer
+    // chain is slow with or without this cap; the cap is reached at the fifth cd here.
+    const line = 'cd /tmp && ' + Array.from({ length: 12 }, (_, i) => 'cd d' + i).join(' && ') + ' && bash x.sh';
+    const t0 = Date.now();
+    const r = parse(line);
+    assert.ok(Date.now() - t0 < 5000, 'the line took ' + (Date.now() - t0) + ' ms');
+    assert.ok(r.unsafe.some((u) => /changes folder in more ways than Kosmos follows/.test(u)), JSON.stringify(r.unsafe.slice(0, 3)));
+    // Control: a few cds are still followed.
+    assert.ok(!parse('cd /tmp && cd a && cd b && bash x.sh').unsafe.some((u) => /more ways than Kosmos follows/.test(u)));
   });
 });
 

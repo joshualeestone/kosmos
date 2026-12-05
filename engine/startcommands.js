@@ -359,7 +359,7 @@ function shellWords(cmd, vars = {}) {
 const BASH_NAMES = /^(?:bash|sh)(?:\.exe)?$/i;
 function gitBashRoot(env = process.env, exists = fs.existsSync) {
   const w = path.win32;
-  const bash = env.CLAUDE_CODE_GIT_BASH_PATH;
+  const bash = envGet(env, 'CLAUDE_CODE_GIT_BASH_PATH');
   if (bash && w.isAbsolute(bash) && BASH_NAMES.test(w.basename(bash)) && exists(bash)) {
     const dir = w.dirname(w.normalize(bash));
     return /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : w.dirname(dir);
@@ -367,7 +367,7 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   for (const root of ['C:\\Program Files\\Git', 'C:\\Program Files (x86)\\Git']) {
     if (exists(w.join(root, 'bin', 'bash.exe'))) return root;
   }
-  for (const dir of String(env.Path || env.PATH || '').split(';')) {
+  for (const dir of String(envGet(env, 'PATH') || '').split(';')) {
     const d = dir.trim().replace(/[\\/]+$/, '');
     if (!d || !exists(w.join(d, 'git.exe'))) continue;
     const root = w.dirname(w.normalize(d));   // <git>\cmd\git.exe: <git>\cmd\..\..\bin\bash.exe is <git>\bin\bash.exe
@@ -376,6 +376,23 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   return null;
 }
 const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
+const MAX_POSIX_CWDS = 16;   // review 3: the POSIX folders one line may cd through before Kosmos stops following them
+/* Review 3: Windows environment names are case-blind (Path and PATH are one variable), and Claude Code applies its
+   settings env that way. So a read finds a key in any case, and a layer replaces every spelling of a key it sets. */
+function envGet(e, k) {
+  if (e[k] !== undefined) return e[k];
+  const lk = k.toLowerCase();
+  for (const key of Object.keys(e)) if (key.toLowerCase() === lk) return e[key];
+  return undefined;
+}
+function envLayer(base, over) {
+  const out = { ...base };
+  for (const k of Object.keys(over)) {
+    for (const key of Object.keys(out)) if (key.toLowerCase() === k.toLowerCase()) delete out[key];
+    out[k] = over[k];
+  }
+  return out;
+}
 /* Review 2: the key under which startCommandScripts hands every settings tier's values for those keys to the parser. A
    NUL can never be a shell variable's name, so no $NAME in a line can read or set it. */
 const GIT_BASH_TIERS = '\0gitBashTiers';
@@ -389,10 +406,10 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
   // value ANY settings tier gives each key (GIT_BASH_TIERS, set by startCommandScripts), not only one they agree on, and
   // the settings PATH itself (vars.PATH is the PATH marker): naming a folder too many is harmless, missing one is a hole.
   const given = {};
-  for (const k of GIT_BASH_ENV_KEYS) if (vars && typeof vars[k] === 'string' && vars[k] && !vars[k].includes(PATH_MARK)) given[k] = vars[k];
+  for (const k of Object.keys(vars || {})) if (GIT_BASH_ENV_KEYS.some((g) => g.toLowerCase() === k.toLowerCase()) && typeof vars[k] === 'string' && vars[k] && !vars[k].includes(PATH_MARK)) given[k] = vars[k];
   const envs = [env];
-  if (Object.keys(given).length) envs.unshift({ ...env, ...given });
-  for (const o of (vars && Array.isArray(vars[GIT_BASH_TIERS]) ? vars[GIT_BASH_TIERS] : [])) envs.push({ ...env, ...o });
+  if (Object.keys(given).length) envs.unshift(envLayer(env, given));
+  for (const o of (vars && Array.isArray(vars[GIT_BASH_TIERS]) ? vars[GIT_BASH_TIERS] : [])) envs.push(envLayer(env, o));
   const out = [];
   const add = (x) => { const n = w.normalize(x); if (!out.includes(n)) out.push(n); };
   const tmp = /^\/tmp(?:\/(.*))?$/.exec(q);
@@ -400,7 +417,7 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
     for (const e of envs) {
       // Review 2, measured with a fresh mount table: neither set, /tmp is the profile folder itself (GetTempPath's order).
       // While another process of the same Git is running, /tmp is that process's mount, so the board's env counts too.
-      const temp = e.TMP || e.TEMP || e.USERPROFILE || require('os').homedir();
+      const temp = envGet(e, 'TMP') || envGet(e, 'TEMP') || envGet(e, 'USERPROFILE') || require('os').homedir();
       add(w.join(temp, tmp[1] || ''));
     }
     return out;
@@ -485,7 +502,17 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   /* kosmos#8451 item 3: an absolute path as Git Bash reads it on Windows (gitBashPaths), or as before; a POSIX path
      whose Git folder cannot be found is reported, never guessed. macOS's sealed system folders are sealed only there:
      on Windows /bin and /usr/bin are Git's own, which a per-user Git install leaves writable. */
-  const absOf = (p) => { const r = gitBashPaths(p, { vars }); if (r) return r; unsafe.push(`a path in Git Bash's own folders (${p}), and Kosmos could not find where Git is installed`); return []; };
+  /* Review 3: Git Bash's form AND the drive-relative one (main's), always. A program Claude Code starts without Git
+     Bash (an MCP server, an exec-form hook) or a line with MSYS_NO_PATHCONV=1 / MSYS2_ARG_CONV_EXCL gets /opt/x.js as
+     written and reads it on its own drive (C:\opt\x.js, measured), and one name too many is harmless. A POSIX path whose
+     Git folder cannot be found is still reported: what bash runs there is unknown. */
+  const absOf = (p) => {
+    const out = [path.normalize(p)];
+    const r = gitBashPaths(p, { vars });
+    if (r) { for (const a of r) if (!out.includes(a)) out.push(a); }
+    else unsafe.push(`a path in Git Bash's own folders (${p}), and Kosmos could not find where Git is installed`);
+    return out;
+  };
   /* Review 1: code a Windows program reads (node -e, python -c, a heredoc given to one) is not read through Git Bash's
      mounts: node resolves /opt/x.js against its own drive (C:\opt\x.js, measured). So the drive-relative form, as
      before, and Git Bash's form too (one too many names is harmless; a Windows path is unchanged by either). */
@@ -515,7 +542,18 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const posixCd = (t) => {   // a relative cd while POSIX folders are known: they move too, and their mapped folders join cwds
     if (!posixCwds.length || path.isAbsolute(t)) return;
     const next = posixCwds.map((pc) => path.posix.join(pc, String(t).replace(/\\/g, '/')));
-    for (const n of next) { if (!posixCwds.includes(n)) posixCwds.push(n); for (const a of absOf(n)) if (!cwds.includes(a)) cwds.push(a); }
+    for (const n of next) {
+      if (posixCwds.includes(n)) continue;
+      /* Review 3: each relative cd can double this list (and every entry is a Git lookup), so past MAX_POSIX_CWDS the
+         line's folder is one Kosmos cannot follow: said, and a relative script after it is named as unknowable. */
+      if (posixCwds.length >= MAX_POSIX_CWDS) {
+        if (!cwdUnknown) unsafe.push('a line that changes folder in more ways than Kosmos follows');
+        cwdUnknown = true;
+        return;
+      }
+      posixCwds.push(n);
+      for (const a of absOf(n)) if (!cwds.includes(a)) cwds.push(a);
+    }
   };
   const pathDirs = pathDirsIn ? [...pathDirsIn] : [];   // review 6: folders a PATH= assignment put in front (review 23: carried into bash -c)
   const codePaths = [];  // review 7: the paths in an interpreter's code position, where a folder is code too
@@ -581,7 +619,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       for (const r of to) if (!cwds.includes(r)) cwds.push(r);
       const pt = path.posix.normalize(t);
       if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
-      cmdCwd = to[0];
+      cmdCwd = to[to.length > 1 ? 1 : 0];   // review 3: Git Bash's folder (absOf lists the drive-relative form first)
       return;
     }
     posixCd(t);   // review 2
@@ -653,7 +691,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
         for (const r of to) if (!cwds.includes(r)) cwds.push(r);
         const pt = path.posix.normalize(w.text);
         if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
-        lastCwd = to[0];
+        lastCwd = to[to.length > 1 ? 1 : 0];   // review 3: Git Bash's folder (absOf lists the drive-relative form first)
         if (headsSeen === 1 && !scopes.length) anchorPending = true;
         continue;
       }
@@ -670,7 +708,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       if (!w.dynamic && w.text.startsWith('-')) {   // a wrapper's own flag
         // Review 15: a wrapper flag's =value that is a path (uvx --from=/src tool) is code the program comes from.
         const eq = w.text.indexOf('=');
-        if (eq > 0 && /\//.test(w.text.slice(eq + 1))) { const p = path.resolve(cwds[0], w.text.slice(eq + 1)); paths.push(p); runPaths.push(p); codePaths.push(p); }
+        if (eq > 0 && /\//.test(w.text.slice(eq + 1))) {
+          const v = w.text.slice(eq + 1);
+          // kosmos#8451 review 3: Git Bash converts a POSIX path after `=` too (--from=/src is <git>\src).
+          const ps2 = posixHere(v) ? absOf(v) : [path.resolve(cwds[0], v)];
+          for (const p of ps2) { paths.push(p); runPaths.push(p); codePaths.push(p); }
+        }
         valueNext = !!(WRAPPER_VALUE_FLAGS[wrapper] && WRAPPER_VALUE_FLAGS[wrapper].test(w.text));
         continue;
       }
@@ -1101,7 +1144,8 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
      (CLAUDE_CODE_GIT_BASH_PATH, TMP, TEMP, PATH), each tried on its own by gitBashPaths: tiers that disagree still name
      every folder one of them would mean. */
   const gitBashTiers = [];
-  for (const k of GIT_BASH_ENV_KEYS) for (const v of (envValues.get(k) || [])) if (v && v !== '\0not a string') gitBashTiers.push({ [k]: v });
+  // Review 3: any spelling of those keys (tmp, Path): Windows environment names are case-blind.
+  for (const [k, vs] of envValues) if (GIT_BASH_ENV_KEYS.some((g) => g.toLowerCase() === k.toLowerCase())) for (const v of vs) if (v && v !== '\0not a string') gitBashTiers.push({ [k]: v });
   const baseVars = { ...settingsEnv, ...login, PATH: PATH_MARK, ...(home ? { HOME: home } : {}), CLAUDE_PROJECT_DIR: agentDir, ...(ownHome ? { CLAUDE_CONFIG_DIR: ownHome } : {}), [GIT_BASH_TIERS]: gitBashTiers };
   const take = (cmds, vars, where) => {
     for (const c of cmds) {
