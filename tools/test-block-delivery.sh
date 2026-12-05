@@ -350,6 +350,16 @@ case "$row" in
   *) bad "community ON, one holding an empty section, misread: $row" ;;
 esac
 
+# ON, and an agent holds only the heading: it opens like the rules but carries none of them.
+mkdir -p "$T/cm-onhead/a" "$T/cm-onhead/b"
+cfile "$T/cm-onhead/a/CLAUDE.md" rules
+printf '# agent\n<!-- kosmos:community:start -->\n## The Kosmos+ community\n<!-- kosmos:community:end -->\n' > "$T/cm-onhead/b/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-onhead")"
+case "$row" in
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community ON: a section holding only the heading is not the rules (UNDELIVERED)" ;;
+  *) bad "community ON, one holding only the heading, misread: $row" ;;
+esac
+
 # Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
 OFF_HOME="$T/cm-off-home"; mkdir -p "$(root_of "$OFF_HOME")"
 printf '{"on":false}\n' > "$(root_of "$OFF_HOME")/community.json"
@@ -408,6 +418,18 @@ row="$(crow "$BADPOL_HOME" "$T/cm-all")"
 case "$row" in
   *"CANNOT TELL -- could not read its source"*) ok "community: an unreadable org policy is CANNOT TELL" ;;
   *) bad "community, unreadable org policy, misread: $row" ;;
+esac
+
+# A FAMILY's Kosmos (no policy): stopped, in the family's wording. Every agent holding that wording is delivered. (A
+# fixture mixing the two wordings would read "UNDELIVERED to 1" whichever form the tool expected, so it proves nothing.)
+FAM_HOME="$T/cm-fam-home"; mkdir -p "$(root_of "$FAM_HOME")"
+printf '{"org":{"kind":"family"}}\n' > "$(root_of "$FAM_HOME")/org-enrollment.json"
+mkdir -p "$T/cm-fam/a" "$T/cm-fam/b"
+for d in a b; do cfile "$T/cm-fam/$d/CLAUDE.md" family; done
+row="$(crow "$FAM_HOME" "$T/cm-fam")"
+case "$row" in
+  *"2/2      2 "*"delivered to all entitled"*) ok "community on a FAMILY's Kosmos: agents holding the family's stopped wording are delivered" ;;
+  *) bad "community on a family's Kosmos misread: $row" ;;
 esac
 
 # STOPPED by policy with an unreadable switch: the stop decides it, so the row still answers.
