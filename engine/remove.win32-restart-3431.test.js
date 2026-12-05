@@ -608,7 +608,7 @@ test('#9549: a sandboxed board refuses to put back a task it did not create, and
    process that started it) says why, in the removal's and the restart's own answer, not only in the board log. Before
    this the callers kept only whether the stop worked, so the person read a bare "could not". Each has a control: the
    same call with the pid not ours closes the window, so the sentence comes from the refusal and nothing else. */
-const OWN_PID = /this program or the one that started it/;
+const OWN_PID = /Kosmos was given its own process/;
 test('kosmos#7451: a removal whose stop is refused as our own pid says why, and the agent is reported still going', () => {
   const name = 'winownrm';
   recordRemote();
@@ -619,7 +619,7 @@ test('kosmos#7451: a removal whose stop is refused as our own pid says why, and 
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /we could not shut it down, so it is still going\. The process the list of running agents gave for it is this program/);
+    assert.match(out.because, /we could not shut it down, so it is still going\. Kosmos was given its own process in place of the agent's, so it stopped nothing; if this keeps happening, restart the board\./);
     assert.match(out.because, /restart the board\. You can put it back/, 'the reason is its own sentence, then the way back');
   } finally {
     stop.setOwnPids(null);
@@ -627,7 +627,7 @@ test('kosmos#7451: a removal whose stop is refused as our own pid says why, and 
   }
 });
 
-test('kosmos#7451 control: the same removal with the pid not ours closes the window and names no refusal', () => {
+test('kosmos#7451 control: the same removal with the pid not ours runs the one taskkill and closes the window', () => {
   const name = 'winownrmctl';
   recordRemote();
   boardShowsLive(name);
@@ -659,7 +659,7 @@ test('kosmos#7451: an async restart whose stop is refused as our own pid says wh
   try {
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /could not close winownrs's window, so it is still running the older instructions\. The process the list of running agents gave/);
+    assert.match(out.because, /could not close winownrs's window, so it is still running the older instructions\. Kosmos was given its own process/);
     assert.match(out.because, /restart the board\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
     assert.deepEqual(calls.filter((c) => /taskkill|\/End\b|\/Run\b/.test(c)), [], 'a refused stop still ended or ran something');
   } finally {
@@ -668,7 +668,7 @@ test('kosmos#7451: an async restart whose stop is refused as our own pid says wh
   }
 });
 
-test('kosmos#7451 control: the same async restart with the pid not ours gets past the close', async () => {
+test('kosmos#7451 control: the same async restart with the pid not ours runs the taskkill (gets past the close)', async () => {
   const name = 'winownrsctl';
   const calls = recordRemote();
   remove.setAsyncRunner(async (file, args) => { calls.push([file].concat(args).join(' ')); return { ok: true, stdout: '' }; });
@@ -687,4 +687,45 @@ test('kosmos#7451 control: the same async restart with the pid not ours gets pas
     stop.setOwnPids(null);
     reset(name);
   }
+});
+
+/* kosmos#7451 review 1: what closeWhy makes of each reason win32stop can give, and of none. */
+test('kosmos#7451: closeWhy turns a reason into its own sentence, and drops what adds nothing', () => {
+  const w = (because) => remove.closeWhy({ because });
+  assert.equal(w(null), '', 'no reason (the Mac) adds nothing');
+  assert.equal(w(undefined), '');
+  assert.equal(remove.closeWhy(undefined), '', 'no ops at all adds nothing');
+  assert.equal(w('we could not check what is running on this computer'), 'We could not check what is running on this computer. ');
+  assert.equal(w('we could not close it (ERROR: The process with PID 4242 could not be terminated. Reason: Access is denied.)'),
+    'We could not close it (ERROR: The process with PID 4242 could not be terminated. Reason: Access is denied.) ',
+    'a reason ending in ".)" gets no second full stop');
+  assert.equal(w('we could not close it ()'), 'We could not close it. ', 'an empty bracket from a taskkill with no words is dropped');
+  assert.equal(w('it is still running after we asked it to close'), '', 'it says again what "still going" says');
+});
+
+test('kosmos#7451: a removal whose taskkill fails says what Windows said, not the refusal', () => {
+  const name = 'winkillfail';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);   // still there after the kill
+  stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process with PID 4242 could not be terminated.\nReason: Access is denied.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it is still going\. We could not close it \(ERROR: The process with PID 4242 could not be terminated\. Reason: Access is denied\.\) You can put it back/);
+    assert.doesNotMatch(out.because, OWN_PID);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: the Mac removal sentence is unchanged (its tmux close gives no reason)', () => {
+  /* Pinned word for word on the Mac sessionOps: "still going." then straight to the way back, nothing between. */
+  const sops = remove.sessionOps('darwin', '/bin/false');
+  assert.equal(sops.because, undefined, 'the Mac ops carry no reason');
+  assert.equal(remove.closeWhy(sops), '');
 });
