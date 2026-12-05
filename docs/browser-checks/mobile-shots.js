@@ -1355,6 +1355,20 @@ async function frBoard(page, win, then) {
     } else await page.waitForSelector('#panel-create', { state: 'visible', timeout: 5000 });
   }
 }
+/* kosmos#9827: the notice box in one state, the app's bridge stood in for (see the mac-notice-box-*-9827 screens). */
+async function macNoticeBoxShot(page, st) {
+  await page.addInitScript((state) => {
+    const answer = () => setTimeout(() => window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: true, refused: state === 'denied', state } })), 0);
+    const handlers = { kosmosBadge: { postMessage() {} } };
+    if (state !== 'old') handlers.kosmosNotify = { postMessage(m) { if (m && m.ask === 'setting') answer(); } };
+    window.webkit = { messageHandlers: handlers };
+  }, st);
+  await at(page, '?tab=settings&sec=mac');
+  await page.waitForSelector('#mn-box:not([hidden])', { timeout: 8000 });
+  await page.waitForSelector(st === 'denied' ? '#mn-refused:not([hidden])' : '#mn-state:not([hidden])', { timeout: 5000 });
+  await page.evaluate(() => document.getElementById('mn-box').scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+}
 async function frChat(page, win, data) {
   await frPrep(page, win);
   await at(page, '?agent=' + data.chatAgent);
@@ -3184,19 +3198,10 @@ const SCREENS = [
      adjust it, or link out to it?"): Settings, Computer, "Notifications on this computer" in each state this Mac can be in.
      The app's bridge is stood in for, and answers as the app would (tellPageNoticeSetting); old is an app with the Dock
      badge bridge and no notice bridge. */
-  ...['ask', 'denied', 'allowed', 'old'].map((st) => ({ name: 'mac-notice-box-' + st + '-9827', owner: 'Angel', noServiceWorker: true, go: async (page) => {
-    await page.addInitScript((state) => {
-      const answer = () => setTimeout(() => window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: true, refused: state === 'denied', state } })), 0);
-      const handlers = { kosmosBadge: { postMessage() {} } };
-      if (state !== 'old') handlers.kosmosNotify = { postMessage(m) { if (m && m.ask === 'setting') answer(); } };
-      window.webkit = { messageHandlers: handlers };
-    }, st);
-    await at(page, '?tab=settings&sec=mac');
-    await page.waitForSelector('#mn-box:not([hidden])', { timeout: 8000 });
-    await page.waitForSelector(st === 'denied' ? '#mn-refused:not([hidden])' : '#mn-state:not([hidden])', { timeout: 5000 });
-    await page.evaluate(() => document.getElementById('mn-box').scrollIntoView({ block: 'start' }));
-    await page.waitForTimeout(300);
-  } })),
+  { name: 'mac-notice-box-ask-9827', owner: 'Angel', noServiceWorker: true, go: (page) => macNoticeBoxShot(page, 'ask') },
+  { name: 'mac-notice-box-denied-9827', owner: 'Angel', noServiceWorker: true, go: (page) => macNoticeBoxShot(page, 'denied') },
+  { name: 'mac-notice-box-allowed-9827', owner: 'Angel', noServiceWorker: true, go: (page) => macNoticeBoxShot(page, 'allowed') },
+  { name: 'mac-notice-box-old-9827', owner: 'Angel', noServiceWorker: true, go: (page) => macNoticeBoxShot(page, 'old') },
   /* kosmos#7205: the setup choice screen the Mac app shows first (its dot field, the two-computer drawings, the three
      options). The app's bridge is stood in for (it only records), and ?mode=unreadable asks even after first run. */
   { name: 'setup-choice-7205', owner: 'Mona Lisa', go: async (page) => {
