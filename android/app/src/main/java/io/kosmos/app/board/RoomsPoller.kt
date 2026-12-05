@@ -64,7 +64,7 @@ class RoomsPoller(
     suspend fun runList(mac: String) {
         macIs(mac)
         while (coroutineContext.isActive) {
-            val reply = Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) }
+            val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
             _list.value = Rooms.listAfterRead(_list.value, mac, reply, now())
             sleep(Rooms.pollEveryMs)
@@ -123,7 +123,7 @@ class RoomsPoller(
         while (coroutineContext.isActive) {
             val project = _room.value?.project ?: return
             val read = ++reads
-            val reply = Rooms.roomRequest(mac, project, cookie(mac))?.let { send(it) }
+            val reply = guarded { Rooms.roomRequest(mac, project, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
             val current = _room.value
             if (current == null || current.project != project) continue   // another room opened meanwhile: read that one
@@ -138,6 +138,18 @@ class RoomsPoller(
             }
             waitOrWake()
         }
+    }
+
+    /**
+     * One read, where anything thrown on the way (the cookie jar mid-update, say) is a read with no answer (status 0,
+     * counted as a miss), never a crash out of the read loop and never taken for a session that ended.
+     */
+    private suspend fun guarded(read: suspend () -> BoardReply?): BoardReply? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        BoardReply(0, null)
     }
 
     /** The wait between reads ([sleep], which the tests script), cut short by a [wake]. */

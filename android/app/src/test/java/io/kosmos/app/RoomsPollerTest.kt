@@ -87,6 +87,20 @@ class RoomsPollerTest {
         assertNull("and its box says nothing about a post it never made", p.boxes.value["website"])
     }
 
+    @Test fun aReadThatThrowsIsAMissNotAnEndedSession() = runBlocking {
+        var calls = 0
+        val p = RoomsPoller({ r -> calls++; if (calls == 1) reply(mapOf("projects" to listOf(mapOf("id" to "a", "name" to "A")))) else error("the cookie jar is updating") },
+            { "tok" }, sleep = { if (calls >= 2) awaitCancellation() else yield() })
+        val job = launch { p.runList(mac) }
+        withTimeout(5_000) { while (calls < 2 || p.list.value.failures < 1) yield() }
+        job.cancel()
+        val s = p.list.value
+        assertEquals("counted as one missed read", 1, s.failures)
+        assertFalse("never an ended session", s.ended)
+        assertNull("and never the 401 grace", s.unauthorizedSince)
+        assertTrue("the list stays up", Rooms.listShown(s))
+    }
+
     @Test fun aPostThatThrowsNeverLeavesTheBoxSending() = runBlocking {
         val p = RoomsPoller({ error("the cookie jar is updating") }, { "tok" }, sleep = { yield() })
         p.submit(mac, "spring", "hello")
