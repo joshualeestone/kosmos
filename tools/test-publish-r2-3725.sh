@@ -253,6 +253,7 @@ promote; rc=$?; refuses_clean "#7883 a staged script whose sidecar names other b
 rm -f "$FAKE/setup-9.9.1.ps1.sha256"; mv "$FAKE/setup-9.9.1.ps1" "$TMP/setup-ver.keep"; cp "$FAKE/setup.ps1" "$TMP/setup-live.keep"
 # kosmos#7890: a record that verified an installer cannot promote a build with none staged...
 promote; rc=$?; refuses_clean "#7890 a record that verified an installer refuses a promote with none staged, nothing written" "the record verified installer $SETUP_SHA, but the staged installer is none"
+grep -qF -- "--force-rewrite" "$TMP/out" && pass "#7890 and it names --force-rewrite, since the record exists" || fail "#7890 the refusal does not say --force-rewrite: $(tail -1 "$TMP/out")"
 # ...and one verified with none staged promotes it.
 REC_SETUP=none record pass
 promote; rc=$?
