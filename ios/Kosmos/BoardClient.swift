@@ -1526,19 +1526,29 @@ final class BoardClient: ObservableObject {
     // MARK: Files (kosmos#7016 part 2)
 
     // First-page pictures for file cards, by attachment id: drawn small (192 px) once, never the file itself (an image's
-    // preview route answers with the whole image), fetched once per run, nothing kept on disk.
+    // preview route answers with the whole image), nothing kept on disk. Fetched once per run when it arrives; a passing
+    // failure is fetched again as below.
     @Published private(set) var thumbnails: [String: Data] = [:]
     private var thumbnailAsked: Set<String> = []
-    // kosmos#10095: how many times each picture's download failed in a way that asks again; past thumbnailTries it is not
-    // asked again this run, so a picture that keeps timing out is not downloaded again on every scroll.
+    // kosmos#10095: a passing failure is asked again on the next draw, up to thumbnailTries downloads; then not again until
+    // thumbnailRetryAfter seconds have passed, so a picture that keeps failing is not downloaded on every scroll and one
+    // caught by a short outage still draws later in the run.
     private var thumbnailFailed: [String: Int] = [:]
+    private var thumbnailGaveUpAt: [String: Date] = [:]
     static let thumbnailTries = 3
+    static var thumbnailRetryAfter: TimeInterval = 120   // a var only so LogicTests can move it
     private func thumbnailAskAgain(_ id: String) {
         thumbnailFailed[id, default: 0] += 1
-        if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) }
+        if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) } else { thumbnailGaveUpAt[id] = Date() }
     }
+    // One shrink at a time, off the main actor: each holds a whole downloaded file (up to 12 MB) while it decodes.
+    private actor Shrinker { func small(_ data: Data) -> Data? { BoardClient.smallPicture(data) } }
+    private static let shrinker = Shrinker()
 
     func loadThumbnail(_ a: Board.Attachment) async {
+        if let gave = thumbnailGaveUpAt[a.id], Date().timeIntervalSince(gave) >= Self.thumbnailRetryAfter || Date() < gave {
+            thumbnailGaveUpAt[a.id] = nil; thumbnailFailed[a.id] = nil; thumbnailAsked.remove(a.id)   // a clock set back counts as past
+        }
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
         thumbnailAsked.insert(a.id)
         #if DEBUG && canImport(UIKit)
@@ -1553,12 +1563,11 @@ final class BoardClient: ObservableObject {
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         if ok, isImage {
-            // kosmos#10095: shrunk off the main actor, as a link preview's picture is (the file can be up to 12 MB).
-            let small = await Task.detached(priority: .utility) { Self.smallPicture(data) }.value
+            let small = await Self.shrinker.small(data)
             guard epoch == chatEpoch else { return }
             if let small { thumbnails[a.id] = small }
         }
-        // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again on the next draw.
+        // A passing failure (no answer, a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
         else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAskAgain(a.id) }
     }
@@ -1762,6 +1771,7 @@ final class BoardClient: ObservableObject {
         thumbnails = [:]
         thumbnailAsked = []
         thumbnailFailed = [:]
+        thumbnailGaveUpAt = [:]
         previewImages = [:]
         previewImageAsked = []
         previewImageOrder = []

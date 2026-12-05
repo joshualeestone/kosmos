@@ -4364,6 +4364,20 @@ section("native board loop: connecting")
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
         check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries && BoardClient.thumbnailTries >= 2,
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
+        // No answer at all counts the same way.
+        let silentPic = Board.Attachment(id: "9999999999999999999999ff", name: "n.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                         url: "/api/attachment/9999999999999999999999ff", preview: "/api/attachment/9999999999999999999999ff/preview")
+        w.attachmentAnswer = nil
+        let beforeSilent = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(silentPic) }
+        check(w.attachmentAsks.count - beforeSilent == BoardClient.thumbnailTries, "no answer: downloaded thumbnailTries times, then not again")
+        // And once thumbnailRetryAfter has passed it is asked again, and draws when the Mac answers.
+        let wait = BoardClient.thumbnailRetryAfter
+        BoardClient.thumbnailRetryAfter = 0
+        w.attachmentAnswer = (200, "image/png", big)
+        await c.loadThumbnail(stubborn)
+        BoardClient.thumbnailRetryAfter = wait
+        check(c.thumbnails[stubborn.id] != nil, "after the wait a picture that kept failing is asked again and draws")
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))
