@@ -29235,6 +29235,9 @@ async function tick() {
     const addView = document.getElementById('pj-add-view');
     if (addView && !addView.hidden) paintAddAgents();
     settleWantAgent();
+    /* kosmos#10009: the open project's member rows read the card this same poll paints the agent's page from, so they
+       are repainted with it, not only on the projects poll's own timer. Same guards as that timer. */
+    if (typeof pjRepaintOnBoardPoll === 'function') pjRepaintOnBoardPoll();
 
     // ⚠️ Keep the OPEN PANEL's staleness in step with the card's.
     //
@@ -49289,7 +49292,10 @@ function paintDetailState(card) {
      described the work, so an Idle pill beside the screen line about that work would be the same
      split one row lower. */
   /* #5949: and its remembered mark goes with it: that idle comes from a later reply, not from the remembered look. */
-  const a = workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card;
+  /* kosmos#10009: through agentStateOf, the one read a project's member rows use too. Its rule inline only for a page
+     test that lifts this function alone (typeof-guarded); the page itself always has agentStateOf. */
+  const a = typeof agentStateOf === 'function' ? (agentStateOf(card) || card)
+    : (workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card);
   /* #5959 slice 2: the health line follows the poll with the pill, from the same card, so the two never disagree about a
      sign-in or usage problem. */
   const dhealth = document.getElementById('d-health');
@@ -74170,6 +74176,32 @@ function pjNotice(roster, projectId) {
  * boardMods rather than restating it, so a state boardMods learns to call off or unknown reaches
  * this dot too. ' pjd' alone is the green dot.
  */
+/* kosmos#10009: ONE state for an agent, read once, that its own page (the pill, paintDetailState) and a project's member
+   rows (pjMember) both draw. Both read the agent's card from the latest board poll (LAST) through this, with the same
+   page-side rule (a `working` sample older than a reply already on screen reads idle), so at any moment the two say the
+   same thing. Before, the member row took its state from the projects poll (a second read on its own timer) and dropped
+   the fields that name the state more exactly (a stalled delivery, not started yet, not reporting, why it restarts).
+   A window Kosmos cannot tie to the agent (isNamedOurs false) keeps the state its screen shows, as the agent's page has
+   shown it since #8719 (with the sentence that Kosmos does not type into it); the projects poll used to say `unknown`
+   for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
+const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'because', 'disruption',
+  'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust', 'isNamedOurs'];
+function agentStateOf(card) {
+  if (!card || typeof card !== 'object') return null;
+  return workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card;
+}
+function boardCardOf(sessionName) {
+  return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
+}
+/* A member row with the one state laid over the projects poll's own fields (membership, tie, role and the rest stay). */
+function memberWithOneState(m) {
+  const one = m && typeof m === 'object' ? agentStateOf(boardCardOf(m.sessionName)) : null;
+  if (!one) return m;
+  const over = {};
+  for (const k of ONE_STATE_FIELDS) over[k] = k in one ? one[k] : undefined;
+  over.restartFailed = !!(one.disruption && one.disruption.failed === true);
+  return Object.assign({}, m, over);
+}
 function memberDotClass(row) {
   if (!row) return '';
   /* lrow's not-running branch, with its two exceptions: a restart, and the needs-trust arm (which
@@ -74197,6 +74229,9 @@ function memberDotClass(row) {
  * never as something healthy, and never as nothing at all.
  */
 function pjMember(m, suppressTold, withMinus, hideState) {
+  /* kosmos#10009: the state is the agent's own (agentStateOf off the latest board poll), the one its page shows; the
+     projects poll's reading is kept only for an agent that poll has no card for. Before anything below reads it. */
+  if (typeof memberWithOneState === 'function') m = memberWithOneState(m);   // typeof-guarded: page tests lift pjMember alone
   /* #5154: the crash loop. The projection carries it (projects.js, from safeRoster); one that never had the field (`in`)
      borrows it from the latest /api/status, so the members row and the card agree. Before liveM, which keeps its shape. */
   if (m && typeof m === 'object' && !('crashLoop' in m) && typeof LAST !== 'undefined' && Array.isArray(LAST)) {
@@ -74273,7 +74308,8 @@ function pjMember(m, suppressTold, withMinus, hideState) {
      homepage's "red covers ONE state, the rest stay neutral" rule. Gated on the
      member being present -- an unseen member says why (its dashed border + its
      reason line), not a state colour. The CSS scopes these to #pj-one-agents. */
-  const present = m.present || m.state === 'restarting';
+  /* kosmos#10009: and a member the board poll reads as stopped is that, as on its own page, not a member we cannot see. */
+  const present = m.present || m.state === 'restarting' || m.state === 'stopped';
   const stClass = present
     // 'quiet' (#6341) has no class on purpose: a quieted member keeps the neutral surface, never red.
     ? ({ working: ' pjm-working', attn: ' pjm-attn', idle: ' pjm-idle' }[rowSt] || '')
@@ -93851,6 +93887,16 @@ document.addEventListener('keydown', (e) => {
 // Guarded on the panel being visible so it costs nothing on any other tab, and
 // on the add flow being closed so a refresh cannot repaint the folder browser
 // out from under somebody mid-choice.
+/* kosmos#10009: the member rows again, off the board poll that just landed (no fetch). The projects timer's own guards:
+   a hidden tab, the panel not shown, the add flow open, or a removal being confirmed paint nothing. */
+function pjRepaintOnBoardPoll() {
+  if (!PJ_CURRENT || document.hidden) return;
+  const panel = document.getElementById('panel-projects');
+  if (!panel || panel.hidden) return;
+  const add = document.getElementById('pj-add-view'), confirm = document.getElementById('pj-one-confirm');
+  if ((add && !add.hidden) || (confirm && !confirm.hidden)) return;
+  paintOneProject();
+}
 setInterval(() => {
   /* ⚠️ A hidden TAB polls nothing (round 33): with a project open this
      tick makes three snapshot fan-outs on a single-threaded server whose
