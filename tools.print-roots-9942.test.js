@@ -35,12 +35,12 @@ function sandboxEnv(dir) {
   const home = path.join(dir, 'home');
   return {
     ...base,
-    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999', KOSMOS_HOME: path.join(home, 'kosmos-install'),
+    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '29999', KOSMOS_HOME: path.join(home, 'kosmos-install'),
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
     AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: a stub, as a whole sandbox has
     TMPDIR: path.join(dir, 'home', 'tmp'), TEMP: path.join(dir, 'home', 'tmp'), TMP: path.join(dir, 'home', 'tmp'), APPDATA: path.join(dir, 'home', 'AppData', 'Roaming'),   // kosmos#10018: a temp folder of its own
     TMUX_TMPDIR: path.join(dir, 'data', 'tmux'),   // PigeonPete: and its own socket folder, the one thing that decides its server without running anything
-    PORT: '17999', PATH: STUB_DIR + path.delimiter + '/usr/bin' + path.delimiter + '/bin',   // round 4: a port of its own, and the stub is the tmux on PATH
+    PORT: '29999', PATH: STUB_DIR + path.delimiter + '/usr/bin' + path.delimiter + '/bin',   // round 4: a port of its own, and the stub is the tmux on PATH
   };
 }
 /* The same sandbox with no socket folder of its own: its tmux server is decided by AGENT_WORKFORCE_TMUX_BIN alone. */
@@ -544,8 +544,9 @@ test('kosmos#9942 (PigeonPete round 7): the real board\'s port is per account, a
   assert.ok(port('16180', 1000), 'uid 501\'s board on 16180 passed');
   assert.ok(port('0', 1000), 'PORT=0 (the agents call 16180) passed');
   assert.ok(port('abc', 501), 'a word for PORT passed');
-  assert.ok(!port('17181', 501), 'CONTROL: 17181 is not uid 501\'s board');
-  assert.ok(!port('17999', 1000), 'CONTROL: a port of its own flagged');
+  assert.ok(port('17181', 501), 'kosmos#10018: uid 1000\'s board (another account\'s, the case Isolated is for) passed from uid 501');
+  assert.ok(port('20179', 501) && !port('20180', 501), 'the range install/kosmos hands out ends at 20179 (CONTROL: 20180 flagged)');
+  assert.ok(!port('29999', 1000), 'CONTROL: a port of its own flagged');
 });
 
 test('kosmos#9942 (PigeonPete round 7): the sandbox\'s own home is its own; a drive root is around everything on it', () => {
@@ -584,7 +585,7 @@ test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_POR
   assert.ok(lin({ KOSMOS_PORT: '17181' }).flagged.some((x) => x.key === 'port'), 'KOSMOS_PORT on this account\'s board passed');
   const noKp = { ...sb }; delete noKp.KOSMOS_PORT;
   assert.ok(roots.report(noKp, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'port'), 'with no KOSMOS_PORT, started through kosmos it listens on this account\'s port');
-  assert.ok(!lin({ KOSMOS_PORT: '17999' }).flagged.some((x) => x.key === 'port'), 'CONTROL: a KOSMOS_PORT of its own flagged');
+  assert.ok(!lin({ KOSMOS_PORT: '29999' }).flagged.some((x) => x.key === 'port'), 'CONTROL: a KOSMOS_PORT of its own flagged');
   const half = { ...sb }; delete half.AGENT_WORKFORCE_TMUX_BIN;
   const r = roots.report(half, 'linux', { uid: 1000 });
   assert.equal(Boolean(r.sandboxAudit && r.sandboxAudit.partial), true, 'premise: the engine calls it a half sandbox');
@@ -704,7 +705,7 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   assert.deepEqual(r0.flagged.map((x) => x.key), ['account'], 'a Linux sandbox under an account with a real install names the shared account, and only that');
   assert.equal(roots.exitCodeOf(r0), 1);
   assert.equal(roots.exitCodeOf(roots.report(sb, 'linux', { uid: 1000, accountHasInstall: false })), 0, 'CONTROL: an account with no install of its own reads Isolated');
-  assert.ok(!roots.report(sb, 'darwin').flagged.some((x) => x.key === 'account'), 'CONTROL: the Mac has its own row');
+  { const mac = roots.report(sb, 'darwin').flagged.map((x) => x.key); assert.ok(mac.includes('login') && !mac.includes('account'), 'the Mac has its own row (login), not the Linux one: ' + JSON.stringify(mac)); }
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcred-'));
   fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
   const hop = path.join(sb.AGENT_WORKFORCE_DATA, 'codex'); fs.mkdirSync(hop, { recursive: true });
@@ -998,4 +999,19 @@ test('kosmos#10018 review 9: a KUBECONFIG list, names in any case, more key shap
   fs.mkdirSync(path.join(sb.HOME, 'mine'));
   fs.unlinkSync(path.join(sb.HOME, 'lnk')); fs.symlinkSync(path.join(sb.HOME, 'mine', 'not-made'), path.join(sb.HOME, 'lnk'));
   assert.ok(!host({ TMPDIR: path.join(sb.HOME, 'lnk', 'tmp') }).includes('tmpdir:TMPDIR'), 'CONTROL: a dangling link that stays in the sandbox flagged');
+});
+
+test('kosmos#10018 review 10: the session bus, and the sign-in places a clean account still has (.gnupg)', { skip: WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const keys = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+  assert.ok(keys({ DBUS_SESSION_BUS_ADDRESS: 'unix:abstract=/tmp/dbus-AbCd,guid=1' }).includes('dbus'), 'an abstract session bus passed');
+  assert.ok(keys({ DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' }).includes('dbus'), 'the person\'s bus passed');
+  assert.ok(!keys({ DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + path.join(sb.HOME, 'bus') }).includes('dbus'), 'CONTROL: a bus of its own flagged');
+  assert.ok(!keys({}).includes('dbus'), 'CONTROL: no bus flagged');
+  const realGpg = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realgpg-'));
+  fs.mkdirSync(sb.HOME, { recursive: true });
+  fs.symlinkSync(realGpg, path.join(sb.HOME, '.gnupg'));
+  const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);   // links are read on the host only
+  assert.ok(host.includes('link:' + path.join(sb.HOME, '.gnupg')), 'a link from the sandbox home to the real .gnupg passed: ' + JSON.stringify(host));
 });

@@ -100,7 +100,8 @@ const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE
 const SIGNIN_SHAPE = /(^|_)(TOKEN|AUTHTOKEN|KEY|APIKEY|KEY_ID|SECRET|PAT|PASSWORD|PASSWD|AUTH_CONFIG)$/i;   // judged in any case (npm, github_token)
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
-  '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc'];
+  '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc',
+  '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure'];   // kosmos#10018: more sign-in places walked for links
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
@@ -681,6 +682,16 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   if (sandboxed && platform === 'win32' && process.platform !== 'win32') {
     unknown.push({ key: 'link-host', label: 'links in the sandbox\'s sign-in places', value: 'not read', source: 'a Windows sandbox judged from another computer: its folders can only be read on Windows' });
   }
+  /* kosmos#10018: the D-Bus session bus (the keyring gh and Secret Service clients read) is passed to every program the
+     board starts (engine/childenv.js). Without systemd it is not at /run/user/<uid>/bus (unix:abstract=, /tmp/dbus-*),
+     so the account row above cannot see it. Set, it is the person's unless it is a unix:path= inside the sandbox. */
+  if (sandboxed && platform !== 'win32' && env.DBUS_SESSION_BUS_ADDRESS) {
+    const m = String(env.DBUS_SESSION_BUS_ADDRESS).match(/^unix:path=([^,;]+)/);
+    if (!(m && insideOwn(m[1], env, base, platform))) {
+      flagged.push({ key: 'dbus', label: 'the session bus its programs reach the keyring through (DBUS_SESSION_BUS_ADDRESS)', value: env.DBUS_SESSION_BUS_ADDRESS,
+        source: 'engine/childenv.js passes it on; a bus outside the sandbox is the person\'s keyring. Unset it, or start a bus of the sandbox\'s own' });
+    }
+  }
   if (sandboxed && platform === 'linux' && accountHasInstall) {
     flagged.push({ key: 'account', label: 'what this account shares with every board it runs (the keyring over D-Bus, /run/user/<uid>, ~/.ssh)', value: 'the real ones',
       source: 'the same account: found from the uid, not the environment; run the sandbox as another account to separate them' });
@@ -700,7 +711,9 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* which way the board is started cannot be read, so both are judged: `node server.js` listens on PORT, and
        the kosmos command on KOSMOS_PORT, else this account's port, whatever PORT says. */
     const ports = [listens, calls, Number(env.KOSMOS_PORT) || own];
-    const hit = ports.find((n) => real.has(n));
+    /* kosmos#10018: a board under ANOTHER account (the case Isolated is for) is on that account's port, anywhere
+       install/kosmos can hand one out: 16180 to 16180 + 3999. Any of those is a real board's. */
+    const hit = ports.find((n) => real.has(n) || (n >= 16180 && n <= 16180 + 3999));
     if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
       source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + (env.KOSMOS_PORT ? ', KOSMOS_PORT=' + env.KOSMOS_PORT : '') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
   }
