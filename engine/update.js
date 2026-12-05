@@ -1983,7 +1983,7 @@ function armWindowsHelperWitness(owner, opts, token) {
        update names none and keeps reading the journal it just wrote, as before. */
     const refused = j.state === 'finished' && j.outcome === 'not-started' && (!token || j.token === token);
     noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
-    if (opts && opts.auto) { autoFailedAt = Date.now(); noteAutoEndedAlive(null, { windowsWitness: true }); }   // kosmos#9987
+    if (opts && opts.auto) { autoFailedAt = Date.now(); try { noteAutoEndedAlive(null, { windowsWitness: true }); } catch { /* best effort: the in-memory hold still applies */ } }   // kosmos#9987
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
   return t;
