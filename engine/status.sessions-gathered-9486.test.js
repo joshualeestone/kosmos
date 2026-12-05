@@ -352,7 +352,9 @@ exit 0
     assert.ok(took < 1500, `the route was held ${took} ms by a 2 s list-sessions`);
     assert.equal(spawned(), 1, 'two requests in the same moment spawned two list-sessions');
     // The read that outlived the bound still lands, and fills the list for the next poll.
-    await new Promise((r) => setTimeout(r, 2600));   // the 2 s read lands (a synchronous reader before then would spawn its own)
+    /* Review 5: wait on the read itself, not a clock. A refill asked now joins the read still in flight (or, once it
+       has landed, finds the list fresh), so this resolves when that read lands, however slow the machine is. */
+    await st.sessionsRefill(30000);
     assert.equal(st.sessionStartedAtFromTmux('one-discord'), 1700000000 * 1000, 'the late read\'s list was not kept');
     assert.equal(spawned(), 1, 'the late read did not fill the list, so the next reader spawned again');
   } finally {
