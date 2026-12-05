@@ -41,6 +41,14 @@ connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
 - Left (N5): after a restart in the first pass, the second pass may keep one tick of pre-restart idle memory from the
   shared reading. It cannot restart on that tick (max 0), and the fresh check stands before any later restart.
 
+## Review 2
+- Taken (W1): passOnce asked heldByMove once, before the awaited fresh read and reread, and restartAsync does not
+  refuse a held agent. It now asks the hold again beside the last gate. legacyPassOnce already asks it at the write
+  (beforeSteps), which is later, so it is left as it was (its #9374 test pins that path).
+- Taken (N2): the tick asked roster() three times (tick, passOnce, legacyPassOnce); a pass could start a new round
+  mid-tick and, on a failed round, clear its idle memory. Both passes now take the tick's reading. Tested with a
+  pinned Codex so the second pass runs (a precondition asserts it).
+
 ## Not in this branch, and why
 - The other minute sweeps on safeRoster() (unanswered sweep, room-hold flushes and digests, the limit queue,
   auto-handoff, first-reply nudge, feedback nudge): they all send, and each needs its own "decide on the shared

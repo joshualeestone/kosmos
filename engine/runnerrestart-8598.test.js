@@ -458,3 +458,32 @@ test('kosmos#9486 review 1: the gate closing while the fresh read is awaited sto
   await twice(o2);
   assert.deepEqual(r2, [ALPHA.sessionName]);
 });
+
+test('kosmos#9486 review 2: a move that starts holding the agent during the fresh read stops the restart', async () => {
+  let held = false;
+  const { o, restarted } = opts({ heldByMove: () => held, roster: async () => [ALPHA], fresh: async () => { held = true; return [ALPHA]; } });
+  await rr.passOnce(o);
+  const acts = await rr.passOnce(o);
+  assert.deepEqual(restarted, [], 'restarted an agent an account move held by then (the move restarts it itself)');
+  assert.deepEqual(acts.map((a) => a.act), ['held-by-move']);
+  assert.equal(o.tried.size, 0, 'a try was spent on a held agent');
+});
+
+test('kosmos#9486 review 2: the board tick asks roster() once and both passes use that reading', async () => {
+  const stamp = { from: '0.149.1', to: '0.169.0', at: Date.now() - 600 * 1000 };
+  let reads = 0;
+  const tick = rr.makeTick({
+    run: async (cmd) => (cmd === 'ps' ? `  1000     1   01:00:00 ${LINK} --dangerously-bypass-approvals-and-sandbox` : paneLine(ALPHA.session, '0.0', 1000)),
+    roster: async () => { reads += 1; return [ALPHA]; }, fresh: async () => [ALPHA], isIdle: idle,
+    runners: { resolveBin: () => ({ managed: true, present: true, bin: LINK }), upgradeStamp: () => stamp, installedVersion: () => '0.169.0',
+      managedRoot: () => path.join(path.sep, 'k', 'runners'), installing: () => false, codexCanRun: () => true,
+      legacyCodexVersion: () => null, manifestFor: () => ({ version: '0.169.0' }) },
+    removal: { heldByMove: () => false, restartAsync: async () => ({ outcome: 'restarted' }), OUTCOME: { RESTARTED: 'restarted' } },
+    allowed: () => true, platform: 'darwin', tmuxBin: 'tmux', write: () => {}, warn: () => {},
+  });
+  const runnersForPin = { resolveBin: () => ({ managed: true, present: true, bin: LINK }), installedVersion: () => '0.169.0',
+    managedRoot: () => path.join(path.sep, 'k', 'runners'), installing: () => false };
+  assert.ok(rr.pinnedState(runnersForPin), 'precondition: a pinned Codex, so the second pass (legacyPassOnce) runs too');
+  await tick();
+  assert.equal(reads, 1, 'the tick asked for the shared reading ' + reads + ' times (a pass may start a new round mid-tick)');
+});
