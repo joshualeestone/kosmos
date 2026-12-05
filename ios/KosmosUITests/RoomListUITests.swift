@@ -86,11 +86,13 @@ final class RoomListUITests: XCTestCase {
 
     // Josh 12-05 07:09 to 07:13, build 84, a new short room: "The messages are jumping up and down a bit as I send", then
     // another member's post drawn hard left with no margin. A short room (3 posts, eli's newest on the left with an avatar),
-    // the keyboard up, five posts one after another. From each tap of Post, for 2 s, every 0.1 s: the post just sent and the
-    // one before it (the room's own newest for the first send) are read, about every 0.1 s or as fast as readings go. One move
-    // in one direction (the room filling, a post pushed up) is allowed; a move back the way it came by more than `bounce`
-    // points is the jump. Once each send has settled, every member's avatar (the left edge of a left-hand post, the button
-    // "Open <name>'s chat") must keep its inset, at least 8 pt from the list's edge.
+    // the keyboard up, five posts one after another. From each tap of Post, the post just sent and the
+    // one before it (the room's own newest for the first send) are read, for at least 2 s and at least 6 readings each (a
+    // reading is a query, slow on a busy simulator), capped at 6 s. One move in one direction (the room filling, a post pushed
+    // up) is allowed; a move back the way it came by more than `bounce` points is the jump. Once each send has settled, each
+    // member's post still drawn must keep its inset: a post is one accessibility element (RoomBubble combines its children,
+    // the avatar among them), whose left edge is its avatar's, 16 pt in on the new list and 12 on the old; under 8 is a post
+    // drawn hard left. At least one is drawn after the first send; later sends may scroll them all off a short screen.
     // What this cannot see: a move that starts and ends inside one animation, since XCUITest reads between idle moments; and
     // the swap of a post on its way for the room's own row, which KOSMOS_SAMPLE_ROOM_KEEPPOST never makes. Another member's
     // post arriving while the room is open is not in the sample either. Each send also waits its 2 s of readings, so posts
@@ -116,22 +118,27 @@ final class RoomListUITests: XCTestCase {
             post.tap()
             let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             var tops: [CGFloat] = [], prevTops: [CGFloat] = []
-            let until = Date().addingTimeInterval(2)
-            while Date() < until {
+            let start = Date()
+            while Date() < start.addingTimeInterval(6) && (Date() < start.addingTimeInterval(2) || tops.count < 6 || prevTops.count < 6) {
                 if let f = Self.frame(mine) { tops.append(f.minY) }
                 if let f = Self.frame(before) { prevTops.append(f.minY) }
                 Thread.sleep(forTimeInterval: 0.1)
             }
+            XCTAssertGreaterThan(prevTops.count, 2, "post \(i): too few readings of the post before it (\(prevTops.count))")
             XCTAssertGreaterThan(tops.count, 2, "post \(i): too few readings of its position (\(tops.count))")
             let j1 = Self.jump(tops, bounce), j2 = Self.jump(prevTops, bounce)
             XCTAssertTrue(j1.isEmpty, "post \(i) jumped: \(j1); tops \(tops.map { Int($0) })")
             XCTAssertTrue(j2.isEmpty, "the post before post \(i) jumped as it was sent: \(j2); tops \(prevTops.map { Int($0) })")
-            let avatars = list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND label ENDSWITH %@", "'s chat"))
-                .allElementsBoundByIndex.compactMap { Self.frame($0) }
-            XCTAssertFalse(avatars.isEmpty, "after post \(i): no member's avatar to measure (eli's Post 3 of 3. has one)")
+            // Every element carrying the post's words, its right-most left edge: a cell that also carries them starts at the
+            // list's edge, the post inside it does not; a post drawn hard left puts every one at the edge.
+            let theirsNow: [CGRect] = (1...3).compactMap { n in
+                list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of 3.'"))
+                    .allElementsBoundByIndex.compactMap { Self.frame($0) }.max { $0.minX < $1.minX }
+            }
+            if i == 1 { XCTAssertFalse(theirsNow.isEmpty, "after post 1: no member's post drawn to measure") }
             let edge = list.frame.minX
-            XCTAssertTrue(avatars.allSatisfy { $0.minX >= edge + 8 },
-                          "after post \(i), a left-hand post lost its inset: avatars at x \(avatars.map { Int($0.minX) }), list edge \(Int(edge))")
+            XCTAssertTrue(theirsNow.allSatisfy { $0.minX >= edge + 8 },
+                          "after post \(i), a member's post lost its inset: posts at x \(theirsNow.map { Int($0.minX) }), list edge \(Int(edge))")
             let shown = Self.onScreenWithin(2, mine, list, box)
             XCTAssertTrue(shown.0, "post \(i): not on screen after it settled: \(shown.1)")
             before = mine
