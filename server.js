@@ -6057,7 +6057,7 @@ const ALSO_ANSWERS_MAX = 19;
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files, check }, roster, asynchronousDelivery) {
+function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
   if (!found) return { state: 'could_not', because: 'there is no project by that name, so there is no room to post into' };
@@ -6213,6 +6213,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
     ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
     ...(check === true ? { check: true } : {}),   // kosmos#10149: say what the post would do, send nothing
+    ...(holdUnreached === true ? { holdUnreached: true } : {}),   // kosmos#10149: do not send a post that names someone it will not reach
   }, roster, members);
   const finish = (result) => {
     federateOut(found.id, result, false);
@@ -23225,6 +23226,14 @@ const server = http.createServer(async (req, res) => {
           bad.status = 400;
           throw bad;
         }
+        /* `hold_unreached: true` (both CLIs, unless --send-anyway) asks that a post naming someone it will not reach is
+           not sent: the answer is then `checked` with `held: true` and the sentence. The live route only: a post kept
+           for later and replayed by the outbox drain is sent as it is. */
+        if ('hold_unreached' in body && typeof body.hold_unreached !== 'boolean') {
+          const bad = new Error('hold_unreached must be true or false');
+          bad.status = 400;
+          throw bad;
+        }
         const checkOnly = body.check === true;
         const roster = safeRoster();
         if (roster === null) {
@@ -23284,6 +23293,7 @@ const server = http.createServer(async (req, res) => {
             citationMustResolve: true,              // kosmos#8165: a citation naming no room post is refused here (not on drain)
             files: postFiles,                       // kosmos#9242
             check: checkOnly,                       // kosmos#10149
+            holdUnreached: body.hold_unreached === true,
           }, roster, true);
         } catch (err) {
           if (postFiles) require('./engine/replyfile').discard(postFiles[0]);

@@ -36,8 +36,8 @@ const projects = require('./engine/projects');
 
 /* The CLI's reads of a check's answer, exactly as install/kosmos has them. */
 const CLI_SRC = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
-const SED_NOTE = (/_cnote=\$\(printf '%s' "\$_cbody" \| sed -n '([^']+)'\)/.exec(CLI_SRC) || [])[1];
-const SED_WAKE = (/_cwake=\$\(printf '%s' "\$_cbody" \| sed -n '([^']+)' \|/.exec(CLI_SRC) || [])[1];
+const SED_NOTE = (/_cnote=\$\(printf '%s' "\$body" \| sed -n '([^']+)'\)/.exec(CLI_SRC) || [])[1];
+const SED_WAKE = (/_cwake=\$\(printf '%s' "\$body" \| sed -n '([^']+)' \|/.exec(CLI_SRC) || [])[1];
 
 let board;
 test.before(async () => {
@@ -122,4 +122,42 @@ test('a check with a file copies no file and is checked under the file\'s name',
   const d = JSON.parse((await call('', { check: true, file: '/nonexistent/folder/report.md' })).raw).delivery;
   assert.equal(d.state, 'checked', JSON.stringify(d));
   assert.equal(roomRows().length, before);
+});
+
+/* ---- review round 1: the hold is decided in the send ---- */
+test('hold_unreached: a real post that names two members by one @-word is not posted, and says why', async () => {
+  const before = roomRows().length;
+  const { raw } = await call('@Sub-Zero please look', { hold_unreached: true });
+  const d = JSON.parse(raw).delivery;
+  assert.equal(d.state, 'checked', raw.slice(0, 300));
+  assert.equal(d.held, true);
+  assert.equal(sed(SED_NOTE, raw), d.ambiguousNote);
+  assert.ok(raw.startsWith('{"delivery":{"state":"checked"'));
+  assert.equal(roomRows().length, before, 'nothing joined the room');
+});
+
+test('hold_unreached CONTROL: a post that reaches the one it names is posted; a bad value is refused', async () => {
+  const before = roomRows().length;
+  const d = JSON.parse((await call('Leo -> frost: held or not', { hold_unreached: true })).raw).delivery;
+  assert.ok(['placed', 'unconfirmed'].includes(d.state), JSON.stringify(d));
+  assert.equal(roomRows().length, before + 1);
+  const bad = await call('Leo -> frost: x', { hold_unreached: 'yes' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.raw, /hold_unreached must be true or false/);
+});
+
+test('a refused check through the route leaves no row for the person to see', async () => {
+  const p = projects.create({ name: 'Check 10149 other' });
+  projects.addAgent(p.id, 'subzero');
+  const rows = () => messagesEngine.list().length;
+  const before = rows();
+  const post = (extra) => fetch(`http://127.0.0.1:${server.address().port}/api/post`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('leo').token },
+    body: JSON.stringify({ project: p.id, text: 'hello', from_pane: '', ...extra }) }).then((r) => r.json());
+  const c = await post({ check: true });
+  assert.equal(c.delivery.state, 'could_not', JSON.stringify(c));
+  assert.equal(rows(), before, 'a check by an agent who is not on the project wrote nothing');
+  const real = await post({});
+  assert.equal(real.delivery.state, 'could_not');
+  assert.equal(rows(), before + 1, 'CONTROL: the real refusal is recorded');
 });

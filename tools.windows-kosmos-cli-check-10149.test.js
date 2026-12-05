@@ -30,56 +30,54 @@ async function run(args, answer) {
   });
   return { code, out, err, seen };
 }
-const byCheck = (onCheck, onSend) => (b) => (b.check === true ? onCheck : onSend);
+const HELD = checked({ held: true, ambiguousNote: NOTE });
+const board = (sentence, wake) => (b) => (b.check === true ? checked({ wouldWake: wake || [], ...(sentence ? { ambiguousNote: NOTE } : {}) })
+  : b.hold_unreached === true && sentence ? HELD : { ...PLACED, ...(sentence ? { ambiguousNote: NOTE } : {}) });
 
-test('a post naming someone it will not reach is told so first, and is not sent', async () => {
-  const r = await run(['post', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
+test('a post naming someone it will not reach is told so, and is not sent: one request', async () => {
+  const r = await run(['post', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(r.code, 4);
   assert.equal(r.seen.length, 1);
-  assert.equal(r.seen[0].check, true);
-  assert.deepEqual(r.err, ['Nothing was posted yet. Sent as it is, Kosmos would answer: ' + NOTE,
+  assert.equal(r.seen[0].hold_unreached, true);
+  assert.deepEqual(r.err, ['Nothing was posted. Sent as it is, Kosmos would answer: ' + NOTE,
     'Correct it and post again, or post it as it is with --send-anyway (before the project id).']);
   assert.deepEqual(r.out, []);
 });
 
-test('CONTROL: nothing to say about it: checked, then sent once, with no check key', async () => {
-  const r = await run(['post', 'proj', 'Leo -> Kano: done'], byCheck(checked({ wouldWake: ['kano'] }), PLACED));
-  assert.equal(r.code, 0);
-  assert.deepEqual(r.seen.map((b) => b.check === true), [true, false]);
-  assert.equal('check' in r.seen[1], false);
-  assert.deepEqual(r.out, ['Posted to proj. Everyone on it has it waiting.']);
+test('CONTROL: nothing to say about it: sent in the same one request; every post carries the key', async () => {
+  for (const text of ['Leo -> Kano: done', 'the lease is signed', 'Leo \u2192 Josh: done']) {
+    const r = await run(['post', 'proj', text], board(false));
+    assert.equal(r.code, 0, text);
+    assert.equal(r.seen.length, 1, text);
+    assert.equal(r.seen[0].hold_unreached, true, text);
+    assert.deepEqual(r.out, ['Posted to proj. Everyone on it has it waiting.']);
+  }
 });
 
-test('--send-anyway does not ask; a post with no @ and no -> is not checked', async () => {
-  const a = await run(['post', '--send-anyway', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), { ...PLACED, ambiguousNote: NOTE }));
+test('--send-anyway leaves the key off, and the note follows the post', async () => {
+  const a = await run(['post', '--send-anyway', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(a.code, 0);
   assert.equal(a.seen.length, 1);
+  assert.equal('hold_unreached' in a.seen[0], false);
   assert.equal('check' in a.seen[0], false);
   assert.deepEqual(a.out, ['Posted to proj. Everyone on it has it waiting.', NOTE]);
-  const plain = await run(['post', 'proj', 'the lease is signed'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
-  assert.equal(plain.seen.length, 1);
-  assert.equal('check' in plain.seen[0], false);
 });
 
 test('--check says who would be woken and sends nothing', async () => {
-  const some = await run(['post', '--check', 'proj', 'the lease is signed'], byCheck(checked({ wouldWake: ['kano', 'mara'] }), PLACED));
+  const some = await run(['post', '--check', 'proj', 'the lease is signed'], board(false, ['kano', 'mara']));
   assert.equal(some.code, 0);
   assert.equal(some.seen.length, 1);
-  assert.deepEqual(some.out, ['Nothing was posted. Sent now, this post would wake: kano, mara.']);
-  const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
-  assert.deepEqual(none.out, ['Nothing was posted. Sent now, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.',
+  assert.equal(some.seen[0].check, true);
+  assert.equal('hold_unreached' in some.seen[0], false);
+  assert.deepEqual(some.out, ['Nothing was posted. Going by the names in it, this post would wake: kano, mara.']);
+  const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], board(true));
+  assert.deepEqual(none.out, ['Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.',
     'Kosmos would also answer: ' + NOTE]);
-  const paused = await run(['post', '--check', 'proj', '@all hello'], byCheck(checked({ paused: true }), PLACED));
-  assert.deepEqual(paused.out, ['Nothing was posted. Sent now, this post would wake no agent on this computer: the project\'s room is paused.']);
+  const paused = await run(['post', '--check', 'proj', '@all hello'], () => checked({ paused: true }));
+  assert.deepEqual(paused.out, ['Nothing was posted. This post would wake no agent on this computer: the project\'s room is paused.']);
 });
 
-test('a check that gets no answer does not stop the post', async () => {
-  const r = await run(['post', 'proj', 'Leo -> Kano: done'], byCheck(null, PLACED));
-  assert.equal(r.code, 0);
-  assert.deepEqual(r.seen.map((b) => b.check === true), [true, false]);
-});
-
-test('a board older than the check posts on the check: one request, read as the post', async () => {
+test('a board older than this ignores the keys and posts: read as the post', async () => {
   const r = await run(['post', 'proj', 'Leo -> Josh: done'], () => ({ ...PLACED, ambiguousNote: NOTE }));
   assert.equal(r.code, 0);
   assert.equal(r.seen.length, 1);
@@ -89,15 +87,13 @@ test('a board older than the check posts on the check: one request, read as the 
   assert.deepEqual(c.out, ['This Kosmos is older than --check, so it posted the message. What it said:', 'Posted to proj. Everyone on it has it waiting.']);
 });
 
-test('a refusal on the check is left to the send; --check says it itself; both flags together are refused', async () => {
-  const no = { state: 'could_not', because: 'you are not on that project, so nothing was posted', id: null, outcomes: null };
-  const r = await run(['post', 'proj', 'Leo -> Kano: done'], () => no);
-  assert.equal(r.seen.length, 2);
-  const c = await run(['post', '--check', 'proj', 'Leo -> Kano: done'], () => no);
-  assert.equal(c.code, 1);
-  assert.equal(c.seen.length, 1);
-  assert.deepEqual(c.err, ['Nothing was posted. Kosmos would not take this post: you are not on that project, so nothing was posted.']);
+test('both flags together are refused before anything is asked', async () => {
   const both = await run(['post', '--check', '--send-anyway', 'proj', 'x'], () => PLACED);
   assert.equal(both.code, 2);
   assert.equal(both.seen.length, 0);
+});
+
+test('kosmos claim --say sends what it says with --send-anyway', () => {
+  const src = require('node:fs').readFileSync(require.resolve('./tools/windows/kosmos-cli'), 'utf8');
+  assert.match(src, /verbPost\(c, \['--send-anyway', '--stdin', project\]\)/);
 });
