@@ -10099,8 +10099,7 @@ function notePaneRead(target, got, now) {
   if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
   if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
   if (e && e.asking) return got;
-  const next = got;
-  paneCcdWarm.set(target, { at: now, asking: false, have: true, got: next, gen: require('./loginexpiry').loginGeneration(), seen: now });
+  paneCcdWarm.set(target, { at: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
   return got;
 }
 
@@ -10192,9 +10191,8 @@ function win32JobCcd(name, readJob) {
    read lands: silence, never a false line. Also silent, by design: an agent started through a versioned path itself,
    and one whose running binary the installer already deleted (lsof names no version). At most
    CLIENT_UPDATE_MAX_READS run at once, so a large board's reads are spread over snapshots instead of all starting
-   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS, doubling up to the TTL. A pid recycled within that stale
-   window to another process cannot print a false line: a process that just took a freed pid started after the update,
-   so it runs the installed version (silence). A rollback of the launcher can leave the line up for one TTL.
+   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS, doubling up to the TTL. A pid given to another process
+   is caught by its start time before any line is shown (below). The installed version is read again (the launcher's link) each time a line is shown.
    Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
    CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. */
 const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
@@ -10213,7 +10211,22 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
   if ((opts.platform || (seams && seams.platform) || process.platform) !== 'darwin') return [];   // the reader is macOS only
   const pidOf = seams && seams.pidOf ? seams.pidOf : warmPaneLeaderPid;
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); } };
-  const read = seams && seams.read ? seams.read : (pid) => require('./clientupdate').readProcess(pid, (c, a) => shDetailAsync(c, a));
+  const cu = require('./clientupdate');
+  /* Round 8: a reading carries its process's start time, read before and after the version reads (a pid reused between
+     them gives two different times, and so no reading). */
+  const startAsync = async (pid) => { const d = await shDetailAsync('/bin/ps', ['-o', 'pid=,lstart=', '-p', String(pid)]); return d && d.ran && d.status === 0 ? cu.parseStarts(d.out).get(String(pid)) : undefined; };
+  const read = seams && seams.read ? seams.read : async (pid) => {
+    const before = await startAsync(pid);
+    if (!before) return undefined;
+    const got = await cu.readProcess(pid, (c, a) => shDetailAsync(c, a));
+    if (!got) return got;
+    return before === await startAsync(pid) ? { ...got, start: before } : undefined;
+  };
+  /* The start time of each pid now, in one ps call, run only when a line would print: Map, or null when ps could not run. */
+  const startsNow = seams && seams.startsNow ? seams.startsNow : (pids) => {
+    const d = shDetail('/bin/ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], 2000);
+    return d && d.ran ? cu.parseStarts(d.out) : null;   // ps exits 1 when one pid is gone, and still lists the rest
+  };
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
     && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
@@ -10237,9 +10250,20 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
         .then((got) => { if (got === undefined) unread(); else if (e.pid === forPid) { e.got = got || null; e.misses = 0; } }, unread)
         .then(() => { clientUpdateReads.delete(token); if (e.asking === forPid) e.asking = false; });
     }
-    readings.push([p.name, e.got]);
+    readings.push([p.name, e]);
   }
-  return require('./clientupdate').groupUpdates(readings);
+  /* Round 8 (PigeonPete's loop): a pid can die and be given to another process between two snapshots (they run only when
+     something asks for one), and the signal-0 check then says alive. So before a line is shown, the pid must still be
+     the process that was read: the same start time. A different one drops the reading and reads again; when ps cannot
+     run, nothing is shown this time. One ps for every line, and only while some agent has one. */
+  const shown = readings.filter(([, e]) => e.got && e.got.start);
+  const starts = shown.length ? startsNow(shown.map(([, e]) => e.pid)) : null;
+  return cu.groupUpdates(readings.map(([name, e]) => {
+    if (!e.got || !e.got.start) return [name, e.got];
+    if (!starts) return [name, null];
+    if (starts.get(String(e.pid)) !== e.got.start) { e.got = null; e.at = -Infinity; return [name, null]; }
+    return [name, cu.currentUpdate(e.got)];
+  }));
 }
 
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
