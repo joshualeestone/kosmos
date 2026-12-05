@@ -502,7 +502,9 @@ struct ContentView: View {
             // native screen can be photographed in either appearance (DesignShotsUITests). A Debug build only.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" {
                 let sampleTheme = BoardThemeProxy.stored()
-                if sampleTheme != .system { BoardThemeProxy.apply(sampleTheme) }
+                // Now, and once more on the next turn of the main queue: a window not yet listed when this view first
+                // appears would otherwise keep the simulator's appearance (review 3).
+                if sampleTheme != .system { BoardThemeProxy.apply(sampleTheme); DispatchQueue.main.async { BoardThemeProxy.apply(sampleTheme) } }
             }
             #endif
         }
