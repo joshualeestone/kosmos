@@ -23,3 +23,10 @@ Card kosmos#9486 slice 7: the unanswered sweep reads the board only when a nudge
 
 #### Iteration 3: no bug; 1 NIT, fixed
 - [NIT] an ask to an agent with no addressable card stays due and reads every minute: said in the comment and the plan.
+
+#### Checked and found sound across the rounds
+- The roster is read only after the already-nudged and removed-agent checks, at most once per call.
+- Every other caller (engine/messages.test.js, engine/agyhold-4588.test.js) passes an array, which behaves as before.
+- deliverAutomatic only receives an array; a null roster has no card, so it never reaches the send.
+- The new test fails without the change (the old code calls .find on a function) and leaks no state (beforeEach reset).
+- The #4588 B pin now finds the new call text; no other file names the old one.
