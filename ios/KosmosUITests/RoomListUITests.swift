@@ -124,6 +124,15 @@ final class RoomListUITests: XCTestCase {
                 if let f = Self.frame(before) { prevTops.append(f.minY) }
                 Thread.sleep(forTimeInterval: 0.1)
             }
+            if prevTops.count <= 2 || tops.count <= 2 {
+                /* #9983's CI (run 47555199800, 12-05): the post before was read once in 6 s on both tries while its screen
+                   recording shows it on screen throughout. Keep what the test saw, so the next red says whether the row was
+                   missing from the accessibility tree or the reading failed. */
+                let tree = XCTAttachment(string: list.debugDescription); tree.name = "post \(i) too few readings: the list's tree"
+                tree.lifetime = .keepAlways; add(tree)
+                let seen = XCTAttachment(screenshot: app.screenshot()); seen.name = "post \(i) too few readings: the screen"
+                seen.lifetime = .keepAlways; add(seen)
+            }
             XCTAssertGreaterThan(prevTops.count, 2, "post \(i): too few readings of the post before it (\(prevTops.count))")
             XCTAssertGreaterThan(tops.count, 2, "post \(i): too few readings of its position (\(tops.count))")
             let j1 = Self.jump(tops, bounce), j2 = Self.jump(prevTops, bounce)
@@ -251,8 +260,11 @@ final class RoomListUITests: XCTestCase {
         XCTAssertFalse(Self.post(list, 100).exists, "post 100 is in the room before any earlier page was asked for")
         let firstOfPage = Self.post(list, 101)
         var swipes = 0
-        while !Self.read(firstOfPage, list, box).0 && swipes < 12 { list.swipeDown(velocity: .fast); swipes += 1 }
-        XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) swipes did not reach the first page's oldest post")
+        /* SLOW swipes, each of which stops within a screen, so post 101 cannot be flown past. #9983's CI (run 47555199800,
+           12-05) failed with fast ones on both tries: its screen recording shows the earlier page arriving and the list
+           scrolling through it to post 41, past 101, which was only looked for between flicks. */
+        while !Self.read(firstOfPage, list, box).0 && swipes < 30 { list.swipeDown(velocity: .slow); swipes += 1 }
+        XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) slow swipes did not reach the first page's oldest post")
         let earlier = Self.post(list, 100)
         XCTAssertTrue(earlier.waitForExistence(timeout: 10), "the earlier page (posts 51 to 100) never arrived")
         let kept = Self.onScreenWithin(3, firstOfPage, list, box)
