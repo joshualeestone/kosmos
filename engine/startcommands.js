@@ -383,6 +383,27 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   }
   return null;
 }
+/* kosmos#10020: the files the bash a CLAUDE_CODE_GIT_BASH_PATH value names really runs, on Windows. Git for Windows'
+   <git>\bin\bash.exe (and sh.exe) is a small launcher that starts <git>\usr\bin\bash.exe, which loads msys-2.0.dll and
+   other msys-*.dll from that same folder (measured on the Windows box: bin\bash.exe is 47 KB and names
+   "..\usr\bin\bash.exe"; usr\bin holds bash.exe and msys-2.0.dll). So: the value itself, the usr\bin bash and sh, and
+   every msys-*.dll there (msys-2.0.dll when the folder cannot be listed, say because it does not exist yet). Claude Code
+   uses only an absolute value, so a relative one names nothing here. `readdir` and the platform's path rules are fixed
+   to Windows; `readdir` is a seam. */
+function gitBashProgramFiles(v, readdir = (d) => fs.readdirSync(d)) {
+  const w = path.win32;
+  if (typeof v !== 'string' || !w.isAbsolute(v)) return [];
+  const bash = w.normalize(v);
+  const dir = w.dirname(bash);
+  const usrBin = /[\\/]usr[\\/]bin$/i.test(dir) ? dir : w.join(w.dirname(dir), 'usr', 'bin');
+  const out = [bash, w.join(usrBin, 'bash.exe'), w.join(usrBin, 'sh.exe')];
+  let dlls = [];
+  try { dlls = readdir(usrBin).filter((n) => /^msys-.*\.dll$/i.test(n)); } catch { dlls = []; }
+  if (!dlls.some((n) => n.toLowerCase() === 'msys-2.0.dll')) dlls.push('msys-2.0.dll');
+  for (const n of dlls) out.push(w.join(usrBin, n));
+  return [...new Set(out)];
+}
+
 const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
 const MAX_POSIX_CWDS = 16;   // review 3: the POSIX folders one line may cd through before Kosmos stops following them
 /* Review 3: Windows environment names are case-blind (Path and PATH are one variable), and Claude Code applies its
@@ -1183,6 +1204,17 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   /* Review 11: CLAUDE_CODE_SHELL_PREFIX in a settings env is a command Claude Code puts in front of every hook. */
   if (settingsEnv.CLAUDE_CODE_SHELL_PREFIX !== undefined) take([{ line: settingsEnv.CLAUDE_CODE_SHELL_PREFIX }], baseVars, 'the settings env (CLAUDE_CODE_SHELL_PREFIX)');
   else if (envValues.has('CLAUDE_CODE_SHELL_PREFIX')) unsafe.push('CLAUDE_CODE_SHELL_PREFIX (set two ways in the settings env, so the program every hook runs through is unknown)');
+  /* kosmos#10020: on Windows, CLAUDE_CODE_GIT_BASH_PATH in a settings env is the bash every hook runs IN. Each value any
+     tier gives the key, in any spelling (Windows environment names are case-blind, and Claude Code applies its settings
+     env that way), has the files that bash runs named as programs: gitBashProgramFiles. Named whether or not they exist
+     yet: the agent could create them, and Claude Code would then use them. */
+  if ((platform || process.platform) === 'win32') {
+    for (const t of gitBashTiers) {
+      const v = envGet(t, 'CLAUDE_CODE_GIT_BASH_PATH');
+      if (typeof v !== 'string' || !v) continue;
+      for (const f of gitBashProgramFiles(v)) take([{ exec: true, program: f, args: [] }], baseVars, 'the settings env (CLAUDE_CODE_GIT_BASH_PATH)');
+    }
+  }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
      take the agent's own work away: named instead. */
   const never = new Set([...foldersFrom(agentDir), ...(home ? [path.resolve(home)] : []), ...homes.map((h) => path.resolve(h))]);
@@ -1272,4 +1304,4 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   return { files, runFiles: files.filter((f) => runRaw.has(f)), pluginDirs: [...new Set(plugins.filter((p) => !p.envRoot).map((p) => p.dir))], envPluginDirs, unsafe: [...new Set(unsafe)] };
 }
 
-module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
+module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashProgramFiles, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
