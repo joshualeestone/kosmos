@@ -12,10 +12,14 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 ## The change
 
 - `engine/grokplugins.js` (new): reads the plugin names Claude Code knows (settings.json, settings.local.json and
-  plugins/installed_plugins.json in each Claude folder given, plus the work folder's own .claude settings) and merges
-  them into `<workdir>/.grok/config.toml` under `[plugins] disabled`, keeping whatever else is in that file.
+  plugins/installed_plugins.json in each Claude folder given, the .claude settings of the work folder and of every
+  folder above it, and the computer's managed settings) and puts the missing ones into `<workdir>/.grok/config.toml`
+  under `[plugins] disabled`. Only the missing names are inserted, at one place; every other byte of the file stays.
+  The file is read by a small TOML reader (comments, the four kinds of string, lists and inline tables to any depth,
+  table headings), not line by line.
 - `bin/agent-supervisor.sh`: runs it before EVERY Grok launch, beside the report-hook write (#7976). Best effort: a
-  failure never blocks the launch and is said in the agent's log.
+  failure never blocks the launch and is said in the agent's log. It is given `~/.claude`, the supervisor's own
+  CLAUDE_CONFIG_DIR, and the one the pane is given from the tmux server when the supervisor has none (#3417).
 
 ## Calls I made
 
@@ -25,8 +29,11 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 - **Every known name, enabled or not.** A plugin switched off today can be switched on between two launches.
 - **Names are only added, never removed.** A plugin the person later removes stays named; that costs nothing, since
   the agent is never to have it.
-- **A form the editor does not handle (dotted key, inline table, two tables) is left alone and reported.** Guessing
-  at someone's file is worse than saying so.
+- **A form the editor does not handle (dotted key, inline table, two tables, a list of tables, a file the reader
+  cannot read) is left alone and reported.** Guessing at someone's file is worse than saying so.
+- **A config file that is a link is refused**, and a work folder that is not there is not made.
+- **A Claude settings file that is there and cannot be read is said in the agent's log**; the list is still written
+  from the rest. A name TOML could not hold (a control character, half a surrogate pair) is left out and counted.
 
 ## What this does not do (Splinter's condition 2 and 3)
 
@@ -41,6 +48,29 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 
 ## Tests
 
-- `engine/grokplugins.test.js`: 19 (names, the merge on each file shape, refusals, the write).
-- `supervisor.grokplugins-9897.test.js`: 8, running the shipped launcher with a fake tmux and a fake grok. With the
-  launcher's call removed, 6 of the 8 fail (the two that pass are the controls for another runner and for no engine).
+- `engine/grokplugins.test.js`: 33 (names, the merge on each file shape, refusals, the write, and one for each
+  finding of review 1).
+- `supervisor.grokplugins-9897.test.js`: 10, running the shipped launcher with a fake tmux and a fake grok. With the
+  launcher's call removed, 6 of the first 8 failed when I removed it (the two that passed are the controls for another
+  runner and for no engine); not measured again with the two tests added in review 1.
+
+## Review round 1 (blind): no blocker, four majors, all in what I wrote
+
+- **`changed: false` while a name was missing.** The first editor compared counts of quoted strings on the list's
+  lines, comments included: `disabled = ["a", "a"]` hid a missing name, and so did a name in a comment. Fails open,
+  silently. Fixed: membership, over the strings the list holds.
+- **A name already disabled was dropped** when a comment in the list held an apostrophe, and a commented-out name
+  came back as disabled. Fixed by the reader; comments are kept where they were.
+- **A file TOML rejects was written**: a nested list read as a table heading (a second `disabled` key), a `[plugins]`
+  line inside a multi-line string, `[[plugins]]`. Fixed by the reader; `[[plugins]]` is refused.
+- **The wrong Claude folder.** The pane is given the tmux server's CLAUDE_CONFIG_DIR when the supervisor has none,
+  and the call did not pass it. Fixed; the fake tmux now answers `show-environment`, with a control that the pane
+  was given the folder.
+- Minors, fixed: an unreadable settings file was silent; settings above the work folder and managed settings were
+  not read; a link was replaced by a file; a missing work folder was made; a comment after `[]` was lost and mixed
+  line endings were rewritten.
+- Minor, not fixed: read, merge and write take no lock, so two launches in one work folder at the same moment can
+  lose one's names until the next launch. Each agent has its own work folder, and the write itself is whole.
+- Weakest premise now: that my TOML reader agrees with Grok's on every file. Where it does not know a form it
+  refuses, which leaves the file alone and says so in the log; a form it misreads without refusing is what a
+  second round should look for.

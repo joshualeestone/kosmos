@@ -24,6 +24,7 @@ fs.writeFileSync(FAKE_TMUX, [
   'case "$1" in',
   '  new-session) printf "%s\\n" "$*" >> "$REC"; exit 0 ;;',
   '  has-session) exit 1 ;;',
+  '  show-environment) [ -n "$FAKE_SERVER_CCD" ] && printf "CLAUDE_CONFIG_DIR=%s\\n" "$FAKE_SERVER_CCD"; exit 0 ;;',
   '  *) exit 0 ;;',
   'esac',
 ].join('\n') + '\n', { mode: 0o755 });
@@ -45,10 +46,11 @@ function setEnabled(home, enabled) {
   for (const name of enabled) map[`${name}@claude-plugins-official`] = true;
   fs.writeFileSync(nodePath.join(home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: map }));
 }
-function launch(p, { runner = 'grok', model = 'grok-4.6', sup = SUP, claudeConfigDir = null } = {}) {
+function launch(p, { runner = 'grok', model = 'grok-4.6', sup = SUP, claudeConfigDir = null, serverConfigDir = null } = {}) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: p.home, REC: rec, AGENT_WORKFORCE_HOME: p.home, AGENT_WORKFORCE_DATA: nodePath.join(p.home, 'data') };
   if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
+  if (serverConfigDir) env.FAKE_SERVER_CCD = serverConfigDir;
   const r = spawnSync('/bin/bash', [sup, `agent-p${n}`, p.work, FAKE_GROK, FAKE_TMUX, '', model, runner], { env, encoding: 'utf8', timeout: 30000 });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), argv: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };
 }
@@ -127,3 +129,23 @@ test('in the installed layout with no engine to be found, the launch goes on and
   assert.match(r.out, /the Claude plugins were NOT named as off for this Grok agent \(the engine or node was not found\)/);
   assert.equal(fs.existsSync(p.config), false);
 });
+
+/* Review 1 (blind): with no CLAUDE_CONFIG_DIR of its own the supervisor pins the tmux server's into the Grok pane
+   (kosmos#3417), so that folder is the one Grok is told about, and its plugins have to be named as well. */
+test('review 1: the Claude folder the pane is GIVEN from the tmux server is read too', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const p = person(['discord']);
+  const server = nodePath.join(SANDBOX, `claude-server-${++n}`);
+  fs.mkdirSync(server, { recursive: true });
+  fs.writeFileSync(nodePath.join(server, 'settings.json'), JSON.stringify({ enabledPlugins: { 'server-plugin@m': true } }));
+  const r = launch(p, { serverConfigDir: server });
+  assert.match(r.argv, new RegExp('CLAUDE_CONFIG_DIR=' + server.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'CONTROL: the pane was given that folder');
+  assert.deepEqual(disabledIn(p.config), ['discord', 'server-plugin']);
+});
+test('review 1: a Claude settings file that cannot be read is said in the log, and the rest is still named', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const p = person(['discord']);
+  fs.writeFileSync(nodePath.join(p.home, '.claude', 'settings.local.json'), '{ not json');
+  const r = launch(p);
+  assert.deepEqual(disabledIn(p.config), ['discord']);
+  assert.match(r.out, /a Claude settings file could not be read, so plugins named only there are NOT off for Grok: .*settings\.local\.json/);
+});
+
