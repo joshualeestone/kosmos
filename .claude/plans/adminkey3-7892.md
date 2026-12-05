@@ -31,3 +31,13 @@ That a person who sets a key aside on such a build reads the line before the nex
 - NIT (accepted): "until it is updated" is untrue where an update never adds kosmos-se (Linux, Windows, a checkout).
   Now "This Kosmos cannot make admin keys."
 - NIT (declined): the premise test fails loudly on a checkout with a hand-built bin/kosmos-se, never falsely passes.
+
+### Round 3 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, four NITs; no code change (converged)
+- WARNING (declined again, residual): the set-aside line goes when the next read hides the box. On a build with no
+  helper there is nothing left to offer once the key is aside, so the box going is accurate; only the line's time on
+  screen is short. Keeping a press's line past a read is page work for the next slice (with round 2's).
+- NIT (declined): noHelper says "Update Kosmos and try again" while the no-make lines name no remedy. The no-make lines
+  are the truthful ones everywhere (round 2); noHelper is slice 1's and unchanged here.
+- NIT (declined): said() now accepts the no-make lines too; make() never throws them.
+- NIT (declined): the web test fixtures keep the plain lines; they test the client, which shows whatever it is sent.
+- NIT (declined): the source pin is redundant with the behaviour tests; kept as the cheap guard on a fourth send site.
