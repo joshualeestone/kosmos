@@ -280,9 +280,8 @@ test('#7467: a switch to Claude whose picked account was refused, restarted, say
   assert.match(r.body.because, /^srv-sm-7467 is switched to Claude, on your main Claude account: it could not be moved to b@example\.com \(test\)\. /, r.body.because);
   assert.match(r.body.because, /It keeps its name, its instructions and its files, but its conversation does not come across: Claude cannot read what it said on Gemini\./, r.body.because);
   assert.match(r.body.because, /Anything it only remembered from talking is lost\./, r.body.because);
-  /* kosmos#9948: the start sentence is now the switch watch's; under the tests' zero watch budget (tmpscope) the fake
-     pane is never seen at its prompt, so this is the one sentence the route gives here (round 11: pinned exactly). */
-  assert.match(r.body.because, /\. It is starting again, but Kosmos did not see it reach its prompt within 0 seconds, so look at it before you send it anything\.$/, 'the conversation words come before the restart sentence');
+  /* kosmos#9948: a switch that does not ask for the watch (this one sends no `watch`) keeps today's words. */
+  assert.match(r.body.because, /\. It is starting again now\.$/, 'the conversation words come before the restart sentence');
   assert.doesNotMatch(r.body.because, /Claude it is\./, 'the partial keeps its own first sentence');
 });
 
@@ -295,8 +294,8 @@ test('#7467 CONTROL: a partial whose switch keeps its conversation (carried null
   try { r = await switchTo(name, { provider: 'anthropic' }); } finally { create.setProvider = real; }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.outcome, 'partial');
-  // kosmos#9948: the zero-budget start sentence, as above.
-  assert.match(r.body.because, /^srv-sm-7467c is switched to Claude, on your main Claude account: it could not be moved to b@example\.com \(test\)\. It is starting again, but Kosmos did not see it reach its prompt within 0 seconds, so look at it before you send it anything\.$/);
+  // kosmos#9948: no `watch` asked, so today's words, as above.
+  assert.match(r.body.because, /^srv-sm-7467c is switched to Claude, on your main Claude account: it could not be moved to b@example\.com \(test\)\. It is starting again now\.$/);
 });
 
 /* kosmos#8618 (feedback: the switch refused a model's full id, and its refusal did not say what it accepts). */
@@ -333,7 +332,7 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     let calls = 0;
     status.setPanePidRead(() => pids(calls++));
     status.setAnsiCapture(() => screen);
-    try { return await switchTo(name, { provider: 'anthropic' }); }
+    try { return await switchTo(name, { provider: 'anthropic', watch: true }); }
     finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
   };
   process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '5000';
@@ -353,5 +352,15 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     r = await run(c, BOX, () => '100');   // CONTROL: the pid never changes, so the box is the old session's
     assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
     assert.match(r.body.because, /did not see it reach its prompt within 5 seconds/);
+
+    // CONTROL (round 12): a caller that does not ask for the watch (the iPhone app gives a request 15 s) is answered at
+    // once with today's words and no `reached`, even with the notice on screen.
+    const d = born('srv-sm-9948d'); await switchTo(d, { provider: 'google' });
+    status.setPanePidRead((() => { let i = 0; return () => (i++ === 0 ? '100' : '200'); })());
+    status.setAnsiCapture(() => NOTICE);
+    const t0 = Date.now();
+    try { r = await switchTo(d, { provider: 'anthropic' }); } finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
+    assert.equal(r.body.reached, undefined, JSON.stringify(r.body));
+    assert.ok(Date.now() - t0 < 4000, `an unwatched switch waited ${Date.now() - t0} ms`);
   } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = was; }
 });

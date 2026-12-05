@@ -66,6 +66,10 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   own limit), for at most 25 s per switch: the same shape as every other capture the board makes.
 - The switch route waits for its answer; the board has no request cutoff (it only logs slow requests), and the page
   keeps the switch button disabled meanwhile.
+- The watch is opt-in (`watch: true`): the board page and both CLIs ask for it; every other client (the iPhone app, whose
+  requests give up after 15 s of silence; scripts) is answered at once with today's words, no `reached`, and the page-
+  side typing refusal still keeps any hello out of a dialog. Rejected: answering at once and reporting `reached` later
+  (a second channel for one sentence), and a shorter budget (a healthy start plus the steady window is near 15 s).
 - Remote (Kosmos+ relay) path: the relay waits 120 s for a board's answer (kosmos-relay proxy.rs
   BOARD_RESPONSE_HEAD_TIMEOUT, as engine/orgchartkeys.js records), well above the 25 s watch.
 - No hello at 'unsure' is a deliberate trade: a healthy but slow start (over 25 s), or a pane pid that cannot be read

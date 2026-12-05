@@ -289,6 +289,17 @@ test('no watch at all (another runner, a Windows agent) keeps the old words', ()
 /* The routes, from source: a dry-run board restarts nothing, so the server tests (server.switch-model-5429 and the
    provider ones) never reach the watch. Both switch routes read the pane BEFORE their restart, settle AFTER it, word
    the start with startWords, and send `reached` for the page. */
+test('round 12: the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const page = read('web/index.html');
+  assert.match(page, /body: JSON\.stringify\(\{ model: want, watch: true \}\)/, 'the page\'s model switch does not ask for the watch');
+  assert.match(page, /\.\.\.\(pickedModel \? \{ model: pickedModel\.key \} : \{\}\),[^\n]*\n\s*watch: true,/, 'the page\'s provider switch does not ask for the watch');
+  assert.match(read('install/kosmos'), /JSON\.stringify\(\{model:process\.env\.KOSMOS_MD_WANT,watch:true\}\)/, 'kosmos agent model does not ask for the watch');
+  assert.match(read('tools/windows/kosmos-cli.js'), /'\/model', \{ model: want, watch: true \}/, 'the Windows CLI does not ask for the watch');
+  const src = read('server.js');
+  assert.equal((src.match(/switchWatchWanted\(body\) && runsClaudeCode\(name\)/g) || []).length, 2, 'a route watches without being asked');
+});
+
 test('both switch routes watch the new session and say where it got to', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   for (const why of ['model', 'provider']) {

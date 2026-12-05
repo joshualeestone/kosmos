@@ -3834,7 +3834,7 @@ async function agentModel(ctx, args) {
     if (!/^\s*(y|yes)\s*$/i.test(answer || '')) { ctx.err('Cancelled. Nothing was changed.'); return 1; }
   }
   // The route a Switch & Restart press sends, as the person. A slow but healthy restart can take minutes.
-  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(agent) + '/model', { model: want }, { timeoutMs: 300000, person: true });
+  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(agent) + '/model', { model: want, watch: true }, { timeoutMs: 300000, person: true });
   if (!r.reached) return !r.notConnected ? maybe(ctx.err, 'Kosmos stopped answering after it was asked. ' + name + ' may be switching; look at its page before trying again.') : ctx.unreachable('switch ' + name + '\'s model');
   const j = r.json || {};
   const because = clause(flat(j.because || j.error || ''));

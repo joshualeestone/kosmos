@@ -66455,6 +66455,7 @@ async function changeProviderNow(say, how) {
         account: (sentAccount = (acctSel && !acctSel.hidden) ? acctSel.value : null),
         picked: !!(acctSel && !acctSel.hidden && SWITCH_ACCT_TOUCHED),
         ...(pickedModel ? { model: pickedModel.key } : {}),   // #5429: one restart, not two
+        watch: true,   // kosmos#9948: this page waits for the watch's answer
       }),
     });
     const out = await res.json().catch(() => null);
@@ -67476,7 +67477,7 @@ async function changeModelNow(say) {
     const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/model', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: want }),
+      body: JSON.stringify({ model: want, watch: true }),   // kosmos#9948: this page waits for the watch's answer
     });
     const out = await res.json().catch(() => null);
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;
