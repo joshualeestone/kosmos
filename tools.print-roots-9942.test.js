@@ -18,6 +18,10 @@ const roots = require('./tools/print-roots');
 
 const WIN = process.platform === 'win32';
 const skipUnlessWin = WIN ? false : 'the update anchor and the task-file folder are Windows folders';
+/* A Linux report reads its folders with Linux path rules, and these tests build the sandbox from this host's temp
+   folder. On Windows that is C:\..., which Linux rules read as a relative path, so every folder would be unresolved.
+   The Ubuntu test job and the Mac run these with real paths. */
+const skipLinuxReportOnWin = WIN ? 'a Linux report needs Linux paths, and this host\'s temp folders are Windows paths (the Ubuntu and Mac jobs run it)' : false;
 const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
@@ -213,9 +217,20 @@ test('kosmos#9942 review 5: a link to a real folder is the real folder, and an u
   assert.ok(linked, 'premise: a junction could not be made, so the link arm would not run');
   if (linked) {
     const keys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: link }, 'win32').flagged.map((x) => x.key);
-    assert.ok(keys.includes('workers'), 'a junction to the real workers folder went unflagged: ' + JSON.stringify(keys));
+    /* With the real folder there, the link IS the real workers folder. On a CI runner it does not exist, so the
+       junction points at nothing; the tool follows it to the real path and names the sandbox folder itself. Either
+       way it is flagged, and each case asks for its own key. */
+    const want = fs.existsSync(realWorkers) ? 'workers' : 'own:AGENT_WORKFORCE_WORKERS';
+    assert.ok(keys.includes(want), 'a junction to the real workers folder went unflagged (wanted ' + want + '): ' + JSON.stringify(keys));
     fs.rmdirSync(link);   // removes the junction only, never its target
   }
+  // CONTROL: a junction to a folder of the sandbox's own is neither.
+  const mine = path.join(dir, 'mine-workers'); fs.mkdirSync(mine);
+  const ownLink = path.join(dir, 'link-to-own-workers');
+  fs.symlinkSync(mine, ownLink, 'junction');
+  const ownKeys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: ownLink }, 'win32').flagged.map((x) => x.key);
+  assert.ok(!ownKeys.includes('workers') && !ownKeys.includes('own:AGENT_WORKFORCE_WORKERS'), 'CONTROL: a junction to the sandbox\'s own folder was flagged: ' + JSON.stringify(ownKeys));
+  fs.rmdirSync(ownLink);
   const keys2 = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_DATA: 'relative-data' }, 'win32').flagged.map((x) => x.key);
   assert.ok(keys2.includes('data'), 'an unresolved data store was not flagged: ' + JSON.stringify(keys2));
 });
@@ -501,7 +516,7 @@ test('kosmos#9942 (PigeonPete round 4): the real tmux on PATH is the real server
   assert.equal(roots.report(sandboxEnv(dir)).tmux.verdict, 'no-real-found', 'CONTROL: with a socket folder of its own, no sign of the real server is found');
 });
 
-test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or inside the real install trusts nothing under it', () => {
+test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or inside the real install trusts nothing under it', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const prof = roots.accountProfile();
   const sb = sandboxEnv(dir);
@@ -531,7 +546,7 @@ test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or insid
   assert.ok(!keep.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'CONTROL: a new folder inside the home (not a product folder) was distrusted');
 });
 
-test('kosmos#9942: a full Linux sandbox has nothing to fix but the account it shares, on any host; another account finds nothing (never a pass)', () => {
+test('kosmos#9942: a full Linux sandbox has nothing to fix but the account it shares; another account finds nothing (never a pass)', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const r = roots.report(sandboxEnv(dir), 'linux');
   assert.equal(found(r), 'nothing found', JSON.stringify({ flagged: r.flagged, unknown: r.unknown }));
@@ -553,19 +568,22 @@ test('kosmos#9942 (PigeonPete round 7): the real board\'s port is per account, a
   assert.ok(!port('29999', 1000), 'CONTROL: a port of its own flagged');
 });
 
-test('kosmos#9942 (PigeonPete round 7): the sandbox\'s own home is its own; a drive root is around everything on it', () => {
+test('kosmos#9942 (PigeonPete round 7): the sandbox\'s own home is its own', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = { ...sandboxEnv(dir), HOME: path.join(dir, 'h2') }; delete sb.AGENT_WORKFORCE_RUNNERS_DIR;   // HOME apart from every sandbox variable
   const r = roots.report(sb, 'linux');
   const runners = r.rows.find((x) => x.key === 'runners');
   assert.ok(runners && runners.value.startsWith(sb.HOME), 'premise: the runners folder is under the sandbox home: ' + JSON.stringify(runners));
   assert.ok(!r.flagged.some((x) => x.key === 'runners'), 'the runners folder under the sandbox\'s own home was flagged');
+});
+
+test('kosmos#9942 (PigeonPete round 7): a drive root is around everything on it', () => {
   assert.equal(roots.relation('C:\\', 'C:\\Users\\a', 'win32'), 'around', 'a drive root was not around the profile');
   assert.equal(roots.trustedOwn('C:\\', { profile: 'C:\\Users\\a', real: [] }, 'win32'), false, 'a sandbox at a drive root was trusted');
   assert.equal(roots.trustedOwn('D:\\sb', { profile: 'C:\\Users\\a', real: [] }, 'win32'), true, 'CONTROL: another drive distrusted');
 });
 
-test('kosmos#9942 (PigeonPete round 8): a sandbox folder in the account\'s config or data trees trusts nothing under it', () => {
+test('kosmos#9942 (PigeonPete round 8): a sandbox folder in the account\'s config or data trees trusts nothing under it', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const prof = roots.accountProfile();
   const sb = sandboxEnv(dir);
@@ -578,7 +596,7 @@ test('kosmos#9942 (PigeonPete round 8): a sandbox folder in the account\'s confi
   assert.equal(found(lin({})), 'nothing found', 'CONTROL: the full sandbox under a temp folder has nothing flagged');
 });
 
-test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_PORT, and a board the engine refuses', () => {
+test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_PORT, and a board the engine refuses', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
   const lin = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000 });
@@ -631,7 +649,7 @@ test('kosmos#9942 (PigeonPete round 10): no KOSMOS_HOME means the kosmos command
   }
 });
 
-test('kosmos#9942: any variable shaped like a key or token is a sign-in; the tests do not inherit the runner\'s folder settings', () => {
+test('kosmos#9942: any variable shaped like a key or token is a sign-in; the tests do not inherit the runner\'s folder settings', { skip: skipLinuxReportOnWin }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
   for (const k of ['CODEX_API_KEY', 'GOOGLE_API_KEY', 'VERCEL_TOKEN', 'GITLAB_TOKEN', 'AWS_SECRET_ACCESS_KEY']) {
