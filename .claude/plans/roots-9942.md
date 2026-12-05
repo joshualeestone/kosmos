@@ -26,3 +26,8 @@ tools.print-roots-9942.test.js (6): product env flags nothing; a fully redirecte
 - WARNING (fixed): the tests always moved HOME with AGENT_WORKFORCE_HOME, hiding blocker 1; new arms cover the HOME-only case and a respelled real folder.
 - NITs: data/workers source now says AGENT_WORKFORCE_HOME when it decides them. Not done: printing sandbox.audit (it is in --json), and a redirected-AppData machine's baseline (the account's default AppData is assumed).
 Tests: 8/8.
+
+## Review round 2 (blind)
+- BLOCKER (fixed): Windows agents run as tasks with NO environment; they get the board's folders only through the roots file (DATA, PROJECTS, WORKERS, AGENT_WORKFORCE_HOME), written only when AGENT_WORKFORCE_DATA is set. The tool now lists the agents' own data, folders and projects as their tasks resolve them, and flags them; test with a no-DATA sandbox (all three flagged) and a full one (none).
+- BLOCKER (fixed): Mac/Linux agents' Claude folder is (AGENT_WORKFORCE_HOME, else HOME)/.claude; the board's CLAUDE_CONFIG_DIR is not passed to a default-account agent (plist/unit). Test (runs off Windows).
+Tests: 9 pass, 1 skipped on Windows (the Mac/Linux arm).

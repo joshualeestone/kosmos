@@ -96,8 +96,23 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     add('claude', "the default Claude account's folder the agents use (they run as tasks under this account)", j.join(profile, '.claude'),
       "the account's own profile: a scheduled task does not inherit this environment's USERPROFILE");
   } else {
-    add('claude', "the default Claude account's folder (agents with no account of their own)", env.CLAUDE_CONFIG_DIR || j.join(osHome, '.claude'),
-      env.CLAUDE_CONFIG_DIR ? 'CLAUDE_CONFIG_DIR' : 'the home (HOME)');
+    /* Review 2: a default-account agent's plist (create.js) or unit (linuxjob.js) sets HOME to the Kosmos home and passes
+       no CLAUDE_CONFIG_DIR, so the board's own CLAUDE_CONFIG_DIR never reaches it. */
+    add('claude', "the default Claude account's folder the agents use", j.join(kosmosHome, '.claude'),
+      'the agents\' HOME (AGENT_WORKFORCE_HOME, else HOME); the board\'s CLAUDE_CONFIG_DIR is not passed to them');
+  }
+  /* Review 2: on Windows the agents run as scheduled tasks, which carry NO environment. They get the board's folders only
+     through the sandbox roots file (win32anchor ROOTS_KEYS: DATA, PROJECTS, WORKERS, AGENT_WORKFORCE_HOME), written only
+     when AGENT_WORKFORCE_DATA is set; everything else they resolve from the account's own profile. So the agents' data,
+     agents' folders and projects are listed again as the AGENTS see them. */
+  if (platform === 'win32') {
+    const agentEnv = { USERPROFILE: profile, HOME: profile, APPDATA: j.join(profile, 'AppData', 'Roaming'), LOCALAPPDATA: j.join(profile, 'AppData', 'Local') };
+    if (env.AGENT_WORKFORCE_DATA) for (const k of ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME']) if (env[k]) agentEnv[k] = env[k];
+    const via = env.AGENT_WORKFORCE_DATA ? 'the sandbox roots file the board writes for its agents' : 'nothing: no AGENT_WORKFORCE_DATA, so no roots file, and a task carries no environment';
+    const agentHome = agentEnv.AGENT_WORKFORCE_HOME || profile;
+    add('agent-data', 'the AGENTS\' data store (as their tasks resolve it)', store.dataRootFor('win32', agentHome, agentEnv), via);
+    add('agent-workers', 'the AGENTS\' folders (as their tasks resolve them)', store.workersRootFor(agentEnv, agentHome, 'win32'), via);
+    add('agent-projects', 'the AGENTS\' projects (as their tasks resolve them)', agentEnv.AGENT_WORKFORCE_PROJECTS || j.join(profile, 'Kosmos', 'Projects'), via);
   }
   return out;
 }
