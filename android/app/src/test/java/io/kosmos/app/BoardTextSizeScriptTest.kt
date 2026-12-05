@@ -118,4 +118,27 @@ class BoardTextSizeScriptTest {
         script.afterLoad(1.25)
         assertEquals("a page off the board's origin is not probed", before, shadowOf(web).lastEvaluatedJavascript)
     }
+
+    /** Raiden's review of #10041: the board a signed-in person sees is on their Mac's host, so it is a board page. */
+    @Test fun aBoardOnAMacHostGetsTheStyleAndIsProbed() {
+        web.loadUrl("https://leo.kosmosplus.com/?tab=settings")
+        script.started(web.url, 1.375)
+        assertEquals("the Mac's rem board: the style carries the factor", 100, web.settings.textZoom)
+        script.apply(1.375)
+        assertEquals("a step puts the style on the page shown now", true,
+            shadowOf(web).lastEvaluatedJavascript?.contains("calc(100% * 1.375)") == true)
+        script.afterLoad(1.375)
+        assertEquals("the probe was asked", true, shadowOf(web).lastEvaluatedJavascript?.contains("s-sec-text") == true)
+        shadowOf(web).lastEvaluatedJavascriptCallback.onReceiveValue("false")
+        assertEquals("an older Mac's px board: the zoom carries it", 138, web.settings.textZoom)
+    }
+
+    @Test fun aHostTheRuleReachesThatIsNotAMacLosesTheStyle() {
+        web.loadUrl("https://a.leo.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        assertEquals("not a board page: the zoom carries it", 125, web.settings.textZoom)
+        script.afterLoad(1.25)
+        assertEquals("the document-start style comes off", true, shadowOf(web).lastEvaluatedJavascript?.contains(".remove()") == true)
+    }
 }

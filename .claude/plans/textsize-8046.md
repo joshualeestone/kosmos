@@ -12,8 +12,11 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   plain multiplier, so the labels are exact here.
 - One factor = phone font scale x step, capped at 2.0 total (Angel's Android cap); a phone already above keeps its own.
 - Native text: the Compose root gets LocalDensity with fontScale = factor (AppTextSize).
-- Board pages: a document-start style on the board's origin, `html { font-size: calc(100% * factor) !important }`, the
-  board's own #9468 rem rule. WebView textZoom 100 on that origin (the factor on any other), so the phone's scale is counted once.
+- Board pages: a document-start style, `html { font-size: calc(100% * factor) !important }`, the board's own #9468
+  rem rule. A board page is a Mac host (https://<mac>.<relay domain>/, where the coordinator's sign-in opens the board;
+  ShellLoad.isMacHost) or the coordinator's origin (Raiden's review of #10041: before, only the coordinator's origin
+  counted, so no real board page got the style). WebView textZoom 100 on a board page (the factor on any other), so
+  the phone's scale is counted once.
 - The Mac's own Text Size does not reach pages in the app, and the ways into the board's Text Size (its Settings
   button and the profile menu's copy) are hidden in the app; the section itself is left (see Not covered).
 - Saved per phone: SharedPreferences io.kosmos.app.settings, key kosmos.textSizeStep, a position 0 to 4 (the iPhone's
@@ -61,8 +64,11 @@ The panel takes the top of the Settings tab above a page that scrolls by itself.
 crowds, the fallback is one "Text size" row that opens the same panel.
 
 ## Not covered
-- Mac-hosted board pages (another origin) get the size through the WebView's text zoom, not the board's rem rule, so
-  there it also scales px text the board keeps fixed. The style is not injected there, as markScript is not.
+- The document-start rule is `https://*.<relay domain>` plus the coordinator's origin (WebView rules cannot say "one
+  label"), so it also reaches hosts under the relay domain that are not a Mac. After such a page loads the shell takes
+  the style off (TextSizeLogic.inScriptRule); until then its first paint has the app's root size.
+- A board reached on a LAN address or another port is not a board page here (as ShellLoad.isMacHost): it gets the
+  factor as its zoom, which also scales the board's px text, and the Mac's own Text Size still applies on top.
 - The two A glyphs are drawn as text ("A−" with a minus sign, and "A+"), not Material's TextDecrease/TextIncrease: those are in
   material-icons-extended, a large library the app does not carry.
 - Android 14's non-linear font scaling: Compose's own Density routes sp through it (review 1 found this), so the root
@@ -70,8 +76,8 @@ crowds, the fallback is one "Text size" row that opens the same panel.
   linear rule: consistent with each other, and larger than the system's own curve for big text at a large phone scale.
 - The glyphs are A− at 16 dp and A+ at 22 dp, fixed (Mona's icons are a small and a large A inside one 20 pt box).
   The heading and the value label grow with the setting up to 1.35 times (the iPhone caps its label at xxxLarge).
-- WebView text zoom: 100 on the board's origin (the style carries the factor), the factor itself on any other page
-  (a Mac-hosted board page), set at each main-frame start, so the phone's scale is counted once everywhere.
+- WebView text zoom: 100 on a board page (the style carries the factor), the factor itself on any other page, set at
+  each main-frame start, so the phone's scale is counted once everywhere.
 - A ?sec=text address still opens the board's own Text Size (the Mac's setting); only the ways into it are hidden.
   There it is a dead control (the app's !important wins over its --text-scale). Deferred: reachable only by a typed
   address, and hiding the section instead gives an empty page (review 1).
@@ -87,8 +93,8 @@ crowds, the fallback is one "Text size" row that opens the same panel.
   text then follow one rule at every step, and the sizes do not change kind the first time a step is taken. Native
   text in the app today is sign-in, the load-error pane, the tab bar and this panel. Would change my mind: Mona Lisa
   preferring the system curve at 100% after seeing the shots.
-- **On a Mac-hosted page the Mac's own Text Size still applies**, times the app's zoom: the style that overrides it is
-  only injected on the board's origin (as markScript). Recorded, not fixed here.
+- **On a page that is not a board page the Mac's own Text Size still applies**, times the app's zoom (a LAN or
+  other-port address, above). On a Mac host the app's !important root size wins over it.
 - **The tick on each step is HapticFeedbackType.TextHandleMove**, the lightest tick Compose 1.7 offers; Mona asked for
   a light selection tick, which LongPress is not.
 - A step the cap draws smaller than its name shows the size it draws (at a phone scale of 1.8, "111%", not "137.5%").

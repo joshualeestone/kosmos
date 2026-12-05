@@ -127,8 +127,8 @@ class BoardSessionScripts(
 }
 
 /**
- * kosmos#8046 text size: the app's text size on board pages (TextSizeLogic.pageScript), at document start on the
- * board's origin and, on a step, on the page shown now. Holds its one ScriptHandler, so a step replaces it. Kept apart
+ * kosmos#8046 text size: the app's text size on board pages (TextSizeLogic.pageScript), at document start under the
+ * relay domain (TextSizeLogic.scriptOrigins) and, on a step, on the page shown now. Holds its one ScriptHandler, so a step replaces it. Kept apart
  * from [BoardSessionScripts] so a session change and a size change never remove each other's scripts.
  */
 class BoardTextSizeScript(
@@ -157,10 +157,10 @@ class BoardTextSizeScript(
         applied = factor
         webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
         val script = TextSizeLogic.pageScript(factor)
-        val origin = SignIn.pageOrigin(coordinatorOrigin)
-        if (origin != null && documentStart()) {
+        val origins = TextSizeLogic.scriptOrigins(coordinatorOrigin)
+        if (origins.isNotEmpty() && documentStart()) {
             handler?.remove()
-            handler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
+            handler = WebViewCompat.addDocumentStartJavaScript(webView, script, origins)
         }
         if (remPage && TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
     }
@@ -176,7 +176,12 @@ class BoardTextSizeScript(
      *  (an older Mac's board, the sign-in step), take the style off and let the zoom carry the factor. If it does and
      *  the WebView has no document-start feature, put the style on now (review 1). */
     fun afterLoad(factor: Double) {
-        if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) return
+        if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) {
+            // A page the document-start rule reached that is not a board page (another host under the relay domain):
+            // its zoom already carries the factor, so the style comes off.
+            if (TextSizeLogic.inScriptRule(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
+            return
+        }
         // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it; the
         // next load's own finish asks again.
         if (progress() < 100) return

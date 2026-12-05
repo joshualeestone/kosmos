@@ -111,11 +111,48 @@ object TextSizeLogic {
             // Its own rule: a WebView without :has() drops only this one, not the button's (review 2).
             "#pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"
 
-    /** Whether a page shown now gets the style on a step: only the board's own origin, the one the document-start
-     *  script is allowed on (BoardSessionScripts allows no other). A Mac-hosted page is not reached, as markScript is not. */
+    /** Whether a page is a board page that gets the style: one of the person's Macs (https://<mac>.<relay domain>/,
+     *  where the coordinator's sign-in opens the board, ShellLoad.isMacHost) or the coordinator's own origin. */
     fun appliesTo(pageUrl: String?, coordinatorOrigin: String): Boolean {
         val want = SignIn.pageOrigin(coordinatorOrigin) ?: return false
-        return pageUrl != null && SignIn.pageOrigin(pageUrl) == want
+        val page = pageUrl?.let { SignIn.pageOrigin(it) } ?: return false
+        if (page == want) return true
+        if (!page.startsWith("https://")) return false
+        val host = page.removePrefix("https://")
+        if (host.contains(':')) return false   // pageOrigin keeps only a port that is not the default
+        return ShellLoad.isMacHost(host, want.removePrefix("https://").substringBefore(':'))
+    }
+
+    /** The document-start script's origin rules: the coordinator's origin and every https host under its relay domain
+     *  (WebView's "*." rule), which covers whichever Mac is opened. The rule also matches hosts that are not a Mac
+     *  (several labels, the community site); [inScriptRule] lets the shell take the style off those. Empty when the
+     *  coordinator's origin cannot be read. */
+    fun scriptOrigins(coordinatorOrigin: String): Set<String> {
+        val want = SignIn.pageOrigin(coordinatorOrigin) ?: return emptySet()
+        val domain = relayDomain(coordinatorOrigin) ?: return setOf(want)
+        return setOf(want, "https://*.$domain")
+    }
+
+    /** Whether the document-start rule ([scriptOrigins]) reaches this page: its origin, or an https host under the
+     *  relay domain on the default port. */
+    fun inScriptRule(pageUrl: String?, coordinatorOrigin: String): Boolean {
+        val want = SignIn.pageOrigin(coordinatorOrigin) ?: return false
+        val page = pageUrl?.let { SignIn.pageOrigin(it) } ?: return false
+        if (page == want) return true
+        val domain = relayDomain(coordinatorOrigin) ?: return false
+        return page.startsWith("https://") && !page.removePrefix("https://").contains(':') && page.endsWith(".$domain")
+    }
+
+    /** The coordinator's relay domain (login.kosmosplus.com -> kosmosplus.com), as ShellLoad.isMacHost reads it: every
+     *  label after the first, when there are at least three; null otherwise, or for a coordinator with its own port. */
+    private fun relayDomain(coordinatorOrigin: String): String? {
+        val origin = SignIn.pageOrigin(coordinatorOrigin) ?: return null
+        if (!origin.startsWith("https://")) return null
+        val host = origin.removePrefix("https://")
+        if (host.contains(':')) return null
+        val labels = host.split(".")
+        if (labels.size < 3 || labels.any { it.isEmpty() }) return null
+        return labels.drop(1).joinToString(".")
     }
 
     /** The WebView's text zoom for a page: 100 on the board's origin, where [pageCss] carries the factor (so it is

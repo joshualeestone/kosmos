@@ -1,6 +1,7 @@
 package io.kosmos.app
 
 import io.kosmos.app.shell.LinearDensity
+import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.TextSizeLogic
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,6 +119,42 @@ class TextSizeLogicTest {
         assertFalse(TextSizeLogic.appliesTo("http://login.kosmosplus.com/", o))
         assertFalse(TextSizeLogic.appliesTo(null, o))
         assertFalse(TextSizeLogic.appliesTo("https://login.kosmosplus.com/", "not a url"))
+    }
+
+    /** Raiden's review of #10041: the coordinator's sign-in opens the board at https://<mac>.<relay domain>/ (relay
+     *  signin.html addressUrl), so a Mac host is a board page, by the shell's own rule (ShellLoad.isMacHost). */
+    @Test fun aMacHostIsABoardPage() {
+        val o = "https://login.kosmosplus.com"
+        assertTrue(TextSizeLogic.appliesTo("https://leo.kosmosplus.com/?tab=settings", o))
+        assertTrue(TextSizeLogic.appliesTo("https://LEO.kosmosplus.com:443/", o))
+        assertFalse("another port", TextSizeLogic.appliesTo("https://leo.kosmosplus.com:8443/", o))
+        assertFalse("plain http", TextSizeLogic.appliesTo("http://leo.kosmosplus.com/", o))
+        assertFalse("two labels under the relay domain", TextSizeLogic.appliesTo("https://a.leo.kosmosplus.com/", o))
+        assertFalse("a lookalike domain", TextSizeLogic.appliesTo("https://leo.kosmosplus.com.evil.example/", o))
+        assertFalse("a punycode label", TextSizeLogic.appliesTo("https://xn--leo-abc.kosmosplus.com/", o))
+        assertEquals("a rem board on a Mac: the style carries it", 100, TextSizeLogic.zoomFor("https://leo.kosmosplus.com/", o, 1.375))
+        assertEquals("an older Mac's px board", 138, TextSizeLogic.zoomFor("https://leo.kosmosplus.com/", o, 1.375, remPage = false))
+        // Agrees with the shell's rule on every host it accepts or refuses here.
+        for (h in listOf("leo.kosmosplus.com", "a.leo.kosmosplus.com", "login.kosmosplus.com", "kosmosplus.com", "-x.kosmosplus.com", "evil.example")) {
+            val board = TextSizeLogic.appliesTo("https://$h/", o)
+            assertEquals(h, h == "login.kosmosplus.com" || ShellLoad.isMacHost(h, "login.kosmosplus.com"), board)
+        }
+    }
+
+    @Test fun theDocumentStartRuleCoversEveryMacAndTheRestIsTakenOff() {
+        val o = "https://login.kosmosplus.com"
+        assertEquals(setOf("https://login.kosmosplus.com", "https://*.kosmosplus.com"), TextSizeLogic.scriptOrigins(o))
+        assertEquals("no relay domain: the origin alone", setOf("https://localhost:8443"), TextSizeLogic.scriptOrigins("https://localhost:8443"))
+        assertEquals(emptySet<String>(), TextSizeLogic.scriptOrigins("not a url"))
+        assertTrue("a Mac", TextSizeLogic.inScriptRule("https://leo.kosmosplus.com/", o))
+        assertTrue("several labels: the rule reaches it", TextSizeLogic.inScriptRule("https://a.leo.kosmosplus.com/x", o))
+        assertFalse("but it is not a board page, so the shell takes the style off", TextSizeLogic.appliesTo("https://a.leo.kosmosplus.com/x", o))
+        assertFalse(TextSizeLogic.inScriptRule("https://leo.kosmosplus.com:8443/", o))
+        assertFalse(TextSizeLogic.inScriptRule("https://evil.example/", o))
+        assertFalse(TextSizeLogic.inScriptRule("https://kosmosplus.com.evil.example/", o))
+        // Every board page is inside the rule, so no board page ever lacks the document-start style.
+        for (u in listOf("https://login.kosmosplus.com/", "https://leo.kosmosplus.com/", "https://a-b-9.kosmosplus.com/x"))
+            assertTrue(u, TextSizeLogic.appliesTo(u, o) && TextSizeLogic.inScriptRule(u, o))
     }
 
     @Test fun aPageTheStyleDoesNotReachGetsTheFactorAsItsZoom() {
