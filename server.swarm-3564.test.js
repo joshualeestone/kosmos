@@ -373,10 +373,10 @@ test('kosmos#9486: a tick still waiting on its reading is not joined by the next
   let reads = 0;
   const slow = () => { reads += 1; return new Promise((r) => { release = r; }); };
   const first = tick(slow, () => [], () => Date.now(), () => Date.now());
-  assert.equal(await tick(slow, () => [], () => Date.now(), () => Date.now()), null, 'a second tick joined the first');
-  assert.equal(reads, 1, 'the second tick asked for a reading of its own');
-  release(null);
-  assert.equal(await first, null);
+  try {
+    assert.equal(await tick(slow, () => [], () => Date.now(), () => Date.now()), null, 'a second tick joined the first');
+    assert.equal(reads, 1, 'the second tick asked for a reading of its own');
+  } finally { release(null); assert.equal(await first, null); }   // review 3: never leave the busy flag set for later tests
   /* The flag is cleared: the next tick reads again. */
   assert.equal(await tick(async () => { reads += 1; return null; }, () => [], () => Date.now(), () => Date.now()), null);
   assert.equal(reads, 2);
@@ -396,9 +396,10 @@ test('kosmos#9486: through the real shared reading, a reading from before the ti
   chat.setDryRun(false);
   sr.reset(); sr.setRead(async () => shared);
   try {
+    const t0 = Date.now();   // review 3: before the reading's round, so the control's day holds that reading across midnight
     assert.equal(await tick(undefined, () => board.agents, () => Date.now() + 86400e3), null, 'a reading from before the tick\'s day was judged');
     assert.equal(swarm.settingsOf(store.readProfile('hive12')).active, true);
-    const did = await tick(undefined, () => board.agents);
+    const did = await tick(undefined, () => board.agents, () => t0);
     assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive12', 'paused']], 'CONTROL: the same reading today was not judged: ' + JSON.stringify(did));
   } finally { sr.reset(); sr.setRead(null); chat.setRunner(null); chat.setDryRun(true); board.restore(); }
 });

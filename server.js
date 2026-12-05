@@ -5726,7 +5726,7 @@ async function swarmSweepTick(read = sweepRosterWait, fresh = safeRoster, now = 
     const day0 = swarmMod.startOfDay(t);
     const at = takenAt(roster);
     if (Number.isFinite(at) ? at < day0 : t - day0 < SWEEP_ROSTER_TTL_MS) return null;
-    try { calibrateSwarmAllowances(roster); } catch { /* the limit in tokens still holds */ }
+    try { calibrateSwarmAllowances(roster, t); } catch { /* the limit in tokens still holds */ }   // review 3: the tick's one clock
     return swarmMod.sweepOnce(swarmMod.sweepRows(roster), swarmSweepDeps(roster, fresh), t);
   } finally { swarmSweepBusy = false; }
 }
