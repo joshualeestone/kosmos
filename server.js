@@ -23708,11 +23708,22 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#6717: text Kosmos moved out of the agent's input box, as Kosmos lines at their time (never sent). */
     let stuckDrafts = [];
     try { stuckDrafts = require('./engine/unsentdrafts').list((card && card.sessionName) || name); } catch { stuckDrafts = []; }
+    /* kosmos#9398 slice 4: Kosmos's line under a first message a just-started agent never picked up. The card's own
+       "launched and never took a turn" (idle, and not an agent whose reports are known to be missing), a Claude agent
+       that can be typed to, and neither other line: a question on its screen (read or not) is answered there, an
+       account problem has its own remedy. Any doubt is no line (chat.firstLineNeverTaken). */
+    const accountProblem = accountProblemOf(card);
+    let firstLineNeverTaken = false;
+    let firstLineLaunchedMs = null;
+    try {
+      firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence);
+      if (firstLineNeverTaken) firstLineLaunchedMs = selfreport.launchedAtOf(card.sessionName);
+    } catch { firstLineNeverTaken = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */
-      ? chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
-        (card && card.sessionName) || name, accountProblemOf(card))
+      ? chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
+        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken, launchedMs: firstLineLaunchedMs })
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.

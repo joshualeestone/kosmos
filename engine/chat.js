@@ -4683,6 +4683,104 @@ function withAccountRow(messages, agentName, problem) {
   }]);
 }
 
+/**
+ * kosmos#9398 slice 4: Kosmos's own line under a first message that a just-started agent never picked up. Measured on
+ * one computer: about one first message in nine to a Claude agent a few seconds old is recorded placed and never taken
+ * (slices 1 to 3 log it and press Enter again only when the box shows exactly that line; 11-30 and 12-02 each left one
+ * lost). Until this, the person's bubble read as delivered and nothing told them.
+ *
+ * Like withAccountRow it is NOT stored and changes no delivery: it is derived on every read from facts the board
+ * already holds, so it clears itself the moment one stops being true:
+ *   - `neverTurned` (firstLineNeverTaken below decides it): the agent's card says it launched and has never taken a
+ *     turn, it can be typed to, and nothing else on its card needs the person first;
+ *   - the LAST thing in the conversation is a message the person typed, recorded placed, and it WENT
+ *     FIRST_LINE_WAIT_MS or more ago (longer than the watch of slice 2 runs, so a line that watch recovers never
+ *     shows this in practice: the watch's last look is 90 s after the delivery settled, a second or two after the
+ *     row's time). When it went is the latest of its `at`, a Try again (`delivery.retriedAt`) and a held row's
+ *     release (`delivery.releasedAt`, stamped when the row is rewritten, which can be a sweep later than the typing:
+ *     the line then comes later, never sooner): a row can be typed into the agent long after the person wrote it;
+ *   - it went AFTER the agent's latest launch (`launchedMs`, selfreport.launchedAtOf): the line is about a message
+ *     to this launch. An older message under a card that reads never turned (a record that lost its turns, a name
+ *     used before, a launch row that came late) gets no line. No launch time is doubt: no line. A message may be
+ *     up to FIRST_LINE_LAUNCH_SLACK_MS before the launch row: the pane can be typed to a second or two before the
+ *     start report is recorded (measured here: 1.2 to 2.3 s), and that message is this launch's too.
+ * It says what the board's record shows (no turn since the launch, so not picked up; the card says "Not started yet"
+ * of the same agent) and a remedy that fits it. A second send goes; or, while the box still holds the first, it is
+ * refused or kept to send later, each with its own sentence (and a row that is not placed takes this line away).
+ * The record can be wrong one way, as it can for the card: a turn whose reports never reached the board (it was
+ * restarting, say) leaves no row, so the line could stand under a message that was taken, until the agent answers
+ * here. A second send then reaches the agent twice. The same if a start takes more than the wait before the agent
+ * reads its first prompt (none seen): the first is still waiting in it, and the second arrives as well.
+ *
+ * What it does NOT cover, on purpose (each is a miss, never a false line):
+ *   - an agent restarted, or removed and made again under a name that has worked before: its record already holds a
+ *     turn, so it never reads as never turned;
+ *   - Kosmos's own wake "hello" (`automatic`): the person did not type it, so "your message" would be untrue;
+ *   - a message that is a command or a shell line (starts with "/" or "!"): whether the agent's prompt report fires
+ *     for one is not measured, so nothing is said about it;
+ *   - a button answer (`wire`) as the last row: a dialog was answered there, and what followed is not known.
+ * `now` is a time in ms, for tests. Never throws.
+ */
+const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
+const FIRST_LINE_WAIT_MS = 120 * 1000;
+const FIRST_LINE_LAUNCH_SLACK_MS = 5 * 1000;
+const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent has not started working yet, and a first message sometimes does not get through. Send it again.';
+/* Whether the caller may pass `neverTurned: true`, from the agent's card and what the conversation route already knows:
+   - `card.neverTurned` (engine/status.js neverTurnedOf): an IDLE card of ours whose record holds a launch and no turn,
+     and NOT one whose reports are known to be missing (kosmos#9422: an agent seen working whose reports do not arrive
+     reads false there). Idle also rules out a stopped agent, one at a question, and one stopped by its account;
+   - a Claude agent only: the loss was measured there, and its prompt report is the one this reads;
+   - `presence` 'on': it can be typed to, so "send it again" can be done;
+   - not `asking` (a question on its screen, read or not) and no account problem: said again here although an idle card
+     has neither, so that a change to what idle means cannot put two remedies on one screen.
+   Any doubt is false. */
+function firstLineNeverTaken(card, asking, accountProblem, presence) {
+  return !!card && card.neverTurned === true && composerReadable(card)
+    && presence === 'on' && !asking && !accountProblem;
+}
+function withFirstLineRow(messages, agentName, opts) {
+  const list = Array.isArray(messages) ? messages : [];
+  try {
+    const o = opts || {};
+    if (o.neverTurned !== true) return list;
+    let last = null;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const m = list[i];
+      if (!m || m.kind === 'kosmos') continue;   // Kosmos's other derived lines (a kept draft) are not part of the talk
+      last = m;
+      break;
+    }
+    /* A message the person typed: no sender (absent means the person; a reader may stamp kind 'operator'), not
+       Kosmos's own wake hello, words and not a button answer or a bare command, and a placed delivery. A question
+       row, or an agent's own row, last means the agent is there and talking: nothing to say. */
+    if (!last || last.from || (last.kind && last.kind !== 'operator')) return list;
+    if (last.automatic === true || (typeof last.wire === 'string' && last.wire)) return list;
+    if (typeof last.text !== 'string' || !last.text.trim() || /^[/!]/.test(last.text.trim())) return list;
+    if (!last.delivery || last.delivery.state !== DELIVERY.PLACED) return list;
+    const wroteMs = Date.parse(last.at);
+    if (!Number.isFinite(wroteMs)) return list;
+    /* When it went: a time that is there and cannot be read is doubt, so no line. */
+    let wentMs = wroteMs;
+    for (const later of [last.delivery.retriedAt, last.delivery.releasedAt]) {
+      if (later === undefined || later === null) continue;
+      const t = Date.parse(later);
+      if (!Number.isFinite(t)) return list;
+      if (t > wentMs) wentMs = t;
+    }
+    if (!Number.isFinite(o.launchedMs) || wentMs < o.launchedMs - FIRST_LINE_LAUNCH_SLACK_MS) return list;
+    const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
+    if (nowMs - wentMs < FIRST_LINE_WAIT_MS) return list;
+    return list.concat([{
+      id: FIRST_LINE_ROW_ID_PREFIX + String(agentName),
+      at: null,
+      text: FIRST_LINE_NOT_TAKEN,
+      from: null,
+      delivery: null,
+      kind: 'kosmos',
+    }]);
+  } catch { return list; }
+}
+
 function appendMessage(projectId, agent, entry, bornAt) {
   // ⚠️ EVERYTHING from the read to the rename happens inside the lock. Holding
   // it for the write alone would not help: the loss is in the gap between the
@@ -5678,7 +5776,10 @@ function updateDmDelivery(agent, at, delivery) {
           return { ...m, delivery: { ...m.delivery, stuck: { because: stuck, at: new Date().toISOString() } } };
         }
         wrote = true;
-        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null } };
+        /* kosmos#9398 slice 4: when a held row is typed at last, the time it went (`releasedAt`): its `at` is when the
+           person wrote it, which can be long before, and withFirstLineRow counts its wait from when it went. */
+        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null,
+          ...(delivery.state === DELIVERY.PLACED ? { releasedAt: new Date().toISOString() } : {}) } };
       });
       if (wrote) store.saveFlushed(file, JSON.stringify({ ...thread, messages }, null, 2));
       return true;
@@ -5867,6 +5968,7 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
+  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
