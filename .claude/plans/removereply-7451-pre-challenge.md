@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: removereply-7451
-diff_hash: 726457c9aacf70b737b31f3d90fe20f10255e80c0f365b4b785f7bd5e13ac8e0
+diff_hash: c925a759e2cf73f438e3b9e331ec73c36d3d77c26de417f6a963db477fe2e2bb
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T09:00:08Z
@@ -49,6 +49,10 @@ round 8's other leftovers are kosmos#10029.
 #### Iteration 8: no BLOCKER (cap)
 - [MAJOR, left, kosmos#10029] an unsure restart still ends "Nothing was changed." (equally wrong before the branch).
 - [MINOR, left, kosmos#10029] an unusable pid reads as an unread list. [NIT, left] an unreachable regex alternative.
+
+After the loop: the PR's Windows shard showed the two #7470 switch tests in server.switch-account-1373.test.js
+pinned "still running"; on a Windows runner the live read fails, so the answer says "may still be running". Their
+pattern now accepts both (25/25 locally). Test-only.
 
 Validation: 30-plus related files (engine/remove*, win32stop*, win32job*, create*win32*, worldstarts*, the CLI remove and
 restart tests, server restart and switch tests, web.restart-outcome): 586 tests, 573 pass, 0 fail, 13 platform skips,
