@@ -6658,13 +6658,22 @@ function createAgentInner(opts) {
   }
 
   const removedList = require('./remove');
-  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform. */
-  const removedAs = removedList.isRemoved(name) ? null : removedList.removedOtherCase(name);
-  if (removedAs || removedList.isRemoved(name)) {
+  if (removedList.isRemoved(name)) {
     return {
       outcome: OUTCOME.REFUSED,
-      because: `${removedAs ? `${removedAs} (the same name to Kosmos, whatever its capitals)` : shown} is on your removed list. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      because: `${shown} is on your removed list. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
       field: 'name', // #2606: a name collision is a name refusal; land it at the name field
+      steps,
+    };
+  }
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform; its
+     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
+  const removedAs = removedList.removedOtherCase(name);
+  if (removedAs) {
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      field: 'name', // #2606
       steps,
     };
   }
@@ -6709,7 +6718,7 @@ function createAgentInner(opts) {
     };
   }
   /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
-  const otherCase = hasFolder && !fs.existsSync(workerDir(name)) ? folderOtherCase(name) : null;
+  const otherCase = hasFolder ? folderOtherCase(name) : null;   // review 3: read from the listing, so any disk answers it
   if (otherCase) {
     return {
       outcome: OUTCOME.REFUSED,

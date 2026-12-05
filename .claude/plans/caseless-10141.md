@@ -58,3 +58,16 @@ nameHeld assertion turns it red on Linux CI.
 - [NIT] dry-run not restored in a finally: the forget test is gone.
 Mutants: removedOtherCase exact (2 red), isRemoved caseless (2 red), creation ignoring other case (1), folderOtherCase
 exact (1). Faked-linux server files pass; main's fail.
+
+#### Iteration 3: Round 3 (Sonnet, blind, whole branch)
+- [WARNING, measured] The other-case folder sentence never ran on a case-folding disk (it hung on existsSync). Fixed: the
+  spelling comes from the folder listing on any disk, and the test asserts the sentence everywhere; dropping the branch
+  turns it red on this Mac.
+- [WARNING, reasoned] The server guard folds case while isRemoved does not: deliberate (the card's call), now said in
+  both comments. Weakest premise above.
+- Found while fixing: teamseed.test pins create's exact removed-list sentence as text, and the combined sentence broke it.
+  The other-case refusal is now its own return with its own words ("Leo is on your removed list, and names that differ
+  only by capitals are the same name to Kosmos ..."); the exact sentence is unchanged.
+- [NIT] teamseed's and setup-assistant's pre-checks stay exact; createAgent's refusal holds for both. Accepted.
+- [NIT] nameHeld reads the workers root once when the exact folder is absent; folders recorded elsewhere are not
+  scanned. Accepted.
