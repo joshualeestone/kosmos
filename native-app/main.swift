@@ -1875,7 +1875,7 @@ let kRelaunchHandoffTTL: TimeInterval = 30  // a relaunch's fresh copy launches 
 let kRelaunchQuietEnvKey = "KOSMOS_RELAUNCH_QUIET"
 /* kosmos#10116 review 4: a restart made while the window was put away (closed while Kosmos keeps running, or in the Dock)
    opens the fresh copy the same way, so a laptop that keeps Kosmos running with its window closed still moves onto the
-   update without its window reappearing. "hidden" or "mini"; one-shot, as the quiet key. */
+   update without its window reappearing. "hidden", "mini" or "apphidden" (Cmd-H); one-shot, as the quiet key. */
 let kRelaunchPutAwayEnvKey = "KOSMOS_RELAUNCH_PUTAWAY"
 func consumePutAwayRelaunch() -> String? {
     let v = ProcessInfo.processInfo.environment[kRelaunchPutAwayEnvKey]
@@ -2978,6 +2978,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // review 4: read once, at launch, before this process restarts anything. review 5: and only when this launch IS a restart
         // (the handoff), since the marker is stored and nothing clears it in connect mode: a launch the person made later is not a came-back.
         cameBackAtLaunch = handoff ? relaunchedAtVersion : nil
+        cameBackFor = handoff ? UserDefaults.standard.string(forKey: Self.relaunchedTargetKey) : nil
+        // review 6: from launch, so the wake that starts an update look (connect looks on wake) is itself counted.
+        connectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.lastWakeUptime = ProcessInfo.processInfo.systemUptime
+        }
         let other = otherRunningInstance()
         if shouldDeferToExistingInstance(handoff: handoff, otherRunning: other != nil) {
             logLine("#2124: another Kosmos instance is already running; activating it and exiting this duplicate")
@@ -3340,7 +3346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch startPutAway {
         case "hidden": logLine("#10116: opened with the window closed, as it was before the restart")
         case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)   // shown, then to the Dock (it is seen briefly)
-        case "apphidden": window.makeKeyAndOrderFront(nil); NSApp.hide(nil)   // review 5: Cmd-H, so Cmd-Tab brings the window back
+        case "apphidden": window.orderBack(nil); NSApp.hide(nil)   // review 5: Cmd-H, so Cmd-Tab brings it back; behind, so no flash
         default: window.makeKeyAndOrderFront(nil)
         }
     }
@@ -4231,7 +4237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         installedUpdate = v
         // review 3: the self-restart is promised only while its loop runs for this version.
         let note = connectRestartFor == v
-            ? "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or press Restart now."
+            ? "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or you can press Restart now."
             : "Kosmos \(v) is installed. Restart Kosmos to start using it."
         showUpdateOffer(v, note: note, installed: true)
     }
@@ -4243,6 +4249,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var relaunchPutAway: String?
     /// review 4: the #1182 marker as it stood at launch. The live value is written by any restart this process tries.
     private var cameBackAtLaunch: String?
+    private var cameBackFor: String?
+    /// review 6: since when the Mac has been idle but held busy (display or microphone) for this loop.
+    private var connectBusySince: Date?
+    /// review 6: a Mac held busy without input this long (a keep-awake app, a virtual microphone) stops the self-restart and
+    /// the bar says plainly to restart, rather than promise a restart that may never come.
+    static let connectBusyCeiling: TimeInterval = 24 * 3600
+    /// review 6: refuse only the version the restart came back from; a later one gets its own try. A marker from before the
+    /// target was stored (cameFor nil) refuses as before.
+    static func cameBackRefuses(came: String?, cameFor: String?, running: String?, v: String) -> Bool {
+        guard let came, came == running else { return false }
+        return cameFor == nil || cameFor == v
+    }
     /// review 4: the last wake from sleep (systemUptime), so time asleep never counts as a person away.
     private var lastWakeUptime: TimeInterval?
     private var connectWakeObserver: NSObjectProtocol?
@@ -4307,9 +4325,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// review 4: how the window was put away, for the next process to open it the same way: "mini" (in the Dock), "hidden"
     /// (closed while Kosmos stays running), or nil (shown).
     private var connectWindowPutAwayState: String? {
-        if NSApp.isHidden { return "apphidden" }   // review 5: the whole app hidden; its window reads not visible too
         guard let w = window else { return "hidden" }
-        return w.isMiniaturized ? "mini" : (!w.isVisible ? "hidden" : nil)
+        if w.isMiniaturized { return "mini" }
+        // review 5: the whole app hidden (Cmd-H); its window reads not visible too. review 6: unless the window was closed first,
+        // which isVisible cannot tell under Cmd-H, so windowShouldClose records it and the window coming back clears it.
+        if NSApp.isHidden { return windowClosedByPerson ? "hidden" : "apphidden" }
+        return !w.isVisible ? "hidden" : nil
     }
 
     /// review 5: the one reason the rule waits, read again from the same signals, so a Mac stuck on one can be told apart.
@@ -4328,7 +4349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         var out: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&out) == kIOReturnSuccess, let d = out?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return nil }
         let names = d.compactMap { pid, list -> String? in
-            guard list.contains(where: { ($0["AssertType"] as? String) == (kIOPMAssertPreventUserIdleDisplaySleep as String)
+            guard list.contains(where: { [kIOPMAssertPreventUserIdleDisplaySleep as String, "NoDisplaySleepAssertion"].contains(($0["AssertType"] as? String) ?? "")
                                          && (($0["AssertLevel"] as? Int) ?? 255) > 0 }) else { return nil }
             return NSRunningApplication(processIdentifier: pid_t(pid.int32Value))?.localizedName ?? "pid \(pid)"
         }
@@ -4345,18 +4366,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard computerMode == .connect, connectRestartFor != v else { return }
         /* review 3 (#1182): this process is the one a restart came back to, at the version it started from. Restarting again
            cannot help and would repeat every few minutes, so only the offer stays. Read as it stood at launch (review 4). */
-        if let came = cameBackAtLaunch, came == runningAppVersion() {
-            logLine("#10116: this app came back from a restart at \(came); \(v) is offered, not restarted onto")
+        if Self.cameBackRefuses(came: cameBackAtLaunch, cameFor: cameBackFor, running: runningAppVersion(), v: v) {
+            logLine("#10116: this app came back from a restart at \(cameBackAtLaunch ?? "?"); \(v) is offered, not restarted onto")
             return
         }
         connectRestartFor = v
         connectLastWhy = nil
-        if connectWakeObserver == nil {
-            connectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.lastWakeUptime = ProcessInfo.processInfo.systemUptime
-            }
-        }
+        connectBusySince = nil
         logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
     }
@@ -4376,7 +4392,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
         if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
                                    downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
-                                   busy: Self.macBusyWithoutInput()) == .wait { noteConnectWait(connectWaitWhy(idle: idle)); again(); return }
+                                   busy: Self.macBusyWithoutInput()) == .wait {
+            let why = connectWaitWhy(idle: idle)
+            if why.hasPrefix("the display is held awake") || why == "a microphone is in use" {
+                let since = connectBusySince ?? Date(); connectBusySince = since
+                if Date().timeIntervalSince(since) >= Self.connectBusyCeiling {
+                    logLine("#10116: \(why), with no input, for 24 hours; not restarting onto \(v) by itself, the bar asks")
+                    connectRestartFor = nil
+                    if installedUpdate == v { showInstalledOffer(v) }
+                    return
+                }
+            } else { connectBusySince = nil }
+            noteConnectWait(why); again(); return
+        }
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4403,7 +4431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                            "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
             } else { UserDefaults.standard.removeObject(forKey: Self.connectReturnKey) }
             UserDefaults.standard.synchronize()   // review 2: as carryWhatsNewKey, written before this process goes
-            logLine("#10116: nobody has used this Mac for \(Int(Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
+            logLine("#10116: nobody has used this Mac for \(Int(NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
             logToSystem("#10116: restarting onto an installed update while idle")
             self.connectRestartFor = nil
             self.relaunch(mine: self.runningAppVersion() ?? "unknown", theirs: v, target: target, waited: 0, asked: false, askedBefore: true)
@@ -6267,6 +6295,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        read after the fact; this is a value the next launch has to branch on, and
        parsing our own log back would make a sentence load-bearing. */
     private static let relaunchedAtKey = "kosmos.relaunchedAtVersion"
+    /// kosmos#10116 review 6: the version that restart was for, so a came-back process refuses that one only, not every later one.
+    private static let relaunchedTargetKey = "kosmos.relaunchedTargetVersion"
     private var relaunchedAtVersion: String? {
         get { UserDefaults.standard.string(forKey: Self.relaunchedAtKey) }
         set { UserDefaults.standard.set(newValue, forKey: Self.relaunchedAtKey) }
@@ -7153,6 +7183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            this version. The failure path below clears it again for a silent restart (nothing reopened);
            after a restart the person asked for, it stays, and the next launch says so honestly. */
         relaunchedAtVersion = mine
+        UserDefaults.standard.set(theirs, forKey: Self.relaunchedTargetKey)   // kosmos#10116 review 6: which version it was for
 
         /* 🛑 NEVER QUIT UNTIL THE REPLACEMENT IS ACTUALLY COMING. Terminating
            first and hoping is how a person ends up with no Kosmos at all, which
@@ -7614,9 +7645,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // way, but the point of hiding rather than closing is that re-showing
         // the window later doesn't need to reload or re-authenticate anything.
         logLine("windowShouldClose: hiding (stay-running mode)")
+        windowClosedByPerson = true   // kosmos#10116 review 6
         voice?.hostCancel("window hidden")   // #4409: a hidden window never leaves the mic on
         window.orderOut(nil)
         return false
+    }
+
+    /// kosmos#10116 review 6: the window was closed (kept running) and has not been shown since.
+    private var windowClosedByPerson = false
+    func windowDidBecomeKey(_ notification: Notification) { windowClosedByPerson = false }
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w.occlusionState.contains(.visible) { windowClosedByPerson = false }
     }
 
     // #4409: minimised is out of sight too.
@@ -10945,7 +10984,18 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
     start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
     start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
-    let expected = 53
+    func came(_ c: String?, _ cFor: String?, _ running: String?, _ v: String, _ expect: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.cameBackRefuses(came: c, cameFor: cFor, running: running, v: v)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "refuse=\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    came("1.0", "1.1", "1.0", "1.1", true, "#10116 review 6: came back from the restart to 1.1: 1.1 is offered only")
+    came("1.0", "1.1", "1.0", "1.2", false, "#10116 review 6: a later version gets its own try")
+    came("1.0", nil, "1.0", "1.2", true, "#10116 review 6: a marker from before the target was kept refuses as before")
+    came("1.0", "1.1", "1.1", "1.2", false, "#10116: the restart worked (running is not the marker): no refusal")
+    came(nil, nil, "1.0", "1.1", false, "#10116 review 5: a launch the person made (no came-back): no refusal")
+    let expected = 58
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
