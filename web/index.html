@@ -48305,8 +48305,11 @@ function dmNotSentWhere(unsure, files) {
    Held in every box that sends words to an agent: the chat (sendTalk), a room (pjPostSend), a project's thread
    (pjSend, keyed by the picked agent), the Terminal tab (sendTerm), a task's messages (tkSayPost) and the setup
    assistant's bar (asbSend, when it goes to the guide agent; the hosted assistant is no agent). Not Retry on a sent
-   bubble (dmRetrySend): those words already went once. */
-const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the Add a file button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
+   bubble (dmRetrySend): those words already went once. Not the New task dialog or an agent's instructions: those are
+   forms written on purpose, not a message pasted into a box. */
+const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
+// For the boxes with no + button (a project's thread, the Terminal tab, a task's messages, the setup assistant).
+const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with the agent, or in the project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
 const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> { words the line was last shown for, when }
 const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these words" for two minutes, then asks again
 /* No lookbehind: the page must still parse on iOS 16.0 to 16.3 (the app's floor), whose WebKit has none, and one
@@ -48314,12 +48317,16 @@ const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these word
 function holdsPhoneFileAddress(s) {
   return /(^|[^A-Za-z0-9+.-])[Ff][Ii][Ll][Ee]:\/\/(\/private)?\/var\/(mobile|containers)\//.test(String(s || ''));
 }
-function phoneFileHold(key, text, el) {
+function phoneFileHold(key, text, el, line) {
   const t = String(text || '');
   const w = PHONE_FILE_WARNED[key];
   if (!holdsPhoneFileAddress(t) || (w && w.t === t && Date.now() - w.at < PHONE_FILE_ARM_MS)) { PHONE_FILE_WARNED[key] = null; return false; }
   PHONE_FILE_WARNED[key] = { t, at: Date.now() };
-  if (el) el.textContent = PHONE_FILE_LINE;
+  const said = line || PHONE_FILE_LINE;
+  if (el) {
+    if (el.textContent === said) { el.textContent = ''; setTimeout(() => { el.textContent = said; }, 50); }   // the same line again is read out again, not a dead press
+    else el.textContent = said;
+  }
   return true;
 }
 async function sendTalk(text, attachment) {
@@ -79005,7 +79012,7 @@ async function tkSayPost() {
   const text = (input && input.value || '').trim();
   if (msg) msg.textContent = '';
   if (!text) return;
-  if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg)) return;   // kosmos#9923
+  if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923
   /* Capture the task this send is FOR. TK_OPEN is a live global, so if the person
      opens a different task while the POST is in flight, clearing the input or
      writing the message band against the current TK_OPEN would wipe the NEW task's
@@ -89427,7 +89434,7 @@ async function pjSend() {
   }
   if (!text) { msg.textContent = 'Say something first.'; pjAnnounce(msg.textContent); return; }
 
-  if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }   // kosmos#9923
+  if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg, PHONE_FILE_LINE_ELSEWHERE)) { pjAnnounce(PHONE_FILE_LINE_ELSEWHERE); return; }   // kosmos#9923
   PJ_SENDING = true;
   /* ⚠️ THE FLIGHT REMEMBERS WHERE IT TOOK OFF (round 37). Back is not
      disabled during a send, and a flight can honestly run ~15s -- so its
@@ -89756,7 +89763,7 @@ async function sendTerm() {
   const text = (say.value || '').trim();
   if (!text) return;
   if (TERM_SENDING) { if (msg) msg.textContent = 'Still sending your last message. Try again in a moment.'; return; }
-  if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;   // kosmos#9923
+  if (phoneFileHold('term:' + CURRENT.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923
   TERM_SENDING = true;
   const sentName = CURRENT.sessionName;
   const name = CURRENT.name || sentName;
@@ -99656,7 +99663,7 @@ async function asbSend() {
   }
   const row = asbGuideRow();
   if (!text || ASB.sending || !row) return;
-  if (phoneFileHold('asb:' + row.sessionName, text, msg)) return;   // kosmos#9923: the setup assistant is an agent too
+  if (phoneFileHold('asb:' + row.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923: the setup assistant is an agent too
   ASB.sending = true;
   document.getElementById('asp-send').disabled = true;
   msg.textContent = backNow ? ASB_FALLBACK_BACK : '';

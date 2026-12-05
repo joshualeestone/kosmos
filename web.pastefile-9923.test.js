@@ -2,9 +2,10 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#9923: the board page holds a message holding a file's address on a phone on the first Send, in the chat with
- * an agent (sendTalk) and in a room (pjPostSend), as the iPhone app does (ios/Kosmos/BoardLogic.swift). These run the
- * page's own functions.
+ * kosmos#9923: the board page holds a message holding a file's address on a phone on the first Send, in every box that
+ * sends a person's words to an agent (sendTalk, pjPostSend, pjSend, sendTerm, tkSayPost, asbSend), as the iPhone app
+ * does (ios/Kosmos/BoardLogic.swift). These run the page's own functions; web.term-compose-967.test.js runs sendTerm
+ * with the real hold.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,9 +25,9 @@ function line(sig) {
 }
 function load() {
   // eslint-disable-next-line no-new-func
-  return new Function(line('const PHONE_FILE_LINE = ') + '\n' + line('const PHONE_FILE_WARNED = ') + '\n' + line('const PHONE_FILE_ARM_MS = ') + '\n'
+  return new Function(line('const PHONE_FILE_LINE = ') + '\n' + line('const PHONE_FILE_LINE_ELSEWHERE = ') + '\n' + line('const PHONE_FILE_WARNED = ') + '\n' + line('const PHONE_FILE_ARM_MS = ') + '\n'
     + grab('function holdsPhoneFileAddress(') + '\n' + grab('function phoneFileHold(') + '\n'
-    + 'return { holdsPhoneFileAddress, phoneFileHold, PHONE_FILE_LINE, PHONE_FILE_WARNED };')();
+    + 'return { holdsPhoneFileAddress, phoneFileHold, PHONE_FILE_LINE, PHONE_FILE_LINE_ELSEWHERE, PHONE_FILE_WARNED };')();
 }
 
 test('kosmos#9923: a phone file address is found the way the iPhone app finds it', () => {
@@ -77,12 +78,12 @@ test('kosmos#9923: the first Send is held with the line; the same words again go
 
 test('kosmos#9923: every box that sends words to an agent asks before it sends', () => {
   const cases = [   // [function, the hold, the first line that changes anything for the send]
-    ['async function sendTalk(', "phoneFileHold('talk:' + CURRENT.sessionName, text, document.getElementById('d-say-msg'))", 'TALK_SENDING = true'],
+    ['async function sendTalk(', "if (phoneFileHold('talk:' + CURRENT.sessionName, text, document.getElementById('d-say-msg'))) return;", 'TALK_SENDING = true'],
     ['async function pjPostSend(', "if (phoneFileHold('room:' + PJ_CURRENT, text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }", 'PJ_POSTING = true'],
-    ['async function pjSend(', "if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }", 'PJ_SENDING = true'],
-    ['async function sendTerm(', "if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;", 'TERM_SENDING = true'],
-    ['async function tkSayPost(', "if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg)) return;", 'go.disabled = true'],
-    ['async function asbSend(', "if (phoneFileHold('asb:' + row.sessionName, text, msg)) return;", '  ASB.sending = true;\n'],
+    ['async function pjSend(', "if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg, PHONE_FILE_LINE_ELSEWHERE)) { pjAnnounce(PHONE_FILE_LINE_ELSEWHERE); return; }", 'PJ_SENDING = true'],
+    ['async function sendTerm(', "if (phoneFileHold('term:' + CURRENT.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;", 'TERM_SENDING = true'],
+    ['async function tkSayPost(', "if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;", 'go.disabled = true'],
+    ['async function asbSend(', "if (phoneFileHold('asb:' + row.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;", '  ASB.sending = true;\n'],
   ];
 
   for (const [sig, call, start] of cases) {
@@ -90,7 +91,7 @@ test('kosmos#9923: every box that sends words to an agent asks before it sends',
     const at = body.indexOf(call);
     assert.ok(at > 0, sig + ' holds it');
     assert.ok(body.indexOf(start) > at, sig + ' before the send starts');
-    const textAt = sig === 'async function sendTalk(' ? body.indexOf('sendTalk(text') : body.indexOf('const text = ');
+    const textAt = sig === 'async function sendTalk(' ? body.indexOf('if (!CURRENT) return;') : body.indexOf('const text = ');   // sendTalk's words are its argument
     assert.ok(textAt >= 0 && at > textAt, sig + ' on the words as they go');
   }
   const talk = grab('async function sendTalk(');
@@ -109,4 +110,19 @@ test('kosmos#9923: the page holds no lookbehind, which iOS 16.0 to 16.3 cannot p
   const hits = scripts.join('\n').split('\n').filter((l) => /\(\?<[!=]/.test(l));
   assert.deepEqual(hits, []);
   assert.ok(/\(\?<[!=]/.test('/(?<!x)y/'), 'CONTROL: the probe finds one');
+});
+
+test('kosmos#9923: boxes with no + button say where to add the file; the same line again is read out again', async () => {
+  const api = load();
+  assert.match(api.PHONE_FILE_LINE, /the \+ button instead/);
+  assert.match(api.PHONE_FILE_LINE_ELSEWHERE, /in your chat with the agent, or in the project's room/);
+  const el = { textContent: '' };
+  const words = 'file:///var/mobile/Library/SMS/a.pdf';
+  api.phoneFileHold('term:april', words, el, api.PHONE_FILE_LINE_ELSEWHERE);
+  assert.equal(el.textContent, api.PHONE_FILE_LINE_ELSEWHERE);
+  api.PHONE_FILE_WARNED['term:april'].at -= 121000;
+  assert.equal(api.phoneFileHold('term:april', words, el, api.PHONE_FILE_LINE_ELSEWHERE), true);
+  assert.equal(el.textContent, '', 'cleared first, so the live region speaks it again');
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(el.textContent, api.PHONE_FILE_LINE_ELSEWHERE, 'then written back');
 });
