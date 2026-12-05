@@ -1766,7 +1766,9 @@ function trustAgentFolder(name, opts) {
     /* kosmos#9419: a default-account agent off Windows has nothing written here: its trust goes into its private home
        when the restart launches it (the supervisor), so the route says so rather than report a write that did not happen. */
     if (personCodexHomeSkipped(job.configDir, !job.configDir)) return { wrote: false, runner: 'codex', because: 'its folder trust is written into its own Codex home when it starts' };
-    try { trustCodexFolder(folder, job.configDir, !job.configDir); return { wrote: true, runner: 'codex' }; }
+    /* kosmos#10032 review 4: say when the entry was already there, as the claude arm below does, so a restart that
+       changed nothing keeps its own "Nothing was changed." (trustCodexFolder answers false for an entry it found). */
+    try { const added = trustCodexFolder(folder, job.configDir, !job.configDir); return { wrote: true, runner: 'codex', already: added === false }; }
     catch (err) { return { wrote: false, runner: 'codex', because: String((err && err.message) || err) }; }
   }
   /* #3296: a gemini agent clears its folder-trust gate with --skip-trust at launch
@@ -3806,13 +3808,14 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   const key = codexTrustKey(dir);
   let seen = '';
   try { seen = fs.readFileSync(cfg, 'utf8'); } catch { /* first entry ever */ }
-  if (seen.includes(key)) return;
+  if (seen.includes(key)) return false;   // already there: nothing written (kosmos#10032 review 4 reads this)
   fs.mkdirSync(codexHome, { recursive: true });
   const locked = require('./filelock').withFileLock(cfg, () => appendCodexTrust(cfg, key), {
     busy: 'another Kosmos change to the codex config did not finish in time, so the folder trust was not written',
     cannotAccess: 'we could not get exclusive access to the codex config, so the folder trust was not written',
   });
   if (!locked.ok) throw new Error(locked.because);
+  return locked.value !== false;   // false only when the locked check found it there first
 }
 
 /* The heading trustCodexFolder writes for `dir`. */
@@ -3834,7 +3837,7 @@ function codexTrustKey(dir) {
 function appendCodexTrust(cfg, key) {
   let text = '';
   try { text = fs.readFileSync(cfg, 'utf8'); } catch { /* first entry ever */ }
-  if (text.includes(key)) return;
+  if (text.includes(key)) return false;
   /* #5434 slice 8: still an APPEND, now flushed (#5431). Not a whole rewrite through writeSecret
      like the forget: codex writes this file itself (its trust dialog, its model choice) and does
      not take our lock, and an append cannot lose a codex edit made between our read and our
