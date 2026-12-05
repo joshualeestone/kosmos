@@ -108,6 +108,12 @@ Mac. The plan's device list below is what still needs a phone.
   page before the first frame for the new Mac (a state write during apply; the read loops also call macIs first).
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
   the grace ends and the room closes (the Agents tab's same grace; no message in between).
+- Back on the Projects list with no room open falls to the Activity's default, as it did when the tab was the board
+  page (no WebView-history Back handler exists to lose).
+- Closing a board page opened from Projects loads the board's Projects page under the list (so a room page left
+  hidden there never marks posts seen); check that the reload is not seen as a flash.
+- One not-confirmed post is remembered per room (the iPhone keeps a list): a second one replaces the first, whose words
+  are then never cleared if it turns up later. Named, not ported in this piece.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

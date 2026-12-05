@@ -263,7 +263,7 @@ object Rooms {
             // the same from one read to the next (the iPhone's fallback is its place on the page, which shifts with
             // every new post and shows the line twice).
             val fallbackId = "k|" + ((row["key"] as? String)
-                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${listOf("text", "from", "because").joinToString("\u0000") { (row[it] as? String).orEmpty() }.hashCode().toUInt().toString(16)}")
+                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${listOf("text", "from", "because").joinToString("\u0000") { (row[it] as? String).orEmpty() }}")
             when (row["kind"]) {
                 "post" -> {
                     val id = row["id"] as? String ?: return@forEachIndexed
@@ -572,7 +572,7 @@ object Rooms {
     const val unsureLine = "We could not tell whether that was posted. Check the room before posting it again."
 
     /** Words compared as the board compares them: runs of whitespace as one space, trimmed (the iPhone's flatText). */
-    fun flat(s: String): String = s.trim().replace(Regex("\\s+"), " ")
+    fun flat(s: String): String = s.trim().replace(Regex("(?U)\\s+"), " ")   // (?U): Unicode spaces too, as Swift's
 
     /**
      * A post that could not be told, found in the room after all (the iPhone's settledPosts, for one post): the person's
