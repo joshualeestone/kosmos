@@ -103,7 +103,8 @@ function hasContent(name) {
        (or on a family's Kosmos), whatever the switch says. Switch off with the policy allowing, it writes nothing.
        Asked here in that order, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
        read a failed read as "no", which would turn "could not look" into "nothing to deliver" and call every agent
-       carrying the block STALE. A failed read of either source is CANNOT TELL. */
+       carrying the block STALE. A failed read of either source is CANNOT TELL, including an unreadable switch on a
+       Kosmos whose policy stops the community. */
     case 'community': return safe(() => { const mode = communityMode(); return mode === null ? null : mode !== 'off'; });
     default: return null;
   }
@@ -116,12 +117,13 @@ function communityMode() {
   if (communityModeMemo !== undefined) return communityModeMemo;
   communityModeMemo = (() => {
     try {
+      const cb = require(path.join(REPO, 'engine', 'communityblock.js'));   // loaded first: the row's count needs it too
       const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
       if (!sw || sw.ok !== true) return null;
       const allows = require(path.join(REPO, 'engine', 'orgpolicy.js')).communityAllows();
       if (!allows || allows.ok !== true) return 'stopped';
       if (sw.on !== true) return 'off';
-      const body = require(path.join(REPO, 'engine', 'communityblock.js')).blockBody();
+      const body = cb.blockBody();
       return String(body || '').length > 0 ? 'on' : null;
     } catch { return null; }
   })();
@@ -246,7 +248,14 @@ let undelivered = 0; let stale = 0; let cannotTell = 0; let awaiting = 0;
 let currentDoctrine = null; let colleaguesShort = false;
 for (const name of names) {
   const marker = '<!-- kosmos:' + name + ':start -->';
-  const have = agents.filter((a) => text[a].includes(marker));
+  let have = agents.filter((a) => text[a].includes(marker));
+  /* #9975: the community markers hold either the rules or the stopped lines, so a carrier counts only when it holds the
+     kind this mode writes; the wrong kind is not delivered. Switch off, any carrier is STALE, so the markers are enough. */
+  if (name === 'community' && (communityMode() === 'on' || communityMode() === 'stopped')) {
+    const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
+    const wantStopped = communityMode() === 'stopped';
+    have = have.filter((a) => cb.isStoppedSection(text[a]) === wantStopped);
+  }
   if (name === 'doctrine') {
     /* 🔑 THE WORKING RULES ARE CONSENTED, NOT SWEPT (#539). An agent is current
        when every section is in its file, inside the managed span or as its own
