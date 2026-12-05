@@ -48,3 +48,6 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 #### Iteration 5
 - [LOW] the own-message filter ran only on mine=1, so --built and --mine --built disagreed --> FIXED (every list read with the agent's own token; pinned)
 - [NIT] an old key-only token compares names by key, looser than the engine's exact rule --> KEPT, said in the comment: it can only leave a row out, never add one, and it is the rule mine=1 already uses for who the caller is
+
+#### Iteration 6
+- [NIT] Clean. Taken: the own-message comment now names the twin-key edge (a named token whose key another agent shares is not matched to a row stored under the key, so its own message can still light its row; mine=1 has the same rule); a test title that claimed more than its body.
