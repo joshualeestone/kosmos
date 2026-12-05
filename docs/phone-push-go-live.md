@@ -428,7 +428,7 @@ waiting-agent receiver. `android/evidence/vc3-4165/` and
 **The coordinator serves the Digital Asset Links file** [code merged; Josh for the deploy]:
 - Where: `https://login.kosmosplus.com/.well-known/assetlinks.json`.
 - How: plain HTTPS, 200 with no redirect, `Content-Type: application/json`, no auth.
-- What it must say before a store release: package `io.kosmos.app`, relation
+- What it says (and must, for any store release): package `io.kosmos.app`, relation
   `delegate_permission/common.handle_all_urls`, and two fingerprints (both served, #4761):
   - the upload key's SHA-256 (`21:4A:61:04:67:09:08:20:B0:05:DC:40:D9:EC:EE:09:65:84:44:2E:40:AB:0F:DC:0F:EF:32:E6:EC:43:78:E8`);
   - the Play app-signing key's SHA-256 (`80:F5:EA:EB:4E:0A:DF:DA:8E:03:95:4D:C5:FD:68:A9:37:78:79:A1:7B:2E:8E:DE:21:74:9D:8F:8F:DA:68:D8`),

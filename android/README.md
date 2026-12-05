@@ -223,8 +223,9 @@ Which fingerprints go in that list:
 - **The Play app-signing key** (`80:F5:EA:EB:...:68:D8`, #4761). With Play App
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
   ours; without that fingerprint in the list every Play install shows a URL bar.
-  Read it from Play Console, App integrity, App signing key certificate. It is worth
-  comparing with the list above after each Play upload, since Play could rotate it.
+  Read it from Play Console, App integrity, App signing key certificate. After each
+  Play upload, compare it in full with `tools/assetlinks.template.json` and with what
+  the login site serves (the Android release runbook has a step for this).
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
@@ -288,11 +289,11 @@ If Chrome refuses to follow the `intent://` link, the page notices it is still o
 screen after a moment, says so, and the next tap opens the address in the browser view
 with the URL bar.
 
-**Not yet seen on a device.** Measured on a phone once a Mac runs a tunnel release
-carrying #161:
-- Chrome drops the URL bar for the runtime-added origin.
-- The tap still counts as a user gesture after the handoff fetch, so Chrome follows the
-  `intent://` link.
+**Seen on a device on 2026-10-13** (a Play-installed copy, #4761): "Open my Kosmos"
+opened a person's own address full screen, so Chrome followed the `intent://` link
+after the handoff fetch and dropped the URL bar for the runtime-added origin.
+
+**Not yet seen on a device:**
 - What Back does from the board, and whether repeated opens stack boards in the task.
 - Turning the phone while the board is opening opens it once, not twice.
 - An open without this app's nonce (for example `adb shell am start -a
