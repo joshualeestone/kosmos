@@ -204,3 +204,20 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
 - NITs (accepted): the exit-code comment, the header's taskFilePath claim, the rootsFor comment (parameters, "pure"),
   and the shadowed `real` (renamed `outside`).
 - Live: product exit 1, NOT A SANDBOX; LAUNCH at the real home exit 1 with the own: row; no spawn, no write (logger).
+
+### PigeonPete's loop, round 7 (Sonnet, blind): no BLOCKER; four WARNINGs, four NITs
+- WARNING (reasoned from install/kosmos, accepted): the real board's port is per account (16180 for uid 501, else
+  16181 + uid % 3999), so on Linux uid 1000 a sandbox on 17181 read Isolated. Both 16180 and this account's port count
+  as real now (uid read from the process, injectable as opts.uid). Tests; mutant red.
+- WARNING (measured by the reviewer, accepted): a sandbox HOME apart from the sandbox variables was not own, so its
+  runners folder read NOT ISOLATED. The board's home is own when it passes trustedOwn (the real home never does).
+  Test with HOME apart from every variable; mutant red (the first version of the test set AGENT_WORKFORCE_HOME to the
+  same folder and could not fail; caught by the mutant).
+- WARNING (measured, accepted): a drive root (C:\) lost its separator and was no path at all, so a sandbox there was
+  trusted. Roots keep their separator in both normalisers. Test; mutant red.
+- WARNING (declined, as round 5): only Linux can exit 0; the header already says why.
+- NIT (accepted): PORT=0 or a word: the agents call 16180 (Number(PORT) || 16180). Both ports are judged. Tests.
+- NIT (accepted): KOSMOS_INSTALL_GATE_LOG (server.js) added to the settings.
+- NIT (declined): the "writes nothing" test reads only the sandbox; the spawn and write logger run in the plan is
+  the whole-system check, rerun each round.
+- CONVENTION (accepted): the header says it loads the engine's modules, which start nothing.

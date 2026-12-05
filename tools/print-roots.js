@@ -14,7 +14,7 @@
  * its default-account agents share, and on Windows the account's Claude folder they use. Network endpoints (the relay,
  * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
  *
- * Read-only: it asks the engine's own pure resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
+ * Read-only (it does load the engine's modules, create.js among them, which start nothing): it asks the engine's own resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
  * the Windows task-file folder (as engine/win32job.js builds it), the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
  * no task, so it is safe to run beside a live board.
  *
@@ -57,6 +57,7 @@ const SETTING_FOLDERS = [
   [['AGENT_WORKFORCE_TUNNEL_STATE'], 'the remote-access state', 'engine/remote.js'],
   [['KOSMOS_HOME'], 'the Kosmos install remote access runs from', 'engine/remote.js'],
   [['KOSMOS_INSTALLED_HOME'], 'the install the board updates', 'engine/update.js, server.js'],
+  [['KOSMOS_INSTALL_GATE_LOG'], 'the install gate\'s log file', 'server.js'],
   [['KOSMOS_HOWHINT_ROOT'], 'the folder the how-to hints are marked in', 'engine/howhint.js'],
   [['SECRETS_DIR'], 'the secrets folder feedback is pulled with', 'engine/feedbackpull.js'],
   [['XDG_CONFIG_HOME'], 'the config home Muse reads', 'engine/musestatus.js'],
@@ -208,7 +209,7 @@ function samePath(a, b, platform = process.platform) {
     if (platform === 'win32') s = s.replace(/\//g, '\\');
     // Review 5: Windows and the default Mac disk (APFS) both ignore case.
     if (platform === 'win32' || platform === 'darwin') s = s.toLowerCase();
-    return s.length > 1 ? s.replace(/[\\/]+$/, '') : s;
+    return s.length > 1 && s !== p.parse(s).root ? s.replace(/[\\/]+$/, '') : s;   // round 7: a root (C:\\, /) keeps its separator
   };
   return norm(a) === norm(b);
 }
@@ -224,7 +225,7 @@ function relation(a, b, platform = process.platform) {
     v = p.normalize(v);
     if (platform === 'win32') v = v.replace(/\//g, '\\');
     if (platform === 'win32' || platform === 'darwin') v = v.toLowerCase();
-    return v.length > 1 ? v.replace(/[\\/]+$/, '') : v;
+    return v.length > 1 && v !== p.parse(v).root ? v.replace(/[\\/]+$/, '') : v;
   };
   const x = norm(a), y = norm(b), sep = p.sep;
   if (!p.isAbsolute(x) || !p.isAbsolute(y)) return null;
@@ -258,7 +259,10 @@ function trustedOwn(d, anchors, platform) {
 }
 function ownFolders(env, before = env, platform = process.platform) {
   const anchors = realAnchors(env, platform);
-  return [...new Set(SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean))].filter((d) => trustedOwn(d, anchors, platform));
+  /* Round 7: the board's own home is the sandbox's too when it is set away from the real install (a tester puts the
+     runners and sign-in folders under it). The real home never passes trustedOwn. */
+  const homes = platform === 'win32' ? [env.USERPROFILE, before.USERPROFILE] : [env.HOME, before.HOME];
+  return [...new Set([...SANDBOX_VARS.flatMap((k) => [env[k], before[k]]), ...homes].filter(Boolean))].filter((d) => trustedOwn(d, anchors, platform));
 }
 function untrustedOwn(env, before = env, platform = process.platform) {
   const anchors = realAnchors(env, platform);
@@ -452,10 +456,18 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     flagged.push({ key: 'login', label: 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')', value: 'the real one',
       source: 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own' });
   }
-  /* Round 4: server.js listens on PORT, else 16180, the port the real agents and the app call. A sandbox on it, while the
-     real board is down, answers them. */
-  if (sandboxed && (!env.PORT || Number(env.PORT) === 16180)) {
-    flagged.push({ key: 'port', label: 'the port the board listens on', value: '16180, the real board\'s', source: env.PORT ? 'PORT' : 'no PORT (server.js: PORT, else 16180)' });
+  /* Round 4, round 7: a real board's port. install/kosmos starts this account's board on 16180 for uid 501 and on
+     16181 + (uid % 3999) for any other account, and 16180 is uid 501's board on any Mac. server.js listens on
+     Number(PORT || 16180); its agents call Number(PORT) || 16180 (engine/create.js), so PORT=0 or a word listens on
+     one port and points the agents at 16180. Either one on a real board's port is flagged. */
+  if (sandboxed) {
+    const uid = opts.uid !== undefined ? opts.uid : (typeof process.getuid === 'function' ? process.getuid() : null);
+    const real = new Set([16180]);
+    if (platform !== 'win32' && Number.isInteger(uid) && uid !== 501) real.add(16180 + 1 + (uid % 3999));
+    const listens = Number(env.PORT || 16180), calls = Number(env.PORT) || 16180;
+    const hit = [listens, calls].find((n) => real.has(n));
+    if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
+      source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
   }
   let tmux = null;
   if (sandboxed && platform !== 'win32') {

@@ -525,3 +525,27 @@ test('kosmos#9942 (PigeonPete round 6): a full Linux sandbox reads Isolated, exi
   const out = []; roots.print(r, (l) => out.push(l));
   assert.match(out[out.length - 1], /^Isolated/);
 });
+
+test('kosmos#9942 (PigeonPete round 7): the real board\'s port is per account, and a PORT the agents cannot use points them at 16180', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const port = (p, uid) => roots.report({ ...sb, PORT: p }, 'linux', { uid }).flagged.some((x) => x.key === 'port');
+  assert.ok(port('17181', 1000), 'uid 1000\'s real board (16181 + 1000 % 3999) passed');
+  assert.ok(port('16180', 1000), 'uid 501\'s board on 16180 passed');
+  assert.ok(port('0', 1000), 'PORT=0 (the agents call 16180) passed');
+  assert.ok(port('abc', 501), 'a word for PORT passed');
+  assert.ok(!port('17181', 501), 'CONTROL: 17181 is not uid 501\'s board');
+  assert.ok(!port('17999', 1000), 'CONTROL: a port of its own flagged');
+});
+
+test('kosmos#9942 (PigeonPete round 7): the sandbox\'s own home is its own; a drive root is around everything on it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = { ...sandboxEnv(dir), HOME: path.join(dir, 'h2') }; delete sb.AGENT_WORKFORCE_RUNNERS_DIR;   // HOME apart from every sandbox variable
+  const r = roots.report(sb, 'linux');
+  const runners = r.rows.find((x) => x.key === 'runners');
+  assert.ok(runners && runners.value.startsWith(sb.HOME), 'premise: the runners folder is under the sandbox home: ' + JSON.stringify(runners));
+  assert.ok(!r.flagged.some((x) => x.key === 'runners'), 'the runners folder under the sandbox\'s own home was flagged');
+  assert.equal(roots.relation('C:\\', 'C:\\Users\\a', 'win32'), 'around', 'a drive root was not around the profile');
+  assert.equal(roots.trustedOwn('C:\\', { profile: 'C:\\Users\\a', real: [] }, 'win32'), false, 'a sandbox at a drive root was trusted');
+  assert.equal(roots.trustedOwn('D:\\sb', { profile: 'C:\\Users\\a', real: [] }, 'win32'), true, 'CONTROL: another drive distrusted');
+});
