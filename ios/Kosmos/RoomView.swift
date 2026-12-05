@@ -445,14 +445,15 @@ struct RoomView: View {
         let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
         guard countEpoch == client.chatEpoch else { openCount.reset(); return }   // review 1: another computer's now
         guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
-        let client = self.client, sentAt = countEpoch
+        // kosmos#9644 slice 2: named by the room's chosen list, as the chat's (uikitList), so the board counts the two apart.
+        let client = self.client, sentAt = countEpoch, uikit = roomUIKit
         Task { @MainActor in
             guard sentAt == client.chatEpoch else { return }
             var task = UIBackgroundTaskIdentifier.invalid
             task = UIApplication.shared.beginBackgroundTask(withName: "room-open") {
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
             }
-            _ = await client.throughMac { Board.roomOpenRequest(mac: $0, body: body) }
+            _ = await client.throughMac { Board.roomOpenRequest(mac: $0, body: body, uikit: uikit) }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
         }
     }

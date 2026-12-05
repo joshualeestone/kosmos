@@ -2568,6 +2568,9 @@ do {
 do {
     let req = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false])
     check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open", "kosmos#9644: POST /api/phone/room-open")
+    let uikitReq = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false], uikit: true)
+    check(uikitReq?.httpMethod == "POST" && uikitReq?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open-uikit" && uikitReq?.httpBody != nil,
+          "kosmos#9644 slice 2: a room on the new list goes to /api/phone/room-open-uikit")
     let room = roomTraceSource
     check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
     check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
@@ -2582,7 +2585,7 @@ do {
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")
     check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }"), "kosmos#9644: another computer's room is never counted on this one's board, and the new showing starts from the posts drawn")
-    check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
+    check(room.contains("Board.roomOpenRequest(mac: $0, body: body, uikit: uikit)") && room.contains("sentAt = countEpoch, uikit = roomUIKit") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
 }
 // kosmos#9644 slice 1: the room's banner keeps the chat's rule: the check mark only on the computer's answer.
 do {
