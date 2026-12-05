@@ -283,6 +283,7 @@ const read = () => {
           offColor: getComputedStyle(starOff).color, token: getComputedStyle(list).getPropertyValue('--star-off').trim(),
           probe: (() => { const d = document.createElement('i'); d.style.color = 'var(--star-off)'; list.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; })(),
           onColor: starOn ? getComputedStyle(starOn.querySelector('path')).fill : null,
+          gold: (() => { const d = document.createElementNS('http://www.w3.org/2000/svg', 'path'); d.style.fill = 'var(--gold-bright)'; list.appendChild(d); const c = getComputedStyle(d).fill; d.remove(); return c; })(),
           nameColor: getComputedStyle(nm).color,
         };
         LAST[0].name = keep.n; LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c; LAST[0].dmUnread = keep.u;
@@ -295,7 +296,7 @@ const read = () => {
       ok(t + ' #10115 the dots are the board\'s one working glyph, hidden from a screen reader', row10115.dotsGlyph === true, JSON.stringify(row10115));
       ok(t + ' #10115 CONTROL: a row that is not working has no dots', row10115.idleDots === false, JSON.stringify(row10115));
       ok(t + ' #10115 the unfilled star takes the --star-off token, not the muted ink', /color-mix/.test(row10115.token) && row10115.offColor === row10115.probe, JSON.stringify(row10115));
-      ok(t + ' #10115 the filled star is still the bright gold', /^rgb/.test(row10115.onColor || '') && row10115.onColor !== row10115.offColor, JSON.stringify(row10115));
+      ok(t + ' #10115 the filled star is still the bright gold', /^rgb/.test(row10115.gold || '') && row10115.onColor === row10115.gold, JSON.stringify(row10115));
 
       const measure = async (look) => page.evaluate((lk) => {
         // Done-when 8: every unfilled star at 3:1 or more against its own row, and clearly dimmer than the row's name.
@@ -348,12 +349,29 @@ const read = () => {
           const star = row.querySelector('.astar'); const role = row.querySelector('.ltitle'); if (!star || !role) continue;
           const sb = star.getBoundingClientRect(); const rb = role.getBoundingClientRect();
           const at = (x, y) => { const el = document.elementFromPoint(x, y); return Boolean(el && el.closest('.astar')); };
-          out.push({ agent: row.dataset.agent, roleStart: at(rb.left + 3, rb.top + rb.height / 2), aboveStar: at(sb.left + sb.width / 2, sb.top - 10), onStar: at(sb.left + sb.width / 2, sb.top + sb.height / 2) });
+          out.push({ agent: row.dataset.agent, roleStart: at(rb.left + 3, rb.top + rb.height / 2), roleTop: at(rb.left + 3, rb.top + 1), aboveStar: at(sb.left + sb.width / 2, sb.top - 10), onStar: at(sb.left + sb.width / 2, sb.top + sb.height / 2), reach: at(sb.left + sb.width / 2, sb.top - 3) });
         }
         return out;
       });
       ok(t + ' #10115 PRECONDITION: a click on the star reaches the star', hits.length > 1 && hits.every((h) => h.onStar), JSON.stringify(hits));
-      ok(t + ' #10115 a click on the role line, or 10 px above the star, does not star the agent', hits.every((h) => !h.roleStart && !h.aboveStar), JSON.stringify(hits));
+      ok(t + ' #10115 the star\'s touch area reaches past its box (3 px above it)', hits.every((h) => h.reach), JSON.stringify(hits));
+      ok(t + ' #10115 a click on the role line, or 10 px above the star, does not star the agent', hits.every((h) => !h.roleStart && !h.roleTop && !h.aboveStar), JSON.stringify(hits));
+      const folded = await page.evaluate(() => {
+        // Review 3: folded, a working row with a bubble shows no dots and keeps its name at 1 px.
+        const keep = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context, u: LAST[0].dmUnread };
+        LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 }; LAST[0].dmUnread = 150;
+        paintMyAgents();
+        const b = document.getElementById('my-agents-fold'); b.click();
+        const row = document.querySelector('#my-agents-list .lrow[data-agent="dario"]');
+        const work = row.querySelector('.lwork'); const nm = row.querySelector('.lname');
+        const out = { hasWork: Boolean(work), workShown: work ? getComputedStyle(work).display !== 'none' : null, nameW: nm.getBoundingClientRect().width, namePad: getComputedStyle(nm).paddingRight, badge: Boolean(row.querySelector('.dmbadge')) };
+        b.click();
+        LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c; LAST[0].dmUnread = keep.u;
+        paintMyAgents();
+        return out;
+      });
+      ok(t + ' #10115 PRECONDITION: the folded row is working and has a bubble', folded.hasWork && folded.badge, JSON.stringify(folded));
+      ok(t + ' #10115 folded, the dots are hidden and the name stays 1 px with no bubble room', folded.workShown === false && folded.nameW <= 1 && folded.namePad === '0px', JSON.stringify(folded));
       const starInk = async (how) => {
         const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
         const read = () => star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove();

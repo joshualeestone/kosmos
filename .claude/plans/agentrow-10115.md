@@ -52,3 +52,12 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   reviewer; N2 (needs-you while working shows no dots) is in scope as written ("only while working"); N4 noted.
   Check: 230 passing. Mutants: bubble room 30px (4 red), touch area -12px (4), star at full ink light (8) and dark (8),
   dark at 58% (4), hover only (4).
+- Round 3 (sonnet, blind, whole branch): no BLOCKER. W1 the touch area still covered the role line's top 3px and the hit
+  test sampled only its middle: the area no longer reaches down (inset -4px -4px 0); the test samples the role line's
+  top edge and requires the area to reach 3px above the star. W2 the folded column had no check with a working row:
+  folded hides .lwork, and a check requires no dots and a 1px name with no bubble room (the folded rule already wins
+  that padding by source order once the room is keyed on :has(> .dmbadge); a separate rule was redundant and removed).
+  W3 the dots restart when a row repaints for a real change (a poll with no change does not rebuild, already checked):
+  left for the design reviewer, the same as any row change today. NIT 1 the bubble room is keyed on a bubble being
+  there (the open agent has none). NIT 2 the gold fill is pinned to --gold-bright. NIT 3 noted.
+  Check: 242 passing. Mutants: touch area 4px down (4 red), no touch area (4), folded dots shown (4), gold changed (4).
