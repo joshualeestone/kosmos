@@ -207,7 +207,7 @@ const USAGE = {
   agent: [
     'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
-    '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
+    '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did, who did not, and who Kosmos cannot tell about (exit 0 when all answered, 1 when one did not or the check could not be done, 4 when none is known not to have but it cannot tell for some; each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
     '  kosmos agent create "<name>" --new-role "<label>" --from <file> ["<why>"]',
     '                                                  make one with a role you wrote, when none fits',

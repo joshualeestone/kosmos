@@ -201,7 +201,8 @@ function status(id, o) {
     }
   }
   if (waiting || waitStood) {
-    return { ...base, status: STATUS.UNKNOWN, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
+    // waitStanding (kosmos#9496): this unknown is about a wait Kosmos DOES hold for the agent, for a reader that groups unknowns.
+    return { ...base, status: STATUS.UNKNOWN, waitStanding: true, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
   }
   if (started !== null) return { ...base, status: STATUS.READING, turnStartedAt: iso(started) };
   if (maybeEnd !== null) return { ...base, status: STATUS.MAYBE_READ, turnEndedAt: iso(maybeEnd) };
