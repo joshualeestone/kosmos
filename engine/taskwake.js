@@ -17,11 +17,12 @@
  *  - checkTick() looks (each wake no more often than CHECK_EVERY_MS) and stores what it found on the task (`wakeMet`: when and in
  *    words). A pull request or branch is read from GitHub through the gh tool the GitHub connection uses; a file is
  *    read from this computer; a time needs nothing.
- *  - sweep() tells ONE holder of an open part, once, the way a due repeating task is told (repeatdue.js): an idle and
- *    settled holder, one line per agent per minute, inside Agent Communication's limit. The task then stores
- *    `wakeToldAt`, and it never wakes again unless a wake is set again.
+ *  - sweep() tells ONE holder of an open part, once, the way a due repeating task is told (repeatdue.js): a settled
+ *    holder that is idle, or blocked by its own report with its screen at the prompt (tellableCard), one line per
+ *    agent per minute, inside Agent Communication's limit. The task then stores `wakeToldAt`, and it never wakes again
+ *    unless a wake is set again.
  *
- * A busy holder is never typed into: it is told when it next goes idle, as a due repeat is.
+ * A busy holder is never typed into: it is told when it is next at its prompt, as a due repeat is told when idle.
  * Not here (slice 1): more than one condition per task, and the Kosmos-held GitHub token road (githubdevice.js): only the
  * gh road is read.
  */
@@ -658,7 +659,8 @@ function markTold(item, who, outcome, now = Date.now()) {
  */
 function tellableCard(c) {
   if (require('./agentnudge').nudgeableCard(c)) return true;
-  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked' && 'blockedAtPrompt' in c && c.blockedAtPrompt === true
+  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked'
+    && 'blockedAtPrompt' in c && c.blockedAtPrompt === true   // `in` first: a strict test card throws on a missing field
     && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
 }
 
