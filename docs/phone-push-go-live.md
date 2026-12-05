@@ -434,10 +434,10 @@ waiting-agent receiver. `android/evidence/vc3-4165/` and
   - the Play app-signing key's SHA-256 (`80:F5:EA:EB:4E:0A:DF:DA:8E:03:95:4D:C5:FD:68:A9:37:78:79:A1:7B:2E:8E:DE:21:74:9D:8F:8F:DA:68:D8`),
     read from Play Console, App integrity.
 - Never the debug key.
-- The route is live (kosmos-relay #109, `coordinator/src/assetlinks.rs`). Measured on 2026-12-05 (UTC):
-  200 with no redirect, `Content-Type: application/json`, listing both keys; Google's
-  `statements:list` for the site returns both. The fingerprints are a constant in code
-  (`CERT_SHA256_FINGERPRINTS`), so a new key is a code change and a coordinator deploy.
+- The route is live (kosmos-relay #109). Measured on 2026-12-05 (UTC): 200 with no redirect,
+  `Content-Type: application/json`, listing both keys; Google's `statements:list` for the site
+  returns both. A new key is a relay change and a coordinator deploy, and it reaches a person's
+  own address (served by their Mac's connector) only with a Mac release.
 - `android/tools/assetlinks.template.json` holds the same two fingerprints.
 
 **Build** [fleet, on Mortals, from `android/`]:
