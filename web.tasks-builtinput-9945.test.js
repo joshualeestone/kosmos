@@ -51,7 +51,9 @@ test('with new input since the mark, the built sentence says so before Undo, in 
   const line = builtLineOf(row({ builtInputAt: '2026-11-01T11:50:00Z' }));
   assert.equal(textOf(line), 'Marked built by ' + NAME + ' 2 hours ago, waiting on you. New input 10 minutes ago, so it may change again. Undo');
   assert.ok(line.indexOf('New input') < line.indexOf('<button'), 'the new words came after the Undo button');
-  assert.match(line, /so it may change again\. <button type="button" class="tsk-unbuild"/);
+  assert.ok(line.includes('<span class="tsk-newinput">New input 10 minutes ago, so it may change again.</span>'), 'the sentence is not in its own span: ' + line);
+  assert.match(PAGE, /\.tsk-newinput \{ color: var\(--k-ink\); font-weight: 600; \}/, 'the span has no ink rule, so the row reads like an idle one');
+  assert.match(line, /so it may change again\.<\/span> <button type="button" class="tsk-unbuild"/);
   assert.match(textOf(line), /^Marked built by .+ Undo$/, 'the line no longer ends with Undo (render-tasks-view-3559 expects it)');
 });
 

@@ -396,6 +396,8 @@
 /* .tsk-from sits in a Tasks row's meta line and takes that line's span style on purpose. */
 /* .tsk-paused (#5864) sits in the same meta line and takes the same span style on purpose. */
 /* .tsk-revised (kosmos#9945, "new input since built") sits in the same meta line and takes the same span style on purpose. */
+/* kosmos#9945: the sentence on the built line is the one thing on the row in the title's ink, so a row with new input does not read like an idle one (design shots, 12-04: in the line's own grey the two rows looked the same). No new colour. */
+.tsk-newinput { color: var(--k-ink); font-weight: 600; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* kosmos#9468: the preview takes the saved scale back out of its rem and puts its own --tsz in, so it draws the size being
@@ -76771,7 +76773,7 @@ function tskRow(t, at) {
       + (t.builtNote ? ': ' + esc(builtNoteRow) : '')
       /* kosmos#9945: new input since the mark (a message or an edit that is not the builder's own; the board works it
          out), said before Undo so the line still ends with the button. An empty ago leaves no stray space. */
-      + (builtInputAgo !== null ? (t.builtNote && /[.!?]$/.test(String(builtNoteRow)) ? '' : '.') + ' New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + ', so it may change again.' : '')
+      + (builtInputAgo !== null ? (t.builtNote && /[.!?]$/.test(String(builtNoteRow)) ? '' : '.') + ' <span class="tsk-newinput">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + ', so it may change again.</span>' : '')
       /* Review round 1: the person can take a mistaken mark off without closing the task. */
       + ' <button type="button" class="tsk-unbuild' + (t.builtNote ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
   /* #8464 item 2: how many of the task's checks its agents have reported met (kosmos task check). Their word, not a
