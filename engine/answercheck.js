@@ -83,9 +83,9 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
 
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
-   `unsure: true` on a waiting row, and only there: the status reader cannot say, AND the agent's runner is one whose
-   hook reports no turn ends (`row.turnReports === false`, set by the caller from the roster: today every runner but
-   Claude Code). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
+   start), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
+   today a runner other than Claude Code, on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
    kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
@@ -101,7 +101,11 @@ function outcome(row, s) {
     case 'reading': return { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
     case 'maybe_read': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'finished the turn it was in' };
     case 'in_turn': return { kind: 'waiting', words: 'was already in a turn, and has not finished it' };
-    case 'not_yet': return { kind: 'waiting', words: 'no answer: it has not started a turn' };
+    case 'not_yet':
+      // No turn seen to start: for a runner that reports no turn ends that is every healthy agent (a bridge's session
+      // mark alone makes the reader say this), so it is not known, and "has not started a turn" would be false.
+      if (row.turnReports === false) return { kind: 'waiting', unsure: true, words: 'cannot tell: its turns are not reported to Kosmos' };
+      return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:

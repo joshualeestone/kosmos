@@ -3,14 +3,15 @@
 ## Why
 Staged on a real board on 2026-12-05 (the card has the run): five healthy Codex agents, each of which got the check and
 ended its turn within a second, all printed under "No answer within 90 s", "0 of 5 running agents answered", exit 1.
-The check reads an answer from the end of a turn, and only Claude Code's report hook marks one. A Codex agent's hook
-reports no turn end (on that board it had reported nothing at all; on a Mac its bridge writes an idle with no turn
+The check reads an answer from the end of a turn. Claude Code's report hook marks one, and so does the Windows
+per-turn supervisor for every runner; the other runners' bridges on a Mac or Linux mark none. A Codex agent's hook
+there reports no turn end (on that board it had reported nothing at all; on a Mac its bridge writes an idle with no turn
 mark). The row's own words were honest ("cannot tell: there is no report history for alexa"); the heading, the count
 and the exit code were not. After a crash that reads as everyone down when everyone is up.
 
 ## Finished looks like
-- An agent whose runner reports no turn ends (every runner but Claude Code today), and about which the status reader
-  cannot say, is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these answered):", not
+- An agent whose turn ends are not reported (a runner other than Claude Code, on a Mac or Linux), and about which the
+  status reader cannot say or says only "no turn seen to start", is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these answered):", not
   under "No answer".
 - The last line names them: "0 of 5 running agents answered. Kosmos cannot tell for 5 of them."
 - Exit codes: 0 every agent answered; 1 an agent did not answer (or nothing was asked, or the check could not be
@@ -22,8 +23,8 @@ and the exit code were not. After a crash that reads as everyone down when every
 
 ## The calls
 - **Decided by the runner, not by the history** (after five review rounds, see the record). The server passes
-  `turnReports` for each agent from its roster card (`create.isNonClaudeRunner`); outcome() marks a row `unsure` only
-  when the reader cannot say AND `turnReports === false`. Four attempts to read it off the history's shape each hid a
+  `turnReports` for each agent from its roster card (a Claude runner, or any Windows agent: `reachedByChannel`);
+  outcome() marks a row `unsure` only when the reader cannot say, or saw no turn start, AND `turnReports === false`. Four attempts to read it off the history's shape each hid a
   hung or stopped Claude agent, or missed a Codex agent with a long history.
 - **A new exit code, not 0.** My note on the card said "out of the exit code". Built as its own code instead: with 0, a
   board of wedged Codex agents would pass a script's check, the same lie the other way round. Not 2 (a usage error in
@@ -42,8 +43,8 @@ and the exit code were not. After a crash that reads as everyone down when every
 ## Weakest premise
 Two. (1) That a script reading the exit treats "not 0" as "look at it"; one that tests `-eq 1` only would read 4 as a
 pass. Nothing shipped reads this exit (searched: no caller of `agent check` in the repo outside its tests). (2) That
-"not Claude Code" means "reports no turn ends". True of every bridge today (only kosmos-report-hook writes the turn
-words). If a bridge is taught to mark turns, its agents are read like any other wherever the reader can say, and only
+"not Claude Code, not on Windows" means "reports no turn ends". True of every bridge today (only kosmos-report-hook
+writes the turn words, and the Windows supervisor calls it). If a bridge is taught to mark turns, its agents are read like any other wherever the reader can say, and only
 their leftover "cannot tell" rows would still go under Cannot tell, exit 4, where a Claude agent's go under No answer.
 
 ## Tests
@@ -96,3 +97,10 @@ the tail is cut and the mark was withheld: the bug this card fixes, back again. 
 none, so a hung Claude agent could be marked. Both are the same mistake as iterations 2 to 4: reading the agent's kind
 off the shape of its history. Now decided by the runner on the roster card. engine/msgstatus.js is back to main's,
 `noTurnReports` is gone. This also marks a Codex agent whose own question stands (iteration 5's third finding).
+#### Iteration 6
+[MAJOR] a healthy Gemini or Grok agent on a Mac read "No answer: it has not started a turn", exit 1: its bridge sends
+a session mark, so the reader says "no turn seen to start" instead of "cannot say". For a row whose turns are not
+reported that status is now unknown too, with words that are true ("its turns are not reported to Kosmos"). A session
+that ended, an unsent message and a send that failed stay missing answers for every runner. [MINOR] on Windows the
+per-turn supervisor reports a turn's end for every runner, so those agents are read like a Claude agent
+(`reachedByChannel`). Left: an unknown row with no words from a board of another version prints an empty reason.
