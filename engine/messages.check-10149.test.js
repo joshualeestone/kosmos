@@ -131,3 +131,73 @@ test('check must be exactly true: any other value sends, as before', () => {
     assert.equal(r.state, chat.DELIVERY.PLACED, JSON.stringify(v));
   }
 });
+
+/* ---- review round 1 ---- */
+test('a check never starts the room\'s pause: after one, a post still wakes the ones it names', () => {
+  roomloop.setCapForTests(2);
+  try {
+    assert.equal(post({ text: 'Leo -> Kano: one' }).state, chat.DELIVERY.PLACED);
+    assert.equal(post({ text: 'Leo -> Mara: two' }).state, chat.DELIVERY.PLACED);
+    const c = post({ text: '@kano @mara three', check: true });
+    assert.equal(c.state, 'checked');
+    assert.equal(c.paused, true, 'the cap is used, so a post to two members sent now would find the room paused');
+    assert.deepEqual(c.wouldWake, []);
+    const one = post({ text: 'Leo -> Kano: a handoff', check: true });
+    assert.deepEqual(one.wouldWake, ['kano'], 'a post to ONE member goes through a pause, and the check says so');
+    assert.equal(roomloop.freesAt(PROJECT, 0), 0, 'CONTROL of the claim: no pause was started by looking');
+    const sent = post({ text: '@kano @mara three' });
+    assert.equal(sent.outcomes.kano, 'quiet', 'the SEND is what starts the pause, as before');
+    assert.notEqual(roomloop.freesAt(PROJECT, 0), 0, 'CONTROL: the instrument sees a pause once one exists');
+  } finally { roomloop.setCapForTests(null); }
+});
+
+test('a refused check leaves no row; the same refusal of a real post leaves one', () => {
+  const board = fleet.install(FLEET());
+  try {
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    arm();
+    const c = messages.sendPost({ fromPane: '%7', project: PROJECT, text: 'hello', check: true }, board.agents, ['kano', 'mara']);
+    assert.equal(c.state, chat.DELIVERY.COULD_NOT);
+    assert.equal(logBytes(), '', 'a check by a non-member wrote nothing');
+    const real = messages.sendPost({ fromPane: '%7', project: PROJECT, text: 'hello' }, board.agents, ['kano', 'mara']);
+    assert.equal(real.state, chat.DELIVERY.COULD_NOT);
+    assert.notEqual(logBytes(), '', 'CONTROL: the real refusal is recorded');
+  } finally { board.restore(); }
+});
+
+const hold = (text, extra) => post({ text, holdUnreached: true, ...extra });
+test('holdUnreached: a post naming someone it will not reach is not sent, and carries the sentence', () => {
+  for (const text of ['Leo -> Josh: done', 'Leo \u2192 Josh: done']) {
+    const h = hold(text);
+    assert.equal(h.state, 'checked', text);
+    assert.equal(h.held, true, text);
+    assert.equal(typeof h.ambiguousNote, 'string', text);
+    assert.equal(Object.keys(h).pop(), 'ambiguousNote');
+  }
+  assert.equal(typed, 0);
+  assert.equal(logBytes(), '');
+});
+
+test('holdUnreached CONTROL: a post that reaches the one it names, and one that names no one, are sent', () => {
+  assert.equal(hold('Leo -> Kano: done').state, chat.DELIVERY.PLACED);
+  assert.equal(hold('the lease is signed').state, chat.DELIVERY.PLACED);
+  assert.ok(typed > 0);
+});
+
+test('holdUnreached: the held sentence is the one the send gives without it', () => {
+  const text = 'Leo -> Josh: done';
+  const h = hold(text);
+  const sent = post({ text });
+  assert.equal(sent.state, chat.DELIVERY.PLACED);
+  assert.equal(h.ambiguousNote, sent.ambiguousNote);
+});
+
+test('holdUnreached does not start a pause, and must be exactly true', () => {
+  roomloop.setCapForTests(1);
+  try {
+    assert.equal(post({ text: 'Leo -> Kano: one' }).state, chat.DELIVERY.PLACED);
+    assert.equal(hold('Leo -> Josh: held').state, 'checked');
+    assert.equal(roomloop.freesAt(PROJECT, 0), 0);
+  } finally { roomloop.setCapForTests(null); }
+  for (const v of ['true', 1, {}]) assert.equal(post({ text: 'Leo -> Josh: v ' + JSON.stringify(v), holdUnreached: v }).state, chat.DELIVERY.PLACED, JSON.stringify(v));
+});

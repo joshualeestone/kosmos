@@ -71,7 +71,7 @@ test('reply, msg and post on a 421 are kept in this agent\'s Kosmos: exit 0, the
   for (const [argv, verb, body] of [
     [['reply', 'the', 'answer'], 'reply', { text: 'the answer', from_pane: '' }],
     [['msg', 'bo', 'see', 'you'], 'msg', { to: 'bo', text: 'see you', from_pane: '' }],
-    [['post', 'proj-1', 'room', 'news'], 'post', { project: 'proj-1', text: 'room news', from_pane: '' }],
+    [['post', 'proj-1', 'room', 'news'], 'post', { project: 'proj-1', text: 'room news', from_pane: '', hold_unreached: true }],
   ]) {
     const r = await run(argv, env);
     assert.equal(r.code, 0, verb + ': ' + r.err);

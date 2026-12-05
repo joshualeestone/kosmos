@@ -1111,43 +1111,11 @@ async function verbPost(ctx, args) {
   /* The board drops a request body over its limit, which would read as unreachable; measured on the
      encoded body, as install/kosmos does. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was posted: that message is too large to send to the board at all. Post a summary, or split it.'); keepPiped(); return 2; }
-  /* kosmos#10149, as install/kosmos (the reasons are written there): the board is asked first what a post with an @ or
-     a -> in it would do, and one it has a sentence for (a name it will not reach) is not sent; --check asks for any
-     post and never sends; --send-anyway does not ask. A check that cannot be had sends the post. A board older than
-     the check posts, and its answer is then read as the post's own. */
-  let r = null;
-  if (checkOnly || (!sendAnyway && /@|->/.test(text))) {
-    const c = await ctx.call('POST', '/api/post', { ...body, check: true }, { timeoutMs: 20000, once: true });
-    const cd = (c.reached && c.json && c.json.delivery) || null;
-    if (cd && cd.state === 'checked') {
-      const cnote = typeof cd.ambiguousNote === 'string' ? cd.ambiguousNote.trim() : '';
-      if (checkOnly) {
-        const wake = Array.isArray(cd.wouldWake) ? cd.wouldWake.filter((x) => typeof x === 'string') : [];
-        ctx.out(wake.length ? 'Nothing was posted. Sent now, this post would wake: ' + wake.join(', ') + '.'
-          : cd.paused === true ? 'Nothing was posted. Sent now, this post would wake no agent on this computer: the project\'s room is paused.'
-            : 'Nothing was posted. Sent now, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
-        if (cnote) ctx.out('Kosmos would also answer: ' + cnote);
-        return 0;
-      }
-      if (cnote) {
-        ctx.err('Nothing was posted yet. Sent as it is, Kosmos would answer: ' + cnote);
-        ctx.err('Correct it and post again, or post it as it is with --send-anyway (before the project id).');
-        keepPiped();
-        return 4;
-      }
-    } else if (cd && (cd.state === 'placed' || cd.state === 'unconfirmed')) {
-      r = c;   // an older board: it posted
-      if (checkOnly) ctx.out('This Kosmos is older than --check, so it posted the message. What it said:');
-    } else if (checkOnly) {
-      const why = cd && typeof cd.because === 'string' && cd.because ? cd.because : '';
-      const refused = c.reached ? ctx.refusedBy(c) : '';
-      ctx.err(cd && cd.state === 'could_not' ? 'Nothing was posted. Kosmos would not take this post: ' + (why || 'it did not say why') + '.'
-        : refused ? 'Nothing was posted. Kosmos refused the check: ' + refused + '.'
-          : 'Nothing was posted, and Kosmos did not say what this post would do (no answer to the check). Try again in a moment.');
-      return 1;
-    }
-  }
-  if (!r) r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS });
+  /* kosmos#10149, as install/kosmos (the reasons are written there): the post carries hold_unreached, so the board does
+     not send one that names someone it will not reach; --send-anyway leaves the key off; --check sends `check` and the
+     board sends nothing. A board older than this ignores either key and posts. */
+  if (checkOnly) body.check = true; else if (!sendAnyway) body.hold_unreached = true;
+  let r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS });
   // #4580: a CUT reply may come after the board kept the post, so ask once more (the board keeps one copy).
   // Not after a timeout: with a 120 s budget the post is still being delivered.
   let retried = false;
@@ -1181,6 +1149,21 @@ async function verbPost(ctx, args) {
   /* #4653 parity with install/kosmos: an @-word that named two members reached neither as a request, and
      the board's sentence saying so follows the verdict, on the same stream. */
   const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote.trim() : '';
+  if (d.state === 'checked') {   // kosmos#10149: nothing was sent
+    if (checkOnly) {
+      const wake = Array.isArray(d.wouldWake) ? d.wouldWake.filter((x) => typeof x === 'string') : [];
+      ctx.out(wake.length ? 'Nothing was posted. Going by the names in it, this post would wake: ' + wake.join(', ') + '.'
+        : d.paused === true ? 'Nothing was posted. This post would wake no agent on this computer: the project\'s room is paused.'
+          : 'Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+      if (ambig) ctx.out('Kosmos would also answer: ' + ambig);
+      return 0;
+    }
+    ctx.err('Nothing was posted. Sent as it is, Kosmos would answer: ' + (ambig || 'that it names someone this room does not reach'));
+    ctx.err('Correct it and post again, or post it as it is with --send-anyway (before the project id).');
+    keepPiped();
+    return 4;
+  }
+  if (checkOnly && (d.state === 'placed' || d.state === 'unconfirmed')) ctx.out('This Kosmos is older than --check, so it posted the message. What it said:');
   if (d.state === 'placed') {
     /* kosmos#7246 slice 2, parity with install/kosmos. Round 5: a folded retry reports the first copy's outcomes, so a quiet
        one is said as quiet, never as "everyone on it has it". */
@@ -5093,7 +5076,7 @@ async function verbClaim(ctx, args) {
     c.psPipeline = false;
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
     /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
-    return verbPost(c, ['--stdin', project]).then((code) => {
+    return verbPost(c, ['--send-anyway', '--stdin', project]).then((code) => {   // kosmos#10149: the claim is won; what it says goes with it
       /* As install/kosmos: any failure leaves the claim held and the post may still have arrived, so look first. */
       if (code) ctx.err('The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim ' + project + ' ' + of + ' --release gives the claim back).');
       return code;

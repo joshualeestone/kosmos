@@ -155,7 +155,7 @@ test('a refusal ({error}) is exit 1 with the board\'s words', async () => {
 test('post: /api/post with the project and text; an --attach attempt is refused before anything is sent (kosmos#9242: --file is the flag now)', async () => {
   const r = await run(['post', 'proj-1', 'room', 'news'], () => ({ body: { delivery: { state: 'placed' } } }));
   assert.equal(r.code, 0);
-  assert.deepEqual(r.calls[0].body, { project: 'proj-1', text: 'room news', from_pane: '' });
+  assert.deepEqual(r.calls[0].body, { project: 'proj-1', text: 'room news', from_pane: '', hold_unreached: true });
   const f = await run(['post', 'proj-1', '--attach=notes.md']);
   assert.equal(f.code, 2);
   assert.equal(f.calls.length, 0);
@@ -168,7 +168,7 @@ test('post: /api/post with the project and text; an --attach attempt is refused 
 test('#2908: post --no-reply sends reply_expected:false; without it no field; a non-leading flag is text', async () => {
   const yes = await run(['post', '--no-reply', 'proj-1', 'thanks, got it'], () => ({ body: { delivery: { state: 'placed' } } }));
   assert.equal(yes.code, 0);
-  assert.deepEqual(yes.calls[0].body, { project: 'proj-1', text: 'thanks, got it', from_pane: '', reply_expected: false },
+  assert.deepEqual(yes.calls[0].body, { project: 'proj-1', text: 'thanks, got it', from_pane: '', hold_unreached: true, reply_expected: false },
     '--no-reply must consume the flag and put reply_expected:false on the body');
   const no = await run(['post', 'proj-1', 'a plain message'], () => ({ body: { delivery: { state: 'placed' } } }));
   assert.equal(no.code, 0);
@@ -184,7 +184,7 @@ test('#3224: post --in-reply-to binds the reply; parity with install/kosmos (fla
   const ok = () => ({ body: { delivery: { state: 'placed' } } });
   const a = await run(['post', '--in-reply-to', 'm12', 'proj-1', 'the answer'], ok);
   assert.equal(a.code, 0);
-  assert.deepEqual(a.calls[0].body, { project: 'proj-1', text: 'the answer', from_pane: '', in_reply_to: 'm12' },
+  assert.deepEqual(a.calls[0].body, { project: 'proj-1', text: 'the answer', from_pane: '', hold_unreached: true, in_reply_to: 'm12' },
     '--in-reply-to must consume the flag pair and put in_reply_to on the body (the parity the Windows CLI must keep)');
   const eq = await run(['post', '--in-reply-to=m7', 'proj-1', 'hi'], ok);
   assert.equal(eq.calls[0].body.in_reply_to, 'm7', 'the = form must set in_reply_to');
@@ -305,7 +305,7 @@ test('#3224: post --new sends new_post:true (not held to ask which room); withou
   const ok = () => ({ body: { delivery: { state: 'placed' } } });
   const a = await run(['post', '--new', 'proj-1', 'a new post'], ok);
   assert.equal(a.code, 0);
-  assert.deepEqual(a.calls[0].body, { project: 'proj-1', text: 'a new post', from_pane: '', new_post: true },
+  assert.deepEqual(a.calls[0].body, { project: 'proj-1', text: 'a new post', from_pane: '', hold_unreached: true, new_post: true },
     '--new must consume the flag and put new_post:true on the body (parity with install/kosmos)');
   const none = await run(['post', 'proj-1', 'a plain post'], ok);
   assert.equal(Object.prototype.hasOwnProperty.call(none.calls[0].body, 'new_post'), false, 'an ordinary post must omit new_post');
@@ -328,9 +328,9 @@ test('#2909: post --stdin sends the piped text verbatim (backticks, $, newlines)
   const msg = 'Run `kosmos room p` then check $HOME\n\n- one\n- two';
   const r = await run(['post', '--stdin', 'proj-1'], placed, undefined, async () => ({ text: msg + '\n', ended: true }));
   assert.equal(r.code, 0, r.err);
-  assert.deepEqual(r.calls[0].body, { project: 'proj-1', text: msg, from_pane: '' }, 'the piped text, trailing newline trimmed, nothing else touched');
+  assert.deepEqual(r.calls[0].body, { project: 'proj-1', text: msg, from_pane: '', hold_unreached: true }, 'the piped text, trailing newline trimmed, nothing else touched');
   const both = await run(['post', '--stdin', '--no-reply', 'proj-1'], placed, undefined, async () => ({ text: 'ack', ended: true }));
-  assert.deepEqual(both.calls[0].body, { project: 'proj-1', text: 'ack', from_pane: '', reply_expected: false }, '--stdin and --no-reply combine in either order');
+  assert.deepEqual(both.calls[0].body, { project: 'proj-1', text: 'ack', from_pane: '', hold_unreached: true, reply_expected: false }, '--stdin and --no-reply combine in either order');
   const mixed = await run(['post', '--stdin', 'proj-1', 'also', 'args'], placed, undefined, async () => ({ text: 'x', ended: true }));
   assert.equal(mixed.code, 2);
   assert.equal(mixed.calls.length, 0, 'args alongside --stdin is ambiguous and must send nothing');
@@ -409,7 +409,7 @@ test('#2909: post --stdin sends the piped text verbatim (backticks, $, newlines)
   assert.equal(cut.code, 2);
   assert.equal(cut.calls.length, 0, 'a pipe that went quiet without ending may be cut short and must not be posted');
   const irt = await run(['post', '--in-reply-to', 'm9', '--stdin', 'proj-1'], placed, undefined, async () => ({ text: 'the `answer`\n', ended: true }));
-  assert.deepEqual(irt.calls[0].body, { project: 'proj-1', text: 'the `answer`', from_pane: '', in_reply_to: 'm9' }, '--stdin combines with --in-reply-to (#3224)');
+  assert.deepEqual(irt.calls[0].body, { project: 'proj-1', text: 'the `answer`', from_pane: '', hold_unreached: true, in_reply_to: 'm9' }, '--stdin combines with --in-reply-to (#3224)');
   const control = await run(['post', 'proj-1', 'plain', 'words'], placed, undefined, async () => { throw new Error('stdin read without --stdin'); });
   assert.equal(control.code, 0, 'CONTROL: without --stdin the args are the message and stdin is never read');
   assert.equal(control.calls[0].body.text, 'plain words');
