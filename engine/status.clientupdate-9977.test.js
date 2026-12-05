@@ -228,7 +228,9 @@ test('a pid given to another process between snapshots shows no line (its start 
   } finally { st.setClientUpdateSeamsForTests(null); }
 });
 
-test('a line names the version the launcher points at now; a rollback shows none', async () => {
+/* Real links on this host's disk, read through realpath: on Windows that gives back-slashed paths, which the
+   macOS-only reader's .../claude/versions/<x.y.z> pattern does not read (and a file link there may need rights). */
+test('a line names the version the launcher points at now; a rollback shows none', { skip: process.platform === 'win32' ? 'the reader is macOS-only and its links are read with / paths' : false }, async () => {
   const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cu-9977-'));
   const vers = path.join(dir, 'claude', 'versions'); fs.mkdirSync(vers, { recursive: true });
