@@ -52,6 +52,13 @@ is 3 s.
 - A writer Kosmos cannot name (no token, no session it knows) is told nothing, and is not recorded either.
 - Two writes inside the same agent's REWRITE_MS are one write to the record, as before.
 
+## Known false positive (accepted)
+writerOf confirms only that the file changed inside the recorded writer's window (2 min after its record, 2 s
+before), not that the change was that agent's. A person or a formatter changing the file inside that window would be
+reported as the recorded agent's write. It is the same heuristic main already uses to show who last changed a project
+file (annotate, `kosmos project who`), and the notice asks the writer to read the file and check, never to undo
+anything. Would change my mind: a real case of an agent misled by it.
+
 ## Rejected
 - A new route or a second request per edit: one more round trip on every edit for a rare case.
 - Refusing or pausing the write (a lock): the card asks for a signal, and 7989 settled "a notice, not a lock".
