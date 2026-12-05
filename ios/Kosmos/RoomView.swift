@@ -1697,6 +1697,18 @@ struct RoomView: View {
             .frame(maxWidth: .infinity).padding(.top, 24).padding(.horizontal, 16)
     }
 
+    // kosmos#9644 (Josh 12-05 07:21, a picture with no small preview): in a Debug sample run only, a mark beside a post
+    // whose files hold a small picture, outside the bubble's one combined element (which hides its file cards), so a UI
+    // check can see the preview arrived. Nothing in any other build.
+    @ViewBuilder private func samplePictureMark(_ row: Board.RoomRow) -> some View {
+        #if DEBUG
+        if RoomStore.sample, row.attachments.contains(where: { client.thumbnails[$0.id] != nil }) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement().accessibilityLabel("small picture shown").accessibilityIdentifier("room-picture-shown")
+        }
+        #endif
+    }
+
     @ViewBuilder private func itemView(_ item: Board.RoomItem) -> some View {
         switch item.kind {
         case .day(let label):
@@ -1752,6 +1764,7 @@ struct RoomView: View {
                     .modifier(ArchivedBubble(on: archiveShown != nil))
                     .padding(.top, first ? 6 : 0)
                     .task { for f in row.attachments { await client.loadThumbnail(f) } }
+                    .overlay(alignment: .topLeading) { samplePictureMark(row) }
                     // kosmos#7864 slice 2: the preview's picture; runs again when it is dropped (the chat's previewTaskKey).
                     .task(id: client.previewTaskKey(row.preview)) {
                         if let p = row.preview { await client.loadPreviewImage(p) }

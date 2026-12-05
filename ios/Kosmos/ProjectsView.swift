@@ -231,6 +231,7 @@ final class RoomStore: ObservableObject {
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
             rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
+                + (Self.sampleAdded[project] ?? [])   // kosmos#9644: posts and answers the sample added survive each read
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
@@ -716,6 +717,7 @@ final class RoomStore: ObservableObject {
     // post arrives while the person is still in the room. The second answer carries a picture (Josh 07:21: "My tiny preview
     // image failed to load in"), whose small picture the sample draws (BoardClient.sampleThumbnail).
     static var sampleAnswers = 0
+    static var sampleAdded: [String: [Board.RoomRow]] = [:]
     nonisolated static let sampleAnswerFile = "5a3b1e0000000000000000a2"
     private func sampleConfirmAndAnswer(_ item: Pending, in project: String) {
         Self.sampleAnswers += 1
@@ -727,6 +729,7 @@ final class RoomStore: ObservableObject {
             let body: [String: Any] = ["ok": true, "olderCount": 0, "olderCursor": NSNull(), "rows": [row]]
             guard let data = try? JSONSerialization.data(withJSONObject: body),
                   let parsed = Board.parseRoom(data, names: names)?.rows else { return }
+            Self.sampleAdded[project, default: []].append(contentsOf: parsed)
             rows[project, default: []].append(contentsOf: parsed)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
