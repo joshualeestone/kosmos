@@ -64,6 +64,12 @@ test('kosmos#10023 review 1: a set value Claude Code ignores (empty, relative, n
   assert.equal(finds(viaReg).length, 1, JSON.stringify(viaReg.unsafe));
 });
 
+test('kosmos#10023 review 4: the Program Files bash Claude Code finds is itself judged (here Windows names Program Files on another drive)', WIN_ONLY, (t) => {
+  if (!HAS_PF_GIT) { t.skip('no Git under Program Files on this machine'); return; }
+  const r = scan({ env: () => ({}), reg: { values: [], programFiles: ['D:\\Program Files', 'D:\\Program Files (x86)'], failed: false } });
+  assert.ok(finds(r).some((u) => /C:\\Program Files\\Git\\bin\\bash\.exe\) is installed in/i.test(u)), 'the found Program Files bash was not judged: ' + JSON.stringify(r.unsafe));
+});
+
 test('kosmos#10023 (control): a Git under Program Files, which Claude Code finds first, says nothing', WIN_ONLY, (t) => {
   if (!HAS_PF_GIT) { t.skip('no Git under Program Files on this machine'); return; }
   assert.deepEqual(finds(scan({ env: () => ({}) })), []);
