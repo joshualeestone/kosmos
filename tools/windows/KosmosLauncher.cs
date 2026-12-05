@@ -1907,6 +1907,11 @@ class KosmosLauncher
     {
         try { OutputDebugStringW("Kosmos #7403: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
     }
+    // kosmos#8909: the window fell back to the document-only request filters (the same debugger stream).
+    internal static void NoteWorkerFilters(string text)
+    {
+        try { OutputDebugStringW("Kosmos #8909: " + text + "\n"); } catch { /* a note that cannot be written changes nothing */ }
+    }
 
     // The board task this port is served by, or null: a launch that sets PORT serves a port the logon
     // task does not (#4543's rule, and engine/win32handoff.js overriddenBy's), so its task is never
@@ -4342,11 +4347,11 @@ class KosmosLauncher
     // localhost or [::1] anywhere; ControllerReady). "The board" here is plain http on the board's port at any loopback
     // host, wider than IsBoardAddress (127.0.0.1, localhost, [::1] only); not a leak, for the same reason. A request
     // anywhere else is not this rule's business (links leave by the link rules).
-    // NOT COVERED, measured: a WebSocket the page itself opens (WebView2 never shows it to WebResourceRequested), and a
-    // shared worker's own requests (the filters see document requests only). Both need script already running in the
-    // board's page, but both are real leaks: the cookie is HttpOnly, so such script can use the session while the page
-    // is open yet never read it, and either path hands the token itself to another process, which can keep it.
-    // kosmos#8909: worker requests through ICoreWebView2_22's SOURCE_KINDS_ALL filters, ws/wss blocked in the browser.
+    // Measured before kosmos#8909: a WebSocket the page itself opens (WebView2 never shows it to WebResourceRequested),
+    // and a shared worker's own requests (the plain filters see document requests only), each carried the cookie.
+    // kosmos#8909: worker requests reach this rule through ICoreWebView2_22's SOURCE_KINDS_ALL filters (a Runtime without
+    // _22 keeps the document filters and says so); WebSockets are not this window's: the board sends connect-src 'self'
+    // on every response made on this computer (its setBoardConnectPolicy), so the page cannot open one elsewhere.
     internal static bool RefusedLoopbackRequest(string address, int port)
     {
         Uri uri;
@@ -4606,6 +4611,8 @@ class BoardWindowForm : System.Windows.Forms.Form
     // opener refused: it looks again on the badge timer and signs itself in again once the board proves
     // (RecoverBoard), at most AutoRecoveriesLimit times until a board read works.
     bool recheckRefused;
+    // kosmos#8909: COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL (0xffffffff): documents, shared and service workers.
+    const int AllRequestSources = -1;
     bool recoveryInFlight;
     int autoRecoveries;
 
@@ -4786,9 +4793,27 @@ class BoardWindowForm : System.Windows.Forms.Form
             webView.add_WebResourceRequested(new WebResourceRequested(this), out token);
             // COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL (0) for each. Separate calls: an array literal would break the
             // reproducible build (verify-launcher).
-            webView.AddWebResourceRequestedFilter("*127.0.0.1*", 0);
-            webView.AddWebResourceRequestedFilter("*localhost*", 0);
-            webView.AddWebResourceRequestedFilter("*[::1]*", 0);
+            // kosmos#8909: a shared or service worker's own requests are a separate request source, which the plain filter
+            // (documents only) never sees, so a worker the page starts could carry the session to another port. With a
+            // Runtime that has ICoreWebView2_22 (an RCW cast is a QueryInterface), the same three filters are added for
+            // every source (COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL); an older Runtime, or a refused first
+            // call, keeps the document filters it always had. Never both: one request is then refused once.
+            ICoreWebView2_22 wv22 = webView as ICoreWebView2_22;
+            int firstFilter = 0;
+            if (wv22 != null && (firstFilter = wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*127.0.0.1*", 0, AllRequestSources)) == 0)
+            {
+                Marshal.ThrowExceptionForHR(wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*localhost*", 0, AllRequestSources));
+                Marshal.ThrowExceptionForHR(wv22.AddWebResourceRequestedFilterWithRequestSourceKinds("*[::1]*", 0, AllRequestSources));
+            }
+            else
+            {
+                // Review 2: said, so a window left with the document filters can be told from a covered one.
+                KosmosLauncher.NoteWorkerFilters(wv22 == null ? "this WebView2 Runtime has no ICoreWebView2_22; worker requests are not filtered"
+                    : "ICoreWebView2_22 refused the worker filter (0x" + firstFilter.ToString("X8") + "); worker requests are not filtered");
+                webView.AddWebResourceRequestedFilter("*127.0.0.1*", 0);
+                webView.AddWebResourceRequestedFilter("*localhost*", 0);
+                webView.AddWebResourceRequestedFilter("*[::1]*", 0);
+            }
             // Review 5: the refusal itself is made once here too. If WebView2 cannot make it, a refused request would
             // later go out unanswered, so that is found now, before anything loads, and the window closes instead.
             ICoreWebView2WebResourceResponse probe;
@@ -6953,6 +6978,137 @@ public interface ICoreWebView2WebMessageReceivedEventArgs
 {
     void get_Source([MarshalAs(UnmanagedType.LPWStr)] out string source);
     void get_WebMessageAsJson([MarshalAs(UnmanagedType.LPWStr)] out string webMessageAsJson);
+}
+
+// kosmos#8909: ICoreWebView2_22, declared whole as one interface (the CLR needs every vtable slot in order), generated
+// from WebView2.h's ICoreWebView2_22Vtbl (122 methods after IUnknown). Only the request-source-kinds filter is called;
+// the rest are placeholders that keep the slots in place. A Runtime older than _22 answers QueryInterface with
+// E_NOINTERFACE, and the window keeps the document-only filters it always had.
+[ComImport, Guid("db75dfc7-a857-4632-a398-6969dde26c0a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface ICoreWebView2_22
+{
+    void _unused_get_Settings();
+    void _unused_get_Source();
+    void _unused_Navigate();
+    void _unused_NavigateToString();
+    void _unused_add_NavigationStarting();
+    void _unused_remove_NavigationStarting();
+    void _unused_add_ContentLoading();
+    void _unused_remove_ContentLoading();
+    void _unused_add_SourceChanged();
+    void _unused_remove_SourceChanged();
+    void _unused_add_HistoryChanged();
+    void _unused_remove_HistoryChanged();
+    void _unused_add_NavigationCompleted();
+    void _unused_remove_NavigationCompleted();
+    void _unused_add_FrameNavigationStarting();
+    void _unused_remove_FrameNavigationStarting();
+    void _unused_add_FrameNavigationCompleted();
+    void _unused_remove_FrameNavigationCompleted();
+    void _unused_add_ScriptDialogOpening();
+    void _unused_remove_ScriptDialogOpening();
+    void _unused_add_PermissionRequested();
+    void _unused_remove_PermissionRequested();
+    void _unused_add_ProcessFailed();
+    void _unused_remove_ProcessFailed();
+    void _unused_AddScriptToExecuteOnDocumentCreated();
+    void _unused_RemoveScriptToExecuteOnDocumentCreated();
+    void _unused_ExecuteScript();
+    void _unused_CapturePreview();
+    void _unused_Reload();
+    void _unused_PostWebMessageAsJson();
+    void _unused_PostWebMessageAsString();
+    void _unused_add_WebMessageReceived();
+    void _unused_remove_WebMessageReceived();
+    void _unused_CallDevToolsProtocolMethod();
+    void _unused_get_BrowserProcessId();
+    void _unused_get_CanGoBack();
+    void _unused_get_CanGoForward();
+    void _unused_GoBack();
+    void _unused_GoForward();
+    void _unused_GetDevToolsProtocolEventReceiver();
+    void _unused_Stop();
+    void _unused_add_NewWindowRequested();
+    void _unused_remove_NewWindowRequested();
+    void _unused_add_DocumentTitleChanged();
+    void _unused_remove_DocumentTitleChanged();
+    void _unused_get_DocumentTitle();
+    void _unused_AddHostObjectToScript();
+    void _unused_RemoveHostObjectFromScript();
+    void _unused_OpenDevToolsWindow();
+    void _unused_add_ContainsFullScreenElementChanged();
+    void _unused_remove_ContainsFullScreenElementChanged();
+    void _unused_get_ContainsFullScreenElement();
+    void _unused_add_WebResourceRequested();
+    void _unused_remove_WebResourceRequested();
+    void _unused_AddWebResourceRequestedFilter();
+    void _unused_RemoveWebResourceRequestedFilter();
+    void _unused_add_WindowCloseRequested();
+    void _unused_remove_WindowCloseRequested();
+    void _unused_add_WebResourceResponseReceived();
+    void _unused_remove_WebResourceResponseReceived();
+    void _unused_NavigateWithWebResourceRequest();
+    void _unused_add_DOMContentLoaded();
+    void _unused_remove_DOMContentLoaded();
+    void _unused_get_CookieManager();
+    void _unused_get_Environment();
+    void _unused_TrySuspend();
+    void _unused_Resume();
+    void _unused_get_IsSuspended();
+    void _unused_SetVirtualHostNameToFolderMapping();
+    void _unused_ClearVirtualHostNameToFolderMapping();
+    void _unused_add_FrameCreated();
+    void _unused_remove_FrameCreated();
+    void _unused_add_DownloadStarting();
+    void _unused_remove_DownloadStarting();
+    void _unused_add_ClientCertificateRequested();
+    void _unused_remove_ClientCertificateRequested();
+    void _unused_OpenTaskManagerWindow();
+    void _unused_PrintToPdf();
+    void _unused_add_IsMutedChanged();
+    void _unused_remove_IsMutedChanged();
+    void _unused_get_IsMuted();
+    void _unused_put_IsMuted();
+    void _unused_add_IsDocumentPlayingAudioChanged();
+    void _unused_remove_IsDocumentPlayingAudioChanged();
+    void _unused_get_IsDocumentPlayingAudio();
+    void _unused_add_IsDefaultDownloadDialogOpenChanged();
+    void _unused_remove_IsDefaultDownloadDialogOpenChanged();
+    void _unused_get_IsDefaultDownloadDialogOpen();
+    void _unused_OpenDefaultDownloadDialog();
+    void _unused_CloseDefaultDownloadDialog();
+    void _unused_get_DefaultDownloadDialogCornerAlignment();
+    void _unused_put_DefaultDownloadDialogCornerAlignment();
+    void _unused_get_DefaultDownloadDialogMargin();
+    void _unused_put_DefaultDownloadDialogMargin();
+    void _unused_add_BasicAuthenticationRequested();
+    void _unused_remove_BasicAuthenticationRequested();
+    void _unused_CallDevToolsProtocolMethodForSession();
+    void _unused_add_ContextMenuRequested();
+    void _unused_remove_ContextMenuRequested();
+    void _unused_add_StatusBarTextChanged();
+    void _unused_remove_StatusBarTextChanged();
+    void _unused_get_StatusBarText();
+    void _unused_get_Profile();
+    void _unused_add_ServerCertificateErrorDetected();
+    void _unused_remove_ServerCertificateErrorDetected();
+    void _unused_ClearServerCertificateErrorActions();
+    void _unused_add_FaviconChanged();
+    void _unused_remove_FaviconChanged();
+    void _unused_get_FaviconUri();
+    void _unused_GetFavicon();
+    void _unused_Print();
+    void _unused_ShowPrintUI();
+    void _unused_PrintToPdfStream();
+    void _unused_PostSharedBufferToScript();
+    void _unused_add_LaunchingExternalUriScheme();
+    void _unused_remove_LaunchingExternalUriScheme();
+    void _unused_get_MemoryUsageTargetLevel();
+    void _unused_put_MemoryUsageTargetLevel();
+    void _unused_get_FrameId();
+    void _unused_ExecuteScriptWithResult();
+    [PreserveSig] int AddWebResourceRequestedFilterWithRequestSourceKinds([MarshalAs(UnmanagedType.LPWStr)] string uri, int resourceContext, int requestSourceKinds);
+    void _unused_RemoveWebResourceRequestedFilterWithRequestSourceKinds();
 }
 
 // ---- #7403: downloads, and a navigation's HTTP status. WebView2.h 1.0.4191.47, line ranges given per interface. ----

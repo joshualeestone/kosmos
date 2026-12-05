@@ -6384,6 +6384,30 @@ function cameThroughForwarder(headers) {
   const h = headers || {};
   return h['x-forwarded-host'] !== undefined || h['x-forwarded-for'] !== undefined || h.forwarded !== undefined;
 }
+/* kosmos#8909: the board page, opened on this computer, may connect (fetch, WebSocket, EventSource, beacon) only to
+   the board itself. Script in the page could otherwise open a WebSocket to another port on this computer, which
+   WebView2's request filter in the Windows window never sees, and a WebSocket handshake to 127.0.0.1 carries the
+   board's session cookie (cookies are per host, not per port). Every connection the page makes is to its own origin
+   except the other-computers read (oaReadOne), which runs only when the page is served over https at its Kosmos+
+   address, so the page loses the policy when the request came through the tunnel (liftConnectPolicyIfForwarded). Only
+   the page (review 7: not /sw.js, which leaves other origins' requests alone, so that read never passes through it),
+   and it is no-store (review 6): the
+   forwarding headers are not ones a browser forbids, so page script can send them itself, and a cacheable reply
+   (the manifest, an icon, an avatar) fetched that way without the policy could be kept in the HTTP cache and opened
+   later as a document. A reverse proxy that adds no forwarding header gets the policy on the page too: harmless over
+   http, but over https it blocks the other-computers read there (a stated limit). The Mac app and a plain browser are tracked as kosmos#10049.
+   Review 2: on EVERY response made on this computer, not only GET /. Any same-origin response (the manifest, a JSON
+   route, a 404) can be opened in a frame or a popup, and script from the page reaches into it and connects from there
+   under that document's policy; a response with none would reopen the route. A route that sends its own policy (the
+   file previews' "default-src 'none'; sandbox", stricter) keeps it: writeHead's headers win over setHeader's. */
+const BOARD_CONNECT_POLICY = "connect-src 'self'";
+function setBoardConnectPolicy(req, res) {
+  res.setHeader('content-security-policy', BOARD_CONNECT_POLICY);
+}
+/* The page only, sent no-store, so a reply without the policy is never kept for another use. */
+function liftConnectPolicyIfForwarded(req, res) {
+  if (cameThroughForwarder(req.headers)) res.removeHeader('content-security-policy');
+}
 /* kosmos#6406 step 2: whether a request was made on THIS computer itself, for the one route that signs with its key to
    open another of the account's computers. All three, positively: addressed to a loopback name (Host); sent by a page
    on a loopback name (Origin, which a browser always sends on a POST); and forwarded by nothing that says so (Kosmos+
@@ -8894,6 +8918,7 @@ function switchRestartWhy(back) {
 function switchCanStart(back) { return !(back && back.cannotStart === true); }
 function switchNextStep(back, step) { return switchCanStart(back) ? ' ' + step : ''; }
 const server = http.createServer(async (req, res) => {
+  setBoardConnectPolicy(req, res);   // kosmos#8909: first, so no response made on this computer leaves without it
   gateLog(req);
   const pathname = pathOf(req);
   if (pathname !== null) watchSlowRequest(req, res, pathname);
@@ -31663,9 +31688,39 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#7490: compressed when the browser accepts it (brotli or gzip), so a phone over Kosmos+ is sent about
        1.5 MB rather than 6. engine/pagecompress.js says why only the page, and why it is cached by content. */
     const page = stampServedPlatform(buf);
+    liftConnectPolicyIfForwarded(req, res);   // kosmos#8909: the other-computers read, over the tunnel (no-store)
     pageCompress.sendPage(req, res, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', [BOARD_IDENTITY_HEADER]: BOARD_IDENTITY, [BOARD_STARTED_BY_TASK_HEADER]: boardStartedByTaskHeaderValue() },
       Buffer.isBuffer(page) ? page : Buffer.from(page, 'utf8'), compressedPage);
   });
+});
+/* kosmos#8909 review 3: a request Node cannot parse (a header past its limit, a malformed line, a request timeout) is
+   answered by Node itself, never reaching the handler above, so it would go out without the connect policy; a frame
+   pointed at such an address could then be a same-origin document with none. The same answers Node gives (431, 408,
+   400, with Connection: close), with the policy. The request's headers were never read, so a forwarded one cannot be
+   told apart and gets it too: an empty error page has nothing to connect for. */
+/* Review 4: like Node's own handler, written only when no response has started on this connection (a malformed second
+   request on a keep-alive connection must not land in the middle of a download still being sent), and the socket is
+   always destroyed after (the server allows half-open connections, so end() alone held it until the client closed).
+   One difference: this checks headersSent (headers queued) where Node checks _headerSent (headers written), so in the
+   gap between the two it only closes the connection, which is the more careful of the two. */
+const CLIENT_ERROR_STATUS = {
+  HPE_HEADER_OVERFLOW: '431 Request Header Fields Too Large',
+  HPE_CHUNK_EXTENSIONS_OVERFLOW: '413 Payload Too Large',
+  ERR_HTTP_REQUEST_TIMEOUT: '408 Request Timeout',
+};
+server.on('clientError', (err, socket) => {
+  const busy = socket._httpMessage && socket._httpMessage.headersSent;
+  if (!socket.writable || busy || (err && err.code === 'ECONNRESET')) { socket.destroy(err); return; }
+  const status = (err && CLIENT_ERROR_STATUS[err.code]) || '400 Bad Request';
+  socket.write('HTTP/1.1 ' + status + '\r\nContent-Security-Policy: ' + BOARD_CONNECT_POLICY + '\r\nConnection: close\r\n\r\n');
+  socket.destroy(err);
+});
+/* An Expect header Node does not know is answered 417 by Node before the handler too. A page cannot set Expect on a
+   navigation, so a frame never reaches it; answered here anyway, with the policy. One reply Node still writes itself: the
+   400 to an HTTP/1.1 request with no Host header (requireHostHeader). A browser always sends Host, so no frame gets it. */
+server.on('checkExpectation', (req, res) => {
+  res.writeHead(417, { 'content-security-policy': BOARD_CONNECT_POLICY, 'content-type': 'text/plain' });
+  res.end();
 });
 
 /**
