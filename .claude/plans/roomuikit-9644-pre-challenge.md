@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: faf293924c83b111c3d6e2f57d2a66208edb9ae30dedc69fb6bc58a65b8f773e
+diff_hash: 538892810e313f12f0d52383199bc0e9e9ba158ecdab7eed020ee2a9f4fcbd5a
 validation: passed (validation-log hash faf293924c83, 2026-12-04 21:18 CST; iOS logic tests 3075/3075; room and sweep pins pass)
 subdir_audit: passed
-timestamp: 2026-12-05T03:18:31Z
+timestamp: 2026-12-05T03:18:45Z
 iterations: 13
 converged: true
 ---
@@ -31,7 +31,7 @@ converged: true
 - 13: none (NITs only)
 **Asked (awaiting user):** 0
 
-The per-finding ledger (what each was, what was done, and why for every deferral) is the plan's "Review ledger, slice 1",
+The per-finding ledger (what each was, what was done, and why for every deferral) is the plan's (.claude/plans/roomuikit-9644.md) "Review ledger, slice 1",
 copied below.
 
 ### Review ledger, slice 1
@@ -96,3 +96,6 @@ copied below.
 - R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.
 - R12 WARNING fixed: the archive opened from the new list is a freshly built old list whose own archive handler never runs; its first appearance now makes that handler's two end moves (iOS 16 to 25 needed them: one scrollTo can land short).
 - R12 NITs accepted: a failed archive open from the boundary row stays unsettled (nothing to load there today); an ask refused while off screen is not repeated on return until the reader moves.
+
+## Restamp
+The plan file was renamed from roomlist-9644.md to roomuikit-9644.md (the branch's name, which the PR gate looks for); no code changed.
