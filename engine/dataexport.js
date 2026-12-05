@@ -114,6 +114,10 @@ const LEFT_OUT_LINES = 5000;   // the file names that many, then counts the rest
 // A margin under the format's own limits, for the headers, LEFT-OUT.txt and the central directory.
 const MAX_BYTES = 3.5 * 2 ** 30;
 const MAX_ENTRIES = zipwrite.LIMIT_ENTRIES - 2;
+/* While writing: the format's own limit, less room for the central directory (65,533 records of at most a few hundred
+   bytes each). Between this and MAX_BYTES sit LEFT-OUT.txt and anything masking adds, so a Kosmos the look passed is
+   never cut part way (review 8). */
+const HARD_BYTES = zipwrite.LIMIT_32 - 128 * 2 ** 20;
 
 function parts(deps) {
   return {
@@ -133,8 +137,12 @@ async function collect(input, deps) {
   const { roots, left: rootLeft } = p.tick.rootsFor(input || {});
   const left = (rootLeft || []).slice();
   if (!roots.length) return { ok: false, because: left.length ? `nothing could be exported: ${left[0].what}, because ${left[0].why}` : 'nothing could be exported' };
+  // The backup's own check of its roots first (takeSnapshot does the same): names, repeats, nesting, the optional cap.
+  let checked;
+  try { checked = p.snap.rootsOf({ roots }); } catch { checked = 'the folders could not be checked'; }
+  if (typeof checked === 'string') return { ok: false, because: `nothing could be exported: ${checked}` };
   let listed;
-  try { listed = await p.snap.listRoots(roots, p.fs, null); } catch { listed = 'could not be listed'; }
+  try { listed = await p.snap.listRoots(checked, p.fs, null); } catch { listed = 'could not be listed'; }
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
   const skipped = listed.skipped.map((s) => ({ path: s.path, why: s.why }));
@@ -147,12 +155,15 @@ async function collect(input, deps) {
   return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
 }
 
-/* Why these listed files cannot be one zip, or null. Listed sizes: what a masked file adds is caught while writing. */
+/* Why these listed files cannot be one zip, or null. Each file counts its data and its two headers (local and central,
+   30 and 46 bytes plus its name each), so what is judged here is what the zip spends (review 8). LEFT-OUT.txt and what
+   masking adds are not known yet; they are what the gap between maxBytes and the format's own limit (HARD_BYTES, the
+   bound while writing) is for. */
 function tooLargeFor(files, maxEntries, maxBytes, maxFile) {
   // A file over MAX_FILE is never read and never in the zip (it is named in LEFT-OUT.txt), so it counts toward neither.
   files = files.filter((f) => !(f.size > maxFile));
   if (files.length > maxEntries) return `more than ${maxEntries} files, more than one download can hold`;
-  const bytes = files.reduce((n, f) => n + f.size, 0);
+  const bytes = files.reduce((n, f) => n + f.size + 76 + 2 * Buffer.byteLength(`${TOP}/${f.path}`), 0);
   if (bytes > maxBytes) return `more than ${Math.round((maxBytes / 2 ** 30) * 10) / 10} GB, more than one download can hold`;
   return null;
 }
@@ -179,7 +190,7 @@ async function summary(input, deps) {
   const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES, maxFile);
   // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
-  const notCounted = 'Compressed files (zip archives, many PDFs), text files over 4 MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
+  const notCounted = 'Compressed files (zip archives, many PDFs), text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
   return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
 }
 
@@ -229,7 +240,7 @@ async function writeExport(input, put, deps = {}) {
      nothing, and a head held back until the first stored file can outlast the tunnel's wait for one. */
   if (deps.started) deps.started();
   const now = deps.now ? deps.now() : new Date();
-  const maxBytes = deps.maxBytes || MAX_BYTES;
+  const hardBytes = deps.hardBytes || HARD_BYTES;
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
   const skipped = c.skipped.slice();
   const masked = [];
@@ -237,7 +248,7 @@ async function writeExport(input, put, deps = {}) {
   let offset = 0, count = 0;
   const add = async (entry, data) => {
     const h = zipwrite.localHeader(entry);
-    if (count + 1 > maxEntries || offset + h.length + data.length > maxBytes) throw said('the export grew past what one download can hold');
+    if (count + 1 > maxEntries || offset + h.length + data.length > hardBytes) throw said('the export grew past what one download can hold');
     await put(h);
     if (data.length) await put(data);
     central.push(zipwrite.centralRecord(entry, offset));
