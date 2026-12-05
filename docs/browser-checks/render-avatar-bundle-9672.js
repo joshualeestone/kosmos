@@ -11,13 +11,15 @@
  *      server's 304; the cold arm's body size is the control that the measure can see bytes).
  *   3. A NEW PICTURE: alpha's picture is replaced; the next poll carries its new version, which the bundle does not hold,
  *      so the rail draws alpha from the route at the new version (and it decodes), while beta stays on the bundle.
+ *   1b. (slice 3) in the cold load, /api/status goes out before /api/roles, and no second one before it answers: the
+ *       first tick takes that answer rather than asking again.
  *   4. CONTROL: with /api/avatars answered 404, the rail draws from the route and asks for each picture, so arm 1's
  *      "no per-agent request" can fail (the page's fallback, and the shape of every board before this change).
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-avatar-bundle-9672.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
  */
-// Browser-check-surface: avatarSrc avatarSwapToBundle AVATAR_BUNDLE avatarFileKey
+// Browser-check-surface: avatarSrc avatarSwapToBundle AVATAR_BUNDLE avatarFileKey EARLY_STATUS
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
@@ -99,9 +101,11 @@ const ROUTE = /\/api\/agent\/[^/]+\/avatar(\?|$)/;
     await cdp.send('Network.enable');
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: -1, uploadThroughput: -1 });
     p.on('pageerror', (e) => say('no page error', false, e.message));
-    const log = { route: [], bundle: [] };
+    const log = { route: [], bundle: [], order: [], t0: Date.now() };
     p.on('request', (r) => {
       if (r.method() !== 'GET') return;
+      const u = r.url().replace(BASE, '');
+      if (/^\/api\/(status|roles)(\?|$)/.test(u)) log.order.push([u.split('?')[0], Date.now() - log.t0]);   // kosmos#9672 slice 3
       if (ROUTE.test(r.url())) log.route.push(r.url().replace(BASE, ''));
       /* allHeaders(), not headers(): the If-None-Match a cache revalidation adds is set below the page, and only the raw
          headers carry it. A revalidated answer reaches the page as 200 from cache, so the body bytes that crossed the
@@ -111,6 +115,7 @@ const ROUTE = /\/api\/agent\/[^/]+\/avatar(\?|$)/;
         r.allHeaders().then((h) => { e.inm = h['if-none-match'] || null; }).catch(() => {});
       }
     });
+    p.on('response', (res) => { if (/\/api\/status(\?|$)/.test(res.url()) && log.firstStatusAnswered == null) log.firstStatusAnswered = Date.now() - log.t0; });
     p.on('requestfinished', (r) => {
       const e = log.bundle.find((x) => x.req === r); if (!e) return;
       r.response().then((res) => { e.status = res && res.status(); return r.sizes(); }).then((z) => { e.wire = z.responseBodySize; }).catch(() => {});
@@ -137,6 +142,16 @@ const ROUTE = /\/api\/agent\/[^/]+\/avatar(\?|$)/;
     say('cold: one request brought them', a.log.bundle.length === 1 && a.log.bundle[0].status === 200, JSON.stringify(a.log.bundle.map((x) => [x.inm, x.status, x.wire])));
     a.log.cold = a.log.bundle.length ? a.log.bundle[0].wire : null;   // the control for the reload arm: the bytes CAN cross
     say('cold: no per-agent picture was asked for', a.log.route.length === 0, JSON.stringify(a.log.route));
+    /* kosmos#9672 slice 3: the first status poll goes out before the start-up reads, and the first tick takes it rather
+       than asking again (the next poll is 5 s after the first tick). */
+    const st = a.log.order.filter((x) => x[0] === '/api/status'); const ro = a.log.order.find((x) => x[0] === '/api/roles');
+    say('cold: status is asked for before the start-up reads (roles)', st.length > 0 && !!ro && a.log.order.indexOf(st[0]) < a.log.order.indexOf(ro), JSON.stringify(a.log.order.slice(0, 6)));
+    /* SCOPE: this sees a second status request sent BEFORE the first answer (the first tick asking beside the early one).
+       A tick that read the early answer and then asked again sends after it, and this arm does not see that (measured:
+       that mutant passed here); web.statusfirst-9672.test.js does, on the page's own tick() (the first tick makes no
+       request). Later requests are other start-up code: main has one at the end of the start-up reads too. */
+    const fa = a.log.firstStatusAnswered;
+    say('cold: the first tick does not ask again before that answer', fa != null && st.filter((x) => x[1] < fa).length === 1, JSON.stringify({ st: st.slice(0, 3), firstAnswered: fa }));
 
     // 2. RELOAD
     a.log.bundle.length = 0; a.log.route.length = 0;
