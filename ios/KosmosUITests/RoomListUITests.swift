@@ -84,15 +84,63 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-post-from-higher-up"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    private static func open(_ test: XCTestCase) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
+    // Josh 12-05 07:09, build 84, a new short room with one member, several posts within a minute: "The messages are jumping
+    // up and down a bit as I send." A short room (3 posts), the keyboard up, five posts sent back to back without waiting for
+    // each to settle. After each send the new post's top is read every 0.1 s for 2 s: one move in one direction (the room
+    // filling and pushing it up) is allowed, a move back the way it came by more than `bounce` points is the jump he saw.
+    // KOSMOS_UITEST_ROOMLIST_OLD=1 runs the same check on the old list, the one his build draws (the control: it must be able
+    // to fail where he saw the jump).
+    func testRoomShortRoomQuickPostsHoldStill() throws {
+        let old = ProcessInfo.processInfo.environment["KOSMOS_UITEST_ROOMLIST_OLD"] == "1"
+        if !old { guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") } }
+        let (app, list, box) = try Self.open(self, long: "3", newList: !old)
+        box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
+        Thread.sleep(forTimeInterval: 1.5)
+        let post = app.buttons["composer-send"]
+        let bounce: CGFloat = 4
+        for i in 1...5 {
+            let words = "Quick post \(i) here"
+            box.typeText(words)
+            XCTAssertTrue(post.waitForExistence(timeout: 5), "post \(i): no Post button")
+            post.tap()
+            let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(mine.waitForExistence(timeout: 10), "post \(i): it never appeared in the room")
+            var tops: [CGFloat] = []
+            let until = Date().addingTimeInterval(2)
+            while Date() < until {
+                if let f = try? mine.snapshot().frame, !f.isNull, !f.isInfinite, f.height > 1 { tops.append(f.minY) }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            XCTAssertGreaterThan(tops.count, 5, "post \(i): too few readings of its position (\(tops.count))")
+            // The first move sets the direction; a later move against it by more than `bounce` is a jump.
+            var dir: CGFloat = 0, peak = tops.first ?? 0, jump = ""
+            for y in tops.dropFirst() {
+                if dir == 0 { if abs(y - peak) > bounce { dir = y < peak ? -1 : 1; peak = y }; continue }
+                if (y - peak) * dir > 0 { peak = y } else if abs(y - peak) > bounce { jump = "moved \(y - peak) back after \(peak)"; break }
+            }
+            XCTAssertTrue(jump.isEmpty, "post \(i) jumped: \(jump); tops \(tops.map { Int($0) })")
+            let shown = Self.onScreenWithin(2, mine, list, box)
+            XCTAssertTrue(shown.0, "post \(i): not on screen after it settled: \(shown.1)")
+        }
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = old ? "room-short-quick-old" : "room-short-quick"
+        shot.lifetime = .keepAlways; add(shot)
+    }
+
+    // `long` is the sample room's length; `newList` false opens the old list (the short-room check's control), whose list is
+    // then the window, so positions are still read against a real band.
+    private static func open(_ test: XCTestCase, long: String = "150", newList: Bool = true) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
-                                 "KOSMOS_SAMPLE_ROOM_LONG": "150", "KOSMOS_SAMPLE_ROOMLIST": "1",
+                                 "KOSMOS_SAMPLE_ROOM_LONG": long, "KOSMOS_SAMPLE_ROOMLIST": newList ? "1" : "0",
                                  "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
         UIKitListArm.set(app)
         app.launch()
-        let list = app.collectionViews["room-list-uikit"]
-        XCTAssertTrue(list.waitForExistence(timeout: 30), "the room was not drawn by the UIKit list")
+        let list = newList ? app.collectionViews["room-list-uikit"] : app.windows.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 30), newList ? "the room was not drawn by the UIKit list" : "no window")
+        if !newList {
+            XCTAssertFalse(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 3), "the control opened the new list")
+        }
         // By its label: the placeholder goes once the box holds words (ComposerSendUITests).
         let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no message box")
