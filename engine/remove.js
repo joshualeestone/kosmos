@@ -957,11 +957,11 @@ function sessionOps(platform, tmuxBin) {
     const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
-      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true || r.stillRunning === true);
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true || r.stillRunning === true || r.partEnded === true);
       ops.unread = failed && r.unknown === true;
       /* stillRunning too: taskkill said it ended the tree and one look straight after still saw the pid (a codex
          agent's pid is its supervisor, which nothing restarts), so the close may well have landed. */
-      ops.mayHaveClosed = failed && (r.taskkillUnclear === true || r.childRefused === true || r.stillRunning === true);
+      ops.mayHaveClosed = failed && (r.taskkillUnclear === true || r.childRefused === true || r.stillRunning === true || r.partEnded === true);
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
         : r.ownPid || r.unknown || r.noPid ? r.because   // win32stop's own sentences, written for a person
         : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log

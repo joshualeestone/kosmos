@@ -13259,7 +13259,8 @@ const server = http.createServer(async (req, res) => {
         /* The restart's own sentence says it will have its current instructions, which is the opposite of this answer. */
         if (out.outcome === removal.OUTCOME.RESTARTED) { sendJson(res, 200, { ok: true, ...out, because: 'It is starting without those files.' }); return; }
         /* Saved but not cleanly restarted (refused, or partial): not a success, so the page gives the button back. */
-        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (out.because || '') });
+        // kosmos#10029: without the restart's "Nothing was changed." (the answer WAS saved); a may-have-closed next step stays.
+        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (switchRestartWhy(out, { keepNextStep: true }) || '') });
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
