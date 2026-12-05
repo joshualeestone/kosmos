@@ -161,7 +161,7 @@ function healEnabled(allowed, env) {
 /* The server's per-tick wrapper, separate so its gating is testable: nothing runs unless live
    execution is allowed and the brake is off, a tick never overlaps a slow previous one, and an
    unreadable roster skips the tick. deps = { allowed, env, roster, probe, deliver, DELIVERY, log,
-   book, now }. Returns a function; each call returns the in-flight promise or null. */
+   book, now }; roster() may answer a promise (kosmos#9486 slice 4), and the tick is busy while it waits. Returns a function; each call returns the in-flight promise or null. */
 function makeTick(deps) {
   let busy = false;
   return function tick() {
@@ -172,14 +172,25 @@ function makeTick(deps) {
     if (busy) return null;                                                  // a slow probe must not overlap
     let roster;
     try { roster = deps.roster(); } catch { return null; }
+    /* kosmos#9486 slice 4: the board passes the sweeps' shared reading, a promise. The tick is busy from here, so a
+       slow reading never lets a second tick start beside it; a reading that is not a list (could not read) skips. */
+    if (roster && typeof roster.then === 'function') {
+      busy = true;
+      return Promise.resolve(roster)
+        .then((rows) => (Array.isArray(rows) ? sweep(rows, deps.now ? deps.now() : Date.now()) : null), () => null)
+        .catch(() => null)   // a throwing clock: this tick is skipped, the next one runs
+        .finally(() => { busy = false; });
+    }
     if (!Array.isArray(roster)) return null;
     const now = deps.now ? deps.now() : Date.now(); // before busy, so a throw here cannot wedge it
     busy = true;
+    return sweep(roster, now).finally(() => { busy = false; });
+  }
+  function sweep(roster, now) {
     return sweepOnce({
       roster, book: deps.book, now,
       probe: deps.probe, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log,
-    }).catch((err) => { if (deps.log) { try { deps.log({ name: '-', session: '-', act: 'sweep-error', because: String((err && err.message) || err) }); } catch { /* never breaks */ } } return null; })
-      .finally(() => { busy = false; });
+    }).catch((err) => { if (deps.log) { try { deps.log({ name: '-', session: '-', act: 'sweep-error', because: String((err && err.message) || err) }); } catch { /* never breaks */ } } return null; });
   }
 }
 

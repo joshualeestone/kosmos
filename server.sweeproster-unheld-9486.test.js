@@ -584,3 +584,12 @@ test('#9486 slice 4: the runner restart sweep takes the shared reading, and a fr
   assert.match(block, /fresh: \(\) => safeRosterUnheld\(\{ after: true \}\),/, 'the last check before a restart is not a fresh read off the thread');
   assert.doesNotMatch(block, /safeRoster\(\)/, 'the runner restart sweep still makes a blocking roster read');
 });
+
+test('#9486 slice 4: the connection-lost sweep takes the shared reading', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('connlostHeal.makeTick({');
+  assert.ok(at > 0, 'the connection-lost sweep is not where this test looks');
+  const block = src.slice(at, src.indexOf('book: CONNLOST_BOOK', at));
+  assert.match(block, /roster: \(\) => sweepRosterWait\(\),/, 'the connection-lost sweep does not await the shared reading');
+  assert.doesNotMatch(block, /safeRoster\(\)/, 'the connection-lost sweep still makes a blocking roster read');
+});

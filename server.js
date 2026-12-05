@@ -32605,7 +32605,7 @@ function start(port = PORT) {
          AGENT_WORKFORCE_CONNLOST_HEAL_OFF=1, own ~1-min timer, unref'd, best-effort. */
       const connlostTick = connlostHeal.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),   // kosmos#9486 slice 4: the sweeps' shared reading, awaited, never a blocking read
         book: CONNLOST_BOOK,
         probe: () => connlostHeal.probeApi(),
         /* Plain deliver, not deliverAutomatic: it counts a try before delivering (connlost-heal.js), so a quota hold
