@@ -797,6 +797,8 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.rmSync(path.join(sb.HOME, 'src'), { recursive: true });
   // Two package folders count as two, and one reached by two starts (.local and .local/share) counts once.
   const pk2 = path.join(sb.HOME, '.config', 'tool', 'node_modules'); fs.mkdirSync(pk2, { recursive: true });
+  assert.ok(lin(sb).notes.some((n) => /^Links: 1 package folder /.test(n)), 'round 3: an empty package folder, with nothing left unread, was counted: ' + JSON.stringify(lin(sb).notes));
+  fs.mkdirSync(path.join(pk2, 'dep'));
   assert.ok(lin(sb).notes.some((n) => /^Links: 2 package folders \(node_modules\) were checked/.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
   fs.rmSync(path.join(sb.HOME, '.config', 'tool'), { recursive: true });
   // Review round 1, W2: a folder the person chose is walked whole even when it is named node_modules.
@@ -805,6 +807,14 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   const chR = lin({ ...sb, CODEX_HOME: chosen });
   assert.ok(chR.unknown.some((x) => x.key === 'link-depth'), 'a chosen folder named node_modules was cut short: ' + JSON.stringify(chR.unknown.map((x) => x.key)));
   fs.rmSync(chosen, { recursive: true });
+  // Review round 3, W1: a sandbox that itself sits under a node_modules path still follows a workspace link.
+  const under = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10018-')), 'node_modules', '.cache', 'sb');
+  const sb2 = sandboxEnv(under);
+  const pk3 = path.join(sb2.HOME, '.local', 'share', 'kosmos', 'runners', 'r1', 'node_modules'); fs.mkdirSync(pk3, { recursive: true });
+  const ws2 = path.join(sb2.HOME, 'pkgs', 'ws'); fs.mkdirSync(ws2, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(ws2, 'auth.json'));
+  fs.symlinkSync(ws2, path.join(pk3, 'ws'));
+  assert.ok(lin(sb2).flagged.some((x) => x.key === 'link:' + path.join(fs.realpathSync(ws2), 'auth.json')), 'a sandbox under a node_modules path lost its workspace links: ' + JSON.stringify(lin(sb2).flagged.map((x) => x.key)));
   fs.renameSync(pkTop, path.join(path.dirname(pkTop), 'vendor'));
   assert.ok(lin(sb).unknown.some((x) => x.key === 'link-depth'), 'CONTROL: the same tree under another name was not judged too deep');
   fs.rmSync(path.join(sb.HOME, '.local', 'share', 'kosmos'), { recursive: true });
