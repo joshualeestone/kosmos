@@ -16,10 +16,10 @@ const AGENT_RUNAWAY_WINDOW_MS = 3600000;
      did      'made' or 'sent'                      (agents have <did> N <noun>)
      pausing  'agent-made tasks', 'task messages'
      again    'make tasks', 'send task messages'    (Agents can <again> again in about M minutes)
+     screen   'make them', 'send them'              (the person can still <screen> from the screen)
    `perAgent`: false (shared by all agents), true (this one agent's: "this agent has ... It can"), or 'unnamed'
    (kosmos#9936 review 2: the senders Kosmos could not name, who share one count: "senders Kosmos could not name have
    ... They can"). Named agents are not paused in either per-agent form.
-     screen   'make them', 'send them'              (the person can still <screen> from the screen)
    Returns null to allow, or { because, retryAfterSecs, count }. The wait is when enough of the
    OLDEST writes leave the hour to bring the count under the limit, capped at the window so a
    record dated in the future never quotes a longer wait. A limit of 0 always refuses and quotes
