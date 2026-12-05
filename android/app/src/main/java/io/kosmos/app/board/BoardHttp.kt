@@ -105,14 +105,18 @@ class UrlBoardNet : BoardNet {
             // sign-out on a handoff), never "no answer".
             BoardReply(e.responseCode(), null)
         } catch (e: java.io.IOException) {
-            // A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges
-            // found"): still a 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer".
-            if (e.message?.contains("authentication challenge", ignoreCase = true) == true) BoardReply(401, null)
-            else BoardReply(0, null)
+            BoardReply(thrownStatus(e), null)
         } catch (_: Exception) {
             BoardReply(0, null)
         }
     }
+
+    /**
+     * A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges found"): still a
+     * 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer" (0). Shared by [send] and [fetchBytes].
+     */
+    internal fun thrownStatus(e: java.io.IOException): Int =
+        if (e.message?.contains("authentication challenge", ignoreCase = true) == true) 401 else 0
 
     /**
      * kosmos#8046 agents: a GET whose answer is kept as bytes (an agent's picture, at most [maxBytes]), never following a
@@ -151,6 +155,8 @@ class UrlBoardNet : BoardNet {
         } finally {
             c.disconnect()
         }
+    } catch (e: java.io.IOException) {
+        BoardBytes(thrownStatus(e), null, null)
     } catch (_: Exception) {
         BoardBytes(0, null, null)
     }

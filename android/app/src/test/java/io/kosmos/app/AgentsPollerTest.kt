@@ -17,9 +17,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * kosmos#8046 slice 2, review 1: the Agents tab's read loop (AgentsPoller) with scripted answers: the hand-back ends the
- * loop with its effect, a cold launch on the gate page is never covered or reloaded, and a picture fetch cancelled with
- * its run changes nothing while a real miss counts.
+ * kosmos#8046 slice 2, review 1: the Agents tab's read loop (AgentsPoller) with scripted answers: a cold launch on the
+ * gate page is never covered or reloaded, and a picture fetch cancelled with its run changes nothing while a real miss
+ * counts.
  */
 class AgentsPollerTest {
 

@@ -13,8 +13,8 @@ tab shows a native list: a row per agent with picture (or first letter), presenc
 still across reads. Reaching, no agents and not updating are drawn as the iPhone words them. The list covers the board page
 only for a Mac whose `/api/status` has answered with a list; before that the board page stays visible (it may be the
 gate's sign-in) and the Mac is asked behind it. Under a shown list, a 401 (after the iPhone's 15 s grace), the gate's
-HTML page at 200, or no cookie hands back to the board page: shown as it is when the WebView is already on that Mac,
-loaded otherwise. Tapping a row opens that agent's
+HTML page at 200, or no cookie hands back to the board page: the Mac loaded afresh over the tabs, read on underneath,
+and taken down again when the Mac answers with a list. Tapping a row opens that agent's
 chat on the board, in the one WebView, over the tabs with a Close back to the list.
 
 ## Files
@@ -69,6 +69,7 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   (its sample size is tested). Also `UrlBoardNet.fetchBytes`' two size-cap branches (over the cap by Content-Length,
   and over it part way through the read): they need a real HttpURLConnection, so only what `pictureAfter` does with
   an `oversize` answer is unit-tested (review round 4, finding 20).
+- Device check: Close over the hand-back changes nothing visible (the gate page stays, only the Close row goes).
 - Known follow-up: the hidden board page keeps running its own 5 s `/api/status` poll while the native list covers it,
   so the Mac is read twice as often while the list is up.
 
@@ -126,6 +127,15 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
 - Finding 20: the two `fetchBytes` size-cap branches are named in the device-only list above and in the README.
 - Nit: `sorted` lower-cases names with `Locale.ROOT`, as the collator.
 
+## Decisions (review round 5)
+- Stale prose from earlier rounds deleted or corrected: the README's Reading bullet (now naming the hand-back tests),
+  the definition of done above (the hand-back always reloads), AgentsPollerTest's class KDoc, AgentsHost's KDoc.
+- `Agents.nextMac` and its test were deleted: nothing in main called it, and `pageSettled` is tested.
+- `UrlBoardNet.fetchBytes` maps the "No authentication challenges found" IOException to 401, as `send` does, through
+  the shared `UrlBoardNet.thrownStatus`, which `BoardHttpThrownStatusTest` drives off device.
+- `parseAgents` drops a row that is not an object and keeps the rest, where Swift's parseAgents rejects the whole
+  body: deliberately more lenient, so one bad row does not empty the list.
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -146,3 +156,8 @@ AgentsLogicTest (27), AgentsFeedTest (8), AgentsTabTest (14) and AgentsPollerTes
 ## Verified after review round 4 (2026-12-05 03:53, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 281 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (27), AgentsFeedTest (8), AgentsTabTest (16) and AgentsPollerTest (6) present; app-debug.apk built.
+
+## Verified after review round 5 (2026-12-05 03:58, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 282 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (27), AgentsFeedTest (7), AgentsTabTest (16), AgentsPollerTest (6) and BoardHttpThrownStatusTest (2)
+present; app-debug.apk built.

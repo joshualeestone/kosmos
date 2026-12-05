@@ -97,14 +97,4 @@ class AgentsFeedTest {
         val cleared = Agents.read(Agents.read(feed, 200, list(row("a")), json, 2_000).feed, 401, null, json, 40_000)
         assertFalse(cleared.ended)
     }
-
-    @Test fun nextMacFollowsTheBoardPage() {
-        val host = "login.kosmosplus.com"
-        assertEquals("https://studio.kosmosplus.com/", Agents.nextMac(null, "https://studio.kosmosplus.com/", host))
-        assertEquals("the sign-in page keeps the Mac known", "https://studio.kosmosplus.com/",
-            Agents.nextMac("https://studio.kosmosplus.com/", "https://login.kosmosplus.com/", host))
-        assertEquals("another computer replaces it", "https://laptop.kosmosplus.com/",
-            Agents.nextMac("https://studio.kosmosplus.com/", "https://laptop.kosmosplus.com/?tab=detail&agent=a", host))
-        assertEquals(null, Agents.nextMac(null, "https://login.kosmosplus.com/", host))
-    }
 }

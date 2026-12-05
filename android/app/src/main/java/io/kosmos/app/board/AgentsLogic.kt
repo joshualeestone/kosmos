@@ -621,10 +621,6 @@ object Agents {
 
     // MARK: the tab's state (MainActivity's wiring and AgentsPoller), kept here so its decisions are tested
 
-    /** The Mac the board last settled on: a board page on a Mac names it; any other page (the sign-in page) leaves the
-     *  one already known. */
-    fun nextMac(current: String?, pageUrl: String?, coordinatorHost: String): String? = macOrigin(pageUrl, coordinatorHost) ?: current
-
     /**
      * Everything the Agents tab decides with. [seenMac]: the Mac the board page last settled on. [listMac]: the Mac whose
      * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
