@@ -136,3 +136,9 @@ test('kosmos#9950: an agent that is not on the project is told nothing about who
   assert.equal(r.ask('report.md', 'outsider', T + MIN), null);
   assert.ok(r.ask('report.md', 'mona', T + MIN), 'CONTROL: a member at the same moment is told');
 });
+
+test('kosmos#9950: an agent that has left the project is not named to the one writing now', () => {
+  const r = room();
+  r.wrote('report.md', 'gone', T);   // recorded, but not on the project's members
+  assert.equal(r.ask('report.md', 'mona', T + MIN), null);
+});
