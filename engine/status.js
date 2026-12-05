@@ -5197,6 +5197,7 @@ function authFailed(tail) {
  * Evidence is the question row alone, trimmed and capped, on its way to a
  * screen: the same one-line rule the rate-limit and auth cases follow.
  */
+const TRUST_PROMPT_BECAUSE = 'it is asking whether to trust its folder, and the default answer exits';
 function trustPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
   const rows = raw.map((line) => line.replace(/^[\s>│├└─*❯›]+/, '').replace(/[\s│]+$/, ''));
@@ -5324,8 +5325,20 @@ function stripEscapes(text) { return String(text == null ? '' : text).replace(/\
    standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
    caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
 function startupDialogIn(text) {
-  const plain = stripEscapes(text);
-  return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
+  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25).join('\n');
+  /* The trust dialog first, as `classify` reads it, so its sentence keeps "the default answer exits". */
+  const trust = trustPrompt(tail);
+  if (trust !== null) return { because: TRUST_PROMPT_BECAUSE, evidence: trust };
+  return consentPrompt(tail);
+}
+
+/* kosmos#9948: the raw rows (escapes kept, as composerText reads them) of the last 25 rows that show anything, so an
+   input box counts only where it is on screen now, never one left in the capture's scrollback above a dialog. */
+function screenTail(text) {
+  const raw = String(text == null ? '' : text).split('\n');
+  let last = raw.length - 1;
+  while (last >= 0 && stripEscapes(raw[last]).trim() === '') last -= 1;
+  return raw.slice(Math.max(0, last - 24), last + 1).join('\n');
 }
 
 /* kosmos#9948: startupDialogIn, or a numbered menu (`❯ 1. ...`) on a screen with no input box (the
@@ -5334,7 +5347,7 @@ function startupDialogIn(text) {
 function startupMenuIn(text) {
   const dialog = startupDialogIn(text);
   if (dialog) return dialog;
-  if (composerText(text).ok) return null;
+  if (composerText(screenTail(text)).ok) return null;
   const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25);
   if (!drawsOptionMenu(tail.join('\n'))) return null;
   return { because: CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
@@ -5950,7 +5963,7 @@ function classify(pane, paneText) {
     return {
       state: STATE.NEEDS_YOU,
       confidence: CONFIDENCE.SCRAPED,
-      because: 'it is asking whether to trust its folder, and the default answer exits',
+      because: TRUST_PROMPT_BECAUSE,
       reason: 'trust_prompt',   // #9701: a stable code beside the sentence, so a reader routes on it, not on the words
       evidence: trustLine,
     };
@@ -11364,7 +11377,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, startupMenuIn, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,

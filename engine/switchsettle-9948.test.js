@@ -99,6 +99,27 @@ test('the labelled dialogs keep their own words (trust, bypass, imports are matc
   assert.equal(status.startupDialogIn(ansi).because, status.AUTOCOMPACT_BECAUSE);
 });
 
+test('the folder-trust dialog keeps its own sentence (its default answer exits), as classify words it', async () => {
+  // The captured dialog (engine/status.test.js TRUST_DIALOG_LIVE).
+  const trust = [' Accessing workspace:', ' /Users/somebody/work/workers/rosie',
+    ' Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source',
+    " project, or work from your team). If not, take a moment to review what's in this folder first.",
+    " Claude Code'll be able to read, edit, and execute files here.", ' Security guide',
+    ' \u276f No, exit', '   Yes, I trust this folder', ' Enter to confirm \u00b7 Esc to cancel', ''].join('\n');
+  assert.match(status.startupDialogIn(trust).because, /trust its folder, and the default answer exits/);
+  const got = await settle.settle('=casey:0.0', '100', fakePane([['200', trust]]).opts);
+  assert.match(settle.startWords(got), /trust its folder, and the default answer exits/);
+});
+
+test('an input box left in the scrollback above an unread screen is not a prompt; one on screen is', async () => {
+  // A boxed notice the rules do not read (the plan's residual), drawn below an old input box from the capture's history.
+  const boxed = ['\u256d' + '\u2500'.repeat(30) + '\u256e', '\u2502 Something new \u2502', '\u2502 \u276f OK \u2502', '\u2570' + '\u2500'.repeat(30) + '\u256f'];
+  const scrolled = [IDLE, ...Array(30).fill('\u23fa older output'), ...boxed].join('\n');
+  assert.equal((await settle.settle('=casey:0.0', '100', fakePane([['200', scrolled]]).opts)).at, 'unsure');
+  // CONTROL: the same box at the bottom of the screen is a prompt.
+  assert.deepEqual(await settle.settle('=casey:0.0', '100', fakePane([['200', [...Array(30).fill('\u23fa older output'), IDLE].join('\n')]]).opts), { at: 'prompt' });
+});
+
 test('a numbered picker over a confirm footer is left to the numbered-menu reading, not this rule', () => {
   const picker = ['  Select model', '', '  \u276f 1. Default (recommended)', '    2. Opus 5.5', '    3. Fable 5.2', '', '  Enter to confirm \u00b7 Esc to exit'].join('\n');
   assert.equal(status.startupDialogIn(picker), null, 'the generic rule took a numbered picker');
@@ -213,7 +234,7 @@ test('a box drawn for a moment, then the notice over it, reads dialog', async ()
   assert.equal(got.at, 'dialog', JSON.stringify(got));
   assert.equal(got.because, status.AUTOCOMPACT_BECAUSE);
   const words = settle.startWords(got);
-  assert.match(words, /^It started again, but it stopped before its prompt: it is asking whether to keep its old setting/);
+  assert.match(words, /^It started again, but it stopped at a question: it is asking whether to keep its old setting/);
   assert.match(words, /answer it in its terminal on the computer it runs on first\.$/);
   assert.doesNotMatch(words, /look idle/);
 });
@@ -296,9 +317,8 @@ test('no watch at all (another runner, a Windows agent) keeps the old words', ()
   assert.equal(settle.startWords(null), 'It is starting again now, and it will look idle until you say something to it.');
 });
 
-/* The routes, from source: a dry-run board restarts nothing, so the server tests (server.switch-model-5429 and the
-   provider ones) never reach the watch. Both switch routes read the pane BEFORE their restart, settle AFTER it, word
-   the start with startWords, and send `reached` for the page. */
+/* The routes, from source, beside server.switch-model-5429's end-to-end drive of both: each reads the pane BEFORE its
+   restart, settles AFTER it, words the start with startWords, and sends `reached` for the page. */
 test('the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const page = read('web/index.html');
