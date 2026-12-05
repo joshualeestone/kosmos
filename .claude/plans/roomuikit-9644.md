@@ -213,3 +213,10 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   coming in neither skips nor repeats the newest-jump for the next send. Deferred: UI checks for the archive, search and
   the reply jump (slice 2 adds the first two; the reply jump stays as R3); a jump to a post not loaded flashes without a
   scroll, as the old list's "not loaded keeps the jump's own behaviour".
+- Round 3: slice 1 now leaves rooms on the OLD list in Release (`uikitRoomChosen()` returns false outside a Debug
+  KOSMOS_SAMPLE_ROOMLIST run); slice 2 turns the new list on. With no switch, that is what stops slice 1 reaching a build
+  alone with no blank check, the newest instead of the boundary after the archive, and no `dropped`. Reversible in a line.
+  This supersedes "on by default" wherever it appears above. Deferred, unchanged: a check that bumps `goToCount` (the reply
+  jump, R3), VoiceOver focus after a jump (follow-up card), `heldByFocus` in `toRow`.
+- Weakest premise of that call: rooms keep the old list's blanks until slice 2 is in a build; slice 2 is built and its
+  simulator run passed, so the gap is one merge, not a slice of work.

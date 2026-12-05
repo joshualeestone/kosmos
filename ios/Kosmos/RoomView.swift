@@ -1050,16 +1050,16 @@ struct RoomView: View {
             }
     }
 
-    // kosmos#9644: which list draws a room, as the chat's (ChatView.uikitListChosen): the new list, with no Settings switch
-    // (kosmos#9857, Josh 12-03). Debug only, for UI checks: KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else the old
-    // one), and a sample run without it keeps the old list the room checks were written against.
+    // kosmos#9644: which list draws a room. There is no Settings switch (kosmos#9857, Josh 12-03), so a build is the only way
+    // back: slice 1 leaves rooms on the old list, and slice 2 (the new list's blank check, search on it, the return from the
+    // archive) turns the new list on. Debug only, for UI checks: KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else
+    // the old one).
     static func uikitRoomChosen() -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let v = env["KOSMOS_SAMPLE_ROOMLIST"] { return v == "1" }
-        if RoomStore.sample || env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
         #endif
-        return true
+        return false
     }
 
     // kosmos#9644 slice 1: the live room on the chat's UIKit list (ChatList, #8221), which moved direct chats from about one
