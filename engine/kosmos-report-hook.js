@@ -253,8 +253,8 @@ function keepRequestFor(evt, platform) {
 /* kosmos#9976: the most an answer's body is waited for once its headers are in. The board writes the notice with its
    headers in one go, so a healthy answer is whole at once; this only bounds a stalled one. 500 ms, not more: #8014's
    spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it. A notice later than
-   this is dropped without a note: it is advice after the edit has gone (Claude Code shows it then), and a note on the
-   edit path is a file write per edit for a board that is already misbehaving. */
+   this is dropped without a note: it is only advice (Claude Code shows it once the edit has gone through anyway), not
+   worth holding the edit for, and noting each drop would add a file write per edit for a board already misbehaving. */
 const KEEP_BODY_MS = 500;
 const KEEP_BODY_BYTES = 4096;   // and the most read of it: the notice is one line, well under this
 const KEEP_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse"';
