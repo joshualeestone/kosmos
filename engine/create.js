@@ -4746,8 +4746,11 @@ let launchProbesReading = null;
 /* launchd's two answers as they came (null: the call failed), read into names by each request that waits on them,
    with the world it is in then (nameInThisWorld): a world switch during a shared read must not serve another's names. */
 async function readLaunchProbes() {
-  const ask = (args) => runAsync('/bin/launchctl', args).catch(() => null);
-  const [d, l] = await Promise.all([ask(['print-disabled', `gui/${process.getuid()}`]), ask(['list'])]);
+  /* Each question on its own, as the synchronous probes are: building one's arguments can throw (process.getuid does
+     not exist on Windows, where a test stands launchd in), and that must cost that probe only, never the other's
+     answer (Windows shard 4, #668 tests, 12-05). */
+  const ask = (args) => Promise.resolve().then(() => runAsync('/bin/launchctl', args())).catch(() => null);
+  const [d, l] = await Promise.all([ask(() => ['print-disabled', `gui/${process.getuid()}`]), ask(() => ['list'])]);
   return { d, l };
 }
 function launchProbesRead(kept) {
