@@ -20,6 +20,8 @@ const os = require('node:os');
 const path = require('node:path');
 // Sandbox the data root (and so the Windows update anchor the witness reads its journal from) before requiring anything
 // that freezes it: without it the witness would read THIS machine's real update journal (update.win32-arm.test.js does the same).
+// Review 2: a named Kosmos's markers would take the sandbox root back out (worlds.preWorldEnv), and the anchor would be the REAL one.
+delete process.env.KOSMOS_PRE_WORLD_ROOTS; delete process.env.KOSMOS_WORLD;
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-autoalive-9987-data-'));
 const update = require('./update');
 const win32anchor = require('./win32anchor');
@@ -120,6 +122,7 @@ test('kosmos#9987 (Windows): while the witness has not fired (the helper may sti
 test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps the record for the board the helper starts (control)', WIN_ONLY, async () => {
   const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
   const jp = win32apply.journalPathFor(anchor);
+  assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
   const pointer = path.join(anchor, win32anchor.POINTER_NAME);
   try {
     update.setWindowsHelperWitnessMs(20);
@@ -145,6 +148,7 @@ test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps 
 test('kosmos#9987 (Windows): an unreadable journal (a swap may be under way) keeps the record too (control)', WIN_ONLY, async () => {
   const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
   const jp = win32apply.journalPathFor(anchor);
+  assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
   try {
     update.setWindowsHelperWitnessMs(20);
     const b = boardLife();

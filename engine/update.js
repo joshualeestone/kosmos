@@ -1837,7 +1837,7 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
     noteAttemptEnd(owner, null, 'the update helper stopped before it could stop the board');
-    if (opts && opts.auto) { autoFailedAt = Date.now(); noteAutoEndedAlive({ windowsWitness: true }); }   // kosmos#9987
+    if (opts && opts.auto) { autoFailedAt = Date.now(); try { noteAutoEndedAlive({ windowsWitness: true }); } catch { /* best effort: the in-memory hold still applies */ } }   // kosmos#9987
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
   return t;
