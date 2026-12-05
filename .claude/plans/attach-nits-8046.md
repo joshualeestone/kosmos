@@ -43,4 +43,6 @@ branches, so #10090 stays as reviewed and the nits come as their own small PR af
 
 - [x] the three nits, test, control
 - [x] rebased onto android-shell-8046 after #10090 merged (the four commits unchanged, base files untouched)
-- [ ] challenge-loop on the rebased branch, PR into android-shell-8046, green head to Baron Draxum
+- [x] challenge-loop rounds 1-2 before the rebase; their proof removed, since its hash no longer matches
+- [ ] challenge-loop on the rebased branch (round 3 on), new proof, PR into android-shell-8046, green head to Baron
+      Draxum
