@@ -28,6 +28,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +119,10 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     val larger = TextSizeLogic.largerStep(ts.phoneScale, ts.step)
     val colors = MaterialTheme.colorScheme
     fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    // The heading and the value grow with the setting, up to 1.35 times, so the label never wraps; the glyphs stay fixed.
+    val grow = TextSizeLogic.labelScale(ts.factor).toFloat()
+    // After Reset the row it was on goes away: focus moves to the plus, as on the board (review 3).
+    val plusFocus = remember { FocusRequester() }
 
     // Never more than 45% of the screen, scrolling inside itself past that, so the board's page under it always has
     // room at the largest size, in landscape and on a small phone (review 2).
@@ -127,7 +133,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     ) {
         // A fixed size, so the row under it, and its two buttons, stay at one place on screen at every step (Mona Lisa).
         Text(
-            "Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp), lineHeight = fixedSp(20.dp),
+            "Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp * grow), lineHeight = fixedSp(20.dp * grow),
             color = colors.onSurfaceVariant, modifier = Modifier.semantics { heading() },
         )
 
@@ -137,7 +143,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     TextSizeLogic.label(ts.step),
-                    fontSize = fixedSp(17.dp),
+                    fontSize = fixedSp(17.dp * grow),
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                     color = colors.onSurface,
@@ -150,7 +156,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            StepButton(glyph = "A+", label = "Larger text", glyphSize = 22.dp, enabled = larger != null) { go(larger) }
+            StepButton(glyph = "A+", label = "Larger text", glyphSize = 22.dp, enabled = larger != null, focus = plusFocus) { go(larger) }
         }
 
         // 2. The preview: the board's two sentences at a real message's size times the same factor.
@@ -174,7 +180,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
         if (TextSizeLogic.showsReset(ts.step)) {
             Box(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { go(TextSizeLogic.defaultStep) },
+                    .clickable(role = Role.Button) { go(TextSizeLogic.defaultStep); runCatching { plusFocus.requestFocus() } },
                 contentAlignment = Alignment.CenterStart,
             ) { Text("Reset to default", color = colors.primary, style = MaterialTheme.typography.bodyMedium) }
         }
@@ -186,9 +192,10 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boolean, onClick: () -> Unit) {
+private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boolean, focus: FocusRequester? = null, onClick: () -> Unit) {
     Box(
         modifier = Modifier.size(48.dp)
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .alpha(if (enabled) 1f else 0.35f)   // at an end it stays in place, dimmed: never hidden
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
@@ -216,6 +223,7 @@ private fun Bubble(text: String, mine: Boolean) {
         text,
         fontSize = TextSizeLogic.messageSize.sp,
         lineHeight = TextSizeLogic.messageLeading.sp,
+        letterSpacing = 0.sp, // the board's message has normal spacing; M3's bodyLarge adds 0.5 sp (review 3)
         color = colors.onSurface,
         modifier = drawn.padding(horizontal = 12.dp, vertical = 8.dp),
     )

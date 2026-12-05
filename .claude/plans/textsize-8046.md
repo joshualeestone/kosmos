@@ -13,9 +13,9 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
 - One factor = phone font scale x step, capped at 2.0 total (Angel's Android cap); a phone already above keeps its own.
 - Native text: the Compose root gets LocalDensity with fontScale = factor (AppTextSize).
 - Board pages: a document-start style on the board's origin, `html { font-size: calc(100% * factor) !important }`, the
-  board's own #9468 rem rule. WebView textZoom pinned at 100, so the phone's scale is counted once, in the factor.
-- The Mac's own Text Size does not reach pages in the app, and the board's Text Size section and its Settings button
-  are hidden in the app (one control per phone).
+  board's own #9468 rem rule. WebView textZoom 100 on that origin (the factor on any other), so the phone's scale is counted once.
+- The Mac's own Text Size does not reach pages in the app, and the ways into the board's Text Size (its Settings
+  button and the profile menu's copy) are hidden in the app; the section itself is left (see Not covered).
 - Saved per phone: SharedPreferences io.kosmos.app.settings, key kosmos.textSizeStep, a position 0 to 4 (the iPhone's
   key and meaning).
 
@@ -34,13 +34,17 @@ The panel takes the top of the Settings tab above a page that scrolls by itself.
 crowds, the fallback is one "Text size" row that opens the same panel.
 
 ## Not covered
-- Mac-hosted board pages (another origin) do not get the size, as markScript does not mark them.
-- The two A glyphs are drawn as text ("A-" and "A+"), not Material's TextDecrease/TextIncrease: those are in
+- Mac-hosted board pages (another origin) get the size through the WebView's text zoom, not the board's rem rule, so
+  there it also scales px text the board keeps fixed. The style is not injected there, as markScript is not.
+- The two A glyphs are drawn as text ("A−" with a minus sign, and "A+"), not Material's TextDecrease/TextIncrease: those are in
   material-icons-extended, a large library the app does not carry.
 - Android 14's non-linear font scaling: Compose's own Density routes sp through it (review 1 found this), so the root
   uses LinearDensity, where 1 sp is exactly the factor in dp, like the board's rem. Native and web text then follow one
   linear rule: consistent with each other, and larger than the system's own curve for big text at a large phone scale.
-- The glyphs are A- at 16 dp and A+ at 22 dp, fixed (Mona's icons are a small and a large A inside one 20 pt box).
+- The glyphs are A− at 16 dp and A+ at 22 dp, fixed (Mona's icons are a small and a large A inside one 20 pt box).
+  The heading and the value label grow with the setting up to 1.35 times (the iPhone caps its label at xxxLarge).
+- WebView text zoom: 100 on the board's origin (the style carries the factor), the factor itself on any other page
+  (a Mac-hosted board page), set at each main-frame start, so the phone's scale is counted once everywhere.
 - A ?sec=text address still opens the board's own Text Size (the Mac's setting); only the ways into it are hidden.
   There it is a dead control (the app's !important wins over its --text-scale). Deferred: reachable only by a typed
   address, and hiding the section instead gives an empty page (review 1).
@@ -48,5 +52,4 @@ crowds, the fallback is one "Text size" row that opens the same panel.
   the panel, not of a conversation).
 - A board Settings page reached some other way (a notification) shows under Today, where the panel is not; the
   Settings tab, one tap away, always has it.
-- The control's own glyphs and value label stay a fixed size at every step (Mona's design), also at a large phone scale.
 - The panel is at most 45% of the screen and scrolls inside itself past that, so the page under it always has room.

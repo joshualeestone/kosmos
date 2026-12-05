@@ -192,13 +192,13 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                         webView = this
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true // the board keeps its session in localStorage (kosmos#7042)
-                        settings.textZoom = 100 // kosmos#8046 text size: the phone's scale is counted once, in the factor
                         webViewClient = BoardWebViewClient(
                             context = ctx,
                             coordinatorOrigin = coordinatorOrigin,
                             isOnline = { isOnline(ctx) },
                             onLoadFailure = { f, _ -> failure = f; loading = false },
                             onMainFrameFinished = { loading = false; textSizeScript?.afterLoad(currentTextSize) },
+                            onMainFrameStarted = { url -> textSizeScript?.started(url, currentTextSize) },
                         )
                         // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                         BoardSessionScripts(this, coordinatorOrigin).apply(session)

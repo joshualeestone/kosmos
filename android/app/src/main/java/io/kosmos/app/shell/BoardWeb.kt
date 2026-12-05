@@ -36,7 +36,13 @@ class BoardWebViewClient(
     private val isOnline: () -> Boolean,
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
+    private val onMainFrameStarted: (String?) -> Unit = {},
 ) : WebViewClient() {
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        onMainFrameStarted(url) // kosmos#8046 text size: the zoom for this page's origin
+    }
 
     private val coordinatorHost: String? = runCatching { Uri.parse(coordinatorOrigin).host }.getOrNull()
 
@@ -130,9 +136,14 @@ class BoardTextSizeScript(
     private val coordinatorOrigin: String,
 ) {
     private var handler: ScriptHandler? = null
+    private var applied: Double? = null
 
-    /** Arms the size for every later load, and puts it on the page shown now when that page is the board's. */
+    /** Arms the size for every later load, and puts it on the page shown now (the style on the board's origin, the
+     *  zoom elsewhere). The same factor twice does nothing (the launch arms it, then the first effect run repeats it). */
     fun apply(factor: Double) {
+        if (applied == factor) return
+        applied = factor
+        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor)
         val script = TextSizeLogic.pageScript(factor)
         val origin = SignIn.pageOrigin(coordinatorOrigin)
         if (origin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -140,6 +151,11 @@ class BoardTextSizeScript(
             handler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
         }
         if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
+    }
+
+    /** A main-frame load starts: its zoom follows its origin (review 3). */
+    fun started(url: String?, factor: Double) {
+        webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor)
     }
 
     /** After a page finishes: only a WebView with no document-start feature needs the size put on again (review 1). */

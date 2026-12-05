@@ -108,6 +108,18 @@ object TextSizeLogic {
         return pageUrl != null && SignIn.pageOrigin(pageUrl) == want
     }
 
+    /** The WebView's text zoom for a page: 100 on the board's origin, where [pageCss] carries the factor (so it is
+     *  counted once), and the factor itself anywhere else (a Mac-hosted board page), which the style does not reach.
+     *  Setting it, not leaving the default, counts the phone's scale exactly once whatever the WebView's default is
+     *  (review 3: a zoom pinned at 100 everywhere would have dropped the phone's own size on those pages). */
+    fun zoomFor(pageUrl: String?, coordinatorOrigin: String, factor: Double): Int =
+        if (appliesTo(pageUrl, coordinatorOrigin)) 100 else Math.round(factor * 100).toInt()
+
+    /** The control's value label and heading grow with the setting up to this much, then stop, so the label never
+     *  wraps (the iPhone caps it at xxxLarge, about 1.35 times; only the two glyphs are fixed, Mona Lisa on #9832). */
+    const val labelGrowsTo = 1.35
+    fun labelScale(factor: Double): Double = minOf(maxOf(factor, 0.0), labelGrowsTo)
+
     /** The script that puts [pageCss] on the page: at document start (before the first paint) and again on each
      *  step, replacing its own style element. Waits for the root element when it is not there yet. */
     fun pageScript(factor: Double): String {

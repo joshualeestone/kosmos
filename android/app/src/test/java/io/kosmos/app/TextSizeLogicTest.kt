@@ -118,6 +118,21 @@ class TextSizeLogicTest {
         assertFalse(TextSizeLogic.appliesTo("https://login.kosmosplus.com/", "not a url"))
     }
 
+    @Test fun aPageTheStyleDoesNotReachGetsTheFactorAsItsZoom() {
+        val o = "https://login.kosmosplus.com"
+        assertEquals("the board's origin: the style carries it", 100, TextSizeLogic.zoomFor("https://login.kosmosplus.com/x", o, 1.375))
+        assertEquals("a Mac-hosted page: the zoom carries it", 138, TextSizeLogic.zoomFor("http://192.168.1.20:7777/", o, 1.375))
+        assertEquals("at a phone scale of 1.3 and 100%", 130, TextSizeLogic.zoomFor("http://mac.local:7777/", o, TextSizeLogic.factor(1.3f, 1)))
+        assertEquals("before any page", 100, TextSizeLogic.zoomFor(null, o, 1.0))
+    }
+
+    @Test fun theLabelGrowsWithTheSettingButStopsAtTheCap() {
+        assertEquals(1.0, TextSizeLogic.labelScale(1.0), 0.0)
+        assertEquals(1.25, TextSizeLogic.labelScale(1.25), 0.0)
+        assertEquals(1.35, TextSizeLogic.labelScale(2.0), 0.0)
+        assertEquals(0.875, TextSizeLogic.labelScale(0.875), 0.0)
+    }
+
     /** Review 1: Compose's own Density puts sp through Android 14's non-linear tables, the board's rem is linear. The
      *  app's density must keep 1 sp = fontScale dp at every step, or the preview drifts from a real message. */
     @Test fun nativeTextIsLinearLikeTheBoardsRem() {
@@ -147,7 +162,7 @@ class TextSizeLogicTest {
         // #9831 moved a message's size into two properties; before it, the 18 line height sat on the message itself.
         val since9831 = page.contains("--msg-text-size: .8125rem; --msg-text-leading: 1.125rem;")
         val before9831 = page.lines().any { it.startsWith("#d-dmthread .msg-bd {") && it.contains("line-height: 1.125rem;") }
-        assertTrue("a message is 13 on 18 at the default", since9831 || before9831)
+        assertTrue("a message is 13 on 18 at the default (before #9831 only its 18 line height is checked)", since9831 || before9831)
         assertTrue("the root rule the app's style overrides", page.contains("html { font-size: calc(100% * var(--text-scale, 1)); }"))
     }
 }
