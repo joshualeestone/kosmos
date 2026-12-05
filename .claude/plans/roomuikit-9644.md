@@ -268,3 +268,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - Round 3 (blind, 04:29): no behaviour bug in the flows. W fixed: the blank check skips only a search that filters
   (searching), not the open magnifier. NITs fixed: the no-match id comment; the one-post check keeps only posts 6 and 8
   (cells off screen are not in the tree, so the others could not fail).
+- Round 4 (blind, 04:31): no blocker. W fixed: archiveBackPending is cleared on leaving the screen, an account change and
+  the archive opening again, so a Back no list took never jumps a later list. The order risk itself (the flag set after the
+  new list's onAppear) stays the weakest premise of piece 3: the archive check measures it on one simulator. NIT fixed:
+  deleting the words with the field open goes to the newest post (as the old list's rebuild did), once.
