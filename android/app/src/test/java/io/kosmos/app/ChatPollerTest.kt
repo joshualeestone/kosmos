@@ -327,6 +327,27 @@ class ChatPollerTest {
         assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
     }
 
+    @Test fun anUndatedQuestionArrivingWhileOpenIsMarkedSeen() = runBlocking {
+        // A live question read off the agent's screen has no `at`: it is still a needs-you to acknowledge.
+        val asked = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            mapOf("text" to "Run the migration?", "from" to "dana", "kind" to "question"))), contentType = json)
+        val m = Mac(thread("hi"), seen, asked, seen)
+        poller(m).runToEnd()
+        assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun aNewerReadWithNoAnswerDoesNotMakeAnOlderGoodOneStale() = runBlocking {
+        val slow = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+        var n = 0
+        val p = ChatPoller(mac, "dana", { when (n++) { 0 -> thread("a", etag = "e1"); 1 -> slow.await(); else -> BoardReply(0, null) } }, { "tok" })
+        p.readOnce()
+        val older = launch { p.readOnce() }   // starts first, answers last, with the newer conversation
+        kotlinx.coroutines.yield()
+        p.readOnce()                          // newer, no answer
+        slow.complete(thread("a", "b", etag = "e2")); older.join()
+        assertEquals(listOf("a", "b"), p.state.value.thread!!.rows.map { it.text })
+    }
+
     @Test fun nothingIsMarkedSeenWhenNoChatIsShowing() = runBlocking {
         // A Try again finishing after the chat closed reads with no run going: a new reply is not marked seen.
         val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),

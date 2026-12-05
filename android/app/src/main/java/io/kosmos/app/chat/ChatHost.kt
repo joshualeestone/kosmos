@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -44,7 +45,7 @@ object ChatDrafts {
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
     // the state, or the hand-back below fires on it. It runs once per opening (and again after a rotation, which costs
-    // at most one more read), not on every recomposition.
+    // at most one more read and one more seen), not on every recomposition.
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
@@ -114,7 +115,8 @@ fun ChatHost(
     BackHandler(onBack = onClose)
     val state by poller.state.collectAsState()
     // An ended session goes back to the board page, which signs in again (as the Agents list hands back).
-    LaunchedEffect(state.signedOut) { if (state.signedOut) onOpenBoard() }
+    val handBack by rememberUpdatedState(onOpenBoard)   // the latest one, if the wiring passes a new lambda later
+    LaunchedEffect(state.signedOut) { if (state.signedOut) handBack() }
     // A clock that ticks each minute, so day lines roll over at midnight without reworking the layout on every keystroke.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(foreground) {

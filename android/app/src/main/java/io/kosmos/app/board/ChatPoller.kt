@@ -75,6 +75,7 @@ class ChatPoller(
         try {
             _state.value = _state.value.copy(signedOut = false)
             while (coroutineContext.isActive && generation == runGeneration) {
+                if (_state.value.signedOut) break   // a send found the session ended: no read with the dead cookie
                 val firstPage = readOnce()
                 if (_state.value.signedOut) break
                 // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
@@ -107,10 +108,13 @@ class ChatPoller(
         // Dropped as older than one already applied: still a first page only while no whole window has landed, so the
         // loop reads the whole window at once (kosmos#7810) whichever read it was that landed.
         if (n < readApplied) return tail != null && _state.value.thread != null && !_state.value.fullRead
-        readApplied = n
+        // Only an answer moves the mark: a newer read that got no answer does not make an older good one stale (else a
+        // Try again's failed read could drop the read that would have settled its message, and it would be sent twice).
+        if (read != Chat.ThreadRead.NoAnswer) readApplied = n
         // The state as it is now (an overlapping read may have applied meanwhile), not as this read began.
         val shownNewest = _state.value.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
         val hadThread = _state.value.thread != null
+        val shownIds = _state.value.thread?.rows?.mapTo(HashSet()) { it.id }.orEmpty()
         apply(read, wholeWindow = tail == null)
         // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
         // than the newest shown before, wherever it falls in the read (a Kosmos line or the person's own send can land
@@ -120,7 +124,11 @@ class ChatPoller(
             else if (read is Chat.ThreadRead.Got && hadThread) {
                 val rows = read.thread.rows
                 val from = shownNewest?.let { at -> rows.indexOfLast { it.atRaw == at } } ?: -1
-                if (rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
+                // A question or permission not shown before counts too, dated or not (a live one has no `at`; a reported
+                // one is dated by when it was asked): a needs-you to acknowledge, as the iPhone's markDmSeen (ackDue).
+                val newAsk = rows.any { it.id !in shownIds &&
+                    (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) }
+                if (newAsk || rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
             }
         }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead

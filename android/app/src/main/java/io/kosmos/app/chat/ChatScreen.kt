@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -403,17 +404,21 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
         bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
         bottomEnd = if (mine && lastOfRun) 4.dp else 18.dp,
     )
+    // Opening a link never crashes the app: a phone with no browser for it just does nothing.
+    val uris = LocalUriHandler.current
+    val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
     Text(
-        messageText(text, p), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
+        messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
         modifier = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }
 
 /** A message's text as the bubble draws it: Chat.spans, links tappable (web pages only). */
-private fun messageText(text: String, p: ChatPalette): AnnotatedString = buildAnnotatedString {
+private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
     for (s in Chat.spans(text)) when (s) {
-        is Chat.Span.Link -> withLink(LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = p.link, textDecoration = TextDecoration.Underline)))) { append(s.text) }
+        is Chat.Span.Link -> withLink(LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = p.link, textDecoration = TextDecoration.Underline)),
+            linkInteractionListener = { open(s.url) })) { append(s.text) }
         is Chat.Span.Text -> withStyle(SpanStyle(
             fontWeight = if (s.bold) FontWeight.SemiBold else null,
             fontFamily = if (s.code) FontFamily.Monospace else null,
