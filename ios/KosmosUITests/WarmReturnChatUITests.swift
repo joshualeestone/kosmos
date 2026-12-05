@@ -83,8 +83,6 @@ final class WarmReturnChatUITests: XCTestCase {
         XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under a chat opened during the first connect was the connection screen for a moment")
     }
 
-    // A plain return: no page swap at all. It guards that a return does not close a chat by some other route, and
-    // (kosmos#9856) that the page under the chat is never the connection screen on the way.
     // kosmos#8055 (Josh 12-04 5:06 pm, his second drop: the agent's row read Issue with 4 unread in his screenshot, and
     // the board classed that agent as needing him at about that minute). One second after the return the open agent
     // turns from working to needing the person with more unread, so the list re-sorts her row under the open chat.
@@ -93,6 +91,8 @@ final class WarmReturnChatUITests: XCTestCase {
     // her a fresh last-talked time, and the test first requires the mark to say the order changed.
     func testAReturnWhereTheOpenAgentTurnsToIssueKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "issue", open: "dana", moved: true) }
 
+    // A plain return: no page swap at all. It guards that a return does not close a chat by some other route, and
+    // (kosmos#9856) that the page under the chat is never the connection screen on the way.
     func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
     // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat
     // stayed. The rule before kosmos#8055 (open and passing) already kept the brief phases, so this guards that behaviour.
