@@ -22,3 +22,12 @@ without the INT trap only the interrupt arm fails.
 - [NIT, taken] the run uses the tarball the promote already holds and sha-checked, so it makes no network fetch.
 #### Iteration 2: no bug
 NITs: plan behind the code (fixed); a comment on the interrupt arm (added); leftovers listed in the plan.
+
+#### What the rounds checked (both read promote-channel.sh, board-render-auto.sh and board-render-verified.sh)
+- The run happens only on a first answer of 2, at most once, and never after 0 or 1.
+- The record the run writes is keyed on version and sha under KOSMOS_PLUS_VERIFY_DIR, which the gate reads.
+- The run's stdout goes to the terminal, never into RENDER_OUT, so it cannot change the warning line or the log.
+- Nothing writes to the site before this block; the pointer-moved check still guards the longer window.
+- Every caller of promote-channel.sh under tools/ either stubs the run, switches it off, stops before the gates, or
+  takes the Windows path, so no test can start a real download or browser.
+- board-render-check.js has 30 s step timeouts and the board start a 90 s limit, so the run cannot hang the promote.
