@@ -32,46 +32,80 @@ function session(name, file, rows, ageSec) {
   fs.writeFileSync(full, rows.map((r) => JSON.stringify({ cwd: real, ...r })).join('\n') + '\n');
   const t = Date.now() / 1000 - ageSec;
   fs.utimesSync(full, t, t);
+  // kosmos#9965 review 2: the reader also asks whether the file was written since the start, so a file stands dated by
+  // its own newest row (as Claude Code leaves it), not by when the test wrote it.
+  const times = rows.map((r) => Date.parse(r.timestamp)).filter(Number.isFinite);
+  if (times.length) { const m = Math.max(...times) / 1000; fs.utimesSync(full, m, m); }
   return full;
 }
 const START = Date.parse('2026-12-04T18:30:33Z');
+const ROOT = { root: path.join(SB, 'config') };   // the config folder the running process reads
 const at = (ms) => new Date(ms).toISOString();
 const reply = (ms, model = 'claude-opus-5-5') => ({ type: 'assistant', timestamp: at(ms), message: { model } });
 const prompt = (ms) => ({ type: 'user', timestamp: at(ms), message: { content: 'hi' } });
 
 test('a fresh session: the newest transcript is the previous session\'s, last answered before this start, so false', () => {
   session('fresh', 'old.jsonl', [prompt(START - 120000), reply(START - 60000)], 60);
-  assert.equal(status.repliedSinceStart('fresh', 'fresh', START), false);
+  assert.equal(status.repliedSinceStart('fresh', 'fresh', START, ROOT), false);
 });
 
 test('CONTROL: a session that has answered since its start reads true', () => {
   session('worked', 'old.jsonl', [reply(START - 600000)], 600);
   session('worked', 'new.jsonl', [prompt(START + 5000), reply(START + 9000)], 5);
-  assert.equal(status.repliedSinceStart('worked', 'worked', START), true);
+  assert.equal(status.repliedSinceStart('worked', 'worked', START, ROOT), true);
 });
 
 test('a reply in the same second as the start counts as since it (tmux reads whole seconds)', () => {
   session('edge', 'new.jsonl', [reply(START)], 5);
-  assert.equal(status.repliedSinceStart('edge', 'edge', START), true);
-  assert.equal(status.repliedSinceStart('edge', 'edge', START + 1), false, 'CONTROL: one millisecond later the same reply is before the start');
+  assert.equal(status.repliedSinceStart('edge', 'edge', START, ROOT), true);
+  assert.equal(status.repliedSinceStart('edge', 'edge', START + 1, ROOT), false, 'CONTROL: one millisecond later the same reply is before the start');
 });
 
 test('a new session holding a prompt and no answer yet cannot be told: null (the move asks, as before)', () => {
   session('midturn', 'old.jsonl', [reply(START - 600000)], 600);
   session('midturn', 'new.jsonl', [prompt(START + 5000)], 5);
-  assert.equal(status.repliedSinceStart('midturn', 'midturn', START), null);
+  assert.equal(status.repliedSinceStart('midturn', 'midturn', START, ROOT), null);
 });
 
 test('an API error or a <synthetic> row is not an answer: a new file holding only those cannot be told', () => {
   session('erred', 'old.jsonl', [reply(START - 600000)], 600);
   session('erred', 'new.jsonl', [prompt(START + 5000), { type: 'assistant', timestamp: at(START + 6000), isApiErrorMessage: true, message: { model: '<synthetic>' } }], 5);
-  assert.equal(status.repliedSinceStart('erred', 'erred', START), null);
+  assert.equal(status.repliedSinceStart('erred', 'erred', START, ROOT), null);
 });
 
 test('no transcript at all, or no readable start: null', () => {
-  assert.equal(status.repliedSinceStart('nobody-ever', 'nobody-ever', START), null);
+  assert.equal(status.repliedSinceStart('nobody-ever', 'nobody-ever', START, ROOT), null);
   session('nostart', 'old.jsonl', [reply(START - 60000)], 60);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', null), null);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', NaN), null);
-  assert.equal(status.repliedSinceStart('nostart', 'nostart', START), false, 'CONTROL: the same file with a start reads false');
+  assert.equal(status.repliedSinceStart('nostart', 'nostart', null, ROOT), null);
+  assert.equal(status.repliedSinceStart('nostart', 'nostart', NaN, ROOT), null);
+  assert.equal(status.repliedSinceStart('nostart', 'nostart', START, ROOT), false, 'CONTROL: the same file with a start reads false');
+});
+
+/* Review 2: an old reply alone is not enough. The file found is the agent's own OLD one also when its current session's
+   file cannot be seen, or when the session resumed an old conversation. */
+test('review 2: a file not under the running process\'s own projects folder (a vendor account\'s) cannot be told', () => {
+  session('vendor', 'old.jsonl', [reply(START - 60000)], 60);
+  const other = path.join(SB, 'kosmos-deepseek-work');
+  fs.mkdirSync(path.join(other, 'projects'), { recursive: true });
+  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, { root: other }), null);
+  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, ROOT), false, 'CONTROL: under its own folder it reads false');
+  assert.equal(status.repliedSinceStart('vendor', 'vendor', START, {}), null, 'no root given: cannot be told');
+});
+
+test('review 2: a projects folder shared by link still matches', () => {
+  session('linked', 'old.jsonl', [reply(START - 60000)], 60);
+  const acct = path.join(SB, 'claude-account-x');
+  fs.mkdirSync(acct, { recursive: true });
+  fs.symlinkSync(path.join(SB, 'config', 'projects'), path.join(acct, 'projects'), 'dir');
+  assert.equal(status.repliedSinceStart('linked', 'linked', START, { root: acct }), false);
+});
+
+test('review 2: a file written at or after the start (a resumed conversation, a prompt) cannot be told', () => {
+  const f = session('resumed', 'old.jsonl', [reply(START - 3600000)], 3600);
+  const t = (START + 2000) / 1000;
+  fs.utimesSync(f, t, t);
+  assert.equal(status.repliedSinceStart('resumed', 'resumed', START, ROOT), null);
+  const b = (START - 1000) / 1000;
+  fs.utimesSync(f, b, b);
+  assert.equal(status.repliedSinceStart('resumed', 'resumed', START, ROOT), false, 'CONTROL: untouched since before the start');
 });

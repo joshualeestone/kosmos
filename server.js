@@ -4015,12 +4015,20 @@ function moveHandoffDeps(o = {}) {
      since this start" skips the ask: a session start or transcript that cannot be read asks, as before. Review 1: only an
      IDLE card is skipped; a fresh session busy on its first turn has a request in hand and no reply row yet, and is
      asked. */
-  const repliedSince = o.repliedSince || ((n, session, startMs) => require('./engine/status').repliedSinceStart(n, session, startMs));
+  const repliedSince = o.repliedSince || ((n, session, startMs, opts) => require('./engine/status').repliedSinceStart(n, session, startMs, opts));
+  const paneProcess = o.paneProcess || ((target) => require('./engine/status').paneProcessReadAsync(target));
   const platform = o.platform || process.platform;
-  const freshAndEmpty = (name, session, card, start) => {
+  /* Review 2: a claude started with --resume / -r or --continue / -c (a person, or /recover-sessions, resuming by hand)
+     holds an old conversation with no new reply: it has context, so it is asked. */
+  const RESUMED = /(^|\s)(--resume|--continue|-r|-c)(?=\s|=|$)/;
+  const freshAndEmpty = async (name, session, card, start) => {
     if (platform === 'win32' || !card || card.state !== 'idle' || String(card.runner || 'claude') !== 'claude') return false;
+    if (!card.target) return false;
+    let proc = null;
+    try { proc = await paneProcess(card.target); } catch { proc = null; }
+    if (!proc || !proc.root || !proc.cmd || RESUMED.test(proc.cmd)) return false;
     let replied = null;
-    try { replied = repliedSince(name, session, start); } catch { replied = null; }
+    try { replied = repliedSince(name, session, start, { root: proc.root }); } catch { replied = null; }
     return replied === false;
   };
   return {
@@ -4037,7 +4045,7 @@ function moveHandoffDeps(o = {}) {
       }
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
-      if (freshAndEmpty(name, session, card, start)) {
+      if (await freshAndEmpty(name, session, card, start)) {
         // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
         return { asked: false, why: 'it had answered nothing since its session started, so it had nothing to hand over.' };
       }
