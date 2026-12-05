@@ -60,6 +60,11 @@ const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;   // SHA-1 or SHA-256 object ids
 const PRINT_RE = /^(?:sha256|pdf-normalized):[0-9a-f]{64}$/;
 /** The one sentence for every file the board will not watch, so a refusal never says whether some path exists. */
+/* kosmos#8669: a pull request or branch wake reads GitHub through the GitHub tool (gh) alone. A GitHub connection made in
+   Connections through Kosmos's own sign-in is a different road that gh does not use, so these sentences send the person
+   to gh, never to Connections (which would only lead to the same refusal again). */
+const NO_GH = 'Kosmos watches a pull request or a branch through the GitHub tool (gh), and gh is not on this computer. A GitHub connection made in Connections does not count here. Install gh, sign it in with gh auth login, then set the wake again';
+const GH_SIGNED_OUT = 'the GitHub tool (gh) on this computer is not signed in, and Kosmos watches pull requests and branches through it. Sign it in with gh auth login';
 const CANNOT_WATCH = 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one';
 
 function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
@@ -179,7 +184,9 @@ function ghAsk(run, args) {
 function firstLine(out) { return String(out || '').split('\n')[0].trim(); }
 function ghFailure(r, what) {
   if (/HTTP 404|Not Found/i.test(r.out)) return { gone: true, problem: 'GitHub has no ' + what + ' that this computer\'s GitHub sign-in can see' };
-  if (/HTTP 401|auth login|not logged|authentication/i.test(r.out)) return { problem: 'GitHub is not signed in on this computer (Connections)' };
+  /* kosmos#8669 (Baron's 0.8.10 review): the wake reads GitHub only through gh, so the remedy names gh, never Connections:
+     a GitHub connection made there through Kosmos's own sign-in is not what gh uses. */
+  if (/HTTP 401|auth login|not logged|authentication/i.test(r.out)) return { problem: GH_SIGNED_OUT };
   return { problem: 'GitHub could not be reached just now' };
 }
 async function readPr(run, repo, number) {
@@ -312,7 +319,7 @@ async function prepare(ask, deps = {}) {
   const keys = ['pr', 'branch', 'file', 'at'].filter((k) => ask && ask[k] !== undefined);
   if (keys.length !== 1) return { problem: 'say one thing to wake on: --pr, --branch, --file or --at' };
   const k = keys[0];
-  const noGh = 'GitHub is not connected on this computer with the GitHub tool (gh), so Kosmos cannot watch a pull request or a branch. Connect it under Connections, then set the wake again';
+  const noGh = NO_GH;
   try {
     if (k === 'pr') {
       const t = parsePr(ask.pr);
