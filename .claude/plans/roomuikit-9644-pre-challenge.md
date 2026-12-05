@@ -2,100 +2,141 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 538892810e313f12f0d52383199bc0e9e9ba158ecdab7eed020ee2a9f4fcbd5a
-validation: passed (validation-log hash faf293924c83, 2026-12-04 21:18 CST; iOS logic tests 3075/3075; room and sweep pins pass)
+diff_hash: 5670809abd5b1c01531bfc328669152c74c48a3de8f5b7298bd027471cdaf852
+validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T03:18:45Z
-iterations: 13
+timestamp: 2026-12-05T13:56:12Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 13
-**Converged:** Yes (iteration 13 found NITs only, all deduplicated or accepted)
-**Reviewers:** fresh blind agents, Sonnet and Opus alternating (1 S, 2 O, 3 S, 4 O, 5 S, 6 O, 7 S, 8 O, 9 S, 10 O, 11 S, 12 O, 13 S)
-**Findings by iteration (actionable):**
-- 1: [BLOCKER] 1 fixed; [WARNING] 4 (3 fixed, 1 deferred); [CONVENTION] 2 (1 fixed, 1 accepted)
-- 2: [BLOCKER] 2 fixed; [WARNING] 5 (4 fixed, 1 deferred); [CONVENTION] 2 (1 fixed, 1 deferred)
-- 3: [WARNING] 3 (2 fixed, 1 deferred); [CONVENTION] 2 (1 fixed, 1 rejected)
-- 4: [WARNING] 2 (1 fixed, 1 deferred); [CONVENTION] 2 (1 fixed, 1 deferred)
-- 5: [WARNING] 3 fixed
-- 6: [WARNING] 4 fixed
-- 7: [WARNING] 2 (1 fixed, 1 deferred); [CONVENTION] 1 accepted
-- 8: [WARNING] 1 fixed
-- 9: [WARNING] 4 (3 fixed, 1 accepted as deferred)
-- 10: [WARNING] 2 fixed; [CONVENTION] 1 fixed
-- 11: [WARNING] 2 fixed
-- 12: [WARNING] 1 fixed
-- 13: none (NITs only)
-**Asked (awaiting user):** 0
+The loop run after the 12-05 rebase of slice 1 onto main 0a749fb6f0 (the pre-rebase loop's 12 rounds are in the plan,
+R1 to R12). Rounds 1 to 5 ran in the 05:xx session (details in the plan's "Round N" bullets); rounds 6 to 12 in the
+07:09 session, which also took two operator-routed changes mid-loop: a check for Josh's build 84 room reports (07:09 to
+07:21) and, at Splinter's 07:19 ruling, the new list turned on for rooms in Release with a way back under Settings >
+Diagnostics. Both went through the remaining rounds.
 
-The per-finding ledger (what each was, what was done, and why for every deferral) is the plan's (.claude/plans/roomuikit-9644.md) "Review ledger, slice 1",
-copied below.
+**Iterations:** 12
+**Converged:** Yes (round 12: no new findings)
+**Total findings:** 30 (7 BLOCKERs, 12 WARNINGs, 2 CONVENTIONs, 9 NITs)
+**Fixed:** 22 | **Deferred:** 8 | **Asked (awaiting user):** 0
 
-### Review ledger, slice 1
-- R1 BLOCKER fixed: after a cold open the list's one "at the end" came before the posts, so settledAtBottom never set and the top never asked for earlier pages. Now settled on the first read, on reopen, and a settle with the top showing asks.
-- R1 WARNING fixed: the archive's and search's entry/exit handlers lived inside the old list, which is built with the change already made; they now sit on the choice (roomList).
-- R1 WARNING fixed: the top no longer retries over the "could not load earlier messages" line; that is the person's button.
-- R1 CONVENTION fixed: the far-up check also asserts posts are still drawn, so a blank cannot pass it.
-- R1 WARNING deferred (slice 2): no room blank report on the new list (the chat's diagCheckUIKit has no room twin yet). The board's open count (roomDrawn, openCount) still runs. Rejected for slice 1: porting the lazy list's roomBlankLook, whose rebuild is the blank Josh sees.
-- R1 WARNING deferred: VoiceOver focus after a reply jump in a hosted cell is unproven (ChatView never set it there). At worst no focus move; the jump and flash work regardless.
-- R1 CONVENTION accepted: the older room checks keep checking the old list (sample runs default to it), the list behind the Settings switch.
-- R2 BLOCKER fixed: two checks looked for a Post button by the text box's label; now `composer-send`.
-- R2 BLOCKER fixed: the sample room drops a post at once; KOSMOS_SAMPLE_ROOM_KEEPPOST=1 (Debug) keeps it on its way, so the checks see where it is drawn. The swap to the computer's row is not staged (Mona's KOSMOS_SAMPLE_ROOM_SLOW is the stage for late arrivals).
-- R2 WARNING fixed: the box is found by its label (the placeholder goes once it holds words).
-- R2 WARNING fixed: opening the magnifier alone no longer swaps to the old list; only a search that filters does.
-- R2 WARNING fixed: the earlier-pages failure line uses ChatList's "earlier-failed", drawn in place over a reader at the top.
-- R2 WARNING fixed: each swap between lists bumps the epoch and clears roomDrawn, so a stale look or cell never counts for the other list.
-- R2 NIT fixed: "room-failed" is after the newest for ChatList's focus code.
-- R2 C1 fixed: conflict markers from the plan cherry-pick removed (the newer text kept).
-- R2 C2 deferred: no check stages earlier pages or the reply jump on the room (the sample room has no older cursor). Slice 2 adds a paged sample; until then this logic is reviewed, not run.
-- R3 WARNING fixed: a page that changes nothing tells the list nothing; a reader still at the top is asked once more a second later (the chat's backstop), never more than once.
-- R3 WARNING fixed: closing the magnifier asks for earlier pages if the reader was left at the top.
-- R3 WARNING deferred (same as R2 C2): paging, the reply jump and the pending-to-row swap have no running check yet; shipped on by default because the old list is the one blanking (Splinter 19:18), with the Settings switch as the way back.
-- R3 CONVENTION fixed: test 3's comment no longer claims a sample answer.
-- R3 CONVENTION rejected: "review N" in comments is this repo's practice for tying a line to its reason.
-- R3 NIT accepted: each swap builds the new list twice (onChange bumps the epoch after the build); harmless, the callbacks carry the same values.
-- R4 WARNING fixed: putting away a search that had already been cleared left the room unsettled (no rebuild to settle it), so earlier pages stopped; the choice's handler now settles at once at the end, else a second later, as the old list did.
-- R4 WARNING deferred (slice 2): the room open count does not say which list drew a showing (the chat has its own route per list). Needs an engine change; until then a build's room count is read as the new list's, since the switch is on by default.
-- R4 CONVENTION deferred: no sample escape to test the Settings switch reaching the room (the chat's KOSMOS_SAMPLE_UIKITLIST_SWITCH); slice 2.
-- R4 CONVENTION fixed: a comment says the room switch is deliberately not in the chat switch's launch note.
-- R4 NIT accepted: the reply jump is not animated on the new list (centred, laid out, centred again once; an animation would read estimated heights). The flash still marks the post.
-- R4 NIT accepted: a jump while a finger is on the list does not move it (as a finger on the chat list is never moved).
-- R5 WARNING fixed: the choice's search handler no longer runs while the archive is open (it was clearing the old list's own flag), and loadOlderUIKit asks only while the UIKit list shows.
-- R5 WARNING fixed: a landing hold as the chat's slice 16: a top reading queued before a page landed does not ask again; released when the list reads its top after the landing, or by the one-second backstop.
-- R5 WARNING fixed: the settle trigger no longer retries over the "could not load" line.
-- R5 NIT accepted: the flash and focus run when the jump could not move (as the old list for a post not loaded).
-- R5 NIT open to CI: the post checks rely on BubbleText exposing its words (a failure there is loud, not a false pass).
-- Mona 20:11 (m9832): her slow-first-read stage (KOSMOS_SAMPLE_ROOM_SLOW=3) did NOT reproduce the blank on the old list, with or without her self-repair. So there is no reproducing stage to prove the move against; slice 1's proof is RoomListUITests on the new list (positive behaviour), not a before/after on a staged blank.
-- R6 WARNING fixed: the room cells no longer add the old list's 12 pt sides on top of ChatList's 16 (link cards overflowed on 375 and 390 pt phones).
-- R6 WARNING fixed: room cells carry .id(item.id) as the chat's rows, so a reused cell is a new row (appear, thumbnails, state).
-- R6 WARNING fixed: the landing hold ends a second after each landing (keyed to that landing), the backstop's own ask included, so a landing that changes no ids never holds the top.
-- R6 WARNING fixed: the "could not load" line and the archive boundary are hidden under the magnifier, as the old list did.
-- R6 NIT accepted: the new list's top inset is ChatList's 12 pt (the old list's 8).
-- R7 WARNING fixed: rowsPart (the old list's note of which rows it last drew) is set again on every swap, so a filtered search then the archive then back does not double the archive's scroll to its end.
-- R7 WARNING deferred (same as R2 C2): earlier pages on the room list have no running check; correct while RoomStore stays on the main actor (it is @MainActor), which is what makes the landing count and the rows one update.
-- R7 CONVENTION accepted: @State roomUIKit's initial read runs on each init (one UserDefaults read; @State keeps the first).
-- R7 NIT fixed: the far-up check waits for a drawn post instead of reading once.
-- R7 NITs accepted: goToCount used on a refused jump (as R4/R5); heldByFocus cleared by the next at-end; a post in the same transaction as a swap; idempotent handlers on both sides.
-- R8 WARNING fixed: flashed, adding, addFailed and fileStates were read only inside hosted cells, built outside the room's body, so SwiftUI might not redraw on a change (the reply flash never clearing). threadUIKit's body now reads them, and ChatList's apply reconfigures the visible cells on every update. The chat's conversationUIKit reads fileStates the same way: a follow-up card, not this slice.
-- R8 NIT accepted: the line cells have no 3 pt vertical padding (visual, up to 6 pt tighter than the old list's spacing).
-- R8 NIT accepted: the one-second settle after a search is put away does not check `visible` (harmless, settles off screen).
-- R9 WARNING fixed: the choice's archive handler stands down under a filtering search (the old list is already up and places the reader itself), so one change no longer runs two handlers in an undefined order.
-- R9 WARNING fixed: a top reading during a page's load (a new post's apply) no longer releases the landing hold.
-- R9 WARNING fixed: before the room's first read the new list shows the loading dots, never an empty screen.
-- R9 WARNING accepted (as R2 C2): the checks keep the post on its way; the swap to the computer's row is not staged.
-- R9 CONVENTION/NITs accepted: as R4, R5 and R7 (refused jumps, layout inside the update, two builds per swap).
-- R10 WARNING fixed: a cold open no longer asks for an earlier page at once (the settle ask read a top reading from when the list held only the dots); topRead asks once the rows land. A swap clears olderShowing, so the new list reads its own top.
-- R10 WARNING fixed: opening the archive from the new list unsettles the room before the swap (and settles it back if the archive did not open), so the archive's fresh top never asks for a page before its opening scroll.
-- R10 NITs fixed: the backstop does not release the hold during a load; the search-put-away ask checks the hold; a duplicated comment.
-- R10 C1 fixed: the plan's pin note says 5.
-- R11 WARNING fixed: a short room whose top already shows is asked again when the room settles, 0.3 s later so the list's reading of its rows (not the dots-only reading of a cold open) decides.
-- R11 WARNING fixed: no earlier page is asked while the room is not on screen.
-- R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.
-- R12 WARNING fixed: the archive opened from the new list is a freshly built old list whose own archive handler never runs; its first appearance now makes that handler's two end moves (iOS 16 to 25 needed them: one scrollTo can land short).
-- R12 NITs accepted: a failed archive open from the boundary row stays unsettled (nothing to load there today); an ask refused while off screen is not repeated on return until the reader moves.
+### Per-Iteration Breakdown
 
-## Restamp
-The plan file was renamed from roomlist-9644.md to roomuikit-9644.md (the branch's name, which the PR gate looks for); no code changed.
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 1 NIT
+**Self-generated:** 0 of the above
+- [CONVENTION] .claude/plans/roomuikit-9644.md -- plan lines stale after the rebase --> FIXED (30f6b5e7ac)
+- [NIT] RoomView.swift topRead -- parameter name --> FIXED (renamed landingSeen, 30f6b5e7ac)
+- [WARNING] RoomView.swift -- VoiceOver focus after a reply jump in a hosted cell unproven --> DEFERRED: follow-up card kosmos#10070
+- [WARNING] RoomView.swift -- handlers on a filtered search put away; no blank check on the new list --> DEFERRED: slice 2 replaces this code
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+- [WARNING] RoomView.swift -- send count not reset on a list swap (a skipped or repeated newest-jump) --> FIXED (84026df038)
+- [WARNING] RoomListUITests -- no UI check for archive, search, reply jump --> DEFERRED: slice 2 (archive, search); reply jump stays deferred
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] RoomView.swift uikitRoomChosen -- slice 1 alone would ship the new list without its blank check, archive boundary and dropped pages --> FIXED (6b599d46c1: Release kept the old list). Superseded at Splinter's 07:19 ruling (31fa88945c turns it on; the gaps are stated on kosmos#9644 comment 7439158536)
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 1 of the above
+- [WARNING] RoomListUITests header -- called the new list the default --> FIXED (ac68c2dc3a). Known gap recorded: a room's open count names the list chosen at open
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 2 of the above
+- [NIT] plan -- superseded as-built bullets --> FIXED (ade1b19eb3)
+- [NIT] RoomView.swift:1011 -- "(slice 2)" wording --> FIXED (8cf8cc9034)
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0
+**Self-generated:** 0
+No new findings on the room change. Then Josh's build 84 reports arrived and a check for them was added (3f637fd7f1).
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above (new code, first review of it)
+- [BLOCKER] ios/tools/ui-sample.sh -- RoomListUITests count left at 3 with a 4th test --> FIXED (9ce5f07de5)
+- [WARNING] RoomListUITests -- a bounce inside one animation is invisible to XCUITest --> DEFERRED: stated in the test's header; the old-list control is the proof it can fail, and it did not run (no simulator on the shared Mac, Splinter 07:24)
+- [WARNING] RoomListUITests -- watched only the newest post; comment claimed back-to-back sends --> FIXED (9ce5f07de5: the post before is read too; comment corrected)
+- [WARNING] RoomListUITests -- control unproven, too-few-readings could pass for a failure, no positive room check --> FIXED in part (9ce5f07de5: room drawn asserted); control not run, stated
+- [NIT] RoomListUITests -- env name without TEST_RUNNER_ prefix in the comment --> FIXED (9ce5f07de5)
+- [NIT] RoomListUITests -- label CONTAINS could match another element --> FIXED later (f6faba8f02, a7fd1f38c7)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 2 of the above
+- [WARNING] RoomListUITests -- the inset could read the whole cell --> FIXED (a7fd1f38c7)
+- [WARNING] RoomListUITests -- six readings in 2 s optimistic --> FIXED (a7fd1f38c7)
+- [NIT] firstMatch could flip between cell and child --> FIXED (3d376b2660 chain: smallest element)
+- [NIT] file header and ui-sample comment stale --> FIXED (a7fd1f38c7)
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above
+- [BLOCKER] RoomListUITests -- avatar button combined into the post's one element, never found --> FIXED (f6faba8f02: measure the posts)
+- [WARNING] RoomListUITests -- fixed 2 s reading window --> FIXED (f6faba8f02: 6 readings or 6 s)
+- [NIT] post-before readings not counted --> FIXED (f6faba8f02)
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] RoomListUITests -- right-most-edge choice could hide a hard-left post --> FIXED (31fa88945c: the smallest element)
+- [NIT] reading comment vs asserts --> FIXED (31fa88945c)
+- [NIT] old-list inset cannot fail at 8 pt --> DEFERRED: Josh's post sat at 0 pt, which 8 catches; the old list's normal 12 passes, as intended
+- [NIT] jump() direction never resets --> DEFERRED: fails safe (a false jump, not a missed one)
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 2 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above (the switch and samples were new in 31fa88945c)
+- [BLOCKER] RoomListUITests -- file-card identifier unreachable inside the bubble's combined element --> FIXED (3d376b2660: a Debug-sample mark beside the post)
+- [BLOCKER] ProjectsView.swift -- the sample room's 5 s read erased the rows the sample added --> FIXED (3d376b2660: sampleAdded kept and re-appended)
+- [NIT] SettingsView.swift -- the earlier-list row stays on, hidden, when diagnostics go off --> FIXED (3d376b2660: turned off with diagnostics)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+**Converged** -- no new actionable findings.
+
+### Final Ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | CONVENTION | plan | BRANCH | stale after rebase | FIXED | 30f6b5e7ac |
+| 2 | 1 | WARNING | RoomView.swift | BRANCH | VoiceOver focus after jump | DEFERRED | kosmos#10070 |
+| 3 | 2 | WARNING | RoomView.swift | BRANCH | send count reset on swap | FIXED | 84026df038 |
+| 4 | 3 | BLOCKER | RoomView.swift | BRANCH | slice 1 alone on the new list | FIXED then superseded | 6b599d46c1, 31fa88945c (operator ruling) |
+| 5 | 7 | BLOCKER | ui-sample.sh | BRANCH | class count | FIXED | 9ce5f07de5 |
+| 6 | 9 | BLOCKER | RoomListUITests.swift | SELF | avatar never its own element | FIXED | f6faba8f02 |
+| 7 | 11 | BLOCKER | RoomListUITests.swift | BRANCH | file-card identifier unreachable | FIXED | 3d376b2660 |
+| 8 | 11 | BLOCKER | ProjectsView.swift | BRANCH | sample rows erased by reads | FIXED | 3d376b2660 |
+
+### Outstanding questions (ASKED, still unresolved when the run ended)
+None.
+
+### NITs (non-blocking, across all iterations)
+- jump() keeps its first direction (iteration 10), fails safe.
+- Double list build on a swap (pre-rebase R3), accepted.
+
+### Strengths (across all iterations)
+- Each UI check first asserts which list drew the room, so a pass is never the other list's pass (iterations 6, 12).
+- Every Debug sample is fenced in #if DEBUG; Release differs only by the list choice and the Diagnostics row (iteration 12).
