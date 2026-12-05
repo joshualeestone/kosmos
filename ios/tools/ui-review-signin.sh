@@ -37,8 +37,14 @@ passfile="$work/password"
     && printf '%s' "${pw%%$'\n'*}" > "$passfile" ) || { echo "FAIL  ui-review-signin: no review password in the secrets map" >&2; exit 1; }
 [ -s "$passfile" ] || { echo "FAIL  ui-review-signin: the review password read empty" >&2; exit 1; }
 
-runtime="$(xcrun simctl list runtimes | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' | tail -1)"
-[ -n "$runtime" ] || { echo "FAIL  ui-review-signin: no iOS simulator runtime installed" >&2; exit 1; }
+# The newest available runtime the selected Xcode's simulator SDK can run (the same pick as ui-sample.sh).
+sdk="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null)"
+cap="$(printf '%s' "${sdk:-999}" | tr . -)"
+runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
+  | sort -V | awk -v cap="$cap" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) last = $0 }
+      function cmp(a, b,   x, y, i, n) { n = split(a, x, "-"); split(b, y, "-"); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) return -1; if (x[i] + 0 > y[i] + 0) return 1 } return 0 }
+      END { print last }')"
+[ -n "$runtime" ] || { echo "FAIL  ui-review-signin: no iOS simulator runtime at or below the iphonesimulator SDK ${sdk:-?}" >&2; exit 1; }
 udid="$(xcrun simctl create "kosmos-ui-review-$$" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")" || { echo "FAIL  ui-review-signin: no simulator could be made" >&2; exit 1; }
 xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-review-signin: the simulator did not boot" >&2; exit 1; }
 

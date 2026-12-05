@@ -48,15 +48,18 @@ final class ReviewSignInUITests: XCTestCase {
         // Every sign-in error line is labelled "Error: <sentence>" (SignInView.errorLine): a wrong password, Kosmos+'s
         // own words, too many tries, or the door closing (which goes back to the email step with its sentence).
         let errorShown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Error: '")).firstMatch
-        let saidNo = { app.staticTexts["Your computer said no"].exists }
+        // The same title shows while a refused device is asked again ("Waiting for your computer"); only the final no stops.
+        let saidNo = { app.staticTexts["Your computer said no"].exists && !app.staticTexts["Waiting for your computer"].exists }
         let noComputer = { app.buttons["Continue to the app"].exists && app.staticTexts["Set up your computer"].exists }
         var allowSeen: String? = nil
         var tabsSeen: String? = nil
         var noComputerSince: Date? = nil
+        var listSeen: String? = nil
         var stop: String? = nil   // why the wait ended early, recorded at the moment it ended
         // The approver checks every 30 s, so up to about a minute is expected; three minutes is the outer bound.
         let deadline = Date().addingTimeInterval(180)
-        while Date() < deadline && !boardAnswered() {
+        while Date() < deadline {
+            if boardAnswered() { listSeen = since(); break }
             if errorShown.exists { stop = "the sign-in was refused (\(errorShown.label))"; break }
             if saidNo() { stop = "the review computer said no to this iPhone"; break }
             if noComputer() { noComputerSince = noComputerSince ?? Date() } else { noComputerSince = nil }
@@ -69,8 +72,8 @@ final class ReviewSignInUITests: XCTestCase {
             if agentsTab.exists && !agentsTab.isSelected { agentsTab.tap() }
             Thread.sleep(forTimeInterval: 0.5)
         }
-        print("TIMING allow-screen-at=\(allowSeen ?? "never") tabs-at=\(tabsSeen ?? "never") agents-list-at=\(boardAnswered() ? since() : "never")")
+        print("TIMING allow-screen-at=\(allowSeen ?? "never") tabs-at=\(tabsSeen ?? "never") agents-list-at=\(listSeen ?? "never")")
         if let stop { XCTFail(stop); return }
-        XCTAssertTrue(boardAnswered(), "no agents list within 180 s of Sign in" + (askedAllow() ? ", still waiting on the review computer's Allow" : ""))
+        XCTAssertNotNil(listSeen, "no agents list within 180 s of Sign in" + (askedAllow() ? ", still waiting on the review computer's Allow" : ""))
     }
 }
