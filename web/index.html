@@ -26903,9 +26903,11 @@ function updateNothingToLose() {
     typeof TC !== 'undefined' && !!TC && !!(TC.busy || TC.running || TC.watching || TC.greeting || TC.leaving),
     typeof TC_UPLOADING !== 'undefined' && TC_UPLOADING > 0,   // counted apart: Go to your team lets the team go while its pictures are still going up
     typeof ATTACH_UPLOADING !== 'undefined' && ATTACH_UPLOADING > 0,   // round 9: a file still going up
-    /* kosmos#10116: dictation in progress (from the mic press until the recognizer says stopped). Talking makes no click or
-       key, so the 30 s quiet rule alone would let a restart cut a person off mid-sentence. */
-    typeof VOICE !== 'undefined' && !!VOICE && (VOICE.listening === true || !!VOICE.btn)];
+    /* kosmos#10116: dictation in progress (VOICE.btn, from the mic press until stopped or cancelled; VOICE.listening is NOT
+       read: it stays true after a dictation ends) and a message being read aloud (SPEAK.btn, cleared when the reading ends).
+       Neither makes a click or key, so the 30 s quiet rule alone would let a restart cut a person off mid-sentence. */
+    typeof VOICE !== 'undefined' && !!VOICE && !!VOICE.btn,
+    typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn];
   if (busy.some(Boolean)) return false;
   if (typeof UPDATE_COMPOSING_SINCE !== 'undefined' && UPDATE_COMPOSING_SINCE
     && Date.now() - UPDATE_COMPOSING_SINCE < UPDATE_COMPOSING_MAX_MS) return false;
