@@ -237,7 +237,8 @@ class RoomsPoller(
 
     /**
      * Posts [text] to [project]'s room. Kept: the room's loop is asked to read at once, so the post shows from the Mac's
-     * own record. The answer goes back to the screen, which says what a post that did not go means.
+     * own record. The answer goes back to the screen, which says what a post that did not go means. A throw on the way
+     * (the cookie jar, say) comes out of here; [submit] is the caller that reads it as unsure.
      */
     suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)

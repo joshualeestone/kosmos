@@ -94,6 +94,8 @@ Mac. The plan's device list below is what still needs a phone.
   read clears its ended flag, a Projects press does not drive the board to its Projects section (deliberate: never a
   press into the gate's sign-in page).
 - Reaching the top reads exactly the pages the screen needs (one frame's wait, then the layout checked again).
+- Only the room's route answering 401 past the grace (the list still reading fine): the room closes to the list and can
+  be opened again into the same answer, until the list's own read ends the session. Self-healing; worth one look.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address
