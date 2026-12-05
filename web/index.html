@@ -76376,13 +76376,12 @@ function tskScoped(all, st, now) {
    and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
    for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
    search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
-const TSK_DAY = { gen: 0, read: null, readAt: 0 };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: 0 };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
 const TSK_DAY_REREAD_MS = 10 * 60 * 1000;   // while Tasks is open, Finished is read again on a board poll once this old (a quiet night crosses midnight)
 /* The Needs Your Decision set, for the tile's count and the band's list alike (review round 2): one function, so the two
    cannot drift apart. `scoped` and `asking` are the arrays tskPaint holds. */
 function tskDecisionRows(scoped) { return (scoped || []).filter((t) => t.state === 'decision'); }
 function tskDecisionCount(scoped, asking) { return tskDecisionRows(scoped).length + (asking || []).length; }
-   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
 function tskDayShown() { return window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 3 : 5; }
 /* "and N more"; for Waiting it is a button that picks the Needs Your Decision tile, which lists every one (review round 3). */
 function tskDayMore(rest, tile) {
@@ -76455,9 +76454,11 @@ async function tskDayRead() {
   } catch { r = null; }
   if (mine !== TSK_DAY.gen) return;
   const prev = TSK_DAY.read;
-  /* A read that fails keeps the switch's Off (a blip never shows a band the person turned off), and keeps a good answer
-     no older than one re-read period, so a slow poll does not flash the error line. The board's own day decides what
+  /* A read that fails (no answer, or the board saying it could not read its projects) keeps the switch's Off (a blip never
+     shows a band the person turned off), and keeps a good answer no older than two re-read periods (20 minutes), so a slow
+     poll or one store blip does not flash the error line. The board's own day decides what
      "today" is: the page never compares days, so a browser in another time zone changes nothing. */
+  if (r && r.ok === false && r.on !== false) r = null;
   if (!r && prev && (prev.on === false || (prev.ok === true && started - (TSK_DAY.goodAt || 0) < 2 * TSK_DAY_REREAD_MS))) r = prev;
   else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
@@ -77153,6 +77154,8 @@ function tskFocusRestore(mark) {
   if (shown(same)) { same.focus(); return; }
   const again = scope ? [...scope.querySelectorAll(mark.tag + '[' + mark.attr + '="' + CSS.escape(String(mark.value)) + '"]')].find(shown) : null;
   if (again) { again.focus(); return; }
+  /* kosmos#9944: a Your day row that went (its task finished or was answered) hands focus to the band's first row. */
+  if (mark.box === 'tsk-day' && scope) { const first = [...scope.querySelectorAll('button')].find(shown); if (first) { first.focus(); return; } }
   /* The control is gone with its container (the crumb's "All tasks" empties the crumb): land on
      what now stands for it, the project dropdown, else the search, never the page body. */
   const fallback = [document.getElementById('tsk-projsel'), document.getElementById('tsk-search')].find(shown);
