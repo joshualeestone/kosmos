@@ -90,7 +90,8 @@ function accountOf(accountProblemOf, card) {
    Review 2 W5: one older than STALL_TRACE_DAYS is said in a line (when, which report, how many entries), not carried
    whole, so a fleet's file does not grow with every report ever made. */
 const STALL_TRACE_DAYS = 7;
-function stallTraceOf(read, sessionName, now) {
+const STALL_TRACES_BYTES = 1024 * 1024;
+function stallTraceOf(read, sessionName, now, budget) {
   if (typeof read !== 'function') return null;
   try {
     const t = read(sessionName) || null;
@@ -98,9 +99,14 @@ function stallTraceOf(read, sessionName, now) {
     const made = Date.parse(t.made);
     const nowMs = now instanceof Date ? now.getTime() : Date.now();
     // Review 3 NIT 1: an age that cannot be read is taken as old (the publisher always writes `made`).
-    if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) {
-      return { made: t.made || null, since: t.since || null, count: t.count || null, entries: Array.isArray(t.entries) ? t.entries.length : 0, old: true };
-    }
+    const line = (why) => ({ made: t.made || null, since: t.since || null, count: t.count || null,
+      entries: Array.isArray(t.entries) ? t.entries.length : 0, [why]: true });
+    if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) return line('old');
+    /* Review 5 W1: the traces in one file share STALL_TRACES_BYTES; past it a trace is its line, so a fleet that all
+       reported this week still gives a small file. */
+    const size = JSON.stringify(t).length;
+    if (budget.used + size > STALL_TRACES_BYTES) return line('overBudget');
+    budget.used += size;
     return t;
   } catch { return { unreadable: true }; }
 }
@@ -150,6 +156,7 @@ function build(inputs) {
     return { at: e.at, stream: e.stream, line: text };
   };
   const agentLines = [];
+  const traceBudget = { used: 0 };   // kosmos#10083 review 5 W1
   const agents = cards.filter((c) => c && c.sessionName).map((c) => {
     // At least 3 characters, as the redactor's names: a two-letter name would claim unrelated lines.
     const names = [...new Set([c.sessionName, c.name].filter((n) => typeof n === 'string' && n.length >= 3))].map(namePattern);
@@ -171,7 +178,7 @@ function build(inputs) {
       account: accountOf(i.accountProblemOf || (() => null), c),
       /* kosmos#10083: what the stream reader saw and decided before its last "Messages stuck" report: event shapes, write
          times and its own flags, never text (win32streamstate traceShapeOf). Null when it never made one. */
-      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName, i.now),
+      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName, i.now, traceBudget),
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.
