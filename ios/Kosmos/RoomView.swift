@@ -1083,8 +1083,19 @@ struct RoomView: View {
                     settledAtBottom = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if archiveShown != nil && !settledAtBottom { settledAtBottom = true } }
                     archiveBackFocused = true
-                } else {
-                    archiveWasShown = false   // back on the UIKit list, at the newest post (slice 2: the boundary row)
+                } else if archiveWasShown {
+                    // Back on the UIKit list: at the boundary row the reader left from, when it is still drawn, else the newest
+                    // post (the old list's rule). The list is rebuilt for the swap and a new list takes its first goToCount as
+                    // already done, so the jump is asked once the new list is up. Centred, where the old list put it at the top.
+                    archiveWasShown = false
+                    let back = Board.Archive.boundaryShown(olderCursor: store.older[project.id]?.cursor,
+                                                           archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode)
+                    var skip = false
+                    #if DEBUG
+                    // KOSMOS_SAMPLE_NOARCHIVEBACK=1: back at the newest post, as before: the control arm of RoomListUITests' archive check.
+                    skip = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1"
+                    #endif
+                    if back && !skip { roomGoTo = "archiveBoundary"; DispatchQueue.main.async { roomGoToCount &+= 1 } }
                 }
             }
             .onChange(of: searchMode) { now in

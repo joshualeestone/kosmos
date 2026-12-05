@@ -130,12 +130,46 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-reply-jump"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    private static func open(_ test: XCTestCase, paged: Bool = false) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
+    // kosmos#9644 slice 2: the room with an archive (KOSMOS_SAMPLE_ARCHIVE). Swiped up to the boundary row, View archive, then
+    // Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
+    // post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the newest, as before) must fail it.
+    func testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary() throws {
+        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
+        let (app, list, box) = try Self.open(self, archive: true)
+        XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
+        let boundary = list.staticTexts["Older messages are archived."]
+        var swipes = 0
+        while !Self.read(boundary, list, box).0 && swipes < 30 { list.swipeDown(velocity: .fast); swipes += 1; Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(Self.onScreenWithin(3, boundary, list, box).0, "\(swipes) swipes did not reach the boundary row")
+        let view = app.buttons["View archive"]
+        XCTAssertTrue(view.waitForExistence(timeout: 5), "the boundary row has no View archive")
+        view.tap()
+        let back = app.buttons["Back to the room"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "the archive did not open")
+        // The archive is the old list: the UIKit list is gone while it shows, so coming back is a new list (the case under test).
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForNonExistence(timeout: 5), "the UIKit list stayed up under the archive")
+        back.tap()
+        let list2 = app.collectionViews["room-list-uikit"]
+        XCTAssertTrue(list2.waitForExistence(timeout: 10), "back from the archive, the room is not on the UIKit list")
+        let boundary2 = list2.staticTexts["Older messages are archived."]
+        let there = Self.onScreenWithin(5, boundary2, list2, box)
+        XCTAssertTrue(there.0, "back from the archive, the boundary row is not on screen: \(there.1)")
+        Thread.sleep(forTimeInterval: 2)
+        let stays = Self.onScreenWithin(2, boundary2, list2, box)
+        XCTAssertTrue(stays.0, "2 s after coming back, the boundary row is not on screen: \(stays.1)")
+        XCTAssertFalse(Self.read(Self.post(list2, 150), list2, box).0, "back from the archive the newest post is on screen too, so the room is short enough to prove nothing")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-archive-back"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    private static func open(_ test: XCTestCase, paged: Bool = false, archive: Bool = false) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_ROOM_LONG": "150", "KOSMOS_SAMPLE_ROOMLIST": "1",
                                  "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
         if paged { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_PAGED"] = "1" }
+        if archive { app.launchEnvironment["KOSMOS_SAMPLE_ARCHIVE"] = "1" }
+        // The control arm, passed through from the runner's environment (TEST_RUNNER_ prefix stripped by xcodebuild).
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOARCHIVEBACK"] = "1" }
         UIKitListArm.set(app)
         app.launch()
         let list = app.collectionViews["room-list-uikit"]

@@ -191,3 +191,11 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.
 - R12 WARNING fixed: the archive opened from the new list is a freshly built old list whose own archive handler never runs; its first appearance now makes that handler's two end moves (iOS 16 to 25 needed them: one scrollTo can land short).
 - R12 NITs accepted: a failed archive open from the boundary row stays unsettled (nothing to load there today); an ask refused while off screen is not repeated on return until the reader moves.
+
+### Slice 2, piece 3 (12-05 03:0x): back from the archive to the boundary row
+- Leaving the archive from the new list now returns the reader to the boundary row (still drawn), else the newest post, as the
+  old list does. The list is rebuilt for the swap and a new ChatList takes its first goToCount as done, so RoomView bumps it on
+  the next main-queue turn. Centred by toRow, where the old list puts the row at the top (accepted, not the board's anchor).
+- Check: RoomListUITests.testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary; control KOSMOS_SAMPLE_NOARCHIVEBACK=1 must fail it.
+- Weakest premise: that one main-queue turn is enough for the rebuilt list's updateUIView to have applied its ids (unmeasured
+  until the check runs).
