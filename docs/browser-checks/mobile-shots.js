@@ -2727,6 +2727,12 @@ const SCREENS = [
     await at(page, '?tab=settings');
     await page.waitForSelector('#panel-settings', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#9944: Settings > Your day, the switch for the Tasks screen's Your day band, scrolled into view and loaded. */
+  { name: 'settings-yourday-9944', owner: 'April', go: async (page) => {
+    await at(page, '?tab=settings');
+    await page.waitForSelector('#yd-toggle:not([hidden])', { state: 'visible', timeout: 5000 });
+    await page.evaluate(() => document.getElementById('yd-row').scrollIntoView({ block: 'center' }));
+  } },
   /* kosmos#7406: Settings > Automation at its two working-at-once caps (the Gemini one and the per-account one below
      it), scrolled so both controls and their hints are in view. */
   { name: 'settings-automation-caps', owner: 'PigeonPete', go: async (page) => {
