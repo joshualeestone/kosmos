@@ -24,8 +24,12 @@ agents-8046 worktree during the CI-jump hold; not yet on origin).
 - A deliberate difference from the iPhone, not parity: iOS's alert cannot be closed without an answer, and a phone
   already refused never sees the ask (`.notDetermined` only). Android cannot tell never-asked from refused-for-good
   before it asks, shows no box at all once refused twice (the web app's notifications can do that), and lets its box
-  be closed unanswered. So after the request, `PushLogic.afterAsk`: allowed, or refused in the box, ends it; refused
-  with no rationale (no box, or none answered) opens the app's notification settings, where the switch is. Rejected:
+  be closed unanswered. So `PushLogic.afterAsk` reads Android's rationale flag before and after the request: allowed,
+  or refused in the box (the flag true after a first refusal, or true before a second), ends it; refused with the flag
+  false both times (no box, or none answered) opens the app's notification settings, where the switch is.
+- Known gap, accepted: asked is kept before the box shows, so if the process dies with the box up, or a build closes
+  its box unanswered while leaving the flag set, the card is gone and only Android's settings turn notifications on
+  (as on the iPhone after any refusal). Rejected:
   keeping the card until a real answer, because a refused-for-good phone would then show a button that does nothing,
   every visit.
 - `AgentsScreen`: the card above the list, with the iPhone's words (kosmos#9671) and its two buttons, side by side or
@@ -56,7 +60,7 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
 ## Verified
 
 - Commit 3d83d3b627: `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh,
-  exit 0; test XML 317 tests, 0 failures, 0 errors, 0 skipped (317 is the count of `@Test` in app/src/test).
+  exit 0; test XML 317 tests, 0 failures, 0 errors, 0 skipped (317 was the count of `@Test` in app/src/test then).
 - The same build on a read-only Android 15 emulator, through the heavy queue: the ask on a fresh install, Android's box
   from its button, the test notice refused before Allow and shown after, the ask gone after Allow and after Not now, no
   crash. Shots and the measured steps in `android/evidence/notifyask-10105/`.

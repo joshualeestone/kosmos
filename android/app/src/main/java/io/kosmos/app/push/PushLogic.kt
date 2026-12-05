@@ -111,14 +111,16 @@ object PushLogic {
     enum class AfterAsk { DONE, OPEN_SETTINGS }
 
     /**
-     * kosmos#10105: after the request returns. Allowed, or refused in Android's box (which leaves [showRationale] true),
-     * is an answer. Refused with [showRationale] false means Android showed no box this time (refused twice before,
-     * for example through the web app's notifications), or the box was closed without an answer; either way the
-     * person asked to turn notifications on and nothing happened, so the app's notification settings open, where the
-     * switch is.
+     * kosmos#10105: after the request returns, from Android's shouldShowRequestPermissionRationale read just before
+     * ([rationaleBefore]) and just after ([rationaleAfter]) it. Android sets it after a first refusal in its box and
+     * clears it after a second, so a refusal is an answer when either read is true: true after is a first refusal, and
+     * true before means the box could show, so false after is a second refusal in it. Refused with both false means
+     * Android showed no box (refused for good earlier, for example through the web app's notifications) or its box was
+     * closed unanswered: the person asked to turn notifications on and nothing happened, so the app's notification
+     * settings open, where the switch is.
      */
-    fun afterAsk(granted: Boolean, showRationale: Boolean): AfterAsk =
-        if (granted || showRationale) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+    fun afterAsk(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): AfterAsk =
+        if (granted || rationaleBefore || rationaleAfter) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)

@@ -130,11 +130,13 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var asked by remember { mutableStateOf(store.asked) }
     var dismissed by remember { mutableStateOf(store.dismissed) }
     var granted by remember { mutableStateOf(notificationsGranted(context)) }
+    // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
+    var rationaleBefore by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
-        val activity = context.findActivity()
-        val rationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: true
-        if (PushLogic.afterAsk(ok, rationale) == PushLogic.AfterAsk.OPEN_SETTINGS) {
+        val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        // No activity to ask: treat the refusal as an answer rather than open the settings on a guess.
+        if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
@@ -156,6 +158,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
             store.markAsked()
             asked = true
+            rationaleBefore = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         },
         notNow = {
