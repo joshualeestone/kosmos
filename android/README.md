@@ -218,7 +218,7 @@ application/json`, and no auth.
 
 Which fingerprints go in that list:
 
-- **The upload key** (`21:4A:61:...:78:E8`, #3447) covers any APK built here with
+- **The upload key** (`21:4A:61:...:78:E8`, #3447) is listed for any APK built here with
   `assembleRelease`, for example one sideloaded for testing.
 - **The Play app-signing key** (`80:F5:EA:EB:...:68:D8`, #4761). With Play App
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
@@ -297,9 +297,10 @@ with the URL bar.
 "Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
 `statements:list` for the phone owner's own address, and which release their Mac ran (not
 recorded). A stand-in, not the phone owner's address: Google's `statements:list` for the
-kosmosreview address used on #2854 lists both keys (read 2026-12-05 UTC). An upload-key-signed copy showed the URL bar on an emulator on 2026-10-10
-(#2854), although that address served both keys and Google reported it linked; the
-cause was not isolated, so a full-screen open is shown for a Play install only.
+review account's address used on #2854 lists both keys (read 2026-12-05 UTC). An
+upload-key-signed copy showed the URL bar on an emulator on 2026-10-10 (#2854), although
+that address served both keys and Google reported it linked; the cause was not isolated,
+so a full-screen open is shown for a Play install only.
 
 **Not yet seen on a device:**
 - What Back does from the board, and whether repeated opens stack boards in the task.
