@@ -258,8 +258,11 @@ object Rooms {
             val atRaw = row["at"] as? String
             val at = Agents.isoDate(atRaw)
             // A Kosmos line carries no id: the Mac's `key` (its place in the room) is its identity, so a re-read page
-            // merges onto it; an older Mac with no keys falls back to its place on this page.
-            val fallbackId = "k|" + ((row["key"] as? String) ?: "${atRaw ?: ""}|p$i")
+            // merges onto it. An older Mac with no keys falls back to the line's own time, kind and words, which stay
+            // the same from one read to the next (the iPhone's fallback is its place on the page, which shifts with
+            // every new post and shows the line twice).
+            val fallbackId = "k|" + ((row["key"] as? String)
+                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${((row["text"] as? String) ?: "").hashCode().toUInt().toString(16)}")
             when (row["kind"]) {
                 "post" -> {
                     val id = row["id"] as? String ?: return@forEachIndexed
@@ -573,6 +576,7 @@ object Rooms {
         val error = text(body?.get("error"))
         val d = body?.get("delivery") as? Map<*, *>
         val state = d?.get("state") as? String
+        // A 2xx with no delivery state is refused, as the iPhone's roomPostResult reads it (kept for parity).
         if (status !in 200..299 || state == null) {
             if (status >= 500 && error == null) return PostResult.Unsure
             return PostResult.Refused(sentence(error ?: "we could not post that"))

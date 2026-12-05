@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,10 +81,12 @@ fun ProjectsScreen(
     modifier: Modifier = Modifier,
     /** Held by the host, so Back from a room comes back to the same place in a long list. */
     listState: LazyListState = rememberLazyListState(),
+    /** The Archived fold, held by the host for the same reason. */
+    archivedOpen: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
     val p = agentsPalette()
     val shown = remember(list) { Rooms.shown(list) }   // not sorted again on every recomposition
-    var showArchived by rememberSaveable { mutableStateOf(false) }
+    var showArchived by archivedOpen
     Column(modifier = modifier.fillMaxSize().background(p.ground)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(p.card)) {
             Text("Projects", color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,

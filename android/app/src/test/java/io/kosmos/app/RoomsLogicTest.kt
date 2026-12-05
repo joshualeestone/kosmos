@@ -295,6 +295,16 @@ class RoomsLogicTest {
         assertEquals("words of its own are shown as they are", rows[2].text, Rooms.shownText(rows[2]))
     }
 
+    @Test fun aKeylessKosmosLineKeepsItsIdAsNewPostsArrive() {
+        val note = """{"kind":"note","at":"2026-10-22T15:00:00.000Z","text":"Cleo joined."}"""
+        val post = """{"kind":"post","id":"m9","at":"2026-10-22T15:05:00.000Z","from":"cleo","text":"hi"}"""
+        val first = Rooms.parseRoom(BoardJson.parse("""{"rows":[$note]}"""))!!.rows.single()
+        val later = Rooms.parseRoom(BoardJson.parse("""{"rows":[$post,$note]}"""))!!.rows.first { it.kind == Kind.KOSMOS }
+        assertEquals("one note, one id, whatever its place on the page", first.id, later.id)
+        val other = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"note","at":"2026-10-22T15:00:00.000Z","text":"Eli joined."}]}"""))!!.rows.single()
+        assertFalse("control: another note at the same time is another row", first.id == other.id)
+    }
+
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)

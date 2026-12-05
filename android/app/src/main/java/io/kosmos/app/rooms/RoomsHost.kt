@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -97,6 +98,7 @@ fun RoomsHost(
     // signing in again comes back to the list.
     LaunchedEffect(room?.ended, list.ended) { if (room?.ended == true || (list.ended && room != null)) poller.close() }
     val projectsListState = rememberLazyListState()
+    val archivedOpen = rememberSaveable { mutableStateOf(false) }
 
     // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
     // Agents tab's hand-back), where the person can sign in again.
@@ -152,6 +154,7 @@ fun RoomsHost(
             onOpenBoard = { openBoard(null) },
             onOpenArchived = { openBoard(it.id) },
             listState = projectsListState,
+            archivedOpen = archivedOpen,
             modifier = modifier,
         )
     }
