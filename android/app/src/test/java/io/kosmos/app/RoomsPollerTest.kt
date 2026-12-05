@@ -430,6 +430,12 @@ class RoomsPollerTest {
         assertFalse("nothing owed (no page closed, or a press moved the board since)", io.kosmos.app.rooms.roomsReloadUnderList(false, false, true))
     }
 
+    @Test fun aNotificationTappedOnProjectsOpensAsABoardPageOverTheTab() {
+        assertTrue("on Projects the list may cover the WebView", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = true, webViewReady = true))
+        assertFalse("no WebView yet: nothing was loaded, so no Close bar", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = true, webViewReady = false))
+        assertFalse("another tab: the Agents side (Agents.pushOpened) or an uncovered WebView", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = false, webViewReady = true))
+    }
+
     @Test fun aRoomNotReadIsNeverMarkedSeen() {
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
         assertTrue(Rooms.shouldMarkSeen(read, null, false))

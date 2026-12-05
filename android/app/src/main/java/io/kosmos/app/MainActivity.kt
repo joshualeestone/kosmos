@@ -49,6 +49,7 @@ import io.kosmos.app.rooms.rememberRoomsPoller
 import io.kosmos.app.rooms.roomsListShown
 import io.kosmos.app.rooms.roomsPressClosesRoom
 import io.kosmos.app.rooms.roomsPressReachesBoard
+import io.kosmos.app.rooms.roomsPushOpensBoard
 import io.kosmos.app.rooms.roomsReloadUnderList
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
@@ -214,17 +215,17 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
 
     // kosmos#8046 native push: the app opened on a tapped notification's page shows it, never the list over it
     // (Agents.pushOpened).
-    LaunchedEffect(Unit) { if (firstTap != null) { poller.pushOpened(agentsTab); if (projectsTab) rooms.openBoard() } }
+    LaunchedEffect(Unit) { if (firstTap != null) poller.pushOpened(agentsTab) }
 
     // A notification tapped while the app is already open: load its page in the same WebView, in view and without the
     // error pane of an earlier page (Agents.pushTapped).
-    // On Projects the native rooms list covers the WebView too, so the page opens as a board page over that tab (Close
-    // back to the list or room), as the Agents tab's does; never a Close bar over a page that was not loaded.
+    // On Projects the native rooms list may cover the WebView too: the page opens as a board page over that tab
+    // (roomsPushOpensBoard). The app opened on a tap needs no such step: it always launches on Agents.
     LaunchedEffect(pushTap) {
         val t = pushTap ?: return@LaunchedEffect
         if (t.loadsOver(firstTap)) {
             poller.pushTapped(t.url, agentsTab)?.let { applyEffect(it) }
-            if (projectsTab && webView != null) rooms.openBoard()
+            if (roomsPushOpensBoard(projectsTab, webViewReady = webView != null)) rooms.openBoard()
         }
     }
 

@@ -69,6 +69,14 @@ fun roomsPressReachesBoard(pressed: AppTabs.Tab, list: Rooms.ListState): Boolean
 fun roomsReloadUnderList(owed: Boolean, boardOver: Boolean, covered: Boolean): Boolean = owed && !boardOver && covered
 
 /**
+ * A tapped notification's page loaded while the app is open (kosmos#8046 native push): on Projects the native list
+ * may cover the WebView (Agents.pushOpened handles only the Agents tab), so the page opens as a board page over the
+ * tab, with Close back to the list or room. Only when the WebView exists, so a Close bar never sits over a page that
+ * was not loaded (as [RoomsHost]'s own board button).
+ */
+fun roomsPushOpensBoard(projectsTab: Boolean, webViewReady: Boolean): Boolean = projectsTab && webViewReady
+
+/**
  * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in
  * front, the open room's newest page while a room is open, and draws the list once [roomsListShown] (before that, or
  * after the session ends, the board page under it stays in view, as on the Agents tab). Android Back closes the room.
