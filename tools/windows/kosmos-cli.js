@@ -589,9 +589,10 @@ const POST_BODY_MAX_BYTES = 6 * 1024 * 1024; /* #2909: the board's request-READ 
 
 /* #2909: read a --stdin message for post / msg (and reply, #4582). Returns { text } or { code } (a
    refusal already said). verb = posted|sent|kept; usage = the example named in the refusals. */
-async function readPipedMessage(ctx, verb, usage) {
+async function readPipedMessage(ctx, verb, usage, empty) {   // empty (kosmos#9937): a caller with no --stdin flag says it its own way
   /* #5946: what PowerShell piped is not on node's stdin, and this read waits up to two minutes on a pipe that stays
      open, so a PowerShell pipe is refused at once. */
+  if (ctx.psPipeline && empty) { ctx.err('Nothing was ' + verb + ': text piped into kosmos in PowerShell does not reach it. ' + empty); return { code: 2 }; }
   if (ctx.psPipeline) {
     ctx.err('Nothing was ' + verb + ': text piped into kosmos in PowerShell does not reach it, so --stdin has nothing to read there.');
     /* Its own line: it names --stdin, which has nothing to read there, and why a plain argument fails. */
@@ -607,6 +608,7 @@ async function readPipedMessage(ctx, verb, usage) {
   let end = text.length;
   while (end > 0 && (text[end - 1] === '\n' || text[end - 1] === '\r')) end--;
   text = text.slice(0, end);
+  if (!text.trim() && empty) { ctx.err(empty); return { code: 2 }; }
   if (!text.trim()) {
     ctx.err('--stdin reads the message from a pipe or file, and nothing was piped in: ' + usage);
     ctx.err(POWERSHELL_PIPE_NOTE);
@@ -5007,6 +5009,8 @@ function subcommandRequired(verb) {
 }
 
 /* #6946: install/kosmos cmd_claim's twin. A claim never toggles, so a timed-out one is safe to run again. */
+/* kosmos#9937: kosmos claim --say with nothing to say, in the claim's own words (it has no --stdin flag). */
+const SAY_NONE = '--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after --say).';
 async function verbClaim(ctx, args) {
   // kosmos#8735, as install/kosmos cmd_claim: --how prints engine/claimguide.js guideText, a local read.
   if (args && args[0] === '--how') {
@@ -5036,11 +5040,11 @@ async function verbClaim(ctx, args) {
   if (saying) {
     if (words.length > 2) sayText = words.slice(2).join(' ').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');   // as readPipedMessage drops them
     else {
-      const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after the post id).');
+      const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after --say).', SAY_NONE);
       if (got.code !== undefined) return got.code;
       sayText = got.text;
     }
-    if (!/\S/.test(sayText)) { ctx.err('--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after the post id).'); return 2; }
+    if (!/\S/.test(sayText)) { ctx.err(SAY_NONE); return 2; }
   }
   const nothingPosted = saying ? ' Nothing was posted.' : '';
   const postSaid = () => {
