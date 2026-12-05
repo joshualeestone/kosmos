@@ -504,3 +504,21 @@ test('kosmos#8864 CONTROL: the person\'s own unanswered message still gets the r
     deliver: (sess, text) => { sent.push(text); return { state: DELIVERY.PLACED }; }, DELIVERY });
   assert.deepEqual(sent, [nudge.NUDGE_TEXT], 'the person\'s own message lost the reminder or its words');
 });
+
+test('kosmos#9486: a reminder held because the agent was no longer idle at the send spends no try and says so', () => {
+  const book = new Map();
+  const out = nudge.sweepOnce({
+    roster: rosterOf('idle'), book, now: NOW, thread: () => ({ messages: [personRow()] }), DELIVERY,
+    deliver: () => ({ held: true, heldBy: 'busy' }),
+  });
+  const r = out.results.find((x) => x.act !== 'none' && x.act !== 'wait');
+  assert.ok(r, JSON.stringify(out.results));
+  assert.equal(r.act, 'busy-held', JSON.stringify(r));
+  assert.match(r.because, /no longer idle at the send/);
+  assert.doesNotMatch(r.because, /Google quota/);
+  /* No try spent: the next sweep, delivering, sends it. */
+  let sent = 0;
+  nudge.sweepOnce({ roster: rosterOf('idle'), book, now: NOW + 1000, thread: () => ({ messages: [personRow()] }), DELIVERY,
+    deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; } });
+  assert.equal(sent, 1, 'the held reminder spent its one try');
+});
