@@ -595,7 +595,8 @@ function isRemoved(name) {
 /* kosmos#10141: the removed name that this one matches in other capitals, or null. Only for refusing a NEW name (create):
    isRemoved stays exact, because Kosmos wrote removed records in capitals for agents still running under the lowercase
    name before #8112 and #8177, and a caseless isRemoved would read those live agents as removed (win32inbox would then
-   advance past their messages). The restart lookup and guard in server.js fold case themselves. */
+   advance past their messages). The restart lookup and guard in server.js fold case themselves, on purpose:
+   Restart is refused for such an agent on Linux now as it already was on a Mac and Windows (the card's call). */
 function removedOtherCase(name) {
   const want = create.cleanName(name).toLowerCase();
   if (!want) return null;

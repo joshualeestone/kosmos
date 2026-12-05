@@ -49,7 +49,7 @@ test('kosmos#10141: creation refuses a name a removed agent holds in other capit
   removed(['Leo']);
   const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
-  assert.match(out.because, /^Leo \(the same name to Kosmos, whatever its capitals\) is on your removed list/);
+  assert.match(out.because, /^Leo is on your removed list, and names that differ only by capitals/);
 });
 
 test('kosmos#10141: a worker folder in other capitals holds the name, without asking the disk to fold case', () => {
@@ -63,13 +63,12 @@ test('kosmos#10141: a worker folder in other capitals holds the name, without as
   assert.equal(create.folderOtherCase('leo'), null, 'CONTROL: nothing there, still held');
 });
 
-test('kosmos#10141 review 2: creating leo beside an agent folder Leo is refused, and (on a disk that keeps case) names Leo', () => {
+test('kosmos#10141 review 2: creating leo beside an agent folder Leo is refused, naming Leo', () => {
   const root = process.env.AGENT_WORKFORCE_WORKERS;
   fs.mkdirSync(nodePath.join(root, 'Leo'), { recursive: true });
-  const keepsCase = !fs.existsSync(nodePath.join(root, 'leo'));   // Linux: true; a Mac's or Windows' usual disk: false
   const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
   fs.rmSync(nodePath.join(root, 'Leo'), { recursive: true, force: true });
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
-  if (keepsCase) assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/);
-  else assert.match(out.because, /already a folder for an agent called/);   // the disk answered the same folder
+  // Review 3: the same sentence on every disk (the folder's own spelling comes from the listing, not from existsSync).
+  assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/);
 });
