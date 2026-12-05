@@ -10010,7 +10010,7 @@ cmd_agent() {
         case "$(printf '%s' "$md_answer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in y|yes) ;; *) say "Cancelled. Nothing was changed."; exit 1 ;; esac
       fi
       rc=0
-      md_q=$(KOSMOS_MD_WANT="$md_want" "$_node" -e 'process.stdout.write(JSON.stringify({model:process.env.KOSMOS_MD_WANT}))') || { say "We could not use that model name."; exit 1; }
+      md_q=$(KOSMOS_MD_WANT="$md_want" "$_node" -e 'process.stdout.write(JSON.stringify({model:process.env.KOSMOS_MD_WANT,watch:true}))') || { say "We could not use that model name."; exit 1; }
       # The route a Switch & Restart press sends, as the person. A slow but healthy restart can take minutes, so 300 s.
       body=$(kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 300 -X POST "$URL/api/agent/$md_path/model" -H 'content-type: application/json' --data "$md_q" 2>/dev/null) || rc=$?
       case "$rc" in

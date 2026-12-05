@@ -125,6 +125,7 @@ const {
   ASKING_GENERIC,
   /* #4607: what a Codex agent's "Hooks need review" screen says, for the thread's two buttons. */
   codexHookSummary,
+  panePid,   // kosmos#9948: the pid a switch's restart replaces
 } = require('./engine/status');
 const accountmove = require('./engine/accountmove'); // #6173: several agents' account move, one request, restarts without blocking the board's thread
 const removal = require('./engine/remove');
@@ -1407,6 +1408,7 @@ function boardTokenOk(req) {
   }
 }
 const create = require('./engine/create');
+const switchsettle = require('./engine/switchsettle');   // kosmos#9948
 const setupAssistant = require('./engine/setup-assistant'); // #3034: the once-ever default setup helper
 /* #2129 fallback: the trust-and-restart route writes the Claude-side folder-trust
    key through the same writer the create path uses (native-realpath-keyed since
@@ -8877,6 +8879,35 @@ async function cardsForResolve() {
   } catch { return null; }
 }
 
+/* kosmos#9948: the pane a switch's restart will replace, read BEFORE the restart: its tmux target and the pid running in
+   it, so the watch afterwards reads only the new session. Only a Claude Code agent with a window of ours: the startup
+   dialogs and the input box are Claude Code's, and a Windows agent has no window. null means no watch. Never throws. */
+function switchWatchBefore(name) {
+  try {
+    const card = chat.resolveCard(safeRoster(), name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    return { target, pid: panePid(target) };
+  } catch { return null; }
+}
+/* kosmos#9948: where the restarted agent got to (switchsettle.settle), or null with no watch. Never rejects. */
+async function switchSettled(watch, back) {
+  /* A dry-run restart did nothing, so the pane is the old session: never watched. */
+  if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
+  try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
+}
+/* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
+   it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
+   gives a request 15 s of silence (BoardClient+App.swift), so it would read a watched switch as no answer at all. */
+function switchWatchWanted(body) { return !!(body && body.watch === true); }
+/* kosmos#9948: whether the switch watch applies to this agent's runner. A job that cannot be read, or no job at all, is
+   not watched (the switch keeps the old words, as for any other runner). A job that IS read but names no runner field
+   is Claude Code, the default every older job was written with. */
+function runsClaudeCode(name) {
+  let job = null;
+  try { job = create.readJob(name); } catch { return false; }
+  return !!job && (!job.runner || job.runner === 'claude');
+}
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
 function switchRestartWhy(back) {
@@ -13233,6 +13264,10 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
+        /* kosmos#9948: watched only when the switch lands on Claude Code (Claude, or a vendor run through it: the job the
+           switch just wrote names the runner), whose startup dialogs the watch reads. Read before the restart below.
+           Its pid stays the old session's until that restart, so reading it here, a few writes early, is the same read. */
+        const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
         /* #5959 slice 2: the switch keeps the name, so the old provider's last-seen time would otherwise come back on a
            switch back. Written job, so the provider has changed whether or not the restart lands. Once is enough: the
            restart below is synchronous, so no sweep runs before it returns. */
@@ -13249,6 +13284,7 @@ const server = http.createServer(async (req, res) => {
         try { back = removal.restart(name, 'provider'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }
         const ok = back.outcome === removal.OUTCOME.RESTARTED;
+        const settled = await switchSettled(watch, back);   // kosmos#9948
         /* #3296/#3391: the vendor word, keyed on the provider the switch landed on.
            google/xai were previously mislabelled "Claude" here.
            #3296/#3391: the non-anthropic vendor word comes from create.providerLabel
@@ -13368,10 +13404,11 @@ const server = http.createServer(async (req, res) => {
             provider: wrote.provider,
             restarted: ok,   // #5091: the page repaints Runs on from this, not from a sentence
             ...(pickedModel ? { model: pickedModel } : {}),   // #5429 review 2: the model was still written; say so
+            ...(settled ? { reached: settled.at } : {}),   // kosmos#9948: the watch ran, so its answer is sent here too
             because: wrote.because + (pickedModel && pickedModel.label ? ' It runs on ' + pickedModel.label + '.' : '') + modelMissWords + ' '
               /* #7467: when it did restart, the same conversation and notes sentences as the ordinary result (a Codex,
                  Gemini or Grok agent switched to Claude this way starts a new conversation); none when it keeps its own. */
-              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + 'It is starting again now.' : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
+              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + (settled && settled.at !== 'prompt' ? switchsettle.startWords(settled) : 'It is starting again now.') : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
             steps: back.steps || [],
           });
           return;
@@ -13380,6 +13417,7 @@ const server = http.createServer(async (req, res) => {
           outcome: ok ? 'changed' : 'partial',
           provider: wrote.provider,
           ...(pickedModel ? { model: pickedModel } : {}),   // #5429: what Runs on can say it moved to
+          ...(settled ? { reached: settled.at } : {}),   // kosmos#9948: as the model route's
           /* #5145: the dir of the account the switch landed on (the same `acct` the sentence names), resolved so it
              compares with the listed rows. Null when the engine named none (a Claude switch with no account sent,
              Antigravity, a dry-run). The engine-partial answer above sends none; the restart-failed partial here
@@ -13391,7 +13429,7 @@ const server = http.createServer(async (req, res) => {
                everything it knows stays; switchCarryWords says what came across. A same-family switch keeps the old words. */
             ? create.switchCarryWords(label, wrote.carried || null, carriedFrom(wrote.carried))
               + (droppedWords ? `${droppedWords.charAt(0).toUpperCase()}${droppedWords.slice(1)}. ` : '')
-              + 'It is starting again now, and it will look idle until you say something to it.'
+              + switchsettle.startWords(settled)   // kosmos#9948: or where it stopped instead
               + landedOn
               + signInNote
               + modelMissWords
@@ -13530,19 +13568,26 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
+        /* kosmos#9948: only a Claude Code agent is watched (the runner it already has: a model switch keeps it). */
+        let watch = null;
+        if (switchWatchWanted(body) && runsClaudeCode(name)) watch = switchWatchBefore(name);
         let back;
         try { back = removal.restart(name, 'model'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }
         const ok = back.outcome === removal.OUTCOME.RESTARTED;
+        const settled = await switchSettled(watch, back);   // kosmos#9948
         sendJson(res, 200, {
           outcome: ok ? 'changed' : 'partial',
           model: wrote.model,
+          /* kosmos#9948: where the watch saw it get to ('prompt', 'dialog' or 'unsure'); absent when nothing was watched.
+             The page sends no wake hello at 'dialog': the hello would be typed into the question. */
+          ...(settled ? { reached: settled.at } : {}),
           because: ok
             /* 🔑 IT NAMES THE NEXT ACTION. A restarted agent has done nothing,
                so every reading on its page reads as empty until somebody speaks
                to it — and Josh read that as the change having failed, twice.
                Saying so here is cheaper than a person discovering it. */
-            ? `${wrote.model.label} it is. It is starting again now, and it will look idle until you say something to it.`
+            ? `${wrote.model.label} it is. ${switchsettle.startWords(settled)}`   // kosmos#9948: or where it stopped instead
             /* ⚠️ The file is already written, so this says what is TRUE: the
                choice is saved and the agent has not picked it up yet. */
             : `We saved ${wrote.model.label}, but could not start it again: ${switchRestartWhy(back)}`
