@@ -942,10 +942,10 @@ struct RoomView: View {
     // page is looked at, not only one the keyboard hold placed. why is a fixed event name, never a post's words.
     // Review 1: any look that is not own stands down while a rebuild's own look is still coming, so a post landing just
     // after a rebuild cannot spend the second try early, and (review 2) is put off to the end of an opening. Review 3: own
-    // skips those two waits and nothing else, and has three callers: the look a rebuild schedules for its new list, the
+    // skips the waits and the sends guard and the second sighting (review 5), and nothing else, and has three callers: the look a rebuild schedules for its new list, the
     // person's Try again (a tap is never stood down), and the keyboard hold, whose look is then as on main (kosmos#7957).
     // Both waits read the clock, so each is capped: a clock set back cannot put a look off longer or stand looks down.
-    private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook, why: String = "the keyboard hold", own: Bool = false) {
+    private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook, why: String = "the keyboard hold", own: Bool = false, seen: Bool = false) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
@@ -957,6 +957,9 @@ struct RoomView: View {
             // this branch added stand down then. Not the own callers: the keyboard hold and Try again repair as on main, sends or not.
             if !own && !(store.pending[project.id] ?? []).isEmpty { return }
             if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }   // the rebuild's own look is coming
+            // Review 5: a look this branch added must find the blank twice, a look apart, before it rebuilds: the list may be mid-move
+            // (a placement by id, the keyboard) when the first one lands, and the keyboard hold's own look would have found it drawn.
+            if !own && !seen { roomBlankLook(proxy, why: why, seen: true); return }
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
@@ -1089,7 +1092,7 @@ struct RoomView: View {
                 } onRowLost: { id, f in
                     // kosmos#7654 part 2: the anchor let go first, so the scroll position does not pull it elsewhere.
                     if RoomView.idAnchor { roomPosition = nil }
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy, own: true) }   // review 3: own, so it never waits (as on main)
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy, own: true) }   // review 3: own, so it never waits (as on main). The limit of two is shared with the added looks on purpose: a reset here could loop if a rebuild lost the row again
                 })
                 .modifier(PositionTargets(on: RoomView.idAnchor))   // kosmos#7654 part 2
                 .modifier(ContentSpace())   // kosmos#7654 part 2
