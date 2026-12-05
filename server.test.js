@@ -719,6 +719,8 @@ const UNREAD_ON_PURPOSE = {
      and engine/selfmemory.js writes them to the board log hourly. */
   heapUsed: 'kosmos#10380: boardMemory\'s JavaScript heap used, for whoever measures the board, and the hourly log line',
   heapTotal: 'as heapUsed', arrayBuffers: 'as heapUsed',
+  missedForYou: 'kosmos#10146: repeating tasks waiting on the person for a missed run, added into counts.waiting for the '
+    + 'app icon (status.waitingTotal); the page shows those tasks themselves in Needs Your Decision (the Tasks route).',
   clientUpdates: 'kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart; '
     + '`kosmos agent list` reads it through /api/agents/list. The page and the phone are later slices of the card',
   heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '
