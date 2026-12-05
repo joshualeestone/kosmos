@@ -82,9 +82,10 @@ fun rememberBoardChromeClient(): WebChromeClient {
  * The document pickers ask only for files that can actually be read. androidx adds no CATEGORY_OPENABLE (read from
  * activity 1.9.2's bytecode), so the picker would also list virtual files, such as a Google Doc in Drive, which no app
  * can open as bytes: the page would get a file it cannot read. Chromium's own chooser adds the category for the same
- * reason (iter 7). The photo pickers need it too: where no photo picker exists (API 24 to 29 without the Play
- * photo-picker module) androidx falls back to the same plain ACTION_OPEN_DOCUMENT (iter 8). [openable] adds it only to
- * that intent, since the photo picker's own actions are not document intents. Pinned by OpenableDocumentTest.
+ * reason. The photo pickers need it too: where no photo picker exists (API 24 to 29 without the Play
+ * photo-picker module) androidx falls back to the same plain ACTION_OPEN_DOCUMENT. [openable] adds it only to
+ * that intent, since the photo picker's own actions are not document intents. OpenableDocumentTest pins the rule
+ * and the document contracts; the photo contracts' fallback branch is read from androidx's bytecode, not run.
  */
 internal fun openable(intent: Intent): Intent =
     if (intent.action == Intent.ACTION_OPEN_DOCUMENT) intent.addCategory(Intent.CATEGORY_OPENABLE) else intent

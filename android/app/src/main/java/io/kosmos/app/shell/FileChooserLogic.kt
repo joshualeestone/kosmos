@@ -48,14 +48,15 @@ object FileChooserLogic {
     const val ANY = "*/*"
 
     /**
-     * The exact types the photo picker shows: photos and videos a phone takes or keeps. Any other image or video type
-     * (an SVG, say) is not in its index, so it would open a picker with nothing to choose, the same dead end as a filter
-     * that hides the right file; those go to the document picker, filtered to the accept's types instead (iter 9). A
-     * wildcard (any image, any video) is always the photo picker.
+     * The exact types sent to the photo picker: the photos and videos a phone camera or a web page commonly makes.
+     * Reasoned from what the picker shows, not measured on a device, so the list is kept to types it plainly holds: a
+     * type left off only costs the person the filtered document picker, while a type it does not index would open a
+     * picker with nothing to choose (an SVG, say), the same dead end as a filter that hides the right file. A wildcard
+     * (any image, any video) is always the photo picker.
      */
     val PHOTO_TYPES = setOf(
-        "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif", "image/bmp",
-        "video/mp4", "video/3gpp", "video/webm", "video/quicktime", "video/x-matroska",
+        "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif",
+        "video/mp4", "video/3gpp", "video/webm", "video/quicktime",
     )
 
     private fun inPhotoPicker(token: String) = token == "image/*" || token == "video/*" || token in PHOTO_TYPES
@@ -129,7 +130,7 @@ object FileChooserLogic {
      * onShowFileChooser's "true" promises the callback is called, and it is, exactly once. When [open] throws (no app
      * answers the intent, or the launcher is not registered) the page is answered null at once. Returning false instead
      * would leave settling the chooser to the WebView's default handling, which is reasoned but not measured, and a
-     * second answer after it would be refused (iter 6).
+     * second answer after it would be refused.
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
         pending.begin(answer)

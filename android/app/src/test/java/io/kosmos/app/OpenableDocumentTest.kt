@@ -42,7 +42,9 @@ class OpenableDocumentTest {
     }
 
     @Test fun onlyADocumentIntentGetsIt() {
-        // The photo picker's document fallback (API 24 to 29 without a photo picker) is this same plain intent.
+        // The rule itself. The photo picker's document fallback (API 24 to 29 without a photo picker) builds this same
+        // plain intent, but that branch is not driven here: these Robolectric SDKs always have the photo picker, so the
+        // photo contracts below are checked only on their photo-picker branch.
         assertTrue(openable(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")).hasCategory(Intent.CATEGORY_OPENABLE))
         // The photo picker's own action is left alone: it is not a document intent.
         assertFalse(openable(Intent("android.provider.action.PICK_IMAGES")).hasCategory(Intent.CATEGORY_OPENABLE))
