@@ -50,9 +50,22 @@ function digest(o) {
   };
 }
 
+/* kosmos#9944 review round 5: the person's own day when they set a timezone in Settings (#1668), so "today" is theirs,
+   not the board computer's. A day-of function for digest(); null when the zone is unset or not one Intl knows (the
+   caller then keeps the board's local day). */
+function dayKeyIn(timeZone) {
+  if (typeof timeZone !== 'string' || !timeZone) return null;
+  let fmt;
+  try { fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { return null; }
+  return (d) => {
+    const parts = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+    return parts.year + '-' + parts.month + '-' + parts.day;
+  };
+}
+
 /* The person's switch, stored in the board's settings as `yourDay`; on unless set to false (as waitingBadge). */
 function yourDayOn(stored) {
   return !(stored && typeof stored === 'object' && stored.yourDay === false);
 }
 
-module.exports = { digest, yourDayOn, MAX_EACH };
+module.exports = { digest, yourDayOn, dayKeyIn, MAX_EACH };

@@ -75,3 +75,14 @@ test('#9944: the switch is on unless the person turned it off', () => {
   assert.equal(pd.yourDayOn({ yourDay: false }), false);
   assert.equal(pd.yourDayOn({ waitingBadge: false }), true, 'CONTROL: another switch does not turn it off');
 });
+
+test('#9944: the person\'s timezone decides the day; an unset or unknown zone is null (the board\'s day is kept)', () => {
+  const chicago = pd.dayKeyIn('America/Chicago');
+  assert.equal(chicago(new Date('2026-11-04T03:00:00Z')), '2026-11-03', 'late evening in Chicago is still the 3rd');
+  assert.equal(pd.dayKeyIn('Asia/Tokyo')(new Date('2026-11-04T03:00:00Z')), '2026-11-04', 'CONTROL: the same instant is the 4th in Tokyo');
+  assert.equal(pd.dayKeyIn(''), null);
+  assert.equal(pd.dayKeyIn(undefined), null);
+  assert.equal(pd.dayKeyIn('Not/AZone'), null);
+  const out = pd.digest({ projects: [P('alpha', [{ number: 1, sentence: 'evening', closedAt: '2026-11-04T03:00:00Z' }])], date: '2026-11-03', dateKey: chicago });
+  assert.deepEqual(out.finished.map((x) => x.number), [1], 'a close at 21:00 Chicago time counts on the 3rd there');
+});

@@ -27,8 +27,7 @@
 - Tests: engine/persondigest-9944.test.js, server.yourday-9944.test.js (sandboxed store), web.yourday-9944.test.js (the band's own functions on a stand-in page: the tile's set, buttons, escaping, caps, errors, hiding).
 
 ## Weakest premise
-(Raised again in review round 2 and deferred, with this reason.) That "today" in the person's sense is the board computer's local day (feedback.dateKey), the same day the agents' daily feedback uses. A person reading from a phone in another time zone sees the board's day, not theirs.
-
+(Review round 5.) "Today" is the person's own day when they set a timezone in Settings (#1668, the setting the board already keeps for agents' time), through persondigest.dayKeyIn; with none set it is the board computer's local day, the day the agents' daily feedback uses. The weak spot left: a person who never set a timezone and reads from a phone in another zone sees the board's day.
 ## Not in tools/windows-tests.js
 Nothing here branches on the host: the engine is a pure function over a snapshot, and the route reads the store through the same helpers as every other route. The list is opt-in for host-specific behaviour.
 
