@@ -39,7 +39,9 @@ const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
 /* An error whose message is a sentence for the person (the route forwards only these; any other is replaced). */
 function said(message) { const e = new Error(message); e.said = true; return e; }
 
-/* One worker for one export, started at the first large file. A worker that cannot START (none can be made, or it    before it says ready) answers here instead: the same answer, slower. A worker that dies or misanswers mid-file    CLOSED for the files it held ("it could not be checked", as the scan itself does), and the next large file gets a new
+/* One worker for one export, started at the first large file. A worker that cannot START (none can be made, or it fails
+   before it says ready) answers here instead: the same answer, slower. A worker that dies or misanswers mid-file fails
+   CLOSED for the files it held ("it could not be checked", as the scan itself does), and the next large file gets a new
    worker, up to MAX_RESTARTS; past that, large files are left out rather than scanned on the board's thread. close()
    ends it. Its scanner is always the real backupscan (the worker loads its own copy); a test that injects
    deps.backupscan gets that one only below offThreadBytes, or gives scanWorkerFile. */
