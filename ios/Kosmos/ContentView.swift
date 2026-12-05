@@ -238,9 +238,7 @@ struct ContentView: View {
         signIn.continueToApp()
     }
 
-    // kosmos#9932: two .onAppear bodies, kept out of body's modifier chain so Xcode 26.6 can type-check that chain at an
-    // iOS 26.0 target. Called in the same places, so they run when they always did.
-    // kosmos#8791/#8795: the fresh sign-in's sessions go to the app, or are signed out, as the main sign-in's are.
+    // kosmos#9932: the New Agent sheet's content, out of body's modifier chain so Xcode 26.6 can type-check it.
     private func newAgentSheet() -> some View {
         NewAgentView(client: board, opened: { session, shown in
             // Say hello: the new agent's chat, natively, as a notification's agent opens (kosmos#7418).
@@ -258,6 +256,9 @@ struct ContentView: View {
         .environmentObject(fresh)
     }
 
+    // kosmos#9932: two .onAppear bodies, kept out of body's modifier chain so Xcode 26.6 can type-check that chain at an
+    // iOS 26.0 target. Called in the same places, so they run when they always did.
+    // kosmos#8791/#8795: the fresh sign-in's sessions go to the app, or are signed out, as the main sign-in's are.
     private func wireFreshSignIn() {
         fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
         fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
@@ -344,6 +345,7 @@ struct ContentView: View {
 
     // kosmos#9932: body's modifier chain in three parts, applied in the same order, so each part is type-checked on its own:
     // at an iOS 26.0 target Xcode 26.6 could not type-check it as one expression in reasonable time (CI, 12-04).
+    // bodyLast wraps bodyMiddle, which wraps bodyFirst: a new modifier goes at the end of the part it follows.
     var body: some View {
         bodyLast
     }
