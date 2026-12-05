@@ -1,0 +1,386 @@
+package io.kosmos.app.chat
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.launch
+
+/** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
+class ChatPalette(val dark: Boolean) {
+    private fun pair(light: Long, darkHex: Long) = Color((if (dark) darkHex else light) or 0xFF000000)
+    val ground = pair(0xffffff, 0x000000)
+    val primary = pair(0x1d1d1f, 0xf5f5f7)
+    val secondary = pair(0x6e6e73, 0x98989d)
+    val separator = pair(0xd2d2d7, 0x38383a)
+    val personBubble = pair(0xe8ebf5, 0x1b1f65)
+    val agentBubble = pair(0xfbf4e4, 0x252529)
+    val link = pair(0x2457c5, 0x9db8ff)
+    val banner = pair(0xf3efe6, 0x1c1f23)
+    val danger = pair(0xc62828, 0xff6961)
+    val field = pair(0xf2f2f7, 0x1c1c1e)
+    val send = pair(0x2457c5, 0x9db8ff)
+}
+
+@Composable
+fun chatPalette() = ChatPalette(isSystemInDarkTheme())
+
+/**
+ * kosmos#8046 slice 3: one agent's conversation, ported from ios/Kosmos/ChatView.swift (origin/main): bubbles (the
+ * person's on the right, the agent's on the left), Kosmos's lines centred, a day line on each new day, the time under the
+ * last bubble of a run, a phone-sent bubble faded until it is shown as sent, the failed lines and their Try again, the
+ * dots loader only, and a composer of one to six lines where Return is a new line and only the arrow sends.
+ * Every decision is in Chat (ChatLogic.kt, unit-tested); this file only draws.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatScreen(
+    name: String,
+    state: ChatPoller.State,
+    draft: String,
+    onDraft: (String) -> Unit,
+    onSend: suspend (String) -> Boolean,
+    onRetryPending: suspend (String) -> Unit,
+    onRetryRow: suspend (Chat.Row) -> Unit,
+    onDelete: (String) -> Unit,
+    onOpenBoard: () -> Unit,
+    onBack: () -> Unit,
+    now: Long = System.currentTimeMillis(),
+    macName: String? = null,
+    agentRunning: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val p = chatPalette()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    fun time(ms: Long) = timeFormat.format(java.util.Date(ms))
+    var blocked by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
+        TopBar(name, p, onBack)
+        HorizontalDivider(color = p.separator, thickness = 0.5.dp)
+        if (state.thread != null && state.notAnswering) {
+            Text(
+                Chat.notUpdatingLine(macName, state.lastChecked?.let(::time)),
+                color = p.secondary, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().background(p.banner).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val thread = state.thread
+            when {
+                thread != null -> Conversation(name, thread, state, p, now, ::time, agentRunning, onRetryPending, onRetryRow, onDelete)
+                state.refused != null || state.notAnswering -> Failure(
+                    state.refused ?: Chat.unreachableTitle(macName),
+                    p, onOpenBoard,
+                )
+                else -> Loading(p)
+            }
+            if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
+        }
+        Composer(
+            name = name, draft = draft, p = p, note = blocked ?: state.note,
+            onDraft = { onDraft(it); blocked = null },
+            onSend = {
+                val text = draft
+                val why = Chat.sendBlocked(text)
+                if (why != null) blocked = why
+                else if (Chat.sameWords(text).isNotEmpty()) {
+                    onDraft("")
+                    scope.launch { if (!onSend(text)) onDraft(text) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TopBar(name: String, p: ChatPalette, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack)
+                .semantics { contentDescription = "Back" },
+            contentAlignment = Alignment.Center,
+        ) { Text("‹", color = p.link, fontSize = 30.sp) }
+        Text(name, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() })
+    }
+}
+
+@Composable
+private fun Loading(p: ChatPalette) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        AndroidView(factory = { ctx -> SweepDots(ctx) })
+        Spacer(Modifier.height(10.dp))
+        Text(Chat.loadingLine, color = p.secondary, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun Failure(title: String, p: ChatPalette, onOpenBoard: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = p.primary, fontSize = 17.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        Text(Chat.openOnBoardLine, color = p.link, fontSize = 15.sp,
+            modifier = Modifier.clickable(role = Role.Button, onClick = onOpenBoard).padding(8.dp))
+    }
+}
+
+@Composable
+private fun Empty(name: String, p: ChatPalette) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(Chat.emptyTitle(name), color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(Chat.emptyHint(name), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** One line of the list: a real row's item, or a phone-sent bubble. */
+private sealed class Line {
+    abstract val key: String
+    class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
+    class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Conversation(
+    name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
+    agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val lines = remember(thread, state.pending, now) {
+        Chat.items(thread.rows, now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
+    }
+    val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
+    val list = rememberLazyListState()
+    // Follow a new message down only when the reader is already at the end; otherwise offer the capsule.
+    val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
+    var unseen by remember { mutableStateOf(false) }
+    val follow = Chat.followKey(thread) + "|" + state.pending.size
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(follow) {
+        if (lines.isEmpty()) return@LaunchedEffect
+        if (!opened || atEnd) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
+    }
+    LaunchedEffect(atEnd) { if (atEnd) unseen = false }
+    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            items(lines, key = { it.key }) { line ->
+                when (line) {
+                    is Line.Item -> when (val it = line.item) {
+                        is Chat.Item.Day -> Text(it.label, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
+                        is Chat.Item.Message -> MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
+                            onRetry = { r -> scope.launch { onRetryRow(r) } })
+                    }
+                    is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
+                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                }
+            }
+        }
+        if (unseen) {
+            Text(Chat.newMessagesLine, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50))
+                    .background(p.link).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(lines.size - 1) } }
+                    .padding(horizontal = 14.dp, vertical = 7.dp))
+        }
+    }
+}
+
+@Composable
+private fun MessageRow(
+    item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
+    newestMine: String?, flying: Set<String>, onRetry: (Chat.Row) -> Unit,
+) {
+    val r = item.row
+    val top = if (item.firstOfRun) 8.dp else 2.dp
+    when {
+        r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        r.wayThrough != null -> Text(Chat.wayThroughLine(r.wayThrough, name, open = false), color = p.secondary, fontSize = 13.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        else -> {
+            val mine = r.who == Chat.Who.PERSON
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
+                horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun)
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
+                if (failed != null) FailedLineView(failed, p) { onRetry(r) }
+                else r.notSent?.let { words ->
+                    Text(words + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FailedLineView(line: Chat.FailedLine, p: ChatPalette, onRetry: () -> Unit) {
+    val m = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).semantics { contentDescription = line.text + " " + line.because }
+    if (line.canRetry) {
+        Row(m) {
+            Text(Chat.failedWords + ", ", color = p.danger, fontSize = 12.sp)
+            Text(line.button ?: "", color = p.link, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onRetry))
+            Text(".", color = p.danger, fontSize = 12.sp)
+        }
+    } else Text(line.text, color = p.danger, fontSize = 12.sp, modifier = m)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SentRow(
+    pending: Chat.Pending, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
+    agentRunning: Boolean, retrying: Boolean, onRetry: (String) -> Unit, onDelete: (String) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
+        Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
+            onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
+            onLongClick = { menu = true },
+        )) {
+            Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Copy") }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                if (pending.deletable) DropdownMenuItem(text = { Text("Delete") }, onClick = { onDelete(pending.id); menu = false })
+            }
+        }
+        val small = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)
+        when (val s = pending.state) {
+            Chat.PendingState.Sending -> Text(time(pending.at), color = Color.Transparent, fontSize = 11.sp, modifier = small)
+            is Chat.PendingState.Kept, Chat.PendingState.Taken -> Text(time(pending.at), color = p.secondary, fontSize = 11.sp, modifier = small)
+            is Chat.PendingState.KeptUndelivered -> Text(s.note, color = p.secondary, fontSize = 12.sp, modifier = small)
+            Chat.PendingState.Unconfirmed -> Text("Not confirmed", color = p.secondary, fontSize = 12.sp, modifier = small)
+            is Chat.PendingState.Failed -> {
+                val (line, _) = Chat.notSentLine(agentRunning, name)
+                Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp, modifier = small)
+                s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean) {
+    val shape = RoundedCornerShape(
+        topStart = 18.dp, topEnd = 18.dp,
+        bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
+        bottomEnd = if (mine && lastOfRun) 4.dp else 18.dp,
+    )
+    Text(
+        messageText(text, p), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
+        modifier = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
+}
+
+/** A message's text as the bubble draws it: Chat.spans, links tappable (web pages only). */
+private fun messageText(text: String, p: ChatPalette): AnnotatedString = buildAnnotatedString {
+    for (s in Chat.spans(text)) when (s) {
+        is Chat.Span.Link -> withLink(LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = p.link, textDecoration = TextDecoration.Underline)))) { append(s.text) }
+        is Chat.Span.Text -> withStyle(SpanStyle(
+            fontWeight = if (s.bold) FontWeight.SemiBold else null,
+            fontFamily = if (s.code) FontFamily.Monospace else null,
+            textDecoration = if (s.strike) TextDecoration.LineThrough else null,
+        )) { append(s.text) }
+    }
+}
+
+@Composable
+private fun Composer(name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
+        note?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
+                BasicTextField(
+                    value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
+                    textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
+                    cursorBrush = SolidColor(p.link),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp).semantics { contentDescription = Chat.placeholder(name) },
+                )
+            }
+            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
+            if (Chat.sameWords(draft).isNotEmpty()) {
+                Spacer(Modifier.size(8.dp))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
+                    .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                    Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}

@@ -40,6 +40,15 @@ object Chat {
     fun placeholder(name: String) = "Message $name"
     fun notAnswering(name: String) = "$name isn't answering"
 
+    /** Shell.macUnreachableTitle as main says it: "Your computer" with no name (kosmos#9064, Kosmos runs on Windows
+     *  too). The shell's ShellLoad.macUnreachableTitle on this base still says "Your Mac"; that file is the shell's. */
+    fun unreachableTitle(macName: String?): String = macName?.trim()?.takeIf { it.isNotEmpty() }?.let(::notAnswering) ?: computerNotAnswering
+
+    /** The line over a conversation already shown that has stopped updating (Shell.notUpdatingLine with ChatView's
+     *  "Last checked <time>."; the iPhone's "last heard" clock is not ported, as on the Agents list). */
+    fun notUpdatingLine(macName: String?, lastChecked: String?): String =
+        "$notUpdating " + unreachableTitle(macName) + "." + (lastChecked?.let { " Last checked $it." } ?: "")
+
     // MARK: requests (server.js /api/agent/<name>/thread, /seen)
 
     private fun macBase(mac: String) = mac.trimEnd('/')

@@ -17,7 +17,7 @@ class ChatPoller(
     private val mac: String,
     val session: String,
     private val net: suspend (BoardRequest) -> BoardReply,
-    private val cookie: () -> String?,
+    private val cookie: suspend () -> String?,
     private val now: () -> Long = { System.currentTimeMillis() },
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
