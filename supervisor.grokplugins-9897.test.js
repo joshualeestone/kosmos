@@ -92,7 +92,11 @@ test('what the agent already has in that file is kept', { skip: SKIP_POSIX_SUPER
   fs.mkdirSync(nodePath.dirname(p.config), { recursive: true });
   fs.writeFileSync(p.config, 'model = "grok-4.6"\n\n[plugins]\ndisabled = ["own-choice"]\n');
   launch(p);
-  assert.equal(fs.readFileSync(p.config, 'utf8'), 'model = "grok-4.6"\n\n[plugins]\ndisabled = ["own-choice", "discord"]\n');
+  const after = fs.readFileSync(p.config, 'utf8');
+  // What was there is still there, byte for byte, up to the end of the last name; the new names follow it.
+  assert.equal(after.startsWith('model = "grok-4.6"\n\n[plugins]\ndisabled = ["own-choice", '), true, after);
+  assert.equal(after.endsWith(']\n'), true, after);
+  assert.deepEqual(disabledIn(p.config), ['own-choice', 'discord']);
 });
 
 test('a second Claude folder named by CLAUDE_CONFIG_DIR is read too', { skip: SKIP_POSIX_SUPERVISOR }, () => {

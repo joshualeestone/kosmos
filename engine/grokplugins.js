@@ -112,7 +112,7 @@ function claudePlugins(claudeHomes, workdir, managed = managedSettings()) {
     }
   }
   for (const file of managed || []) settings(file);
-  return { names: [...names].sort(), unread, skipped };
+  return { names: [...names].sort(), unread: [...new Set(unread)], skipped };   // a file reached by two routes is said once
 }
 
 function claudePluginNames(claudeHomes, workdir, managed) {
