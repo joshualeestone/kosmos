@@ -24,7 +24,7 @@ test('#9944: a task closed today is finished; one closed yesterday or still open
   assert.deepEqual(out.finished.map((x) => x.number), [1]);
   assert.equal(out.finished[0].sentence, 'Ship the thing');
   assert.equal(out.finished[0].projectName, 'ALPHA');
-  assert.deepEqual(out.waiting, []);
+  assert.equal('waiting' in out, false, 'what waits on the person is the Tasks view\'s Needs Your Decision set, not this digest');
 });
 
 test('#9944: a close that is not a completion is not finished (replaced, closed without running)', () => {
@@ -32,24 +32,15 @@ test('#9944: a close that is not a completion is not finished (replaced, closed 
     { number: 1, sentence: 'replaced', closedAt: at(10), replacedBy: 4 },
     { number: 2, sentence: 'unrun', closedAt: at(10), closedUnrun: true },
     { number: 3, sentence: 'done', closedAt: at(11) },
+    { number: 4, sentence: 'replaced after it ran', closedAt: at(12), replacedBy: 9, closedUnrun: false },
   ])]);
-  assert.deepEqual(out.finished.map((x) => x.number), [3], 'CONTROL: a real close today is kept');
+  assert.deepEqual(out.finished.map((x) => x.number), [4, 3], 'CONTROL: a real close today is kept, and so is a task replaced after its record said it ran (#8736)');
 });
 
-test('#9944: a task held for the person waits on them, with its reason and suggested answer', () => {
-  const out = run([P('alpha', [
-    { number: 5, sentence: 'Pick a name', onHold: true, onHoldForPerson: true, onHoldBecause: 'which name do you want', onHoldSuggest: 'Kosmos' },
-    { number: 6, sentence: 'Held by the agent for itself', onHold: true },
-    { number: 7, sentence: 'Marked but not held', onHoldForPerson: true },
-  ])]);
-  assert.deepEqual(out.waiting, [{ project: 'alpha', projectName: 'ALPHA', number: 5, sentence: 'Pick a name', because: 'which name do you want', suggest: 'Kosmos' }]);
-});
-
-test('#9944: archived and paused projects are left out of both lists', () => {
-  const t = [{ number: 1, sentence: 'done', closedAt: at(10) }, { number: 2, sentence: 'ask', onHold: true, onHoldForPerson: true }];
+test('#9944: archived and paused projects are left out', () => {
+  const t = [{ number: 1, sentence: 'done', closedAt: at(10) }];
   const out = run([P('arch', t, { archived: true }), P('pause', t, { paused: true }), P('live', t)]);
-  assert.deepEqual(out.finished.map((x) => x.project), ['live']);
-  assert.deepEqual(out.waiting.map((x) => x.project), ['live'], 'CONTROL: the live project counts');
+  assert.deepEqual(out.finished.map((x) => x.project), ['live'], 'CONTROL: the live project counts');
 });
 
 test('#9944: a task closed through its parts counts on the day its last part closed', () => {
@@ -60,7 +51,7 @@ test('#9944: a task closed through its parts counts on the day its last part clo
   assert.deepEqual(out.finished.map((x) => x.number), [1], 'a task with an open part is not finished');
 });
 
-test('#9944: newest finished first; waiting by project name then number; long lists say how many more', () => {
+test('#9944: newest finished first; a long list says how many more', () => {
   const many = [];
   for (let i = 1; i <= pd.MAX_EACH + 3; i++) many.push({ number: i, sentence: 'x' + i, closedAt: at(8 + (i % 12)) });
   const out = run([P('alpha', many)]);
@@ -68,9 +59,6 @@ test('#9944: newest finished first; waiting by project name then number; long li
   assert.equal(out.more.finished, 3);
   const times = run([P('a', [{ number: 1, sentence: 'early', closedAt: at(8) }, { number: 2, sentence: 'late', closedAt: at(18) }])]);
   assert.deepEqual(times.finished.map((x) => x.number), [2, 1]);
-  const w = run([P('zed', [{ number: 2, sentence: 'z', onHold: true, onHoldForPerson: true }]), P('amy', [{ number: 9, sentence: 'a', onHold: true, onHoldForPerson: true }, { number: 3, sentence: 'b', onHold: true, onHoldForPerson: true }])]);
-  assert.deepEqual(w.waiting.map((x) => x.project + x.number), ['amy3', 'amy9', 'zed2']);
-  assert.equal(w.more.waiting, 0);
 });
 
 test('#9944: a task with no sentence is named by its number; nothing the snapshot lacks is invented', () => {
