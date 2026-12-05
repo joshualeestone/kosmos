@@ -58,3 +58,12 @@ it. Two web tests (a mutant without the new visibility term turns the first red)
 - NIT (declined): a view moving straight from one company to another would keep the hold. A computer is in one
   company at a time, and leaving one paints the non-company view (plusAdminKeyMaybe(false)), which retires it; the
   press-line hold has the same, older exposure.
+
+## Browser-check gates (after the rebase, 2026-12-05)
+pre-pr's two browser-check gates went red on web/index.html. Decided: trailers, not new browser checks.
+- Coarse gate: slice 3 changes only when the admin key block stays visible (one flag, asideSaid), no element, style
+  or copy. web.adminkey-7892.test.js runs the page's own plusAdminKeyShow/Maybe/Make, lifted from web/index.html,
+  against a stand-in document, with the answer order chosen by the test; that is where this logic is asserted.
+- Surface gate: the token it matched is 'msg' in plus-org-adminkey-msg. render-unread-edge-3743 and render-agentdm-3414
+  assert message rendering and name nothing of the admin key block (0 matches for plus-org-adminkey in either).
+- Weakest premise: a stand-in document cannot show a layout or paint defect; this change has none to show.
