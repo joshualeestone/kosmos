@@ -86,10 +86,22 @@ function accountOf(accountProblemOf, card) {
   } catch { return { unreadable: true }; }
 }
 
-/* kosmos#10083: the agent's last stall trace, as the reader wrote it, or null; { unreadable: true } when reading threw. */
-function stallTraceOf(read, sessionName) {
+/* kosmos#10083: the agent's last stall trace, as the reader wrote it, or null; { unreadable: true } when reading threw.
+   Review 2 W5: one older than STALL_TRACE_DAYS is said in a line (when, which report, how many entries), not carried
+   whole, so a fleet's file does not grow with every report ever made. */
+const STALL_TRACE_DAYS = 7;
+function stallTraceOf(read, sessionName, now) {
   if (typeof read !== 'function') return null;
-  try { return read(sessionName) || null; } catch { return { unreadable: true }; }
+  try {
+    const t = read(sessionName) || null;
+    if (!t) return null;
+    const made = Date.parse(t.made);
+    const nowMs = now instanceof Date ? now.getTime() : Date.now();
+    if (Number.isFinite(made) && nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) {
+      return { made: t.made, since: t.since || null, count: t.count || null, entries: Array.isArray(t.entries) ? t.entries.length : 0, old: true };
+    }
+    return t;
+  } catch { return { unreadable: true }; }
 }
 
 /* inputs:
@@ -158,7 +170,7 @@ function build(inputs) {
       account: accountOf(i.accountProblemOf || (() => null), c),
       /* kosmos#10083: what the stream reader saw and decided before its last "Messages stuck" report: event shapes, write
          times and its own flags, never text (win32streamstate traceShapeOf). Null when it never made one. */
-      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName),
+      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName, i.now),
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.

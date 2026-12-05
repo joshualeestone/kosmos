@@ -127,7 +127,7 @@ function tracePath(name) { return path.join(traceDir(), store.safeKey(name) + '.
 function traceFor(name) {
   try {
     const p = tracePath(name);
-    if (fs.statSync(p).size > TRACE_FILE_MAX) return null;   // review 1 W7: never more than the publisher writes
+    if (fs.statSync(p).size > TRACE_FILE_MAX) return { tooLarge: true, entries: [] };   // review 1 W7, review 2 N3
     const t = JSON.parse(fs.readFileSync(p, 'utf8'));
     if (!t || typeof t !== 'object' || !Array.isArray(t.entries)) return null;
     if (t.entries.length > TRACE_MAX) t.entries = t.entries.slice(-TRACE_MAX);
@@ -807,16 +807,10 @@ function publisher(name, opts) {
   const writeTrace = typeof o.writeTrace === 'function' ? o.writeTrace : (t) => {
     try {
       fs.mkdirSync(traceDir(), { recursive: true });
-      const p = tracePath(name);
-      const tmp = p + '.' + process.pid + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(t));
-      try { fs.renameSync(tmp, p); } catch {
-        /* Review 1 W2: a rename onto a file being read fails on Windows. The old trace is another report's, so it goes
-           rather than stand in for this one; one more try, and the temp file never stays. */
-        try { fs.rmSync(p, { force: true }); fs.renameSync(tmp, p); } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ } }
-      }
+      store.saveFlushed(tracePath(name), JSON.stringify(t));   // review 2 B1: as writeState, flushed before the rename (#5434)
     } catch { /* the report stands without its trace */ }
   };
+
   const startDeadlineMs = Number.isFinite(o.startDeadlineMs) && o.startDeadlineMs > 0 ? o.startDeadlineMs : START_DEADLINE_MS;
   /* kosmos#6570: the agent's Claude account folder (claudeAccountDirFor), where each rate_limit_event's readings are
      recorded the way the status line records them; none, and nothing is. `recordUsage` is injectable for tests. */
@@ -867,6 +861,12 @@ function publisher(name, opts) {
       opened: current.opened === true,
       told: current.toldPending === true || current.inToldTurn === true,
       state: current.state,
+      // Review 2 W3: what decides whether a report is fresh or merged into an earlier one, and when one ends.
+      report: current.unstarted ? { since: current.unstarted.since, count: current.unstarted.count } : null,
+      reportRan: current.reportRan === true,
+      needsWrite: current.needsWrite === true,
+      wroteAfterReport: current.wroteAfterReport === true,
+      lastResultAt: Number.isFinite(current.lastResultAt) ? new Date(current.lastResultAt).toISOString() : null,
     };
   }
   /* Review 1 W4: a run of the same shape that changes nothing the reader decided is one entry, with its count and its
@@ -889,8 +889,14 @@ function publisher(name, opts) {
     try {
       // From a second before the oldest message in the report (which may be an earlier, merged report's) to now.
       const from = Date.parse(report.since) - 1000;
-      const entries = trace.filter((x) => Date.parse(x.last || x.at) >= from).map((x) => ({ ...x }));
-      const cut = traceCut && (!trace.length || Date.parse(trace[0].at) > from);
+      let first = trace.findIndex((x) => Date.parse(x.last || x.at) >= from);
+      if (first === -1) first = trace.length;
+      // Review 2 W4: the last entry before the window too, so the reader's state as the window opens is known.
+      const entries = trace.slice(Math.max(0, first - 1)).map((x) => ({ ...x }));
+      // Cut when the window reaches back past this trace: entries dropped from the ring, or (review 2 N4) a report
+      // carried from an earlier process, whose events this one never saw.
+      const carried = Date.parse(report.since) < Date.parse(current.startedAt);
+      const cut = carried || (traceCut && (!trace.length || Date.parse(trace[0].at) > from));
       return { made: new Date(nowMs()).toISOString(), pid: current.pid, since: report.since, count: report.count,
         deadlineMs: startDeadlineMs, ...(cut ? { cut: true } : {}), entries };
     } catch { return null; }
@@ -962,6 +968,7 @@ function publisher(name, opts) {
   }
   /* Review 5: every field of a report goes together, so none is left behind to change how the next report ends. */
   function endReport() {
+    const had = !!current.unstarted;
     current.unstarted = null;
     current.lostKeys = [];   // kosmos#9649 (review 2): a report that ended carries no messages on
     /* Review 13: messages this report covered that never started leave with it, so they cannot hold a later report open. */
@@ -970,6 +977,7 @@ function publisher(name, opts) {
     current.wroteAfterReport = false;
     current.needsWrite = false;
     current.reportRan = false;
+    if (had) note({ kind: 'reportEnded' });   // kosmos#10083 review 2 W3
     current.clearArmedFor = null;
   }
 
@@ -1043,12 +1051,13 @@ function publisher(name, opts) {
     const count = (prev && Number.isInteger(prev.count) ? prev.count : 0) + fresh;
     const since = [prev && prev.since, waiting.length ? waiting[0].since : null, due.at].filter((x) => typeof x === 'string').sort()[0];
     current.unstarted = { since, count, ...(prev && prev.lost ? { lost: true } : {}) };
-    note({ kind: 'deadline' });
-    const traceOut = traceWindow(current.unstarted);   // kosmos#10083: taken now, written after the report is out (review 1 W1)
     current.reportAt = nowMs();   // review 5: fresh messages in the report get a fresh hold, merged or not
     current.wroteAfterReport = false;   // review 2: the write that did not start is now in the report, not after it
     current.queued = 0;
     setState(IDLE);
+    /* kosmos#10083: noted once the reader reads idle (review 2 W1), taken now, written after the report is out (review 1 W1). */
+    note({ kind: 'deadline' });
+    const traceOut = traceWindow(current.unstarted);
     flush();
     try { onUnstarted({ since, count, lost: !!(prev && prev.lost) }); } catch { /* the record is on disk; the log line is extra */ }
     if (traceOut) { try { writeTrace(traceOut); } catch { /* the report stands without its trace */ } }
@@ -1267,7 +1276,7 @@ function publisher(name, opts) {
         current.restarted = null;
         restartCleared = true;
       }
-      note(traceShapeOf(e));   // kosmos#10083: after the reader has decided, so `after` is its state for the next event
+      try { note(traceShapeOf(e)); } catch { /* never the card's state */ }   // kosmos#10083: after the reader has decided, so `after` is its state for the next event
       if (next || lim !== undefined || current.limit || authChanged || stepChanged || restartCleared) flush();
     },
     /** kosmos#9649 half 1: the supervisor wrote its told line (not a message): the next turn this process opens is that
@@ -1287,7 +1296,7 @@ function publisher(name, opts) {
          no main turn open). Review 18: a turn that opened just before this write's callback is NOT taken to be this message's:
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
-      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
+      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below; on disk only as an ordinal in a stall trace (kosmos#10083)
       /* kosmos#9649, ruled by Splinter 12-01 18:21 (April's read): one written behind the supervisor's told line is ready, as
          any written while no turn is open: #8951 review 18's measured rule, a message written before a turn opens runs as
          its own turn. The told turn credits nothing (toldPending), and a ready message never joins at a tool boundary, so it
