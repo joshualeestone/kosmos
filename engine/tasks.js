@@ -2671,8 +2671,10 @@ function setParent(projectId, n, parent) {
    404, never a stray transcript file. taskchat.record bounds and single-lines the
    text itself, and returns false (never throws) on a write failure, which for a
    user-initiated message is surfaced rather than swallowed (the message IS the
-   operation, unlike a lifecycle side-record). */
-function say(projectId, n, text) {
+   operation, unlike a lifecycle side-record).
+   kosmos#9945: the row records who wrote it, as an `edited` row does (setText): `by`, an agent's session name, or
+   `person` for the screen. A caller nobody could identify records neither, and reads as unknown. */
+function say(projectId, n, text, { by = null, person = false } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
   if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer`);
@@ -2684,7 +2686,8 @@ function say(projectId, n, text) {
   if (!p) throw new Error('there is no project by that name');
   const task = byNumber(p, n);
   if (!task) throw new Error('there is no task by that number on this project');
-  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t });
+  const who = person === true ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {};
+  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who });
   if (!ok) throw new Error('we could not record that message');
   return task;
 }
@@ -3326,7 +3329,7 @@ function waitingSinceOf(task, roster, members) {
  * event with `at`), else when it was made; for a closed one, when it closed. A task with neither has no answer (null), never
  * "now", which would float an unknown to the top of Quietest first as if fresh.
  */
-function lastActivityOf(projectId, task) {
+function lastActivityOf(projectId, task, readAlready) {
   let newest = null;
   let newestMs = -Infinity;
   const consider = (iso) => {
@@ -3343,8 +3346,11 @@ function lastActivityOf(projectId, task) {
        the transcript is read only for open tasks, so the view's cost follows open work, not the
        whole history of finished tasks and their transcripts. */
     if (!progressOf(task).closed) {
+      /* kosmos#9945: a caller that has already read this task's transcript hands it over (`readAlready`, an array), so
+         one row of the Tasks view reads the file once for this and for builtInputSinceOf. */
       let events = [];
-      try { events = taskchat.read(projectId, task.number) || []; } catch { events = []; }
+      if (Array.isArray(readAlready)) events = readAlready;
+      else { try { events = taskchat.read(projectId, task.number) || []; } catch { events = []; } }
       /* kosmos#4787 slice 3 (review 5): Kosmos's own note that a run was MISSED is not activity: a dead job must not sort
          as freshly active under "Quietest first". #5842: nor is its note that a kept message was dropped (nothing
          happened for a day); one sent is, since work went out to an agent (confirmed or not). #6209: nor is its note that
@@ -3352,6 +3358,40 @@ function lastActivityOf(projectId, task) {
          a run is due (a stopped repeat must keep reading as stopped). */
       for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
     }
+  }
+  return newest;
+}
+
+/**
+ * kosmos#9945: when new input last arrived on a task SINCE it was marked built, or null. Pure: it is handed the task
+ * and its transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads nothing itself.
+ *
+ * New input is a message on the task (`said`) or a change to its title or detail (`edited`), strictly later than the
+ * latest mark (`builtAt`, which each new mark restamps, so marking it built again clears this by itself). Nothing else
+ * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
+ *
+ * Only input the board can prove came from someone other than the builder counts. The builder's own word right after
+ * its mark ("the file is in the folder") is not new input, so a row written by the marker is left out: an agent's row
+ * (`by`) when that agent marked it (`builtBy`), the person's (`person`) when they did (`builtByPerson`). A row that
+ * records no writer (every message from before this card, and one from a caller nobody could identify) proves
+ * nothing about who wrote it, so it does not count either. A task that is not marked built, or is closed, has none.
+ */
+function builtInputSinceOf(task, events) {
+  if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
+  const markMs = Date.parse(task.builtAt);
+  if (!Number.isFinite(markMs)) return null;
+  const builderIsPerson = task.builtByPerson === true;
+  const builder = !builderIsPerson && typeof task.builtBy === 'string' && task.builtBy ? task.builtBy : null;
+  let newest = null;
+  let newestMs = markMs;
+  for (const e of Array.isArray(events) ? events : []) {
+    if (!e || (e.kind !== 'said' && e.kind !== 'edited')) continue;
+    const byPerson = e.person === true;
+    const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
+    if (!byPerson && !byAgent) continue;                                   // unknown writer
+    if (byPerson ? builderIsPerson : byAgent === builder) continue;        // the builder's own
+    const ms = typeof e.at === 'string' ? Date.parse(e.at) : NaN;
+    if (Number.isFinite(ms) && ms > newestMs) { newestMs = ms; newest = e.at; }
   }
   return newest;
 }
@@ -3631,7 +3671,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
 }
 
 module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
-  taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
+  taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
