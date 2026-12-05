@@ -1,56 +1,68 @@
-# sensitivelasting-10034: the page no longer offers a lasting choice Claude Code does not keep
+# sensitivelasting-10034: no "always allow" on a prompt Claude Code asks again anyway
 
-Card: kosmos#10034 (claimed:raiden). Built by Raiden on Mortals, 2026-12-05.
+Card: kosmos#10034 (claimed:raiden). Built by Raiden on Mortals, 2026-12-05. The design and most of the code are
+Scorpion's (branch `sensitive-asks-again-10034`, built in parallel, claim withdrawn, offered for this branch); Raiden's
+first build keyed on the option's label alone and is replaced, for the reason measured below.
 
-## The defect, as measured on the card
+## The defect, as measured
 
-On #6172's real look (Claude Code 2.1.337), an agent out of bypass mode that runs a command writing under `.git` gets
-Claude Code's "sensitive file" prompt: 1. Yes / 2. Yes, and always allow access to <folder>/.git from this project / 3. No.
-The agent's page offers option 2 under Show details and, on its first press, says "This one changes what the agent may
-do from now on. Press it again to choose it." After the second press the command runs and the next command of the same
-kind prompts again. Pressing 2 on the agent's own screen, with no board involved, did the same, and no settings file
-was written. So the sentence is false for this kind.
+Claude Code's "sensitive file" prompt (a write under `.git`, `.claude`, a shell profile) offers "Yes, and always allow
+access to <folder> from this project". The agent's page offers it as a lasting choice ("This one changes what the agent
+may do from now on"). Chosen, the next request of the same kind asks again: Claude Code's own safety check ignores the
+saved rule. Measured by Renet on #6172's real look, and again by Raiden on 2.1.337 in a scratch repo (below).
+
+## Measured today, Claude Code 2.1.337 (a throwaway session, its own tmux socket, a scratch git repo)
+
+- `.git` write, manual mode: the box draws "│ Claude requested permissions to edit <path> which is a sensitive file."
+  above the question; four options (Yes / Yes, and always allow access to <proj>/.git from this project / Yes, and
+  switch to auto mode / No). Option 2 chosen: the next `.git` write asked again; no settings file written.
+- The same in accept-edits mode: asked again.
+- A write to a folder OUTSIDE the project, accept-edits mode: the SAME label, no sensitive-file sentence. Option 2
+  chosen: the next write there did NOT ask. So the label alone cannot decide; the box's reason does.
+- (Manual mode asks for every write, in the project too, so an outside-folder test there proves nothing either way.)
+- Claude Code's own code (the installed binary) builds that label for any suggested folder, and writes the reason
+  sentence only for its safety check ("... which is a sensitive file." and "Path '...' resolves near a sensitive file
+  under quote-stripping ...").
 
 ## Finished means
 
-The sensitive-file prompt reaches the page, the phone apps and the answer routes as Yes and No only. A press of its
-option 2 is refused with nothing sent. Every other lasting kind is served exactly as before. Each part has a control.
+On a prompt whose box gives the sensitive-file reason, the page and the phone draw Yes, the mode switch and No, never
+a saved-rule choice; a press of one (an older page) is refused before any key. Every other prompt, the outside-folder
+one included, is unchanged. Each part has a control, and the real 2.1.337 screens are the fixtures.
 
 ## What changed
 
-- `engine/status.js` `claudePermissionPrompt`: options whose whole label (wrapped lines joined) matches
-  `SENSITIVE_ACCESS_OPTION` (`Yes, and always allow access to <x> from this project`) are left out of `options`.
-  The others keep their numbers (No stays 3); `count` stays what the screen draws (nothing reads it outside the reader).
-- Every client and route reads options from this one function (chat.optionsIn for the thread, claudeAnswerableMenu
-  for the key path and dmPressable), so they stay in agreement: the buttons drawn are the ones the key path accepts.
+- `engine/status.js`: `claudePermissionPrompt` reads the box (from the question up to its top rule or the agent's last
+  transcript line, joined so a wrapped sentence matches) for `CLAUDE_SENSITIVE_REASON`; on such a prompt, options
+  matching `CLAUDE_SAVED_RULE_OPTION` ("Yes, and always allow" / "Yes, and don't ask again") are marked `asksAgain`
+  (still `lasting`). The full list is kept, so both menu readers still agree (dmPressable compares them whole).
+- `engine/chat.js` `optionsIn`: carries `asksAgain`.
+- `server.js`: the thread route leaves `asksAgain` options out of what it serves; the press route refuses one with a
+  409 before any key ("... that choice would not last. Allow it once, or deny it. Nothing was sent.").
+- `test-support/claude-screens/permission-prompt-sensitive-git-2.1.337.txt` and
+  `permission-prompt-outside-folder-2.1.337.txt`: the two captures, cut to the prompt, the scratch path renamed.
 
 ## Decided, and rejected
 
-- The card's option 1 (do not draw the button), its author's pick too. Rejected: option 2, keeping the button with a
-  sentence saying Claude Code may ask again (more words for a press that changes nothing measured), and option 3,
-  leaving a false sentence.
-- In the engine, not the page: one change reaches the web page, iOS and Android, and the answer routes refuse the press
-  too. Rejected: a page-only filter (the phones and a hand-made POST would still offer or accept it).
-- Matched on the option's own label, not the question line: the label is what was recorded, and it names the kind.
+- The card's option 1 (do not offer it). Rejected: option 2 (keep it, reword the note): a button that does what Allow
+  does with a sentence saying so.
+- Keyed on the box's reason, not the label. Rejected: Raiden's first build (label only): it would also hide the
+  outside-folder choice, which lasts (measured above).
+- The mode switches ("switch to auto mode", "accept edits") keep their buttons on this prompt: a mode is not a saved
+  rule, and what it does next on a sensitive prompt was not measured.
+- Served-list filter in the thread route, after dmPressable, rather than dropping the option in the reader: the two
+  readers keep comparing whole lists, and the press route can name why it refuses.
 
 ## Weakest part, named
 
-The label was recorded on 2.1.337 by its words only (the #6172 comment). The test screen is the 2.1.296 Bash capture
-with those rows put in; the real 2.1.337 screen is on another fleet Mac. If Claude Code words the option differently
-(another tail than "from this project"), the rule does not match and the option is served as before: lasting, with the
-second press. That is today's behaviour, not a new harm. If a later Claude Code does keep this choice, the rule should
-go. What would change my mind: a capture showing the choice kept.
-
-## Not covered
-
-- The ordinary "don't ask again for: <cmd>" kind: whether Claude Code keeps it is not measured (Kosmos's hook answers
-  those before a prompt shows). Kept as it is, with its second press.
+Only the `.git` kind was captured. The other sensitive paths (`.claude`, shell profiles) and the quote-stripping
+sentence are matched from Claude Code's own strings, not from a screen. If a future Claude Code words the reason
+differently, the choice is offered as before (lasting, two presses): today's behaviour, not a new harm. If a future
+Claude Code keeps the choice, this should go. What would change my mind: a capture of either.
 
 ## Validation
 
-- `server.permission-answer-6054.test.js`: four new tests. The reader and the thread serve [1 Yes, 3 No]; a press of 2,
-  even with the page's confirmation, is refused and sends no key; No goes as 3; a wrapped folder path is still left out.
-  Control: the "don't ask again" screen keeps [1, 2 lasting, 3 lasting, 4], and a label one word off keeps option 2.
-  Reverting engine/status.js reds the three targeted tests; the control stays green.
-- Permission-prompt suites (chat, permcard, menuhold, permgrow, phone notice, question menu, self-expiring, status*):
-  see the PR.
+- `server.sensitive-asks-again-10034.test.js`: 7 tests (5 Scorpion's on a built screen, 2 on the real captures),
+  with controls: no reason, no mark; a reason above the box (the transcript) is not the prompt's; the outside-folder
+  capture keeps option 2 and a confirmed press of it goes out. Against main's code 6 of 7 fail (the control passes).
+- Permission-prompt suites: see the PR.
