@@ -1,0 +1,38 @@
+# roomlift-8081: the room's box holds as the keyboard comes back over the photo tray
+
+**Card:** kosmos#8081. In a project room on an iPhone 17e, closing the + photo tray back to the keyboard lifted the box
+about 39 pt for a moment.
+
+## Finished looks like
+Recorded frames on the 17e (iOS 26.5) show the box still through the swap back, the 45 pt allowance in
+`AttachMenuUITests.testTheBoxHoldsThroughTheSwapInARoom` is gone, and something that can fail guards the fix.
+
+## Cause (measured 12-05, card comments 01:00 and later)
+A scratch build logged the room's and the box's laid-out frames and the keyboard's notifications:
+- The room's parts that cannot shrink (lines above the list 64 pt, the line under it 19.7, the box with the tray 363)
+  come to 446.7 pt. The list is the only part that gives.
+- As the keyboard comes back, the room is offered the space above it, 408 pt on the 17e. It overflowed by 38.7, was
+  centred (top up 19.35, measured 19.3), and so did not reach the keyboard's edge, where `.ignoresSafeArea(.keyboard)`
+  would have stretched it while the tray is open. The box was laid out 38.7 pt high for one layout.
+- 16 Plus: about 457 against 474 offered; it fits, nothing moves. The chat: box and tray in `.safeAreaInset`, so almost
+  nothing in it is fixed; no layout changes at all (control run).
+
+## Change
+1. `RoomView.body`: `.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)` immediately before the keyboard rule,
+   so the room always fits what it is offered and the rule applies.
+2. `AttachMenuUITests`: the `backAllowance` parameter and the room's 45 pt go; the room is held to the chat's 1.5 pt.
+3. Room logic tests: a source pin on the frame sitting right before the keyboard rule, because the UI check's readings
+   never saw the lift (only recorded frames did). Control: deleting the frame fails the pin.
+
+## Evidence
+- Scratch build with the frame, 17e and 16 Plus: the check passes at 1.5 pt; the layout log shows no move of the room or
+  the box through either swap (before: two bad layouts on the 17e); 20 fps frames of the swap back show the box still,
+  against last night's frames of the same swap showing it rise.
+- Rejected: moving the room's box into `.safeAreaInset` as the chat does. Larger, and a risk to the room's keyboard checks.
+
+## Weakest premise
+That SwiftUI stretches a view into an area it ignores only when the view's edge touches that area. It fits all three
+arms measured; I have not found it documented.
+
+## Validation
+AttachMenuUITests, RoomKeyboardUITests and RoomOpensAtNewestUITests on the 17e (queued); room logic tests 1254/1254.
