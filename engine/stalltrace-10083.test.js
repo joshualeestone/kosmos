@@ -288,7 +288,12 @@ test('#10083 review 4 W1: a gap in the middle of the window is said, not only on
 });
 
 test('#10083 review 5 W1, review 7: traces share a budget; over it the newest entries that fit go, marked cut', () => {
-  const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 1200 }, (_, n) => ({ kind: 'wrote', n, pad: 'p'.repeat(700) })) };
+  // Entries shaped as the publisher writes them (a nested `after`), so indentation counts as it does for real (review 8).
+  const after = { open: true, waiting: 1, ready: 0, queued: 1, behind: 0, reported: 0, due: false, openCalls: 2, opened: true,
+    told: false, state: 'busy', report: { since: '2026-12-05T12:37:57.942Z', count: 1 }, reportRan: false, needsWrite: false,
+    wroteAfterReport: false, lastResultAt: '2026-12-05T12:37:57.900Z' };
+  const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 1200 }, (_, n) =>
+    ({ at: '2026-12-05T12:38:00.000Z', kind: 'assistant', sub: true, blocks: ['tool_use', 'text', 'thinking'], n, after })) };
   const cards = Array.from({ length: 6 }, (_, n) => ({ sessionName: 'a' + n }));
   const file = diagnostics.build({ cards, now: new Date(), readStallTrace: () => big });
   const traces = file.agents.map((a) => a.stallTrace);
@@ -300,5 +305,7 @@ test('#10083 review 5 W1, review 7: traces share a budget; over it the newest en
     assert.equal(x.entries[x.entries.length - 1].n, 1199, 'a cut trace keeps its newest entries');
     assert.equal(x.trimmed, 1200 - x.entries.length);
   }
-  assert.ok(Buffer.byteLength(JSON.stringify(traces, null, 2)) < 4.3 * 1024 * 1024);
+  // Each carried trace measured on its own, as the budget counts: together never over it.
+  const counted = traces.filter((x) => Array.isArray(x.entries)).reduce((sum, x) => sum + Buffer.byteLength(JSON.stringify(x, null, 2)), 0);
+  assert.ok(counted <= 4 * 1024 * 1024, counted + ' bytes');
 });
