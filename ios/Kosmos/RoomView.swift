@@ -1577,7 +1577,8 @@ struct RoomView: View {
     // describes iOS 16 to 25 (and iOS 26 and later with the id anchor switched off, KOSMOS_SAMPLE_NOPOSID, Debug).
     static let endRetries: [Double] = ChatView.followsScrollPhase ? [0.05, 0.15, 0.3, 0.5, 0.8, 1.2, 1.7, 2.3] : [0.05, 0.15, 0.3, 0.5]
     // kosmos#7101: a reply's header goes to the post it answers, centred, flashing for the board's 1.8 s, with VoiceOver's
-    // focus on it. kosmos#9644: shared by both lists; go() moves the list that is showing.
+    // focus on it. kosmos#9644: shared by both lists; go() moves the list that is showing. On the new list the focus move
+    // may do nothing (the binding sits in a hosted cell); reasoned, not measured, and left to a follow-up card.
     private func replyJump(_ id: String, go: () -> Void) {
         ownSend = nil   // kosmos#9644: a reply jump is the person's move too (it reports no scroll), so a send's pull ends
         endJumps &+= 1   // kosmos#7654: cancels goEnd's pending retries

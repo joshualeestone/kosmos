@@ -110,14 +110,14 @@ goes to its post, centred and flashed. (No Settings switch since the 12-05 rebas
 
 - ChatList: `goTo` + `goToCount` (Coordinator.toRow): the row centred in what shows, laid out and centred again once at its
   real height, held as the reader's place; never scrollToItem. `listId` names the list for UI checks.
-- RoomView: `roomList` picks `threadUIKit` for the live room (`RoomView.uikitRoomChosen()`, key kosmos.room.uikitlist,
+- [SUPERSEDED 12-05: no key, and Release keeps the old list; see the rebase section] RoomView: `roomList` picks `threadUIKit` for the live room (`RoomView.uikitRoomChosen()`, key kosmos.room.uikitlist,
   default on; Debug KOSMOS_SAMPLE_ROOMLIST wins, sample runs read the old list without it). The old `thread` draws search
   and the archive (the next slice). Cells are itemView and pendingView; lines (older failed, archive boundary, empty room,
   cannot read) are cells; the loading dots float over the top. A post bumps `roomNewest`; .roomScrollToEnd too. Earlier
   pages: atTop and topRead ask loadOlderUIKit, which bumps `roomLandings`. The reply jump is `replyJump(_:go:)`, shared.
   Not on this list (ChatList does it itself): the keyboard hold, the end retries, the tray and keyboard keep-newest, the
   blank ring and roomBlankLook.
-- Settings: "New room list" beside "New chat list".
+- [REMOVED 12-05, kosmos#9857] Settings: "New room list" beside "New chat list".
 - Pins: the room suite's seal-line order reads `roomList`; the sweep's dots count is 5 (4 places, the first-read dots included).
 
 **Tests:** RoomListUITests (3, the UIKit arm): typing twelve words with the keyboard up keeps the newest post on screen; five
@@ -224,3 +224,6 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   names the list chosen when the room opened (`roomUIKit`), so a showing spent mostly in search or the archive (the old
   list) is counted under the new list's block; search and the archive excuse the count, so it is small. To revisit when
   slice 2 turns the list on.
+- Round 5: superseded as-built bullets marked in place; the reply jump comment says the new list's focus move may do
+  nothing; roomblank-9644.md points at this file. Deferred, unchanged: a reply-jump check and a paged sample before
+  slice 2 turns the list on (slice 2's gate, R3); the lit bubble on a long press (the chat's list has the same limit).
