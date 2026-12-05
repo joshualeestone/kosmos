@@ -224,3 +224,36 @@ test('#2417: a case-divergent launch folder still matches its rollout (canonical
   assert.ok(found, 'a case-variant launch folder did not match its rollout');
   assert.equal(found.meta.cwd, onDisk, 'matched the wrong rollout');
 });
+
+// kosmos#9496: the session file's own record of a message taken in and the turn end after it (measured 12-05).
+test('answerTo: a message the agent was given, then a turn end after it', () => {
+  const wd = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-ans-'));
+  const t = (s) => new Date(Date.parse('2026-12-05T13:11:00.000Z') + s * 1000).toISOString();
+  const ev = (s, type) => ({ timestamp: t(s), type: 'event_msg', payload: { type } });
+  const user = (s, text) => ({ timestamp: t(s), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+  const said = (s, text) => ({ timestamp: t(s), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
+  const count = (s) => ({ timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5 } } } });
+  const need = 'Answer check c0123abcd,';
+  let n = 0;
+  const read = (rows) => { n += 1; writeRollout('rollout-2026-12-05T13-11-0' + n + '-ans.jsonl', wd, rows); codex._resetForTests(); return codex.answerTo(wd, undefined, need); };
+  // As measured: a mark from the turn in flight lands BEFORE the message; the turn end comes after the answer.
+  assert.deepEqual(read([ev(0, 'task_started'), user(1, 'Run sleep 20'), count(12.767), user(12.773, need + ' asked for by Writer'), said(52.376, 'ok'), count(52.38), ev(52.386, 'task_complete')]),
+    { found: true, receivedAt: t(12.773), completeAt: t(52.386) });
+  // Taken in, the turn not over: marks and words after it are not a turn end.
+  assert.deepEqual(read([ev(0, 'task_started'), user(1, need), count(2), said(3, 'working on it: task_complete soon')]), { found: true, receivedAt: t(1), completeAt: null });
+  // A turn that ended BEFORE the message is not its answer; nor is a mark newer than it.
+  assert.deepEqual(read([ev(0, 'task_started'), ev(1, 'task_complete'), user(2, need), count(3)]), { found: true, receivedAt: t(2), completeAt: null });
+  // Not in the file: another check's message, the agent's own words quoting the id, an event naming it.
+  assert.deepEqual(read([user(1, 'Answer check c9999ffff, asked'), said(2, need), { timestamp: t(3), type: 'event_msg', payload: { type: 'user_message', message: need } }, ev(4, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null });
+  // Only words the agent was GIVEN: not its own, whatever the part is called, and not a part that is not typed text.
+  assert.deepEqual(read([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'input_text', text: need }] } }, ev(2, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null });
+  assert.deepEqual(read([{ timestamp: t(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', text: need }] } }, ev(2, 'task_complete')]),
+    { found: true, receivedAt: null, completeAt: null });
+  // A row with no readable time is not counted either way.
+  assert.deepEqual(read([{ type: 'response_item', payload: user(1, need).payload }, ev(2, 'task_complete')]), { found: true, receivedAt: null, completeAt: null });
+  // No session for the folder, or nothing to look for.
+  assert.deepEqual(codex.answerTo(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-none-')), undefined, need), { found: false });
+  assert.deepEqual(codex.answerTo(wd, undefined, ''), { found: false });
+});
