@@ -11,13 +11,15 @@
  *
  * Exit 0 only when the environment is a sandbox and nothing in it is the real install's ("Isolated"); 1 when something
  * is ("NOT ISOLATED"), or when no sandbox setting is set at all ("NOT A SANDBOX": a tester who forgot to export them);
- * 2 when something cannot be told. Two rows mean a full sandbox still reads NOT ISOLATED: on a Mac the Keychain sign-in
- * its default-account agents share, and on Windows the account's Claude folder they use. Network endpoints (the relay,
+ * 2 when something cannot be told. One row on each platform means a full sandbox under the person's own account still
+ * reads NOT ISOLATED: on a Mac the Keychain sign-in its default-account agents share, on Windows the account's Claude
+ * folder they use, and on Linux what the account shares (below). Network endpoints (the relay,
  * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
  *
- * What "Isolated" does NOT cover, because no environment shows it: ssh reads the account's ~/.ssh from the passwd
- * entry whatever HOME says, so an agent's git push can still use the person's own ssh keys; and a sign-in kept in a
- * variable or file a tool reads by a name not listed below. It judges every name it knows (the engine's folder
+ * On Linux a sandbox under the same account reads NOT ISOLATED too: the account's keyring (over D-Bus), /run/user/<uid>
+ * and ~/.ssh (read through the passwd entry) are found from the uid, not the environment. Its other rows are what to
+ * fix; "Isolated" is for a sandbox run under an account with no install of its own. What it does NOT cover: a sign-in kept in a variable or
+ * file a tool reads by a name not listed below, and a copied or hard-linked sign-in file. It judges every name it knows (the engine's folder
  * settings, the common sign-in files, and any variable named like a token, key, secret, PAT or password), and links
  * inside the sandbox's sign-in places.
  *
@@ -89,14 +91,17 @@ const SETTING_FOLDERS = [
 ];
 const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY',
-  'SSH_AUTH_SOCK', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_CONFIG_COUNT', 'AWS_PROFILE'];   // the person's ssh agent: a git push from an agent goes out with their keys   // engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
+  'SSH_AUTH_SOCK', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_CONFIG_COUNT', 'AWS_PROFILE',
+  'AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_CUSTOM_HEADERS'];
+// (engine/anthropiccompat.js LAUNCH_VARS and engine/win32keyed.js name the provider keys; SSH_AUTH_SOCK is the person's
+// ssh agent, so a git push from an agent goes out with their keys; the Bedrock token and custom headers are Claude Code's.)
 // Any other variable shaped like a key or token (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the token-door names):
 // a program the board starts may read it natively, so it is judged too, never printed.
 const SIGNIN_SHAPE = /(^|_)(TOKEN|KEY|KEY_ID|SECRET|PAT|PASSWORD|PASSWD)$/;
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc'];
-const LINK_WALK_DEPTH = 5, LINK_WALK_MAX = 20000;
+const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -331,9 +336,7 @@ function launcherPick(env) {
 }
 
 /* which tmux server the board's agents would be on: 'isolated', 'real' or 'unknown'.
-   Rounds 5 to 9 guessed a stub from a file's size, and every guess had a counter-case: a small wrapper that runs the
-   real tmux (an asdf shim) reads as a stub, and a person's own small shim reads as a sandbox's. No file test can tell
-   them apart, so this one does not try: it says 'unknown' unless what it can read decides it, and with probe set it
+   No file test can tell a stub from a small wrapper that runs the real tmux (an asdf shim), so this does not try: it says 'unknown' unless what it can read decides it, and with probe set it
    ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
 function tmuxVerdict(env, probe = null, before = env) {
   /* Whether the board's tmux is a stand-in (engine/sandbox.js audit's tmuxInert); a socket folder of its own decides
@@ -353,8 +356,9 @@ function tmuxVerdict(env, probe = null, before = env) {
   /* engine/runningas.js lists panes with a bare `tmux` from PATH, whatever AGENT_WORKFORCE_TMUX_BIN says: the real tmux there
      is the real server on the default socket; another program there cannot be judged, and the probe does not ask it. */
   /* Both ways of starting: as given (node server.js), and as install/kosmos leaves PATH, with the folder of an explicit
-     AGENT_WORKFORCE_TMUX_BIN put first. Either one finding the real tmux decides. */
-  const kosmosPath = /[\\/]/.test(bin) ? path.dirname(bin) + ':' + String(env.PATH || '') : null;
+     AGENT_WORKFORCE_TMUX_BIN put first and its bundled tmux folder next (install/kosmos). Either one finding the real
+     tmux decides. */
+  const kosmosPath = /[\\/]/.test(bin) ? [path.dirname(bin), env.KOSMOS_HOME && path.join(env.KOSMOS_HOME, 'tmux', 'bin'), env.PATH].filter(Boolean).join(':') : null;
   const found = [whichIn(env, 'tmux'), kosmosPath && whichIn({ PATH: kosmosPath }, 'tmux')].filter(Boolean);
   const realOne = found.find((f) => realOf(f) !== realOf(binFile) && isRealTmux(f));
   const onPath = realOne || found.find((f) => realOf(f) !== realOf(binFile)) || null;
@@ -511,6 +515,20 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     flagged.push({ key: 'login', label: 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')', value: 'the real one',
       source: 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own' });
   }
+  /* Linux: what the account shares with any board it runs, which no environment moves: the keyring (the D-Bus Secret
+     Service gh and other programs read, found at /run/user/<uid>/bus from the uid alone), the per-user runtime folder
+     (install/kosmos and engine/linuxjob.js ensureRuntimeDir set /run/user/<uid> when it is unset), and ~/.ssh, which
+     ssh reads through the passwd entry whatever HOME says. The Linux counterpart of the Mac Keychain row: a sandbox under
+     the same account shares them, and says so: when this account has a real install (its product data folder exists).
+     Under an account with no install of its own there is nothing of the person's to share. */
+  const accountHasInstall = typeof opts.accountHasInstall === 'boolean' ? opts.accountHasInstall : (() => {
+    const real = rootsFor(withoutSandbox(env), platform, accountProfile()).find((x) => x.key === 'data');
+    try { return Boolean(real) && fs.statSync(real.value).isDirectory(); } catch { return false; }
+  })();
+  if (sandboxed && platform === 'linux' && accountHasInstall) {
+    flagged.push({ key: 'account', label: 'what this account shares with every board it runs (the keyring over D-Bus, /run/user/<uid>, ~/.ssh)', value: 'the real ones',
+      source: 'the same account: found from the uid, not the environment; run the sandbox as another account to separate them' });
+  }
   /* a real board's port. install/kosmos starts this account's board on 16180 for uid 501 and on
      16181 + (uid % 3999) for any other account, and 16180 is uid 501's board on any Mac. server.js listens on
      Number(PORT || 16180); its agents call Number(PORT) || 16180 (engine/create.js), so PORT=0 or a word listens on
@@ -553,7 +571,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   }
   /* a board engine/sandbox.js refuses to start (a half sandbox) is not Isolated, whatever the rows say: the
      tester's next step fails. Counted as cannot tell, with the reason. */
-  if (sandboxed && sandboxVerdict && sandboxVerdict.partial && !flagged.length) {
+  if (sandboxed && sandboxVerdict && sandboxVerdict.partial) {
     unknown.push({ key: 'refused', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js counts this a half sandbox and refuses to start it' });
   }
   if (sandboxed && auditFailed) unknown.push({ key: 'audit', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js could not be read: ' + auditFailed });
@@ -567,25 +585,33 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const stays = (f) => own.some((d) => ['same', 'inside'].includes(relation(f, d, platform)));
     const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
     const starts = [...homes.flatMap((h) => SIGNIN_PLACES.map((rel) => path.join(h, rel))),
-      ...rows.filter((r) => r.key.startsWith('set:') && !r.realInstall && path.isAbsolute(String(r.value))).map((r) => String(r.value))];
-    const seen = new Set(); let budget = LINK_WALK_MAX; let cut = false;
+      ...rows.filter((r) => r.key.startsWith('set:') && !r.realInstall && path.isAbsolute(String(r.value))).map((r) => String(r.value)),
+      ...(env.TMUX_TMPDIR && ownSocketDir(env, base) ? [env.TMUX_TMPDIR] : [])];   // a link to the real socket in its own socket folder
+    /* A link that lands inside the sandbox is followed from where it lands (it may hold a link out). A folder is read
+       once at the most depth it is reached with; a folder left unread at the depth limit, or past the folder budget,
+       makes the answer cannot tell. Files are only lstat'ed, so a large sandbox home costs one call per entry. */
+    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false;
     const walk = (at, depth) => {
-      if (seen.has(at)) return; seen.add(at);
-      if (--budget < 0) { cut = true; return; }
       let st; try { st = fs.lstatSync(at); } catch { return; }
       if (st.isSymbolicLink()) {
         let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
         if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
         else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
+        else walk(lands, depth);
         return;
       }
-      if (st.isDirectory() && depth > 0) {
-        let names = []; try { names = fs.readdirSync(at); } catch { return; }
-        for (const n of names) walk(path.join(at, n), depth - 1);
-      }
+      if (!st.isDirectory()) return;
+      const real = realFromNearest(at);
+      if ((depthAt.get(real) ?? -1) >= depth) return;
+      depthAt.set(real, depth);
+      if (depth <= 0) { deep = deep || at; return; }
+      if (--folders < 0) { cut = true; return; }
+      let names = []; try { names = fs.readdirSync(at); } catch { return; }
+      for (const n of names) walk(path.join(at, n), depth - 1);
     };
     for (const at of starts) walk(at, LINK_WALK_DEPTH);
-    if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX + ' entries; the rest were not walked' });
+    if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
+    if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }

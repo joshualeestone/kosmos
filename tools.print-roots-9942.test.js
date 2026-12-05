@@ -49,7 +49,7 @@ const MAC = process.platform === 'darwin';
 /* A PATH of the places the engine looks for the real tmux, and whether one is installed here (CI's Linux has one). */
 const REAL_PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/usr/bin', '/bin'].join(':');
 const REAL_TMUX_HERE = roots.REAL_TMUX_PLACES.some((f) => fs.existsSync(f));
-const SHARED = WIN ? ['claude'] : MAC ? ['login'] : [];
+const SHARED = (WIN ? ['claude'] : MAC ? ['login'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
 const iso = (r) => roots.exitCodeOf({ ...r, flagged: r.flagged.filter((x) => !SHARED.includes(x.key)) });
 function sandboxNoSock(dir) { const e = sandboxEnv(dir); delete e.TMUX_TMPDIR; return e; }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
@@ -70,7 +70,7 @@ test('kosmos#9942: a fully redirected sandbox names only its own folders, except
   const r = roots.report(sandboxEnv(dir));
   assert.equal(r.sandboxed, true);
   // Review 1: on Windows the agents run as tasks under the account, so its own .claude is what they use.
-  assert.deepEqual(r.flagged.map((x) => x.key), SHARED, 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
+  assert.deepEqual(r.flagged.map((x) => x.key), SHARED.filter((k) => k !== 'account' || process.platform === 'linux'), 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
   for (const row of r.rows) if (!(WIN && row.key === 'claude')) assert.ok(inside(row.value, dir), row.key + ' is outside the sandbox: ' + row.value);
 });
 
@@ -133,16 +133,21 @@ test('kosmos#9942: the command exits 1 when not isolated and 0 when isolated, an
     // Windows: the default-account agents run as tasks under the account and use its own .claude (win32launch.childEnv
     // sets no CLAUDE_CONFIG_DIR for them), so even a fully redirected sandbox shares that one folder, and says so.
     assert.equal(ok.status, 1, ok.stdout + ok.stderr);
-    assert.match(ok.stdout, /NOT ISOLATED: 1 of these folders is/);
+    assert.match(ok.stdout, /NOT ISOLATED: 1 of these is/);
     assert.match(ok.stdout, /default Claude account's folder the agents use[^\n]*REAL install/);
   } else if (MAC) {
     // Round 4: a Mac sandbox's default-account agents share the Keychain sign-in, and it says so.
     assert.equal(ok.status, 1, ok.stdout + ok.stderr);
     assert.match(ok.stdout, /NOT ISOLATED: 1 of these/);
     assert.match(ok.stdout, /Keychain item[^\n]*REAL install/);
+  } else if (fs.existsSync(roots.rootsFor(roots.withoutSandbox(base), 'linux', roots.accountProfile()).find((x) => x.key === 'data').value)) {
+    // Linux, an account with a real install: its keyring, runtime folder and ~/.ssh are shared by the sandbox.
+    assert.equal(ok.status, 1, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /NOT ISOLATED: 1 of these is/);
+    assert.match(ok.stdout, /what this account shares[^\n]*REAL install/);
   } else {
-    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-    assert.match(ok.stdout, /Isolated: none of these folders/);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);   // an account with no install of its own (a CI runner)
+    assert.match(ok.stdout, /Isolated: none of these/);
   }
   if (!WIN) {
     // A stub with no socket folder of its own: reading the file cannot say whether it runs the real tmux. Exit 2, never Isolated.
@@ -340,7 +345,7 @@ test('kosmos#9942 round 9 blocker 1: a folder inside the real one is the real on
   const ovr = roots.report(over, plat);
   assert.equal(ovr.sandboxed, true, 'a half-sandbox over an inherited world marker read as the product');
   assert.ok(ovr.flagged.some((x) => x.key === (WIN ? 'anchor' : 'launch') || x.key === 'claude' || x.key === 'board-home'), JSON.stringify(ovr.flagged));
-  assert.notEqual(roots.exitCodeOf(ovr), 0);
+  assert.notEqual(iso(ovr), 0);
   assert.ok(ovr.notes.some((n) => /set over it/.test(n)), JSON.stringify(ovr.notes));
 });
 
@@ -371,7 +376,7 @@ test('kosmos#9942 (PigeonPete round 2): on a Mac, the launchd labels a sandbox b
   fs.writeFileSync(path.join(sb.AGENT_WORKFORCE_LAUNCH, 'com.kosmos.agent.angel.plist'), '');
   const bare = roots.report(sb);
   assert.ok(bare.flagged.some((x) => x.key === 'labels' && /real board/.test(x.value)), 'a folder holding a bare job keeps bare labels: ' + JSON.stringify(bare.flagged));
-  assert.equal(roots.exitCodeOf(bare), 1);
+  assert.equal(iso(bare), 1);
 });
 
 test('kosmos#9942 (PigeonPete round 2): a home around the real one is the real one; one inside it is not', () => {
@@ -405,7 +410,7 @@ test('kosmos#9942 (PigeonPete round 3): the Claude folder the board itself reads
   for (const k of ['CLAUDE_CONFIG_DIR', 'AGENT_WORKFORCE_CONFIG_ROOT']) {
     const r = roots.report({ ...sb, [k]: realish });
     assert.ok(r.flagged.some((x) => x.key === 'board-claude' && x.value === realish), k + ': ' + JSON.stringify(r.flagged));
-    assert.equal(roots.exitCodeOf(r), 1, k);
+    assert.equal(iso(r), 1, k);
   }
   // AGENT_WORKFORCE_CONFIG_ROOT wins over CLAUDE_CONFIG_DIR only in engine/status.js configRoots (the board-claude row);
   // trust.js, orgchartfile.js and status.js read CLAUDE_CONFIG_DIR directly, so a real one is flagged anyway (round 9).
@@ -500,7 +505,7 @@ test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or insid
   // The launch folder at the real home, with the real Claude and GitHub folders: every one is flagged, and so is the folder.
   const atHome = real({ AGENT_WORKFORCE_LAUNCH: prof, CLAUDE_CONFIG_DIR: path.join(prof, '.claude'), GH_CONFIG_DIR: path.join(prof, '.config', 'gh') });
   for (const k of ['own:AGENT_WORKFORCE_LAUNCH', 'board-claude', 'set:GH_CONFIG_DIR']) assert.ok(atHome.flagged.some((x) => x.key === k), k + ' passed: ' + JSON.stringify(atHome.flagged.map((x) => x.key)));
-  assert.equal(roots.exitCodeOf(atHome), 1);
+  assert.equal(iso(atHome), 1);
   // The data folder at /, around everything.
   assert.ok(real({ AGENT_WORKFORCE_DATA: '/' }).flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_DATA'), 'a sandbox at / passed');
   // tmux's default socket folder /tmp, even as a sandbox folder, is the person's real server.
@@ -522,12 +527,12 @@ test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or insid
   assert.ok(!keep.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'CONTROL: a new folder inside the home (not a product folder) was distrusted');
 });
 
-test('kosmos#9942 (PigeonPete round 6): a full Linux sandbox reads Isolated, exit 0, on any host (the one platform where it can)', () => {
+test('kosmos#9942: a full Linux sandbox has nothing to fix but the account it shares, on any host; another account reads Isolated', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const r = roots.report(sandboxEnv(dir), 'linux');
-  assert.equal(roots.exitCodeOf(r), 0, JSON.stringify({ flagged: r.flagged, unknown: r.unknown }));
-  const out = []; roots.print(r, (l) => out.push(l));
-  assert.match(out[out.length - 1], /^Isolated/);
+  assert.equal(iso(r), 0, JSON.stringify({ flagged: r.flagged, unknown: r.unknown }));
+  const out = []; roots.print({ ...r, flagged: [] }, (l) => out.push(l));
+  assert.match(out[out.length - 1], /^Isolated/, 'the Isolated line a sandbox under another account prints');
 });
 
 test('kosmos#9942 (PigeonPete round 7): the real board\'s port is per account, and a PORT the agents cannot use points them at 16180', () => {
@@ -560,11 +565,11 @@ test('kosmos#9942 (PigeonPete round 8): a sandbox folder in the account\'s confi
   const sb = sandboxEnv(dir);
   const lin = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000 });
   const a = lin({ AGENT_WORKFORCE_DATA: path.join(prof, '.local', 'share'), AGENT_WORKFORCE_RUNNERS_DIR: path.join(prof, '.local', 'share', 'kosmos', 'runners') });
-  assert.notEqual(roots.exitCodeOf(a), 0, 'the real runners folder under a sandbox at ~/.local/share read Isolated');
+  assert.notEqual(iso(a), 0, 'the real runners folder under a sandbox at ~/.local/share read Isolated');
   assert.ok(a.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_DATA'), JSON.stringify(a.flagged.map((x) => x.key)));
   const b = lin({ AGENT_WORKFORCE_DATA: path.join(prof, '.local'), XDG_DATA_HOME: path.join(prof, '.local', 'share') });
   assert.ok(b.flagged.some((x) => x.key === 'set:XDG_DATA_HOME'), 'the real data home under a sandbox at ~/.local passed');
-  assert.equal(roots.exitCodeOf(lin({})), 0, 'CONTROL: the full sandbox under a temp folder reads Isolated');
+  assert.equal(iso(lin({})), 0, 'CONTROL: the full sandbox under a temp folder reads Isolated');
 });
 
 test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_PORT, and a board the engine refuses', () => {
@@ -582,7 +587,7 @@ test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_POR
   const half = { ...sb }; delete half.AGENT_WORKFORCE_TMUX_BIN;
   const r = roots.report(half, 'linux', { uid: 1000 });
   assert.equal(Boolean(r.sandboxAudit && r.sandboxAudit.partial), true, 'premise: the engine calls it a half sandbox');
-  assert.equal(roots.exitCodeOf(r), 2, 'a board the engine refuses to start read Isolated: ' + JSON.stringify({ f: r.flagged.map((x) => x.key), u: r.unknown.map((x) => x.key) }));
+  assert.equal(iso(r), 2, 'a board the engine refuses to start read Isolated: ' + JSON.stringify({ f: r.flagged.map((x) => x.key), u: r.unknown.map((x) => x.key) }));
 });
 
 test('kosmos#9942 (PigeonPete round 9): the tool run as a person runs it starts no process and writes no file anywhere', { skip: WIN ? 'the same code path; spawning node there is slow' : false }, () => {
@@ -626,7 +631,7 @@ test('kosmos#9942: any variable shaped like a key or token is a sign-in; the tes
   for (const k of ['CODEX_API_KEY', 'GOOGLE_API_KEY', 'VERCEL_TOKEN', 'GITLAB_TOKEN', 'AWS_SECRET_ACCESS_KEY']) {
     assert.ok(roots.report({ ...sb, [k]: 'x' }, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'token:' + k), k + ' passed');
   }
-  assert.equal(roots.exitCodeOf(roots.report({ ...sb, TOKENIZER: 'x', KEYBOARD: 'x' }, 'linux', { uid: 1000 })), 0, 'CONTROL: a name merely containing TOKEN or KEY flagged');
+  assert.equal(iso(roots.report({ ...sb, TOKENIZER: 'x', KEYBOARD: 'x' }, 'linux', { uid: 1000 })), 0, 'CONTROL: a name merely containing TOKEN or KEY flagged');
   for (const [names] of roots.SETTING_FOLDERS) for (const k of names) assert.equal(base[k], undefined, 'the test base kept the runner\'s ' + k);
 });
 
@@ -634,7 +639,7 @@ test('kosmos#9942: a link under the sandbox\'s home to a real sign-in place, mor
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
   const lin = (e) => roots.report(e, 'linux', { uid: 1000 });
-  assert.equal(roots.exitCodeOf(lin(sb)), 0, 'premise: the sandbox reads Isolated');
+  assert.equal(iso(lin(sb)), 0, 'premise: the sandbox reads Isolated');
   const realCodex = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcodex-'));   // stands in for ~/.codex
   fs.mkdirSync(sb.HOME, { recursive: true });
   fs.symlinkSync(realCodex, path.join(sb.HOME, '.codex'));
@@ -643,10 +648,10 @@ test('kosmos#9942: a link under the sandbox\'s home to a real sign-in place, mor
   fs.unlinkSync(path.join(sb.HOME, '.codex'));
   fs.mkdirSync(path.join(sb.HOME, 'mine'));
   fs.symlinkSync(path.join(sb.HOME, 'mine'), path.join(sb.HOME, '.codex'));
-  assert.equal(roots.exitCodeOf(lin(sb)), 0, 'CONTROL: a link that stays inside the sandbox flagged');
+  assert.equal(iso(lin(sb)), 0, 'CONTROL: a link that stays inside the sandbox flagged');
   for (const k of ['SSH_AUTH_SOCK', 'GITHUB_PAT', 'OPENAI_KEY', 'DB_PASSWORD']) assert.ok(lin({ ...sb, [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
   assert.ok(lin({ ...sb, GIT_CONFIG_GLOBAL: path.join(realCodex, 'gitconfig') }).flagged.some((x) => x.key === 'set:GIT_CONFIG_GLOBAL'), 'a real gitconfig passed');
-  assert.equal(roots.exitCodeOf(lin({ ...sb, GIT_CONFIG_GLOBAL: path.join(sb.HOME, '.gitconfig') })), 0, 'CONTROL: a gitconfig of its own flagged');
+  assert.equal(iso(lin({ ...sb, GIT_CONFIG_GLOBAL: path.join(sb.HOME, '.gitconfig') })), 0, 'CONTROL: a gitconfig of its own flagged');
   // the kosmos command puts the stub's folder first on PATH: a real tmux beside the stub is what runningas.js runs then.
   const real = roots.REAL_TMUX_PLACES.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } });
   if (real) {
@@ -674,11 +679,11 @@ test('kosmos#9942: a link deep inside a sign-in place, a link to nothing, more s
   fs.unlinkSync(deep);
   fs.symlinkSync(path.join(outside, 'not-yet.json'), deep);
   const dang = lin(sb);
-  assert.ok(dang.unknown.some((x) => x.key === 'link:' + deep) && roots.exitCodeOf(dang) === 2, 'a link to nothing read Isolated');
+  assert.ok(dang.unknown.some((x) => x.key === 'link:' + deep) && iso(dang) === 2, 'a link to nothing read Isolated');
   fs.unlinkSync(deep);
   fs.writeFileSync(path.join(sb.HOME, 'mine.json'), '{}');
   fs.symlinkSync(path.join(sb.HOME, 'mine.json'), deep);
-  assert.equal(roots.exitCodeOf(lin(sb)), 0, 'CONTROL: a link that stays inside the sandbox flagged');
+  assert.equal(iso(lin(sb)), 0, 'CONTROL: a link that stays inside the sandbox flagged');
   const codex = path.join(sb.HOME, 'codexhome'); fs.mkdirSync(codex);
   fs.symlinkSync(path.join(outside, 'cred.json'), path.join(codex, 'auth.json'));
   assert.ok(lin({ ...sb, CODEX_HOME: codex }).flagged.some((x) => x.key === 'link:' + path.join(codex, 'auth.json')), 'a link inside a sandbox CODEX_HOME passed');
@@ -688,4 +693,45 @@ test('kosmos#9942: a link deep inside a sign-in place, a link to nothing, more s
   for (const k of ['AWS_ACCESS_KEY_ID', 'GIT_SSH_COMMAND', 'AWS_PROFILE']) assert.ok(lin({ ...sb, [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
   const trees = lin({ ...sb, HOME: path.join(roots.accountProfile(), '.ssh') });
   assert.ok(trees.flagged.some((x) => x.key === 'own:HOME'), 'a HOME inside the account\'s config trees passed: ' + JSON.stringify(trees.flagged.map((x) => x.key)));
+});
+
+test('kosmos#9942: Linux names what the account shares; links followed through the sandbox; depth; the bundled tmux; the socket', { skip: WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const lin = (e) => roots.report(e, 'linux', { uid: 1000 });
+  const r0 = roots.report(sb, 'linux', { uid: 1000, accountHasInstall: true });
+  assert.deepEqual(r0.flagged.map((x) => x.key), ['account'], 'a Linux sandbox under an account with a real install names the shared account, and only that');
+  assert.equal(roots.exitCodeOf(r0), 1);
+  assert.equal(roots.exitCodeOf(roots.report(sb, 'linux', { uid: 1000, accountHasInstall: false })), 0, 'CONTROL: an account with no install of its own reads Isolated');
+  assert.ok(!roots.report(sb, 'darwin').flagged.some((x) => x.key === 'account'), 'CONTROL: the Mac has its own row');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcred-'));
+  fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
+  const hop = path.join(sb.AGENT_WORKFORCE_DATA, 'codex'); fs.mkdirSync(hop, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(hop, 'auth.json'));
+  fs.mkdirSync(sb.HOME, { recursive: true });
+  fs.symlinkSync(hop, path.join(sb.HOME, '.codex'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(fs.realpathSync(hop), 'auth.json')), 'a link out reached through a link inside passed: ' + JSON.stringify(lin(sb).flagged.map((x) => x.key)));
+  fs.unlinkSync(path.join(hop, 'auth.json'));
+  assert.equal(iso(lin(sb)), 0, 'CONTROL: a link inside to a folder with nothing out flagged');
+  let d = path.join(sb.HOME, '.config'); for (let i = 0; i < 9; i++) d = path.join(d, 'n' + i);
+  fs.mkdirSync(d, { recursive: true });
+  const deepR = lin(sb);
+  assert.ok(deepR.unknown.some((x) => x.key === 'link-depth'), 'a folder past the depth limit was silently skipped');
+  fs.rmSync(path.join(sb.HOME, '.config', 'n0'), { recursive: true });
+  assert.equal(iso(lin(sb)), 0, 'CONTROL: no deep folder, no cannot-tell');
+  const real = roots.REAL_TMUX_PLACES.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } });
+  if (real) {
+    const stubs = path.join(dir, 'stubs2'); fs.mkdirSync(stubs);
+    fs.writeFileSync(path.join(stubs, 'faketmux'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const kh = path.join(sb.HOME, 'kh'); fs.mkdirSync(path.join(kh, 'tmux', 'bin'), { recursive: true });
+    fs.symlinkSync(real, path.join(kh, 'tmux', 'bin', 'tmux'));
+    const e = { ...sb, KOSMOS_HOME: kh, AGENT_WORKFORCE_TMUX_BIN: path.join(stubs, 'faketmux'), PATH: '/nowhere' }; delete e.TMUX_TMPDIR;
+    const says = () => ({ verdict: 'isolated', why: 'a probe that lists no sessions' });
+    assert.equal(roots.tmuxVerdict(e, says).verdict, 'real', 'the bundled real tmux the kosmos command puts on PATH passed');
+    assert.equal(roots.tmuxVerdict({ ...e, KOSMOS_HOME: path.join(sb.HOME, 'nokh') }, says).verdict, 'isolated', 'CONTROL: no bundled tmux');
+  }
+  const sock = path.join(sb.TMUX_TMPDIR, 'tmux-1000'); fs.mkdirSync(sock, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(sock, 'default'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(sock, 'default')), 'a link to a socket outside, in its own socket folder, passed');
+  for (const k of ['AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_CUSTOM_HEADERS']) assert.ok(lin({ ...sb, [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
 });
