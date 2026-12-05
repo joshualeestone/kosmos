@@ -255,11 +255,11 @@ function realFromNearest(s) {
    its UNC form (\\?\UNC\localhost\C$\x) and this computer's administrative share (\\localhost\C$\x, \\127.0.0.1\C$\x).
    Each is read as the drive path it names (C:\x), so a folder written that way is matched like the plain one. Run after
    the separators are backslashes. A share on another computer, or one that is not a drive's admin share, is left as is. */
-/* every spelling of loopback as a share host (review 3: localhost., 127.1, ::1 as an ipv6-literal.net name). This
+/* the common loopback spellings as a share host (review 3: localhost., 127.1, ::1 as an ipv6-literal.net name). This
    computer's own name is not here: a report for Windows written on another computer cannot know it (the plan's limits). */
 const WIN_LOOPBACK = '(?:localhost\\.?|127(?:\\.\\d{1,3}){1,3}|[0-]+1\\.ipv6-literal\\.net)';
 function winLocalForm(s) {
-  let v = String(s);
+  let v = String(s).replace(/^\\\?\?\\/, '\\\\?\\');   // \??\ is the NT spelling of \\?\ (review 4), as landing() reads it
   if (/^\\\\[?.]\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);   // \\?\UNC\ and the device form \\.\UNC\ (review 2)
   else if (/^\\\\[?.]\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);   // \\?\C: and the device form \\.\C: (review 1)
   // any loopback address reaches this computer's own shares (review 2: all of 127/8)
