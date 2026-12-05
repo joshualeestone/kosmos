@@ -43,6 +43,9 @@ the idle gate covers it (a card with a request in hand is working, not idle).
   null or throwing; asked for an unreadable record or no pane; Windows and Codex asked; busy asked; default wiring.
 - Live, read only: PigeonPete, Mikey and Leo read replied true; the untyped `josh` session read false; a missing pane
   read null.
+- Review 5 guards: a record must be written by the process (startedAt within two minutes after ps lstart); no file is
+  trusted only for a process under a week old; parsed rows must agree with the reply test; the card is read again.
+  Mutants R12 to R17, all red.
 - Mutants, all red (11): no pane match, no pid match, no child search, two files accepted, absent read null, any file
   read as no reply, no id check, a partial record skips, unknown skips, no pane check, no platform or idle check.
 
@@ -72,3 +75,8 @@ the idle gate covers it (a card with a request in hand is working, not idle).
 | 4 | Opus | WARNING: no test of the pane read; a comment overstated the wiring test | FIXED: real-process tests with only tmux stubbed; comment rewritten |
 | 4 | Opus | NIT: --from-pr, --teleport, a clock stepped back | FIXED: the record reading uses neither flags nor clocks |
 | 4 | Opus | NIT: an unreachable branch in rootFromPsEnv; default folder from the server's home | NO CHANGE: the branch guards a future ccdFromPsEnv; the supervisor runs agents as the board's own user |
+| 5 | Sonnet | WARNING: no transcript also happens when Claude Code's 30-day cleanup removed it | FIXED: "no file" reads false only for a process started within a week, else null |
+| 5 | Sonnet | WARNING: the reply test reads JSON spelling; a drift reads every reply as none | FIXED: a no is believed only when the parsed rows agree; any real assistant row it missed reads null |
+| 5 | Sonnet | WARNING: a stale record can match a reused pid | FIXED: the record's startedAt must be within two minutes after the process's own start (ps lstart; measured 1.5 s) |
+| 5 | Sonnet | NIT: the sentence states more than was measured | FIXED by the above: it is said only after a parsed, young, matched reading |
+| 5 | Sonnet | NIT: the idle card can go stale during the reads | FIXED: the card is read again before a skip. The wiring test then caught the default reader dropping the process start (fixed, mutant R17) |

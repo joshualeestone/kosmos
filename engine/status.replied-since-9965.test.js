@@ -27,6 +27,7 @@ test.after(() => fs.rmSync(SB, { recursive: true, force: true }));
 
 const ROOT = path.join(SB, 'acct');
 const ID = '11111111-2222-3333-4444-555555555555';
+const YOUNG = { procStartMs: Date.now() - 60000 };
 const reply = { type: 'assistant', timestamp: '2026-12-04T18:00:00Z', message: { model: 'claude-opus-5-5' } };
 const prompt = { type: 'user', timestamp: '2026-12-04T18:00:00Z', message: { content: 'hi' } };
 const apiError = { type: 'assistant', isApiErrorMessage: true, message: { model: '<synthetic>', content: 'Login expired' } };
@@ -41,7 +42,10 @@ function transcript(root, folder, id, rows) {
 test('no transcript for the conversation (nothing was ever sent in it): false', () => {
   const root = path.join(SB, 'r-none');
   transcript(root, '-work-x', 'some-other-id', [prompt, reply]);
-  assert.equal(status.conversationReplied(root, ID), false);
+  assert.equal(status.conversationReplied(root, ID, YOUNG), false);
+  assert.equal(status.conversationReplied(root, ID, { procStartMs: Date.now() - 8 * 24 * 3600 * 1000 }), null,
+    'review 5: a process older than a week may have had its transcript cleaned up: cannot be told');
+  assert.equal(status.conversationReplied(root, ID), null, 'review 5: no process start: cannot be told');
   transcript(root, '-work-x', ID, [prompt, reply]);
   assert.equal(status.conversationReplied(root, ID), true, 'CONTROL: the same id with a reply reads true');
 });
@@ -50,6 +54,16 @@ test('a transcript with no real reply (a prompt, an API error row): false', () =
   const root = path.join(SB, 'r-noreply');
   transcript(root, '-work-x', ID, [prompt, apiError]);
   assert.equal(status.conversationReplied(root, ID), false);
+});
+
+test('review 5: an assistant row the reply test cannot read (a changed JSON spelling) cannot be told', () => {
+  const root = path.join(SB, 'r-drift');
+  const f = transcript(root, '-work-x', ID, [prompt]);
+  fs.appendFileSync(f, '{"type": "assistant", "message": {"model": "claude-opus-5-5"}}\n');
+  assert.equal(status.conversationReplied(root, ID), null);
+  const g = transcript(path.join(SB, 'r-drift2'), '-work-x', ID, [prompt]);
+  fs.appendFileSync(g, '{"type": "assistant", "isApiErrorMessage": true, "message": {"model": "<synthetic>"}}\n');
+  assert.equal(status.conversationReplied(path.join(SB, 'r-drift2'), ID), false, 'CONTROL: an API error row, however spelled, is no reply');
 });
 
 test('a resumed conversation holds its old replies: true, wherever its folder is', () => {
@@ -96,10 +110,15 @@ function tmuxAnswers(out) {
 }
 function record(pid, over = {}) {
   fs.mkdirSync(path.join(ROOT, 'sessions'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'sessions', pid + '.json'), JSON.stringify({ pid: Number(pid), sessionId: ID, tmux: 'mara-discord:@4.%7', ...over }));
+  fs.writeFileSync(path.join(ROOT, 'sessions', pid + '.json'), JSON.stringify({ pid: Number(pid), sessionId: ID, tmux: 'mara-discord:@4.%7', startedAt: Date.now(), ...over }));
 }
 /* Not /bin/sleep: macOS shows no environment for its own system programs in `ps eww` (measured), and claude is not one. */
 const IDLE = ['-e', 'setTimeout(() => {}, 30000)'];
+function assertMatch(got) {
+  assert.ok(got, 'no record read');
+  assert.equal(got.root, ROOT); assert.equal(got.sessionId, ID);
+  assert.ok(Math.abs(got.procStartMs - Date.now()) < 60000, 'procStartMs is the process start');
+}
 const settle = () => new Promise((r) => setTimeout(r, 150));
 
 test('the pane\'s own process: its record, for this pane', async () => {
@@ -107,7 +126,7 @@ test('the pane\'s own process: its record, for this pane', async () => {
   await settle();
   record(c.pid);
   tmuxAnswers(c.pid + ' %7');
-  assert.deepEqual(await status.paneSessionReadAsync('mara-discord:0.0'), { root: ROOT, sessionId: ID });
+  assertMatch(await status.paneSessionReadAsync('mara-discord:0.0'));
   tmuxAnswers(c.pid + ' %8');
   assert.equal(await status.paneSessionReadAsync('mara-discord:0.0'), null, 'a record for another pane does not count');
 });
@@ -119,7 +138,7 @@ test('a child of the pane\'s process (a shell that ran claude --resume): its rec
   assert.match(kid, /^\d+$/, 'the fixture has no child');
   record(kid);
   tmuxAnswers(sh.pid + ' %7');
-  assert.deepEqual(await status.paneSessionReadAsync('mara-discord:0.0'), { root: ROOT, sessionId: ID });
+  assertMatch(await status.paneSessionReadAsync('mara-discord:0.0'));
 });
 
 test('cannot be read: null (no record, a record naming another pid, a bad id, tmux failing)', async () => {
@@ -129,10 +148,14 @@ test('cannot be read: null (no record, a record naming another pid, a bad id, tm
   assert.equal(await status.paneSessionReadAsync('x'), null, 'no record');
   record(c.pid, { pid: 1 });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'a record naming another process');
+  record(c.pid, { startedAt: Date.now() - 3600000 });
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record older than the process (a reused pid)');
+  record(c.pid, { startedAt: undefined });
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record with no start');
   record(c.pid, { sessionId: '../../etc' });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'an id that is not an id');
   record(c.pid);
-  assert.deepEqual(await status.paneSessionReadAsync('x'), { root: ROOT, sessionId: ID }, 'CONTROL: the same process with a good record');
+  assertMatch(await status.paneSessionReadAsync('x'));
   const stub = path.join(SB, 'tmux-fail');
   fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   process.env.AGENT_WORKFORCE_TMUX_BIN = stub;

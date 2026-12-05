@@ -4015,7 +4015,7 @@ function moveHandoffDeps(o = {}) {
      anything that cannot be read asks, as before. Review 1: only an IDLE card is skipped; a fresh session busy on its
      first turn has a request in hand and no reply row yet, and is asked. */
   const paneSession = o.paneSession || ((target) => require('./engine/status').paneSessionReadAsync(target));
-  const replied = o.conversationReplied || ((root, id) => require('./engine/status').conversationReplied(root, id));
+  const replied = o.conversationReplied || ((root, id, opts) => require('./engine/status').conversationReplied(root, id, opts));
   const platform = o.platform || process.platform;
   /* Review 4: read from Claude Code's own record of the pane's process, which follows the conversation it holds
      (a resume by flag, by /resume, or by /recover-sessions' shell): only a conversation with no reply at all skips. */
@@ -4025,7 +4025,7 @@ function moveHandoffDeps(o = {}) {
     try { sess = await paneSession(card.target); } catch { sess = null; }
     if (!sess || !sess.root || !sess.sessionId) return false;
     let r = null;
-    try { r = replied(sess.root, sess.sessionId); } catch { r = null; }
+    try { r = replied(sess.root, sess.sessionId, { procStartMs: sess.procStartMs }); } catch { r = null; }
     return r === false;
   };
   return {
@@ -4042,7 +4042,8 @@ function moveHandoffDeps(o = {}) {
       }
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
-      if (await freshAndEmpty(card)) {
+      /* Review 5: the card is read again after the awaited reads, so a message that arrived meanwhile is asked. */
+      if (await freshAndEmpty(card) && (chat.resolveCard(rosterNow(), name) || {}).state === 'idle') {
         // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
         return { asked: false, why: 'it had not answered anything yet, so it had nothing to hand over.' };
       }
