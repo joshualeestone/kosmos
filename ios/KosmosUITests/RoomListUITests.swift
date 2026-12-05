@@ -182,9 +182,9 @@ final class RoomListUITests: XCTestCase {
         let field = app.textFields.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open")
         field.typeText("of 150.")
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "the search swapped the UIKit list for the old one")
         let opened = Self.onScreenWithin(5, newest, list, box)
         XCTAssertTrue(opened.0, "a search started from higher up did not open at the newest match: \(opened.1)")
-        XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "the search swapped the UIKit list for the old one")
         for _ in 0..<4 { list.swipeDown(velocity: .fast) }
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest match")
