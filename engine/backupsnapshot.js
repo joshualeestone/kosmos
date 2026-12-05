@@ -1108,4 +1108,4 @@ function indexCapFor(planGb) {
 
 module.exports = {
   handoverContext,
-  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, takeSnapshot, rootNameProblem, MAX_FILE, BATCH_BYTES, MAX_FILES };
+  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, readListed, takeSnapshot, rootNameProblem, MAX_FILE, BATCH_BYTES, MAX_FILES };

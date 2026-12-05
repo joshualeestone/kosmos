@@ -1,0 +1,124 @@
+'use strict';
+/* kosmos#10088: "Download my Kosmos". The zip is read back with a reader written here (central directory, then each
+   local header and its bytes, CRC checked), so a zip that only looks right fails. */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const dataexport = require('./dataexport');
+
+const KEY = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
+
+function unzip(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e -= 1;
+  assert.ok(e >= 0, 'no end record: the zip is cut');
+  const count = buf.readUInt16LE(e + 10);
+  let at = buf.readUInt32LE(e + 16);
+  const out = new Map();
+  for (let i = 0; i < count; i++) {
+    assert.strictEqual(buf.readUInt32LE(at), 0x02014b50, 'a central record');
+    const crc = buf.readUInt32LE(at + 16) >>> 0;
+    const size = buf.readUInt32LE(at + 24);
+    const nlen = buf.readUInt16LE(at + 28), xlen = buf.readUInt16LE(at + 30), clen = buf.readUInt16LE(at + 32);
+    const local = buf.readUInt32LE(at + 42);
+    const name = buf.subarray(at + 46, at + 46 + nlen).toString('utf8');
+    assert.strictEqual(buf.readUInt32LE(local), 0x04034b50, `a local header for ${name}`);
+    const lnlen = buf.readUInt16LE(local + 26), lxlen = buf.readUInt16LE(local + 28);
+    const data = buf.subarray(local + 30 + lnlen + lxlen, local + 30 + lnlen + lxlen + size);
+    assert.strictEqual(zlib.crc32(data) >>> 0, crc, `the CRC of ${name}`);
+    out.set(name, data);
+    at += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+function world() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dataexport-10088-')));
+  const workers = path.join(root, 'workers');
+  const agent = path.join(workers, 'ada');
+  const projects = path.join(root, 'projects');
+  fs.mkdirSync(path.join(agent, 'Files'), { recursive: true });
+  fs.mkdirSync(path.join(projects, 'garden'), { recursive: true });
+  fs.writeFileSync(path.join(agent, 'CLAUDE.md'), '# Ada\nYou write the garden plan.\n');
+  fs.writeFileSync(path.join(agent, 'Files', 'plan.bin'), Buffer.from([0, 1, 2, 3, 255, 254, 10, 13]));
+  fs.writeFileSync(path.join(agent, 'notes.md'), `the key is ${KEY} and the rest stays\n`);
+  fs.writeFileSync(path.join(agent, '.env'), 'NOTHING=here\n');
+  fs.writeFileSync(path.join(projects, 'garden', 'beds.md'), 'three beds\n');
+  const input = { workersDir: workers, projectsDir: projects, agents: [{ id: 'ada', dir: agent }], projects: [], sessions: () => [], protect: [] };
+  return { root, input, done: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+async function zipOf(input, deps) {
+  const parts = [];
+  const res = await dataexport.writeExport(input, async (b) => { parts.push(Buffer.from(b)); }, deps);
+  return { res, files: unzip(Buffer.concat(parts)) };
+}
+
+test('#10088: the work is in the zip, byte for byte, under Kosmos/<root>/', async () => {
+  const w = world();
+  try {
+    const { files } = await zipOf(w.input);
+    assert.strictEqual(files.get('Kosmos/workers/ada/CLAUDE.md').toString(), '# Ada\nYou write the garden plan.\n');
+    assert.deepStrictEqual([...files.get('Kosmos/workers/ada/Files/plan.bin')], [0, 1, 2, 3, 255, 254, 10, 13]);
+    assert.strictEqual(files.get('Kosmos/projects/garden/beds.md').toString(), 'three beds\n');
+  } finally { w.done(); }
+});
+
+test('#10088: a credential never leaves: a key inside text is masked, an env file is left out, both are listed', async () => {
+  const w = world();
+  try {
+    const { res, files } = await zipOf(w.input);
+    // Control first: the file is there, so the search below looks at real bytes.
+    const notes = files.get('Kosmos/workers/ada/notes.md');
+    assert.ok(notes && notes.toString().includes('the rest stays'), 'the masked file is kept');
+    for (const [name, data] of files) assert.ok(!data.toString('latin1').includes(KEY), `no key in ${name}`);
+    assert.ok(!files.has('Kosmos/workers/ada/.env'), 'the env file is not in the zip');
+    const left = files.get('Kosmos/LEFT-OUT.txt').toString();
+    assert.match(left, /Files kept with a credential replaced:\n {2}workers\/ada\/notes\.md/);
+    assert.match(left, /Files left out:[\s\S]*workers\/ada\/\.env: /);
+    assert.strictEqual(res.masked, 1);
+  } finally { w.done(); }
+});
+
+test('#10088: a link is never followed out of the work', { skip: process.platform === 'win32' && 'links need admin on Windows' }, async () => {
+  const w = world();
+  try {
+    const outside = path.join(w.root, 'outside.txt');
+    fs.writeFileSync(outside, 'not the person\'s Kosmos\n');
+    fs.symlinkSync(outside, path.join(w.input.agents[0].dir, 'link.txt'));
+    const { files } = await zipOf(w.input);
+    assert.ok(files.has('Kosmos/workers/ada/CLAUDE.md'), 'control: the export ran');
+    for (const [name, data] of files) if (name !== 'Kosmos/LEFT-OUT.txt') assert.ok(!data.toString().includes('not the person'), `${name} holds the outside file`);
+  } finally { w.done(); }
+});
+
+test('#10088: the summary counts what the zip will hold, and says when one zip cannot', async () => {
+  const w = world();
+  try {
+    const s = await dataexport.summary(w.input);
+    assert.strictEqual(s.ok, true);
+    const byName = Object.fromEntries(s.roots.map((r) => [r.name, r]));
+    assert.strictEqual(byName.projects.files, 1);
+    assert.strictEqual(byName.projects.bytes, 'three beds\n'.length);
+    assert.strictEqual(s.tooLarge, null);
+    const { res } = await zipOf(w.input);
+    assert.strictEqual(res.files, s.files - res.skipped + s.skipped, 'every listed file is either in the zip or counted as left out');
+  } finally { w.done(); }
+});
+
+test('#10088: a zip past the limit stops with an error instead of writing a wrong one', async () => {
+  const w = world();
+  try {
+    await assert.rejects(zipOf(w.input, { maxEntries: 2 }), /grew past what one download can hold/);
+    await assert.rejects(zipOf(w.input, { maxBytes: 64 }), /grew past what one download can hold/);
+  } finally { w.done(); }
+});
+
+test('#10088: no workers folder, no export, said', async () => {
+  const s = await dataexport.summary({ workersDir: path.join(os.tmpdir(), 'no-such-10088-' + process.pid), agents: [], projects: [], sessions: () => [], protect: [] });
+  assert.strictEqual(s.ok, false);
+  assert.match(s.because, /workers/);
+});
