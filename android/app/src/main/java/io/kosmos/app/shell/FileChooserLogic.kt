@@ -102,7 +102,8 @@ object FileChooserLogic {
 
     /**
      * The accept list split, parameters dropped (`text/plain;charset=utf-8` is `text/plain`: a filter keeping them
-     * would match no file), trimmed, lower-cased, aliases mapped and de-duplicated, blanks dropped, in order given.
+     * would match no file; a quoted comma inside a parameter is not handled, and its stray piece opens the unfiltered
+     * picker), trimmed, lower-cased, aliases mapped and de-duplicated, blanks dropped, in order given.
      */
     fun tokens(acceptTypes: List<String?>?): List<String> =
         (acceptTypes ?: emptyList())
