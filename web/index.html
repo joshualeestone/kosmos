@@ -395,6 +395,7 @@
 .tkcard-built { display: block; font-size: .75rem; color: var(--k-ink-2); margin-top: 2px; }
 /* .tsk-from sits in a Tasks row's meta line and takes that line's span style on purpose. */
 /* .tsk-paused (#5864) sits in the same meta line and takes the same span style on purpose. */
+/* .tsk-revised (kosmos#9945, "new input since built") sits in the same meta line and takes the same span style on purpose. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* kosmos#9468: the preview takes the saved scale back out of its rem and puts its own --tsz in, so it draws the size being
@@ -76668,12 +76669,19 @@ function tskRow(t, at) {
   const TSK_BUILT_NOTE_KEEP = 240;
   const builtNoteChars = Array.from(String(t.builtNote || ''));   // by code point: never half an emoji
   const builtNoteRow = builtNoteChars.length > TSK_BUILT_NOTE_KEEP + 40 ? builtNoteChars.slice(0, TSK_BUILT_NOTE_KEEP).join('').trimEnd() + '... (the rest is on its page)' : t.builtNote;
+  /* kosmos#9945: how long ago new input arrived since the mark: null when the board sent none (or a time that is no
+     date), '' for a time ahead of this device's clock, as the mark's own ago is. */
+  const builtInputMs = typeof t.builtInputAt === 'string' && t.builtInputAt ? Date.parse(t.builtInputAt) : NaN;
+  const builtInputAgo = !Number.isFinite(builtInputMs) || !t.builtAt || t.state === 'closed' ? null : (agoWords(Date.now() - builtInputMs) || '');
   const builtLine = !t.builtAt || t.state === 'closed' ? ''
     : '<div class="why">Marked built' + (t.builtByPerson ? ' by you' : t.builtBy ? ' by ' + esc(tskAgentName(t.builtBy)) : '')
       /* An empty ago (a time ahead of this device's clock) leaves no stray space before the colon (review round 11). */
       + (t.builtAt && agoWords(Date.now() - Date.parse(t.builtAt)) ? ' ' + esc(agoWords(Date.now() - Date.parse(t.builtAt))) : '')
       + (typeof tskBuiltWaitsWords === 'function' ? tskBuiltWaitsWords(t) : '')   // kosmos#8934: what it waits on; typeof: tests lift this function alone
       + (t.builtNote ? ': ' + esc(builtNoteRow) : '')
+      /* kosmos#9945: new input since the mark (a message or an edit that is not the builder's own; the board works it
+         out), said before Undo so the line still ends with the button. An empty ago leaves no stray space. */
+      + (builtInputAgo !== null ? (t.builtNote && /[.!?]$/.test(String(builtNoteRow)) ? '' : '.') + ' New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + ', so it may change again.' : '')
       /* Review round 1: the person can take a mistaken mark off without closing the task. */
       + ' <button type="button" class="tsk-unbuild' + (t.builtNote ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
   /* #8464 item 2: how many of the task's checks its agents have reported met (kosmos task check). Their word, not a
@@ -76732,6 +76740,7 @@ function tskRow(t, at) {
     /* #5864: a BUILT task in a paused project sits in Built but waiting, so its row says the project is paused (the CLI
        prints [project paused]); a held row needs no note, its group already says it. */
     + (t.projectPaused === true && t.state === 'built' ? '<span class="tsk-paused">project paused</span>' : '')
+    + (builtInputAgo !== null ? '<span class="tsk-revised">' + esc('new input since built') + '</span>' : '')   /* kosmos#9945: the same quiet way */
     + (added ? '<span>added ' + esc(added) + '</span>' : '')
     /* #1307: inline for the same reason as the task card's tkcard-from line. */
     + (t.addedVia === 'webhook' ? '<span class="tsk-from">' + (t.addedBy ? 'From ' + esc(t.addedBy) + ' (a webhook)' : 'From a webhook') + '</span>' : '')

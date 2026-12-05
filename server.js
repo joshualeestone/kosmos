@@ -26236,6 +26236,12 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
+      const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
+      /* kosmos#9945: a built row's transcript is read once here, for its last activity and for whether new input has
+         arrived since the mark (tasks.builtInputSinceOf). Any other row is read by lastActivityOf, as before. */
+      let builtEvents;
+      if (state === 'built') { try { builtEvents = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { builtEvents = []; } }
+      const builtInputAt = state === 'built' ? tasks.builtInputSinceOf(t, builtEvents) : null;
       return Object.assign({}, t, {
         claim,
         waitingOnPerson,
@@ -26245,8 +26251,10 @@ const server = http.createServer(async (req, res) => {
         /* #6157: who put it in Needs your decision, and why ({ who, reason }, the project page's reason codes), from the
            same cards. Empty when it is not waiting; a missed run the person reviews names no agent itself (its repeat line says it). */
         waitingOn: !waitingOnPerson ? [] : tasks.waitingOnOf(t, roster, membersOf.get(t.projectId)),
-        state: tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson })),
-        lastActivityAt: tasks.lastActivityOf(t.projectId, t),
+        state,
+        lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtEvents),
+        /* kosmos#9945: when new input last arrived since the built mark; the field is left out when there is none. */
+        ...(builtInputAt ? { builtInputAt } : {}),
         /* kosmos#4787: a repeating task's rule in words and its next run (this board's local time), worked out here so
            the page never computes the rule again. */
         ...repeatFields(t),   // review 1: only the added fields, never the task again over the computed ones
@@ -30600,7 +30608,9 @@ const server = http.createServer(async (req, res) => {
            unchanged. Two callers are not masked: one nobody could identify (recorded as "An agent"), and one that
            claims the screen, which is taken as the person whoever sent it (isViaScreen). */
         const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, body.text) : body.text;
-        const t = tasks.say(id, taskSay[2], saidText);
+        /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
+           nobody could identify records none), so a built task can tell new input from its builder's own word. */
+        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: viaScreen ? null : ((senderCard && senderCard.sessionName) || null) });
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
            answers the hold, and each holder's line says to take it off hold if it does. Best-effort, after the record. */
         const holdtold = require('./engine/holdtold');
