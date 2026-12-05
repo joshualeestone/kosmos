@@ -51,7 +51,7 @@ CLI's own strings; its layout is assumed to match the trust dialog captured on t
 already reads it needs_you through drawsOptionMenu, and the watch asks drawsOptionMenu itself on a screen with no input
 box, so it still answers 'dialog'. A different footer with un-numbered rows matches neither: the watch then answers
 'unsure', said plainly, never "ready". What would
-change my mind: a real capture that matches neither shape.
+change my mind: a real capture that matches neither shape. Capturing it is kosmos#10005.
 
 ## Known residual: a dialog drawn late
 
@@ -102,7 +102,7 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   worded with the generic sentence in the switch, where the card may name it more exactly (an approval, a question):
   the switch's job is only to say "it stopped at a question, answer it first".
 - Both routes are driven end to end in server.switch-model-5429.test.js (pid and capture injected).
-- A second pid change during the watch (a crash-relaunch, a second switch) starts the steady window over, so 'prompt'
+- A second pid change during the watch (a second restart that respawns the pane, such as a second switch) starts the steady window over, so 'prompt'
   is always one session's 3 s.
 - The watch runs only when the job the switch wrote names Claude Code; a job that cannot be read is not watched.
 - Two switches of one agent at once (two CLI calls; the page disables its button) can each watch the other's restart;
