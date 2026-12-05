@@ -149,10 +149,11 @@ final class ChatOpensAtNewestUITests: XCTestCase {
             }
         }
         print("7817-gaps \(gaps.map { Int($0.rounded()) }), box \(Int(h0)) to \(Int(box.frame.height)) tall, uikit \(UIKitListArm.on)")
-        if UIKitListArm.on {
-            for g in gaps { XCTAssertEqual(g, gap0, accuracy: 2, "the newest message moved against the box as it grew: gaps \(gaps.map { Int($0.rounded()) })") }
-        }
         XCTAssertGreaterThan(box.frame.height, h0 + 40, "the message box did not grow by at least two lines")
+        if UIKitListArm.on {
+            let worst = gaps.map { abs($0 - gap0) }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 2, "the newest message moved against the box as it grew: gaps \(gaps.map { Int($0.rounded()) })")
+        }
         Thread.sleep(forTimeInterval: 1.5)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "varied-grow-after"; shot.lifetime = .keepAlways; add(shot)
         XCTAssertTrue(newest.exists, "the newest message is no longer drawn after the box grew (the blank list)")
