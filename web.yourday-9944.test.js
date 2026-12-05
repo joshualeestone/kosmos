@@ -18,14 +18,14 @@ function grab(sig) {
   return PAGE.slice(at, PAGE.indexOf('\n}', at) + 2);
 }
 
-function load({ narrow = false } = {}) {
+function load({ narrow = false, fetch = null } = {}) {
   const els = { 'tsk-day': { hidden: true }, 'tsk-day-body': { innerHTML: '' } };
-  const document = { getElementById: (id) => els[id] || null };
+  const document = { getElementById: (id) => els[id] || null, activeElement: null };
   const window = { matchMedia: () => ({ matches: narrow }) };
   const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false };
-  const TSK_DAY = { gen: 0, read: null, day: '' };
+  const TSK_DAY = { gen: 0, read: null, readAt: 0 };
   // eslint-disable-next-line no-new-func
-  const api = new Function('document', 'window', 'TSK', 'TSK_DAY',
+  const api = new Function('document', 'window', 'TSK', 'TSK_DAY', 'fetch',
     grab('function esc(') + '\n'
     + 'const tskKey = (t) => String(t.projectId) + "#" + Number(t.number);\n'
     + 'function tskAgentName(w) { return "Agent " + w; }\n'
@@ -33,10 +33,11 @@ function load({ narrow = false } = {}) {
     + 'function tskChainOf(a) { return [a.projectName]; }\n'
     + 'function tskHoldSuggestWords(t) { return t.onHoldSuggest ? " Suggested: " + t.onHoldSuggest + "." : ""; }\n'
     + grab('function tskDecisionRows(') + '\n' + grab('function tskDecisionCount(') + '\n'
-    + 'function tskDayToday() { return ""; }\nfunction tskDayRead() { return Promise.resolve(); }\n'
+    + 'const PJ_NEEDS_WHY = { held: ["Held until you are back."] };\nconst TSK_DAY_REREAD_MS = 600000;\n'
+    + 'function tskFocusMark() { return null; }\nfunction tskFocusRestore() {}\n'
     + grab('function tskDayShown(') + '\n' + grab('function tskDayMore(') + '\n' + grab('function tskDayRow(') + '\n'
-    + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n'
-    + 'return { tskDayPaint, tskDecisionCount };')(document, window, TSK, TSK_DAY);
+    + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n' + grab('async function tskDayRead(') + '\n'
+    + 'return { tskDayPaint, tskDecisionCount, tskDayRead };')(document, window, TSK, TSK_DAY, fetch);
   return { api, els, TSK, TSK_DAY };
 }
 
@@ -49,15 +50,16 @@ test('kosmos#9944: Waiting on you is the tile\'s set: decision tasks plus questi
   TSK.data = [];
   TSK_DAY.read = DAY([fin(1)]);
   const scoped = [task(4, { onHold: true, onHoldForPerson: true, onHoldBecause: 'needs your yes' }), task(5, { state: 'progress' }), task(6, { waitingOnPerson: true })];
-  const asking = [{ who: 'cleo' }];
+  const asking = [{ who: 'cleo' }, { who: 'dee', held: true }];
   api.tskDayPaint(scoped, asking);
   const h = els['tsk-day-body'].innerHTML;
   assert.equal(els['tsk-day'].hidden, false);
   // The tile counts through tskDecisionCount (see the last test): here 2 + 1. The band must say the same number.
   const tile = api.tskDecisionCount(scoped, asking);
-  assert.equal(tile, 3, 'CONTROL: the shared count itself');
+  assert.equal(tile, 4, 'CONTROL: the shared count itself');
   assert.match(h, new RegExp('Waiting on you \\(' + tile + '\\)'), h);
-  assert.match(h, /data-day-agent="cleo"[^>]*>.*Agent cleo asks you something/);
+  assert.match(h, /data-day-agent="cleo"[^>]*>.*Agent cleo asks you something.*Waiting for your answer\./);
+  assert.match(h, /data-day-agent="dee"[^>]*>.*Held until you are back\./, 'a held question says so, as the list row does');
   assert.match(h, /data-day-open="p1#4"/);
   assert.match(h, /On hold until you answer: needs your yes\./);
   assert.match(h, /data-day-open="p1#6"[\s\S]*?Waiting for your answer\./);
@@ -89,7 +91,8 @@ test('kosmos#9944: lists show 5 on a wide screen and 3 on a narrow one, then "an
     const h = els['tsk-day-body'].innerHTML;
     assert.match(h, /Finished today \(10\)/);
     assert.match(h, new RegExp('and ' + (10 - cap) + ' more'), 'finished, cap ' + cap);
-    assert.match(h, new RegExp('and ' + (6 - cap) + ' more'), 'waiting, cap ' + cap);
+    assert.match(h, new RegExp('data-tile="decision">and ' + (6 - cap) + ' more</button>'), 'waiting, cap ' + cap + ': a button to the tile that lists them all');
+    assert.match(h, new RegExp('<li class="tsk-day-more">and ' + (10 - cap) + ' more</li>'), 'finished, cap ' + cap);
     assert.equal((h.match(/data-day-task=/g) || []).length, cap);
     assert.equal((h.match(/data-day-open=/g) || []).length, cap);
   }
@@ -151,4 +154,113 @@ test('kosmos#9944: the tile\'s paint hands the band the same two arrays it count
   assert.match(PAGE, /if \(\(b = el\('\[data-day-agent\]'\)\)\) \{ openDetail\(b\.dataset\.dayAgent\)/);
   assert.match(PAGE, /TSK_FOCUS_KEYS = \['data-day-open', 'data-day-task', 'data-day-agent',/);
   assert.match(PAGE, /@media \(pointer: coarse\) \{ #panel-tasks \.tsk-day-open \{ min-height: 44px; \} \}/);
+});
+
+test('kosmos#9944: a failed read keeps the switch Off and a recent good answer, never an old one', async () => {
+  let answer = { ok: true, json: async () => ({ ok: true, on: false }) };
+  const fetch = async () => { if (answer instanceof Error) throw answer; return answer; };
+  const { api, els, TSK, TSK_DAY } = load({ fetch });
+  TSK.data = [];
+  await api.tskDayRead();
+  assert.deepEqual(TSK_DAY.read, { on: false });
+  answer = new Error('offline');
+  await api.tskDayRead();
+  assert.deepEqual(TSK_DAY.read, { on: false }, 'a blip never shows the band the person turned off');
+  assert.equal(els['tsk-day'].hidden, true);
+  answer = { ok: true, json: async () => DAY([fin(1)]) };
+  await api.tskDayRead();
+  assert.equal(TSK_DAY.read.ok, true);
+  answer = new Error('offline');
+  await api.tskDayRead();
+  assert.equal(TSK_DAY.read.ok, true, 'a recent good answer stays over one failed read');
+  TSK_DAY.goodAt -= 3 * 600000;
+  await api.tskDayRead();
+  assert.deepEqual(TSK_DAY.read, { ok: false }, 'CONTROL: an old answer is not kept; the band says it could not read');
+  assert.match(els['tsk-day-body'].innerHTML, /We could not read what finished today/);
+});
+
+test('kosmos#9944: an open Tasks screen reads Finished again on a poll once the last read is old', () => {
+  assert.match(PAGE, /try \{ tskRosterChanged\(\); \} catch[^\n]*\n    try \{ tskDayPoll\(\); \} catch/, 'the board poll calls it');
+  let reads = 0;
+  const panel = { hidden: false };
+  // eslint-disable-next-line no-new-func
+  const poll = new Function('document', 'TSK_DAY', 'tskDayRead', 'const TSK_DAY_REREAD_MS = 600000;\n' + grab('function tskDayPoll(') + '\nreturn tskDayPoll;')(
+    { getElementById: () => panel }, { readAt: Date.now() }, () => { reads++; return Promise.resolve(); });
+  poll();
+  assert.equal(reads, 0, 'a fresh read is not repeated');
+  // eslint-disable-next-line no-new-func
+  const old = new Function('document', 'TSK_DAY', 'tskDayRead', 'const TSK_DAY_REREAD_MS = 600000;\n' + grab('function tskDayPoll(') + '\nreturn tskDayPoll;')(
+    { getElementById: () => panel }, { readAt: Date.now() - 700000 }, () => { reads++; return Promise.resolve(); });
+  old();
+  assert.equal(reads, 1, 'CONTROL: an old one is read again');
+  panel.hidden = true; old();
+  assert.equal(reads, 1, 'not while Tasks is hidden');
+  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n  tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
+});
+
+/* The Settings switch: the app icon switch's shape (web.waiting-badge-4025.test.js), run on the real functions. */
+const pageLib = require('./test-support/page');
+const YD_FNS = pageLib.liftAll(pageLib.scriptOf(PAGE), ['paintYourDay', 'readYourDay', 'saveYourDay']);
+function switchHarness(fetchImpl) {
+  const tog = { hidden: true, attrs: {}, getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; },
+    hasAttribute(k) { return this.attrs[k] !== undefined; } };
+  const note = { textContent: '', focus() { document.activeElement = note; } };
+  const el = { 'yd-toggle': tog, 'yd-note': note };
+  const document = { getElementById: (id) => el[id] || null, activeElement: null };
+  const paintSwitch = (id, on) => {
+    const t = el[id];
+    if (on === null || on === undefined) { delete t.attrs['aria-checked']; t.hidden = true; return; }
+    t.attrs['aria-checked'] = on === true ? 'true' : 'false'; t.hidden = false;
+  };
+  // eslint-disable-next-line no-new-func
+  const api = new Function('document', 'fetch', 'paintSwitch', 'let YD_EPOCH = 0; let YD_SAVING = false;\n' + YD_FNS
+    + '\nreturn { paintYourDay, saveYourDay };')(document, fetchImpl, paintSwitch);
+  return { tog, note, document, api };
+}
+
+test('kosmos#9944: the switch shows the stored position, and a failed read hides it and moves focus to the note', async () => {
+  const h = switchHarness(async () => ({ ok: true, json: async () => ({ yourDay: false }) }));
+  await h.api.paintYourDay();
+  assert.equal(h.tog.hidden, false);
+  assert.equal(h.tog.getAttribute('aria-checked'), 'false');
+  for (const f of [async () => ({ ok: false, json: async () => ({}) }), async () => ({ ok: true, json: async () => ({ timezone: null }) }), async () => { throw new Error('offline'); }]) {
+    const b = switchHarness(f);
+    b.tog.hidden = false; b.tog.attrs['aria-checked'] = 'true'; b.document.activeElement = b.tog;
+    await b.api.paintYourDay();
+    assert.equal(b.tog.hidden, true);
+    assert.equal(b.tog.getAttribute('aria-checked'), null, 'never a guessed position');
+    assert.match(b.note.textContent, /could not read/);
+    assert.equal(b.document.activeElement, b.note, 'focus does not fall to the page');
+  }
+});
+
+test('kosmos#9944: a click before the setting is read writes nothing; a save paints what the board stored', async () => {
+  const sent = [];
+  const h = switchHarness(async (url, o) => {
+    if (o && o.method === 'POST') { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ ok: true, yourDay: false }) }; }
+    return { ok: true, json: async () => ({ yourDay: true }) };
+  });
+  await h.api.saveYourDay();
+  assert.deepEqual(sent, [], 'not loaded: never write over a stored value');
+  await h.api.paintYourDay();
+  await h.api.saveYourDay();
+  assert.deepEqual(sent, [{ yourDay: false }], 'CONTROL: once loaded, a click sends the other value');
+  assert.equal(h.tog.getAttribute('aria-checked'), 'false');
+});
+
+test('kosmos#9944: a save whose answer is lost re-reads with the save still held, then says it did not come back', async () => {
+  let reads = 0;
+  let saving = null;
+  const h = switchHarness(async (url, o) => {
+    if (o && o.method === 'POST') throw new Error('lost');
+    reads++;
+    return { ok: true, json: async () => ({ yourDay: true }) };
+  });
+  await h.api.paintYourDay();
+  const p = h.api.saveYourDay();
+  saving = h.api.paintYourDay();   // a Settings repaint during the save must wait for it, not read on its own
+  await Promise.all([p, saving]);
+  assert.equal(reads, 2, 'the first paint and the save\'s own re-read; the repaint during the save did not read');
+  assert.equal(h.tog.getAttribute('aria-checked'), 'true', 'what the board holds');
+  assert.match(h.note.textContent, /could not save/);
 });

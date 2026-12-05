@@ -4732,7 +4732,7 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
 .tsk-day-col h4 { font: 650 .8125rem var(--font-ui); margin: 0 0 4px; color: var(--k-ink-2); }
 .tsk-day-col ul { list-style: none; margin: 0; padding: 0; }
 .tsk-day-col li { margin: 0; }
-.tsk-day-open { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 4px 6px; margin: 0 -6px;
+.tsk-day-open { display: block; width: calc(100% + 12px); text-align: left; background: none; border: 0; border-radius: 6px; padding: 4px 6px; margin: 0 -6px;
   font: 400 .8125rem/1.4 var(--font-ui); color: var(--k-ink); cursor: pointer; overflow-wrap: anywhere; }
 .tsk-day-open:hover { background: var(--agent-msg); }
 .tsk-day-open:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 1px; }
@@ -29138,6 +29138,7 @@ async function tick() {
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
     /* Isolated: a Tasks repaint failing must never read as the board's own read failing. */
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
+    try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
     // #3574: whether this is someone new is decided by the board's FIRST answer, whatever the
     // tips are doing then (off, a dialog, first run); see tipAutoOk.
@@ -76369,22 +76370,26 @@ function tskScoped(all, st, now) {
   return (all || []).filter((t) => (!st.proj || t.projectId === st.proj)
     && tskInWindow(t, st.win, now) && tskMatches(t, st.q));
 }
-/* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
-   earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
 /* kosmos#9944: Your day, a band above the tiles on the all-projects Tasks view.
    Finished today comes from /api/your-day (engine/persondigest.js). Waiting on you is the SAME set the Needs Your
    Decision tile counts in the same paint (its decision rows plus the agents' questions no task carries), so the band
    and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
    for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
    search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
-const TSK_DAY = { gen: 0, read: null, day: '' };
+const TSK_DAY = { gen: 0, read: null, readAt: 0 };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+const TSK_DAY_REREAD_MS = 10 * 60 * 1000;   // while Tasks is open, Finished is read again on a board poll once this old (a quiet night crosses midnight)
 /* The Needs Your Decision set, for the tile's count and the band's list alike (review round 2): one function, so the two
    cannot drift apart. `scoped` and `asking` are the arrays tskPaint holds. */
 function tskDecisionRows(scoped) { return (scoped || []).filter((t) => t.state === 'decision'); }
 function tskDecisionCount(scoped, asking) { return tskDecisionRows(scoped).length + (asking || []).length; }
-function tskDayToday() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
 function tskDayShown() { return window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 3 : 5; }
-function tskDayMore(rest) { return rest > 0 ? '<li class="tsk-day-more">and ' + rest + ' more</li>' : ''; }
+/* "and N more"; for Waiting it is a button that picks the Needs Your Decision tile, which lists every one (review round 3). */
+function tskDayMore(rest, tile) {
+  if (!(rest > 0)) return '';
+  return tile ? '<li><button type="button" class="tsk-day-open tsk-day-more" data-tile="' + esc(tile) + '">and ' + rest + ' more</button></li>'
+    : '<li class="tsk-day-more">and ' + rest + ' more</li>';
+}
 function tskDayRow(attr, value, project, number, words, why) {
   return '<li><button type="button" class="tsk-day-open" ' + attr + '="' + esc(value) + '">'
     + (project ? '<span class="tsk-day-p">' + esc(project) + (number ? ' #' + esc(String(number)) : '') + '</span><span class="vh">,</span> ' : '')
@@ -76404,8 +76409,6 @@ function tskDayPaint(scoped, asking) {
   const body = document.getElementById('tsk-day-body');
   if (!box || !body) return;
   const r = TSK_DAY.read;
-  /* Open across midnight: yesterday's Finished is not today's. Read again once (tskDayRead stamps the day first). */
-  if (r && TSK_DAY.day && TSK_DAY.day !== tskDayToday()) tskDayRead().catch(() => {});
   if (!r || r.on === false || TSK.proj || String(TSK.q || '').trim() || TSK.win) { box.hidden = true; return; }
   const cap = tskDayShown();
   let fin;
@@ -76426,9 +76429,10 @@ function tskDayPaint(scoped, asking) {
     const decide = tskDecisionRows(scoped);
     const ask = asking || [];
     waitN = tskDecisionCount(scoped, asking);
-    const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'), ''))
+    const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'),
+      a.held === true ? PJ_NEEDS_WHY.held[0] : 'Waiting for your answer.'))   // the list row's words (tskAskRow)
       .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), t.projectName, t.number, t.sentence, tskDayWhy(t))));
-    wait = '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap)) + '</ul>'
+    wait = '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap), 'decision') + '</ul>'
       + (TSK.rosterUnknown ? '<p class="tsk-day-err">Kosmos could not read every agent just now, so this may be missing some.</p>' : '');
   }
   if (finN === 0 && waitN === 0 && !TSK.rosterUnknown) {
@@ -76442,8 +76446,8 @@ function tskDayPaint(scoped, asking) {
 }
 async function tskDayRead() {
   const mine = ++TSK_DAY.gen;
-  const day = tskDayToday();
-  TSK_DAY.day = day;
+  const started = Date.now();
+  TSK_DAY.readAt = started;   // stamped at the start, so a slow read is not started again on every poll
   let r = null;
   try {
     const res = await fetch('/api/your-day', { cache: 'no-store' });
@@ -76451,14 +76455,21 @@ async function tskDayRead() {
   } catch { r = null; }
   if (mine !== TSK_DAY.gen) return;
   const prev = TSK_DAY.read;
-  /* A read that failed once keeps an earlier good answer for the same day, so a slow poll does not flash the error line;
-     a first read that fails, or a new day's, says so. */
-  if (!r && prev && prev.ok === true && TSK_DAY.prevDay === day) r = prev;
-  TSK_DAY.prevDay = day;
+  /* A read that fails keeps the switch's Off (a blip never shows a band the person turned off), and keeps a good answer
+     no older than one re-read period, so a slow poll does not flash the error line. The board's own day decides what
+     "today" is: the page never compares days, so a browser in another time zone changes nothing. */
+  if (!r && prev && (prev.on === false || (prev.ok === true && started - (TSK_DAY.goodAt || 0) < 2 * TSK_DAY_REREAD_MS))) r = prev;
+  else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
   const mark = tskFocusMark(document.activeElement);
   tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
   tskFocusRestore(mark);
+}
+/* Called on every board poll: while Tasks is open, Finished today is read again once the last read is old, so a screen
+   left open over a quiet night does not keep yesterday's list (review round 3). */
+function tskDayPoll() {
+  const panel = document.getElementById('panel-tasks');
+  if (panel && !panel.hidden && Date.now() - TSK_DAY.readAt > TSK_DAY_REREAD_MS) tskDayRead().catch(() => {});
 }
 async function tskOpenDayTask(key) {
   const i = key.lastIndexOf('#');
@@ -76467,6 +76478,8 @@ async function tskOpenDayTask(key) {
   if (!id || !Number.isInteger(n)) return;
   if (await tskGoToProject(id)) openTaskPage(n);
 }
+/* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
+   earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
 async function tskLoad(arrival) {
   tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
