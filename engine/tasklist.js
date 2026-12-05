@@ -87,7 +87,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
-    + (group === 'built' ? builtWaitWords(x) + seenWords(x) + inputWords(x) : ''));
+    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '') + (group === 'built' || group === 'held' ? inputWords(x) : ''));   // kosmos#9945: a held row that carries a mark says it too
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -136,7 +136,8 @@ function seenWords(x) {
 /* kosmos#9945: on a built row, that new input has arrived on the task since its latest built mark (the board's
    builtInputAt, tasks.builtInputSinceOf: a message or a change that is not the marker's own, cleared by the next mark
    that restamps the built time). A fact only, as the Tasks view's row says it: whether the work must change is the
-   reader's to judge. No field (an older board, or no new input) or a time that is no date: nothing is said. */
+   reader's to judge. No field (an older board, or no new input) or a time that is no date: nothing is said. Said on
+   the built group's rows and on the held group's (--blocked), where a task both held and marked built is listed. */
 function inputWords(x) {
   return x && typeof x.builtAt === 'string' && x.builtAt && typeof x.builtInputAt === 'string' && Number.isFinite(Date.parse(x.builtInputAt))
     ? '  (new input since built)' : '';
@@ -236,7 +237,7 @@ function acrossLines(body, flag, opts = {}) {
   const label = stale ? 'open' : flag;
   const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + label
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) + inputWords(x) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : '') + (group === 'built' || group === 'held' ? inputWords(x) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
   const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {

@@ -9,7 +9,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - the long list (both CLIs: install/kosmos's inline program, and tools/windows/kosmos-cli.js taskList):
  *     "[new input since built] " straight after the "[built ...]" tag, before "[project paused]" and the title.
  * A row with no such field (no new input, or a board from before it), a time that is no date, a row with no mark and a
- * closed row print byte for byte as they did. The open and blocked compact groups never print it.
+ * closed row print byte for byte as they did. The open group never prints it; the blocked group does on a held row
+ * that carries a mark (a task both held and marked built is listed there).
  *
  * The board's half (which lists carry the field) is in server.tasks-builtinput-9945.test.js. That a title cannot print
  * these words as a mark of its own is cli.task-listmarks-render-9203.test.js (its fixtures set the field).
@@ -107,11 +108,18 @@ test('the compact built list says it last on the lit row, and prints every other
   assert.equal(lines[lines.length - 1], plain[plain.length - 1], 'the count line changed');
 });
 
-test('the open and blocked compact groups never print it, whatever the row carries', () => {
-  for (const state of ['open', 'blocked']) {
-    const lines = tasklist.compactLines({ tasks: ROWS, count: ROWS.length, listState: tasklist.COMPACT[state] }, state, 'p').lines;
-    assert.equal(count(lines.join('\n')), 0, state + ': ' + lines.join('\n'));
-  }
+test('the open compact group never prints it; the blocked group says it on a held row that carries a mark (review 1)', () => {
+  const open = tasklist.compactLines({ tasks: ROWS, count: ROWS.length, listState: 'open' }, 'open', 'p').lines;
+  assert.equal(count(open.join('\n')), 0, open.join('\n'));
+  const heldPlain = base(9, 'Banner text', { onHold: true, builtInputAt: INPUT });   // held, never marked built
+  const rows = [HELD, heldPlain, base(10, 'Label text', { onHold: true, builtAt: BUILT })];
+  const lines = tasklist.compactLines({ tasks: rows, count: rows.length, listState: 'held' }, 'blocked', 'p').lines;
+  const plain = tasklist.compactLines({ tasks: rows.map(without), count: rows.length, listState: 'held' }, 'blocked', 'p').lines;
+  assert.equal(rowFor(lines, HELD), rowFor(plain, HELD) + '  (' + WORDS + ')');
+  assert.equal(count(lines.join('\n')), 1, lines.join('\n'));
+  const across = tasklist.acrossLines({ tasks: rows, listState: 'held', all: true }, 'blocked', { now: NOW, project: '' }).lines;
+  assert.equal(count(across.join('\n')), 1, across.join('\n'));
+  assert.match(rowFor(across, HELD), /\(new input since built\)$/);
 });
 
 test('the across lists (--all, --mine) say it on a built row only, after whether the person saw it', () => {

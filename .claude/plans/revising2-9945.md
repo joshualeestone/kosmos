@@ -7,12 +7,23 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 **Calls.**
 - The iPhone sentence is its own line, not part of the built line: that line is cut at two lines, so after a long note the sentence would never show. The web row shortens the note instead.
 - The lists say the fact with no time, as their other marks do.
-- The board sends the field only on lists that already pay a read per row: the built list and the across lists. The plain long list (`kosmos task list <project>`) and the View-all door still read no transcript and carry no field, which slice 1 pinned.
+- The board sends the field on the built and held groups asked for in the list's order (`--built`, `--blocked`, `--state built`, `--state held`) and on the across lists. One transcript read per open row that carries a mark, and on an across row that read also serves its last activity. The plain long list (`kosmos task list <project>`), the View-all door and `kosmos task files` still read no transcript and carry no field.
+- A task both held and marked built is listed in the held group, so the held lists say it too (review 1).
+- VoiceOver: a row line that another follows ends its sentence first, so a note with no stop does not run into "New input" (review 1).
 
-**Rejected.** Sending the field on the plain long list (a transcript read per marked row on the list agents read most). A time on the list rows. Putting the sentence inside the iPhone's built line. The Today tab's ready card and the iPhone task page (not this slice).
+**Rejected.** Sending the field on the plain long list (a transcript read per marked row on the list agents read most). A time on the list rows. Putting the sentence inside the iPhone's built line. The Today tab's ready card, the iPhone task page and `kosmos task show` (not this slice: the task's own page and history already show the message itself).
 
 **Weakest premise.** That an agent who needs this reads `--built` or `--all`, not the plain list. If the plain list is where it is needed, the cost rule has to be reopened: one read per open marked row.
 
 **Would change my mind.** A measured cost of that read on a large project being small, or a report of an agent missing new input because it read the plain list.
 
 **Does not close #9945.** Slice 3 (the hint an agent gets when a message lands on a built task) is still a maybe.
+
+#### Iteration 1
+- [LOW] `task files` paid a transcript read per built row for words it never prints --> FIXED (the field needs order=state; pinned)
+- [LOW] VoiceOver ran a note with no stop into "New input" --> FIXED (Tasks.spokenLines)
+- [LOW] a held and built task was silent on every list --> FIXED (held group gets and prints it)
+- [LOW] "read once" was unguarded --> FIXED (a counted read; fails with the hand-over removed)
+- [LOW] no test for --mine --built --> FIXED
+- [NIT] three checks pin source text --> KEPT (this suite's convention for "the view draws it")
+- [NIT] `task show` says nothing --> KEPT, named under Rejected
