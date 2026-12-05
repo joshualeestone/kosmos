@@ -52,3 +52,9 @@ Not re-reviewed after these fixes, so the record says converged: false.
 - WARNING (fixed): a real tmux program given as AGENT_WORKFORCE_TMUX_BIN, with no TMUX_TMPDIR, is the real server; flagged when the file is full-size (>64 KB, read-only stat). Test with control (Mac/Linux CI).
 - NIT (fixed): any AGENT_WORKFORCE_* variable makes it a sandbox; an "unresolved" folder is flagged; the shared-account assertion checks inclusion, not an exact list.
 Tests here: 11 pass, 3 skipped (the Mac/Linux arms).
+
+## Review round 6 (blind): no BLOCKER; two WARNINGs fixed
+- WARNING (fixed): the Mac/Linux CLI exports AGENT_WORKFORCE_TMUX_BIN for the REAL board, so "any AGENT_WORKFORCE_* is a sandbox" (round 5) called the product a sandbox. Back to the five folder variables or a moved folder; test.
+- WARNING (fixed): a bare tmux name or a missing path runs the real tmux on PATH; now only an existing small stub file (or TMUX_TMPDIR) is inert. Stated limit: a small wrapper that calls the real tmux cannot be told apart. Tests use one shared stub outside the sandboxes.
+- NIT (fixed): unresolved rows are marked; a pure Mac case-fold test.
+Tests here: 12 pass, 3 skipped.
