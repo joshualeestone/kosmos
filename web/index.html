@@ -11894,9 +11894,10 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-head .fold { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--k-rule); border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; font: inherit; line-height: 1; }
 .myagents-head .fold:hover { color: var(--k-ink); background: var(--attn-bg); }
 .myagents-head .railname { flex: 1 1 auto; min-width: 0; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--k-ink-2); }
-.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
-.myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px; border: 0; border-radius: 12px; cursor: pointer; min-height: 0; }
+.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0 12px; }   /* kosmos#10115: rows run edge to edge (Josh 12-05 12:55, "not supposed to be this bubble thing") */
+.myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 16px; border: 0; border-radius: 0; cursor: pointer; min-height: 0; }
 .myagents-list .lrow:hover { background: var(--attn-bg); }
+.myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }   /* kosmos#10115: flat rows, not all touching (Josh 12:55): a hairline between them */
 .myagents-list .lrow.current { background: var(--attn-bg); box-shadow: inset 0 0 0 1px var(--k-ink-2); }
 .myagents-list .lrow:has(:focus-visible) { outline: 2px solid var(--k-ink); outline-offset: -2px; }
 .myagents-list .lrow > .lav { grid-row: 1 / span 2; position: relative; overflow: visible; }
@@ -11951,7 +11952,7 @@ body.has-myagents #panel-detail, body.has-myagents > #askcard, body.has-myagents
 body.has-myagents.myagents-folded #panel-detail, body.has-myagents.myagents-folded > #askcard, body.has-myagents.myagents-folded > #conn { margin-left: calc(60px + 12px - var(--space-8)); }
 .myagents-folded .myagents { width: 60px; }
 .myagents-folded .myagents-head { justify-content: center; }
-.myagents-folded .myagents-list { padding: 0 6px 12px; overflow-x: hidden; scrollbar-width: none; }   /* a scrollbar in 60px would clip the avatars */
+.myagents-folded .myagents-list { padding: 0 0 12px; overflow-x: hidden; scrollbar-width: none; }   /* a scrollbar in 60px would clip the avatars */
 @media (pointer: coarse) { .myagents-head .fold { width: 44px; height: 44px; } }
 .myagents-folded .myagents-head .railname, .myagents-folded .myagents-head .plus { display: none; }
 .myagents-folded .myagents-list .lrow { grid-template-columns: 40px; padding: 8px 2px; justify-content: center; }
