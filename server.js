@@ -10216,9 +10216,10 @@ const server = http.createServer(async (req, res) => {
          less those whose holder the needs-you count already carries (review 1): the same `asking` as heldForYou below. */
       try {
         const asking = new Map(rows.filter((r) => r && r.sessionName && needsPerson(r)).map((r) => [r.sessionName, r.state === STATE.NEEDS_YOU ? r.stateProject : '*']));
+        const at = Date.now();
         let downsAt = [];
-        try { downsAt = require('./engine/boardup').downs(Date.now()); } catch { downsAt = []; }
-        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, Date.now(), downsAt, asking);
+        try { downsAt = require('./engine/boardup').downs(at); } catch { downsAt = []; }
+        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt, asking);
       } catch { counts.missedForYou = 0; }
       // kosmos#7788 review 5: tasks an agent held for the person are in Needs Your Decision with no agent asking.
       // Review 6: less those whose holder the needs-you count already carries (the same needsPerson rule).

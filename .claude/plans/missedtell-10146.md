@@ -45,3 +45,9 @@ miss with Kosmos running that the person never heard about.
   so without it every daily task whose time fell in a night asleep went red each morning and cleared minutes later.
   A fixed hour, not recordBy, which for a daily rule can be most of a day.
 - The kosmos#9655 comment is back above missedLine.
+
+## Review 4
+- Down times a brief wake split are joined (missedtell.joinedDowns: up for no more than boardup's gap plus one beat
+  between them), so a sleep with a dark wake is measured whole for both the hour and the wake window.
+- The every-few-minutes test now uses a sleep both other rules pass, so it fails without the exclusion.
+- The status route reads one clock for the count, as the Tasks route does.
