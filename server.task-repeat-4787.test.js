@@ -406,7 +406,11 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   const boardup = require('./engine/boardup');
   const n = newTask('Morning summary');
   const mona = sendertoken.mint('mona');
-  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at: '09:00' }, { 'x-kosmos-agent-token': mona.token });
+  /* Its daily time is three hours ago, local, so the latest missed run is always inside the down time below (which ends
+     two hours ago), whatever the hour the suite runs at. A fixed 9am failed between about 9:15 and 11am. */
+  const three = new Date(Date.now() - 3 * 3600000);
+  const at = String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0');
+  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at }, { 'x-kosmos-agent-token': mona.token });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const ago = new Date(Date.now() - 2 * 86400000).toISOString();
   projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago } : t)) }));
