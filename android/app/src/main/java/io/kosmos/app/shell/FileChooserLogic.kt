@@ -16,7 +16,10 @@ package io.kosmos.app.shell
  *  - Anything else opens the system document picker, with the accept's media types as its filter.
  *  - A file EXTENSION in the accept (`.md`, `.numbers`) opens the document picker unfiltered (all files): what type a
  *    phone's storage reports for such files varies by app and maker, and a filter that hides the right file is a dead
- *    end, while a wrong file picked is refused by the board with a message. An empty accept is unfiltered too.
+ *    end, while a wrong file picked can be seen and picked again (the instructions import shows the file's text before
+ *    anything is brought in; nothing refuses it by type). A desktop browser makes the same trade, since accept is only
+ *    a default filter there. An empty accept is unfiltered too. Chat attach (no accept) therefore opens the document
+ *    picker, whose photo roots still reach the person's pictures.
  *  - `multiple` picks the several-files form of the same picker.
  *
  * Weakest part, named: the several-exact-image-types case (the board's picture inputs) lets the person choose an image
@@ -106,8 +109,8 @@ object FileChooserLogic {
      * Opens [picker] for a chooser whose page answer is [answer], through [open], keeping onShowFileChooser's contract:
      * true means a picker opened and [answer] will be called exactly once; false means none opened and [answer] is never
      * called. That the WebView then settles the page's chooser itself is reasoned from its documented contract ("false
-     * to use the default handling", whose default here is no chooser), not measured on a device. [open] throws when no picker can open (no app answers
-     * the intent, or the launcher is not registered).
+     * to use the default handling", whose default here is no chooser), not measured on a device. [open] throws when no
+     * picker can open (no app answers the intent, or the launcher is not registered).
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
         pending.begin(answer)

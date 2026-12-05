@@ -13,8 +13,9 @@ import org.junit.Test
 /**
  * kosmos#8046 slice 3 (attach): which picker a board `<input type=file>` opens. Plain JVM: FileChooserLogic has no
  * Android types. The first test runs the board's own file inputs (web/index.html: seven inputs, five accept
- * shapes), split on commas as Chromium's FileChooserParams.getAcceptTypes hands them over; the rest pin each rule with a neighbour that must land on the OTHER picker, so a rule that matched everything (or
- * nothing) cannot pass.
+ * shapes, as of this commit; theBoardsInputsHaveNotChanged fails if they change), split on commas as Chromium's
+ * FileChooserParams.getAcceptTypes hands them over. The rest pin each rule with a neighbour that must land on the
+ * OTHER picker, so a rule that matched everything (or nothing) cannot pass.
  */
 class FileChooserLogicTest {
 
@@ -35,6 +36,30 @@ class FileChooserLogicTest {
         // orgchart-file: extensions only.
         assertEquals("org chart: every file", Picker.Documents(listOf(ANY), multiple = false),
             pick(*".csv,.tsv,.xlsx,.xls,.numbers,.png,.jpg,.jpeg,.webp,.gif,.pdf,.pptx,.key".split(',').toTypedArray()))
+    }
+
+    /**
+     * The accept values theBoardsOwnInputs runs, read from web/index.html itself, so a board input added or changed
+     * fails here instead of leaving the first test pinning an old snapshot.
+     */
+    @Test fun theBoardsInputsHaveNotChanged() {
+        var dir: java.io.File? = java.io.File("").absoluteFile
+        while (dir != null && !java.io.File(dir, "web/index.html").isFile) dir = dir.parentFile
+        val html = java.io.File(requireNotNull(dir) { "web/index.html not found above the test's folder" }, "web/index.html").readText()
+        val inputs = Regex("<input\\b[^>]*\\btype=\"file\"[^>]*>").findAll(html).map { it.value }.toList()
+        val accepts = inputs.map { Regex("\\baccept=\"([^\"]*)\"").find(it)?.groupValues?.get(1) ?: "" }.sorted()
+        assertEquals(
+            "the board's file inputs changed: update theBoardsOwnInputs and this list together",
+            listOf(
+                "", "",
+                ".csv,.tsv,.xlsx,.xls,.numbers,.png,.jpg,.jpeg,.webp,.gif,.pdf,.pptx,.key",
+                ".md,text/markdown,text/plain",
+                "image/png,image/jpeg,image/webp",
+                "image/png,image/jpeg,image/webp,image/gif",
+                "image/png,image/jpeg,image/webp,image/gif",
+            ),
+            accepts,
+        )
     }
 
     @Test fun noAcceptIsEveryFile() {

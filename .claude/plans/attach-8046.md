@@ -27,7 +27,9 @@ instructions import, the org chart.
     subtype, which as a filter would likely match nothing; iter 2) opens the document picker unfiltered.
     What a phone reports as the type of a `.md` or `.numbers` file varies, and a filter that hides the right file is a
     dead end, while a wrong file picked can be noticed and picked again. A desktop browser treats accept the same way,
-    as a default filter the person can widen, so the board already meets files outside its list there.
+    as a default filter the person can widen, so the board already meets files outside its list there. Nothing on the
+    board refuses such a file by type (the instructions import shows its text first); corrected in iter 3. Chat attach
+    (no accept) therefore opens the document picker, whose photo roots still reach the person's pictures.
 - Weakest part: the board's picture inputs (several exact image types) let a person choose an image type the input does
   not list, such as HEIC. The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
@@ -53,7 +55,8 @@ instructions import, the org chart.
 
 - `FileChooserLogicTest`: the board's own inputs as Chromium splits them, each rule with a neighbour that must land on
   the other picker, the one-answer contract, `show`'s true/false contract with an opener that throws, and which
-  launcher and media type each picker reaches (`Launchers`, with recording functions).
+  launcher and media type each picker reaches (`Launchers`, with recording functions); a guard that reads the board's
+  file inputs from web/index.html and fails if they change (iter 3).
 - `./gradlew :app:testDebugUnitTest` through the heavy queue (compiles the wiring too).
 - A device check that each picker opens and returns files to the page is not run here: no emulator boot without
   Sub-Zero and Raiden, who have it tonight. Recorded as cannot-verify with that owner.
