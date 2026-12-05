@@ -40,6 +40,13 @@ test('readProcess: launcher resolved through its link against the mapped binary'
   assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude', lsof }), () => { throw new Error('ENOENT'); }), null, 'an unresolvable launcher');
 });
 
+test('readProcess asks ps and lsof by their macOS paths with the arguments that print the launcher and the mapped binary', async () => {
+  const calls = [];
+  const run = async (cmd, args) => { calls.push([cmd, ...args].join(' ')); return { ran: true, status: 0, out: cmd === '/bin/ps' ? '/Users/x/.local/bin/claude' : 'n/Users/x/.local/share/claude/versions/2.1.336' }; };
+  await cu.readProcess('123', run, () => '/Users/x/.local/share/claude/versions/2.1.337');
+  assert.deepEqual(calls, ['/bin/ps -o comm= -p 123', '/usr/sbin/lsof -p 123 -a -d txt -Fn']);
+});
+
 test('groupUpdates groups by version pair and drops agents with nothing waiting', () => {
   const g = cu.groupUpdates([['b', { running: '2.1.336', installed: '2.1.337' }], ['c', null], ['a', { running: '2.1.336', installed: '2.1.337' }], ['d', { running: '2.1.99', installed: '2.1.337' }]]);
   assert.deepEqual(g, [{ running: '2.1.99', installed: '2.1.337', agents: ['d'] }, { running: '2.1.336', installed: '2.1.337', agents: ['a', 'b'] }]);

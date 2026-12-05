@@ -1,5 +1,5 @@
 'use strict';
-/* kosmos#9977 slice 3, review round 1: the warm update reader in status.js. A reading belongs to the pid it was read
+/* kosmos#9977 slice 3: the warm update reader in status.js. A reading belongs to the pid it was read
    from: a restart (a new pane leader) clears the line at once, a read that lands for the old pid is dropped, an unread
    pid says nothing, and off macOS nothing is read. warmPaneLeaderPid is the production pid source. */
 const test = require('node:test');
@@ -32,10 +32,10 @@ test('a restart clears the line at once, and a late read for the old pid is drop
     assert.deepEqual(reads, ['100', '200'], 'the new pid was read at once, not after the TTL');
     pid = '300'; t += 1000;   // and again, before 200's read lands
     look(); await tick();
-    assert.deepEqual(reads, ['100', '200', '300'], 'review 2: the new pid waited for the old pid\'s read');
+    assert.deepEqual(reads, ['100', '200', '300'], 'the new pid waited for the old pid\'s read');
     release.get('200')(); await tick();
     assert.deepEqual(look(), [], 'a read that landed for pid 200 was shown for pid 300');
-    // Review 2: the warm pid can be minutes old. A pid whose process is gone is unread, so the line goes at once.
+    // The warm pid can be minutes old. A pid whose process is gone is unread, so the line goes at once.
     pid = '400'; t += 1000; look(); await tick();
     assert.deepEqual(look(), [{ ...U, agents: ['ann'] }], 'premise: pid 400 reads behind');
     dead.add('400'); t += 1000;
@@ -58,4 +58,23 @@ test('off macOS nothing is read, and warmPaneLeaderPid takes the login read\'s p
     assert.equal(st.warmPaneLeaderPid('zy:0.0'), null, 'no pid read');
     assert.equal(st.warmPaneLeaderPid('none:0.0'), null, 'never read');
   } finally { warm.delete('zz:0.0'); warm.delete('zy:0.0'); }
+});
+
+test('a reading is read again after the TTL, and the real liveness check reads this process as alive and a free pid as gone', async () => {
+  let n = 0;
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true, pidOf: () => '100', read: async () => { n += 1; return U; } });
+  try {
+    let t = 2e12;
+    st.computeClientUpdates([pane('cat')], t, {}); await tick();
+    assert.equal(n, 1, 'premise: one read');
+    t += 60 * 1000; st.computeClientUpdates([pane('cat')], t, {}); await tick();
+    assert.equal(n, 1, 'CONTROL: read again inside the TTL');
+    t += 10 * 60 * 1000; st.computeClientUpdates([pane('cat')], t, {}); await tick();
+    assert.equal(n, 2, 'not read again after the TTL');
+  } finally { st.setClientUpdateSeamsForTests(null); }
+  // The real check, through a seam that leaves alive unset.
+  const seen = [];
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', pidOf: (t) => (t.startsWith('me') ? String(process.pid) : '99999999'), read: async (p) => { seen.push(p); return null; } });
+  try { st.computeClientUpdates([pane('me'), pane('gone')], 3e12, {}); await tick(); } finally { st.setClientUpdateSeamsForTests(null); }
+  assert.deepEqual(seen, [String(process.pid)], 'this process read as gone, or a free pid read as alive');
 });
