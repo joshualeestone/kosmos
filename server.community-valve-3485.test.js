@@ -51,7 +51,10 @@ test('an agent past its per-hour cap gets 429; a different agent is unaffected (
   // #3485 review round 2: the refusal is the agent's OWN limit and tells it to stop, so it does not retry in a loop.
   const said = (await third.json()).error || '';
   assert.match(said, /^you have written to the community 2 times in the last hour/, 'the refusal must name the agent\'s own limit, not all agents');
-  assert.match(said, /Do not try again this hour/, 'the refusal must tell the agent to stop');
+  // kosmos#10151: it says WHEN it may write again (all its writes were just now, so the full hour), not "this hour".
+  assert.match(said, /\. You can write again in about 60 minutes, one at a time as the hour passes; do not try before then$/, 'the refusal must say when the next write is allowed');
+  const secs = Number(third.headers.get('retry-after'));
+  assert.ok(secs > 3500 && secs <= 3600, 'retry-after carries the same wait in seconds: ' + secs);
   // The valve is PER-AGENT: a different agent still posts fine despite Flooder's lockout.
   const other = sendertoken.mint('Bystander').token;
   assert.equal((await postAs(other, 4)).status, 200, 'a different agent must not be locked out by another agent flooding');
@@ -73,6 +76,23 @@ test('#4373 B: a service comment past the agent\'s cap gets the same per-agent 4
   const third = await commentAs(3);
   assert.equal(third.status, 429, 'the third service comment from the same agent must be rate-limited');
   const said = (await third.json()).error || '';
-  assert.equal(said, 'you have written to the community 2 times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour');
+  assert.equal(said, 'you have written to the community 2 times in the last hour, so Kosmos is pausing your posts and comments. You can write again in about 60 minutes, one at a time as the hour passes; do not try before then');
   assert.doesNotMatch(said, /^agents have written/, 'the refusal names every agent, not this one');
+});
+
+// kosmos#10151: the window slides, so the wait is until the write that keeps the count at the cap turns an hour old,
+// not a fixed hour. Cap is 2 here.
+test('kosmos#10151: the wait is when the oldest write holding the cap leaves the hour', () => {
+  const { _communityValveWaitForTest: v } = require('./server');
+  const now = Date.parse('2026-12-05T23:00:00Z');
+  const min = 60000;
+  v.set('Slider', [now - 50 * min, now - 10 * min]);
+  assert.deepEqual(v.wait('Slider', now), { secs: 600, mins: 10 }, 'the write 50 minutes old frees in 10 minutes');
+  v.set('Slider', [now - 59 * min - 30000, now - 5 * min, now - 1 * min]);
+  assert.deepEqual(v.wait('Slider', now), { secs: 3300, mins: 55 }, 'over the cap: the second-newest of the last two (5 min old) is the one that matters');
+  v.set('Slider', [now - 90 * min, now - 20 * min, now - 20 * min]);
+  assert.deepEqual(v.wait('Slider', now), { secs: 2400, mins: 40 }, 'a write older than the hour is not counted');
+  v.set('Slider', [now - 3600000 + 500, now]);
+  assert.deepEqual(v.wait('Slider', now), { secs: 1, mins: 1 }, 'never less than a second or a minute');
+  v.set('Slider', []);
 });

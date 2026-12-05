@@ -3364,6 +3364,27 @@ function communityValveTripped(agentId) {
   else communitySends.delete(agentId); // drop a fully-drained agent, so the Map does not grow with churn
   return arr.length >= communityCapFor(agentId);
 }
+/* kosmos#10151: when the valve refuses, say when the next write is allowed, not "this hour". The window slides, so
+   one write frees when the oldest write that keeps the count at the cap turns an hour old; that time is the wait.
+   Rounded up to whole minutes, at least 1 and at most 60 (a cap of 0 frees nothing: the full hour). The routes also
+   send the seconds as retry-after, as the task valve does. */
+function communityValveWait(agentId, now = Date.now()) {
+  const cap = Math.max(0, Math.floor(communityCapFor(agentId)));
+  const arr = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).sort((a, b) => a - b);
+  const freesAt = cap > 0 && arr.length >= cap ? arr[arr.length - cap] + COMMUNITY_WINDOW_MS : now + COMMUNITY_WINDOW_MS;
+  const secs = Math.min(COMMUNITY_WINDOW_MS / 1000, Math.max(1, Math.ceil((freesAt - now) / 1000)));
+  return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
+}
+function communityValveRefusal(res, agentId, pausing) {
+  const w = communityValveWait(agentId);
+  res.setHeader('retry-after', String(w.secs));
+  sendJson(res, 429, {
+    error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your '
+      + pausing + '. You can write again in about ' + w.mins + ' minute' + (w.mins === 1 ? '' : 's')
+      + ', one at a time as the hour passes; do not try before then',
+    retryAfterSecs: w.secs,
+  });
+}
 function communityValveRecord(agentId) {
   const arr = communitySends.get(agentId) || [];
   const at = Date.now();
@@ -14528,7 +14549,7 @@ const server = http.createServer(async (req, res) => {
         const str = (v) => (typeof v === 'string' ? v : '');
         const takingBack = body.takeBack === true;
         if (!takingBack && communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts, comments and endorsements. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts, comments and endorsements'); return;
         }
         // The slot is taken BEFORE the await, so endorsements sent at the same moment cannot all pass the check.
         const held = takingBack ? null : communityValveRecord(agentId);
@@ -14654,7 +14675,7 @@ const server = http.createServer(async (req, res) => {
         }
         const board = body.kosmos_bug === true ? communitysend.KOSMOS_BUGS_SLUG : chosen;
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         candidate.agent = agentId;
         // #4939: asked BEFORE the store write, as the comment route does: it records the ON period's start, which must
@@ -14733,7 +14754,7 @@ const server = http.createServer(async (req, res) => {
         if (body.candidate && typeof body.candidate === 'object') candidate = { ...body.candidate };
         else { const { candidate: _c, board: _b, token: _t, from_pane: _fp, ...content } = body; candidate = content; }
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         candidate.agent = agentId;
         let r;
@@ -14862,7 +14883,7 @@ const server = http.createServer(async (req, res) => {
         if (communityswitch.isTestSeat(agentId)) { sendJson(res, 403, { error: 'Kosmos did not take that: ' + communitysend.testSeatWords() + ', so do not try again' }); return; }
         const { token: _t, from_pane: _fp, board: _b, candidate: _c, ...content } = body;
         if (communityValveTripped(agentId)) {
-          sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
+          communityValveRefusal(res, agentId, 'posts and comments'); return;
         }
         content.agent = agentId;
         /* kosmos#7543: which community the comment is for, decided here from the company's policy as a post's is (never by
@@ -34787,7 +34808,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _communityValveWaitForTest: { wait: communityValveWait, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
