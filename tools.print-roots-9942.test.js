@@ -1065,3 +1065,32 @@ test('kosmos#10018 short loop: --json carries the outcome and the not-proof sent
   const o2 = []; roots.print(roots.report(base), (l) => o2.push(l));
   assert.match(o2[o2.length - 1], /^NOT A SANDBOX: .* Stop:/);
 });
+
+test('kosmos#9942 (measured 12-05): the TMPDIR row says where a temp folder of its own goes, and a TMPDIR only inside a moved HOME stays real', { skip: WIN ? 'the test folders sit in AppData\\Local\\Temp, an account tree' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const env = sandboxEnv(dir); delete env.AGENT_WORKFORCE_HOME;   // a tester who moves HOME alone
+  const keys = (out) => JSON.parse(out).flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
+  const cli = (e) => { fs.mkdirSync(e.TMPDIR, { recursive: true }); return cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env: e, encoding: 'utf8' }); };
+  // 1. following the row's advice (inside a SANDBOX_VARS folder) is a temp folder of its own, from the command line
+  const t1 = path.join(env.AGENT_WORKFORCE_DATA, 'tmp');
+  assert.deepEqual(keys(cli({ ...env, TMPDIR: t1, TEMP: t1, TMP: t1 }).stdout), [], 'a TMPDIR inside AGENT_WORKFORCE_DATA read as shared');
+  // 2. a TMPDIR only inside the moved HOME stays a real temp folder: it cannot be told from one the shell already had
+  //    (review 2: a rule that trusted it called a person's inherited pam_tmpdir or company temp folder safe)
+  const r2 = keys(cli(env).stdout);
+  assert.ok(r2.some((k) => /^tmpdir:/.test(k)), 'a TMPDIR only inside a moved HOME was taken as the sandbox\'s own: ' + r2.join(', '));
+  // 3. the row names where to put it, and the advice is true for every folder it names (review 3: "AGENT_WORKFORCE_*
+  //    folders" was wider than the code, RUNNERS_DIR still read shared)
+  const r3 = roots.report(env);
+  const row = r3.flagged.find((x) => x.key === 'tmpdir:TMPDIR') || (r3.rows || []).find((x) => x.key === 'tmpdir:TMPDIR');
+  const named = roots.SANDBOX_VARS.filter((k) => row && row.source.includes(k));
+  assert.deepEqual(named, roots.SANDBOX_VARS, 'the TMPDIR row does not name every folder a temp folder of its own may go in');
+  // review 4: and it names no other variable, which the loop below would never check
+  const others = (row.source.match(/\bAGENT_WORKFORCE_[A-Z_]+/g) || []).filter((v) => !roots.SANDBOX_VARS.includes(v));
+  assert.deepEqual(others, [], 'the TMPDIR row names a folder the advice was never checked for');
+  for (const k of named) {
+    const e = { ...env, [k]: env[k] || path.join(dir, 'own-' + k.toLowerCase()) };
+    const t = path.join(e[k], 'tmp-' + k.toLowerCase());
+    const tmpRows = keys(cli({ ...e, TMPDIR: t, TEMP: t, TMP: t }).stdout).filter((x) => /^tmpdir:/.test(x));
+    assert.deepEqual(tmpRows, [], 'the row says ' + k + ', and a TMPDIR inside it still read as a real temp folder');
+  }
+});
