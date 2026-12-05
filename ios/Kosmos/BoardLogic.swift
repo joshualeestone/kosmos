@@ -2759,6 +2759,43 @@ enum Board {
 
     static let maxFiles = 10
     static let maxFileBytes = 100 * 1024 * 1024
+    // kosmos#9923: why a pasted item was not added, in the words shown above the composer. Here, beside the limits, so
+    // every LogicTests runner that compiles BoardClient (which names it) has it (review 3).
+    struct PasteRefusal: Error, Equatable { let line: String }
+
+    // kosmos#9923: a pasted item as a file of its own, read as the type PastedFile chose (never into memory), checked
+    // against the size limit before Kosmos copies it, then moved (or, where the move is refused, copied) under its name
+    // into a folder of its own under the client's uploads folder, which launch and an account switch empty. iOS's own
+    // copy goes when the handler returns. Here, not beside the tray, so LogicTests can drive it (review 7).
+    static func loadPasted(_ item: NSItemProvider, as type: String, name: String, root: URL, unreadable: String,
+                           sizeOf: @escaping (URL) -> Int? = freshSize) async -> Result<URL, PasteRefusal> {
+        await withCheckedContinuation { done in
+            _ = item.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+                guard let url else { done.resume(returning: .failure(PasteRefusal(line: unreadable))); return }
+                if let line = uploadRefusal(size: sizeOf(url), waiting: 0) { done.resume(returning: .failure(PasteRefusal(line: line))); return }
+                let folder = root.appendingPathComponent("pasted-\(UUID().uuidString)", isDirectory: true)
+                // The name is the copying app's: made safe as every saved file's is, so "../x" or "a/b" stays in its own
+                // folder and a long one fits (review 8).
+                let file = folder.appendingPathComponent(savedName(name))
+                do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    do { try FileManager.default.moveItem(at: url, to: file) } catch { try FileManager.default.copyItem(at: url, to: file) }
+                    done.resume(returning: .success(file))
+                } catch {
+                    try? FileManager.default.removeItem(at: folder)
+                    done.resume(returning: .failure(PasteRefusal(line: unreadable)))
+                }
+            }
+        }
+    }
+
+    // The folders of pasted items read but never taken (the x, the limit, another account): removed once the adds end.
+    // One already taken was removed as it was read, so removing it again does nothing.
+    static func removeUnsent(_ loads: [Task<Result<URL, PasteRefusal>, Never>]) async {
+        for load in loads {
+            if case .success(let url) = await load.value { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        }
+    }
     // #6734: a file this large may outlast the Mac's or a relay's wait on a slow connection.
     static let slowFileBytes = 25 * 1024 * 1024
     static let uploadTimeout: TimeInterval = 300

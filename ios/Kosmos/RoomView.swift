@@ -1711,7 +1711,8 @@ struct RoomView: View {
                       add: { await addFromTray($0, number: $1) },
                       remove: { client.unattach($0, for: attachKey) },
                       onCameraTapped: { cameraEpoch = client.chatEpoch },
-                      onCameraDenied: { if cameraEpoch == client.chatEpoch { client.attachLine[attachKey] = Board.cameraDeniedLine } }) { choice in
+                      onCameraDenied: { if cameraEpoch == client.chatEpoch { client.attachLine[attachKey] = Board.cameraDeniedLine } },
+                      onPaste: { addPasted($0) }) { choice in
                 switch choice {
                 // Review 11: not after an account or computer switch during iOS's camera prompt (the photo could not be sent).
                 case .camera: if cameraEpoch == client.chatEpoch { showCamera = true }
@@ -1762,6 +1763,29 @@ struct RoomView: View {
         client.attachLine[attachKey] = nil
         await client.addEach(urls, key: attachKey) { _, url in
             await store.attach(.file(url), epoch: epoch, to: project.id)
+        }
+    }
+
+    // kosmos#9923: the tray's Paste, as the chat's (ChatView.addPasted).
+    private func addPasted(_ items: [NSItemProvider]) {
+        let epoch = client.chatEpoch
+        let at = Date()
+        let plan = PastedFile.plan(items.map(\.registeredTypeIdentifiers), waiting: countedFiles, maxFiles: Board.maxFiles,
+                                   limitLine: Board.uploadRefusal(size: nil, waiting: Board.maxFiles))
+        client.attachLine[attachKey] = plan.line
+        let readable = plan.take.compactMap { i in PastedFile.readType(items[i].registeredTypeIdentifiers).map { (items[i], $0) } }
+        guard !readable.isEmpty else { return }
+        let root = client.uploadsRoot
+        // Review 3: every item is read now, while the pasteboard is still the one pasted, and goes up on its turn.
+        let loads = readable.enumerated().map { i, pair in
+            Task { await Board.loadPasted(pair.0, as: pair.1, name: PastedFile.name(suggested: pair.0.suggestedName, type: pair.1, at: at, number: i + 1),
+                                        root: root, unreadable: PastedFile.unreadableLine) }
+        }
+        Task {
+            await client.addEach(loads, key: attachKey) { _, load in
+                await store.attach(.pasted(load: { await load.value }), epoch: epoch, to: project.id)
+            }
+            await Board.removeUnsent(loads)
         }
     }
 

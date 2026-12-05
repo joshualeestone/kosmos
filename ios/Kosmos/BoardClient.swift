@@ -459,6 +459,8 @@ final class BoardClient: ObservableObject {
     private let macStore: SessionStore
     private let cookies: HTTPCookieStorage
     private let env: Environment
+    // kosmos#9923: where a pasted item is put while it waits, the folder launch and an account switch empty.
+    var uploadsRoot: URL { env.uploads }
     private var loop: Task<Void, Never>?
     // Bumped by every start and stop, so a run that was cancelled cannot write the screen afterwards.
     private var generation = 0
@@ -1147,6 +1149,9 @@ final class BoardClient: ObservableObject {
     enum Pick {
         case file(URL)
         case photo(load: () async -> (name: String, data: Data)?)
+        // kosmos#9923: a file pasted from another app, copied by its load into a folder of its own (removed here once
+        // read), so its size is checked before it is copied again and it is never read whole into memory.
+        case pasted(load: () async -> Result<URL, Board.PasteRefusal>)
     }
 
     // Sends one pick to the Mac for this agent's next message, counted as on its way from the moment this is called (a
@@ -1200,6 +1205,14 @@ final class BoardClient: ObservableObject {
                 prepared = await Self.offMain { Board.prepareUpload(data: data, name: name, root: root) }
             } else {
                 prepared = .refused("We could not read that photo.")
+            }
+        case .pasted(let load):
+            switch await load() {
+            case .success(let url):
+                prepared = await Self.offMain { Board.prepareUpload(from: url, root: root) }
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            case .failure(let refused):
+                prepared = .refused(refused.line)
             }
         }
         defer { if case .ready(let file, _, _, _) = prepared { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
