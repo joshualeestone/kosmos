@@ -10,7 +10,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * Two kinds of screen. The first tests use a BUILT one: the real 2.1.296 Bash capture, with its reason line replaced by
  * the sentence Claude Code 2.1.337's own code writes for this check ("Claude requested permissions to edit <path> which
  * is a sensitive file.") and option 2 by the label the card measured; it carries the variants (a wrapped and framed
- * reason, the other sentence, the other wording). The last tests use two screens CAPTURED on 2.1.337
+ * reason, the other sentence, the unmarked "don't ask again" wording). The last tests use two screens CAPTURED on 2.1.337
  * (test-support/claude-screens), the .git prompt and an outside-folder prompt with the same label.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
@@ -91,8 +91,9 @@ test('status: on a sensitive-file prompt the saved-rule option is marked asksAga
   // Claude Code's other sentence for the same check.
   assert.deepEqual(marks(screen(" Path '/Users/casey/proj/.git/x' resolves near a sensitive file under quote-stripping and cannot be statically validated; requires manual approval")),
     [[1, false, false], [2, true, true], [3, true, false], [4, false, false]]);
-  // The other saved-rule wording ("don't ask again for") on the same prompt.
-  assert.deepEqual(marks(screen(' ' + REASON, 'Yes, and don’t ask again for: mkdir *')), [[1, false, false], [2, true, true], [3, true, false], [4, false, false]]);
+  // CONTROL: "don't ask again for <command>" on the same prompt is not marked: only the folder rule was measured as
+  // ignored, and a command rule may well last, so it keeps its button.
+  assert.deepEqual(marks(screen(' ' + REASON, 'Yes, and don’t ask again for: mkdir *')), [[1, false, false], [2, true, false], [3, true, false], [4, false, false]]);
 });
 
 test('status: CONTROLS: no sensitive-file reason in the box, no mark', () => {
@@ -186,5 +187,15 @@ test('real 2.1.337 screens: the thread serves 1, 3, 4 on the .git prompt and all
     const r = await post({ text: '2', chose: 'Yes, and always allow access to /Users/casey/outside3 from this project', asked: back.asked, lasting: true });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(calls.keys(), ['2']);
+  });
+});
+
+test('press: an unconfirmed press of the asks-again choice gets the asks-again refusal, not "press again"', async () => {
+  await withPrompt(SENSITIVE, async (calls) => {
+    const back = await getThread();
+    const r = await post({ text: '2', chose: ALWAYS, asked: back.asked });   // no lasting: true
+    assert.equal(r.status, 409, JSON.stringify(r.json));
+    assert.match(JSON.stringify(r.json), /asks again for this kind of request/, 'the second-press refusal came first: ' + JSON.stringify(r.json));
+    assert.deepEqual(calls.keys(), [], 'a key went out');
   });
 });

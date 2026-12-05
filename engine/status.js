@@ -3152,13 +3152,14 @@ function claudePermissionPromptKind(text) {
    "Yes, and always allow access to <folder>/.git from this project" was chosen, on the board and on the agent's own
    screen alike, and no settings file written). Its reason is one of two sentences in Claude Code's own code (2.1.337):
    "Claude requested permissions to edit <path> which is a sensitive file." and "Path '<path>' resolves near a sensitive
-   file under quote-stripping ...". Read from the box only: the lines between its top rule (or the agent's last
-   transcript line) and the question, each line's "│" frame taken off, joined, so a sentence wrapped across two lines
-   still matches. A false match only leaves an always-allow button off a prompt; it never offers one. */
+   file under quote-stripping ...". Read from the whole box (command and description included), never the transcript
+   above it: the lines between its top rule (or the agent's last transcript line) and the question, each line's "│"
+   frame taken off, joined, so a sentence wrapped across two lines still matches. A false match only leaves an
+   always-allow button off a prompt; it never offers one. */
 const CLAUDE_SENSITIVE_REASON = /\bwhich is a sensitive file\b|\bresolves near a sensitive file\b/i;
-/* The options that save a rule (an allow rule, a folder) rather than switch a mode: the ones a safety check ignores.
-   "switch to auto mode" and "accept edits" are left as they are: a mode was not measured on a sensitive prompt. */
-const CLAUDE_SAVED_RULE_OPTION = /^Yes, and (?:always allow\b|don[’']t ask again\b)/;
+/* The one saved rule measured as ignored on this prompt: "Yes, and always allow access to <folder>". Every other option
+   ("don't ask again for <command>", "switch to auto mode", "accept edits") is left as it is: not measured here. */
+const CLAUDE_SAVED_RULE_OPTION = /^Yes, and always allow\b/;
 function claudeSensitiveFileBox(lines, q) {
   const box = [];
   for (let i = q - 1; i >= 0 && i >= q - 40; i -= 1) {

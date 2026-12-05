@@ -23835,8 +23835,8 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#10034: a saved rule Claude Code's own safety check ignores (status.claudePermissionPrompt's asksAgain) is
          not served, so neither the page nor the phone offers "always allow" where Claude Code asks again anyway.
          Left out after dmPressable, which compares the two menu readers' whole lists. */
-      options: guideThread && Array.isArray(options) ? options.map((o) => (o && typeof o.label === 'string' ? { ...o, label: guideMasked(guideName, o.label) } : o))
-        : Array.isArray(options) ? options.filter((o) => !(o && o.asksAgain === true)) : options,
+      options: Array.isArray(options) ? options.filter((o) => !(o && o.asksAgain === true))
+        .map((o) => (guideThread && o && typeof o.label === 'string' ? { ...o, label: guideMasked(guideName, o.label) } : o)) : options,
       /* #5406 part 2 slice C: the question's identity (chat.questionAbove, the twin of the check the POST makes), sent
          with the options so a button press names the question it was drawn for; the page never re-derives it. Null in
          the setup guide's thread: everything served there is masked (#3769), and this is unmasked screen text. Claude
