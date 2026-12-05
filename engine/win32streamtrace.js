@@ -28,17 +28,37 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 function traceDir() { return path.join(store.ROOT, 'win32-trace'); }
 
-/** The shape of one stream event, with nothing anyone wrote in it. */
-function shapeOf(e) {
+/* Only a word made of these, up to 40 long, is kept from the stream (a type, subtype or stop reason); anything else is
+   '?', so "never words" holds by construction, whatever a runner puts there. */
+const WORD = /^[A-Za-z0-9_.-]{1,40}$/;
+function word(v) { return typeof v === 'string' && WORD.test(v) ? v : '?'; }
+const IDS_MAX = 10000;   // tool-call ordinals kept per tracer; past it the map starts over (ordinals keep counting)
+
+/**
+ * The shape of one stream event, with nothing anyone wrote in it. `ordinal(id)`, when given, turns a tool call's id into
+ * a small number (the same id, the same number), so a call and its result pair up in the trace without the id itself.
+ */
+function shapeOf(e, ordinal) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return { type: e === null ? 'null' : typeof e };
-  const s = { type: typeof e.type === 'string' ? e.type.slice(0, 40) : typeof e.type };
-  if (typeof e.subtype === 'string') s.subtype = e.subtype.slice(0, 40);
+  const s = { type: typeof e.type === 'string' ? word(e.type) : typeof e.type };
+  if (typeof e.subtype === 'string') s.subtype = word(e.subtype);
   if (e.parent_tool_use_id) s.parent = true;
   const m = e.message && typeof e.message === 'object' ? e.message : null;
-  if (m && typeof m.stop_reason === 'string') s.stop = m.stop_reason.slice(0, 40);
-  if (m && Array.isArray(m.content)) s.blocks = m.content.map((c) => (c && typeof c.type === 'string' ? c.type.slice(0, 30) : '?')).slice(0, 50);
-  else if (m && typeof m.content === 'string') s.blocks = ['string'];
+  if (m && typeof m.stop_reason === 'string') s.stop = word(m.stop_reason);
+  if (m && Array.isArray(m.content)) {
+    s.blocks = m.content.slice(0, 50).map((c) => {
+      const t = c && typeof c.type === 'string' ? word(c.type) : '?';
+      if (typeof ordinal !== 'function' || !c) return t;
+      if (t === 'tool_use' && typeof c.id === 'string') return t + '#' + ordinal(c.id);
+      if (t === 'tool_result' && typeof c.tool_use_id === 'string') return t + '>' + ordinal(c.tool_use_id);
+      return t;
+    });
+  } else if (m && typeof m.content === 'string') s.blocks = ['string'];
   if (typeof e.is_error === 'boolean') s.is_error = e.is_error;
+  /* The flags the publisher reads to tell a refused or failed turn: only whether each is there. */
+  if (e.is_api_error_message === true || e.isApiErrorMessage === true || (m && (m.is_api_error_message === true || m.isApiErrorMessage === true))) s.apiErrMsg = true;
+  if (e.error === 'authentication_failed') s.authFailed = true;
+  if (e.api_error) s.apiError = true;
   return s;
 }
 
@@ -55,26 +75,43 @@ function traced(name, publisher, opts) {
   try { key = store.safeKey(name); } catch { return publisher; }
   let checkedAt = -Infinity;
   let on = false;
-  let size = null;   // the trace file's size, read once at each flag check and then kept here (no stat per call)
+  let size = 0;        // the trace file's size, read at each flag check and then kept here (no stat per call)
+  let full = false;    // once the cap is reached: no more lines until the file is deleted or cut
+  let fullAt = 0;      // the file's size when it filled
+  const ids = new Map();
+  let nextId = 0;
+  function ordinal(id) {
+    if (!ids.has(id)) { if (ids.size >= IDS_MAX) ids.clear(); nextId += 1; ids.set(id, nextId); }
+    return ids.get(id);
+  }
   function fileOf() { return path.join(dir(), key + '.jsonl'); }
   function enabled() {
     const t = now();
     if (t - checkedAt >= FLAG_CHECK_MS) {
       checkedAt = t;
       try { on = fs.existsSync(path.join(dir(), key + '.on')); } catch { on = false; }
-      /* Re-read at each check, so a file deleted (or cut) while the flag stays on starts a new allowance. */
-      if (on) { try { size = fs.statSync(fileOf()).size; } catch { size = 0; } }
+      if (on) {
+        let now_ = 0;
+        try { now_ = fs.statSync(fileOf()).size; } catch { now_ = 0; }
+        /* A full file starts a new allowance only when it was deleted or cut; one already at the cap (a restart) stays full. */
+        if (full && now_ < fullAt) full = false;
+        if (!full && now_ >= maxBytes) { full = true; fullAt = now_; }
+        size = now_;
+      }
     }
     return on;
   }
   function record(call, extra) {
     try {
-      if (!enabled() || size === null || size >= maxBytes) return;
+      if (!enabled() || full) return;
       const line = JSON.stringify({ t: new Date(now()).toISOString(), call, ...(typeof extra === 'function' ? extra() : extra || {}) }) + '\n';
+      const marker = JSON.stringify({ t: new Date(now()).toISOString(), call: 'trace-full' }) + '\n';
       const bytes = Buffer.byteLength(line);
-      if (size + bytes > maxBytes) {
-        size = maxBytes;   // full: this line is the last until the next check finds room
-        fs.appendFileSync(fileOf(), JSON.stringify({ t: new Date(now()).toISOString(), call: 'trace-full' }) + '\n');
+      /* Room is always kept for the one marker, so the file never passes the cap. */
+      if (size + bytes + Buffer.byteLength(marker) > maxBytes) {
+        fs.appendFileSync(fileOf(), marker);
+        size += Buffer.byteLength(marker);
+        full = true; fullAt = size;
         return;
       }
       fs.appendFileSync(fileOf(), line);
@@ -86,8 +123,10 @@ function traced(name, publisher, opts) {
     const fn = publisher[k];
     if (typeof fn !== 'function') { wrapped[k] = fn; continue; }
     wrapped[k] = function tracedCall(...args) {
-      if (k === 'event') record('event', () => shapeOf(args[0]));   // shaped only when it is written
-      else if (k === 'started') record('started', { pid: Number.isInteger(args[0]) ? args[0] : null });
+      if (k === 'event') record('event', () => shapeOf(args[0], ordinal));   // shaped only when it is written
+      /* The publisher branches on whether a session id came, and on keepEarlier: kept as booleans, never the id. */
+      else if (k === 'started') record('started', { pid: Number.isInteger(args[0]) ? args[0] : null, sid: typeof args[1] === 'string' && args[1] !== '' });
+      else if (k === 'restarting') record('restarting', { keepEarlier: !!(args[0] && args[0].keepEarlier) });
       else record(k);
       return fn.apply(publisher, args);
     };

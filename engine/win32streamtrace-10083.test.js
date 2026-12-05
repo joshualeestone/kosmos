@@ -64,11 +64,12 @@ test('on: each call recorded in order with its time, shapes only, and never a wo
   const lines = text.trim().split('\n').map((l) => JSON.parse(l));
   assert.deepStrictEqual(lines.map((l) => l.call), ['started', 'wrote', 'wroteUntracked', 'event', 'event', 'event', 'event', 'rekey', 'stopped']);
   assert.strictEqual(lines[0].pid, 4242);
+  assert.strictEqual(lines[0].sid, true, 'only whether a session id came');
   assert.strictEqual(lines[0].t, '2026-12-05T18:00:00.000Z');
   assert.strictEqual(lines[1].t, '2026-12-05T18:00:00.005Z');
   assert.deepStrictEqual(lines[3], { t: lines[3].t, call: 'event', type: 'system', subtype: 'init' });
   assert.deepStrictEqual(lines[4], { t: lines[4].t, call: 'event', type: 'assistant', stop: 'end_turn', blocks: ['thinking', 'text'] });
-  assert.deepStrictEqual(lines[5], { t: lines[5].t, call: 'event', type: 'user', parent: true, blocks: ['tool_result'] });
+  assert.deepStrictEqual(lines[5], { t: lines[5].t, call: 'event', type: 'user', parent: true, blocks: ['tool_result>1'] });
   assert.deepStrictEqual(lines[6], { t: lines[6].t, call: 'event', type: 'result', subtype: 'success', is_error: false });
   assert.strictEqual(calls.length, 9, 'every call still reached the publisher');
 });
@@ -138,4 +139,67 @@ test('flag off: an event is never shaped (no cost but the clock)', () => {
   const e = { type: 'assistant', get message() { touched += 1; return { content: [] }; } };
   p.event(e);
   assert.strictEqual(touched, 0);
+});
+
+test('a tool call and its result pair up by a small number, never by the id', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_AAA', input: { command: SECRET } }, { type: 'tool_use', id: 'toolu_BBB' }] } });
+  p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_BBB' }] } });
+  p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_ZZZ' }] } });   // matches no call
+  p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_AAA' }] } });
+  const text = fs.readFileSync(s.file, 'utf8');
+  assert.ok(!/toolu_|never to be kept/.test(text));
+  const b = text.trim().split('\n').map((l) => JSON.parse(l).blocks);
+  assert.deepStrictEqual(b, [['tool_use#1', 'tool_use#2'], ['tool_result>2'], ['tool_result>3'], ['tool_result>1']]);
+});
+
+test('the refusal flags the publisher reads are kept as flags', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.event({ type: 'assistant', error: 'authentication_failed', message: { is_api_error_message: true, content: [] } });
+  p.event({ type: 'result', is_error: true, api_error: { message: SECRET } });
+  const [a, r] = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(a.apiErrMsg, true); assert.strictEqual(a.authFailed, true);
+  assert.strictEqual(r.apiError, true); assert.strictEqual(r.is_error, true);
+  assert.ok(!JSON.stringify(r).includes('never to be kept'));
+});
+
+test('restarting keeps only whether earlier messages carry over', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const calls = [];
+  const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
+  p.restarting({ keepEarlier: true, why: SECRET });
+  p.restarting();
+  const l = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+  assert.deepStrictEqual(l.map((x) => x.keepEarlier), [true, false]);
+  assert.ok(!JSON.stringify(l).includes('never to be kept'));
+  assert.strictEqual(calls[0][1].keepEarlier, true, 'the publisher still gets the argument');
+});
+
+test('a word from the stream that is not a plain word is kept as ?', () => {
+  assert.deepStrictEqual(shapeOf({ type: 'system', subtype: 'hello there, ' + SECRET }), { type: 'system', subtype: '?' });
+  assert.deepStrictEqual(shapeOf({ type: 'x'.repeat(41) }), { type: '?' });
+});
+
+test('full stays full: exactly one marker, never past the cap, however long it runs', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const max = 400;
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: max });
+  for (let i = 0; i < 50; i += 1) { p.wrote(); if (i % 5 === 0) s.clock.step(FLAG_CHECK_MS); }
+  const text = fs.readFileSync(s.file, 'utf8');
+  assert.strictEqual((text.match(/trace-full/g) || []).length, 1);
+  assert.ok(Buffer.byteLength(text) <= max, Buffer.byteLength(text) + ' bytes');
+  const p2 = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: Buffer.byteLength(text) });   // a restart on a full file
+  p2.wrote(); s.clock.step(FLAG_CHECK_MS); p2.wrote();
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8'), text);
+});
+
+test('the supervisor wraps its one production publisher in the trace', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'win32supervisor.js'), 'utf8');
+  assert.match(src, /stream:\s*require\('\.\/win32streamtrace'\)\.traced\(spec\.name,\s*require\('\.\/win32streamstate'\)\.publisher\(spec\.name,/);
 });
