@@ -73,7 +73,8 @@ const KEEP = process.env.FEDPROOF_KEEP === '1';
 // The bounded waits, worst case: coordinator 60 + relay 30 + 2 boards x 60 + 4 codes x 20 + P's waiting list 60
 // + the console's Allow 45 + K's join 30 + the two audit polls 2 x 20 + K's first report (at worst the next 5-minute tick
 // after the join, plus 90) 390 + a retried first sign-in 90 = 945 s, before HTTP timeouts (90 s each). 19 min leaves
-// room for two.
+// room for two. FEDPROOF_ROTATE=1 adds two backup runs (180 s each at worst) and one 30 s child, 390 s more, which
+// at the very worst is past the 19 min; a run that slow goes red on the watchdog, never green.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 19 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 // Round 11: a synchronous child (the preflight, dev-cert, org-create) blocks the watchdog's timer, so each has its own.
@@ -755,7 +756,7 @@ async function main() {
     }
   }
 
-  // kosmos#5744 (FEDPROOF_ROTATE=1): K LOSES its backup key (a new install, a lost keychain) and backs up again.
+  // kosmos#5744 (FEDPROOF_ROTATE=1): K LOSES its backup key (the key folder is gone; its backup state and device key stay) and backs up again.
   // The coordinator keeps one member key per epoch and lets a member start the next epoch once a day, so:
   //   R1  the key file is gone from K; the coordinator holds the one key of epoch 1 (control).
   //   R2  the next backup does NOT go up: K asks for epoch 2 and is told to wait (the day rule). Nothing new is stored.
@@ -769,11 +770,11 @@ async function main() {
     const dbFile = fs.readdirSync(coordData).map((f) => path.join(coordData, f)).find((f) => /\.(db|sqlite3?)$/.test(f));
     const keyRows = () => {
       const db = new DatabaseSync(dbFile, { readOnly: true });
-      try { return db.prepare('SELECT account_id, epoch, hex(member_public) AS pub, hex(wrap_org) AS wrap, hex(member_key_sig) AS sig, created_at FROM org_member_backup_keys WHERE org_id = ? ORDER BY epoch').all(orgId); } finally { db.close(); }
+      try { db.exec('PRAGMA busy_timeout = 5000'); return db.prepare('SELECT account_id, epoch, hex(member_public) AS pub, hex(wrap_org) AS wrap, hex(member_key_sig) AS sig FROM org_member_backup_keys WHERE org_id = ? ORDER BY epoch').all(orgId); } finally { db.close(); }
     };
     const manifests = () => {
       const db = new DatabaseSync(dbFile, { readOnly: true });
-      try { return db.prepare('SELECT object_key, sha256, size FROM backup_manifests WHERE org_id = ? ORDER BY rowid').all(orgId); } finally { db.close(); }
+      try { db.exec('PRAGMA busy_timeout = 5000'); return db.prepare('SELECT object_key, sha256, size FROM backup_manifests WHERE org_id = ? ORDER BY rowid').all(orgId); } finally { db.close(); }
     };
     const bucketIndex = async () => { const i = await http(BUCKET.base, 'GET', '/_index'); return Array.isArray(i.json) ? i.json : []; };
     const runOnce = () => {
@@ -794,7 +795,9 @@ async function main() {
     // R1. the loss.
     // Review 1: the folder's path comes from run-once's own answer, so it is deleted only when it is inside this
     // run's sandbox. Anywhere else it could be a real computer's backup keys, which nothing else holds a copy of.
-    const inSandbox = path.resolve(keyDir).startsWith(fs.realpathSync(SANDBOX) + path.sep) || path.resolve(keyDir).startsWith(path.resolve(SANDBOX) + path.sep);
+    // Review 2: by the folder's REAL path (links followed), against the sandbox's real path.
+    const realKeyDir = fs.existsSync(keyDir) ? fs.realpathSync(keyDir) : path.resolve(keyDir);
+    const inSandbox = realKeyDir.startsWith(fs.realpathSync(SANDBOX) + path.sep);
     const hadKey = inSandbox && fs.existsSync(keyDir) && fs.readdirSync(keyDir).length > 0;
     if (inSandbox) fs.rmSync(keyDir, { recursive: true, force: true });
     else info('NOT deleted: ' + keyDir + ' is not inside the sandbox ' + SANDBOX);

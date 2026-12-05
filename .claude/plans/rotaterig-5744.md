@@ -11,7 +11,7 @@ bucket) has been able to run a company backup since 12-03. This adds the lost-ke
 - R1 (2 checks): K's `backupkeys` folder is deleted; the coordinator holds one member key, epoch 1 (control).
 - R2 (4): a new file is written, then one backup run. It does not go up; the coordinator still holds only epoch 1 with
   the same key; the bucket has nothing new; the refusal is the rotation wait.
-- R3 (6): a day is made to pass, then up to three backup runs. The backup goes up; the coordinator holds epoch 1
+- R3 (6): a day is made to pass, then ONE backup run (since review 1). The backup goes up; the coordinator holds epoch 1
   unchanged and a new key at epoch 2 for the same member; every object of the first backup is still in the bucket at
   the same size; the new manifest is under epoch 2; every new object is under epoch 2.
 Without the switch the run is the 30 checks it was. `STEP_CHECKS` gains the three steps only under the switch, so the
@@ -31,7 +31,7 @@ Both are files of the throwaway sandbox.
 - A separate harness file: it would copy most of the 800 lines (sign-up, join, teardown), and
   `tools.fedproof-helpers-in-sync-6287.test.js` exists because such copies drift.
 
-## Measured (12-04, relay main b4b7c103f8, kosmos main 5d58bac782 plus this change)
+## Measured first (12-04, at 4736d26c3c, when R3 still made up to three runs; superseded by the section after it)
 - `FEDPROOF_ROTATE=1`: VERDICT PASS 42 of 42, twice.
 - Default: VERDICT PASS 30 of 30.
 - Control, the ageing set to 0 seconds (K's wait still set to the past): 38 of 42. The four R3 checks that need the
@@ -47,12 +47,18 @@ Both are files of the throwaway sandbox.
 - Fixed in 60f003d461 (the child reads the wait back and says "now past" only for the stored past value):
   42 of 42 with the fix; control B again 37 of 42, that check red with "NOT moved" beside the same four.
 - Default (no `FEDPROOF_ROTATE`) at 60f003d461: 30 of 30.
+- After the review 2 fixes (real-path sandbox check, a busy wait on the two reads): 42 of 42 with the switch, 30 of 30
+  without, both on 12-05.
 
 ## Not proven
 - That the company can still open the first backup after the member moved to epoch 2. That is a restore (#5536).
   R3 shows only that its objects and its key row are untouched.
 - Production. Company backup is off there (#8526).
 - A key lost in the middle of an upload, or two losses in two days.
+- That K did not TRY to write a first-backup object again. The check reads the bucket's index (same key, size and
+  time), and the fake bucket refuses a second write of a key it holds, so an attempt would leave no trace there.
+- That the epoch 2 key on the coordinator is the one K now holds on disk. "A new key" is read from the coordinator
+  only, where two rows can never share a key anyway.
 
 ## Weakest premise
 That deleting the `backupkeys` folder is what "lost its key" looks like on a real computer. A new install also loses
