@@ -86,6 +86,14 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   commandGate, made once per switch beside a restart that costs more.
 - The account move has the same old sentence after its own restart: kosmos#9984, reusing switchsettle.
 - The auto-compact label is taken only when no Bypass row sits below its heading (the newest dialog names it).
+- A switch that stopped at a question (or was not seen at its prompt) shows Close at once, not the gold Done: the person
+  still has something to do. The engine's sentence carries what.
+- A pid unreadable before the restart lets any later pid count. Kept, not dropped to "no watch": the restart replaces
+  the pane synchronously before the first read, and 'prompt' needs the box for 3 s; dropping the watch would bring back
+  the old false "ready" every time the read fails.
+- The idle composer is told from an option row by its no-break space (composerText's own key, used across the board).
+  A composer drawn with a plain space over a confirm footer would read as a dialog: needs_you and no typing, the safe
+  side.
 
 ## Validation
 

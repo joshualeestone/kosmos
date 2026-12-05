@@ -107,6 +107,8 @@ test('kosmos#9948: no wake hello unless the engine saw the prompt (or did not wa
     const got = await change(w);
     assert.equal(hellos, greets ? 1 : 0, `reached ${r}: the wake hello was ${greets ? 'not ' : ''}sent`);
     assert.equal(got.msg, greets ? 'Restarted on Claude. Waking them…' : because, `reached ${r}: the dialog line`);
+    // Stopped at a question (or unseen): Close, shown at once, because the person still has something to do; no gold Done.
+    if (!greets) { assert.equal(got.keep.textContent, 'Close', `reached ${r}: the button`); assert.equal(got.keep.hidden, false); }
   }
 });
 
