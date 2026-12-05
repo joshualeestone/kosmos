@@ -30,8 +30,8 @@
 #
 # The newest iOS runtime the selected Xcode's simulator SDK can run, and the smallest iPhone it offers (the least room above the keyboard). The simulator is
 # new for each run and deleted at the end, and so are its own build and the results (--keep keeps them; a --products folder
-# is never deleted). SignInUITests is left
-# out: it needs a real account (ios/tools/ui-signin.sh). The keyboard checks need the on-screen keyboard, so a run stops if
+# is never deleted). SignInUITests and ReviewSignInUITests are left
+# out: they need a real account (ios/tools/ui-signin.sh, ios/tools/ui-review-signin.sh). The keyboard checks need the on-screen keyboard, so a run stops if
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
 # kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second

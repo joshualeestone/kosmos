@@ -14,7 +14,7 @@ final class ReviewSignInUITests: XCTestCase {
               let passFile = env["KOSMOS_UI_REVIEW_PASSWORD_FILE"], !passFile.isEmpty else {
             throw XCTSkip("run by ios/tools/ui-review-signin.sh, which gives the account")
         }
-        let password = try String(contentsOfFile: passFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = try String(contentsOfFile: passFile, encoding: .utf8).trimmingCharacters(in: .newlines)
         let app = XCUIApplication()
         app.launch()
 
@@ -48,18 +48,21 @@ final class ReviewSignInUITests: XCTestCase {
         // Every sign-in error line is labelled "Error: <sentence>" (SignInView.errorLine): a wrong password, Kosmos+'s
         // own words, too many tries, or the door closing (which goes back to the email step with its sentence).
         let errorShown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Error: '")).firstMatch
-        let refused = { errorShown.exists }
         let saidNo = { app.staticTexts["Your computer said no"].exists }
         let noComputer = { app.buttons["Continue to the app"].exists && app.staticTexts["Set up your computer"].exists }
         var allowSeen: String? = nil
         var tabsSeen: String? = nil
         var noComputerSince: Date? = nil
+        var stop: String? = nil   // why the wait ended early, recorded at the moment it ended
         // The approver checks every 30 s, so up to about a minute is expected; three minutes is the outer bound.
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline && !boardAnswered() {
-            if refused() || saidNo() { break }
+            if errorShown.exists { stop = "the sign-in was refused (\(errorShown.label))"; break }
+            if saidNo() { stop = "the review computer said no to this iPhone"; break }
             if noComputer() { noComputerSince = noComputerSince ?? Date() } else { noComputerSince = nil }
-            if let waitingSince = noComputerSince, Date().timeIntervalSince(waitingSince) > 5 { break }
+            if let waitingSince = noComputerSince, Date().timeIntervalSince(waitingSince) > 5 {
+                stop = "signed in, but the review account has no computer connected"; break
+            }
             if allowSeen == nil, askedAllow() { allowSeen = since() }
             if tabsSeen == nil, agentsTab.exists { tabsSeen = since() }
             // Bring the Agents tab forward if the app opened on another one.
@@ -67,9 +70,7 @@ final class ReviewSignInUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         print("TIMING allow-screen-at=\(allowSeen ?? "never") tabs-at=\(tabsSeen ?? "never") agents-list-at=\(boardAnswered() ? since() : "never")")
-        XCTAssertFalse(refused(), "the sign-in was refused (\(errorShown.exists ? errorShown.label : "no error line"))")
-        XCTAssertFalse(saidNo(), "the review computer said no to this iPhone")
-        XCTAssertFalse(noComputer(), "signed in, but the review account has no computer connected")
+        if let stop { XCTFail(stop); return }
         XCTAssertTrue(boardAnswered(), "no agents list within 180 s of Sign in" + (askedAllow() ? ", still waiting on the review computer's Allow" : ""))
     }
 }

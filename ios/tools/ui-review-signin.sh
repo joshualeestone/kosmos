@@ -22,7 +22,7 @@ done
 email="$(secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_ACCOUNT 2>/dev/null)" || email=""
 [ -n "$email" ] || { echo "FAIL  ui-review-signin: no review account in the secrets map (kosmos-review-door)" >&2; exit 1; }
 
-work="$(mktemp -d)"; chmod 700 "$work"
+work="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-ui-review.XXXXXXXXXX")"; chmod 700 "$work"
 udid=""
 cleanup() {
   [ -n "$udid" ] && { xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; }
@@ -49,7 +49,8 @@ log="$work/xcodebuild.log"
     -only-testing:KosmosUITests/ReviewSignInUITests/testReviewPasswordSignInReachesTheAgentsList \
     -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
 rc=$?
-grep -o 'TIMING .*' "$log" | awk '!seen[$0]++' | grep . || echo "TIMING none printed"
+# Nothing read from the log is printed if it holds the password (the log has the typed text).
+grep -o 'TIMING .*' "$log" | awk '!seen[$0]++' | grep -vF -f "$passfile" | grep . || echo "TIMING none printed"
 if [ "$rc" -eq 0 ] && grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* passed" "$log"; then
   echo "PASS  ui-review-signin: the review account signed in with its password on a fresh simulator and the Agents list loaded"
   exit 0
@@ -58,6 +59,7 @@ if grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* skipped" 
   echo "FAIL  ui-review-signin: the test skipped (it did not get the account)"; exit 1
 fi
 why="$(sed -n 's/.*error: -\[KosmosUITests\.[A-Za-z]* [A-Za-z]*\] : //p' "$log" | head -1)"
+printf '%s\n' "$why" | grep -qF -f "$passfile" && why="(withheld: the reason held the review password)"
 echo "FAIL  ui-review-signin: ${why:-xcodebuild test exited $rc}"
 [ "$keep" = 1 ] || echo "  (run again with --keep to keep the log and result)"
 exit 1
