@@ -96,6 +96,7 @@ function stallTraceOf(read, sessionName, now, budget) {
   try {
     const t = read(sessionName) || null;
     if (!t) return null;
+    if (t.tooLarge === true) return { tooLarge: true };   // review 6: a trace that existed, not an old one
     const made = Date.parse(t.made);
     const nowMs = now instanceof Date ? now.getTime() : Date.now();
     // Review 3 NIT 1: an age that cannot be read is taken as old (the publisher always writes `made`).
@@ -104,7 +105,7 @@ function stallTraceOf(read, sessionName, now, budget) {
     if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) return line('old');
     /* Review 5 W1: the traces in one file share STALL_TRACES_BYTES; past it a trace is its line, so a fleet that all
        reported this week still gives a small file. */
-    const size = JSON.stringify(t).length;
+    const size = JSON.stringify(t, null, 2).length;   // review 6: as the file is written (sendDiagnostics indents)
     if (budget.used + size > STALL_TRACES_BYTES) return line('overBudget');
     budget.used += size;
     return t;

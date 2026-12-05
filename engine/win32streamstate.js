@@ -111,13 +111,13 @@ const LOST_WINDOW_MS = 10 * 1000;
 /* kosmos#8951: the most message records kept per process (a turn's result removes the ones it ran); far past any real queue. */
 const MSGS_MAX = 500;
 /* kosmos#10083: the most entries the stall trace keeps in memory per process (the stream's events and the writes, shapes
-   only). A report needs the window from its first unstarted write to the deadline: five minutes in which, by the report's
-   own rule, no main turn opened, so far fewer events than this unless the stream is flooded; a flood is said (`cut`). */
-const TRACE_MAX = 400;
+   only). Review 6: sized for a whole turn inside the window, as Homer's had (about ten minutes, a turn of tool steps of
+   about three entries each that never fold), not for five idle minutes. A flood past it is said (`cut`). */
+const TRACE_MAX = 1200;
 /* kosmos#10083: the most content block types kept for one event (a type each, never the text). */
 const TRACE_BLOCKS_MAX = 8;
-/* The largest trace file traceFor reads: 400 entries of a few hundred bytes each, with room to spare. */
-const TRACE_FILE_MAX = 512 * 1024;
+/* The largest trace file traceFor reads: TRACE_MAX entries of a few hundred bytes each, with room to spare. */
+const TRACE_FILE_MAX = 1536 * 1024;
 
 function traceDir() { return path.join(store.ROOT, 'win32-state'); }
 function tracePath(name) { return path.join(traceDir(), store.safeKey(name) + '.stalltrace'); }   // not .json: liveNames reads every .json here as an agent
