@@ -42,10 +42,13 @@ function constBlock(name) {
 }
 
 /* The overlay with a given board poll (LAST) and known projects; nothing else from the page. */
-function overlay(LAST, PROJECTS = [{ id: 'p1' }]) {
+function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
+  const stale = RAW.match(/^const ONE_STATE_STALE_MS = \d+;/m);
+  assert.ok(stale, 'ONE_STATE_STALE_MS vanished from web/index.html');
   // eslint-disable-next-line no-new-func
-  return new Function('LAST', 'PROJECTS', [
-    'const DM_SPOKE_AT = new Map(); const LAST_AT = Date.now();',
+  return new Function('LAST', 'PROJECTS', 'LAST_AT', 'PJ_READ_AT', [
+    'const DM_SPOKE_AT = new Map();',
+    stale[0],
     constBlock('ONE_STATE_FIELDS'),
     pageFnSource('memberInStep'),
     pageFnSource('workingSampleIsStale'),
@@ -54,7 +57,7 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }]) {
     pageFnSource('boardCardOf'),
     pageFnSource('memberWithOneState'),
     'return { memberWithOneState, memberPresent };',
-  ].join('\n'))(LAST, PROJECTS);
+  ].join('\n'))(LAST, PROJECTS, times.lastAt == null ? Date.now() : times.lastAt, times.pjAt == null ? Date.now() : times.pjAt);
 }
 const fleet = require('./test-support/fleet');
 const projects = require('./engine/projects');
@@ -95,10 +98,11 @@ test('kosmos#10009: out of step (the state, or a question\'s words), the project
   let { memberWithOneState } = overlay([card('a', { state: 'working' })]);
   let r = memberWithOneState(member('a', { state: 'needs_you', needsYouHere: 'error', needsYouKey: 'error' }));
   assert.equal(r.state, 'working');
-  assert.deepEqual([r.needsYouHere, r.needsYouQuiet, r.needsYouKey], [null, true, null]);
+  assert.deepEqual([r.needsYouHere, r.needsYouKey], [null, null]);
+  assert.equal(r.needsYouQuiet, null, 'review 6: out of step quieted the card own red as well (the engine sent no quiet)');
   ({ memberWithOneState } = overlay([card('a', { state: 'needs_you', because: 'A new question?' })]));
   r = memberWithOneState(member('a', { state: 'needs_you', because: 'The old one?', needsYouHere: 'question', needsYouKey: 'question:The old one?' }));
-  assert.deepEqual([r.needsYouHere, r.needsYouQuiet, r.needsYouKey], [null, true, null], 'Dismiss would send the old question\'s key');
+  assert.deepEqual([r.needsYouHere, r.needsYouKey], [null, null], 'Dismiss would send the old question\'s key');
 });
 
 test('kosmos#10009: an untied window keeps its screen\'s state, is quiet here, and borrows neither its words nor a project', () => {
@@ -143,4 +147,13 @@ test('kosmos#10009: laid over once (the notice and the row both ask)', () => {
   const { memberWithOneState } = overlay([card('a', { state: 'working' })]);
   const once = memberWithOneState(member('a', { state: 'idle', needsYouHere: null }));
   assert.equal(memberWithOneState(once), once);
+});
+
+test('kosmos#10009 review 6: a board reading well behind the projects one is not laid over (the board poll failing)', () => {
+  const now = Date.now();
+  const m = member('a', { state: 'needs_you', needsYouHere: 'question' });
+  const stale = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 60000, pjAt: now });
+  assert.equal(stale.memberWithOneState(m), m, 'a minute-old board card was laid over a fresh projects reading');
+  const fresh = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 2000, pjAt: now });
+  assert.equal(fresh.memberWithOneState(m).state, 'idle', 'CONTROL: a board reading one poll behind is laid over');
 });
