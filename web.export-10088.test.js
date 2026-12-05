@@ -27,48 +27,94 @@ test('#10088: the Download my Kosmos link is in the Advanced section, above Diag
   assert.equal((PAGE.match(/id="export-note"/g) || []).length, 1, 'one line for what the look says');
 });
 
-test('#10088: the line under it says what is in the zip, that keys are taken out, and that a list says what was left out', () => {
+test('#10088: the words: one voice ("your"), what is in the zip, keys taken out, the list inside', () => {
   const row = PAGE.slice(PAGE.indexOf('id="export-row"'), PAGE.indexOf('id="export-save"'));
   assert.ok(row.length > 0, 'CONTROL: the row is found');
-  assert.match(row, /<b>Download my Kosmos<\/b>/);
-  assert.match(row, /the same files a backup keeps/);
+  assert.match(row, /<b>Download your Kosmos<\/b>/);
+  assert.match(row, /One zip of your agents' folders, your projects and your conversations\./);
   assert.match(row, /Keys and passwords are taken out/);
   assert.match(row, /says what was left out and why/);
-  assert.doesNotMatch(row, /—|&mdash;|this Mac/);
+  assert.match(row, /id="export-size"/, 'a line for the size before the click');
+  assert.doesNotMatch(row, /a backup keeps|—|&mdash;|this Mac/);
+  assert.match(PAGE, /#export-note\.refused \{ color: var\(--danger\); \}/, 'a refusal in the danger colour');
 });
 
-test('#10088: a click looks at the route with ?check=1 and says a refusal under the link; a newer click wins', async () => {
-  const at = PAGE.indexOf('let EXPORT_LATEST = null;');
-  assert.ok(at > 0, 'the page keeps a ticket for the last click');
-  const end = PAGE.indexOf('\n});\n', at) + 4;
+/* The row's script, run for real in a VM against stand-in elements and a scripted fetch. */
+function harness() {
+  const at = PAGE.indexOf('const EXPORT_PAGE_HEADERS');
+  assert.ok(at > 0, 'CONTROL: the script is found');
+  const end = PAGE.indexOf('/* kosmos#5581: "Download this agent".', at);
   const src = PAGE.slice(at, end);
-  assert.match(src, /fetch\('\/api\/export\/download\?check=1'/);
-  // The handler run for real against stand-ins: a refusal is said; an older look's answer never lands on a newer click.
-  const note = { textContent: '' };
+  const el = (id) => ({ id, textContent: '', hidden: false, attrs: {}, cls: new Set(),
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, removeAttribute(k) { delete this.attrs[k]; },
+    get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; } });
+  const els = { 'export-size': el('export-size'), 'export-note': el('export-note'), 'export-save': el('export-save') };
+  els['export-save'].textContent = 'Download';
   let handler = null;
-  const answers = [];
+  const asks = [];
+  const timers = [];
   const ctx = {
-    document: { addEventListener: (k, f) => { if (k === 'click') handler = f; }, getElementById: (id) => (id === 'export-note' ? note : null) },
-    fetch: (url) => { assert.equal(url, '/api/export/download?check=1'); return new Promise((resolve) => answers.push(resolve)); },
-    asSentence: (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) + '.' : ''),
+    document: { addEventListener: (k, f) => { if (k === 'click') handler = f; }, getElementById: (id) => els[id] || null },
+    fetch: (url, init) => new Promise((resolve) => asks.push({ url, init, resolve })),
+    asSentence: (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''),
+    setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {},
+    Number, Math, String,
   };
-  vm.runInNewContext(src, ctx);
+  vm.runInNewContext(src + '\nthis.paintExportSummary = paintExportSummary;', ctx);
   assert.equal(typeof handler, 'function', 'CONTROL: the click listener was added');
-  const click = () => handler({ target: { closest: (sel) => (sel === '#export-save' ? {} : null) } });
-  const refused = (because) => ({ ok: false, json: async () => ({ because }) });
-  click();
-  answers.shift()(refused('this Kosmos holds more than 3.5 GB'));
-  await new Promise((r) => setImmediate(r));
-  assert.equal(note.textContent, 'Not downloaded: This Kosmos holds more than 3.5 GB.');
-  click();
-  assert.equal(note.textContent, '', 'a new click clears the line');
-  const older = answers.shift();
-  click();
-  const newer = answers.shift();
-  newer({ ok: true });
-  older(refused('an old answer'));
-  await new Promise((r) => setImmediate(r));
-  assert.equal(note.textContent, '', 'an older look’s refusal landed on a newer click');
-  handler({ target: { closest: () => null } });
-  assert.equal(answers.length, 0, 'a click elsewhere asks nothing');
+  const click = (extra = {}) => { let prevented = false; handler(Object.assign({ target: { closest: (sel) => (sel === '#export-save' ? els['export-save'] : null) }, button: 0, preventDefault: () => { prevented = true; } }, extra)); return prevented; };
+  const tick = () => new Promise((r) => setImmediate(r));
+  const answer = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  return { ctx, els, asks, timers, click, tick, answer };
+}
+
+test('#10088: opening Advanced shows the size, and offers no button the board would refuse, saying what to do instead', async () => {
+  const h = harness();
+  h.ctx.paintExportSummary();
+  assert.equal(h.asks[0].url, '/api/export/summary');
+  assert.equal(h.asks[0].init.headers['x-kosmos-page'], 'export', 'marked, for Safari before 16.4');
+  h.asks.shift().resolve(h.answer(200, { ok: true, files: 3400, bytes: 1.2 * 1024 ** 3, tooLarge: null }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-size'].textContent, 'About 1.2 GB, ' + (3400).toLocaleString() + ' files.');
+  assert.equal(h.els['export-save'].hidden, false);
+  h.ctx.paintExportSummary();
+  h.asks.shift().resolve(h.answer(200, { ok: true, files: 9, bytes: 4 * 1024 ** 3, tooLarge: 'more than 3.5 GB, more than one download can hold' }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-save'].hidden, true, 'a button that would be refused is offered');
+  assert.match(h.els['export-note'].textContent, /^This Kosmos holds more than 3\.5 GB, more than one download can hold\. For now, download what you need a folder at a time/);
+  assert.ok(h.els['export-note'].cls.has('refused'));
+  h.ctx.paintExportSummary();
+  h.asks.shift().resolve(h.answer(409, { ok: false, because: 'nothing could be exported' }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-save'].hidden, true);
+  assert.equal(h.els['export-note'].textContent, 'Nothing could be exported.');
+  h.ctx.paintExportSummary();
+  h.asks.shift().resolve(h.answer(404, null));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-save'].hidden, false, 'an older board with no summary still offers the button');
+});
+
+test('#10088: a click shows the wait, ignores a second press, and a refusal says what to do; a modified click asks nothing', async () => {
+  const h = harness();
+  assert.equal(h.click({ metaKey: true }), false);
+  assert.equal(h.asks.length, 0, 'a Cmd-click (a new tab) looked anyway');
+  assert.equal(h.click(), false, 'the first press is the download itself');
+  assert.equal(h.els['export-save'].textContent, 'Making the zip');
+  assert.equal(h.els['export-save'].getAttribute('aria-disabled'), 'true');
+  assert.match(h.els['export-note'].textContent, /^Kosmos is making the zip\./);
+  assert.equal(h.asks[0].url, '/api/export/download?check=1');
+  assert.equal(h.asks[0].init.headers['x-kosmos-page'], 'export');
+  assert.equal(h.click(), true, 'a second press while the zip is made was not ignored');
+  assert.equal(h.asks.length, 1, 'a second press looked again');
+  h.asks.shift().resolve(h.answer(413, { error: 'this Kosmos holds more than 3.5 GB, more than one download can hold' }));
+  await h.tick(); await h.tick();
+  assert.match(h.els['export-note'].textContent, /^This Kosmos holds more than 3\.5 GB.*For now, download what you need/);
+  assert.ok(h.els['export-note'].cls.has('refused'));
+  assert.equal(h.els['export-save'].textContent, 'Download', 'a refusal ends the wait');
+  assert.equal(h.click(), false, 'CONTROL: after a refusal a press is a download again');
+  h.asks.shift().resolve(h.answer(204, null));
+  await h.tick();
+  assert.equal(h.els['export-save'].textContent, 'Making the zip', 'a look that is fine leaves the wait on');
+  h.timers.at(-1)();
+  assert.equal(h.els['export-save'].textContent, 'Download', 'the wait ends after its minute');
 });
