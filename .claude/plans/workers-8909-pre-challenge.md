@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: workers-8909
-diff_hash: ed923cb92a38d264b84fecbc2d17752ac4c6a2fcbada004420cb19285a449c84
+diff_hash: b98a44459b6aa8c330557c4135da7dda3c12afc68c531b4f812ef1c3c10cfcc7
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running server.test.js, the #8909, service-worker, launcher, header-sensitive server and policy test files with the no-schtasks preload, listed below, and verify-launcher.ps1)
 subdir_audit: passed
-timestamp: 2026-12-05T11:06:29Z
+timestamp: 2026-12-05T12:42:28Z
 iterations: 7
 converged: true
 ---
