@@ -263,6 +263,10 @@ test('the managed block teaches the join: tasks listed in the matching spelling,
   /* #3951: the only way a task reaches "Built but waiting" is an agent running this, so the block teaches it. */
   assert.match(body, /task built <project-id> <task-number> "what is left"/, 'the built command is not taught (#3951)');
   assert.match(body, /Closing the task clears the mark/);
+  // kosmos#10147: a task not needed is closed as replaced or not run, never marked built (which reads as done).
+  assert.match(body, /task close <project-id> <task-number> --replaced-by <other-number>`/, 'closing as replaced is not taught (#10147)');
+  assert.match(body, /older or newer, already covers it, or `--not-run` when nothing does/, 'the older task case or --not-run is not taught (#10147)');
+  assert.match(body, /never marked built/, 'the block does not say a task not needed is never marked built (#10147)');
   // kosmos#8948 part 1: a listed task can outlive its close if a rewrite fails, so the live list is named as the answer.
   assert.match(body, /If these lines ever disagree with `[^`]* task list <project-id> --mine`, the live list is right\./,
     'the block does not say the live task list wins over these lines');
