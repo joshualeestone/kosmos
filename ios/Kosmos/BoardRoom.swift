@@ -1534,7 +1534,9 @@ extension Board {
        the computer acted, so it is "cannot tell", never a refusal; a 4xx or 5xx that says why is the board's own reason.
        Review 1: no answer to a request that was SENT is "cannot tell" too (the reply can be lost after the computer acted);
        only no computer at all (`notSent`, decided before sending) means nothing changed. */
-    enum ProjectTold: Equatable { case told, couldNot(String?), notTried }
+    /* kosmos#10066: toldInSession is could_not for the instructions file while the board's line reached the agent's
+       session (`said` placed): it knows now, and only a restart loses it. Said quietly, never as "may not know". */
+    enum ProjectTold: Equatable { case told, couldNot(String?), notTried, toldInSession(String?) }
     enum ProjectMemberResult: Equatable { case done(ProjectTold), refused(String), cannotTell, notSent }
     static func projectMemberResult(status: Int, body: Data?) -> ProjectMemberResult {
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -1543,7 +1545,10 @@ extension Board {
             let t = obj["told"] as? [String: Any]
             switch t?["state"] as? String {
             case "told": return .done(.told)
-            case "could_not": return .done(.couldNot((t?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 }))
+            case "could_not":
+                let why = (t?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                let said = (obj["said"] as? [String: Any])?["state"] as? String
+                return .done(said == "placed" ? .toldInSession(why) : .couldNot(why))
             default: return .done(.notTried)
             }
         }
@@ -1552,14 +1557,23 @@ extension Board {
         return status >= 500 ? .cannotTell : .refused("We could not change that project.")
     }
     /* The board's own words for a removal (dropMember); an add the board says nothing on, so its line says what is true. */
+    /* kosmos#10066: the board's reason for an agent with no instructions file (engine/projects.js tellAgent), the one
+       failed write that is a note rather than a problem: Kosmos will not create the file, and nothing needs fixing. */
+    static func isNoInstructionsFile(_ why: String?) -> Bool { why == "it has no instructions file yet, and we will not create one" }
     static func projectMemberLine(_ r: ProjectMemberResult, add: Bool, name: String) -> String {
         switch r {
         case .done(let t):
             switch (add, t) {
             case (true, .told), (true, .notTried): return addedMemberLine(name)   // review 3: the room's own add line; the board says nothing more
+            case (true, .toldInSession(let why)):
+                // Review 2: only the missing file is a note. Any other reason is one the person can fix, so it is said.
+                if isNoInstructionsFile(why) {
+                    return "Added \(name) and told them in their session. Their instructions do not list this project, so they may not remember it after a restart."
+                }
+                return "Added \(name) and told them in their session, but we could not update their instructions." + (why.map { " " + sentence($0) } ?? "")
             case (true, .couldNot(let why)):
                 return "Added \(name), but we could not update them, so they may not know about this project yet." + (why.map { " " + sentence($0) } ?? "")
-            case (false, .couldNot(let why)):
+            case (false, .couldNot(let why)), (false, .toldInSession(let why)):   // the file may still name it, told or not
                 return "\(name) is off this project. We could not update them, so this project may still be named in what they were told." + (why.map { " " + sentence($0) } ?? "")
             case (false, _): return "\(name) is off this project and still on your computer."
             }

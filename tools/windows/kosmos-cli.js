@@ -1151,7 +1151,7 @@ async function verbPost(ctx, args) {
        at all (an older board) keeps the old verdict. */
     const nobody = !!d.outcomes && typeof d.outcomes === 'object' && !Array.isArray(d.outcomes) && outs.length === 0;
     const why = typeof d.because === 'string' && d.because ? d.because : '';   // round 4: a pause; the post did address them
-    const hint = ' To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.';
+    const hint = ' To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.';
     const nobodyHint = ' To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).';   // kosmos#8569: a named member is reached even when switched off
     ctx.out(nobody ? 'Posted to ' + project + '.' + (why ? '' : ' It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person can still read it in the room.' + nobodyHint)
       : quiet && why ? 'Posted to ' + project + '.'

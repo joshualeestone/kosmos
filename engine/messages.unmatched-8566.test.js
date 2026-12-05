@@ -126,7 +126,7 @@ test('only the poster\'s own arrow header counts: someone else\'s, the word form
 
 test('an agent off the project gets the outsider sentence only, not this one too', () => {
   const n = note('Leo -> Homer: please', [...FLEET(), fleet.agent('homer', { state: 'idle' })]);
-  assert.equal(n, 'homer is not on this project, so this post did not reach them. To reach them: kosmos msg homer.');
+  assert.equal(n, 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person can read every post here.');
 });
 
 test('a reply says nothing (it wakes the author it answers, whatever its header names)', () => {
@@ -199,5 +199,5 @@ test('kosmos#8569: a name given twice in different case is said once, and a poss
 
 test("kosmos#8569: a possessive naming an agent off the project is read as that agent, so it gets the outsider sentence", () => {
   const n = note("Leo -> Homer's: please", [...FLEET(), fleet.agent('homer', { state: 'idle' })]);
-  assert.equal(n, 'homer is not on this project, so this post did not reach them. To reach them: kosmos msg homer.');
+  assert.equal(n, 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person can read every post here.');
 });

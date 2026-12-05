@@ -2407,7 +2407,7 @@ test('#3923: syncAgent reports which projects the write newly put in the block, 
 test('#3923: the retry line says the instructions now list the project, never a second join', () => {
   const qc = folder('qc-3923');
   const line = projects.membershipLine({ id: 'q1', name: 'Quarter close', folder: qc }, 'listed');
-  assert.ok(line.startsWith('Your instructions now list the project "Quarter close". Its folder on this computer is `' + qc + '`. Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: '), line);   // kosmos#7246 slice 2
+  assert.ok(line.startsWith('Your instructions now list the project "Quarter close". Its folder on this computer is `' + qc + '`. Post to the room (the person can read every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: '), line);   // kosmos#7246 slice 2
   assert.match(line, / post q1 "your message"\.$/);
   assert.doesNotMatch(line, /put you on/, 'the retry line announced the join again');
   assert.match(projects.membershipLine({ id: 'q1', name: 'Quarter close' }, 'joined'), /^Kosmos put you on the project/, 'CONTROL: the join line is unchanged');
@@ -3027,6 +3027,51 @@ test('#2708: the membership message points at the section, without the generic "
     'the membership message still makes the generic "including any tasks" promise (#2708)');
   assert.match(line, /"Your projects" section of your instructions has the details\./,
     'the membership message no longer points at the section, where the honest task state now lives');
+});
+
+test('#10066: an agent whose instructions were not written is not pointed at a "Your projects" section; it gets the command', () => {
+  const p = { id: 'p1', name: 'Henderson lease', folder: '/tmp/h' };
+  const noFile = { state: projects.TOLD.COULD_NOT, because: 'it has no instructions file yet, and we will not create one' };
+  const joined = projects.membershipLine(p, 'joined', { told: noFile });
+  assert.doesNotMatch(joined, /Your projects/, 'the line pointed at a section that was never written');
+  assert.match(joined, /Your instructions do not list it/, 'the line did not say the project is not in its instructions');
+  assert.match(joined, / project show p1 shows the project/, 'the line did not give the command that shows the project');
+  assert.match(joined, /^Kosmos put you on the project "Henderson lease"\./, 'the join itself was not said');
+  // #10067: the room line says the person is answered plainly; the name opener is for waking agents.
+  for (const line of [joined, projects.membershipLine(p, 'joined'), projects.membershipLine(p, 'listed')]) {
+    assert.match(line, /Post to the room \(the person can read every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with 'YourName -> Name:'/, '#10067: ' + line);
+  }
+  // CONTROL: a told verdict, and no verdict at all (callers that do not pass one), keep the section pointer.
+  for (const told of [{ state: projects.TOLD.TOLD }, undefined]) {
+    assert.match(projects.membershipLine(p, 'joined', { told }), /"Your projects" section of your instructions has the details\./, 'CONTROL: ' + JSON.stringify(told));
+  }
+  assert.match(projects.membershipLine({ name: 'No id' }, 'joined', { told: noFile }), / project list shows your projects\.$/, 'a project with no id was not given the list command');
+  // Leaving: "your instructions no longer list it" only when the write happened.
+  assert.doesNotMatch(projects.membershipLine(p, 'left', { told: noFile }), /no longer list it/, 'a failed write still claimed the instructions no longer list it');
+  assert.match(projects.membershipLine(p, 'left', { told: { state: projects.TOLD.TOLD } }), /no longer list it\.$/, 'CONTROL: a told leave lost its clause');
+  assert.match(projects.membershipLine(p, 'left'), /no longer list it\.$/, 'CONTROL: a caller with no verdict lost the clause');
+});
+
+test('#10066: the member route and project create pass the write verdict to the line they type', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  const calls = src.match(/speakOfMembershipAsync\([^;]*'joined'[^;]*;/g) || [];
+  assert.equal(calls.length, 4, 'premise: the four joined callers were found: ' + JSON.stringify(calls));
+  const withVerdict = calls.filter((c) => /\{ told: /.test(c));
+  assert.equal(withVerdict.length, 4, 'a joined caller did not pass a verdict: ' + JSON.stringify(calls));
+});
+
+test('#10066 review 2: the phone names the same no-file reason the board stores, and the two kosmos post hints agree', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const swift = fs.readFileSync(path.join(root, 'ios', 'Kosmos', 'BoardRoom.swift'), 'utf8');
+  const engine = fs.readFileSync(path.join(__dirname, 'projects.js'), 'utf8');
+  const phone = (swift.match(/static func isNoInstructionsFile\(_ why: String\?\) -> Bool \{ why == "([^"]+)" \}/) || [])[1];
+  assert.ok(phone, 'premise: the phone\'s no-file sentence was found');
+  assert.ok(engine.includes("because: '" + phone + "',"), 'the phone\'s no-file sentence is not the one tellAgent stores: ' + phone);
+  const mac = (fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8').match(/_hint="([^"]+)"/) || [])[1];
+  const win = (fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8').match(/const hint = ' (.+)';$/m) || [])[1];
+  assert.ok(mac && win, 'premise: both hints were found');
+  assert.equal(win.replace(/\\'/g, "'"), mac, 'the Mac and Windows kosmos post hints differ');
 });
 
 test('#2808 class 2: describe carries stateReportedBy onto the member, so pjMember de-alarms a deliberate agent question on the project view (real data path, not a fabricated member)', () => {
