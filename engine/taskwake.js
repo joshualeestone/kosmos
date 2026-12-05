@@ -59,6 +59,9 @@ const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;   // SHA-1 or SHA-256 object ids
 const PRINT_RE = /^(?:sha256|pdf-normalized):[0-9a-f]{64}$/;
+const NO_GH = 'Kosmos watches a pull request or a branch through the GitHub tool (gh), and it is not on this computer. Install it (Connections, GitHub has the link), press Connect there to sign it in, then set the wake again. Connecting without installing anything does not reach gh, so it does not count here';
+const NO_GH_NOW = 'the GitHub tool (gh) is not on this computer, and Kosmos watches pull requests and branches through it. Install it (Connections, GitHub has the link) and press Connect there';
+const GH_SIGNED_OUT = 'the GitHub tool (gh) on this computer is not signed in, and Kosmos watches pull requests and branches through it. Sign it in with Connect under Connections, GitHub (or gh auth login)';
 /** The one sentence for every file the board will not watch, so a refusal never says whether some path exists. */
 const CANNOT_WATCH = 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one';
 
@@ -179,7 +182,7 @@ function ghAsk(run, args) {
 function firstLine(out) { return String(out || '').split('\n')[0].trim(); }
 function ghFailure(r, what) {
   if (/HTTP 404|Not Found/i.test(r.out)) return { gone: true, problem: 'GitHub has no ' + what + ' that this computer\'s GitHub sign-in can see' };
-  if (/HTTP 401|auth login|not logged|authentication/i.test(r.out)) return { problem: 'GitHub is not signed in on this computer (Connections)' };
+  if (/HTTP 401|auth login|not logged|authentication/i.test(r.out)) return { problem: GH_SIGNED_OUT };
   return { problem: 'GitHub could not be reached just now' };
 }
 async function readPr(run, repo, number) {
@@ -312,12 +315,11 @@ async function prepare(ask, deps = {}) {
   const keys = ['pr', 'branch', 'file', 'at'].filter((k) => ask && ask[k] !== undefined);
   if (keys.length !== 1) return { problem: 'say one thing to wake on: --pr, --branch, --file or --at' };
   const k = keys[0];
-  const noGh = 'GitHub is not connected on this computer with the GitHub tool (gh), so Kosmos cannot watch a pull request or a branch. Connect it under Connections, then set the wake again';
   try {
     if (k === 'pr') {
       const t = parsePr(ask.pr);
       if (t.problem) return { problem: t.problem };
-      if (!deps.gh) return { problem: noGh };
+      if (!deps.gh) return { problem: NO_GH };
       const r = await readPr(deps.gh, t.repo, t.number);
       if (r.problem) return { problem: r.problem };
       if (r.state === 'merged') return { problem: 'that pull request is already merged' };
@@ -327,7 +329,7 @@ async function prepare(ask, deps = {}) {
     if (k === 'branch') {
       const t = parseBranch(ask.branch);
       if (t.problem) return { problem: t.problem };
-      if (!deps.gh) return { problem: noGh };
+      if (!deps.gh) return { problem: NO_GH };
       const r = await readBranch(deps.gh, t.repo, t.branch);
       if (r.problem) return { problem: r.problem };
       return { wake: { kind: 'branch', repo: t.repo, branch: t.branch, from: r.sha } };
@@ -418,7 +420,7 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
   try {
     if (w.kind === 'at') return now >= w.at ? { met: true, words: 'the time came' } : { met: false };
     if (w.kind === 'pr') {
-      if (!deps.gh) return { met: false, problem: 'GitHub is not connected with the gh tool on this computer' };
+      if (!deps.gh) return { met: false, problem: NO_GH_NOW };
       const r = await readPr(deps.gh, w.repo, w.number);
       if (r.problem) return { met: false, problem: r.problem };
       if (r.state === 'merged') return { met: true, words: 'it was merged' };
@@ -426,7 +428,7 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
       return { met: false };
     }
     if (w.kind === 'branch') {
-      if (!deps.gh) return { met: false, problem: 'GitHub is not connected with the gh tool on this computer' };
+      if (!deps.gh) return { met: false, problem: NO_GH_NOW };
       const r = await readBranch(deps.gh, w.repo, w.branch);
       if (r.gone) return { met: true, words: 'the branch is no longer on GitHub' };
       if (r.problem) return { met: false, problem: r.problem };

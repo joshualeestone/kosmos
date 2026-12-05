@@ -63,22 +63,21 @@ struct ChatView: View {
     static let sampleNoRebuildHide = false
     #endif
     static let rebuildsMax = 3
-    // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one. Settings' "New chat list"
-    // switch chooses it (slice 5). ON by default since build 79 (kosmos#7420, 12-01: five build-78 captures showed the lazy list
-    // blanking on every route into its height estimate, which this list does not use); a person who turns it off keeps the lazy
-    // list (Splinter 12-01: kept at least through build 79; its removal is a decision for after the new list's phone counts).
-    // Kept in an @State, so the switch never swaps the list under an open chat.
-    // Debug: KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch ("1" UIKit, anything else lazy), and a sample run
-    // (KOSMOS_SAMPLE_AGENTS=1) reads the switch only with KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, so a switch a check left on
-    // never moves another check onto the UIKit list. A Debug run with neither variable (your own phone) reads the switch.
-    static let uikitListKey = "kosmos.chat.uikitlist"
+    // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one (kosmos#7420, 12-01: five
+    // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
+    // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
+    // and the value it stored is no longer read (the key is left in storage). Before the first read a chat shows
+    // conversationLazy's no-thread branch (Loading, or why it cannot load), which draws no list; the lazy list itself is
+    // drawn only in Debug sample runs (rooms draw with RoomView's own list).
+    // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST picks a list ("1" UIKit, anything else lazy), and a sample run
+    // (KOSMOS_SAMPLE_AGENTS=1) without it keeps the lazy list the checks were written against (moving them is its own card).
     static func uikitListChosen() -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let v = env["KOSMOS_SAMPLE_UIKITLIST"] { return v == "1" }
-        if env["KOSMOS_SAMPLE_AGENTS"] == "1", env["KOSMOS_SAMPLE_UIKITLIST_SWITCH"] != "1" { return false }
+        if env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
         #endif
-        return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)   // never set: on (build 79)
+        return true
     }
     @State private var uikitList = ChatView.uikitListChosen()
     // kosmos#8221: bumped to send the UIKit list to the newest message (a send, New messages).
@@ -296,7 +295,9 @@ struct ChatView: View {
     private var lost: Bool { failedReads >= 3 }
     private var working: Bool { !lost && Board.tone(shown) == .working }
     private var pending: [Board.PendingSend] { client.pending[agent.session] ?? [] }
-    private var widthShare: CGFloat { typeSize.isAccessibilitySize ? 0.85 : CGFloat(Board.bubbleShare) }
+    private var widthShare: CGFloat { Self.bubbleWidthShare(typeSize) }
+    /// kosmos#9832: one rule for a bubble's share of the pane, used by the chat and by the Settings text size preview.
+    static func bubbleWidthShare(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 0.85 : CGFloat(Board.bubbleShare) }
 
     var body: some View {
         // Read here so the end of an arm window or an answered lock redraws the buttons (redraw(after:)).
@@ -484,7 +485,6 @@ struct ChatView: View {
                 diagShownOnce = true; Self.diagRing = []; Self.trace("chat shown")
                 // kosmos#8221 slice 5: which list this open chose (the chat is drawn by it once its rows have come).
                 if uikitList { Self.trace("list chosen: uikit") } else { Self.trace("list chosen: lazy") }
-                sendListSwitchOnce()
             } else { Self.trace("chat back") }
             rebuilds = []   // kosmos#7420: the rebuild budget is per showing, so a chat kept alive under another tab gets it again
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { diagTick &+= 1 }
@@ -701,10 +701,11 @@ struct ChatView: View {
     // is 16); at the largest text the line covered 30 pt of the newest message without this (measured 11-09).
     private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }
 
-    // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list is the one drawn. With the new list chosen and no thread
-    // yet, the lazy list is drawn while the chat loads; work it queued then (the keyboard's settled looks, a blank's rebuild)
-    // can run after the thread lands and the new list is shown, when scrollBox.view is the new list's. That work moves or
-    // rebuilds a list by the lazy list's rules, so it acts only while the lazy list is the one showing.
+    // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list may be the one drawn. With the new list chosen and no
+    // thread yet, conversationLazy shows its no-thread view (no list, kosmos#9857); work queued for the lazy list (the
+    // keyboard's settled looks, a blank's rebuild) can run after the thread lands and the new list is shown, when
+    // scrollBox.view is the new list's. That work moves or rebuilds a list by the lazy list's rules, so it acts only while
+    // the new list is not the one showing.
     private var lazyListShowing: Bool { !(uikitList && thread != nil) }
 
     @ViewBuilder private var conversation: some View {
@@ -1828,29 +1829,6 @@ struct ChatView: View {
         }
     }
 
-    // kosmos#9697: the report of whether the New chat list switch came through an update (Board.listSwitchLaunch), set by
-    // KosmosApp.init at a launch that could read storage (never before the first unlock). Sent from the first chat shown,
-    // to the computer the phone is on then. What each answer means is Board.listSwitchOutcome: undelivered, the report
-    // stays stored and goes at the next chat or a later run.
-    static var listSwitchReport: [String: String]?
-    private enum ListSwitchSend { case unsent, sending, sent }
-    private static var listSwitchSend = ListSwitchSend.unsent
-    private func sendListSwitchOnce() {
-        guard Self.listSwitchSend == .unsent, let report = Self.listSwitchReport else { return }
-        Self.listSwitchSend = .sending
-        let client = self.client
-        Task { @MainActor in
-            let got = await client.throughMac { Board.listSwitchRequest(mac: $0, report: report) }
-            switch Board.listSwitchOutcome(status: got?.1.statusCode, contentType: got?.1.value(forHTTPHeaderField: "Content-Type")) {
-            case .nextChat: Self.listSwitchSend = .unsent
-            case .laterRun: Self.listSwitchSend = .sent
-            case .delivered, .dropped:
-                Board.listSwitchDelivered(UserDefaults.standard, report: report)
-                Self.listSwitchSend = .sent
-            }
-        }
-    }
-
     // kosmos#7420: as the shift report: one try, with a little background time, only to the computer it was counted on.
     private func sendOpenCount() {
         let info = Bundle.main.infoDictionary
@@ -2680,7 +2658,7 @@ struct ChatView: View {
             Task { await addPhotos(picks) }
         }
         // kosmos#7596: a photo taken with the camera goes up as a picked one does, named the same way.
-        .background(Color.clear.fullScreenCover(isPresented: $showCamera) {
+        .background(Color.clear.fullScreenCover(isPresented: $showCamera) { Group {
             CameraCapture { image in
                 showCamera = false
                 guard let image else { return }
@@ -2688,7 +2666,7 @@ struct ChatView: View {
                 Task { await addTaken(image, epoch: epoch) }
             }
             .ignoresSafeArea()
-        })
+        }.appTextSize() })
         .background(Color.clear.fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): Task { await addFiles(urls) }
@@ -2719,14 +2697,14 @@ struct ChatView: View {
         .padding(.bottom, 2)
         // kosmos#7944: a waiting picture, tapped. Presented from the + (always there), not from the chips, which go
         // when the last file does (review 3): the sheet and its closing rule must outlive the row.
-        .sheet(item: $previewing) { open in
+        .sheet(item: $previewing) { open in Group {
             // The picture as it was when tapped (review 5): Remove takes the file off at once, and the sheet keeps
             // showing it while it slides away rather than going blank.
             AttachedPreview(name: open.name, preview: open.picture.large, remove: {
                 client.unattach(open.id, for: agent.session)
                 RoomView.say("Removed \(open.name)")
             })
-        }
+        }.appTextSize() }
         // It closes if its file leaves the composer while it is open (sent, or another account or computer).
         .onChange(of: previewing.map { client.attachedPreviews[$0.id] != nil } ?? true) { still in
             if !still { previewing = nil }

@@ -28,8 +28,8 @@ TWO MODES.
   manifest of a build that is already up. So, before the stage: the same checks on the zip, then
   ONLY kosmos-<v>-win-x64.zip, its .sha256 and the UNSIGNED manifest (checked against the zip,
   file for file) are uploaded and read back. latest-win-staging.json, latest-win.json and the
-  alias are never touched. It prints the version and the manifest's sha256 to send the key
-  holder, who uploads kosmos-<v>-win-x64.manifest.json.sig beside it (or sends the file: pass it
+  alias are never touched. It prints the version, the manifest's sha256 and the zip's to send the
+  signer on the release Mac (tools/win-manifest-sign.js), who uploads kosmos-<v>-win-x64.manifest.json.sig beside it (or sends the file: pass it
   to the stage with -Sig <path>). The stage then takes the .sig from -Sig, from beside the zip,
   or from the bucket, in that order.
 
@@ -48,7 +48,8 @@ TWO MODES.
   exact object just verified), its sidecar is rewritten to name the alias, both are read back, and
   only then latest-win.json becomes the staging pointer's bytes verbatim, LAST (of the release).
   kosmos#7883: after it, the build's staged setup-<v>.ps1 becomes setup.ps1 (and its .sha256), the script
-  installkosmos.com/setup.ps1 serves, so the installer moves with the Windows promote. A build staged
+  installkosmos.com/setup.ps1 serves, so the installer moves with the Windows promote. Both are read back
+  through the bucket's address and the site's (kosmos#7890), so installer=published means people get them. A build staged
   without one leaves setup.ps1 as it is. Both modes read the installer from git at the commit the zip records
   (manifest.json source_sha), so the checkout they run from must contain that commit (git fetch origin).
   kosmos#7890: a zip that records no commit has its staged installer compared with this tree's HEAD at -Promote
@@ -168,6 +169,10 @@ if ($KeyPrefix -and ($KeyPrefix -cnotmatch '^[0-9A-Za-z._-]+(/[0-9A-Za-z._-]+)*/
 $FakeDir = $env:KOSMOS_PUBLISH_R2_FAKE_DIR
 if ($FakeDir) { [Console]::Error.WriteLine("publish-r2: TEST TRANSPORT: the bucket is the local directory $FakeDir; nothing is published") }
 $ServedBase = $ServedBase.TrimEnd('/')   # a trailing slash names the same place
+# kosmos#7890: the site's own root, where people fetch the installer (installkosmos.com/setup.ps1, which the site
+# redirects to the bucket). A -KeyPrefix test run reads its prefixed copy at its own -ServedBase instead: that is a
+# direct read with no redirect, so a self-test does not exercise the site's redirect.
+$SiteBase = if ($KeyPrefix) { $ServedBase } else { 'https://installkosmos.com' }
 if ($ServedBase -cne 'https://installkosmos.com/dist' -and -not $KeyPrefix) { Refuse "-ServedBase is for tests and needs -KeyPrefix; users are served from https://installkosmos.com/dist" }
 if ($KeyPrefix -and $ServedBase -match '^https?://([a-z0-9-]+\.)*installkosmos\.com(/|:|$)' -and -not $FakeDir) { Refuse "-KeyPrefix needs a -ServedBase that serves that prefix; otherwise the checks after writing would read prod's objects" }
 # The served base must END in the prefix it serves (iteration 24), or the checks after writing
@@ -681,33 +686,41 @@ function Unlock-Publish {
 }
 
 # ---------- confirming what users are served (after writing) ------------------------------------
-function Get-Served([string] $Name, [switch] $Bucket) {
+function Get-Served([string] $Name, [switch] $Bucket, [switch] $Site) {
   if ($FakeDir) {
     # Test transport: KOSMOS_PUBLISH_R2_FAKE_SITE_404 names files the SITE answers 404 for (its redirect missing);
     # the bucket's own address still serves them.
-    if (-not $Bucket -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
+    if (-not $Bucket -and -not $Site -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
       return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = "fake-site:$KeyPrefix$Name" }
     }
+    # A -Site read is labelled with the address it stands for, so a test can see which address the promote asked.
+    $label = if ($Site) { "fake-site:$SiteBase/$Name" } else { "fake:$KeyPrefix$Name" }
+    if ($Site -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
+      return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = $label }
+    }
     $p = Join-Path $FakeDir "$KeyPrefix$Name"
-    if (Test-Path -LiteralPath $p -PathType Leaf) { return [pscustomobject]@{ Status = 200; Bytes = [IO.File]::ReadAllBytes($p); Url = "fake:$KeyPrefix$Name" } }
-    return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = "fake:$KeyPrefix$Name" }
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return [pscustomobject]@{ Status = 200; Bytes = [IO.File]::ReadAllBytes($p); Url = $label } }
+    return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = $label }
   }
-  $url = if ($Bucket) { "$($BucketBase.TrimEnd('/'))/$KeyPrefix$Name" } else { "$($ServedBase.TrimEnd('/'))/$Name" }
+  $url = if ($Bucket) { "$($BucketBase.TrimEnd('/'))/$KeyPrefix$Name" } elseif ($Site) { "$SiteBase/$Name" } else { "$($ServedBase.TrimEnd('/'))/$Name" }
   $req = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Get), $url
   $req.Headers.CacheControl = New-Object Net.Http.Headers.CacheControlHeaderValue
   $req.Headers.CacheControl.NoCache = $true
   try {
     $resp = $Http.SendAsync($req).GetAwaiter().GetResult()
     $bytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
-    [pscustomobject]@{ Status = [int]$resp.StatusCode; Bytes = $bytes; Url = $url }
+    # kosmos#7890: a -Site read names where its redirect ended, so a site that sends people to the wrong object says
+    # which. Other reads keep their plain address (their messages, such as #6466's NOTICE, say what that address does).
+    $final = if ($Site -and $resp.RequestMessage -and $resp.RequestMessage.RequestUri) { "$($resp.RequestMessage.RequestUri)" } else { '' }
+    [pscustomobject]@{ Status = [int]$resp.StatusCode; Bytes = $bytes; Url = $(if ($final -and $final -cne $url) { "$url (redirected to $final)" } else { $url }) }
   } catch {
     [pscustomobject]@{ Status = 0; Bytes = [byte[]]@(); Url = $url }
   } finally { $req.Dispose() }
 }
-function Assert-Served([string] $Name, [string] $WantSha, [switch] $Bucket) {
+function Assert-Served([string] $Name, [string] $WantSha, [switch] $Bucket, [switch] $Site) {
   # The edge can lag a write by a moment; retry briefly before calling it a failure.
   for ($i = 1; $i -le 6; $i++) {
-    $s = Get-Served $Name -Bucket:$Bucket
+    $s = Get-Served $Name -Bucket:$Bucket -Site:$Site
     $got = if ($s.Status -eq 200) { Sha256-Bytes $s.Bytes } else { '' }
     if ($got -ceq $WantSha) { Say "served OK: $($s.Url) ($WantSha)"; return }
     if ($FakeDir -or $i -eq 6) { break }
@@ -1038,7 +1051,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'Staging') {
     $script:AfterNote = ''
     if ($FakeDir) { Say "TEST TRANSPORT, NOTHING PUBLISHED:" }
     Say "UP FOR SIGNING: version $Version, manifest $ManifestName sha256 $ManifestSha (zip sha256 $Sha). No pointer was touched."
-    Say "Send the key holder the version and the manifest sha256 above. They sign it with tools/lib/manifest-sign.js and upload $ManifestName.sig beside it (or send the file). Then stage:"
+    Say "Send the signer on the release Mac the version, the manifest sha256 and the zip sha256 above. They sign it with tools/win-manifest-sign.js (kosmos#3725) and send the $ManifestName.sig file, or upload it beside the zip. Then stage:"
     Say "  pwsh tools/windows/publish-r2.ps1 -Zip $Zip   [-Sig <the .sig file, if it was sent rather than uploaded>]"
     Unlock-Publish
     exit 0
@@ -1404,9 +1417,13 @@ if ($null -ne $SetupBytes) {
   Put-Object "$SetupName.sha256" $setupSide $null (Sha256-Bytes $setupSide) 'text/plain; charset=utf-8' $setupSidePin
   [void](Assert-Object $SetupName $SetupSha)
   [void](Assert-Object "$SetupName.sha256" (Sha256-Bytes $setupSide))
-  # installkosmos.com/setup.ps1 is the site's to redirect here; this checks the bucket's own address.
   Assert-Served $SetupName $SetupSha -Bucket
   Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Bucket
+  $script:AfterNote = " (latest-win.json was written: prod points at $ApprovedVersion. $SetupName and its sidecar ARE written and verified at the bucket, but $SiteBase does not serve them: $(if ($KeyPrefix) { 'this is a -KeyPrefix test run, read directly with no redirect' } else { "fix the site's redirect for /$SetupName and /$SetupName.sha256" }), then re-run the full -Promote.)"
+  # kosmos#7890: and the address people use, so installer=published means they get these bytes, not only that the
+  # bucket holds them. The site redirects both names to the bucket; a missing or wrong redirect is refused here.
+  Assert-Served $SetupName $SetupSha -Site
+  Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Site
   $script:AfterNote = ''
   Write-ApprovalLine "$(Stamp) family=win path=promote-r2 version=$ApprovedVersion sha256=$ApprovedSha installer=published setup_sha256=$SetupSha $Where" -Outcome
 }

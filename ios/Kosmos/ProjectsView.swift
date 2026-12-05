@@ -202,6 +202,19 @@ final class RoomStore: ObservableObject {
     func loadRoom(_ project: String) async -> Bool {
         #if DEBUG
         if Self.sample {
+            // kosmos#9644, KOSMOS_SAMPLE_ROOM_SLOW=<seconds>: the room's first read takes that long, as a read from a far
+            // computer does, so the room is on screen with no posts and they land in one arrival. Counted from the first read
+            // of that room in this launch: a read asked meanwhile waits for the same moment, later ones do not wait. A read
+            // cancelled while waiting (the room left) is no answer, as a real one.
+            if let s = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_SLOW"].flatMap(Double.init), s > 0 {
+                let due = Self.sampleSlowDue[project] ?? Date().addingTimeInterval(s)
+                Self.sampleSlowDue[project] = due
+                let wait = due.timeIntervalSinceNow
+                if wait > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    if Task.isCancelled { return false }
+                }
+            }
             // kosmos#7111: KOSMOS_SAMPLE_REFUSAL=1 adds an addable refusal by Farah (not a member), for the Add shots.
             var room = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REFUSAL"] == "1"
                 ? Self.sampleRoom.replacingOccurrences(of: #"{"kind":"post","id":"m5""#, with: Self.sampleRefusal + #",{"kind":"post","id":"m5""#)
@@ -691,6 +704,8 @@ final class RoomStore: ObservableObject {
     // The sample hold: one lift time for the launch, and gone for good once reopened (review 3: re-reads brought it back).
     static let sampleHeldUntil = Date().addingTimeInterval(40 * 60)
     static var sampleReopened: Set<String> = []
+    // kosmos#9644: when each sample room's first read lands under KOSMOS_SAMPLE_ROOM_SLOW (loadRoom).
+    static var sampleSlowDue: [String: Date] = [:]
     static let sampleRefusal = #"{"kind":"refused","from":"farah","because":"farah is not on this project","addable":true,"key":"2026-10-23T15:11:00.000Z|r","at":"2026-10-23T15:11:00.000Z"}"#
     // kosmos#7645: KOSMOS_SAMPLE_ROOM_LONG=1 is a room of 220 posts ("Post 1 of 220." to "Post 220 of 220."), as the DM's
     // KOSMOS_SAMPLE_LONG, to check whether the keyboard moves a room read higher up; =<n> makes it n posts (#7654: 50 is a

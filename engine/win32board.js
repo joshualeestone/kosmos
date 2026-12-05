@@ -934,6 +934,11 @@ function setStartAtSignIn(on, opts) {
   if (typeof on !== 'boolean') return { ok: false, because: 'we were not told whether to turn it on or off' };
   const platform = o.platform || process.platform;
   if (platform !== 'win32') return { ok: false, because: 'only Kosmos on Windows starts from a sign-in task' };
+  /* kosmos#9985 review 2: a board whose anchor is not the account's own turns the person's startup job neither on nor off
+     (Settings' switch). An uninstall is the person's act on the install that asked for it, with that install's folders,
+     and is left to the uninstaller. */
+  const notOwn = notOwnAnchorRefusal(o, 'the job that starts the board at logon');
+  if (notOwn) return { ok: false, refused: 'not-own-anchor', because: notOwn.because };
   const live = typeof o.liveExecutionAllowed === 'function' ? o.liveExecutionAllowed() : liveExec.liveExecutionAllowed();
   if (!runFn && !live) return { ok: false, because: 'this Kosmos is not allowed to change Task Scheduler, so nothing was changed' };
   /* #7498 review 3: the watchdog gets what is left of two schtasks timeouts from the start of this request (as
@@ -982,6 +987,9 @@ function ensureWatchdog(opts) {
   try {
     const root = bundleRoot(o);
     if (!root) return null;
+    /* kosmos#9985: a board whose anchor is not the account's own registers no watchdog either (Settings' start-at-sign-in). */
+    const notOwn = notOwnAnchorRefusal(o, 'the job that restarts the board if it stops');
+    if (notOwn) return { ok: false, kind: 'other', because: notOwn.because };
     const now = o.now || Date.now;
     const started = now();
     /* Review 1: one schtasks budget for the /Query and the /Create (a Settings request blocks the board's thread).
@@ -1144,8 +1152,52 @@ function withWatchdog(o, task) {
   return { ...rest, watchdog: w.ok ? { ok: true, task: w.task } : { ok: false, because: w.because } };
 }
 
+/* 🛑 kosmos#9985: ONLY A BOARD WHOSE ANCHOR IS THE ACCOUNT'S OWN REGISTERS THE PERSON'S BOARD AND WATCHDOG TASKS.
+   `Kosmos\board` and `Kosmos\board-watchdog` are machine-wide singletons, and their command line is built from the anchor
+   the board was started with (LOCALAPPDATA, else the profile's AppData\Local). A launch with a changed LOCALAPPDATA (or
+   USERPROFILE) and no AGENT_WORKFORCE_* is not #9557's sandbox, so nothing stopped it: measured on the Windows box 12-05,
+   a second Kosmos.exe started that way handed off to the installed one, which inherited the environment, and its boot
+   re-registered both tasks to run a test folder's engine. So the account's own anchor is read from the ACCOUNT
+   (os.userInfo().homedir\AppData\Local\Kosmos\runtime, as win32job's accountHome reads it), never from the environment,
+   and a boot whose anchor is not that one leaves both tasks as they are, whatever state they are in (registered,
+   missing, removed). It serves from where it is: the hand-off needs a task just registered or refreshed
+   (win32handoff.skipReason). A boot whose anchor IS the account's own registers and refreshes as before, so a task
+   already pointed elsewhere is put back by the next ordinary boot (review 1).
+   Sandboxed boards (AGENT_WORKFORCE_DATA, another AGENT_WORKFORCE_HOME) are #9557's guard's, with its own sentence.
+   ⚠️ Accepted: an account whose AppData\Local really lives elsewhere (Windows redirects only Roaming AppData by policy,
+   but a person can set LOCALAPPDATA in their own environment, to D:\ say) never registers the logon task or the
+   watchdog, and Settings' switch refuses; the boot says why. store.js accepts the same limit for the data root.
+   Fails OPEN (the rule does not apply) when the account's home cannot be read (os.userInfo throws) or no anchor
+   resolves: the opposite of #9557's fail-closed rule, on purpose, because here the board in question is the
+   product, and refusing would leave a person with no logon task at all on a read error.
+   `o.accountHome` and `o.accountAnchorDir` are the test seams. Returns null when the board may register. */
+function sameAnchor(a, b) {
+  const norm = (d) => { let x = path.win32.normalize(String(d)); try { x = fs.realpathSync.native(x); } catch { /* not on disk: as written */ } return path.win32.normalize(x).replace(/[\\/]+$/, '').toLowerCase(); };
+  return norm(a) === norm(b);
+}
+function accountAnchorDir(o) {
+  /* Test seams: `accountAnchorDir` (the account's anchor itself, for a suite that keeps its anchor in a temp
+     LOCALAPPDATA) or `accountHome`. The product passes neither (server.js: ensureInstalled({}), setStartAtSignIn(on)). */
+  if (o && typeof o.accountAnchorDir === 'string') return o.accountAnchorDir;
+  const home = o && typeof o.accountHome === 'string' ? o.accountHome : (() => { try { return os.userInfo().homedir || null; } catch { return null; } })();
+  if (!home) return null;
+  try { return win32anchor.anchorDir('win32', home, {}); } catch { return null; }
+}
+function notOwnAnchorRefusal(o, what) {
+  if (win32job.sandboxAnchoredPath(BOOT_NAME, machineEnv(o)) !== null) return null;   // #9557's
+  const ours = anchorDirFor(o);
+  const own = accountAnchorDir(o);
+  if (!ours || !own || sameAnchor(ours, own)) return null;
+  return { ok: true, action: 'left-elsewhere', task: TASK_NAME, removeHint: REMOVE_HINT,
+    because: 'this Kosmos was started with its startup files in ' + ours + ', not in this account\'s own ' + own
+      + ', so it leaves ' + what + ' as it is and serves from here' };
+}
+
 /* The task half of ensureInstalled, for a Windows bundle (the five states above). */
 function registerOrLeaveBoardTask(o) {
+  /* kosmos#9985: before the status read, so a board that may not register spends no schtasks time on it. */
+  const notOwn = notOwnAnchorRefusal(o, 'the job that starts the board at logon');
+  if (notOwn) return notOwn;
   const started = (o.now || Date.now)();
   const st = status({ now: o.now });
   /* #2973: a job we could not read is LEFT AS IT IS. Re-registering it could switch

@@ -2357,7 +2357,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 @media (max-width: 959.98px) { .userpop-row-view { display: none; } }
 .headleft { display: flex; align-items: center; gap: var(--space-5); }
 /* An empty slot is a flex item and would spend one trailing gap. */
-#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
+#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #ufail-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
 .klink { border: 0; background: none; padding: 0; cursor: pointer; display: block; line-height: 0; }
 /* #1704 slice-3: the multiple-Kosmos switcher beside the K mark. A disclosure
    button showing the active world's name, opening a menu of the person's worlds
@@ -4724,6 +4724,24 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
   background-image: linear-gradient(45deg, transparent 50%, var(--k-ink-2) 50%),
                     linear-gradient(135deg, var(--k-ink-2) 50%, transparent 50%); }
 .tsk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; margin: 16px 0 4px; }
+/* kosmos#9944: Your day, a short band above the tiles. Every row is a button (opens its task); the project is quiet so the
+   task's own words carry the row (design review). */
+.tsk-day { background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: 12px; padding: 14px 16px; margin: 16px 0 0; }
+.tsk-day-h { font: 650 .9375rem var(--font-ui); margin: 0 0 8px; }
+.tsk-day-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
+.tsk-day-col h4 { font: 650 .8125rem var(--font-ui); margin: 0 0 4px; color: var(--k-ink-2); }
+.tsk-day-col ul { list-style: none; margin: 0; padding: 0; }
+.tsk-day-col li { margin: 0; }
+.tsk-day-open { display: block; width: calc(100% + 12px); text-align: left; background: none; border: 0; border-radius: 6px; padding: 4px 6px; margin: 0 -6px;
+  font: 400 .8125rem/1.4 var(--font-ui); color: var(--k-ink); cursor: pointer; overflow-wrap: anywhere; }
+.tsk-day-open:hover { background: var(--agent-msg); }
+.tsk-day-open:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 1px; }
+@media (pointer: coarse) { #panel-tasks .tsk-day-open { min-height: 44px; } }
+.tsk-day-p { color: var(--k-ink-2); }
+.tsk-day-why { display: block; color: var(--k-ink-2); }
+li.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; }
+.tsk-day-open.tsk-day-more { color: var(--k-ink-2); }
+.tsk-day-none, .tsk-day-err { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
 /* #4053: one shared tile height (Josh's taller tiles), across rows too: a lone short tile on a wrapped row
    would otherwise size to itself. */
 #tsk-tiles { grid-auto-rows: 1fr; }
@@ -13567,6 +13585,9 @@ window.kosmosMeasureScrollbarWidth();
          post-update note and the offline note rather than overwriting either; a
          machine that cannot update is a state worth its own line. -->
     <div id="uabort-slot"></div>
+    <!-- kosmos#9925: a Kosmos Cloud update that ended without the new version. Its own slot beside the abort note,
+         which covers a stop BEFORE the pause; this one covers a failure after it. -->
+    <div id="ufail-slot"></div>
     <!-- #3532: login-expiry advisory. Warns, per account, before a Claude login
          expires so agents do not silently die. Its own slot so it co-occurs with
          the update/offline notices rather than overwriting them; role=status per
@@ -19467,6 +19488,13 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tsk-ctl"><label class="tsk-cl" for="tsk-projsel">Project:</label><select class="tsk-sel" id="tsk-projsel"></select></div>
         <div class="tsk-ctl"><label class="tsk-cl" for="tsk-win">Created:</label><select class="tsk-sel" id="tsk-win"></select></div>
       </div>
+      <!-- kosmos#9944: "Your day", what finished today and what waits on the person, from /api/your-day (engine/persondigest.js).
+           Inside the Tasks band, not a body child (web.consolidated-980 holds the body's row budget). Hidden until a read
+           answers; hidden when the person turned it off in Settings. -->
+      <div class="tsk-day" id="tsk-day" role="region" aria-labelledby="tsk-day-h" hidden>
+        <h3 class="tsk-day-h" id="tsk-day-h">Your day</h3>
+        <div class="tsk-day-body" id="tsk-day-body"></div>
+      </div>
       <div class="tsk-tiles" id="tsk-tiles"></div>
       </div>
       <div class="tsk-below">
@@ -20219,6 +20247,17 @@ window.kosmosMeasureScrollbarWidth();
         <button class="toggle" id="wb-toggle" role="switch" aria-label="Show the waiting count on the Kosmos icon" hidden><i></i></button>
       </div>
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
+    </section>
+    <!-- kosmos#9944: the Your day band on the Tasks screen, switchable. Kept on the board, as the app icon switch is, and
+         painted the same way: hidden until the setting has loaded, then only what the board holds. -->
+    <section class="dbox">
+      <h3 class="dlab">Your day</h3>
+      <div class="setrow" id="yd-row" style="margin-top:14px;">
+        <div><b>Show Your day on the Tasks screen</b>
+          <p class="dhint" style="margin:2px 0 0;">A short list of what finished today and what is waiting on you, at the top of Tasks. On by default.</p></div>
+        <button class="toggle" id="yd-toggle" role="switch" aria-label="Show Your day on the Tasks screen" hidden><i></i></button>
+      </div>
+      <p class="dhint" id="yd-note" role="status" tabindex="-1"></p>
     </section>
     <!-- kosmos#9827: the Mac app's own notification for a message. Kept in the app, not on the board: it is about THIS
          Mac (a laptop viewing another computer's board has its own switch). Shown only inside the Mac app (the
@@ -21332,6 +21371,8 @@ window.kosmosMeasureScrollbarWidth();
               <textarea class="tk-inp" id="plus-org-adminkey-entry" readonly rows="6" spellcheck="false" aria-label="Your admin list entry"></textarea>
               <div class="frow"><button class="btn" type="button" id="plus-org-adminkey-copy">Copy entry</button></div>
             </div>
+            <!-- kosmos#7892 slice 2: only where the key cannot be used here; it is moved aside on this computer, not deleted. -->
+            <div class="frow" id="plus-org-adminkey-asiderow" hidden><button class="btn" type="button" id="plus-org-adminkey-aside">Set this key aside</button></div>
             <p class="fhint" id="plus-org-adminkey-msg" role="status"></p>
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
@@ -26017,6 +26058,56 @@ function paintUpdateAbort(ab) {
     + '</small>'
     + '</div></div>';
 }
+/* kosmos#9925, the owner's half of #9909: a Kosmos Cloud nightly update that fails AFTER the pause used to show the
+   owner nothing. The board serves the failure (updateAttempt, read from logs/install.status at boot, engine/update.js
+   readStatusRecord), but only the press overlay read it, so the morning looked like a skipped night. A Cloud board now
+   says, in its own slot, that the last update did not finish and what happens next, with no terminal.
+   Shown only when ALL hold: a Cloud machine; the last attempt ENDED (endedAt set; endedAt null is an install still
+   finishing, #9884) without success (a non-zero code, or no code, which is an interrupted install); a newer version is
+   still known (update or updateManual, so a board already on the newest version says nothing); and no abort note from
+   the same attempt or later (a stop at the pause has its own note, kosmos#9903; an OLDER abort marker does not hide a
+   newer failure, since an exit 96 or 97 stops before setup.sh could clear it; the board sees that newer status
+   without a restart, engine/update.js lastAttemptView, when the record it holds came from that file).
+   Review 1: the headline names no version. The record carries none, and the board's own pointer can name another
+   (a Cloud box made on staging reads staging until setup.sh stamps prod; a release published since). "Press Update"
+   is said only when the board offers the button (update); updateManual on Linux means no button (a command or a hold).
+   The installer's reason is not shown: the owner can do nothing different with it, and ops reads it (#9909).
+   A press that failed is also an attempt on record, so after one this note shows too; it is still true. */
+function paintCloudUpdateFailed(data) {
+  const slot = document.getElementById('ufail-slot');
+  if (!slot) return;
+  const d = data && typeof data === 'object' ? data : {};
+  const a = d.updateAttempt;
+  const ab = d.updateAbort;
+  const press = !!(d.update && d.update.version);
+  const known = press || !!(d.updateManual && d.updateManual.version);
+  const failed = a && typeof a === 'object' && a.endedAt && a.code !== 0;
+  let aborted = ab && typeof ab === 'object' && Number.isFinite(ab.count) && ab.count >= 1;
+  if (aborted && failed) {
+    const at = Date.parse(ab.ts || ''); const st = Date.parse(a.startedAt || '');
+    // Review 3: a second's slack, as the engine's refusal check has: the marker's ts is whole seconds, a board press's
+    // start has milliseconds, so a stop at the pause in the press's own second must still count as the same attempt.
+    if (Number.isFinite(at) && Number.isFinite(st) && at < st - 1000) aborted = false;   // an older stop, a newer failure
+  }
+  const cloud = onLinux() && typeof onCloudMachine === 'function' && onCloudMachine();
+  if (!cloud || !failed || !known || aborted) {
+    if (slot.dataset.n) { slot.dataset.n = ''; slot.innerHTML = ''; }
+    return;
+  }
+  const hr = (h) => { const t = new Date(); t.setUTCHours(h, 0, 0, 0); return t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const on = typeof d.version === 'string' && d.version ? ' is still on ' + d.version + ' and' : '';
+  const words = ThisMachine() + on + ' works as before. Your agents keep working. While Update Kosmos automatically is '
+    + 'on (Settings, Updates), it tries again by itself each night between ' + hr(8) + ' and ' + hr(10) + ' your time, '
+    + 'while no agent is working.' + (press ? ' To try now, press Update in Settings, Updates.' : '');
+  if (slot.dataset.n === words) return;
+  slot.dataset.n = words;
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  slot.innerHTML = '<div class="utoast stale" role="status">'
+    + '<span class="udot" aria-hidden="true"></span>'
+    + '<div class="utxt"><b>The last update did not finish.</b>'
+    + '<small>' + esc(words) + '</small>'
+    + '</div></div>';
+}
 
 /* #3532: paint the per-account login-expiry advisories from the /api/status poll.
    data.loginAdvisories is an array of { agents, daysLeft, severity, expired, worksUntil, service, provider, email, names }
@@ -29050,6 +29141,7 @@ async function tick() {
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
     /* Isolated: a Tasks repaint failing must never read as the board's own read failing. */
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
+    try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
     // #3574: whether this is someone new is decided by the board's FIRST answer, whatever the
     // tips are doing then (off, a dialog, first run); see tipAutoOk.
@@ -29120,6 +29212,7 @@ async function tick() {
     renderUpdateToast(data.update, data.updateManual);   // kosmos#7938
     paintLoginAdvisories(data.loginAdvisories); // #3532: warn before a login expires
     paintUpdateAbort(data.updateAbort); // #2055: null-when-healthy; renders only on this successful read
+    paintCloudUpdateFailed(data);       // kosmos#9925: a Cloud update that ended without the new version
     paintHeavyJobs(data.heavyJobs);     // kosmos#9543: a quiet line in Settings, not a box over the page (kosmos#9217)
     paintUpdateCard(data.version, data.update, data.updateLook, data.updateManual, data.updateChannel, data.updateRollback);
     LAST_VERSION = data.version || LAST_VERSION;
@@ -30525,6 +30618,64 @@ let AH_EPOCH = 0;
    hidden, never a guessed Off), and a click saves and repaints from the board's answer. */
 let WB_EPOCH = 0;
 let WB_SAVING = false;
+/* kosmos#9944: the Your day switch, the app icon switch's pattern: painted only from what the board holds (a failed read
+   hides it), and a click saves the other value and repaints from the board's answer. */
+let YD_EPOCH = 0;
+let YD_SAVING = false;
+async function paintYourDay() {
+  if (YD_SAVING) return;   // a save in flight paints the board's answer itself
+  await readYourDay();
+}
+/* The read itself, for paintYourDay and for a save whose answer was lost (that re-read runs with YD_SAVING still set,
+   as readWaitingBadge's does). */
+async function readYourDay() {
+  const mine = ++YD_EPOCH;
+  const note = document.getElementById('yd-note');
+  try {
+    const res = await fetch('/api/settings', { cache: 'no-store' });
+    if (mine !== YD_EPOCH) return;
+    if (!res.ok) throw new Error('not ok');
+    const r = await res.json();
+    if (mine !== YD_EPOCH) return;
+    if (!r || typeof r.yourDay !== 'boolean') throw new Error('no setting');   // an older board
+    paintSwitch('yd-toggle', r.yourDay);
+    if (note) note.textContent = '';
+  } catch {
+    if (mine !== YD_EPOCH) return;
+    /* The switch hides; if the keyboard was on it, the sentence under it takes focus, so focus never falls to the page. */
+    const tog = document.getElementById('yd-toggle');
+    const hadFocus = !!tog && document.activeElement === tog;
+    paintSwitch('yd-toggle', null);
+    if (note) note.textContent = 'We could not read this setting just now. Open Settings again to retry.';
+    if (hadFocus && note && typeof note.focus === 'function') note.focus();
+  }
+}
+async function saveYourDay() {
+  const tog = document.getElementById('yd-toggle');
+  if (!tog || YD_SAVING || !tog.hasAttribute('aria-checked')) return;   // not loaded: never write over a stored value
+  YD_SAVING = true;
+  const mine = ++YD_EPOCH;
+  const note = document.getElementById('yd-note');
+  try {
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ yourDay: tog.getAttribute('aria-checked') !== 'true' }) });
+    const out = await res.json().catch(() => null);
+    if (mine !== YD_EPOCH) return;
+    if (!res.ok || !out || typeof out.yourDay !== 'boolean') throw new Error('not saved');
+    paintSwitch('yd-toggle', out.yourDay);   // what the board stored, not the click
+    tskDaySwitched(out.yourDay);   // the Tasks band follows at once, never one paint from an older answer (review round 6)
+    if (note) note.textContent = '';
+  } catch {
+    if (mine === YD_EPOCH) {
+      /* The board may have stored it and only the answer was lost: draw what it holds, then say the save did not come
+         back. YD_SAVING stays set through the re-read, so a second click or a Settings repaint waits for it. */
+      await readYourDay();
+      if (note && !tog.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
+      if (!tog.hidden && tog.hasAttribute('aria-checked')) tskDaySwitched(tog.getAttribute('aria-checked') === 'true');   // the board may have stored it
+    }
+  } finally { YD_SAVING = false; }
+}
+document.getElementById('yd-toggle') && document.getElementById('yd-toggle').addEventListener('click', saveYourDay);
 async function paintWaitingBadge() {
   if (WB_SAVING) return;   // a save in flight paints the board's answer itself; a repaint now could read the old value
   await readWaitingBadge();
@@ -31248,6 +31399,7 @@ async function paintSettings() {
      the master sound toggle from storage on open (always a real boolean, never null). */
   paintSwitch('snd-toggle', soundMasterOn());
   paintWaitingBadge();   // #4025
+  paintYourDay();   // kosmos#9944
   macNoticePaint();   // kosmos#9827
   paintDiagShow();   // kosmos#9853
   const loc = document.getElementById('set-applocation');
@@ -60465,10 +60617,16 @@ function plusAdminKeyShow() {
   const s = PLUS_ADMINKEY.state;
   const key = s && s.key;
   const err = s && typeof s.error === 'string' ? s.error : '';
-  box.hidden = !(s && (s.offer === true || key || err));
+  // Review 3: with no state (a set-aside's read is out, or failed), a press's line keeps the block up. Once a read lands
+  // the state decides, as before (review 4).
+  const pressLine = !s && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
+  box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine);
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
+  // Slice 2: the server offers this only for a key that cannot be used here (s.aside), never beside a working one.
+  document.getElementById('plus-org-adminkey-asiderow').hidden = !(s && s.aside === true) || !!key;
+  document.getElementById('plus-org-adminkey-aside').disabled = PLUS_ADMINKEY.busy;
   document.getElementById('plus-org-adminkey-made').hidden = !key;
   if (key) {
     document.getElementById('plus-org-adminkey-code').textContent = String(key.code || '');
@@ -60476,7 +60634,8 @@ function plusAdminKeyShow() {
   }
   // Review 3: a read's line follows the reads, so it goes when a later read no longer says it; a press's line stays.
   const msg = document.getElementById('plus-org-adminkey-msg');
-  if (err) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
+  // Slice 2: never while a press is out; the press owns the line until it ends (a set-aside is pressed from an error).
+  if (err && !PLUS_ADMINKEY.busy) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
   else if (PLUS_ADMINKEY.readSaid) { msg.textContent = ''; PLUS_ADMINKEY.readSaid = false; }
 }
 function plusAdminKeyMaybe(company) {
@@ -60523,7 +60682,46 @@ async function plusAdminKeyMake() {
     plusAdminKeyShow();
   }
 }
+// kosmos#7892 slice 2: set a key that cannot be used here aside (moved on this computer, never deleted), then read again
+// so the Make offer can come back. Same bookkeeping as a press of Make: a read from before it is dropped.
+async function plusAdminKeyAside() {
+  if (PLUS_ADMINKEY.busy || !(PLUS_ADMINKEY.state && PLUS_ADMINKEY.state.aside === true)) return;
+  const msg = document.getElementById('plus-org-adminkey-msg');
+  PLUS_ADMINKEY.busy = true;
+  PLUS_ADMINKEY.made += 1;
+  const left = PLUS_ADMINKEY.left;
+  plusAdminKeyShow();
+  PLUS_ADMINKEY.readSaid = false;   // the line is this press's from here on
+  msg.textContent = 'Setting the admin key aside.';
+  let done = false;
+  try {
+    const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"setAside":true}' });
+    const j = await r.json().catch(() => null);
+    if (left !== PLUS_ADMINKEY.left) { msg.textContent = ''; }
+    else {
+      // Review 2: a 409 means the state changed under the page, so read again as on success. Review 6: and leave the line
+      // to that read, which says the state as it is now; the refusal would sit over a Make that works.
+      const stale = r.status === 409;
+      done = !!(j && j.ok === true) || stale;
+      msg.textContent = stale ? '' : j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
+    }
+  } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
+  finally {
+    PLUS_ADMINKEY.busy = false;
+    if (done) {
+      PLUS_ADMINKEY.at = 0;
+      PLUS_ADMINKEY.state = null;   // nothing old is shown while the next read is out
+      plusAdminKeyMaybe(PLUS_ADMINKEY.company);
+    } else if (PLUS_ADMINKEY.state && left === PLUS_ADMINKEY.left) {
+      // Review 1: a failed press keeps its own line. No read now (the read's sentence would replace it); the button
+      // stays for another try, and the minute's read brings the block back in step.
+      PLUS_ADMINKEY.state = { ...PLUS_ADMINKEY.state, error: undefined };
+      plusAdminKeyShow();
+    } else plusAdminKeyShow();
+  }
+}
 document.getElementById('plus-org-adminkey-make').addEventListener('click', plusAdminKeyMake);
+document.getElementById('plus-org-adminkey-aside').addEventListener('click', plusAdminKeyAside);
 document.getElementById('plus-org-adminkey-copy').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   const el = document.getElementById('plus-org-adminkey-entry');
@@ -76223,9 +76421,148 @@ function tskScoped(all, st, now) {
   return (all || []).filter((t) => (!st.proj || t.projectId === st.proj)
     && tskInWindow(t, st.win, now) && tskMatches(t, st.q));
 }
+/* kosmos#9944: Your day, a band above the tiles on the all-projects Tasks view.
+   Finished today comes from /api/your-day (engine/persondigest.js). Waiting on you is the SAME set the Needs Your
+   Decision tile counts in the same paint (its decision rows plus the agents' questions no task carries), so the band
+   and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
+   for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
+   search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
+const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: 0 };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+const TSK_DAY_REREAD_MS = 10 * 60 * 1000;   // while Tasks is open, Finished is read again on a board poll once this old (a quiet night crosses midnight)
+/* The Needs Your Decision set, for the tile's count and the band's list alike (review round 2): one function, so the two
+   cannot drift apart. `scoped` and `asking` are the arrays tskPaint holds. */
+function tskDecisionRows(scoped) { return (scoped || []).filter((t) => t.state === 'decision'); }
+function tskDecisionCount(scoped, asking) { return tskDecisionRows(scoped).length + (asking || []).length; }
+function tskDayShown() { return window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 3 : 5; }
+/* "and N more"; for Waiting it is a button that picks the Needs Your Decision tile, which lists every one (review round 3). */
+function tskDayMore(rest, tile) {
+  if (!(rest > 0)) return '';
+  return tile ? '<li><button type="button" class="tsk-day-open tsk-day-more" data-day-more="' + esc(tile) + '" aria-label="' + esc('and ' + rest + ' more: show them all under Needs Your Decision') + '">and ' + rest + ' more</button></li>'
+    : '<li class="tsk-day-more">and ' + rest + ' more</li>';
+}
+function tskDayRow(attr, value, project, number, words, why) {
+  return '<li><button type="button" class="tsk-day-open" ' + attr + '="' + esc(value) + '">'
+    + (project ? '<span class="tsk-day-p">' + esc(project) + (number ? ' #' + esc(String(number)) : '') + '</span><span class="vh">,</span> ' : '')
+    + '<span class="tsk-day-w">' + esc(words) + '</span>'
+    + (why ? '<span class="vh">. </span><span class="tsk-day-why">' + esc(why) + '</span>' : '') + '</button></li>';
+}
+/* The row's reason, in the words the list row below uses (tsk-for-you, kosmos#7788 and #8395). Plain text: escaped by tskDayRow. */
+function tskDayWhy(t) {
+  if (t.onHold === true && t.onHoldForPerson === true) {
+    const because = typeof t.onHoldBecause === 'string' ? t.onHoldBecause.trim() : '';
+    return (because ? 'On hold until you answer: ' + because + (/[.!?]$/.test(because) ? '' : '.') : 'On hold until you answer.') + tskHoldSuggestWords(t);
+  }
+  return 'Waiting for your answer.';
+}
+function tskDayPaint(scoped, asking) {
+  const box = document.getElementById('tsk-day');
+  const body = document.getElementById('tsk-day-body');
+  if (!box || !body) return;
+  const r = TSK_DAY.read;
+  /* An answer from another day, or older than two re-read periods, is not shown while the next read is on its way
+     (review round 7): arriving at Tasks in the morning never shows last night's list under "Finished today". */
+  if (r && r.ok === true && !tskDayFresh(Date.now())) { box.hidden = true; return; }
+  if (!r || r.on === false || TSK.proj || String(TSK.q || '').trim() || TSK.win) { box.hidden = true; return; }
+  const cap = tskDayShown();
+  let fin;
+  let finN = null;
+  if (r.ok !== true || !Array.isArray(r.finished)) {
+    fin = '<p class="tsk-day-err">We could not read what finished today.</p>';
+  } else {
+    finN = r.finished.length + (Number(r.more && r.more.finished) || 0);
+    fin = '<ul>' + r.finished.slice(0, cap).map((x) => tskDayRow('data-day-task', x.project + '#' + x.number, x.projectName, x.number, x.sentence, '')).join('')
+      + tskDayMore(finN - Math.min(r.finished.length, cap)) + '</ul>';
+  }
+  let wait;
+  let waitN = null;
+  if (!TSK.data) {
+    if (!TSK.error) { box.hidden = true; return; }   // the tasks are still being read: show nothing rather than a guess
+    wait = '<p class="tsk-day-err">We could not read what is waiting on you.</p>';
+  } else {
+    const decide = tskSort(tskDecisionRows(scoped), TSK.sort);   // the order the list below shows them
+    const ask = asking || [];
+    waitN = tskDecisionCount(scoped, asking);
+    const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'),
+      a.held === true ? PJ_NEEDS_WHY.held[0] : 'Waiting for your answer.'))   // the list row's words (tskAskRow)
+      .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), pjChainText(tskChainOf(t)), t.number, t.sentence, tskDayWhy(t))));
+    wait = (rows.length ? '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap), 'decision') + '</ul>' : '')
+      + (TSK.rosterUnknown ? '<p class="tsk-day-err">Kosmos could not read every agent just now, so this may be missing some.</p>' : '');
+  }
+  if (finN === 0 && waitN === 0 && !TSK.rosterUnknown) {
+    body.innerHTML = '<p class="tsk-day-none">Nothing finished yet today, and nothing is waiting on you.</p>';
+  } else {
+    const head = (t, n) => '<h4>' + esc(t) + (n === null ? '' : ' (' + n + ')') + '</h4>';
+    body.innerHTML = '<div class="tsk-day-col">' + head('Finished today', finN) + (finN === 0 ? '<p class="tsk-day-none">Nothing finished yet today.</p>' : fin) + '</div>'
+      + '<div class="tsk-day-col">' + head('Waiting on you', TSK.rosterUnknown ? null : waitN) + (waitN === 0 && !TSK.rosterUnknown ? '<p class="tsk-day-none">Nothing is waiting on you.</p>' : wait) + '</div>';
+  }
+  box.hidden = false;
+}
+async function tskDayRead() {
+  const mine = ++TSK_DAY.gen;
+  const started = Date.now();
+  TSK_DAY.readAt = started;   // stamped at the start, so a slow read is not started again on every poll
+  let r = null;
+  try {
+    const res = await fetch('/api/your-day', { cache: 'no-store' });
+    r = res.ok ? await res.json().catch(() => null) : null;
+  } catch { r = null; }
+  if (mine !== TSK_DAY.gen) return;
+  const prev = TSK_DAY.read;
+  /* A read that fails (no answer, or the board saying it could not read its projects) keeps the switch's Off (a failed
+     read never shows a band the person turned off; a settings file the board cannot parse reads as on there, as every
+     switch does), and keeps a good answer no older than two re-read periods (20 minutes) and from the same day (tskDayFresh), so a
+     slow poll or one store blip does not flash the error line. Which tasks count as today is the board's to decide (the
+     person's timezone if set); the page only checks its own calendar to stop showing an answer past midnight. */
+  if (r && r.ok === false && r.on !== false) r = null;
+  /* Never across a midnight (review round 6): yesterday's list under today's heading is wrong, not just old. Checked on this
+     browser's calendar; where that differs from the person's day the band says it could not read, the honest side. */
+  if (!r && prev && (prev.on === false || (prev.ok === true && tskDayFresh(started)))) r = prev;
+  else if (r && r.ok === true) TSK_DAY.goodAt = started;
+  TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
+  /* render-tasks-view-3559: while rows are ticked, a late answer is kept and shown by the next paint of the screen,
+     so a Finished row arriving mid-selection does not move the list under the pointer. */
+  if (TSK.sel && TSK.sel.size > 0) return;
+  const mark = tskFocusMark(document.activeElement);
+  tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
+  tskFocusRestore(mark);
+}
+/* Called on every board poll: while Tasks is open, Finished today is read again once the last read is old, so a screen
+   left open over a quiet night does not keep yesterday's list (review round 3). */
+function tskDayPoll() {
+  const panel = document.getElementById('panel-tasks');
+  const now = Date.now();
+  const crossed = TSK_DAY.readAt && new Date(TSK_DAY.readAt).toDateString() !== new Date(now).toDateString();   // past midnight
+  /* A read that ended in "could not read" is tried again after 30 seconds, not 10 minutes (review round 8), as tskRepeatStale paces. */
+  const gap = TSK_DAY.read && TSK_DAY.read.ok === false ? 30 * 1000 : TSK_DAY_REREAD_MS;
+  if (panel && !panel.hidden && (now - TSK_DAY.readAt > gap || crossed)) tskDayRead().catch(() => {});
+}
+/* Whether the last good answer can still be shown: the same calendar day on this browser, and under two re-read periods
+   old. Known limit (review round 8, deferred): this is the browser's calendar; when the person set a timezone in Settings
+   that differs from the browser's, their midnight can pass while an answer is still fresh here, so for up to 20 minutes
+   the band can show the day just ended. */
+function tskDayFresh(now) {
+  const at = TSK_DAY.goodAt || 0;
+  return now - at < 2 * TSK_DAY_REREAD_MS && new Date(at).toDateString() === new Date(now).toDateString();
+}
+/* The Settings switch just saved: off hides the band from the next paint; on reads it again at the next load or poll. */
+function tskDaySwitched(on) {
+  TSK_DAY.gen++;   // an answer already on its way is from before the switch
+  TSK_DAY.read = on ? null : { on: false };
+  TSK_DAY.readAt = 0;
+}
+async function tskOpenDayTask(key) {
+  const i = key.lastIndexOf('#');
+  const id = key.slice(0, i);
+  const n = Number(key.slice(i + 1));
+  if (!id || !Number.isInteger(n)) return;
+  if (await tskGoToProject(id)) openTaskPage(n);
+}
 /* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
    earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
 async function tskLoad(arrival) {
+  /* #9944 (render-tasks-view-3559): Your day is read on arrival and by the board poll, never on a reload after the
+     person's own action (Close them, a tick): a Finished list growing by a row would move the list under the pointer. */
+  if (arrival || !TSK_DAY.readAt) tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
      still counts as a change (tskRosterChanged). */
@@ -76612,6 +76949,13 @@ function tskPaint() {
   document.getElementById('tsk-title').textContent = tskTitle(TSK.data, picked, scoped);
   TSK.oneProjectInView = tskLeaveOutProjectLine(scoped, picked);
   const asking = tskAskingShown(TSK.asking, TSK);   // kosmos#7797 item 1
+  /* kosmos#9944: the Your day band reads the same two arrays the Needs Your Decision tile counts below. */
+  TSK_DAY.scoped = scoped; TSK_DAY.asking = asking;
+  try { tskDayPaint(scoped, asking); } catch (err) {   // a band failure never blanks the Tasks screen (review round 7)
+    console.error('[tasks view] Your day band', err);
+    const band = document.getElementById('tsk-day');
+    if (band) band.hidden = true;
+  }
   tskSearchOpen();   // the compact search's open state follows TSK.q on every paint, whoever changed it
   /* #3949: Created: and Group by are dropdowns (they were button rows). */
   tskOptions(document.getElementById('tsk-win'), TSK_WINDOWS.map(([l, d]) => '<option value="' + d + '"' + (TSK.win === d ? ' selected' : '') + '>' + esc(l) + '</option>').join(''), String(TSK.win));
@@ -76620,7 +76964,7 @@ function tskPaint() {
   /* Tiles: the proven groups only, counted before the tile filter so every tile keeps its number.
      #3949 (Josh): one label each, no byline, and Completed is a tile again (it was only the fold). */
   document.getElementById('tsk-tiles').innerHTML = !TSK.data ? '' : TSK_GROUPS.map((g) => {
-    const n = scoped.filter((t) => t.state === g.k).length + (g.k === 'decision' ? asking.length : 0);
+    const n = g.k === 'decision' ? tskDecisionCount(scoped, asking) : scoped.filter((t) => t.state === g.k).length;   // kosmos#9944: the band counts the same
     /* A zero Needs Your Decision takes a neutral dot too: nothing to act on, nothing red (post-rebase review). */
     const dot = tskDot(g, n);
     /* Review round 9: when the server could not read the agents, a 0 here would say nobody needs the person
@@ -76871,14 +77215,14 @@ async function tskBulkClose() {
    same control: an agent's button repeats on every row it holds, and a row and its checkbox share a
    key. The dropdowns (#3949: project, Created:, Group by, Sort) keep their own focus, since a repaint
    replaces only their options. */
-const TSK_FOCUS_KEYS = ['data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
+const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-day-more', 'data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
 function tskFocusMark(el) {
   const panel = document.getElementById('panel-tasks');
   if (!el || !panel || !panel.contains(el)) return null;
   const attr = TSK_FOCUS_KEYS.find((k) => el.hasAttribute(k));
   if (!attr) return null;
   const row = el.closest('.tsk-row');
-  const box = row ? null : el.closest('#tsk-crumb, #tsk-tiles');
+  const box = row ? null : el.closest('#tsk-crumb, #tsk-tiles, #tsk-day');
   return { tag: el.tagName.toLowerCase(), attr, value: el.getAttribute(attr), row: row ? row.dataset.key : null, box: box ? box.id : null, id: el.id || null };
 }
 function tskFocusRestore(mark) {
@@ -76894,6 +77238,8 @@ function tskFocusRestore(mark) {
   if (shown(same)) { same.focus(); return; }
   const again = scope ? [...scope.querySelectorAll(mark.tag + '[' + mark.attr + '="' + CSS.escape(String(mark.value)) + '"]')].find(shown) : null;
   if (again) { again.focus(); return; }
+  /* kosmos#9944: a Your day row that went (its task finished or was answered) hands focus to the band's first row. */
+  if (mark.box === 'tsk-day' && scope) { const first = [...scope.querySelectorAll('button')].find(shown); if (first) { first.focus(); return; } }
   /* The control is gone with its container (the crumb's "All tasks" empties the crumb): land on
      what now stands for it, the project dropdown, else the search, never the page body. */
   const fallback = [document.getElementById('tsk-projsel'), document.getElementById('tsk-search')].find(shown);
@@ -76917,6 +77263,12 @@ document.getElementById('panel-tasks').addEventListener('click', (e) => {
   if ((b = el('[data-close-parent]'))) { tskCloseParent(b.dataset.closeParent); return; }
   if ((b = el('[data-unbuild]'))) { tskUnbuild(b.dataset.unbuild); return; }
   if ((b = el('[data-open-task]'))) { tskOpenTask(b.dataset.openTask); return; }
+  if ((b = el('[data-day-open]'))) { tskOpenTask(b.dataset.dayOpen); return; }   // kosmos#9944: the Your day band
+  if ((b = el('[data-day-task]'))) { tskOpenDayTask(b.dataset.dayTask); return; }
+  if ((b = el('[data-day-agent]'))) { openDetail(b.dataset.dayAgent); return; }
+  /* "and N more" always picks the tile (never un-picks it) and moves focus to it, so the change below is announced by the
+     tile's own pressed state (review round 5). */
+  if ((b = el('[data-day-more]'))) { TSK.tile = b.dataset.dayMore; tskPaint(); const t = document.querySelector('#tsk-tiles [data-tile="' + CSS.escape(TSK.tile) + '"]'); if (t) t.focus(); return; }
   if ((b = el('[data-open-project]'))) { tskOpenProject(b.dataset.openProject); return; }
   if ((b = el('[data-agent]'))) { openDetail(b.dataset.agent); return; }
   /* #4880 (Josh 10/01): a click anywhere in a row outside its controls (its text included) opens the task, as its

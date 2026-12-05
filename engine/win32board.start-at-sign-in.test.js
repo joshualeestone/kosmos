@@ -135,6 +135,8 @@ test.after(() => { fs.rmSync(ANCHOR_DIR, { recursive: true, force: true }); boar
 const BUNDLE = {
   platform: 'win32', root: 'C:\\Kosmos\\v1', exists: () => true, home: ANCHOR_DIR, anchorDir: ANCHOR_DIR,
   env: { USERNAME: 'person', USERDOMAIN: 'PC', LOCALAPPDATA: ANCHOR_DIR },
+  // kosmos#9985: this suite's LOCALAPPDATA stands for the account's own (a temp one, never the operator's).
+  accountAnchorDir: path.win32.join(ANCHOR_DIR, 'Kosmos', 'runtime'),
 };
 function withWatchdogState(state, watchdog) {
   const s = scheduler(state);

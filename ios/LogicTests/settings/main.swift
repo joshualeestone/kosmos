@@ -120,6 +120,76 @@ do {
           == "https://login.kosmosplus.com/delete-account", "kosmos#9725: the page is at the host's root, whatever path the coordinator has")
 }
 
+section("kosmos#9832: the text size control's five positions, on top of the phone's own size")
+do {
+    let large = 3, xxxLarge = 6, ax4 = 10, ax5 = 11
+    // At the phone's default (large), the five read 15, 17, 19, 21 and 23 pt: xSmall, large, xLarge, xxLarge, xxxLarge.
+    check((0..<5).map { TextSize.place(phone: large, step: $0) } == [1, 3, 4, 5, 6],
+          "at the phone's default: two smaller, its own, one, two and three larger")
+    check(TextSize.place(phone: large, step: TextSize.defaultStep) == large, "100% is exactly the phone's own size")
+    check(TextSize.moves.count == 5 && TextSize.labels.count == 5, "five positions, as on the board")
+    check(TextSize.labels == ["87.5%", "100%", "112.5%", "125%", "137.5%"], "the board's labels, word for word")
+    // The #8200 cap: never larger than accessibility 4 (place 10).
+    check(TextSize.place(phone: xxxLarge, step: 4) == 9, "from xxxLarge, three larger is accessibility 3")
+    check(TextSize.place(phone: 9, step: 4) == ax4, "a larger step stops at accessibility 4 (#8200)")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { TextSize.place(phone: ph, step: $0) <= max(ph, ax4) } },
+          "no step ever makes the size larger than accessibility 4, unless the phone itself is")
+    check(TextSize.place(phone: ax5, step: 4) == ax5, "a phone set to the largest size keeps it: the control never shrinks a larger step")
+    check(TextSize.place(phone: ax5, step: 0) == 9, "and from there the smaller step still works")
+    check((0..<12).allSatisfy { ph in (0..<4).allSatisfy { TextSize.place(phone: ph, step: $0) <= TextSize.place(phone: ph, step: $0 + 1) } },
+          "every step is at least as large as the one before it, at every phone size")
+    // The ends of the ladder.
+    check(TextSize.place(phone: 0, step: 0) == 0, "the smallest phone size cannot go below the ladder")
+    check(TextSize.place(phone: -3, step: 1) == 0 && TextSize.place(phone: 40, step: 1) == ax5, "an out-of-range phone size is held to the ladder")
+    // Stored values.
+    check(TextSize.step(stored: nil) == 1, "nothing saved: the default")
+    check(TextSize.step(stored: 4) == 4 && TextSize.step(stored: 0) == 0, "a saved step is read back")
+    check(TextSize.step(stored: 5) == 1 && TextSize.step(stored: -1) == 1 && TextSize.step(stored: "3") == 1 && TextSize.step(stored: 2.0) == 1,
+          "anything else saved reads as the default")
+    check(TextSize.place(phone: large, step: 9) == large, "an out-of-range step shows the phone's own size")
+    // The row's buttons and reset.
+    check(!TextSize.canGoSmaller(phone: large, step: 0) && TextSize.canGoSmaller(phone: large, step: 1)
+          && TextSize.canGoLarger(phone: large, step: 3) && !TextSize.canGoLarger(phone: large, step: 4), "minus and plus stop at the ends")
+    // Review 1: no dead taps. From accessibility 3, steps 2, 3 and 4 all reach the cap, so plus stops at step 2.
+    check(TextSize.canGoLarger(phone: 9, step: 1) && !TextSize.canGoLarger(phone: 9, step: 2), "plus stops where the cap makes the next step the same size")
+    check(!TextSize.canGoLarger(phone: ax5, step: 1), "a phone at the largest size gets no plus at all")
+    check(!TextSize.canGoSmaller(phone: 0, step: 1), "a phone at the smallest size gets no minus")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { st in
+        (TextSize.largerStep(phone: ph, step: st).map { TextSize.place(phone: ph, step: $0) > TextSize.place(phone: ph, step: st) } ?? true) &&
+        (TextSize.smallerStep(phone: ph, step: st).map { TextSize.place(phone: ph, step: $0) < TextSize.place(phone: ph, step: st) } ?? true) } },
+          "every offered tap changes the size, at every phone size and step")
+    // Review 3: a size that exists in a direction is always reachable, and the tap lands on the nearest one.
+    check(TextSize.canGoSmaller(phone: ax5, step: 4) && TextSize.smallerStep(phone: ax5, step: 4) == 0,
+          "a phone at the largest size on the top step can still go smaller, straight to the first step that does")
+    check(TextSize.canGoLarger(phone: 0, step: 0) && TextSize.largerStep(phone: 0, step: 0) == 2,
+          "a phone at the smallest size on the bottom step can still go larger")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { st in
+        let now = TextSize.place(phone: ph, step: st)
+        let below = (0..<st).contains { TextSize.place(phone: ph, step: $0) != now }
+        let above = (st + 1..<5).contains { TextSize.place(phone: ph, step: $0) != now }
+        return TextSize.canGoSmaller(phone: ph, step: st) == below && TextSize.canGoLarger(phone: ph, step: st) == above } },
+          "a button is on exactly when some step in its direction shows a different size")
+    check(!TextSize.showsReset(1) && TextSize.showsReset(0) && TextSize.showsReset(4), "Reset to default shows only when not 100%")
+}
+
+section("kosmos#9832: after a step the size row is put back at the height it had (Mona Lisa 12-03)")
+do {
+    check(TextSize.holdAnchorY(rowTop: 0, rowHeight: 52, viewport: 752) == 0, "a row at the top stays at the top")
+    check(TextSize.holdAnchorY(rowTop: 700, rowHeight: 52, viewport: 752) == 1, "a row at the bottom stays at the bottom")
+    check(TextSize.holdAnchorY(rowTop: 350, rowHeight: 52, viewport: 752) == 0.5, "a row in the middle stays in the middle")
+    check(TextSize.holdAnchorY(rowTop: -10, rowHeight: 52, viewport: 752) == nil, "partly above the screen: unknown, the caller uses the middle")
+    check(TextSize.holdAnchorY(rowTop: 720, rowHeight: 52, viewport: 752) == nil, "partly below the screen: unknown")
+    check(TextSize.holdAnchorY(rowTop: .infinity, rowHeight: 52, viewport: 752) == nil && TextSize.holdAnchorY(rowTop: .nan, rowHeight: 52, viewport: 752) == nil, "a place never read (CGRect.null is infinite): unknown")
+    check(TextSize.holdPlace(rowTop: 77, rowHeight: 52, viewport: 729) == .top, "run 15's near-top row (11% down) goes to the top, not the middle")
+    check(TextSize.holdPlace(rowTop: 0, rowHeight: 52, viewport: 752) == .top && TextSize.holdPlace(rowTop: 700, rowHeight: 52, viewport: 752) == .bottom, "the two ends")
+    check(TextSize.holdPlace(rowTop: 350, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 400.7, rowHeight: 52, viewport: 729) == .middle, "the middle, and run 15's 59% row")
+    check(TextSize.holdPlace(rowTop: 175, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 174, rowHeight: 52, viewport: 752) == .top, "the line between top and middle is a quarter of the way down")
+    check(TextSize.holdPlace(rowTop: 525, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 526, rowHeight: 52, viewport: 752) == .bottom, "and between middle and bottom, three quarters")
+    check(TextSize.holdPlace(rowTop: -10, rowHeight: 52, viewport: 752) == .top && TextSize.holdPlace(rowTop: 724, rowHeight: 52, viewport: 729) == .bottom, "partly past an edge is that end (run 17: the bottom row read as unknown jumped 324 points)")
+    check(TextSize.holdPlace(rowTop: .infinity, rowHeight: 52, viewport: 752) == nil && TextSize.holdPlace(rowTop: 10, rowHeight: 52, viewport: 52) == nil, "never read, or no list height yet: unknown (the caller uses the middle)")
+    check(TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 0) == nil && TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 52) == nil, "no list height yet: unknown, never a division by zero")
+}
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

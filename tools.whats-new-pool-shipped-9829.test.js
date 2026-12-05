@@ -458,38 +458,38 @@ test('kosmos#9841 item 2: a prod manifest naming a short commit gives a stamp co
 });
 
 /* kosmos#9841 review 2: the resolved sha, not the short one given, is what the reads use (a short sha can be ambiguous
-   as <sha>:<path> even when <sha>^{commit} is not). A git on PATH that records its arguments, then runs the real one. */
+   as <sha>:<path> even when <sha>^{commit} is not). Every git the tool starts is recorded with its arguments, then run:
+   in this process (the tool reads execFileSync off child_process at each call), not by a '#!/bin/sh' git on PATH, which
+   Windows can neither find (/bin/sh) nor start (kosmos#9689). A tool that kept its own copy would record nothing, and
+   the counts below would then fail. Review 1: unlike a git on PATH this sees only execFileSync, the one way the tool
+   starts a process today; a git started through spawnSync or execSync would go unrecorded here. */
 test('kosmos#9841 review 2: a short --ref is read resolved, by `stamp` and by `shown --from-history`; a tree sha is refused', () => {
   const h = history(); const pf = poolFile(); const pf2 = poolFile();
-  const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-  const spy = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-gitspy-'));
-  const log = path.join(spy, 'calls.log');
-  fs.writeFileSync(path.join(spy, 'git'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "' + log + '"\nexec "' + realGit + '" "$@"\n', { mode: 0o755 });
-  const p = prod(h.cut); const env0 = process.env.KOSMOS_PROD_POINTER_URL; const path0 = process.env.PATH;
+  const cp = require('node:child_process'); const realExec = cp.execFileSync; const calls = [];
+  const p = prod(h.cut); const env0 = process.env.KOSMOS_PROD_POINTER_URL;
   const short = h.cut.slice(0, 10);
   for (const f of [pf.file, pf2.file]) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.lastProd = '0.8.41'; fs.writeFileSync(f, JSON.stringify(j)); }
   try {
     process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
-    process.env.PATH = spy + path.delimiter + path0;
+    cp.execFileSync = function spied(file, args, ...rest) { if (file === 'git' && Array.isArray(args)) calls.push(args.join(' ')); return realExec.call(this, file, args, ...rest); };
     const a = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + short, '--pool=' + pf.file], h.dir));
     const j = JSON.parse(fs.readFileSync(pf2.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf2.file, JSON.stringify(j));
     const b = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short.toUpperCase(), '--after=0.8.41', '--pool=' + pf2.file], h.dir));
     const tree = execFileSync('git', ['-C', h.dir, 'rev-parse', h.cut + '^{tree}'], { encoding: 'utf8' }).trim();
     const t = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + tree, '--pool=' + pf2.file], h.dir));
-    process.env.PATH = path0;
+    cp.execFileSync = realExec;
     assert.equal(a.code, 0, a.said); assert.match(a.said, /stamped as shipped in 0\.8\.42/);
     assert.equal(b.code, 0, 'an upper-case pasted sha works: ' + b.said);
     assert.equal(t.code, 2, t.said); assert.match(t.said, /is a tree, not a commit: give the commit 0\.8\.42 was built from/, 'review 4: not "fetch it"');
-    const calls = fs.readFileSync(log, 'utf8').split('\n');
     const shows = (file) => calls.filter((c) => c.startsWith('-C ' + h.dir + ' show ') && c.endsWith(':' + file));
     assert.ok(shows('package.json').length >= 2 && shows('package.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('package.json').join(' | '));
     assert.ok(shows('release/whats-new-pool.json').length >= 2 && shows('release/whats-new-pool.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('release/whats-new-pool.json').join(' | '));
     // Review 4: the What's New read on --from-history too.
     assert.ok(shows('web/whats-new.json').length >= 1 && shows('web/whats-new.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('web/whats-new.json').join(' | '));
   } finally {
-    process.env.PATH = path0;
+    cp.execFileSync = realExec;
     if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
-    cleanup(h.dir, pf.dir, pf2.dir, p.dir, spy);
+    cleanup(h.dir, pf.dir, pf2.dir, p.dir);
   }
 });
 

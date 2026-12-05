@@ -63,7 +63,8 @@ test('parseTurn gemini: the pretty-printed object, its response and its session 
   // Measured on the box with a key Google refuses: the object arrives on STDERR, after a stack
   // trace and with more lines after it; nested braces are indented, the object's own are not.
   const refused = 'Error when talking to Gemini API\n    at throwErrorIfNotOK (file:///x.js:1:1)\n{\n  "session_id": "s-3",\n  "error": {\n    "type": "Error",\n    "message": "API key not valid.",\n    "code": 400\n  }\n}\ntrailing noise\n';
-  assert.deepEqual(keyed.parseTurn('gemini', '\n' + refused), { response: '', sessionId: 's-3', error: 'API key not valid.' });
+  // #5948: a refused key is a sign-in failure, so it now also carries signedOut and Google's sentence.
+  assert.deepEqual(keyed.parseTurn('gemini', '\n' + refused), { response: '', sessionId: 's-3', error: 'API key not valid.', signedOut: true, because: 'API key not valid.' });
 });
 
 test('parseTurn grok: the object a real turn prints (measured with a real key, 2026-09-25)', () => {

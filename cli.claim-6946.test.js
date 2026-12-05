@@ -136,7 +136,7 @@ test('#6946: no post id prints the usage, exits 2, and sends nothing', { skip: S
   withStub(() => ({ ok: true, op: 'add' }), async (port, seen) => {
     const out = await claim(port, seen, ['p']);
     assert.equal(out.code, 2);
-    assert.match(out.stdout + out.stderr, /Usage: kosmos claim <project-id> <post-id> \[--release \| --status\]/);
+    assert.match(out.stdout + out.stderr, /Usage: kosmos claim <project-id> <post-id> \[--release \| --status \| --say\]/);
     assert.equal(seen.length, 0);
   }));
 

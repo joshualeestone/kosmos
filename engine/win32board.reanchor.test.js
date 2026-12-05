@@ -62,6 +62,7 @@ function boot(xml, extra) {
     const r = board.ensureInstalled({
       platform: 'win32', root: MOVED, exists: () => true, readManifest: REAL_BUILD,
       env: { USERNAME: 'sam', USERDOMAIN: 'BOX', LOCALAPPDATA: path.join(ANCHOR, 'Local') }, home: 'C:\\Users\\sam',
+      accountAnchorDir: path.win32.join(ANCHOR, 'Local', 'Kosmos', 'runtime'),   // kosmos#9985: the suite's LOCALAPPDATA is the account's own
       ...(extra && extra.opts),
     });
     return { r, calls, anchored };

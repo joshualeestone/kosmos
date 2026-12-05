@@ -12,6 +12,6 @@ trap 'rm -rf "$out"' EXIT
 xcrun swiftc -Onone -o "$out/settings-logic-tests" \
   "$src/PushBridgeLogic.swift" "$src/PushRegistrar.swift" "$src/ShellLogic.swift" \
   "$src/NotificationCategories.swift" "$src/BoardLogic.swift" "$src/SignInLogic.swift" "$src/TodayLogic.swift" "$src/TasksLogic.swift" "$src/BoardClient.swift" "$src/SessionKeychain.swift" \
-  "$src/SettingsLogic.swift" "$here/settings/main.swift"
+  "$src/SettingsLogic.swift" "$src/TextSizeLogic.swift" "$here/settings/main.swift"
 # The repo root, so the suite can read the board's own words and the computer's kinds.
 KOSMOS_REPO="$here/../.." "$out/settings-logic-tests"

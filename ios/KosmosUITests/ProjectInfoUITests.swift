@@ -1,7 +1,8 @@
 import XCTest
 
-// kosmos#7838: the room's info button opens the native project page (ProjectInfoView), not the board in a sheet: About
-// first, then Files. Opt-in, with TEST_RUNNER_KOSMOS_UI_PLUS=1, as RoomTitleUITests is; screenshots kept for design review.
+// kosmos#7838: the room's info button opens the native project page (ProjectInfoView), not the board in a sheet.
+// kosmos#8956: one screen, no segments (Mona Lisa 12-03): what it is for, Files as a row, Members with Remove, tasks,
+// notifications, pause, archive. Opt-in, with TEST_RUNNER_KOSMOS_UI_PLUS=1, as RoomTitleUITests is; screenshots kept for design review.
 final class ProjectInfoUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -9,7 +10,7 @@ final class ProjectInfoUITests: XCTestCase {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = name; s.lifetime = .keepAlways; add(s)
     }
 
-    func testInfoOpensTheProjectPageAboutThenFiles() throws {
+    func testInfoOpensTheOneProjectPageThenFiles() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_FILES": "1"]
@@ -19,21 +20,60 @@ final class ProjectInfoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["What it is for"].exists, "the project page showed before Project info was tapped")
         XCTAssertFalse(app.buttons["Files"].exists, "the room still has a separate Files button")
         app.buttons["room-info"].tap()
-        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "About did not open")
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
+        // kosmos#8956: no segments; the members and their controls are on the one page.
+        XCTAssertFalse(app.segmentedControls.buttons["About"].exists || app.segmentedControls.buttons["Settings"].exists, "the About and Settings segments are still there")
         XCTAssertTrue(app.staticTexts["Members"].exists || app.staticTexts["MEMBERS"].exists, "no Members section")
-        shot(app, "project-info-about")
+        XCTAssertTrue(app.buttons["project-remove-member"].firstMatch.waitForExistence(timeout: 5), "no Remove beside the members")
+        XCTAssertTrue(app.buttons["project-edit-text"].exists, "no Edit name and purpose row")
+        shot(app, "project-info-top")
         app.swipeUp()
-        shot(app, "project-info-about-lower")
-        // Slice B: Settings, the middle segment, with the board's own rename sentence.
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.staticTexts["Renaming is safe. Agents stay on the project, and Kosmos tells them the new name."].waitForExistence(timeout: 5), "Settings did not open")
-        shot(app, "project-info-settings")
+        shot(app, "project-info-middle")
         app.swipeUp()
-        shot(app, "project-info-settings-lower")
-        app.buttons["Files"].tap()
-        XCTAssertFalse(app.staticTexts["What it is for"].waitForExistence(timeout: 2), "About stayed after choosing Files")
+        shot(app, "project-info-lower")
+        app.swipeDown(); app.swipeDown()
+        let files = app.buttons["project-files"]
+        XCTAssertTrue(files.waitForExistence(timeout: 5), "no Files row")
+        files.tap()
+        // The Files page's own top bar: a page pushed over may stay in the tree, so its absence is not asserted.
+        XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 10), "Files did not open as its own page")
         sleep(2)
         shot(app, "project-info-files")
+        app.navigationBars["Files"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "Back from Files did not return to the project page")
+    }
+
+    // kosmos#8956: "Edit name and purpose" opens the two boxes in a sheet; Cancel closes it with nothing changed.
+    func testEditNameAndPurposeIsASheet() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
+        app.buttons["room-info"].tap()
+        let edit = app.buttons["project-edit-text"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), "no Edit name and purpose row")
+        edit.tap()
+        let bar = app.navigationBars["Edit name and purpose"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "the sheet did not open")
+        XCTAssertTrue(app.staticTexts["Renaming is safe. Agents stay on the project, and Kosmos tells them the new name."].exists, "the name box's footer is missing")
+        XCTAssertFalse(bar.buttons["Save"].isEnabled, "Save is on with nothing changed")
+        shot(app, "project-edit-sheet")
+        // Typed and cancelled is thrown away: the box is back to the stored name and Save is off on the next open.
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.exists, "no Name box")
+        let stored = (name.value as? String) ?? ""
+        XCTAssertFalse(stored.isEmpty, "the Name box opened empty")
+        name.tap(); name.typeText(" draft")
+        XCTAssertTrue(bar.buttons["Save"].isEnabled, "CONTROL: Save did not turn on after typing")
+        bar.buttons["Cancel"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Cancel did not close the sheet")
+        XCTAssertTrue(app.staticTexts["What it is for"].exists, "the project page is not under the sheet")
+        edit.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "the sheet did not open again")
+        XCTAssertEqual(app.textFields["Name"].value as? String, stored, "Cancel kept the typed text")
+        XCTAssertFalse(bar.buttons["Save"].isEnabled, "Save is on after Cancel and reopen")
+        bar.buttons["Cancel"].tap()
     }
 
     // kosmos#8956: adding a member, removing one and archiving are native screens, and none of them opens the board page.
@@ -53,19 +93,18 @@ final class ProjectInfoUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
         app.buttons["room-info"].tap()
-        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "About did not open")
-        // Review 1: the general board rows are gone from About and from Settings (only the labelled hand-off is left).
-        // Review 3: About is loaded and carries the labelled hand-off first, so the absence below is about a page that is there.
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
+        // Review 1: the general board row is gone (only the labelled hand-off is left). Review 3: the page is loaded and
+        // carries the labelled hand-off first, so the absence below is about a page that is there.
         // (No web-view check: the sample board admits no computer, so the board page could not open here either way.)
-        let aboutHandoff = app.buttons["project-outside-members"]
-        for _ in 0..<4 where !aboutHandoff.exists { app.swipeUp() }
-        XCTAssertTrue(aboutHandoff.waitForExistence(timeout: 5), "About has no labelled hand-off")
-        XCTAssertFalse(app.buttons["Open on your computer\u{2019}s board"].exists, "About still has the general board row")
-        app.buttons["Settings"].tap()
+        let handoff = app.buttons["project-outside-members"]
+        for _ in 0..<4 where !handoff.exists { app.swipeUp() }
+        XCTAssertTrue(handoff.waitForExistence(timeout: 5), "no labelled hand-off")
+        XCTAssertFalse(app.buttons["Open on your computer\u{2019}s board"].exists, "the general board row is still there")
         let add = app.buttons["project-add-member"]
         for _ in 0..<4 where !(add.exists && add.isHittable) { app.swipeUp() }
         XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add a member")
-        shot(app, "project-members-settings")
+        shot(app, "project-members")
         add.tap()
         XCTAssertTrue(app.navigationBars["Add a member"].waitForExistence(timeout: 5), "Add a member did not open natively")
         shot(app, "project-add-member")
@@ -73,8 +112,13 @@ final class ProjectInfoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Add a member"].waitForNonExistence(timeout: 5), "Cancel did not close Add a member")
         let remove = app.buttons["project-remove-member"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "no member to remove")
+        // kosmos#8956: Remove shares its row with the button that opens the member's chat; its tap must open only the question.
+        let who = remove.label.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
+        XCTAssertFalse(who.isEmpty, "the Remove button does not name its member")
         remove.tap()
         XCTAssertTrue(app.buttons["Remove from this project"].waitForExistence(timeout: 5), "Remove did not ask first")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message " + who)).firstMatch.waitForExistence(timeout: 2),
+                       "the tap on Remove also opened \(who)'s chat")
         shot(app, "project-remove-member-ask")
         dismissDialog(app)
         XCTAssertTrue(app.buttons["Remove from this project"].waitForNonExistence(timeout: 5), "the Remove question stayed after Cancel")
@@ -88,8 +132,8 @@ final class ProjectInfoUITests: XCTestCase {
         dismissDialog(app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Archive Spring'")).firstMatch.waitForNonExistence(timeout: 5), "the Archive question stayed after Cancel")
         XCTAssertTrue(app.buttons["project-outside-members"].waitForExistence(timeout: 5), "the labelled hand-off for members from other computers is missing")
-        XCTAssertFalse(app.buttons["Open on your computer\u{2019}s board"].exists, "Settings still has the general board row")
-        shot(app, "project-settings-lower")
+        XCTAssertFalse(app.buttons["Open on your computer\u{2019}s board"].exists, "the general board row is still there")
+        shot(app, "project-page-lower")
     }
 
     // kosmos#7847: a project's room has no tab bar (as a direct conversation has none); Back to the list brings it back.
@@ -119,7 +163,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
         app.buttons["room-info"].tap()
-        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "About did not open")
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         app.swipeUp()
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pages 9 to 12'")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 10), "no open task row")
@@ -139,7 +183,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
         app.buttons["room-info"].tap()
-        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "About did not open")
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         let dana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana'")).firstMatch
         XCTAssertTrue(dana.waitForExistence(timeout: 5), "no member row for Dana")
         dana.tap()

@@ -96,11 +96,11 @@ struct TaskPageView: View {
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
             .background(subLink)
-            .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { editSheet }
+            .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { Group { editSheet }.appTextSize() }
             .sheet(isPresented: Binding(get: { undoOpen }, set: { if !$0 { undoOpen = false; model.leaveUndo() } }), onDismiss: {
                 // Said once the list has gone: an announcement under a closing sheet is cut off by the screen change.
                 if let done = model.undoDone { UIAccessibility.post(notification: .announcement, argument: done) }
-            }) { undoSheet }
+            }) { Group { undoSheet }.appTextSize() }
             // Undone, put back, or read again as something else: the list that was open is about nothing any more.
             .onChange(of: model.undoPlan) { _ in undoOpen = false }
             // An Add that could not be told was made after all: its words are not the next part's.
@@ -112,11 +112,11 @@ struct TaskPageView: View {
             .onChange(of: client.chatEpoch) { _ in undoOpen = false; newPart = ""; holdDraft = nil; holdBase = nil; adding = nil; subDraft = NewTask.Draft(); subHeld = nil; subAdded = nil }
             .onChange(of: subDraft) { _ in keepSub() }
             .onChange(of: subHeld) { _ in keepSub() }
-            .sheet(item: $adding) { start in
+            .sheet(item: $adding) { start in Group {
                 NewTaskView(client: client, tasks: client.tasksList, picked: start.picked, draft: $subDraft,
                             held: $subHeld, heldFound: subFound(in:), added: subLine,
                             under: model.page.map { NewTask.Under(project: ref.project, projectName: $0.projectName, number: ref.number, sentence: $0.sentence) })
-            }
+            }.appTextSize() }
             // The Tasks list read that shows a subtask held after "could not tell", as the Tasks tab's does.
             .onChange(of: client.tasksList) { read in if let read { subFound(in: read) } }
             // Gone from the Mac, maybe for one read: a draft is not carried over to whatever hold it comes back with.

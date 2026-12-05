@@ -116,7 +116,15 @@ let runFn = null;
  * unaffected either way.
  */
 const TASK_SPEC_CACHE = new Map();
+/* kosmos#9403 review 4: moves on every forget, so an async read in flight across a re-registration does not remember the
+   definition it read before it (cachedTaskSpecAsync). Per task (review 5: one shared counter let any other agent's
+   forget drop this one's read), plus one for the runner swap's whole-cache clear. */
+const SPEC_GENERATION = new Map();
+let SPEC_CLEARS = 0;
+const specGeneration = (tn) => SPEC_CLEARS + ':' + (SPEC_GENERATION.get(tn) || 0);
 function forgetTaskSpec(name, worldId) {
+  const tn = taskName(name, worldId);
+  SPEC_GENERATION.set(tn, (SPEC_GENERATION.get(tn) || 0) + 1);
   TASK_SPEC_CACHE.delete(taskName(name, worldId));
   SWITCH_SEEN.delete(taskName(name, worldId));   // kosmos#8417: switchedOffNames' remembered switch, the same rule
 }
@@ -143,6 +151,7 @@ function rememberTaskSpec(name, worldId, answer) {
 function setRunner(fn) {
   runFn = typeof fn === 'function' ? fn : null;
   TASK_SPEC_CACHE.clear();
+  SPEC_CLEARS += 1;
   PRESENCE_MEMO.clear();
   READS_GENERATION += 1;   // kosmos#9403: a read in flight across a seam reset is not stored after it
   FOLDER_MEMO.at = null;
@@ -1378,8 +1387,8 @@ function taskXmlFromQuery(r) {
 }
 
 /* The spec parse, over the one shared definition read above. */
-function taskSpec(name, worldId) {
-  const read = readTaskXml(name, worldId);
+function taskSpec(name, worldId, given) {
+  const read = given || readTaskXml(name, worldId);   // `given`: the same read made by an async caller (cachedTaskSpecAsync)
   if (!read.known || !read.registered) return read;
   const m = /<Arguments>([\s\S]*?)<\/Arguments>/.exec(read.xml);
   /* A registered task whose definition carries no argument line we can read is not a
@@ -1426,6 +1435,23 @@ function cachedTaskSpec(name, worldId) {
   const remembered = TASK_SPEC_CACHE.get(taskName(name, worldId));
   if (remembered) return remembered;
   return rememberTaskSpec(name, worldId, taskSpec(name, worldId));
+}
+/* kosmos#9403 review 4: `cachedTaskSpec` without holding the board's thread. An account move re-registers each agent's
+   task (create.setAccount -> install), which forgets its definition, so the restart's first sync reader
+   (status.readIdentity -> create.recordedRunner -> readJob) ran one `schtasks /Query /XML` on the board's thread per
+   agent (measured on a Windows runner, PR #9991). remove.restartSteps asks this first, through the async runner, so
+   those readers find it remembered. The same read, decode and parse as the sync form (taskSpec over taskXmlFromQuery),
+   the same one writer (rememberTaskSpec, known answers only); not stored across a forget, and never over an answer a
+   sync read stored while this one was in flight. */
+async function cachedTaskSpecAsync(name, worldId) {
+  const tn = taskName(name, worldId);
+  const remembered = TASK_SPEC_CACHE.get(tn);
+  if (remembered) return remembered;
+  const generation = specGeneration(tn);
+  const answer = taskSpec(name, worldId, taskXmlFromQuery(await runAsync(['/Query', '/TN', tn, '/XML'])));
+  const now = TASK_SPEC_CACHE.get(tn);
+  if (now) return now;
+  return generation === specGeneration(tn) ? rememberTaskSpec(name, worldId, answer) : answer;
 }
 
 /* What a task's definition means when it says nothing about whether it is switched
@@ -1501,7 +1527,7 @@ function configDirFor(name) {
 module.exports = {
   TASK_PREFIX, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
-  cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
+  cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
   sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

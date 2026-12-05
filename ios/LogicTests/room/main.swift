@@ -649,14 +649,16 @@ check(listGeometrySource.contains("Set(before[..<was]) != Set(now[..<at])"),
 check(chatSource.contains("else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }"),
       "kosmos#8221 slice 7: keepAnchor stays the lazy list's")
 check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(maxY(sv))), size \\(Int(sv.contentSize.height)), height \\(Int(sv.bounds.height)), inset \\(Int(sv.adjustedContentInset.bottom))\""), "kosmos#8221: the UIKit list's geometry in the record is five point values and nothing else")
-// kosmos#8221 slice 5: Settings' "New chat list" switch. Default ON since build 79 (kosmos#7420: a phone that never touches it
-// gets the UIKit list; one that turned it off keeps the lazy list), one key read and written, the choice read once per chat
-// open (an @State, so the switch never swaps an open chat's list), and each open's record says which list drew it, in two
-// fixed words.
+// kosmos#9857 (build 84): the Settings "New chat list" switch is gone. An agent's chat always opens on the new list in a
+// Release build, whatever the phone stored; nothing reads or writes the old key, and the Chat section is gone.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
-check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
-check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)"), "kosmos#7420: ChatView reads the switch's key through Board.uikitListChosen")
-check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
+check(settingsViewSource.contains("struct SettingsView: View") && !settingsViewSource.contains("newChatList") && !settingsViewSource.contains("settings-new-chat-list") && !settingsViewSource.contains("Text(\"Chat\")"),
+      "kosmos#9857: no New chat list switch and no Chat section in Settings")
+check(!chatSource.contains("kosmos.chat.uikitlist") && !chatSource.contains("uikitListKey"), "kosmos#9857: the chat never reads the old switch's key")
+let chosenAt = chatSource.range(of: "static func uikitListChosen() -> Bool {")
+let chosenBody = chosenAt.map { String(chatSource[$0.upperBound...].prefix(400)) } ?? ""
+check(chosenAt != nil && chosenBody.contains("        #endif\n        return true\n    }") && !chosenBody.contains("UserDefaults"),
+      "kosmos#9857: uikitListChosen reads no storage, and outside a Debug sample run it chooses the new list")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
 // its confirm wait, and looks again once the scroll rests, as the lazy list's does.
 check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
@@ -669,15 +671,6 @@ check(chatSource.contains("private var lazyListShowing: Bool { !(uikitList && th
       && chatSource.contains("boxMoved: Bool, again: Bool = false) {\n        guard lazyListShowing else {")
       && chatSource.contains("forceRebuild: Bool = false) {\n        guard lazyListShowing else {"),
       "kosmos#7420: the lazy list's settled looks and rebuild act only while the lazy list is drawn")
-// The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
-do {
-    let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    let read = { Board.uikitListChosen(d, key: "kosmos.chat.uikitlist") }
-    check(read() == true, "kosmos#7420: never set reads on")
-    d.set(false, forKey: "kosmos.chat.uikitlist"); check(read() == false, "kosmos#7420: a person's off stays off")
-    d.set(true, forKey: "kosmos.chat.uikitlist"); check(read() == true, "kosmos#7420: on reads on")
-    d.removePersistentDomain(forName: suite)
-}
 check(chatSource.contains("@State private var uikitList = ChatView.uikitListChosen()") && !chatSource.contains("static let uikitList ="), "kosmos#8221 slice 5: the list is chosen once per chat open, not per draw")
 let listTraceAt = chatSource.range(of: "if uikitList { Self.trace(\"list chosen: uikit\") } else { Self.trace(\"list chosen: lazy\") }")
 let shownTraceAt = chatSource.range(of: "Self.trace(\"chat shown\")")
@@ -686,7 +679,7 @@ check(listTraceAt != nil && shownTraceAt != nil && shownTraceAt!.upperBound < li
 check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }") && chatSource.contains("let client = self.client, sentAt = epoch, uikit = uikitList")
       && chatSource.contains("Board.chatOpenRequest(mac: $0, body: body, uikit: uikit)"),
       "kosmos#8221 slice 6: a UIKit-list showing is sent, to the UIKit path, and a lazy one to the lazy path")
-check(chatSource.contains("if env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\", env[\"KOSMOS_SAMPLE_UIKITLIST_SWITCH\"] != \"1\" { return false }"), "kosmos#8221 slice 5: a Debug sample run ignores a switch left on, unless the check asks for it")
+check(chatSource.contains("if env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\" { return false }"), "kosmos#9857: a Debug sample run without KOSMOS_SAMPLE_UIKITLIST keeps the lazy list its checks were written against")
 // kosmos#7420: Self.heightLine is admitted by name, so its body is pinned: Int(...) point values, a count and fixed words.
 check(chatSource.contains("\"content \\(Int(size)), y \\(Int(sv.contentOffset.y)), drawn \\(at.count), from \\(Int(first)) to \\(Int(last)), past last \\(Int(size - last))\""), "kosmos#7420: the height line in the record is points and a count and nothing else")
 // kosmos#7645: Self.numbers(sv) is admitted by name, so its body is pinned here: three Int(...) point values and fixed words. Change
@@ -2067,7 +2060,27 @@ check(Board.projectTasksFooter(total: 0, shown: 0) == nil && Board.projectNoOpen
 check(Board.projectTaskState(infoTasks[0]) == "In progress", "a task's state in the Tasks tab's words")
 var decisionT = infoTasks[0]; decisionT = Board.TaskRow(projectId: "p1", projectName: "Launch", number: 9, sentence: "x", state: "decision")
 check(Board.projectTaskState(decisionT) == "Needs your decision", "in sentence case beside the page's other lines")
-check(Board.ProjectPart.allCases.map(\.rawValue) == ["About", "Settings", "Files"], "the segments, Files last as on the agent page")
+check(Board.projectEditTextTitle == "Edit name and purpose", "kosmos#8956: the one new phrase on the project page")
+// kosmos#8956 (Mona Lisa 12-03): the project page is one screen, in her order, with nothing on it twice. Read from the
+// source: the page's List, from its first section to its last.
+let infoSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectInfoView.swift"), encoding: .utf8)) ?? ""
+let infoPageAt = infoSource.range(of: "private var page: some View {")
+let infoPage = infoPageAt.map { String(infoSource[$0.upperBound...]) }.flatMap { p in p.range(of: "private var editSheet").map { String(p[..<$0.lowerBound]) } } ?? ""
+check(!infoPage.isEmpty, "the project page's body is where this check reads it")
+check(!infoSource.contains("Picker(\"Section\"") && !infoSource.contains("ProjectPart"), "no About, Settings and Files segments")
+// Each section by its first row (a section's header closure comes after its rows in the source).
+let infoSeq = ["Board.projectAbout(project)", "\"project-edit-text\"", "\"project-files\"", "project.members.isEmpty", "memberRow(m)", "\"project-add-member\"",
+               "outsideMembersRow", "tasksSection", "Picker(\"Notifications from this project\"", "\"Resume it\" : \"Pause it\"", "ArchiveProjectRow("]
+let infoAt = infoSeq.map { infoPage.range(of: $0)?.lowerBound }
+check(infoAt.allSatisfy { $0 != nil } && zip(infoAt, infoAt.dropFirst()).allSatisfy { $0! < $1! },
+      "the page in Mona Lisa's order (what it is for, edit, Files, members, add, outside, tasks, notifications, pause, archive): \(zip(infoSeq, infoAt.map { $0 != nil }).filter { !$0.1 }.map(\.0))")
+// Each member row carries its own Remove (read in memberRow itself, which the order above places in the Members card).
+let memberRowAt = infoSource.range(of: "private func memberRow(_ m: Board.ProjectMember) -> some View {")
+let memberRowBody = memberRowAt.map { String(infoSource[$0.upperBound...]) }.flatMap { b in b.range(of: "\n    }\n").map { String(b[..<$0.lowerBound]) } } ?? ""
+check(memberRowBody.contains("RemoveMemberButton(member: m"), "each member row has its own Remove")
+check(infoSource.components(separatedBy: "TextField(\"Name\"").count == 2 && infoSource.components(separatedBy: "label(\"Members\")").count == 2,
+      "the name box and the members list each appear once")
+check(infoSource.contains("Text(\"Remove\").foregroundColor(Palette.secondary)"), "Remove is in the quiet ink, the question carries the red (Mona Lisa)")
 print("project settings (#7838 slice B)")
 check(Board.projectChangeBody(.text(name: " Launch ", description: "x"), shownName: "Launch", shownDescription: "x") == nil, "nothing changed: nothing to send")
 let renameBody = Board.projectChangeBody(.text(name: "Spring launch", description: "x"), shownName: "Launch", shownDescription: "x")
@@ -2608,8 +2621,53 @@ do {
     // only the ring since its showing started, with the rebuild line already in it.
     check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
     check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
-    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after the keyboard hold, list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
+    // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
+    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
+    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false, seen: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+}
+// kosmos#9644: a room whose posts arrive is looked at once the opening has settled, and at each new newest post after that,
+// and repairs itself if none drew (the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in
+// the main suite). Review 1: each pin is one line of code, so a comment can be reworded freely.
+do {
+    let room = roomTraceSource
+    check(room.contains("if !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the posts arrived\") }"),
+          "kosmos#9644: posts arriving start the room's look for a blank, after the opening retries")
+    check(room.contains("                if !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }\n"), "kosmos#9644: a new newest post starts the look too")
+    check(room.components(separatedBy: "roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil").count == 3, "kosmos#9644 review 2: a showing that starts with posts held opens now (appearing, and back from the background)")
+    check(room.contains("ChatView.trace(\"room keyboard hold: placed by id\"); roomBlankLook(proxy, own: true) }"), "kosmos#9644 review 3: the keyboard hold's look waits for nothing, as on main")
+    check(room.contains("if !own && !seen { roomBlankLook(proxy, why: why, seen: true); return }"), "kosmos#9644 review 5: an added look rebuilds only a blank it has found twice, a look apart")
+    check(room.contains("if !rows.isEmpty && !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the room opened\") }"), "kosmos#9644 review 3: a room opened with its posts held is looked at too")
+    check(room.contains("if visible { roomBlankLook(proxy, why: \"the keyboard went down\") }"), "kosmos#9644 review 2: the keyboard going down is looked at, as in a chat (kosmos#7420)")
+    check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why, own: true)"), "kosmos#9644: the look after a rebuild keeps the first look's reason, and is the rebuild's own")
+    check(room.contains("roomBlankLook(proxy, after: 0, why: \"Try again\", own: true)"), "kosmos#9644 review 1: Try again's rebuild names the tap, and is never stood down")
+    check(room.contains("if RoomStore.sample, ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_NOLOOK\"] == \"1\" { return true }"), "kosmos#9644 review 1: the no-look switch is the sample's only")
+    // The look's guards, in order: a newer list, a post drawn, sends filling the screen, a rebuild's own look still coming, then the rule.
+    let g = ["guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }",
+             "if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05, left <= Board.roomArrivalLook { roomBlankLook(proxy, after: left, why: why); return }",
+             "if !own && !(store.pending[project.id] ?? []).isEmpty { return }",
+             "if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }",
+             "guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }",
+             "roomRebuiltAt = Date()"].map { room.range(of: $0) }
+    check(g[1] != nil, "kosmos#9644 review 2: a look inside the opening is put off to its end, whichever handler asked first")
+    check(g[2] != nil, "kosmos#9644 review 1: sends filling the screen at the end are not a blank, as the ring and the count")
+    check(g[3] != nil, "kosmos#9644 review 1: a look that is not the rebuild's own waits for the rebuild's")
+    check(!g.contains(where: { $0 == nil }) && zip(g, g.dropFirst()).allSatisfy { $0.0!.upperBound <= $0.1!.lowerBound },
+          "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a send filling the screen, a search, a scroll or a room off screen")
+    // kosmos#9964: the room's list of posts, like the chat's (ChatView), lets a drag take the keyboard down. The one other
+    // scroll view in the file that names the rule is the mention list, which never does.
+    check(room.contains("            .scrollDismissesKeyboard(.interactively)\n"), "kosmos#9964: a drag on a room's posts takes the keyboard down")
+    check(room.components(separatedBy: ".scrollDismissesKeyboard(.interactively)").count == 2, "kosmos#9964: on the posts' list only")
+    // kosmos#9644, the stopgap after the person's own post (Board.ownSendPullsToEnd, checked in the main suite): the send
+    // is remembered with the scroll count, two later looks and a new newest post go back to the newest while it is fresh.
+    check(room.contains("ownSend = (Date(), personScrolls)"), "kosmos#9644: a send remembers when, and the person's scrolls so far")
+    check(room.contains("if atBottom { ownSend = nil } else if ownSendFresh { ChatView.trace(\"room: own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a send's move that landed short is made again, and one that arrived ends the pull")
+    check(room.contains("else if ownSendFresh { ChatView.trace(\"room: a post arrived after an own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a new newest post is gone to when the room has not reached the newest since the send")
+    check(room.contains("                if atBottom { ownSend = nil }   //"), "kosmos#9644 review 2: a post landing with the room at the newest ends the pull")
+    check(room.contains("holdAtEnd = true\n                                    ownSend = nil   //"), "kosmos#9644 review 2: the end held on screen ends the pull, so a later leaving is the person's")
+    check(room.contains(".onChange(of: roomScrolling) { s in if s { endJumps &+= 1; personScrolls &+= 1 } }"), "kosmos#9644: the person's scroll ends the pull")
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

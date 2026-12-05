@@ -7536,7 +7536,7 @@ function createAgentInner(opts) {
     }
     /* #5050: the person's language, from the person's choice in Settings (#5080, any platform) or else this computer's
        language setting, so the agent starts and posts in it. English writes none (and removes one that came in with
-       pasted instructions); with no sure read (Automatic off a Mac, or a failed Mac read) nothing changes. Spliced last,
+       pasted instructions); with no sure read (Automatic on Linux, or a failed Mac or Windows read) nothing changes. Spliced last,
        so a new agent's file ends with it, unless pasted instructions already hold one with their own text after it
        (then it is replaced where it is). Non-gating like the blocks above. */
     {

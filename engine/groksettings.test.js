@@ -201,7 +201,7 @@ test('the bridge maps each grok lifecycle event to the right state', () => {
   assert.equal(bridge.reportFor({ hook_event_name: 'UserPromptSubmit', prompt: 'hi' }).state, 'working');
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'done' }).state, 'idle');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopCancelled', reason: 'user_interrupt' }).state, 'idle');
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'api_error' }).state, 'idle');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'api_error' }).state, 'blocked');   // kosmos#9880
   assert.equal(bridge.reportFor({ hook_event_name: 'SessionEnd', reason: 'quit' }).state, 'stopped');
 });
 
@@ -218,6 +218,59 @@ test('idle carries the last words (lastAssistantMessage)', () => {
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'the answer' }).text, 'the answer');
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop' }).text, '', 'an interrupted/failed turn carries no last words, which is correct');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopCancelled' }).text, '');
+});
+
+test('kosmos#9880: a turn that ends on an API error is an automatic provider block with the reason, never an idle', () => {
+  const WORDS = 'Its last turn failed, so it is not answering';
+  /* The shape grok 1.0.77 really sends (measured 2026-12-04, a headless turn with a made-up API key): `error` is a
+     short code, `errorDetails` the provider's sentence, and there is no `reason`. The card gets the code only. */
+  const measured = { hookEventName: 'stop_failure', hook_event_name: 'StopFailure', error: 'invalid_request',
+    errorDetails: 'API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. You can obtain an API key from https://console.x.ai.',
+    lastAssistantMessage: 'Turn failed: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.' };
+  const r = bridge.reportFor(measured);
+  assert.deepEqual(r, { state: 'blocked', text: WORDS + ': invalid_request', on: 'provider api (api_error)', owner: 'provider' });
+  /* Review 3: the Stop that follows the failure carries the same failure line as its last words. As an idle it
+     printed the provider's sentence and cleared the block; it is the same failed turn, so the same block, no code. */
+  for (const stop of [{ hook_event_name: 'Stop', reason: 'shutdown', lastAssistantMessage: measured.lastAssistantMessage },
+    { hook_event_name: 'Stop', last_assistant_message: measured.lastAssistantMessage }]) {
+    const after = bridge.reportFor(stop);
+    assert.deepEqual(after, { state: 'blocked', text: WORDS, on: 'provider api (api_error)', owner: 'provider' }, 'a Stop with the failure line is the block, not an idle, and prints no reason');
+  }
+  assert.deepEqual(bridge.reportFor({ hook_event_name: 'Stop', reason: 'shutdown', lastAssistantMessage: 'The turn failed: I could not find it.' }),
+    { state: 'idle', text: 'The turn failed: I could not find it.' }, 'an answer that only mentions failing is still an idle with its words');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'invalid_request', reason: 'rate_limited' }).text, WORDS + ': invalid_request', 'error is read before reason');
+  /* Review 4. The line is matched at the START of the words only (an answer that quotes it is an answer), through
+     leading white space and with or without the space after the colon; an empty camelCase field does not hide the
+     snake_case one. */
+  assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'Note. Turn failed: x' }).state, 'idle', 'the line quoted inside an answer is not a failed turn');
+  for (const words of ['\nTurn failed: API error', '  Turn failed: API error', '\r\nTurn failed:API error']) {
+    assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: words }).state, 'blocked', 'the failure line after white space: ' + JSON.stringify(words));
+  }
+  assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: '', last_assistant_message: 'Turn failed: API error' }).state, 'blocked', 'an empty camelCase field falls back to the snake_case one');
+  assert.deepEqual(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: '' }), { state: 'idle', text: '' }, 'no last words at all is still an empty idle');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'rate_limited' }).text, WORDS + ': rate_limited', 'the field the doc names, when it is a code');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'Bad Request: sk-abc123', reason: 'overloaded' }).text, WORDS + ': overloaded', 'an error that is not a plain code is skipped, not printed');
+  for (const bad of [undefined, '', '   ', { code: 400 }, 400, 'Has Spaces', 'UPPER', 'x'.repeat(41), 'a\u001b[31mb', 'code\nline', '9lives']) {
+    assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: bad, errorDetails: 'leaked_code' }).text, WORDS, 'not a plain code, so no colon and nothing printed: ' + JSON.stringify(bad));
+  }
+  // The body the board gets: the block's `on` and owner, and auto:true (a deliberate blocked is never this).
+  const body = bridge.buildBody(r.state, r.text, { TMUX_PANE: '%9' }, r.on, r.owner);
+  assert.equal(body.on, 'provider api (api_error)');
+  assert.equal(body.owner, 'provider');
+  assert.equal(body.auto, true);
+  // Every other state still sends no `on` and no owner.
+  const idle = bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'done' });
+  assert.deepEqual(bridge.buildBody(idle.state, idle.text, {}, idle.on, idle.owner), { state: 'idle', text: 'done', on: '', owner: '', until: '', auto: true, from_pane: '' });
+  // That the next completed turn clears this block is held in selfreport.autoclear-2456.test.js, on the board's own record.
+});
+
+test('kosmos#9880: what the hook itself POSTS for a failed turn carries the block (main, not only the pure mapping)', async () => {
+  const sent = [];
+  const fetchImpl = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return { text: async () => '' }; };
+  await bridge.main({ input: JSON.stringify({ hook_event_name: 'StopFailure', reason: 'overloaded' }), env: { KOSMOS_PORT: '1', TMUX_PANE: '%4' }, fetchImpl, readBoardToken: () => null });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].url, /\/api\/report$/);
+  assert.deepEqual(sent[0].body, { state: 'blocked', text: 'Its last turn failed, so it is not answering: overloaded', on: 'provider api (api_error)', owner: 'provider', until: '', auto: true, from_pane: '%4' });
 });
 
 test('buildBody carries auto:true for every state and reads from_pane from env (#1456)', () => {

@@ -862,6 +862,17 @@ enum Board {
     // kosmos#7957: a room whose keyboard hold has placed the list by id and then drew no post is opened again at its newest. Only
     // on the room on screen with posts to show, never in a search or under a person's scroll; twice at most until posts draw again.
     static let roomBlankLook: Double = 1.0
+    // kosmos#9644 review 1: the look after a room's posts first arrive waits past the opening retries (they run to 2.3 s,
+    // RoomView.endRetries), so an open still settling is not rebuilt; well before the 10 s give-up (blankRingGivesUp).
+    static let roomArrivalLook: Double = 2.5
+    // kosmos#9644 (a bounded stopgap, the cause is not established): after the person's own post the room keeps to the
+    // newest until the room has reached the newest once, or they scroll, for at most this long, and never off screen, in a
+    // search or in the archive. Reaching the newest is the room's to notice (RoomView clears its record of the send).
+    static let ownSendWindow: Double = 20
+    static func ownSendPullsToEnd(sinceSend: Double?, scrolledSince: Bool, visible: Bool, searching: Bool, archive: Bool) -> Bool {
+        guard let s = sinceSend else { return false }
+        return s >= 0 && s < ownSendWindow && !scrolledSince && visible && !searching && !archive
+    }
     static func roomBlankRebuilds(visible: Bool, searching: Bool, scrolling: Bool, drawn: Int, posts: Int, rebuilds: Int) -> Bool {
         visible && !searching && !scrolling && drawn == 0 && posts > 0 && rebuilds < 2
     }
@@ -1008,22 +1019,6 @@ enum Board {
     static func blankRing(blankFor: Double) -> BlankRing {
         blankFor >= blankRingGivesUp ? .failed : blankFor >= blankRingAfter ? .ring : .none
     }
-    // kosmos#7420 (build 79): whether a chat opens on the New chat list (#8221). A person's stored choice is kept; a switch never
-    // touched reads on. ChatView.uikitListChosen reads it, and LogicTests room calls this same function.
-    static func uikitListChosen(_ d: UserDefaults, key: String) -> Bool { (d.object(forKey: key) as? Bool) ?? true }
-
-    // kosmos#9698: every phone is put on the New chat list once, whatever its switch says, as the old list is being
-    // retired (Splinter 12-02). The marker makes it once: a person who turns the switch off afterwards keeps that. Called from
-    // KosmosApp.init only when storage can be read (FreshInstall.run()), so a launch before the first unlock does nothing and
-    // the next readable launch does it. Returns whether it set the switch this launch.
-    static let newListOnceKey = "kosmos.chat.newlist.once9698"
-    @discardableResult
-    static func newListOnce(_ d: UserDefaults, key: String) -> Bool {
-        guard !d.bool(forKey: newListOnceKey) else { return false }
-        d.set(true, forKey: key)
-        d.set(true, forKey: newListOnceKey)
-        return true
-    }
     // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
     // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
@@ -1117,71 +1112,8 @@ enum Board {
         }
     }
 
-    // kosmos#9697: what the New chat list switch holds in storage, as the board keeps it: "on", "off", or "unset" when it
-    // was never touched. Read from storage itself, not from the list a chat chose.
-    static func listSwitchValue(_ d: UserDefaults, key: String) -> String {
-        guard let v = d.object(forKey: key) as? Bool else { return "unset" }
-        return v ? "on" : "off"
-    }
-    // kosmos#9697: the phone's own note of the last switch value it saw ("<app>|<value>"), written at each launch that can
-    // read storage and at each change in Settings, and the report kept until a board accepts it.
-    static let listSwitchSeenKey = "kosmos.listswitch.seen9697"
-    static let listSwitchPendingKey = "kosmos.listswitch.pending9697"
-    // The version the reports name, "<short> (<build>)" as engine/listswitch.js accepts it.
-    static func appVersion(_ info: [String: Any]?) -> String {
-        "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-    }
-    // At a launch that can read storage: on the first launch of a build (the note names another build, or there is no
-    // note) the report { app, value: stored now, prev: the note's value or "none" } is kept until delivered, replacing an
-    // older build's undelivered report (only the latest update is in question); then the note says this build and this
-    // value. Returns the report still to send, if any.
-    static func listSwitchLaunch(_ d: UserDefaults, key: String, app: String) -> [String: String]? {
-        let value = listSwitchValue(d, key: key)
-        let seen = d.string(forKey: listSwitchSeenKey).flatMap { s -> (app: String, value: String)? in
-            guard let bar = s.lastIndex(of: "|") else { return nil }
-            return (String(s[..<bar]), String(s[s.index(after: bar)...]))
-        }
-        // A note value the board would refuse (never written so, but storage can hold anything) reads as no note.
-        let prev = seen.map(\.value).flatMap { ["on", "off", "unset"].contains($0) ? $0 : nil } ?? "none"
-        if seen?.app != app { d.set(["app": app, "value": value, "prev": prev], forKey: listSwitchPendingKey) }
-        d.set("\(app)|\(value)", forKey: listSwitchSeenKey)
-        return d.dictionary(forKey: listSwitchPendingKey) as? [String: String]
-    }
-    // A change in Settings moves the note, so the next build compares against the value the person left. Only once this
-    // build's launch has made its comparison (the note names this build): a change in a run that began before the first
-    // unlock leaves the note to that comparison, which would otherwise never be made for this build.
-    static func listSwitchChanged(_ d: UserDefaults, on: Bool, app: String) {
-        guard let seen = d.string(forKey: listSwitchSeenKey), seen.hasPrefix(app + "|") else { return }
-        d.set("\(app)|\(on ? "on" : "off")", forKey: listSwitchSeenKey)
-    }
-    // A report delivered or dropped (Board.listSwitchOutcome) is forgotten, unless a newer one replaced it meanwhile.
-    static func listSwitchDelivered(_ d: UserDefaults, report: [String: String]) {
-        if (d.dictionary(forKey: listSwitchPendingKey) as? [String: String]) == report { d.removeObject(forKey: listSwitchPendingKey) }
-    }
-    // kosmos#9697: what an answer to the report means. A 2xx JSON answer is delivered (the stored report is forgotten); a
-    // 2xx of any other kind is the gate's sign-in page standing in for the board (Board.sessionEnded), so not. A 400 is a
-    // report the board will never take, so it is dropped. A 403 or 404 (an older board without the route, or a phone not
-    // allowed to post) stops for this run but keeps the report for a later run, when the board may have caught up. Any
-    // other answer, or none (not admitted, no network, a 401 while the Mac starts, a timeout, too many requests, a board
-    // failure), is tried again at the next chat.
-    enum ListSwitchOutcome: Equatable { case delivered, dropped, laterRun, nextChat }
-    static func listSwitchOutcome(status: Int?, contentType: String?) -> ListSwitchOutcome {
-        guard let status else { return .nextChat }
-        if (200..<300).contains(status) { return (contentType?.lowercased().contains("json") ?? false) ? .delivered : .nextChat }
-        if status == 400 { return .dropped }
-        if status == 403 || status == 404 { return .laterRun }
-        return .nextChat
-    }
-    // POST /api/phone/list-switch with one report. nil when the body cannot be made.
-    static func listSwitchRequest(mac: URL, report: [String: String]) -> URLRequest? {
-        guard let data = try? JSONSerialization.data(withJSONObject: report) else { return nil }
-        var r = URLRequest(url: URL(string: "/api/phone/list-switch", relativeTo: mac)!.absoluteURL)
-        r.httpMethod = "POST"
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.setValue("application/json", forHTTPHeaderField: "Accept")
-        r.httpBody = data
-        return r
-    }
+    // kosmos#9857: the #9697 report of the New chat list switch is gone with the switch (build 84). The board keeps its
+    // POST /api/phone/list-switch for builds 79 to 83, which still send it.
 
     // POST /api/phone/chat-open with one finished showing. nil when the body cannot be made.
     // kosmos#8221 slice 6: a showing drawn by the New chat list goes to /api/phone/chat-open-uikit with the same body, and the

@@ -38,7 +38,6 @@ struct SettingsView: View {
     }
 
     @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833
-    @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
@@ -60,6 +59,9 @@ struct SettingsView: View {
         #endif
     }
 
+    final class HeightBox { var value: CGFloat = 0 }
+    @State private var listHeight = HeightBox()   // kosmos#9832: a reference, so a size change never redraws Settings
+
     var body: some View {
         NavigationView {
             ScrollViewReader { scroller in
@@ -72,7 +74,21 @@ struct SettingsView: View {
                     if KosmosConfig.requireBiometricUnlock { security }
                     plusComputers
                     account
-                    chat
+                    // kosmos#9832: below the account section (Mona's design put it above Chat, which #9857 took out). A
+                    // step re-lays every section at the new size, and the list does not keep the row where it was: on the
+                    // simulator, after a few taps on plus, the row had left the top of the screen. So each step puts the
+                    // row at the nearest of the top, middle and bottom of the list (TextSize.holdPlace; the list honours
+                    // only those three), the middle when its place is unknown, with no animation (a settle under a
+                    // repeating tap reads as wobble). After the first step it holds there.
+                    TextSizeSection(stepped: { was in
+                        guard !was.isNull else { return }   // not a tap on this row: nothing to hold
+                        let to = TextSize.holdPlace(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
+                        let anchor: UnitPoint = to == .top ? .top : (to == .bottom ? .bottom : .center)
+                        DispatchQueue.main.async {
+                            var quiet = Transaction(); quiet.disablesAnimations = true
+                            withTransaction(quiet) { scroller.scrollTo(TextSizeSection.rowId, anchor: anchor) }
+                        }
+                    })
                     blocked
                     board
                     diagnostics
@@ -80,6 +96,12 @@ struct SettingsView: View {
                     deleteAccount
                 }
                 .listStyle(.insetGrouped)
+                // kosmos#9832: the Text size row's place is read in the list's own space, against the list's height.
+                .coordinateSpace(name: TextSizeSection.listSpace)
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { listHeight.value = g.size.height }
+                        .onChange(of: g.size.height) { listHeight.value = $0 }
+                })
                 .scrollContentBackground(.hidden)
                 .modifier(TopOnTheBarLine())
                 // A switch that is on reads as on in both modes: the app's ink tint made it black in light and
@@ -100,9 +122,9 @@ struct SettingsView: View {
                 .onAppear {
                     #if DEBUG
                     // Screenshots of the lower sections (KOSMOS_SAMPLE_SCROLL=account, a Debug build only).
-                    // kosmos#8221 slice 5: =chat for the Chat section, which is below the screen at the largest text sizes.
                     // kosmos#9670 slice 3: =plus for the Kosmos+ computer list.
-                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" || to == "delete" {
+                    // kosmos#9832: =text-size for the Text size section (TextSizeUITests).
+                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "plus" || to == "delete" || to == "text-size" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { scroller.scrollTo(to, anchor: .top) }
                     }
                     #endif
@@ -356,22 +378,8 @@ struct SettingsView: View {
         }
     }
 
-    // kosmos#8221 slice 5: the UIKit chat list, chosen here. On by default since build 79 (kosmos#7420); ChatView reads it when a chat opens.
-    private var chat: some View {
-        Section {
-            Toggle("New chat list", isOn: $newChatList).foregroundColor(Palette.primary)
-                .accessibilityIdentifier("settings-new-chat-list")
-                // kosmos#9697: the phone's note of the last value seen moves with the switch (Board.listSwitchLaunch).
-                .onChange(of: newChatList) { on in
-                    Board.listSwitchChanged(UserDefaults.standard, on: on, app: Board.appVersion(Bundle.main.infoDictionary))
-                }
-        } header: {
-            Text("Chat").id("chat")
-        } footer: {
-            Text("Turn off to go back to the earlier chat list. Applies to the next chat you open.")
-                .font(.footnote).foregroundColor(Palette.secondary)
-        }
-    }
+    // kosmos#9857 (Josh 12-03, build 84): the Chat section held only the New chat list switch, which is gone; an agent's
+    // chat always opens on the new list (ChatView.uikitListChosen).
 
     // #8625 (App Store guideline 1.2): who is blocked, and Unblock. Shown once read; a failed read shows nothing rather
     // than an empty list that would read as "no one".

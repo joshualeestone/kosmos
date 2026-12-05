@@ -54,7 +54,11 @@ function board(version) {
      This file is the Mac board's pause; the Windows path is engine/win32connectupdate.test.js. */
   update.setPlatform('darwin');
   update.setFetcher(async () => ({ ok: true, json: async () => ({ version }) }));
-  update.setInstalledRoot(() => '/nonexistent/kosmos-install-root');
+  /* An install root nothing can be written under, on every platform: a folder "inside" this file. '/nonexistent/...'
+     is that on a Mac only; on Windows it is a folder on the current drive that CAN be made, so the automatic-install
+     record (logs/install.auto, noteAutoStart) was written there by the first test's control and read back by every
+     later look as an install that did not land (kosmos#9915), which holds automatic installs and so asks no pause. */
+  update.setInstalledRoot(() => path.join(__filename, 'no-install-root'));
   update.setAutoPref(() => ({ on: true, ok: true }));
   let started = 0;
   update.setInstallRunner(() => { started += 1; return { on() {}, unref() {} }; });

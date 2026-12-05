@@ -1583,6 +1583,12 @@ function* delSteps(name, opts) {
   try { require('./ownbounds').forget(p.name); } catch { /* #5154 slice B: its own-bound give-up episodes go too */ }
   try { require('./instructionreread').forget(p.name); } catch { /* kosmos#7149: its copy of what it last read, and its changes file */ }
   try { require('./liveness').forget(p.name); } catch { /* #5957 slice 3: and its last report */ }
+  /* kosmos#5948: and any messages a Windows Gemini or Grok agent kept while it was signed out or out of usage, so a new
+     agent made later under this name never gets them as its first turn (a removal keeps them, for a Restore). */
+  try {
+    const f = require('./win32codexsup').forgetKept(p.name);
+    if (f && f.ok === false) console.error('delete-leftover: could not forget kept messages for ' + p.name + ': ' + f.because);
+  } catch (e) { console.error('delete-leftover: could not forget kept messages for ' + p.name + ': ' + ((e && e.message) || e)); }
   try { tokens = sendertoken.revoke(p.name); } catch (err) {
     tokens = { ok: false, because: String((err && err.message) || err) };
   }
