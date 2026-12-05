@@ -15,11 +15,19 @@ With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs e
 ## Measured
 - ubuntu, whole node suite with the per-file summary (run 47579636789): 22 files fail, 153 pass with something skipped.
 - Those 175 on a Mac: 0 fail; 50 skip more on ubuntu, 103 the same.
-- The list: 72 of 2,651 files.
+- The list: 71 of 2,651 files (69 measured, and 2 read: a test that returns early off a Mac counts as passed).
 
 ## Not known
 - The queue with the split on. That is the card's closing measure.
 - Flaky files: one run on each side.
+- Sharding: the list was measured with the whole node suite in one ubuntu job; the split runs it as three. Each test
+  file is its own process either way, so only state left on disk between files could differ.
+
+## Review round 1 (decisions)
+- Main reuses a pull request's verdict (tools/ci-tree-reuse.sh). A split run is declined there, so main always has a
+  full Mac run after a split pull request. Cost: with the split on, every merge runs main's suite (no reuse).
+- tools/release.sh refuses KOSMOS_NODE_PLATFORM before the bump, as it does the sibling variables.
+- linux.yml now runs in a cut's home, the arm the split runs.
 
 ## Steps
 1. Per-file summary reporter and its wiring (done).

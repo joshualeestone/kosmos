@@ -126,6 +126,18 @@ runs_suite "the run skipped the suite under one unexpanded name" "is skipped" "$
 runs_suite "a red suite job" "is failure" "$MAIN" "STUB_JOBS=5 success scope
 6 success suite (node)
 7 failure suite (shell 1/2)"
+# kosmos#10135: a pull request run that split the node files (most on ubuntu, the listed ones on a Mac) is never main's
+# verdict: main's own run is the full Mac run for that tree. Either split job name alone declines.
+runs_suite "a split run (kosmos#10135): node files on ubuntu" "split the node files" "$MAIN" "STUB_JOBS=5 success scope
+6 success suite (node linux 1/3)
+7 success suite (node linux 2/3)
+8 success suite (node linux 3/3)
+9 success suite (node macOS)
+10 success suite (shell 1/2)"
+runs_suite "a split run seen only by its Mac job" "split the node files" "$MAIN" "STUB_JOBS=5 success scope
+9 success suite (node macOS)
+10 success suite (shell 1/2)
+11 success suite (shell macOS)"
 runs_suite "no suite jobs at all" "did not run the suite" "$MAIN" "STUB_JOBS=5 success scope
 8 success test"
 runs_suite "no scope job" "no scope job" "$MAIN" "STUB_JOBS=6 success suite (node)
