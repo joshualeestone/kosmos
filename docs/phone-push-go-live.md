@@ -425,19 +425,20 @@ requires the tunnel/Mac release in Steps 6 and 7.
 waiting-agent receiver. `android/evidence/vc3-4165/` and
 `android/evidence/tap-agent-4171/` record the AVD proofs.
 
-**The coordinator serves the Digital Asset Links file** [code merged; Josh for the deploy]:
+**The coordinator serves the Digital Asset Links file** [done; measured live 2026-12-05 UTC]:
 - Where: `https://login.kosmosplus.com/.well-known/assetlinks.json`.
 - How: plain HTTPS, 200 with no redirect, `Content-Type: application/json`, no auth.
-- What it must say before a store release: package `io.kosmos.app`, relation
-  `delegate_permission/common.handle_all_urls`, and two fingerprints (today it lists only the first):
+- What it says (and must, for any store release): package `io.kosmos.app`, relation
+  `delegate_permission/common.handle_all_urls`, and two fingerprints (both served, #4761):
   - the upload key's SHA-256 (`21:4A:61:04:67:09:08:20:B0:05:DC:40:D9:EC:EE:09:65:84:44:2E:40:AB:0F:DC:0F:EF:32:E6:EC:43:78:E8`);
-  - the Play app-signing key's SHA-256, read from Play Console after the first upload.
+  - the Play app-signing key's SHA-256 (`80:F5:EA:EB:4E:0A:DF:DA:8E:03:95:4D:C5:FD:68:A9:37:78:79:A1:7B:2E:8E:DE:21:74:9D:8F:8F:DA:68:D8`),
+    read from Play Console, App integrity.
 - Never the debug key.
-- The route is live (kosmos-relay #109, `coordinator/src/assetlinks.rs`). Measured on 2026-09-25:
-  200 with no redirect, `Content-Type: application/json`, listing the upload key only.
-- It serves the upload key only. The fingerprints are a constant in code
-  (`CERT_SHA256_FINGERPRINTS`), so adding the Play key after the first upload is a kosmos-relay PR
-  and another coordinator deploy [fleet for the PR; Josh for the deploy].
+- The route is live (kosmos-relay #109). Measured on 2026-12-05 (UTC): 200 with no redirect,
+  `Content-Type: application/json`, listing both keys; Google's `statements:list` for the site
+  returns both. A new key is a relay change and a coordinator deploy, and it reaches a person's
+  own address (served by their Mac's connector) only with a Mac release.
+- `android/tools/assetlinks.template.json` holds the same two fingerprints.
 
 **Build** [fleet, on Mortals, from `android/`]:
 ```
@@ -467,10 +468,11 @@ Android app by kosmos-relay #121 (five commits).
   the policy's details: they change, they differ by country, and a summary written here would go
   stale unnoticed.
 - **Live on the production coordinator** (confirmed on 2026-09-25 by the ancestry check below,
-  against the `build` that `curl -s https://coordinator.kosmosplus.com/v1/meta` reports). On a Play install it likely also needs Play's app-signing key in
-  assetlinks.json (the asset-links bullet above): without it the app opens as a browser tab, and
-  whether the switch's signal arrives then is not confirmed. Before the first upload to any Play
-  track, confirm it is still live [fleet]: take the `build` from that URL, run
+  against the `build` that `curl -s https://coordinator.kosmosplus.com/v1/meta` reports). On a
+  Play install it likely also needs Play's app-signing key in assetlinks.json (the asset-links
+  bullet above), which is now served; whether the switch's signal arrives on a Play install is
+  not confirmed.
+  Before the first upload to any Play track, confirm it is still live [fleet]: take the `build` from that URL, run
   `git -C ~/work/kosmos-relay fetch -q origin`, then
   `git -C ~/work/kosmos-relay merge-base --is-ancestor 3558f2e <build> && echo live || echo "NOT live, or the check failed"`. A coordinator
   rollback to a build before `3558f2e` brings checkout back inside the app, the same as the undo
