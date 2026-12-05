@@ -49,7 +49,7 @@ test('kosmos#9486 slice 16: a failed probe keeps its contract (switched off: cou
   assert.deepEqual(create.disabledJobsResult(), { ok: false });
 }));
 
-test('kosmos#9486 slice 16: requests that arrive while a read runs share it; a slow launchd holds the route at most the bound', () => {
+test('kosmos#9486 slice 16: requests that arrive while a read runs share it; a slow launchd holds the route at most the bound', { timeout: 5000 }, () => {
   const held = [];
   return withRunner((file, args) => new Promise((resolve) => { held.push({ args, resolve }); }), async () => {
     const began = Date.now();
