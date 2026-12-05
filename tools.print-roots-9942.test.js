@@ -882,3 +882,14 @@ test('kosmos#10018 review 4: on Windows a junction in the sandbox AppData that s
   fs.symlinkSync(path.join(sb.USERPROFILE, 'mine'), path.join(roam, 'GitHub CLI'), 'junction');
   assert.ok(!roots.report(sb, 'win32').flagged.some((x) => String(x.key).startsWith('link:')), 'a junction that stays inside was flagged');
 });
+
+test('kosmos#10018 review 5: a link named anything into a kosmos-* or tmux-* folder in /tmp is judged where it lands', { skip: WIN }, () => {
+  const anchors = roots.realAnchors({ ...base }, process.platform);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const into = (target) => { const l = path.join(dir, 'l' + Math.random().toString(16).slice(2)); fs.symlinkSync(target, l); return l; };
+  assert.equal(roots.trustedOwn(into('/tmp/kosmos-agent-browser'), anchors, process.platform), false, 'a link into /tmp/kosmos-agent-browser was trusted');
+  assert.equal(roots.trustedOwn(path.join(into('/tmp/kosmos-agent-browser'), 'x'), anchors, process.platform), false, 'inside a link into it was trusted');
+  assert.equal(roots.trustedOwn(into('/tmp/tmux-' + (process.getuid ? process.getuid() : 0)), anchors, process.platform), false, 'a link into the tmux socket folder was trusted');
+  const own = fs.mkdtempSync('/tmp/roots-9942-own-');
+  assert.equal(roots.trustedOwn(into(own), anchors, process.platform), true, 'CONTROL: a link into a sandbox folder of its own under /tmp was refused');
+});

@@ -344,8 +344,35 @@ function inProductTemp(d, anchors, platform) {
   return temps.some((t) => {
     const r = relation(d, t, platform);
     if (r === 'same' || r === 'around') return true;
-    return r === 'inside' && /^(kosmos-|tmux-)/i.test(j.relative(t, d).split(/[\\/]/)[0]);
+    // inside is decided below on every spelling, not by relation() alone: it cannot follow a link to nothing yet.
+    /* The name is read where the folder lands: a link (or junction) named anything into /tmp/kosmos-x is kosmos-x.
+       relation() resolved both sides, so the name check reads the resolved spellings too, on the host it judges. */
+    const host = platform === process.platform;
+    const ds = host ? [d, realFromNearest(d), landing(d)] : [d];
+    const ts = host ? [t, realFromNearest(t)] : [t];
+    return ds.some((dd) => ts.some((tt) => {
+      const fold = (x) => (platform === 'darwin' ? String(x).toLowerCase() : x);
+      const rel = j.relative(fold(tt), fold(dd));
+      if (!rel || rel.startsWith('..') || j.isAbsolute(rel)) return false;
+      return /^(kosmos-|tmux-)/i.test(rel.split(/[\\/]/)[0]);
+    }));
   });
+}
+/* Where a path lands when a link on it points at nothing yet (realFromNearest stops at such a link): the board makes
+   the folder through it, so it lands at the link's target. Follows at most 8 links; read-only (lstat, readlink). */
+function landing(p, hops = 8) {
+  let head = path.resolve(String(p)); const rest = [];
+  for (;;) {
+    let st = null; try { st = fs.lstatSync(head); } catch { /* not there: one level up */ }
+    if (st && st.isSymbolicLink() && hops > 0) {
+      let to; try { to = fs.readlinkSync(head); } catch { return realFromNearest(p); }
+      return landing(path.join(path.resolve(path.dirname(head), to), ...rest), hops - 1);
+    }
+    if (st) return path.join(realFromNearest(head), ...rest);
+    const up = path.dirname(head);
+    if (up === head) return path.resolve(String(p));
+    rest.unshift(path.basename(head)); head = up;
+  }
 }
 function trustedOwn(d, anchors, platform) {
   const p = relation(d, anchors.profile, platform);
