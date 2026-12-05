@@ -1,0 +1,142 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: roomuikit-9644
+diff_hash: 5670809abd5b1c01531bfc328669152c74c48a3de8f5b7298bd027471cdaf852
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-05T13:56:12Z
+iterations: 12
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+The loop run after the 12-05 rebase of slice 1 onto main 0a749fb6f0 (the pre-rebase loop's 12 rounds are in the plan,
+R1 to R12). Rounds 1 to 5 ran in the 05:xx session (details in the plan's "Round N" bullets); rounds 6 to 12 in the
+07:09 session, which also took two operator-routed changes mid-loop: a check for Josh's build 84 room reports (07:09 to
+07:21) and, at Splinter's 07:19 ruling, the new list turned on for rooms in Release with a way back under Settings >
+Diagnostics. Both went through the remaining rounds.
+
+**Iterations:** 12
+**Converged:** Yes (round 12: no new findings)
+**Total findings:** 30 (7 BLOCKERs, 12 WARNINGs, 2 CONVENTIONs, 9 NITs)
+**Fixed:** 22 | **Deferred:** 8 | **Asked (awaiting user):** 0
+
+### Per-Iteration Breakdown
+
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 1 NIT
+**Self-generated:** 0 of the above
+- [CONVENTION] .claude/plans/roomuikit-9644.md -- plan lines stale after the rebase --> FIXED (30f6b5e7ac)
+- [NIT] RoomView.swift topRead -- parameter name --> FIXED (renamed landingSeen, 30f6b5e7ac)
+- [WARNING] RoomView.swift -- VoiceOver focus after a reply jump in a hosted cell unproven --> DEFERRED: follow-up card kosmos#10070
+- [WARNING] RoomView.swift -- handlers on a filtered search put away; no blank check on the new list --> DEFERRED: slice 2 replaces this code
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+- [WARNING] RoomView.swift -- send count not reset on a list swap (a skipped or repeated newest-jump) --> FIXED (84026df038)
+- [WARNING] RoomListUITests -- no UI check for archive, search, reply jump --> DEFERRED: slice 2 (archive, search); reply jump stays deferred
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] RoomView.swift uikitRoomChosen -- slice 1 alone would ship the new list without its blank check, archive boundary and dropped pages --> FIXED (6b599d46c1: Release kept the old list). Superseded at Splinter's 07:19 ruling (31fa88945c turns it on; the gaps are stated on kosmos#9644 comment 7439158536)
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 1 of the above
+- [WARNING] RoomListUITests header -- called the new list the default --> FIXED (ac68c2dc3a). Known gap recorded: a room's open count names the list chosen at open
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 2 of the above
+- [NIT] plan -- superseded as-built bullets --> FIXED (ade1b19eb3)
+- [NIT] RoomView.swift:1011 -- "(slice 2)" wording --> FIXED (8cf8cc9034)
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0
+**Self-generated:** 0
+No new findings on the room change. Then Josh's build 84 reports arrived and a check for them was added (3f637fd7f1).
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above (new code, first review of it)
+- [BLOCKER] ios/tools/ui-sample.sh -- RoomListUITests count left at 3 with a 4th test --> FIXED (9ce5f07de5)
+- [WARNING] RoomListUITests -- a bounce inside one animation is invisible to XCUITest --> DEFERRED: stated in the test's header; the old-list control is the proof it can fail, and it did not run (no simulator on the shared Mac, Splinter 07:24)
+- [WARNING] RoomListUITests -- watched only the newest post; comment claimed back-to-back sends --> FIXED (9ce5f07de5: the post before is read too; comment corrected)
+- [WARNING] RoomListUITests -- control unproven, too-few-readings could pass for a failure, no positive room check --> FIXED in part (9ce5f07de5: room drawn asserted); control not run, stated
+- [NIT] RoomListUITests -- env name without TEST_RUNNER_ prefix in the comment --> FIXED (9ce5f07de5)
+- [NIT] RoomListUITests -- label CONTAINS could match another element --> FIXED later (f6faba8f02, a7fd1f38c7)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 2 of the above
+- [WARNING] RoomListUITests -- the inset could read the whole cell --> FIXED (a7fd1f38c7)
+- [WARNING] RoomListUITests -- six readings in 2 s optimistic --> FIXED (a7fd1f38c7)
+- [NIT] firstMatch could flip between cell and child --> FIXED (3d376b2660 chain: smallest element)
+- [NIT] file header and ui-sample comment stale --> FIXED (a7fd1f38c7)
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above
+- [BLOCKER] RoomListUITests -- avatar button combined into the post's one element, never found --> FIXED (f6faba8f02: measure the posts)
+- [WARNING] RoomListUITests -- fixed 2 s reading window --> FIXED (f6faba8f02: 6 readings or 6 s)
+- [NIT] post-before readings not counted --> FIXED (f6faba8f02)
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] RoomListUITests -- right-most-edge choice could hide a hard-left post --> FIXED (31fa88945c: the smallest element)
+- [NIT] reading comment vs asserts --> FIXED (31fa88945c)
+- [NIT] old-list inset cannot fail at 8 pt --> DEFERRED: Josh's post sat at 0 pt, which 8 catches; the old list's normal 12 passes, as intended
+- [NIT] jump() direction never resets --> DEFERRED: fails safe (a false jump, not a missed one)
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 2 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above (the switch and samples were new in 31fa88945c)
+- [BLOCKER] RoomListUITests -- file-card identifier unreachable inside the bubble's combined element --> FIXED (3d376b2660: a Debug-sample mark beside the post)
+- [BLOCKER] ProjectsView.swift -- the sample room's 5 s read erased the rows the sample added --> FIXED (3d376b2660: sampleAdded kept and re-appended)
+- [NIT] SettingsView.swift -- the earlier-list row stays on, hidden, when diagnostics go off --> FIXED (3d376b2660: turned off with diagnostics)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+**Converged** -- no new actionable findings.
+
+### Final Ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | CONVENTION | plan | BRANCH | stale after rebase | FIXED | 30f6b5e7ac |
+| 2 | 1 | WARNING | RoomView.swift | BRANCH | VoiceOver focus after jump | DEFERRED | kosmos#10070 |
+| 3 | 2 | WARNING | RoomView.swift | BRANCH | send count reset on swap | FIXED | 84026df038 |
+| 4 | 3 | BLOCKER | RoomView.swift | BRANCH | slice 1 alone on the new list | FIXED then superseded | 6b599d46c1, 31fa88945c (operator ruling) |
+| 5 | 7 | BLOCKER | ui-sample.sh | BRANCH | class count | FIXED | 9ce5f07de5 |
+| 6 | 9 | BLOCKER | RoomListUITests.swift | SELF | avatar never its own element | FIXED | f6faba8f02 |
+| 7 | 11 | BLOCKER | RoomListUITests.swift | BRANCH | file-card identifier unreachable | FIXED | 3d376b2660 |
+| 8 | 11 | BLOCKER | ProjectsView.swift | BRANCH | sample rows erased by reads | FIXED | 3d376b2660 |
+
+### Outstanding questions (ASKED, still unresolved when the run ended)
+None.
+
+### NITs (non-blocking, across all iterations)
+- jump() keeps its first direction (iteration 10), fails safe.
+- Double list build on a swap (pre-rebase R3), accepted.
+
+### Strengths (across all iterations)
+- Each UI check first asserts which list drew the room, so a pass is never the other list's pass (iterations 6, 12).
+- Every Debug sample is fenced in #if DEBUG; Release differs only by the list choice and the Diagnostics row (iteration 12).

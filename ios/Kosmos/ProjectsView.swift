@@ -231,6 +231,7 @@ final class RoomStore: ObservableObject {
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
             rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
+                + (Self.sampleAdded[project] ?? [])   // kosmos#9644: posts and answers the sample added survive each read
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
@@ -425,7 +426,12 @@ final class RoomStore: ObservableObject {
         notes[project] = nil   // the last post's line goes at the next press, as on the board
         pending[project, default: []].append(item)
         #if DEBUG
-        if Self.sample { pending[project]?.removeAll { $0.id == item.id }; return }
+        // kosmos#9644: KOSMOS_SAMPLE_ROOM_KEEPPOST=1 keeps the post on its way in the room, so a check can see where it is drawn.
+        if Self.sample {
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_REPLY"] == "1" { sampleConfirmAndAnswer(item, in: project); return }
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_KEEPPOST"] != "1" { pending[project]?.removeAll { $0.id == item.id } }
+            return
+        }
         #endif
         let epoch = client.chatEpoch
         let result: Board.RoomPostResult
@@ -706,6 +712,46 @@ final class RoomStore: ObservableObject {
     static var sampleReopened: Set<String> = []
     // kosmos#9644: when each sample room's first read lands under KOSMOS_SAMPLE_ROOM_SLOW (loadRoom).
     static var sampleSlowDue: [String: Date] = [:]
+    // kosmos#9644 (Josh 12-05 07:09 to 07:21, build 84): KOSMOS_SAMPLE_ROOM_REPLY=1. A post is confirmed 0.5 s after Post (its
+    // row on its way swapped for the room's own, as a real send's is), and 0.8 s later Eli answers it, the way an agent's
+    // post arrives while the person is still in the room. The second answer carries a picture (Josh 07:21: "My tiny preview
+    // image failed to load in"), whose small picture the sample draws (BoardClient.sampleThumbnail).
+    static var sampleAnswers = 0
+    static var sampleAdded: [String: [Board.RoomRow]] = [:]
+    nonisolated static let sampleAnswerFile = "5a3b1e0000000000000000a2"
+    private func sampleConfirmAndAnswer(_ item: Pending, in project: String) {
+        Self.sampleAnswers += 1
+        let n = Self.sampleAnswers
+        let stamp: (Date) -> String = { d in
+            let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.string(from: d)
+        }
+        func add(_ row: [String: Any]) {
+            let body: [String: Any] = ["ok": true, "olderCount": 0, "olderCursor": NSNull(), "rows": [row]]
+            guard let data = try? JSONSerialization.data(withJSONObject: body),
+                  let parsed = Board.parseRoom(data, names: names)?.rows else { return }
+            Self.sampleAdded[project, default: []].append(contentsOf: parsed)
+            rows[project, default: []].append(contentsOf: parsed)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            var mine: [String: Any] = ["kind": "post", "id": "s-mine-\(n)", "from": "operator", "operator": true, "at": stamp(Date())]
+            mine["text"] = item.text
+            mine["mentioned"] = [String]()
+            add(mine)
+            self.pending[project]?.removeAll { $0.id == item.id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                var answer: [String: Any] = ["kind": "post", "id": "s-answer-\(n)", "from": "eli", "at": stamp(Date())]
+                answer["text"] = "Eli answers \(n)."
+                answer["mentioned"] = [String]()
+                if n == 2 {
+                    let url = "/api/attachment/" + Self.sampleAnswerFile
+                    answer["attachments"] = [["url": url, "preview": url + "/preview", "name": "photo.png", "type": "image/png",
+                                              "kind": "image", "size": 2048] as [String: Any]]
+                }
+                add(answer)
+            }
+        }
+    }
     static let sampleRefusal = #"{"kind":"refused","from":"farah","because":"farah is not on this project","addable":true,"key":"2026-10-23T15:11:00.000Z|r","at":"2026-10-23T15:11:00.000Z"}"#
     // kosmos#7645: KOSMOS_SAMPLE_ROOM_LONG=1 is a room of 220 posts ("Post 1 of 220." to "Post 220 of 220."), as the DM's
     // KOSMOS_SAMPLE_LONG, to check whether the keyboard moves a room read higher up; =<n> makes it n posts (#7654: 50 is a
