@@ -126,10 +126,17 @@ final class TextSizeUITests: XCTestCase {
             case "bottom": XCTAssertGreaterThan(mid, win.minY + win.height * 0.75, "bottom: the first step did not put the row near the bottom (\(settled))")
             default: XCTAssertLessThan(abs(mid - (win.minY + win.height / 2)), win.height * 0.1, "middle: the first step did not put the row in the middle (\(settled))")
             }
-            // Settings hides its navigation bar (review 14), so "below the top bar" is: clear of the status bar and
-            // the Dynamic Island, which end 54 points down on the iPhone 17 Pro these runs use. The screenshots let a
-            // person check the top fade and the tab bar too.
-            if name == "top" { XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + 54, "top: the row is under the status bar (\(row.frame.minY))") }
+            // Settings hides its navigation bar (review 14), so "below the top bar" is: at or below the top of the
+            // Settings list, which starts at the top of the safe area (under it is the status bar, a notch or the Dynamic
+            // Island). Read from the list, never a number for one phone: CI's sample runs are on an iPhone 17e, whose safe
+            // area starts 47 points down, where a fixed 54 (the iPhone 17 Pro) failed a row placed exactly right (train 2,
+            // run 47431774469). The control: the list really does start below the status bar, or this would test nothing.
+            // The screenshots let a person check the top fade and the tab bar too.
+            if name == "top" {
+                let list = app.collectionViews.containing(.any, identifier: "settings-text-size-row").firstMatch
+                XCTAssertGreaterThanOrEqual(list.frame.minY, win.minY + 20, "CONTROL: the Settings list starts under the status bar (\(list.frame.minY))")
+                XCTAssertGreaterThanOrEqual(row.frame.minY, list.frame.minY - 1, "top: the row is under the status bar (row \(row.frame.minY), list top \(list.frame.minY))")
+            }
             if name != "middle" {
                 let shot = XCTAttachment(screenshot: app.screenshot())
                 shot.name = "textsize-row-\(name)"; shot.lifetime = .keepAlways; add(shot)

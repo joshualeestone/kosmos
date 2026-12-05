@@ -19,6 +19,12 @@ final class DuoFoldUITests: DuoPanesCase {
         shot(app, "opened folded, unfolded")
         // Three pages deep: a member's chat from that page.
         let member = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cleo'")).firstMatch
+        // kosmos#8956 made the page one scrolling screen with Members below what it is for and its settings, so on a folded
+        // or landscape screen the members can start below the fold (train 2, run 47431774469). Up the page, in its own half.
+        for _ in 0..<6 where !(member.exists && member.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.75))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.35)))
+        }
         XCTAssertTrue(member.waitForExistence(timeout: 5), "CONTROL: no Cleo in the page's members")
         member.tap()
         let chat = labelled(app, "label == %@", "Message Cleo")
