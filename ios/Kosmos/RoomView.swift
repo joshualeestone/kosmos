@@ -1511,6 +1511,13 @@ struct RoomView: View {
                 // kosmos#9644 review 3: a room opened again with its posts already held has no arrival, so its look is asked here.
                 // Should this run again for a rebuilt list, the limit of two rebuilds bounds it, as any look.
                 if !rows.isEmpty && !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: "the room opened") }
+                // kosmos#9644 review 12: opened from the new list, this list is built with the archive already showing, so its
+                // own archive handler never runs: the archive's two end moves are made here, as that handler makes them.
+                if roomUIKit && archiveShown != nil {
+                    endJumps &+= 1
+                    toEnd(proxy, animated: false)
+                    DispatchQueue.main.async { toEnd(proxy, animated: false) }
+                }
                 // A room opened again with its rows already read: the last row will not change, so settle here.
                 // (settled by the end of the room appearing, above)
             }

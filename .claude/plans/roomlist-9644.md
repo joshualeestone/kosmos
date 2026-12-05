@@ -189,3 +189,5 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R11 WARNING fixed: a short room whose top already shows is asked again when the room settles, 0.3 s later so the list's reading of its rows (not the dots-only reading of a cold open) decides.
 - R11 WARNING fixed: no earlier page is asked while the room is not on screen.
 - R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.
+- R12 WARNING fixed: the archive opened from the new list is a freshly built old list whose own archive handler never runs; its first appearance now makes that handler's two end moves (iOS 16 to 25 needed them: one scrollTo can land short).
+- R12 NITs accepted: a failed archive open from the boundary row stays unsettled (nothing to load there today); an ask refused while off screen is not repeated on return until the reader moves.
