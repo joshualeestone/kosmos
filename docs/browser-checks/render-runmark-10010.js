@@ -63,9 +63,11 @@ const SETUP = ({ theme, old, shadowOnly }) => {
     // Not the 42px icon: this control is about the mark's colour and ground; the icon arm above catches the icon.
     document.head.appendChild(s);
   }
-  if (shadowOnly) {   // today's drawing with only the old, heavier tile shadow put back (the shadow control)
+  if (shadowOnly) {   // today's drawing with one old piece put back: the heavier tile shadow, or (review 3) the 42px icon
     const s = document.createElement('style');
-    s.textContent = '.s7-tapp.s7-tk{box-shadow:0 3px 10px rgba(0,0,0,.28)!important}';
+    s.textContent = shadowOnly === 'icon'
+      ? '#firstrun .s7-tapp.s7-tk .fc-k{width:42px!important;height:42px!important;flex:0 0 42px!important}'
+      : '.s7-tapp.s7-tk{box-shadow:0 3px 10px rgba(0,0,0,.28)!important}';
     document.head.appendChild(s);
   }
   const tile = document.querySelector('.s7-taskbar .s7-tapp.s7-tk');
@@ -135,7 +137,7 @@ const SETUP = ({ theme, old, shadowOnly }) => {
     await page.close();
     return r;
   };
-  const cases = [['light', 'light', 'light (Settings)'], ['dark', 'dark', 'dark (Settings)'], ['light', null, 'light (the system)'], ['dark', null, 'dark (the system)'], ['dark', 'light', 'light chosen on a dark system']];
+  const cases = [['light', 'light', 'light (Settings)'], ['dark', 'dark', 'dark (Settings)'], ['light', null, 'light (the system)'], ['dark', null, 'dark (the system)'], ['dark', 'light', 'light chosen on a dark system'], ['light', 'dark', 'dark chosen on a light system']];
   for (const [scheme, theme, label] of cases) {
     const r = await read(scheme, theme, false);
     if (r.error) { say(false, label + ': ' + r.error); continue; }
@@ -152,6 +154,8 @@ const SETUP = ({ theme, old, shadowOnly }) => {
   say(!heavy.error && heavy.clearOfIcon && lum(heavy.darkest) < lum(heavy.flat) - 0.03 && heavy.ratio < 3,
     'CONTROL: the pixel reader sees a shadow: with only the old tile shadow put back, the ground under the mark reads darker than the taskbar\'s own colour and the mark fails',
     heavy.error || ('read rgb(' + heavy.darkest.join(', ') + '), taskbar rgb(' + heavy.flat.join(', ') + '), ' + heavy.ratio.toFixed(2) + ':1'));
+  const bigIcon = await read('light', 'light', false, 'icon');   // review 3: the icon arm can fail
+  say(!bigIcon.error && bigIcon.iconInTile === false, 'CONTROL: with the old 42px icon put back alone, the icon arm fails', bigIcon.error || bigIcon.says);
   for (const [scheme, theme, label, r0] of [['light', 'light', 'light', oldLight], ['dark', 'dark', 'dark', null]]) {
     const r = r0 || await read(scheme, theme, true);
     say(!r.error && r.ratio < 3 && r.w === 16 && r.h === 3, 'CONTROL: the old drawing measures under 3:1 in ' + label + ', so the check can fail', r.error || (r.ratio.toFixed(2) + ':1, ' + r.w + 'x' + r.h));
