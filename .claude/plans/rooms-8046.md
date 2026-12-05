@@ -64,6 +64,8 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   them needs a ViewModel, a new dependency for this app; it belongs with the Agents tab's holder, not one tab alone.
 - `Rooms.macRequest` repeats `Agents.macRequest`, which is private on agents-8046; a test pins the two to the same
   headers. Follow-up once agents-8046 lands: make the Agents one internal and drop the copy.
+- The room's `ok == false` flag (the iPhone's page.unread, "this room could not be read"): a page the Mac marks so is
+  shown as read; the next newest read replaces it.
 - The project folder's state line (the iPhone's folderState / folderProblem, the board's pjFolderLine): a project whose
   folder is missing or unreadable is listed like any other; the board page says what is wrong with it.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2

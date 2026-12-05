@@ -94,8 +94,14 @@ fun RoomsHost(
 
     // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
     // Agents tab's hand-back), where the person can sign in again.
+    // Once per hand-back: back on the tab with the session still ended, the page may be the sign-in the person is part
+    // way through, so it is never loaded over again.
+    var handedBack by remember { mutableStateOf(false) }
     LaunchedEffect(list.handBack, projectsTab) {
-        if (list.handBack && projectsTab) list.mac?.let { m -> Rooms.boardPage(m, coordinatorHost)?.let(onLoadBoard) }
+        if (!list.handBack) handedBack = false
+        else if (projectsTab && !handedBack) {
+            list.mac?.let { m -> Rooms.boardPage(m, coordinatorHost)?.let { url -> if (onLoadBoard(url)) handedBack = true } }
+        }
     }
 
     val shown = roomsListShown(projectsTab, mac, list, boardOver)

@@ -102,8 +102,10 @@ class RoomsPollerTest {
         val sleeping = CompletableDeferred<Unit>()
         val (send, asked) = scripted(
             room(postRow("m1", 1)),
+            reply(mapOf("ok" to true)),                                // seen, after the first read
             reply(mapOf("delivery" to mapOf("state" to "placed"))),   // the post
             room(postRow("m1", 1), postRow("m2", 2)),                  // the read the post asked for
+            reply(mapOf("ok" to true)),                                // seen again: a newer post
         )
         // The wait between reads never ends by itself here: only a wake moves the loop on.
         val p = RoomsPoller(send, { "tok" }, sleep = { sleeping.complete(Unit); awaitCancellation() })
@@ -113,12 +115,14 @@ class RoomsPollerTest {
         assertEquals(listOf("m1"), p.room.value!!.rows!!.map { it.id })
         val result = p.post(mac, "spring", "  hello  ")
         assertEquals(Rooms.PostResult.Posted(null), result)
-        withTimeout(5_000) { while (p.room.value!!.rows!!.size < 2) yield() }
+        withTimeout(5_000) { while (asked.size < 5) yield() }
         job.cancel()
-        val posts = asked.filter { it.method == "POST" }
+        val posts = asked.filter { it.url.endsWith("/room") }
         assertEquals("the post was sent once", 1, posts.size)
         assertEquals(mapOf("text" to "hello"), posts[0].body)
-        assertEquals("one read, the post, one read: never two reads in the air", listOf("GET", "POST", "GET"), asked.map { it.method })
+        assertEquals("one read, the post, one read: never two reads in the air",
+            listOf("read", "seen", "post", "read", "seen"),
+            asked.map { when { it.url.endsWith("/seen") -> "seen"; it.method == "POST" -> "post"; else -> "read" } })
         assertEquals(listOf("m1", "m2"), p.room.value!!.rows!!.map { it.id })
     }
 
@@ -176,7 +180,9 @@ class RoomsPollerTest {
         val ended = Rooms.roomAfterRead(gap, 5, BoardReply(401, null, contentType = json), emptyMap(), 15_000L)
         assertTrue("15 s of them does", ended.ended)
         val cold = Rooms.roomAfterRead(s0, 6, BoardReply(401, null, contentType = json), emptyMap(), 0L)
-        assertTrue("a room never read: the first 401 ends it", cold.ended)
+        assertFalse("a room not yet read has the grace too (the list may be up inside its own)", cold.ended)
+        assertTrue("and still ends after it", Rooms.roomAfterRead(cold, 7, BoardReply(401, null, contentType = json), emptyMap(), 15_000L).ended)
+        assertTrue("the gate's sign-in page ends it at once", Rooms.roomAfterRead(s0, 8, BoardReply(200, null, contentType = "text/html"), emptyMap(), 0L).ended)
         val held = Rooms.roomAfterRead(s0, 1, reply(mapOf("rows" to emptyList<Any>(), "held" to mapOf("until" to "2026-10-22T16:00:00.000Z"))), emptyMap(), 0L)
         assertTrue(held.held)
         assertEquals(1792684800000L, held.heldUntil)
@@ -266,9 +272,32 @@ class RoomsPollerTest {
         assertFalse(p.boxes.value["beta"]?.sending == true)
     }
 
+    @Test fun aReadRoomIsMarkedSeenOnceAndAgainForANewerPost() = runBlocking {
+        val ok = reply(mapOf("ok" to true))
+        val (send, asked) = scripted(room(postRow("m1", 1)), ok, room(postRow("m1", 1)), room(postRow("m1", 1), postRow("m2", 2)), ok)
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (asked.size < 6) yield() }
+        job.cancel()
+        assertEquals("seen after the first read, not again for the same newest post, again for a newer one",
+            listOf("room", "seen", "room", "room", "seen", "room"), asked.take(6).map { if (it.url.endsWith("/seen")) "seen" else "room" })
+        assertEquals("POST", asked[1].method)
+        assertEquals(mac + "api/project/spring/seen", asked[1].url)
+    }
+
+    @Test fun aRoomNotReadIsNeverMarkedSeen() {
+        val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
+        assertTrue(Rooms.shouldMarkSeen(read, null, false))
+        assertFalse("same newest post, already marked", Rooms.shouldMarkSeen(read, "m1", true))
+        assertFalse("a failed read", Rooms.shouldMarkSeen(read.copy(failed = true), null, false))
+        assertFalse("inside the 401 grace", Rooms.shouldMarkSeen(read.copy(unauthorizedSince = 0L), null, false))
+        assertFalse("nothing read yet", Rooms.shouldMarkSeen(Rooms.RoomState("spring"), null, false))
+    }
+
     @Test fun aWakeLeftFromAnotherRoomIsDropped() = runBlocking {
         val sleeping = CompletableDeferred<Unit>()
-        val (send, asked) = scripted(room(postRow("m1", 1)))
+        val (send, asked) = scripted(room(postRow("m1", 1)), reply(mapOf("ok" to true)))   // the read, then its seen
         val p = RoomsPoller(send, { "tok" }, sleep = { sleeping.complete(Unit); awaitCancellation() })
         p.wake()   // left over (a post landed with no room loop waiting)
         p.open("spring", emptyMap())
@@ -276,7 +305,7 @@ class RoomsPollerTest {
         withTimeout(5_000) { sleeping.await() }
         yield(); yield()
         job.cancel()
-        assertEquals("one read, then the wait: the old wake did not cut it short", 1, asked.size)
+        assertEquals("one read (and its seen), then the wait: the old wake did not cut it short", 2, asked.size)
     }
 
     /** Puts a room state in place, as reads would have (the poller's state is otherwise only moved by its own steps). */

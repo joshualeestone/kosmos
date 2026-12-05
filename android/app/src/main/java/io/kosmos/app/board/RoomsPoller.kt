@@ -84,6 +84,7 @@ class RoomsPoller(
             _drafts.value = emptyMap()
             _boxes.value = emptyMap()
             _returned.value = emptyMap()
+            _boardOver.value = false   // a board page opened for the computer before
         }
         forMac = mac
     }
@@ -113,6 +114,9 @@ class RoomsPoller(
     /** Reads the open room's newest page now, then every [Rooms.pollEveryMs] (or sooner when [wake]d), until cancelled. */
     suspend fun runRoom(mac: String) {
         macIs(mac)
+        var seenOnce = false
+        var lastSeen: String? = null
+        var seenFor: String? = null
         while (coroutineContext.isActive) {
             val project = _room.value?.project ?: return
             val read = ++reads
@@ -120,7 +124,15 @@ class RoomsPoller(
             coroutineContext.ensureActive()
             val current = _room.value
             if (current == null || current.project != project) continue   // another room opened meanwhile: read that one
-            _room.value = Rooms.roomAfterRead(current, read, reply, names, now())
+            val next = Rooms.roomAfterRead(current, read, reply, names, now())
+            _room.value = next
+            if (seenFor != project) { seenFor = project; seenOnce = false; lastSeen = null }
+            if (next.landed == read && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
+                seenOnce = true
+                lastSeen = next.rows?.lastOrNull()?.id
+                // Its answer changes nothing shown; a miss is put right by the next newest post, or the next visit.
+                Rooms.seenRequest(mac, project, cookie(mac))?.let { runCatching { send(it) }.onFailure { if (it is CancellationException) throw it } }
+            }
             waitOrWake()
         }
     }

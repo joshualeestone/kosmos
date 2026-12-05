@@ -45,7 +45,7 @@ object Rooms {
         return macRequest(mac, "GET", "api/project/$project/room?$query", cookie)
     }
 
-    /** The board box's limit (its maxlength). */
+    /** The board box's limit (its maxlength), in UTF-16 units as the browser's maxlength and Kotlin's length count. */
     const val postMax = 10_000
 
     /** POST the person's words to the room (the board's pjPostSend). null when there is nothing to send or too much. */
@@ -53,6 +53,22 @@ object Rooms {
         val said = text.trim()
         if (!isProjectId(project) || said.isEmpty() || said.length > postMax) return null
         return macRequest(mac, "POST", "api/project/$project/room", cookie, mapOf("text" to said))
+    }
+
+    /** The room read to its newest post (the iPhone's markSeen, the board's pjMarkSeen): clears its unread count. */
+    fun seenRequest(mac: String, project: String, cookie: String?): BoardRequest? {
+        if (!isProjectId(project)) return null
+        return macRequest(mac, "POST", "api/project/$project/seen", cookie)
+    }
+
+    /**
+     * Whether a read that landed calls for telling the Mac the room is seen: the first one in this visit, and then
+     * whenever the newest row changed (by id, not count: a re-read replacing 50 rows with 50 newer ones is still new).
+     */
+    fun shouldMarkSeen(state: RoomState, lastSeen: String?, seenOnce: Boolean): Boolean {
+        val rows = state.rows ?: return false
+        if (state.failed || state.ended || state.unauthorizedSince != null) return false
+        return !seenOnce || rows.lastOrNull()?.id != lastSeen
     }
 
     // MARK: the Projects list (GET /api/projects)
@@ -486,7 +502,9 @@ object Rooms {
         if (read < state.landed) return state
         val status = reply?.status ?: 401
         if (Agents.sessionEnded(status, reply?.contentType)) {
-            if (status == 401 && state.rows != null) {
+            // The list's grace for 401s, from the room's first read too: the list may still be up inside its own grace,
+            // and a room that closed the moment it opened would say nothing about why.
+            if (status == 401) {
                 val since = state.unauthorizedSince ?: now
                 if (now - since < Agents.unauthorizedGraceMs) return state.copy(unauthorizedSince = since, landed = read)
             }
