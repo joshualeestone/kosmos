@@ -94,3 +94,10 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 7 | Sonnet | WARNING: escaped JSON over 6 MB is refused after the claim | NO CHANGE: the claim line is shown; a 6 MB "taking it" message is not a real case |
 | 7 | Sonnet | NIT: the guide does not name PowerShell | NO CHANGE: the same line names the words form, and the Windows refusal says so |
 | 7 | Sonnet | NIT: the post is plain, not --in-reply-to | NO CHANGE: the plan's choice, kept visible here |
+| 8 | Opus, whole branch, no plan | WARNING: after a won claim, a post that certainly failed (exit 2, room held, an error) still gets "may or may not be in the room" | TO FOLLOW-UP (8-round rule): pass the post's exit code through, hedge only on 3 and a cut reply. Cautious, never a duplicate path |
+| 8 | Opus | NIT: a BOM-only words form passes the Mac blank check, then the post refuses it | TO FOLLOW-UP |
+| 8 | Opus | NIT: the suffix untested on not-running, timeout, wrong world; --say with no words untested on the Mac | TO FOLLOW-UP |
+| 8 | Opus | NIT: a verbPost that throws skips the claim-held line on Windows | TO FOLLOW-UP |
+| 8 | Opus | NIT: the quiet-pipe refusal's "< file" rewrite does not apply to claim's usage | TO FOLLOW-UP: still accurate |
+
+Loop ended at round 8 with no BLOCKER open (8-round rule): the round-8 items marked TO FOLLOW-UP go to the card.
