@@ -399,6 +399,7 @@ check(Tasks.spoken(inputRow, line: saidLit, projectShown: false) == "Task 11. Ma
 check(Tasks.spokenLines(["Done.", "Still to finish: Amy.", "New input."]) == "Done.\nStill to finish: Amy.\nNew input.", "a line that ends its own sentence gets no second stop")
 check(Tasks.spokenLines(["see the folder (the list is there.)", "New input."]) == "see the folder (the list is there.)\nNew input." && Tasks.spokenLines(["she said \u{201C}done.\u{201D}", "x"]) == "she said \u{201C}done.\u{201D}\nx", "review 2: a stop inside a closing bracket or quote is a stop")
 check(Tasks.spokenLines(["see (the folder)", "New input."]) == "see (the folder).\nNew input.", "control: a bracket with no stop inside still gets one")
+check(Tasks.spoken(rowWho, line: Tasks.spokenLines(["Marked built by Rex: the note", Tasks.whoLeftLine(rowWho, name: nm), ""]), projectShown: false) == "Task 7. Marked built by Rex: the note. Reported finished: Rex. Still to finish: Amy.", "review 3: a row with no new input ends its line before who is left (it ran them together before)")
 check(Tasks.spokenLines(["a note", ""]) == "a note" && Tasks.spokenLines(["", ""]) == "", "control: one line alone is as it was, and none is none")
 check(page.contains("<span class=\"tsk-newinput\">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + '.</span>"), "the words are the board's (tskRow's builtLine)")
 

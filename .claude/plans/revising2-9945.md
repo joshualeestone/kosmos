@@ -2,12 +2,12 @@
 
 Built on top of slice 1 (branch revising-9945, pull request #9986), which gives the Tasks view's rows `builtInputAt`.
 
-**Finished looks like:** a built task with new input since its latest mark says so (a) on the iPhone's Tasks row, as its own line "New input <ago>." in the title's ink and weight, read by VoiceOver after the row's other lines; (b) on the task lists an agent prints: "(new input since built)" on a built row of the compact and across lists (`--built`, `--all --built`, `--mine --built`), and "[new input since built]" straight after the "[built ...]" tag on the long list when it is asked for the built group (`--state built`), in both CLIs. A row without new input prints and draws exactly as before.
+**Finished looks like:** a built task with new input since its latest mark says so (a) on the iPhone's Tasks row, as its own line "New input <ago>." in the title's ink and weight, read by VoiceOver after the row's other lines; (b) on the task lists an agent prints: "(new input since built)" on a built row of the compact and across lists (`--built`, `--all --built`, `--mine --built`), and "[new input since built]" straight after the "[built ...]" tag on the long list when it is asked for the built group (`--state built`), in both CLIs. A row without new input prints and draws exactly as before. One spoken change reaches rows without new input: VoiceOver now ends a row line's sentence before the who-is-left line, where it ran the two together.
 
 **Calls.**
 - The iPhone sentence is its own line, not part of the built line: that line is cut at two lines, so after a long note the sentence would never show. The web row shortens the note instead.
 - The lists say the fact with no time, as their other marks do.
-- The board sends the field on the built and held groups asked for in the list's order (`--built`, `--blocked`, `--state built`, `--state held`) and on the across lists. One transcript read per open row that carries a mark, and on an across row that read also serves its last activity. The plain long list (`kosmos task list <project>`), the View-all door and `kosmos task files` still read no transcript and carry no field.
+- The board sends the field on the built and held groups asked for in the list's order (`--built`, `--blocked`, `--state built`, `--state held`) and on the across lists. One transcript read per open row that carries a mark, and on an across row that read also serves its last activity. The plain long list (`kosmos task list <project>`) and `kosmos task files` still read no transcript and carry no field. (The board's own View-all door reads the Tasks view, which has carried the field since slice 1.)
 - A task both held and marked built is listed in the held group, so the held lists say it too (review 1).
 - VoiceOver: a row line that another follows ends its sentence first, so a note with no stop does not run into "New input" (review 1).
 
@@ -34,3 +34,9 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 - [NIT] the code comment said every list already paid a read; the one-project held lists did not --> FIXED (comment says so)
 - [NIT] the closed-row test could not fail on the board's own guard --> NOT FIXABLE AS ASKED: closing drops the built mark, so no closed row reaches that guard (measured: the counted read stayed 0 with the guard removed). The guard stays as a second one, untested, and the test now fails if a closed row ever keeps its mark.
 - [NIT] every marked row's transcript was held until the answer was sent --> FIXED (kept for one row only)
+
+#### Iteration 3
+- [LOW] comment, plan and a test title said the View-all door carries no field; it reads the Tasks view and does --> FIXED (the three now name only the plain list)
+- [LOW] a held row said "new input since built" without saying it is built --> FIXED (held rows of the compact and across lists say "marked built, new input since built")
+- [NIT] the spoken label changed for rows with no new input, against the plan --> FIXED (plan says so; the form is pinned)
+- [NIT] the board sent the field beside builtForCaller false --> FIXED (not sent; pinned)

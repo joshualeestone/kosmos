@@ -277,7 +277,7 @@ test('the same mark again after another agent\'s message is recorded, clears the
   } finally { phonenotify.happened = realHappened; communitytaskdone.promptOnTaskDoneAsync = realPrompt; }
 });
 
-test('the plain list (no state, no all) carries the field on no row: the View-all door and the long list do not pay for it', async () => {
+test('the plain list (no view, no state, no all) carries the field on no row: the long list does not pay for it', async () => {
   const at = await fresh();
   await message(at, SCREEN, 'one more thing');
   const body = await (await fetch(`${base}/api/tasks?project=${encodeURIComponent(at.id)}`)).json();
@@ -361,6 +361,27 @@ test('slice 2 review 1: a task both held and marked built carries it on the held
     assert.equal(row.lastActivityAt, said.at);
     assert.equal(reads, 1, 'the marked row\'s transcript was read ' + reads + ' times for one answer');
   } finally { taskchat.read = real; }
+});
+
+test('slice 2 review 3: a mark that does not cover the caller sends no field on its own list', async () => {
+  const p = projects.create({ name: 'Built Input Route ' + (++seq) });
+  projects.addAgent(p.id, 'rex', board.agents);
+  projects.addAgent(p.id, 'april', board.agents);
+  const t = tasks.create(p.id, { sentence: 'Two halves' }, board.agents);
+  tasks.addPart(p.id, t.number, { sentence: 'the front', who: 'rex' });
+  tasks.addPart(p.id, t.number, { sentence: 'the back', who: 'april' });
+  assert.equal(tasks.setBuilt(p.id, t.number, { by: 'rex', note: 'my half' }).ok, true);
+  await tick();
+  const at = { id: p.id, n: t.number };
+  await message(at, SCREEN, 'april, yours needs the new logo');
+  const q = `${base}/api/tasks?project=${encodeURIComponent(p.id)}&mine=1&order=state`;
+  const aprils = (await (await fetch(q, { headers: asAgent('april') })).json()).tasks.find((x) => x.number === t.number);
+  assert.ok(aprils, 'CONTROL: april holds it');
+  assert.equal(aprils.builtForCaller, false, 'CONTROL: the mark does not cover april: ' + JSON.stringify(aprils).slice(0, 400));
+  assert.equal('builtInputAt' in aprils, false, 'the field was sent beside builtForCaller false');
+  assert.equal(aprils.lastActivityAt, lastSaid(at).at, 'its last activity is still read');
+  const rexs = (await (await fetch(q, { headers: asAgent('rex') })).json()).tasks.find((x) => x.number === t.number);
+  assert.equal(rexs.builtInputAt, lastSaid(at).at, 'CONTROL: the marker\'s own row carries it');
 });
 
 test('slice 2: a closed task that still carries a mark has no field on the built or the done list', async () => {

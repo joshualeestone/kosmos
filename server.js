@@ -26317,16 +26317,18 @@ const server = http.createServer(async (req, res) => {
          group, review 1) and the across lists (--all, --mine and one project's own, which read each open row's
          transcript for its last activity). One transcript read per row that carries a mark and is not closed; on an
          across row the same read serves its last activity, so that row is still read once. `kosmos task files` asks for
-         state=built with no order and prints none of it, so it still pays nothing (review 1). The plain long list and
-         the View-all door still read no transcript and carry no such field (slice 1's rule, pinned in
+         state=built with no order and prints none of it, so it still pays nothing (review 1). The plain long list
+         (no state, or order=state alone) still reads no transcript and carries no such field (slice 1's rule, pinned in
          server.tasks-builtinput-9945.test.js). The field is left out when there is none, and anything the read throws
          says nothing. Review 2: the one-project held lists read no file per row before this and now read one per held
          row that carries a mark; the built list already read a seen file per row, the across lists a transcript. A
          row's transcript is kept only until that row's last activity is worked out, never for the whole answer. */
+      /* Review 3: nor on a row whose mark does not cover the caller (mineMark's builtForCaller false, kosmos#9177): the
+         task is not built for that reader, so no reader of this answer should be told of input since built. */
       const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputOf = (t) => {
-        if (!inputOn || !t || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
+        if (!inputOn || !t || t.builtForCaller === false || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
         let events = null;
         try { events = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { events = null; }
         if (!events) return t;
