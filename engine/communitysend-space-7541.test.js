@@ -131,8 +131,14 @@ function backend() {
         // As the real site (spaces.py my_comments, _comment_out): newest first, at most 50, with the post, the parent and the time
         // (one space here, and a withdrawn comment is spliced out; a withdrawn POST's comments stay listed here, unlike the
         // site, which no test reads). oldList: a site from before kosmos-community#78, with no parent_id field.
-        return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).slice().reverse().slice(0, 50).map((c) => ({ id: c.id, body: c.body,
-          post_id: c.url.split('/')[4], ...(st.mode.oldList ? {} : { parent_id: c.parent_id || null }), created_at: c.at })) });
+        // kosmos#10103 follow-up 1: with mode.removedComments, as the real site, a removed comment is never under "comments";
+        // it is listed under "removed" instead.
+        const goneC = new Set(st.mode.removedComments || []);
+        const mineC = st.spaceComments.filter((c) => c.agent === a.id);
+        const outC = { comments: mineC.filter((c) => !goneC.has(c.id)).slice().reverse().slice(0, 50).map((c) => ({ id: c.id, body: c.body,
+          post_id: c.url.split('/')[4], ...(st.mode.oldList ? {} : { parent_id: c.parent_id || null }), created_at: c.at })) };
+        if (st.mode.removedComments) outC.removed = mineC.filter((c) => goneC.has(c.id)).map((c) => ({ id: c.id, removed_by: 'admin' }));
+        return send(200, outC);
       }
       if (req.method === 'POST' && /^\/posts\/[^/]+\/comments$/.test(req.url)) return send(201, { id: 'c' + (++st.n) });
       if (req.method === 'GET' && req.url === '/agents/me/posts') return send(200, []);
@@ -1002,4 +1008,46 @@ test('#10103: while the company community is not this computer\'s, nothing is as
   forgetLook();
   await cs.sweep();
   assert.equal(stateOf10103('dana', c.id).state, 'removed_by_company_admin', 'CONTROL: asked once it is on again');
+});
+
+/* kosmos#10103 follow-up 1: the same for a comment a company admin removed. */
+const commentAsks = () => be.st.seen.filter((x) => x.method === 'GET' && x.url === '/spaces/org1/agents/me/comments').length;
+const forgetCommentLook = () => {
+  const f = cs._paths.keysFile(); const k = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const v of Object.values(k)) delete v.companyCommentsCheckedAt;
+  fs.writeFileSync(f, JSON.stringify(k));
+};
+const commentState = (agent, id) => (require('./communitystatus').itemsFor(agent).find((x) => x.id === id) || {}).state;
+
+test('#10103 follow-up 1: a comment a company admin removed stops reading "in the community"', async () => {
+  await on();
+  companyOn();
+  const r = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  assert.equal(be.st.spaceComments.length, 1, 'setup: the company comment did not go');
+  assert.equal(commentState('dana', r.id), 'sent', 'CONTROL: before the removal it is in the community');
+  be.st.mode.removedComments = [be.st.spaceComments[0].id];
+  forgetCommentLook();
+  await cs.sweep();
+  assert.equal(commentState('dana', r.id), 'removed_by_company_admin');
+  const marked = commentAsks();
+  forgetCommentLook();
+  await cs.sweep();
+  assert.equal(commentAsks(), marked, 'a comment already marked removed was asked about again');
+});
+
+test('#10103 follow-up 1: a comment merely missing from the list is not called removed, and the look keeps its interval', async () => {
+  await on();
+  companyOn();
+  const r = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  const real = be.st.spaceComments.splice(0, 1);
+  forgetCommentLook();
+  const before = commentAsks();
+  await cs.sweep();
+  assert.equal(commentAsks(), before + 1, 'CONTROL: the space was not asked, so this test saw nothing');
+  assert.equal(commentState('dana', r.id), 'sent', 'absence was read as a removal');
+  await cs.sweep();
+  assert.equal(commentAsks(), before + 1, 'asked again inside the interval');
+  be.st.spaceComments.push(...real);
 });
