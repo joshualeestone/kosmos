@@ -955,3 +955,25 @@ test('kosmos#10018 review 7: TEMP and TMP each judged on Windows, APPDATA judged
     assert.equal(roots.trustedOwn(lands, anchors, process.platform), true, 'CONTROL: with nothing real there it was refused');
   }
 });
+
+test('kosmos#10018 review 8: a link whose target runs through another link and then .. lands where the disk takes it', { skip: WIN }, () => {
+  const anchors = roots.realAnchors({ ...base }, process.platform);
+  const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-')));
+  const realData = path.join(real, 'realdata', 'deep'); fs.mkdirSync(realData, { recursive: true });   // stands in for the real install's data
+  const sb = path.join(real, 'sb'); fs.mkdirSync(sb);
+  fs.symlinkSync(realData, path.join(sb, 'B'));
+  fs.symlinkSync('B/../newsub', path.join(sb, 'L'));   // the disk: realdata/newsub; by text: sb/newsub
+  const withReal = { ...anchors, real: [...anchors.real, path.join(real, 'realdata')] };
+  assert.equal(roots.trustedOwn(path.join(sb, 'L', 'x'), withReal, process.platform), false, 'a link through B/.. into the real data was trusted');
+  assert.equal(roots.trustedOwn(path.join(sb, 'L', 'x'), anchors, process.platform), true, 'CONTROL: with nothing real there it was refused');
+  fs.unlinkSync(path.join(sb, 'L')); fs.symlinkSync('../sb/own/newsub', path.join(sb, 'L')); fs.mkdirSync(path.join(sb, 'own'));
+  assert.equal(roots.trustedOwn(path.join(sb, 'L', 'x'), withReal, process.platform), true, 'CONTROL: a relative link that stays in the sandbox was refused');
+});
+
+test('kosmos#10018 review 8: a sandbox variable AT the caller temp folder (pam_tmpdir) is refused; strictly inside it is a tester\'s', () => {
+  const a = roots.realAnchors({ ...base, TMPDIR: '/tmp/user/1000', AGENT_WORKFORCE_DATA: '/tmp/user/1000' }, 'linux');
+  assert.ok(a.temps.includes('/tmp/user/1000'), 'the caller temp folder was dropped when a sandbox variable sat at it');
+  assert.equal(roots.trustedOwn('/tmp/user/1000', a, 'linux'), false, 'a sandbox folder at the pam_tmpdir folder was trusted');
+  const b = roots.realAnchors({ ...base, TMPDIR: '/home/t/sbx/tmp', AGENT_WORKFORCE_HOME: '/home/t/sbx' }, 'linux');
+  assert.ok(!b.temps.includes('/home/t/sbx/tmp'), 'CONTROL: a TMPDIR strictly inside the sandbox counted');
+});

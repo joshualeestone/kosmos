@@ -303,12 +303,13 @@ function realAnchors(env, platform) {
   /* every temp folder the real board writes in: Windows' account temp folder; os.tmpdir() and /tmp elsewhere. */
   /* Fixed ones always count. The caller's own (os.tmpdir() on a host of the same family, TEMP, TMP, TMPDIR) count
      too, since a board started from this environment writes there (a company C:\Temp, pam_tmpdir's /tmp/user/<uid>),
-     except one at or inside a sandbox variable: a tester who points TMPDIR into the sandbox does not make the sandbox
-     a temp folder. The fixed ones still refuse /tmp, the account temp folders and their kosmos-* entries. */
+     except one strictly inside a sandbox variable: a tester who points TMPDIR into the sandbox does not make the sandbox
+     a temp folder. A sandbox variable AT the caller's temp folder (pam_tmpdir's /tmp/user/<uid>) is refused: the real
+     board's kosmos-* folders live there. The fixed ones still refuse /tmp, the account temp folders and their kosmos-* entries. */
   const fixed = platform === 'win32' ? [temp] : ['/tmp', '/private/tmp', '/var/tmp'];
   const sameFamily = (process.platform === 'win32') === (platform === 'win32');
   const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
-    .filter((t) => !SANDBOX_VARS.some((k) => env[k] && ['same', 'inside'].includes(relation(t, env[k], platform))));
+    .filter((t) => !SANDBOX_VARS.some((k) => env[k] && relation(t, env[k], platform) === 'inside'));
   const temps = [...new Set([...fixed, ...caller])];
   return { profile, real, trees, temp, temps };
 }
@@ -363,21 +364,35 @@ function inProductTemp(d, anchors, platform) {
    TOO_MANY_LINKS, which trustedOwn refuses. Read-only (lstat, readlink). */
 const TOO_MANY_LINKS = '\u0000too-many-links';   // landing() past 40 links: never a folder of the sandbox's own
 function landing(p, hops = 40) {
-  let head = path.resolve(String(p)); const rest = [];
-  for (;;) {
-    let st = null; try { st = fs.lstatSync(head); } catch { /* not there: one level up */ }
-    if (st && st.isSymbolicLink()) {
-      if (hops <= 0) return TOO_MANY_LINKS;
-      let to; try { to = fs.readlinkSync(head); } catch { return realFromNearest(p); }
-      // relative to where the link really sits: an ancestor of it may itself be a link (the OS resolves .. from there)
-      return landing(path.join(path.resolve(realFromNearest(path.dirname(head)), to), ...rest), hops - 1);
+  /* Resolved one piece at a time, as the OS does: each piece is looked up in the real folder reached so far, a link
+     is replaced by its target (an absolute target restarts at its root, a relative one continues from the real
+     folder holding the link), and '..' steps up from the real folder, never by text. Once a piece does not exist,
+     the rest is what mkdir would make, so it is joined by text. */
+  const strip = (s) => String(s).replace(/^\\\\\?\\|^\\\?\?\\/, '');   // Windows \\?\ and \??\ link targets
+  const split = (s) => String(s).split(/[\\/]+/).filter((x) => x !== '');
+  const given = strip(p);
+  const start = path.isAbsolute(given) ? given : process.cwd() + path.sep + given;   // never path.join: it folds '..' by text
+  let cur = path.parse(start).root || path.sep;
+  const todo = split(start.slice(path.parse(start).root.length));
+  while (todo.length) {
+    const part = todo.shift();
+    if (part === '.') continue;
+    if (part === '..') { cur = path.dirname(cur); continue; }
+    const next = path.join(cur, part);
+    let st = null; try { st = fs.lstatSync(next); } catch { /* not made yet */ }
+    if (!st) return path.join(next, ...todo);
+    if (st.isSymbolicLink()) {
+      if (--hops < 0) return TOO_MANY_LINKS;
+      let to; try { to = strip(fs.readlinkSync(next)); } catch { return path.join(next, ...todo); }
+      if (path.isAbsolute(to)) cur = path.parse(to).root || path.sep;
+      todo.unshift(...split(path.isAbsolute(to) ? to.slice(path.parse(to).root.length) : to));
+      continue;
     }
-    if (st) return path.join(realFromNearest(head), ...rest);
-    const up = path.dirname(head);
-    if (up === head) return path.resolve(String(p));
-    rest.unshift(path.basename(head)); head = up;
+    cur = next;
   }
+  return cur;
 }
+
 /* A folder is the sandbox's own only if it is, both as given and where it lands (a link to a folder not made yet is
    made through, so relation() alone, which stops at such a link, would judge the link's own spelling). */
 function trustedOwn(d, anchors, platform) {
@@ -631,15 +646,15 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     for (const k of [...must, ...ifSet.filter((v) => env[v])]) {
       const tmp = env[k];
       if (tmp && insideOwn(tmp, env, base, platform)) continue;
-      flagged.push({ key: 'tmpdir:' + k, label: 'the temp folder its board and agents write in (' + k + ')', value: tmp || 'unset: the account\'s default',
-        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside the sandbox' });
+      flagged.push({ key: 'tmpdir:' + k, label: 'the temp folder its board writes in (' + k + ')', value: tmp || 'unset: the account\'s default',
+        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside the sandbox. Its agents, started by launchd, systemd or a Windows task, use the account\'s own temp folder whatever this says: the account rows above cover them' });
     }
     /* Windows: gh and other tools keep sign-ins under APPDATA (gh: %APPDATA%\GitHub CLI). One left at the account's
        is the person's, whatever USERPROFILE says. (LOCALAPPDATA is judged by the update anchor's row: never move it
        to test, see the notes.) */
     if (platform === 'win32' && !(env.APPDATA && insideOwn(env.APPDATA, env, base, platform))) {
       flagged.push({ key: 'appdata', label: 'the folder its tools keep sign-ins in (APPDATA)', value: env.APPDATA || 'unset: the account\'s default',
-        source: 'gh keeps its sign-in in %APPDATA%\\GitHub CLI; set APPDATA inside the sandbox' });
+        source: 'gh keeps its sign-in in %APPDATA%\\GitHub CLI; set APPDATA inside the sandbox. Its agents run as tasks under the account and use its own APPDATA: the credman and claude rows cover them' });
     }
   }
   /* Windows: gh and Git Credential Manager keep sign-ins in the account's Credential Manager, which no folder moves. The
