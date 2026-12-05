@@ -369,7 +369,8 @@ function landing(p, hops = 40) {
     if (st && st.isSymbolicLink()) {
       if (hops <= 0) return TOO_MANY_LINKS;
       let to; try { to = fs.readlinkSync(head); } catch { return realFromNearest(p); }
-      return landing(path.join(path.resolve(path.dirname(head), to), ...rest), hops - 1);
+      // relative to where the link really sits: an ancestor of it may itself be a link (the OS resolves .. from there)
+      return landing(path.join(path.resolve(realFromNearest(path.dirname(head)), to), ...rest), hops - 1);
     }
     if (st) return path.join(realFromNearest(head), ...rest);
     const up = path.dirname(head);
@@ -623,10 +624,22 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      kosmos-agy-throttle, kosmos-grok, kosmos-orgchart-read). Unless it is inside the sandbox's own folders, the sandbox
      shares them with the real board. With none set, the default is the account's own temp folder. */
   if (sandboxed) {
-    const tmp = platform === 'win32' ? (env.TEMP || env.TMP) : env.TMPDIR;
-    if (!tmp || !insideOwn(tmp, env, base, platform)) {
-      flagged.push({ key: 'tmpdir', label: 'the temp folder its board and agents write in (' + (platform === 'win32' ? 'TEMP' : 'TMPDIR') + ')', value: tmp || 'the account\'s default',
+    /* Every variable a program reads for it: TEMP and TMP on Windows (Node reads TEMP first, GetTempPath and git
+       read TMP first), TMPDIR elsewhere, and TMP or TEMP there too when set. Each must be inside the sandbox. */
+    const must = platform === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR'];
+    const ifSet = platform === 'win32' ? [] : ['TMP', 'TEMP'];
+    for (const k of [...must, ...ifSet.filter((v) => env[v])]) {
+      const tmp = env[k];
+      if (tmp && insideOwn(tmp, env, base, platform)) continue;
+      flagged.push({ key: 'tmpdir:' + k, label: 'the temp folder its board and agents write in (' + k + ')', value: tmp || 'unset: the account\'s default',
         source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside the sandbox' });
+    }
+    /* Windows: gh and other tools keep sign-ins under APPDATA (gh: %APPDATA%\GitHub CLI). One left at the account's
+       is the person's, whatever USERPROFILE says. (LOCALAPPDATA is judged by the update anchor's row: never move it
+       to test, see the notes.) */
+    if (platform === 'win32' && !(env.APPDATA && insideOwn(env.APPDATA, env, base, platform))) {
+      flagged.push({ key: 'appdata', label: 'the folder its tools keep sign-ins in (APPDATA)', value: env.APPDATA || 'unset: the account\'s default',
+        source: 'gh keeps its sign-in in %APPDATA%\\GitHub CLI; set APPDATA inside the sandbox' });
     }
   }
   /* Windows: gh and Git Credential Manager keep sign-ins in the account's Credential Manager, which no folder moves. The
