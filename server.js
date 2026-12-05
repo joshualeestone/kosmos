@@ -22905,7 +22905,8 @@ const server = http.createServer(async (req, res) => {
         const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
         const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
         const targets = others.filter(runs)
-          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
+          // turnReports: only Claude Code's report hook marks a turn's end; the check cannot read an answer from any other runner (#9496).
+          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName, turnReports: !create.isNonClaudeRunner(c.runner) }));
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });

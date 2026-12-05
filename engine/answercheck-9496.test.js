@@ -144,46 +144,41 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.equal(ac.lines([], 60).code, 1);
 });
 
-// The real reader's every "cannot say", through outcome(): unknown only for an agent never seen to report a turn.
-test('only an agent never seen to report a turn is unknown; every other "cannot tell" stays a missing answer', async () => {
+// The real status reader's every "cannot say", through outcome(), for a runner that reports turn ends and one that does not.
+test('a "cannot tell" is unknown only for an agent whose runner reports no turn ends', async () => {
   const { status } = require('./msgstatus');
-  const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
+  ac.resetForTests();
+  const out = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'placed', id: 'm1' }),
+    targets: [{ session: 'cl', name: 'cl' }, { session: 'cx', name: 'cx', turnReports: false }, { session: 'old', name: 'old', turnReports: undefined }] });
+  for (let i = 0; i < 50; i += 1) await null;
   const ms = (s) => T0 + s * 1000;
   const msg = { kind: 'message', id: 'm1', from: 'writer', to: 'a', text: 'x', at: at(0), state: 'placed' };
   const end = (s) => ({ state: 'idle', at: ms(s), by: 'auto', turn: 'end' });
   const start = (s) => ({ state: 'working', at: ms(s), by: 'auto', turn: 'start' });
   const hb = (s) => ({ state: 'working', at: ms(s), by: 'auto' });
-  const read = (hist, rows) => row(id, status('m1', { rows: rows || [msg], history: () => hist, sessionOf: (n) => n }));
   const cut = (rows) => Object.assign(rows, { truncated: true });
-  for (const hist of [null /* no history at all: a provider with no report hook */, [] /* a whole history, no turn marks */, [hb(-5), hb(4)]]) {
-    const r = read(hist);
-    assert.equal(r.unsure, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
-    assert.match(r.words, /^cannot tell: /);
-    assert.equal(ac.lines([r], 30).code, 4);
+  // [the Claude row, the Codex row, a row whose caller said nothing about its runner]
+  const read = (hist, rows) => ac.view(out.id, 'writer', () => status('m1', { rows: rows || [msg], history: () => hist, sessionOf: (n) => n })).agents;
+  const cannotSay = [null /* no history */, [] /* no turn marks */, [hb(-5), hb(4)], cut([hb(-600), hb(-5), hb(30)]) /* a long tail of idles or heartbeats */,
+    cut([end(5)]) /* does not reach back */, cut([hb(-5), start(1)]),
+    [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }], [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]];
+  for (const hist of cannotSay) {
+    const [cl, cx, old] = read(hist);
+    for (const r of [cl, cx, old]) { assert.equal(r.kind, 'waiting', JSON.stringify(hist)); assert.match(r.words, /^cannot tell: /, JSON.stringify(hist) + ' -> ' + r.words); }
+    assert.equal(cl.unsure, undefined, 'a Claude agent that may be hung is hidden as unknown: ' + JSON.stringify(hist));
+    assert.equal(old.unsure, undefined, 'a runner nobody named is treated as reporting no turns');
+    assert.equal(cx.unsure, true, JSON.stringify(hist));
+    assert.equal(ac.lines([cl], 30).code, 1);
+    assert.equal(ac.lines([cx], 30).code, 4);
   }
-  // An agent that does report turns: a hung or stopped one can be behind each of these, so each is a missing answer.
-  const missing = [
-    cut([hb(-600), hb(-5), hb(30)]),                                         // a long turn, its start beyond the kept tail
-    cut([hb(-5), start(1)]),                                                 // cut, then started and never finished
-    cut([end(5)]),                                                           // the history does not reach back
-    [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }],               // a provider stop standing
-    [end(-60), start(1), { state: 'blocked', at: ms(2), by: 'auto' }],
-    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }],            // its own question standing
-  ];
-  for (const hist of missing) {
-    const r = read(hist);
-    assert.equal(r.unsure, undefined, 'hidden as unknown: ' + JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
-    assert.equal(r.kind, 'waiting');
-    assert.equal(ac.lines([r], 30).code, 1, JSON.stringify(hist));
+  // What the reader CAN say is the same for both: a Codex agent that some day reports its turns is read like any other.
+  for (const [hist, kind, words] of [[[end(-60)], 'waiting', /^no answer: it has not started a turn/], [[end(-60), start(1), end(3)], 'answered', /^answered$/],
+    [[end(-60), start(-5)], 'waiting', /was already in a turn/]]) {
+    for (const r of read(hist)) { assert.equal(r.kind, kind); assert.match(r.words, words); assert.equal(r.unsure, undefined); }
   }
-  // A message record that cannot be read, or has no time, is not about the agent's provider either.
-  for (const r of [row(id, null), row(id, { found: false, because: 'gone' }), read([end(-60)], [{ ...msg, at: 'never' }])]) {
-    assert.equal(r.unsure, undefined, JSON.stringify(r));
-    assert.equal(ac.lines([r], 30).code, 1);
-  }
-  // The control: the same reader on an ordinary missing answer and an ordinary answer.
-  assert.match(read([end(-60)]).words, /^no answer: it has not started a turn/);
-  assert.equal(read([end(-60), start(1), end(3)]).kind, 'answered');
+  // A message record that cannot be read is not about the runner: a missing answer for both.
+  for (const r of ac.view(out.id, 'writer', () => null).agents) assert.equal(r.unsure, undefined);
+  for (const r of ac.view(out.id, 'writer', () => ({ found: false, because: 'gone' })).agents) assert.equal(r.unsure, undefined);
   // A row nothing could be typed to is never unknown, whatever a board of another version sends with it.
   assert.equal(ac.lines([{ name: 'a', kind: 'no', unsure: true, words: 'not reached: x' }], 30).code, 1);
 });

@@ -3,45 +3,56 @@
 ## Why
 Staged on a real board on 2026-12-05 (the card has the run): five healthy Codex agents, each of which got the check and
 ended its turn within a second, all printed under "No answer within 90 s", "0 of 5 running agents answered", exit 1.
-A Codex agent writes no end-of-turn report, so it has no report history, and the check reads an answer from that
-history. The row's own words were honest ("cannot tell: there is no report history for alexa"); the heading, the count
+The check reads an answer from the end of a turn, and only Claude Code's report hook marks one. A Codex agent's hook
+reports no turn end (on that board it had reported nothing at all; on a Mac its bridge writes an idle with no turn
+mark). The row's own words were honest ("cannot tell: there is no report history for alexa"); the heading, the count
 and the exit code were not. After a crash that reads as everyone down when everyone is up.
 
 ## Finished looks like
-- A row Kosmos cannot tell about is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these
-  answered):", never under "No answer".
+- An agent whose runner reports no turn ends (every runner but Claude Code today), and about which the status reader
+  cannot say, is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these answered):", not
+  under "No answer".
 - The last line names them: "0 of 5 running agents answered. Kosmos cannot tell for 5 of them."
-- Exit codes: 0 every agent answered; 1 an agent did not answer (or nothing was asked); 4 none is known not to have
-  answered, but Kosmos cannot tell for one or more. A missing answer wins over an unknown one.
+- Exit codes: 0 every agent answered; 1 an agent did not answer (or nothing was asked, or the check could not be
+  done); 4 none is known not to have answered, but Kosmos cannot tell for one or more. A missing answer wins.
 - Both CLIs (install/kosmos, tools/windows/kosmos-cli.js) do the same: the words and the code are the engine's.
+- A Claude agent's rows are exactly as on main, including its "cannot tell" rows (a cut, missing or unreadable
+  history, a wait standing): those stay under "No answer", exit 1, because a hung or stopped agent can be behind them.
+- engine/msgstatus.js is not changed.
 
 ## The calls
+- **Decided by the runner, not by the history** (after five review rounds, see the record). The server passes
+  `turnReports` for each agent from its roster card (`create.isNonClaudeRunner`); outcome() marks a row `unsure` only
+  when the reader cannot say AND `turnReports === false`. Four attempts to read it off the history's shape each hid a
+  hung or stopped Claude agent, or missed a Codex agent with a long history.
 - **A new exit code, not 0.** My note on the card said "out of the exit code". Built as its own code instead: with 0, a
   board of wedged Codex agents would pass a script's check, the same lie the other way round. Not 2 (a usage error in
   both CLIs) and not 3 (a start that may have happened), so 4.
-- **The row is still waited for.** A Claude agent's history that cannot say yet often can once its next turn ends, so
-  the wait is not cut short for these rows; `done` is unchanged.
-- **The mark is a field (`unsure: true`), not the words, and it is set for one thing only** (after four review rounds,
-  see the record): an agent never seen to report a turn (no report history, or a whole one with no turn mark). The
-  status reader says so with `noTurnReports`. Every other "cannot tell" (a cut history, a wait standing, an unreadable
-  message record) is about an agent that does report turns, and a hung or stopped agent can be behind it: it stays
-  under "No answer", exit 1, exactly as on main, words unchanged.
+- **The row is still waited for**, so `done` is unchanged: a Codex board waits the whole time. Left for the next slice,
+  which gives such agents a real answer.
+- **A card with no runner recorded reads as Claude** (the roster's own default), so it stays a missing answer, exit 1:
+  the safe side.
 
 ## Rejected
-- Reading "answered" for a report-less provider from the pane leaving its working state: that is the next slice, and
-  it needs a measurement first (whether the board sees a Codex pane's working state reliably). Not in this one.
-- Giving Codex an end-of-turn hook first: the check would still mislead on every provider without one.
+- Reading "answered" for these agents from the pane leaving its working state: the next slice; it needs a measurement
+  first (whether the board sees a Codex pane's working state reliably).
+- Giving Codex a turn-end mark first: the check would still mislead on every other runner without one.
+- Marking by the history (none, or no turn mark in it): see the record, iterations 2 to 5.
 
 ## Weakest premise
-That a script reading the exit treats "not 0" as "look at it". One that tests `-eq 1` only would read 4 as a pass.
-Nothing shipped reads this exit today (searched: no caller of `agent check` in the repo outside its tests).
+Two. (1) That a script reading the exit treats "not 0" as "look at it"; one that tests `-eq 1` only would read 4 as a
+pass. Nothing shipped reads this exit (searched: no caller of `agent check` in the repo outside its tests). (2) That
+"not Claude Code" means "reports no turn ends". True of every bridge today (only kosmos-report-hook writes the turn
+words). If a bridge is taught to mark turns, its agents are read like any other wherever the reader can say, and only
+their leftover "cannot tell" rows would still go under Cannot tell, exit 4, where a Claude agent's go under No answer.
 
 ## Tests
-- engine/answercheck-9496.test.js: the mark is on exactly the rows whose words begin "cannot tell: "; the heading, the
-  count line and the three exits, a missing answer winning, the mark read strictly.
-- server.agent-check-9496.test.js: both CLIs against a board whose agents have no report history: "Cannot tell",
-  exit 4, no "No answer". Control run by hand: with the old engine it fails (1 !== 4), and with the new engine and the
-  old install/kosmos it fails the same way.
+- engine/answercheck-9496.test.js: the heading, the count line and the three exits, a missing answer winning, the mark
+  read strictly; and the real status reader's every "cannot say" through outcome() for a Claude row, a Codex row and a
+  row whose caller named no runner.
+- server.agent-check-9496.test.js: both CLIs against a board whose two other agents run on Codex and have no history:
+  "Cannot tell", exit 4, no "No answer"; then one of them a Claude agent: a missing answer, exit 1. Control run by
+  hand: with main's server.js the test fails (1 !== 4).
 
 ## Review record
 #### Iteration 1
@@ -79,3 +90,9 @@ unknown, whatever its fields say. Left: the reader's words for a cut history wit
 ... are recorded") are loose, and are main's. Left: an explicit `answered` case (cannot occur; it would be exit 1 now).
 Weakest premise now: a hook-less agent of a provider that DOES report turns, hung before its first turn ever ended,
 has a start mark, so it is not marked; one whose install lost its hook entirely is marked and reads "Cannot tell".
+#### Iteration 5
+[MAJOR] a Mac Codex agent's bridge writes an idle at every turn end with no turn mark, so it has a history; past 64 KB
+the tail is cut and the mark was withheld: the bug this card fixes, back again. [MINOR] an unreadable history read as
+none, so a hung Claude agent could be marked. Both are the same mistake as iterations 2 to 4: reading the agent's kind
+off the shape of its history. Now decided by the runner on the roster card. engine/msgstatus.js is back to main's,
+`noTurnReports` is gone. This also marks a Codex agent whose own question stands (iteration 5's third finding).
