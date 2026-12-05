@@ -78,6 +78,13 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   waiting on Enter is something the person should look at before a message lands in it.
 - The switch's dialog sentence says to answer in the terminal, also for the imports question, whose card refusal
   offers "Continue without them" on its page too. The terminal answer is right for both; one sentence for every dialog.
+- The generic rule reads any picker left open over a confirm footer (a `/model` menu) as needs_you: it waits on Enter,
+  so that is intended. Output that merely quotes such rows is not taken while the input box is drawn below it (tested).
+  A screen whose very last row is a quoted footer, with no input box at all, would be taken; Claude Code draws its box
+  while working, so that needs a screen nobody has seen.
+- The two routes arrange the watch differently (an `if` in the model route, a ternary in the provider route) because
+  the provider route's watch must sit above its forgetAgent block (lastworked-5959 pins that block within 600 chars
+  of the restart). Same decision, same helper.
 - A dialog drawn inside a box border (`│ ❯ ... │`) does not meet the generic rule; the watch then says 'unsure'.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 - After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written

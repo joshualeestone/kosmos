@@ -250,6 +250,14 @@ test('round 6: words above an unknown notice do not lend it a label', () => {
   assert.equal(status.startupDialogIn(AUTOCOMPACT).because, status.AUTOCOMPACT_BECAUSE);
 });
 
+test('round 7: a picker over a confirm footer waits on Enter (needs_you, intended); quoted output above the box does not', () => {
+  const picker = ['  Select model', '  \u276f Default (recommended) \u2714', '    Opus 5.5', '', '  Enter to confirm \u00b7 Esc to exit'].join('\n');
+  assert.ok(status.startupDialogIn(picker), 'a picker left open waits on Enter, so a message must not be typed into it');
+  // CONTROL: the same rows quoted in the agent's output, with its live input box drawn below, are not a dialog.
+  const quoted = ['\u23fa Here is what it printed:', '  \u276f npm test', '  Enter to confirm \u00b7 Esc to cancel', '', IDLE].join('\n');
+  assert.equal(status.startupDialogIn(quoted), null);
+});
+
 test('a set but empty budget is not a zero budget', () => {
   const was = process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS;
   try {
