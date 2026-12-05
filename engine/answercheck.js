@@ -100,7 +100,10 @@ function outcome(row, s) {
     case 'not_yet': return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
-    default: return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+    default:
+      // A provider stop still standing: no turn has ended since it (msgstatus says why), so this is a missing answer.
+      if (s.providerBlocked === true) return { kind: 'waiting', words: 'no answer: a provider failure stopped it, and it has not finished a turn since' };
+      return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
@@ -119,7 +122,7 @@ function view(id, asker, statusOf) {
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every running agent answered; 1 when one did not; 4 when none is
+/* What both CLIs print, and the exit code: 0 only when every running agent answered; 1 when one did not, or none was asked; 4 when none is
    known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
    happened, in both CLIs). A row Kosmos
    cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
