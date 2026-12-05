@@ -307,6 +307,71 @@ test('#9496 agents whose runner reports no turn ends are "Cannot tell", exit 4, 
   }
 });
 
+// The next slice: through the real server, a Codex agent's own session file decides, read from that agent's own Codex home.
+test('#9496 a Codex agent is read from its own session file: answered, or has the message and has not finished', async () => {
+  const jobfix = require('./test-support/jobfixture');
+  const dir = path.join(require('./engine/store').ROOT, 'selfreports');
+  const away = dir + '.away2';
+  const codexHome = (n) => path.join(SANDBOX, 'codex-home-' + n);
+  const jobs = [];
+  const rollout = (n, rows) => {
+    const day = path.join(codexHome(n), 'sessions', '2026', '12', '05');
+    fs.mkdirSync(day, { recursive: true });
+    const all = [{ type: 'session_meta', timestamp: '2026-12-05T13:00:00.000Z', payload: { session_id: 's-' + n, cwd: create.workerDir(n), cli_version: '0.149.0', model_provider: 'openai' } }].concat(rows);
+    fs.writeFileSync(path.join(day, 'rollout-2026-12-05T13-00-00-' + n + '.jsonl'), all.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    require('./engine/codexsession')._resetForTests();
+  };
+  const given = (text) => ({ type: 'response_item', timestamp: '2026-12-05T13:00:01.000Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+  const said = { type: 'response_item', timestamp: '2026-12-05T13:00:03.000Z', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] } };
+  const ended = { type: 'event_msg', timestamp: '2026-12-05T13:00:04.000Z', payload: { type: 'task_complete' } };
+  fs.renameSync(dir, away);
+  try {
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? 'Ready.\n' : '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: n === 'writer' ? '' : 'codex' })).join('\n') + '\n');
+    fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
+    for (const n of ['mara', 'kai']) {
+      fs.writeFileSync(jobfix.jobPath(n), jobfix.jobFor(n, path.join(SANDBOX, 'claude'), path.join(SANDBOX, 'tmux'), null, codexHome(n), 'codex'), 'utf8');
+      jobs.push(jobfix.jobPath(n));
+    }
+    answercheck.resetForTests();
+    const r = await post('/api/agents/check', 'writer', {});
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const id = r.json.id;
+    await until(() => sentTo(id).length === 2);
+    const read = async () => Object.fromEntries((await post('/api/agents/check/status', 'writer', { id })).json.agents.map((a) => [a.session, a]));
+    let by;
+    await until(async () => { by = await read(); return Object.values(by).every((a) => a.words !== 'being sent'); });
+    // The control: with no session file for either, nothing can be told, as before this slice.
+    assert.deepEqual([by.mara.unsure, by.kai.unsure], [true, true], JSON.stringify(by));
+    // The message as it is typed to an agent (its envelope first), in each one's OWN Codex home.
+    const typed = '[message from your colleague writer] ' + sentTo(id)[0].text;
+    rollout('mara', [given(typed), said, ended]);
+    rollout('kai', [given(typed)]);
+    by = await read();
+    assert.deepEqual([by.mara.kind, by.mara.words], ['answered', 'answered'], JSON.stringify(by));
+    assert.deepEqual([by.kai.kind, by.kai.unsure, by.kai.words], ['waiting', undefined, 'has the message and has not finished its turn'], JSON.stringify(by));
+    // Each from its own home: mara's finished session is not kai's answer.
+    rollout('kai', [given('[message from your colleague writer] Answer check c00000000, another check'), said, ended]);
+    by = await read();
+    assert.equal(by.kai.words, 'no answer: the message has not reached its session', JSON.stringify(by));
+    assert.equal(by.mara.kind, 'answered');
+  } finally {
+    for (const j of jobs) fs.rmSync(j, { force: true });
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(away, dir);
+  }
+});
+
 // Last: it leaves a kept message for kai, which every later send to kai would wait behind.
 test('#9496 a ping is never kept to be typed later', async () => {
   const messages = require('./engine/messages');

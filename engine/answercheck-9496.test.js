@@ -264,52 +264,90 @@ test('--wait: a whole number from 10 to 600, 90 when not given', () => {
 
 // kosmos#9496, the next slice: a Codex agent's own session file is read for the check's message and a turn end after it.
 test('an agent whose turns are not reported is read from its own session file, when one can be read', async () => {
-  ac.resetForTests();
-  const out = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'placed', id: 'm1' }),
-    targets: [{ session: 'cx', name: 'cx', turnReports: false }, { session: 'cl', name: 'cl' }] });
-  for (let i = 0; i < 50; i += 1) await null;
   const asked = [];
-  const read = (a, st, runsNow) => ac.view(out.id, 'writer', () => st || { found: true, status: 'not_yet', at: at(0) }, runsNow,
-    (session, needle) => { asked.push([session, needle]); if (a instanceof Error) throw a; return a; }).agents;
+  // A fresh check each time: an answer read from the file is kept on its row.
+  const read = async (a, st, runsNow, noReader) => {
+    ac.resetForTests();
+    const out = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'placed', id: 'm1' }),
+      targets: [{ session: 'cx', name: 'cx', turnReports: false }, { session: 'cl', name: 'cl' }] });
+    for (let i = 0; i < 50; i += 1) await null;
+    const reader = noReader ? undefined : (session, needle) => { asked.push([session, needle, out.id]); if (a instanceof Error) throw a; return a; };
+    return ac.view(out.id, 'writer', () => st || { found: true, status: 'not_yet', at: at(0) }, runsNow, reader).agents;
+  };
   // Both there: answered, timed from the send.
-  let [cx, cl] = read({ found: true, receivedAt: at(1), completeAt: at(4) });
+  let [cx, cl] = await read({ found: true, receivedAt: at(1), completeAt: at(4) });
   assert.deepEqual([cx.kind, cx.secs, cx.words, cx.unsure], ['answered', 4, 'answered', undefined]);
   assert.equal(ac.lines([cx], 30).code, 0);
   // Asked only for the agent whose turns are not reported, and with words only this check's message holds.
-  assert.deepEqual(asked, [['cx', 'Answer check ' + out.id + ',']]);
-  assert.equal(ac.pingText(out.id, 'Writer').includes(asked[0][1]), true, 'the words asked for are not in the message that is sent');
+  assert.deepEqual(asked.map((x) => x.slice(0, 2)), [['cx', 'Answer check ' + asked[0][2] + ',']]);
+  assert.equal(ac.pingText(asked[0][2], 'Writer').includes(asked[0][1]), true, 'the words asked for are not in the message that is sent');
   assert.equal(cl.words, 'no answer: it has not started a turn', 'a Claude agent is read as before');
   // The message there, no turn end after it: a missing answer, not an unknown (a hung turn writes none).
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: null });
+  [cx] = await read({ found: true, receivedAt: at(1), completeAt: null });
   assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'has the message and has not finished its turn']);
   assert.equal(ac.lines([cx], 30).code, 1);
   // The file read and the message not in it: a missing answer (left unsent in its box, 12-05).
-  [cx] = read({ found: true, receivedAt: null, completeAt: null });
+  [cx] = await read({ found: true, receivedAt: null, completeAt: null });
   assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: the message has not reached its session']);
   // A turn end with no message before it is nothing (the reader never gives one, and it must not count if it did).
-  [cx] = read({ found: true, receivedAt: null, completeAt: at(4) });
+  [cx] = await read({ found: true, receivedAt: null, completeAt: at(4) });
   assert.equal(cx.kind, 'waiting');
   // No file, a reader that throws, or no reader: unknown, as before this slice.
   for (const a of [{ found: false }, null, new Error('x')]) {
-    [cx] = read(a);
+    [cx] = await read(a);
     assert.deepEqual([cx.kind, cx.unsure], ['waiting', true], String(a));
     assert.equal(ac.lines([cx], 30).code, 4);
   }
-  [cx] = ac.view(out.id, 'writer', () => ({ found: true, status: 'not_yet', at: at(0) })).agents;
+  [cx] = await read({ found: true, receivedAt: at(1), completeAt: at(4) }, null, undefined, true);
   assert.deepEqual([cx.kind, cx.unsure], ['waiting', true]);
   // A window that is no longer a running agent: a missing answer whatever the file holds, unless it had answered.
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: null }, null, () => false);
+  [cx] = await read({ found: true, receivedAt: at(1), completeAt: null }, null, () => false);
   assert.equal(cx.words, 'no answer: it is no longer a running agent');
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, null, () => false);
+  [cx] = await read({ found: true, receivedAt: at(1), completeAt: at(2) }, null, () => false);
   assert.equal(cx.kind, 'answered');
-  // Nothing typed, or its session ended: the message's own record stands, the file is not asked.
-  asked.length = 0;
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, { found: true, status: 'not_delivered', at: at(0) });
-  assert.equal(cx.kind, 'no');
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, { found: true, status: 'session_ended', at: at(0) });
-  assert.match(cx.words, /stopped or restarted/);
-  assert.deepEqual(asked, []);
-  // The message's record unreadable: the file still answers, timed from when the agent took the message in.
-  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(4) }, { found: false });
-  assert.deepEqual([cx.kind, cx.secs], ['answered', 3]);
+  // The message's record unreadable, or its time not a time: the file still answers, timed from when the agent took it in.
+  for (const st of [{ found: false }, { found: true, status: 'not_yet', at: 'soon' }]) {
+    [cx] = await read({ found: true, receivedAt: at(1), completeAt: at(4) }, st);
+    assert.deepEqual([cx.kind, cx.secs], ['answered', 3], JSON.stringify(st));
+  }
+});
+
+// Review 1: the file adds to what the message's own record says and never overrules it.
+test('the session file never overrules the message\'s own record, and an answer read from it is kept', async () => {
+  const fresh = async () => {
+    ac.resetForTests();
+    const out = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'placed', id: 'm1' }), targets: [{ session: 'cx', name: 'cx', turnReports: false }] });
+    for (let i = 0; i < 50; i += 1) await null;
+    return out.id;
+  };
+  const answered = { found: true, receivedAt: at(1), completeAt: at(2) };
+  const absent = { found: true, receivedAt: null, completeAt: null };
+  let asked = 0;
+  const one = async (a, st) => ac.view(await fresh(), 'writer', () => st, undefined, () => { asked += 1; return a; }).agents[0];
+  // An answer the record shows stays one, though the file read does not hold the message (another session's file, say).
+  for (const status of ['read_no_answer', 'maybe_read']) {
+    const cx = await one(absent, { found: true, status, at: at(0), turnEndedAt: at(7) });
+    assert.deepEqual([cx.kind, cx.secs], ['answered', 7], status);
+  }
+  // Nothing typed, a session that ended, a message seen left unsent, a block standing: the record's words, the file not asked.
+  asked = 0;
+  assert.equal((await one(answered, { found: true, status: 'not_delivered', at: at(0) })).kind, 'no');
+  assert.match((await one(answered, { found: true, status: 'session_ended', at: at(0) })).words, /stopped or restarted/);
+  assert.equal((await one(answered, { found: true, status: 'not_yet', unsubmitted: true, at: at(0) })).words, 'no answer: the message was left unsent in its input box');
+  const held = await one(answered, { found: true, status: 'unknown', waitStanding: true, because: 'a question is waiting', at: at(0) });
+  assert.deepEqual([held.kind, held.unsure, held.words], ['waiting', undefined, 'cannot tell: a question is waiting']);
+  assert.equal(asked, 0);
+  // Kept: read as answered once, a later read that no longer finds it (or throws, or says it is gone) changes nothing.
+  const id = await fresh();
+  let a = answered;
+  const again = (runsNow) => ac.view(id, 'writer', () => ({ found: true, status: 'not_yet', at: at(0) }), runsNow, () => { if (a instanceof Error) throw a; return a; }).agents[0];
+  assert.deepEqual([again().kind, again().secs], ['answered', 2]);
+  for (const later of [absent, { found: false }, new Error('x'), { found: true, receivedAt: at(1), completeAt: null }]) {
+    a = later;
+    assert.deepEqual([again().kind, again().secs], ['answered', 2], String(later));
+    assert.equal(again(() => false).kind, 'answered');
+  }
+  // Not kept across checks: a new check starts with nothing read.
+  a = absent;
+  assert.equal(ac.view(await fresh(), 'writer', () => ({ found: true, status: 'not_yet', at: at(0) }), undefined, () => a).agents[0].kind, 'waiting');
 });
