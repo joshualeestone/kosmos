@@ -1097,7 +1097,10 @@ test('kosmos#10032: an async restart whose taskkill throws does not say "Nothing
   }
 });
 
-/* Control: the same throw BEFORE any taskkill (the running-agents read) tried nothing, so "Nothing was changed" stays. */
+/* Control: the same throw BEFORE any taskkill (the running-agents read) tried nothing, so "Nothing was changed" stays.
+   It throws through the setLive seam, which endSteps calls directly. In production the read is a yielded call answered
+   by win32live.byNameAsync, which never rejects (any error resolves null, read as "could not check"), so no throw can
+   reach the driver from that step; only the taskkill's can (review 4 of kosmos#10032 checked this). */
 test('kosmos#10032 control: a close that throws before its taskkill still says "Nothing was changed"', async () => {
   const name = 'winrsthrow0';
   recordRemote();
