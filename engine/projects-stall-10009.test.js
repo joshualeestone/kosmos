@@ -104,3 +104,16 @@ test('kosmos#10009 review 3: a stall is its own reason, so a dismissal of it hol
   const looping = cards([fleet.agent('ds09', { state: 'working' })]).map((c) => ({ ...c, crashLoop: { looping: true, count: 4 } }));
   assert.equal(member(one(looping, p.id), 'ds09').needsYouHere, 'crash_loop', 'the stall\'s dismissal hid a different reason');
 });
+
+test('kosmos#10009 review 5: a member the live roster lacks (a stopped agent) is quiet in a room silent for a day, and not in a live one', () => {
+  reset();
+  const p = projects.create({ name: 'Gone', folder: folder('gone'), agents: ['gn09'] });
+  setStored(p.id, { createdAt: ago(48 * HOUR) });
+  const roster = cards([]);   // the live roster has no card for it: it is on the board poll's offline rows only
+  let m = member(one(roster, p.id), 'gn09');
+  assert.equal(m.present, false, 'fixture: the member is not on the live roster');
+  assert.deepEqual(m.needsYouQuiet, { reason: 'elsewhere', because: 'inactive' }, 'the page draws it red from its card, and a silent room did not quiet it');
+  roomPost(p.id, ago(HOUR));
+  m = member(one(roster, p.id), 'gn09');
+  assert.equal(m.needsYouQuiet, null, 'CONTROL: a live room leaves it to its card');
+});

@@ -74231,11 +74231,14 @@ function memberWithOneState(m) {
     delete over.because; delete over.stateProject;
   } else if (m.present === true && !memberInStep(m, one)) {
     over.needsYouHere = null; over.needsYouQuiet = true; over.needsYouKey = null;   // seen by both, read differently: wait for the projects poll
-  } else if (m.present !== true) {
-    /* Review 4: the projects roster does not carry it at all (a stopped agent, waiting on trust or looping between runs,
-       is on the board poll only), so it never comes in step: its card's own read stands, red included. */
-    over.needsYouHere = null; over.needsYouQuiet = null; over.needsYouKey = null;
   }
+  /* Review 4/5: a member the projects roster does not carry at all (a stopped agent, waiting on trust or looping between
+     runs, is on the board poll only) never comes in step: its card's own read stands, red included, and the engine's
+     quiet for it (#6341: a paused project, a dismissal, a room silent for a day) is kept as the engine sent it. */
+  /* Review 5: held only by the engine's rule (projects.heldOwnQuestion): never while a restart failed or it loops. */
+  if ('stateHeld' in over) over.stateHeld = one.stateHeld === true && !(one.disruption && one.disruption.failed === true) && !(one.crashLoop && one.crashLoop.looping === true);
+  /* Review 5: a project the card names is borrowed only when the page knows it (the engine drops a deleted one). */
+  if (over.stateProject && !(typeof PROJECTS !== 'undefined' && Array.isArray(PROJECTS) && PROJECTS.some((p) => p && p.id === over.stateProject))) over.stateProject = m.stateProject == null ? null : m.stateProject;
   return Object.assign({}, m, over);
 }
 function memberDotClass(row) {
@@ -74362,7 +74365,7 @@ function pjMember(m, suppressTold, withMinus, hideState) {
     : '';
   /* #3212 (Josh 6.72): a member the board cannot see (`!present`) is one a room post could
      not reach, so mark the avatar with the question-mark badge instead of a status sentence.
-     Mutually exclusive with `warn` by construction: warn is gated on `m.present === true`. */
+     kosmos#10009: a stopped member red on its card (on the board poll only) carries both the badge and the warning. */
   const reachMark = present && !offline ? '' : LROW_REACH;
   /* #3991 (Josh, 2026-09-26: "we lost the context ring and green dot indicator on the tab view of
      project, project members"). Measured: the tab view never drew them; the consolidated rows do,

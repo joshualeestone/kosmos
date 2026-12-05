@@ -1355,7 +1355,10 @@ function describe(project, roster, all) {
       // for another project in a room silent for a day: the page lists none of them.
       : why === null && quiet.dismissed[m.sessionName] === 'elsewhere' ? { reason: 'elsewhere', because: 'dismissed' }
         : why === null && quiet.paused ? { reason: 'elsewhere', because: 'paused' }
-          : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' } : null;
+          : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' }
+            /* kosmos#10009 review 5: a member the live roster lacks (a stopped agent, on the board poll only) is drawn from its
+               board card on the page now, red included, so a room silent for a day quiets it there too. */
+            : why === null && !m.present && !quiet.live ? { reason: 'elsewhere', because: 'inactive' } : null;
   }
   /* #6341: a dismissal lasts while its reason stands. Once the member's reason has been gone or different for
      NEEDS_GONE_MS (review 1: not on one flickering read), it is dropped, so the same reason coming back later (a new
