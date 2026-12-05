@@ -14,8 +14,8 @@ converged: true
 
 **Iterations:** 4 (blind reviews: Sonnet, Opus, Sonnet, then Opus over the whole branch with no plan)
 **Converged:** Yes: rounds 3 and 4 raised no BLOCKER and no WARNING.
-**Total findings:** 22 (0 BLOCKER, 5 WARNINGs, 17 NITs)
-**Fixed:** 9 | **Deferred or no change:** 13 | **Asked (awaiting user):** 0
+**Total findings:** 20 (0 BLOCKER, 5 WARNINGs, 14 NITs, 1 claim refuted by measurement)
+**Fixed:** 8 | **Deferred, no code or no change:** 11 | **Refuted:** 1 | **Asked (awaiting user):** 0
 
 The full ledger, one row per finding with its outcome, is in .claude/plans/taskmsg-9936.md under "Review ledger".
 
