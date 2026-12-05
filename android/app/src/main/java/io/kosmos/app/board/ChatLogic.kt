@@ -240,7 +240,7 @@ object Chat {
             if (obj?.get("historyUnfilable") == true && why != null) return ThreadRead.Refused(why)
             val messages = obj?.get("messages") as? List<*>
             if (messages != null) {
-                val older = (obj["olderCount"] as? Number)?.toInt() ?: 0
+                val older = maxOf(0, (obj["olderCount"] as? Number)?.toInt() ?: 0)
                 return ThreadRead.Got(Thread(parseRows(messages), older), reply.etag)
             }
             if (why != null) return ThreadRead.Refused(why)

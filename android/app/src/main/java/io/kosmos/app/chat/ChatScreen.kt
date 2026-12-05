@@ -110,7 +110,10 @@ fun ChatScreen(
     onDelete: (String) -> Unit,
     onOpenBoard: () -> Unit,
     onBack: () -> Unit,
-    now: Long = System.currentTimeMillis(),
+    /** The box's words now (not as they were when Send was pressed). */
+    currentDraft: () -> String,
+    /** The clock the day lines are read against; the host ticks it each minute so "Today" rolls over at midnight. */
+    now: Long,
     macName: String? = null,
     agentRunning: Boolean = true,
     modifier: Modifier = Modifier,
@@ -136,11 +139,17 @@ fun ChatScreen(
             val thread = state.thread
             when {
                 thread != null -> Conversation(name, thread, state, p, now, ::time, agentRunning, onRetryPending, onRetryRow, onDelete)
-                state.refused != null || state.notAnswering -> Failure(
-                    state.refused ?: Chat.unreachableTitle(macName),
-                    p, onOpenBoard,
-                )
-                else -> Loading(p)
+                // A message sent before any conversation was read is still shown, with its not-sent line if it fails
+                // (ChatView's pendingBubbles under the loading and failure states).
+                else -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (state.refused != null || state.notAnswering) Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
+                        else Loading(p)
+                    }
+                    val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
+                    for (pending in state.pending) SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,
+                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                }
             }
             if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
         }
@@ -153,7 +162,9 @@ fun ChatScreen(
                 if (why != null) blocked = why
                 else if (Chat.sameWords(text).isNotEmpty()) {
                     onDraft("")
-                    scope.launch { if (!onSend(text)) onDraft(text) }
+                    // false only for words the board would never take, which sendBlocked already said; put them back
+                    // only if nothing was typed since.
+                    scope.launch { if (!onSend(text) && currentDraft().isEmpty()) onDraft(text) }
                 }
             },
         )

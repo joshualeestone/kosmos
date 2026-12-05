@@ -5,6 +5,7 @@ import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +132,54 @@ class ChatPollerTest {
         p.retryPending(p.state.value.pending.single().id)
         assertEquals(Chat.PendingState.Taken, p.state.value.pending.single().state)
         assertEquals(2, m.asked.count { it.method == "POST" })
+    }
+
+    @Test fun anEndedSessionIsNotNotAnswering() {
+        val m = Mac(seen, BoardReply(401, null))
+        val p = poller(m)
+        p.runToEnd()
+        assertTrue(p.state.value.signedOut)
+        assertFalse(p.state.value.notAnswering)
+    }
+
+    @Test fun aSendWithNoSessionStillShowsAndFailsAsNoAnswer() = runBlocking {
+        val m = Mac()
+        val p = poller(m, cookie = null)
+        assertTrue(p.send("hi"))
+        assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
+        assertTrue(m.asked.isEmpty())
+    }
+
+    @Test fun aSendCancelledPartWayIsLeftFailedNotSending() = runBlocking {
+        val p = ChatPoller(mac, "dana", { kotlinx.coroutines.awaitCancellation() }, { "tok" })
+        val job = launch { p.send("hi") }
+        kotlinx.coroutines.yield()
+        assertEquals(Chat.PendingState.Sending, p.state.value.pending.single().state)
+        job.cancel(); job.join()
+        val left = p.state.value.pending.single()
+        assertEquals(Chat.PendingState.Failed(null), left.state)
+        assertTrue(left.deletable)
+    }
+
+    @Test fun aReadThatLandsWhileTryAgainReadsTheSessionIsKept() = runBlocking {
+        val failedRow = mapOf("at" to "A", "text" to "hi", "delivery" to mapOf("state" to "could_not", "retryable" to true))
+        val first = BoardReply(200, mapOf("messages" to listOf(failedRow)), contentType = json, etag = "e1")
+        val later = BoardReply(200, mapOf("messages" to listOf(failedRow, mapOf("at" to "B", "text" to "new", "from" to "dana"))), contentType = json, etag = "e2")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var waitOnce = false
+        // Try again's own read afterwards gets no answer, so it cannot put back what a lost write took away.
+        val m = Mac(first, later, BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json), BoardReply(0, null))
+        val p = ChatPoller(mac, "dana", m.net, { if (waitOnce) { waitOnce = false; gate.await() }; "tok" })
+        p.readOnce()
+        val row = p.state.value.thread!!.rows.single()
+        waitOnce = true
+        val retry = launch { p.retryRow(row) }
+        kotlinx.coroutines.yield()
+        p.readOnce()                       // lands while Try again is reading the session
+        gate.complete(Unit); retry.join()
+        // The read that landed is not undone by Try again's write, and the retry (A is still the person's newest) went once.
+        assertEquals(listOf("hi", "new"), p.state.value.thread!!.rows.map { it.text })
+        assertEquals(1, m.asked.count { it.method == "POST" })
     }
 
     @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {

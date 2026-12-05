@@ -14,7 +14,7 @@ import kotlin.coroutines.coroutineContext
  * that is what keeps a read and a send from racing over [state].
  */
 class ChatPoller(
-    private val mac: String,
+    val mac: String,
     val session: String,
     private val net: suspend (BoardRequest) -> BoardReply,
     private val cookie: suspend () -> String?,
@@ -30,7 +30,8 @@ class ChatPoller(
         val failures: Int = 0,
         /** The Mac's own reason it could not give the conversation. */
         val refused: String? = null,
-        /** The Mac's session ended: the chat stops reading until the board signs in again. */
+        /** The Mac's session ended: the chat stops reading, and its host hands back to the board page (which signs in
+         *  again), as the Agents list does with an ended session (Agents.afterRead's `ended`). */
         val signedOut: Boolean = false,
         val lastHeard: Long? = null,
         val lastChecked: Long? = null,
@@ -43,7 +44,7 @@ class ChatPoller(
         val note: String? = null,
     ) {
         val loading: Boolean get() = thread == null && refused == null && !signedOut && failures < Chat.failuresBeforeNotAnswering
-        val notAnswering: Boolean get() = signedOut || failures >= Chat.failuresBeforeNotAnswering
+        val notAnswering: Boolean get() = failures >= Chat.failuresBeforeNotAnswering
     }
 
     private val _state = MutableStateFlow(State())
@@ -95,16 +96,29 @@ class ChatPoller(
     }
 
     /**
-     * Sends [text]. false when it cannot go at all (the words go back into the box); true once a bubble stands for it,
-     * whatever the Mac then answers.
+     * Sends [text]. false only for words the board would never take (blank, too long) or a name the app refuses: the words
+     * go back into the box. Otherwise a bubble stands for it at once, whatever then happens: with no gate session to send
+     * it with, it fails as no answer did on the iPhone (BoardClient.send with no admitted Mac), "Not sent. Tap to try again."
      */
     suspend fun send(text: String): Boolean {
-        val request = Chat.sendRequest(mac, session, cookie(), text) ?: return false
+        if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
         _state.value = _state.value.copy(pending = _state.value.pending + p, note = null)
-        val result = Chat.sendResult(net(request))
-        settleSend(p.id, Chat.pendingState(result))
+        deliver(p.id, p.text)
         return true
+    }
+
+    /** Posts a pending message and settles it by the answer. Cancelled part way (the chat closed), it is left failed with
+     *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
+    private suspend fun deliver(id: String, text: String) {
+        try {
+            val request = Chat.sendRequest(mac, session, cookie(), text)
+            val result = if (request == null) Chat.SendResult.NoAnswer else Chat.sendResult(net(request))
+            settleSend(id, Chat.pendingState(result))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            settleSend(id, Chat.PendingState.Failed(null))
+            throw e
+        }
     }
 
     private fun settleSend(id: String, to: Chat.PendingState) {
@@ -127,9 +141,8 @@ class ChatPoller(
                 readOnce()
                 if (_state.value.pending.none { it.id == id }) return
             }
-            val request = Chat.sendRequest(mac, session, cookie(), p.text) ?: return
             settleSend(id, Chat.PendingState.Sending)
-            settleSend(id, Chat.pendingState(Chat.sendResult(net(request))))
+            deliver(id, p.text)
         } finally {
             _state.value = _state.value.copy(retrying = _state.value.retrying - id)
         }
@@ -144,11 +157,13 @@ class ChatPoller(
 
     /** Try again on a row the Mac could not deliver (retry_of): the same row, so it stays one message. */
     suspend fun retryRow(row: Chat.Row) {
-        val s = _state.value
         val at = row.atRaw ?: return
+        // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
+        // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
+        val request = Chat.retryRequest(mac, session, cookie(), row.text, at) ?: return
+        val s = _state.value
         val line = Chat.failedLine(row, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return
-        val request = Chat.retryRequest(mac, session, cookie(), row.text, at) ?: return
         _state.value = s.copy(flying = s.flying + at, note = null)
         val said = try { Chat.retryResult(net(request)) } finally {
             _state.value = _state.value.copy(flying = _state.value.flying - at)

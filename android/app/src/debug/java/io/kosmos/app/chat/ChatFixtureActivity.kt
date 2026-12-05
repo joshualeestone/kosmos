@@ -35,7 +35,7 @@ class ChatFixtureActivity : ComponentActivity() {
                 var draft by remember { mutableStateOf(if (show == "conversation") "Thanks, that looks right" else "") }
                 ChatScreen(
                     name = "Dana", state = state, draft = draft, onDraft = { draft = it },
-                    onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { finish() },
+                    onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { finish() }, currentDraft = { draft },
                     now = now,
                 )
             }

@@ -20,12 +20,13 @@ import io.kosmos.app.board.UrlBoardNet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). */
+/** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
+ *  and agent; [clear] is for a change of account, which the wiring after agents-8046 calls (nothing calls it yet). */
 object ChatDrafts {
     private val drafts = HashMap<String, String>()
     fun get(mac: String, session: String): String = drafts["$mac|$session"].orEmpty()
     fun put(mac: String, session: String, text: String) { if (text.isEmpty()) drafts.remove("$mac|$session") else drafts["$mac|$session"] = text }
-    /** Another account or Mac: every draft goes (BoardClient drops them on that change). */
+    /** Another account: every draft goes (BoardClient drops them on that change). */
     fun clear() = drafts.clear()
 }
 
@@ -49,7 +50,6 @@ fun rememberChatPoller(mac: String, session: String): ChatPoller = remember(mac,
 @Composable
 fun ChatHost(
     poller: ChatPoller,
-    mac: String,
     name: String,
     onOpenBoard: () -> Unit,
     onClose: () -> Unit,
@@ -72,9 +72,15 @@ fun ChatHost(
     }
     LaunchedEffect(poller, foreground) { if (foreground) poller.run() }
 
+    val mac = poller.mac
     var draft by remember(poller) { mutableStateOf(ChatDrafts.get(mac, poller.session)) }
     BackHandler(onBack = onClose)
     val state by poller.state.collectAsState()
+    // An ended session goes back to the board page, which signs in again (as the Agents list hands back).
+    LaunchedEffect(state.signedOut) { if (state.signedOut) onOpenBoard() }
+    // A clock that ticks each minute, so day lines roll over at midnight without reworking the layout on every keystroke.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L - now % 60_000L); now = System.currentTimeMillis() } }
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it) },
@@ -82,7 +88,7 @@ fun ChatHost(
         onRetryPending = { poller.retryPending(it) },
         onRetryRow = { poller.retryRow(it) },
         onDelete = { poller.delete(it) },
-        onOpenBoard = onOpenBoard, onBack = onClose,
+        onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, modifier = modifier,
     )
 }
