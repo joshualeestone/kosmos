@@ -226,7 +226,7 @@ Which fingerprints go in that list:
   Read it from Play Console, App integrity, App signing key certificate. After each
   Play upload, check it in full against what the login site serves: the separate site
   repo's Android release runbook has a `tools/android-publish.sh --check-signing-key
-  <SHA-256>` step for this (its PR #214, recorded on #4761), and `docs/phone-push-go-live.md`
+  <SHA-256>` step for this (site PR 214, recorded on #4761), and `docs/phone-push-go-live.md`
   "Artifact checks" shows the same file by hand. A mismatch means Play rotated the key,
   the wrong certificate was copied, or the login site serves an older list; stop the rollout either way.
   The same two keys must be on a person's own address too, which their Mac's
@@ -294,7 +294,9 @@ with the URL bar.
 
 **Reported from a device on 2026-10-13** (a Play-installed copy, relayed on #4761):
 "Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
-`statements:list` for that person's own address, and which Mac release served it.
+`statements:list` for that person's own address, and which Mac release served it. An
+upload-key copy (sideloaded) showed the URL bar on an emulator on 2026-10-10 (#2854); the
+cause was not isolated, so a full-screen open is shown for a Play install only.
 
 **Not yet seen on a device:**
 - What Back does from the board, and whether repeated opens stack boards in the task.
@@ -347,5 +349,5 @@ bar, because Chrome owns the tap: `notificationclick` runs in Chrome and calls
 the next coordinator deploy and, for its Mac half, the next Mac release) sends the tap through this
 app instead: the sign-in page opens in the app, and "Open my Kosmos" hands the address and agent to
 `OpenAddressActivity`, which should open it full screen. The URL it opens is measured (#4171;
-`evidence/tap-agent-4171/`); a full-screen open was reported from a Play-installed copy on 2026-10-13
-(#4761).
+`evidence/tap-agent-4171/`); a plain "Open my Kosmos" (no notification tap) was reported full screen
+from a Play-installed copy on 2026-10-13 (#4761).
