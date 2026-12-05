@@ -221,16 +221,18 @@ test('kosmos#9942 review 5: a link to a real folder is the real folder, and an u
        junction points at nothing; the tool follows it to the real path and names the sandbox folder itself. Either
        way it is flagged, and each case asks for its own key. */
     const want = fs.existsSync(realWorkers) ? 'workers' : 'own:AGENT_WORKFORCE_WORKERS';
-    assert.ok(keys.includes(want), 'a junction to the real workers folder went unflagged (wanted ' + want + '): ' + JSON.stringify(keys));
-    fs.rmdirSync(link);   // removes the junction only, never its target
+    try {
+      assert.ok(keys.includes(want), 'a junction to the real workers folder went unflagged (wanted ' + want + '): ' + JSON.stringify(keys));
+    } finally { fs.rmdirSync(link); }   // removes the junction only, never its target
   }
   // CONTROL: a junction to a folder of the sandbox's own is neither.
   const mine = path.join(dir, 'mine-workers'); fs.mkdirSync(mine);
   const ownLink = path.join(dir, 'link-to-own-workers');
   fs.symlinkSync(mine, ownLink, 'junction');
-  const ownKeys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: ownLink }, 'win32').flagged.map((x) => x.key);
-  assert.ok(!ownKeys.includes('workers') && !ownKeys.includes('own:AGENT_WORKFORCE_WORKERS'), 'CONTROL: a junction to the sandbox\'s own folder was flagged: ' + JSON.stringify(ownKeys));
-  fs.rmdirSync(ownLink);
+  try {
+    const ownKeys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: ownLink }, 'win32').flagged.map((x) => x.key);
+    assert.ok(!ownKeys.includes('workers') && !ownKeys.includes('own:AGENT_WORKFORCE_WORKERS'), 'CONTROL: a junction to the sandbox\'s own folder was flagged: ' + JSON.stringify(ownKeys));
+  } finally { fs.rmdirSync(ownLink); }
   const keys2 = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_DATA: 'relative-data' }, 'win32').flagged.map((x) => x.key);
   assert.ok(keys2.includes('data'), 'an unresolved data store was not flagged: ' + JSON.stringify(keys2));
 });
@@ -534,16 +536,22 @@ test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or insid
   const realData = roots.rootsFor(roots.withoutSandbox(base), 'linux', prof).find((x) => x.key === 'data').value;
   const inData = real({ AGENT_WORKFORCE_LAUNCH: path.join(realData, 'zz-9942-sb') });
   assert.ok(inData.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'a sandbox folder inside the real data folder was trusted');
-  // The profile check on its own, as when no product folder could be resolved: the home, and around it, are never own.
-  const none = { profile: prof, real: [] };
-  assert.equal(roots.trustedOwn(prof, none, process.platform), false, 'the home itself was trusted');
-  assert.equal(roots.trustedOwn(path.dirname(prof), none, process.platform), false, 'a folder around the home was trusted');
-  assert.equal(roots.trustedOwn(dir, none, process.platform), true, 'CONTROL: a temp folder was distrusted');
   // CONTROL: the sandbox's own folders are trusted, and a full Linux sandbox has nothing flagged on any host.
   const clean = real({});
   assert.deepEqual(clean.flagged.filter((x) => x.key.startsWith('own:')), [], 'CONTROL: a sandbox under a temp folder was distrusted');
   const keep = roots.report({ ...sb, AGENT_WORKFORCE_LAUNCH: path.join(prof, 'zz-9942-sandbox-launch') }, 'linux');
   assert.ok(!keep.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'CONTROL: a new folder inside the home (not a product folder) was distrusted');
+});
+
+/* This host's own paths, so it runs everywhere: on Windows it is the profile and temp handling only that host reaches. */
+test('kosmos#9942 (PigeonPete round 6): the profile check on its own: the home, and around it, are never own', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const prof = roots.accountProfile();
+  // The profile check on its own, as when no product folder could be resolved: the home, and around it, are never own.
+  const none = { profile: prof, real: [] };
+  assert.equal(roots.trustedOwn(prof, none, process.platform), false, 'the home itself was trusted');
+  assert.equal(roots.trustedOwn(path.dirname(prof), none, process.platform), false, 'a folder around the home was trusted');
+  assert.equal(roots.trustedOwn(dir, none, process.platform), true, 'CONTROL: a temp folder was distrusted');
 });
 
 test('kosmos#9942: a full Linux sandbox has nothing to fix but the account it shares; another account finds nothing (never a pass)', { skip: skipLinuxReportOnWin }, () => {
