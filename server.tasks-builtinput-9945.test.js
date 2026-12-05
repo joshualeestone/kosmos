@@ -6,7 +6,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * the screen, the identified agent otherwise, nobody for a caller it could not identify), and GET /api/tasks?view=tasks
  * gives every open row that carries a built mark `builtInputAt` when input that is not its builder's has arrived since the
  * mark, whatever group the row is shown in (built, on hold, needs your decision: the page draws the "Marked built" line
- * on all of them), and leaves the field out of every other row.
+ * on all of them), and leaves the field out of every other row. Any mark that restamps the built time clears it,
+ * whoever makes it; a wait-only correction does not restamp and does not clear.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
  *
