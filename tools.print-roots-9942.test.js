@@ -68,7 +68,7 @@ test('kosmos#9942: the product environment is not sandboxed and flags nothing', 
 
 test('kosmos#9942: a fully redirected sandbox names only its own folders, except, on Windows, the account\'s Claude folder its agents use', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
-  const r = roots.report(sandboxEnv(dir));
+  const r = roots.report(sandboxEnv(dir), process.platform, { accountHasInstall: true });   // the person's install exists (a CI runner has none)
   assert.equal(r.sandboxed, true);
   // Review 1: on Windows the agents run as tasks under the account, so its own .claude is what they use.
   assert.deepEqual(r.flagged.map((x) => x.key).filter((k) => k !== 'credman'), SHARED.filter((k) => (k !== 'account' || process.platform === 'linux') && k !== 'credman'), 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
@@ -903,7 +903,7 @@ test('kosmos#10018 review 6: a link to a folder not made yet is judged where it 
     const t = dir.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T/);
     if (t) assert.equal(roots.trustedOwn(at('macT', path.join(t[0], 'kosmos-grok-not-made-' + process.pid)), { ...anchors, temps: ['/somewhere/else'] }, 'darwin'), false, 'a link to a Mac temp kosmos folder not made yet was trusted');
   }
-  const cfg = path.join(os.homedir(), '.config', 'roots-9942-not-made-' + process.pid);
+  const cfg = path.join(roots.accountProfile(), '.config', 'roots-9942-not-made-' + process.pid);   // the passwd home, as the tool reads it
   assert.equal(roots.trustedOwn(at('cfg', cfg), anchors, process.platform), false, 'a link to a folder not made yet in ~/.config was trusted');
   // 41 links in a chain, the last to a folder of its own: past the limit it is refused, under the limit it is own.
   const own = path.join(dir, 'own'); fs.mkdirSync(own);
@@ -976,4 +976,26 @@ test('kosmos#10018 review 8: a sandbox variable AT the caller temp folder (pam_t
   assert.equal(roots.trustedOwn('/tmp/user/1000', a, 'linux'), false, 'a sandbox folder at the pam_tmpdir folder was trusted');
   const b = roots.realAnchors({ ...base, TMPDIR: '/home/t/sbx/tmp', AGENT_WORKFORCE_HOME: '/home/t/sbx' }, 'linux');
   assert.ok(!b.temps.includes('/home/t/sbx/tmp'), 'CONTROL: a TMPDIR strictly inside the sandbox counted');
+});
+
+test('kosmos#10018 review 9: a KUBECONFIG list, names in any case, more key shapes, and a dangling link on a judged folder', { skip: WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const lin = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000, accountHasInstall: false });
+  const keys = (extra) => lin(extra).flagged.map((x) => x.key);
+  const own = path.join(sb.HOME, 'kube');
+  assert.ok(keys({ KUBECONFIG: own + ':/home/u/.kube/config' }).includes('set:KUBECONFIG#2'), 'the real second KUBECONFIG file passed');
+  assert.ok(!keys({ KUBECONFIG: own + ':' + path.join(sb.HOME, 'k2') }).some((k) => k.startsWith('set:KUBECONFIG')), 'CONTROL: two files of its own flagged');
+  assert.ok(keys({ npm_config_userconfig: '/home/u/.npmrc' }).includes('set:npm_config_userconfig'), 'npm_config_userconfig in lowercase passed');
+  for (const k of ['github_token', 'OPENAI_APIKEY', 'DOCKER_AUTH_CONFIG', 'npm_config_//registry.npmjs.org/:_authToken']) assert.ok(keys({ [k]: 'x' }).includes('token:' + k), k + ' passed');
+  assert.ok(!keys({ GITHUB_TOKENISH_NOTE: 'x' }).some((k) => k.startsWith('token:')), 'CONTROL: a name that only contains TOKEN flagged');
+  // a TMPDIR whose path runs through a link to a real folder not made yet is not the sandbox's
+  fs.mkdirSync(sb.HOME, { recursive: true });
+  const realNotMade = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-real-'))), 'not-made');
+  fs.symlinkSync(realNotMade, path.join(sb.HOME, 'lnk'));
+  const host = (extra) => roots.report({ ...sb, ...extra }, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);   // links are read on the host only
+  assert.ok(host({ TMPDIR: path.join(sb.HOME, 'lnk', 'tmp') }).includes('tmpdir:TMPDIR'), 'a TMPDIR through a dangling link out of the sandbox passed');
+  fs.mkdirSync(path.join(sb.HOME, 'mine'));
+  fs.unlinkSync(path.join(sb.HOME, 'lnk')); fs.symlinkSync(path.join(sb.HOME, 'mine', 'not-made'), path.join(sb.HOME, 'lnk'));
+  assert.ok(!host({ TMPDIR: path.join(sb.HOME, 'lnk', 'tmp') }).includes('tmpdir:TMPDIR'), 'CONTROL: a dangling link that stays in the sandbox flagged');
 });
