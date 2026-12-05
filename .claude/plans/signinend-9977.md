@@ -30,6 +30,13 @@ from its pane name still matches, and a card whose display name equals another a
 - NIT: the isNamedOurs check moved into rosterRow; NIT: the stranger arm asserts the row is present; NIT: one oneLine, at print.
 - Mutants red: the name fallback restored, worksUntil dropped, the clock check dropped, the ours check dropped.
 
+## Review round 2 (Sonnet), applied
+- WARNING (the account email in list rows): deferred with evidence. `kosmos accounts`, run with an agent token on 12-04
+  (21:00), printed every Claude account's email, so the list adds no address an agent could not already read.
+- NIT: the lines read "ends at X; after that it stops unless the person signs in again in Settings, AI Models" (and the
+  two ended forms the same way). NIT: the try/catch around the map fill could not throw; removed.
+- Deferred NITs: the comment on what travels, and a ternary that could be an early return (readability only).
+
 ## Out of scope (later slices of #9977)
 - a phone notice ahead of the end (relay coordinator push kind)
 - a client update waiting for a restart

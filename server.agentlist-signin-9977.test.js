@@ -62,7 +62,7 @@ test('kosmos#9977: the agent list names the sign-in end for an agent the login n
     assert.equal(rowOf(rows, 'ann').signinEndsAt, undefined, 'an agent whose DISPLAY name is another agent\'s pane name gets nothing');
     assert.equal(rowOf(rows, 'cy').signinEndsAt, undefined, 'a session that is not ours gets nothing, though the notice names it');
     let text = textOf(rows);
-    assert.ok(text.includes('Annie  ') && text.includes('\n  its sign-in (owner@example.com) ends at ' + at(ENDS) + ': the person can sign in again in Settings, AI Models'), text);
+    assert.ok(text.includes('Annie  ') && text.includes('\n  its sign-in (owner@example.com) ends at ' + at(ENDS) + '; after that it stops unless the person signs in again in Settings, AI Models'), text);
     assert.equal((text.match(/its sign-in/g) || []).length, 1, 'only one agent has a sign-in line: ' + text);
 
     // Ended, with its access still running: when it stops.
@@ -71,13 +71,13 @@ test('kosmos#9977: the agent list names the sign-in end for an agent the login n
     rows = await look();
     assert.equal(rowOf(rows, 'Annie').signinEnded, true);
     assert.equal(rowOf(rows, 'Annie').signinWorksUntil, new Date(STOPS).toISOString());
-    assert.match(textOf(rows), new RegExp('ended at .*: it stops at ' + at(STOPS) + ' unless the person can sign in again'));
+    assert.match(textOf(rows), new RegExp('ended at .*; it stops at ' + at(STOPS) + ' unless the person signs in again in Settings, AI Models'));
 
     // Ended, its access gone too: it cannot work.
     seed([adv({ expiresAt: Date.now() - 10 * MIN, expired: true, daysLeft: -1, worksUntil: null })]);
     rows = await look();
     assert.equal(rowOf(rows, 'Annie').signinWorksUntil, undefined);
-    assert.match(textOf(rows), /ended at .*: it cannot work until the person can sign in again/);
+    assert.match(textOf(rows), /ended at .*; it cannot work until the person signs in again/);
 
     // The cached notice still says not expired, but its end has passed by the clock: the list says ended.
     seed([adv({ expiresAt: Date.now() - MIN, expired: false, daysLeft: 0 })]);

@@ -10270,10 +10270,9 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#9977: the login notice the page shows (status loginAdvisories, #3532), keyed by the pane names it holds,
          which are the cards' sessionName. The first notice naming an agent wins. Unreadable: no row says anything. */
       const signinOf = new Map();
-      try {
-        const advs = Array.isArray(whole.loginAdvisories) ? whole.loginAdvisories : [];
-        for (const adv of advs) for (const n of (adv && Array.isArray(adv.agents) ? adv.agents : [])) if (!signinOf.has(n)) signinOf.set(n, adv);
-      } catch { signinOf.clear(); }
+      for (const adv of (Array.isArray(whole.loginAdvisories) ? whole.loginAdvisories : [])) {
+        for (const n of (adv && Array.isArray(adv.agents) ? adv.agents : [])) if (!signinOf.has(n)) signinOf.set(n, adv);
+      }
       const signinFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? signinOf.get(a.sessionName) || null : null);
       const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
