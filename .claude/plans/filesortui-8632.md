@@ -1,0 +1,35 @@
+# filesortui-8632: the iPhone Files sort, driven on its screens (kosmos#8632)
+
+## The card's done-when
+"On a phone against a real board, a file saved a minute ago is on top of an agent's Files by default; all four orders
+sort both screens; control: A to Z matches today's agent list. Run every LogicTests runner, not only run.sh."
+
+## What exists
+- #8649 (merged 11-17) built the sort: `FilesLogic.swift` (`FilesSort`, `filesSorted`, labels, per-screen key) and the
+  menu in `FilesView.swift`. `ios/LogicTests/files/main.swift` pins the sort itself.
+- Nothing drives the screens: the menu, the default, the order drawn, the choice kept per screen across a relaunch.
+
+## This slice
+`ios/KosmosUITests/FilesSortUITests.swift`, on the sample board (`KOSMOS_SAMPLE_FILES=1`, two files an hour and a day
+old), added to `ios/tools/ui-sample.sh` so CI's sample-board jobs run it:
+1. The agent's Files (agent page, View All): Newest first by default; Oldest first, A to Z, Z to A and Newest first
+   each put the expected file on top; A to Z is kept across a relaunch.
+2. The project's Files (room info, Files): the same four orders; the agent's A to Z does not move the project's
+   default (one key per screen).
+
+## Calls
+- **Sample board, not a real board.** The UI test needs no account and runs in CI on every iOS change. Rejected: a
+  sandboxed board behind shots-proxy.js, which would test the board's file list too but only by hand on this Mac.
+  The board's own order is not this card's (the board's sort is #8627, with its own browser check).
+- **Two files.** They tell every pair of orders apart by which is on top. Rejected: more sample files, which would
+  change the design shots that already use these two.
+
+## Weakest premise
+That the sample files' dates stand for a real board's. FilesLogic reads the board's `modified` (ISO with milliseconds,
+plain ISO, or epoch ms), which LogicTests pin; a board sending another shape would sort as undated.
+
+## What is left after this
+The done-when's "on a phone against a real board" look, for a person, once build 85 or later is on TestFlight.
+
+## Tests
+Run alone on a fresh simulator through the heavy queue (both checks), then the iOS workflow's sample-board jobs.

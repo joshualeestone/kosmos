@@ -129,6 +129,9 @@ classes="$classes HeldQuestionUITests:3"
 # kosmos#9923: the + tray's Paste puts a copied file in a chat and a room as an attachment, and copied words offer no Paste
 # (3 checks; the tray opens from a chat and a room, so this lazy-arm run only).
 classes="$classes PasteFileUITests:3"
+# kosmos#8632: FilesSortUITests, an agent's and a project's Files in the four orders, Newest first by default, the choice
+#   kept across a relaunch and per screen (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
+classes="$classes FilesSortUITests:2"
 # kosmos#8959 slice D1b1: GlobalSkillsUITests, Settings' Global skills row opening the native list, Remove asking once,
 #   and a skill added (1 check; plain arm only). Its own line, as above.
 classes="$classes GlobalSkillsUITests:1"
