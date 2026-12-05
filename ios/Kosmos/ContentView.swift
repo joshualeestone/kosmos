@@ -244,6 +244,21 @@ struct ContentView: View {
     /// change that same session causes restarts it (BoardClient.accountChanged), and the tab's start() later replaces it
     /// (a new generation); neither runs beside it. Backed out of the wait: the run stops. Moved on to the app: the run is
     /// left for the tab, which is already let in.
+    // kosmos#9932: closures moved out of body's modifier chain. At an iOS 26.0 target Xcode 26.6 could not type-check
+    // that chain in reasonable time with them inside it (CI, 12-04); Xcode 27 could.
+    private func wireFreshSignIn() {
+        fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
+        fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FRESH"] == "1" { fresh.showSample(at: .root) }
+        #endif
+    }
+
+    private func wireOwnComputers() {
+        web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
+        web.rereadComputers = { [weak board] in await board?.rereadMacs() }
+    }
+
     private func knockIfWaiting() {
         #if !KOSMOS_STORE_SHOTS
         let waits = nativeSignIn && BoardClient.Phase.knocks(during: signIn.step)
@@ -494,10 +509,7 @@ struct ContentView: View {
         // it from the native status poll (the engine's flag; once shown it stays, so this only ever adds the tab).
         .onChange(of: board.tasksTab) { earned in if earned == true { web.earnTasks() } }
         // kosmos#9028: which links stay in the app is judged against the account's own computers.
-        .onAppear {
-            web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
-            web.rereadComputers = { [weak board] in await board?.rereadMacs() }
-        }
+        .onAppear { wireOwnComputers() }   // kosmos#9932, as wireFreshSignIn
         // kosmos#6255: "Help Kosmos grow", asked once per connection. Held back while locked or under another sheet, and it
         // comes up when those end. Only the person's own press answers it (the view's buttons), never the sheet going away.
         .task(id: board.macURL) { await board.checkInviteStep() }
@@ -563,13 +575,7 @@ struct ContentView: View {
         }
         // kosmos#8791/#8795: the fresh sign-in's new session goes to the app as the main sign-in's does; a session it
         // issued and then dropped (it ended before the Mac answered) is signed out as the main one's is.
-        .onAppear {
-            fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
-            fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FRESH"] == "1" { fresh.showSample(at: .root) }
-            #endif
-        }
+        .onAppear { wireFreshSignIn() }   // kosmos#9932: methods, so Xcode 26.6 type-checks body's chain in time at iOS 26.0
         .environmentObject(fresh)
         // kosmos#9727 review 1: "Kosmos+ did not let this iPhone in" (a 403) signs in again HERE, natively, never on a
         // web page: signed out first, so the stored session the 403 refused cannot bring the tabs back.
