@@ -325,6 +325,28 @@ test('answerTo: a new turn over an open one means the reader is blind only when 
   assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), otherEnd(3), ansEv(4, 'task_started'), ansUser(5, 'x'), ansSaid(6, 'ok'), ansEv(7, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: t(7), failedAt: null, quietAt: null, abortedAt: null });
 });
 
+// Review 6: the check tells the agent there is nothing to reply. A count of what its model sent back stands in for words.
+test('answerTo: a turn that ended with no words but a count of what the model sent back is an answer', () => {
+  const t = ANS_T;
+  const count = (s, info) => ({ timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info: info === undefined ? { last_token_usage: { output_tokens: 12 } } : info } });
+  const end = (rows) => { const a = ansRead(rows); return [a.completeAt, a.failedAt, a.quietAt]; };
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // The control: no count, no words.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count that names nothing sent back is not one.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, null), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { total_token_usage: { output_tokens: 9 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 0 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count from before the message, or from a turn that was interrupted or died, is not this turn's.
+  assert.deepEqual(end([ansEv(0, 'task_started'), count(0.5), ansUser(1, NEED), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
+  // A count, then the turn fails: not an answer.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansFailed(3)]), [null, t(3), null]);
+  // A response_item that merely holds the word is not a count.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), { timestamp: t(2), type: 'response_item', payload: { type: 'token_count', info: { last_token_usage: { output_tokens: 5 } } } }, ansEv(3, 'task_complete')]), [null, null, t(3)]);
+});
+
 // Review 3 and 4: which end it was, and the guards no wider than they say.
 test('answerTo: failedAt and quietAt name the last end only while nothing has happened since; other event names clear nothing', () => {
   const t = ANS_T;
@@ -373,6 +395,12 @@ test('answerTo: an unreadable session does not end the search, and "not there" i
     failing(older);   // the one that may hold it cannot be read: nothing is claimed
     assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: false });
   } finally { fs.statSync = real; }
+  // Review 6: a file that was read and is no session start (empty here) is passed over: "not there" is still said.
+  const empty = nodePath.join(nodePath.dirname(newer), 'rollout-2026-12-06T00-00-00-empty.jsonl');
+  fs.writeFileSync(empty, '');
+  codex._resetForTests();
+  assert.deepEqual(codex.answerTo(wd, undefined, 'Answer check cffffffff,'), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  fs.unlinkSync(empty);
   // Review 5: the same when the session cannot be OPENED and its head is not already known (a board just started).
   const realOpen = fs.openSync;
   try {

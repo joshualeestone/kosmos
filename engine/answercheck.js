@@ -81,15 +81,6 @@ function start(o) {
 
 const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
 
-/* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
-   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
-   `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
-   start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
-   today a runner other than Claude Code, on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
-   kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
-   lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
-   unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
-   by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
 const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
 /* kosmos#9496, the next slice: for an agent whose turn ends are not reported, the caller may be able to read its own
    session file (`sessionAnswer(session, needle)`, today a Codex agent's: engine/codexsession.js answerTo). Measured on
@@ -107,11 +98,12 @@ function fromSession(s, a) {
   const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;
   if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
   if (a.receivedAt && a.failedAt) return { kind: 'waiting', words: 'no answer: its turn ended with an error' };   // review 3: it did finish, by failing
-  if (a.receivedAt && a.quietAt) return { kind: 'waiting', words: 'no answer: its turn ended with nothing said' };   // review 4: it ended; no real healthy end was wordless
+  if (a.receivedAt && a.quietAt) return { kind: 'waiting', words: 'no answer: its turn ended with nothing back from its model' };   // review 4 and 6: it ended, with no words and no count of any
   if (a.receivedAt && a.abortedAt) return { kind: 'waiting', words: 'no answer: its turn was interrupted' };   // review 5: it ended, and the agent may be idle
   if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
+/* In this order: an answer already read from the session file (kept), what the message's own record says, then the file. */
 function outcome(row, s, runsNow, sessionAnswer, id) {
   if (row.answered) return row.answered;
   const old = fromRecord(row, s, runsNow);
@@ -126,6 +118,15 @@ function outcome(row, s, runsNow, sessionAnswer, id) {
   if (typeof runsNow === 'function' && runsNow(row.session) === false) return old;
   return read;
 }
+/* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
+   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
+   `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
+   start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
+   today a runner other than Claude Code, on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
+   lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
+   unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
+   by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
 function fromRecord(row, s, runsNow) {
   const blind = row.turnReports === false;   // nothing reports this agent's turn ends
   /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
