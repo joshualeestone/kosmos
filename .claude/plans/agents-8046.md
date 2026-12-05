@@ -215,3 +215,24 @@ present; app-debug.apk built.
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 290 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (27), AgentsFeedTest (9), AgentsTabTest (19), AgentsPollerTest (8) and BoardHttpThrownStatusTest (3)
 present; app-debug.apk built.
+
+## Merge with android-shell-8046
+- Merged, not rebased (chat-8046 and rooms-8046 are built on this branch's commits): android-shell-8046 at
+  c13164902b, which carries #9814 squash-merged and push-8046 (native notifications). BoardHttp.kt and BoardLogic.kt
+  kept this branch's copies (the shell's were byte-identical to the old base d3b4c5c41e). MainActivity.kt kept this
+  branch's file with the shell's push wiring ported into it: the PushTap state, onNewIntent and onSaveInstanceState
+  with their keys, the PushTap data class (loadsOver, forBoard), BoardApp(pushTap) with signedOutThrough and the
+  LaunchedEffect calling FirebasePush.start, and BoardHost(pushTap), whose first page is the tap's page when there is
+  one. The notification ask is not built here; the shell's comment that it belongs on the Agents screen
+  (PushLogic.offersAsk) is kept.
+- How a tap reaches a WebView the list covers: on the Agents tab a tapped notification's page opens as a board page
+  over the tab, exactly as a tapped row's chat does (`Agents.pushTapped` gives the same state as `openChat`: board
+  page over the tabs, not the hand-back, loader on, earlier failure cleared, effect LoadBoard). The loop does not read
+  under it, so the list cannot come back over it, and Close returns to the list. On another tab the WebView is in
+  view already, so the page loads in place. An app opened by a tap does the same for its first page
+  (`Agents.pushOpened`). Chosen over switching tab because it matches how a chat opens and keeps the person on the
+  tab they were on. Guarded by `AgentsTabTest.aTappedNotificationIsShownOverTheListLikeAChat` and
+  `AgentsTabTest.anAppOpenedOnATappedNotificationShowsItsPage`.
+- Device check: a notification tapped with the app open on the Agents list, and one tapped with the app closed, each
+  show the tapped page with a Close row.
+

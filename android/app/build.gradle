@@ -19,6 +19,26 @@ def uploadStorePassword = System.getenv("KOSMOS_UPLOAD_STORE_PASSWORD")
 def uploadKeyPassword   = System.getenv("KOSMOS_UPLOAD_KEY_PASSWORD")
 def uploadKeyAlias      = System.getenv("KOSMOS_UPLOAD_KEY_ALIAS") ?: "kosmos-upload"
 
+// kosmos#8046 native push: the Firebase app's settings, read from google-services.json at the path in
+// KOSMOS_FIREBASE_CONFIG (the file is filed with /add-secret, never committed). They become BuildConfig fields
+// that FirebasePush reads. With no file every field is empty and the build has no push; it still builds and tests.
+def firebaseSettings = { ->
+    def path = System.getenv("KOSMOS_FIREBASE_CONFIG")
+    def none = [appId: "", apiKey: "", projectId: "", senderId: ""]
+    if (!path) return none
+    def f = new File(path)
+    if (!f.isFile()) throw new GradleException("KOSMOS_FIREBASE_CONFIG names no file: " + path)
+    def json = new groovy.json.JsonSlurper().parse(f)
+    def client = json.client?.find { it.client_info?.android_client_info?.package_name == "io.kosmos.app" }
+    if (client == null) throw new GradleException("google-services.json has no Android app io.kosmos.app")
+    return [
+        appId: client.client_info.mobilesdk_app_id ?: "",
+        apiKey: (client.api_key?.find { it.current_key }?.current_key) ?: "",
+        projectId: json.project_info?.project_id ?: "",
+        senderId: json.project_info?.project_number ?: "",
+    ]
+}()
+
 android {
     namespace 'io.kosmos.app'
     compileSdk 36
@@ -33,6 +53,21 @@ android {
         targetSdk 36
         versionCode 5
         versionName "0.2.0"
+        // kosmos#8046 native push: empty unless KOSMOS_FIREBASE_CONFIG is set (see firebaseSettings above).
+        // Written as Java string literals, so a quote or backslash in the file cannot break the generated class.
+        def javaString = { String v -> '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+        buildConfigField "String", "FIREBASE_APP_ID", javaString(firebaseSettings.appId.toString())
+        buildConfigField "String", "FIREBASE_API_KEY", javaString(firebaseSettings.apiKey.toString())
+        buildConfigField "String", "FIREBASE_PROJECT_ID", javaString(firebaseSettings.projectId.toString())
+        buildConfigField "String", "FIREBASE_SENDER_ID", javaString(firebaseSettings.senderId.toString())
+        // The same settings as the resources Firebase's own start-up provider reads (what the google-services plugin
+        // would generate), so the default FirebaseApp exists before any receiver or service in a cold process.
+        if ([firebaseSettings.appId, firebaseSettings.apiKey, firebaseSettings.projectId, firebaseSettings.senderId].every { it }) {
+            resValue "string", "google_app_id", firebaseSettings.appId.toString()
+            resValue "string", "google_api_key", firebaseSettings.apiKey.toString()
+            resValue "string", "project_id", firebaseSettings.projectId.toString()
+            resValue "string", "gcm_defaultSenderId", firebaseSettings.senderId.toString()
+        }
     }
 
     signingConfigs {
@@ -82,6 +117,8 @@ android {
     buildFeatures {
         // kosmos#8046 hybrid shell: enable the Compose build path (compiler plugin applied above).
         compose true
+        // kosmos#8046 native push: FirebasePush reads the Firebase settings from BuildConfig.
+        buildConfig true
     }
 
     compileOptions {
@@ -124,6 +161,10 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
+
+    // kosmos#8046 native push: FCM only (no Analytics). Configured from BuildConfig, not the google-services plugin.
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
 
     // Plain JVM tests for the address rule (AddressChoice has no Android types).
     testImplementation 'junit:junit:4.13.2'
