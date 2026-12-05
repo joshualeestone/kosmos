@@ -6961,6 +6961,44 @@ function withUnread(list) {
  * pluginreach.folderPluginSet. Left off (not known) for another runner, an unreadable folder, or a reach that does
  * not say which folder. Names only: the folder itself is never added to what the room list shows.
  */
+/* kosmos#9486 slice 13 (measured 12-05 on this Mac's 0.8.47 board: engine/sessionccd's two tmux calls, run on the
+   board's thread on every GET /api/status, held its loop 34.9 s over one night, the largest blocking caller left outside
+   the sweeps). attachPluginReach now asks this: the last answer for each session, kept SESSION_DIRS_TTL_MS, read again
+   off the board's thread (sessionccd.sessionClaudeDirsAsync, one read at a time) when it is older than that or a name
+   it has not read is asked. A name not yet read is null, which attachPluginReach already takes as UNKNOWN (the board
+   renders nothing), until the read lands, about a second later. Accepted cost: a session restarted under another
+   Claude folder keeps its old answer for up to SESSION_DIRS_TTL_MS. A session's folder is set when tmux starts it, so
+   that is the only way the answer moves. `read` and `now` are seams for the tests. */
+const SESSION_DIRS_TTL_MS = 30 * 1000;
+let sessionDirsKept = new Map();   // session name -> the last answer ('' | folder | null)
+let sessionDirsReadAt = null;      // when the read that gave sessionDirsKept began
+let sessionDirsRound = null;       // the read in flight
+function sessionDirsCached(names, now = Date.now(), read = null) {
+  const list = Array.isArray(names) ? names.filter((n) => typeof n === 'string' && n) : [];
+  const unread = list.some((n) => !sessionDirsKept.has(n));
+  const old = sessionDirsReadAt === null || now - sessionDirsReadAt >= SESSION_DIRS_TTL_MS || now < sessionDirsReadAt;
+  if (list.length && !sessionDirsRound && (unread || old)) {
+    const ask = [...new Set(list)];
+    sessionDirsReadAt = now;
+    const reader = typeof read === 'function' ? read : (n) => {
+      let bin;
+      try { bin = require('./engine/status').readerTmux() || undefined; } catch { bin = undefined; }   // the tmux status reads with
+      return require('./engine/sessionccd').sessionClaudeDirsAsync(n, { bin });
+    };
+    sessionDirsRound = Promise.resolve()
+      .then(() => reader(ask))
+      .then((got) => { if (got instanceof Map) sessionDirsKept = got; })
+      .catch(() => { /* kept as it was; asked again once it is old */ })
+      .finally(() => { sessionDirsRound = null; });
+  }
+  return new Map(list.map((n) => [n, sessionDirsKept.has(n) ? sessionDirsKept.get(n) : null]));
+}
+/* The tests' handle: reset the kept reading, and the read in flight to await. */
+const _sessionDirsForTest = {
+  reset() { sessionDirsKept = new Map(); sessionDirsReadAt = null; sessionDirsRound = null; },
+  round() { return sessionDirsRound; },
+  TTL_MS: SESSION_DIRS_TTL_MS,
+};
 function memberPluginReach(cards, opts) {
   const o = opts || {};
   const out = new Map();
@@ -7070,12 +7108,8 @@ function attachPluginReach(agents, opts) {
     const names = (agents || []).filter(isDefaultClaude).map(sessionOf).filter(Boolean);
     if (names.length) {
       try {
-        if (o.sessionDirs) sessionDirs = o.sessionDirs(names);
-        else {
-          let bin;
-          try { bin = require('./engine/status').readerTmux() || undefined; } catch { bin = undefined; }   // the tmux status reads with
-          sessionDirs = require('./engine/sessionccd').sessionClaudeDirs(names, { bin });
-        }
+        // kosmos#9486 slice 13: the kept reading (sessionDirsCached), refreshed off the board's thread.
+        sessionDirs = o.sessionDirs ? o.sessionDirs(names) : sessionDirsCached(names);
       } catch { sessionDirs = null; }
     }
   }
@@ -34543,7 +34577,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
