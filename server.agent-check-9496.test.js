@@ -237,36 +237,57 @@ test('#9496 the Windows CLI does the same', async () => {
 });
 
 // kosmos#9496, staged on a real board 2026-12-05: five healthy Codex agents all read "No answer", 0 of 5, exit 1, because a
-// Codex agent writes no end-of-turn report and so has no report history. Here nobody has one (the folder is moved away
-// for the test): both CLIs say they cannot tell, under that heading, and exit 4, never "No answer" and never 0.
-test('#9496 agents with no report history are "Cannot tell", exit 4, on both CLIs', async () => {
+// Codex agent's hook reports no turn ends and the check reads an answer from one. Here the two other agents run on Codex
+// and no agent has a report history (the folder is moved away): both CLIs say they cannot tell, under that heading, and
+// exit 4, never "No answer" and never 0. Then one of the two is a Claude agent again: it is a missing answer, exit 1.
+test('#9496 agents whose runner reports no turn ends are "Cannot tell", exit 4, on both CLIs; a Claude agent is not', async () => {
   const dir = path.join(require('./engine/store').ROOT, 'selfreports');
   const away = dir + '.away';
   assert.ok(fs.existsSync(dir), 'the control: these agents had a report history');
+  const panes = (runners) => status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: runners[n] || '' })).join('\n') + '\n');
+  // As before(), and a screen with something on it: a blank Codex screen is one still starting, and is not typed into.
+  const typing = (screen) => chat.setRunner((args) => {
+    if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? screen : '', err: '' };
+    const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+    return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+  });
   fs.renameSync(dir, away);
   try {
+    typing('Ready.\n');
+    panes({ mara: 'codex', kai: 'codex' });
     const wincli = require('./tools/windows/kosmos-cli.js');
-    const out = [];
     const h = { resolveUrl: () => base, readBoardToken: () => null,
       agentToken: (e) => (/^[0-9a-f]+$/.test(e.KOSMOS_AGENT_TOKEN || '') ? e.KOSMOS_AGENT_TOKEN : null) };
-    answercheck.resetForTests();
-    const code = await wincli.main(['agent', 'check', '--wait', '10'], { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: h, url: base,
-      sleep: () => new Promise((r) => setTimeout(r, 50)), out: (x) => out.push(x), err: (x) => out.push(x) });
-    const said = out.join('\n');
-    assert.equal(code, 4, said);
-    assert.match(said, /Cannot tell \(nothing Kosmos has says whether these answered\):\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
-    assert.doesNotMatch(said, /No answer/);
-    if (process.platform === 'win32') return;
-    const env = { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(server.address().port), TMPDIR: os.tmpdir(),
-      AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: tokens.writer };
-    if (!fs.existsSync(path.join(HOME, 'engine'))) fs.symlinkSync(path.join(__dirname, 'engine'), path.join(HOME, 'engine'));
-    answercheck.resetForTests();
-    const r = await run('bash', [path.join(__dirname, 'install', 'kosmos'), 'agent', 'check', '--wait=10'], { env, timeout: 60000 })
-      .then((x) => ({ code: 0, text: x.stdout + x.stderr }), (e) => ({ code: e.code, text: String(e.stdout) + String(e.stderr) }));
-    assert.equal(r.code, 4, r.text);
-    assert.match(r.text, /Cannot tell \(nothing Kosmos has says whether these answered\):[\s\S]*0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
-    assert.doesNotMatch(r.text, /No answer/);
+    const win = async () => {
+      const out = [];
+      answercheck.resetForTests();
+      const code = await wincli.main(['agent', 'check', '--wait', '10'], { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: h, url: base,
+        sleep: () => new Promise((r) => setTimeout(r, 50)), out: (x) => out.push(x), err: (x) => out.push(x) });
+      return { code, said: out.join('\n') };
+    };
+    let r = await win();
+    assert.equal(r.code, 4, r.said);
+    assert.match(r.said, /Cannot tell \(nothing Kosmos has says whether these answered\):\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
+    assert.doesNotMatch(r.said, /No answer/);
+    if (process.platform !== 'win32') {
+      const env = { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(server.address().port), TMPDIR: os.tmpdir(),
+        AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: tokens.writer };
+      if (!fs.existsSync(path.join(HOME, 'engine'))) fs.symlinkSync(path.join(__dirname, 'engine'), path.join(HOME, 'engine'));
+      answercheck.resetForTests();
+      const b = await run('bash', [path.join(__dirname, 'install', 'kosmos'), 'agent', 'check', '--wait=10'], { env, timeout: 60000 })
+        .then((x) => ({ code: 0, text: x.stdout + x.stderr }), (e) => ({ code: e.code, text: String(e.stdout) + String(e.stderr) }));
+      assert.equal(b.code, 4, b.text);
+      assert.match(b.text, /Cannot tell \(nothing Kosmos has says whether these answered\):[\s\S]*0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
+      assert.doesNotMatch(b.text, /No answer/);
+    }
+    // The control: the same missing history for a Claude agent is a missing answer, and it wins the exit.
+    panes({ kai: 'codex' });
+    r = await win();
+    assert.equal(r.code, 1, r.said);
+    assert.match(r.said, /No answer within 10 s:\s+mara  cannot tell: there is no report history for mara\s+Cannot tell \(nothing Kosmos has says whether these answered\):\s+kai  there is no report history for kai\s+0 of 2 running agents answered\. Kosmos cannot tell for 1 of them\./);
   } finally {
+    typing('');
+    panes({});
     fs.rmSync(dir, { recursive: true, force: true });   // anything written meanwhile; the history from before comes back
     fs.renameSync(away, dir);
   }

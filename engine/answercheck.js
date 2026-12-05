@@ -60,7 +60,7 @@ function start(o) {
   if (!o.targets.length) return { ok: false, status: 400, because: 'there is no other running agent to check' };
   starts.push(now);
   const c = { id: 'c' + require('node:crypto').randomBytes(4).toString('hex'), asker: o.asker, at: now, sending: true, stopped: (o.stopped || []).map(oneLine),
-    rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), msg: null, refused: null })) };
+    rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), turnReports: t.turnReports !== false, msg: null, refused: null })) };
   checks.set(c.id, c);
   const text = pingText(c.id, o.askerName || o.asker);
   const queue = c.rows.slice();
@@ -83,12 +83,13 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
 
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
-   `unsure: true` on a waiting row, and only there: the agent has never been seen to report a turn (the status reader's
-   `noTurnReports`: no report history, or a whole one with no turn mark), so Kosmos has nothing that says whether it
-   answered. kosmos#9496: five healthy Codex agents, whose provider writes no end-of-turn report, read as "No answer".
-   Such a row is neither an answer nor a missing one, and lines() says so. Every other "cannot tell" is about an agent
-   that does report turns (its history is cut, or a wait stood): it stays a missing answer, as before, because a hung
-   or stopped agent can be behind it. */
+   `unsure: true` on a waiting row, and only there: the status reader cannot say, AND the agent's runner is one whose
+   hook reports no turn ends (`row.turnReports === false`, set by the caller from the roster: today every runner but
+   Claude Code). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
+   kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
+   lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
+   unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
+   by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
 function outcome(row, s) {
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
@@ -104,7 +105,7 @@ function outcome(row, s) {
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
-      return { kind: 'waiting', ...(s.noTurnReports === true ? { unsure: true } : {}), words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+      return { kind: 'waiting', ...(row.turnReports === false ? { unsure: true } : {}), words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
