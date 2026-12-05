@@ -1831,6 +1831,13 @@ do {
     let lead = row(#"{"text":"x","from":"c","attachment":{"url":"/api/attachment/dddddddddddddddddddddddd","preview":"https://elsewhere.example/p.png","kind":"image"}}"#)!.attachments[0]
     check(lead.preview == nil && !Board.hasThumbnail(lead), "a preview at another address is no preview")
     check(Board.hasThumbnail(r.attachments[0]) && !Board.hasThumbnail(r.attachments[1]), "a picture only for an image or PDF with a preview")
+    // kosmos#10095: the wait after the phone gave up on a picture.
+    let gave = Date(timeIntervalSince1970: 1_000_000)
+    check(!Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(119), after: 120)
+          && Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(120), after: 120)
+          && !Board.thumbnailWaitOver(gaveUp: gave, now: gave, after: 120),
+          "a picture given up on is asked again only once the wait is over")
+    check(Board.thumbnailWaitOver(gaveUp: gave, now: gave.addingTimeInterval(-1), after: 120), "a clock set back before it gave up ends the wait")
     func img(_ size: Int?) -> Board.Attachment {
         Board.Attachment(id: "x", name: "p.jpg", type: "image/jpeg", size: size, kind: "image", url: "/api/attachment/x", preview: "/api/attachment/x/preview")
     }
@@ -4362,6 +4369,8 @@ section("native board loop: connecting")
         w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
         let beforeStubborn = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
+        // Read right after it gave up: the live client's poll moves the world clock by itself whenever it gets a turn.
+        let gaveUp = w.clock
         check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries,
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
         check(BoardClient.thumbnailTries >= 2, "a passing failure gets at least one more try")
@@ -4393,22 +4402,23 @@ section("native board loop: connecting")
         let beforeSilent = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(silentPic) }
         check(w.attachmentAsks.count - beforeSilent == BoardClient.thumbnailTries, "no answer: downloaded thumbnailTries times, then not again")
-        // Before thumbnailRetryAfter has passed it is still not asked; after it, it has thumbnailTries fresh tries.
-        let clockBefore = w.clock
+        // Before thumbnailRetryAfter has passed it is still not asked; after it, it has thumbnailTries fresh tries, and it draws
+        // when the Mac answers. The clock is set exactly before each call (the wait is read before the first await), never back.
         w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
-        w.clock += BoardClient.thumbnailRetryAfter - 1
+        w.clock = max(w.clock, gaveUp.addingTimeInterval(BoardClient.thumbnailRetryAfter - 1))
         let beforeWait = w.attachmentAsks.count
-        await c.loadThumbnail(stubborn)
-        check(w.attachmentAsks.count == beforeWait, "a picture that gave up is not asked again before the wait is over")
-        w.clock += 1
+        if w.clock < gaveUp.addingTimeInterval(BoardClient.thumbnailRetryAfter) {
+            await c.loadThumbnail(stubborn)
+            check(w.attachmentAsks.count == beforeWait, "a picture that gave up is not asked again before the wait is over")
+        }
+        w.clock = max(w.clock, gaveUp.addingTimeInterval(BoardClient.thumbnailRetryAfter))
+        let beforeFresh = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
-        check(w.attachmentAsks.count - beforeWait == BoardClient.thumbnailTries, "after the wait: thumbnailTries fresh downloads, then not again")
-        // A clock set back past the time it gave up counts as the wait being over; and the picture draws when the Mac answers.
-        w.clock -= 3600
+        check(w.attachmentAsks.count - beforeFresh == BoardClient.thumbnailTries, "after the wait: thumbnailTries fresh downloads, then not again")
+        w.clock += BoardClient.thumbnailRetryAfter
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(stubborn)
-        check(c.thumbnails[stubborn.id] != nil, "a clock set back: asked again, and draws")
-        w.clock = clockBefore
+        check(c.thumbnails[stubborn.id] != nil, "after the next wait it is asked again, and draws")
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))

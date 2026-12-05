@@ -1531,8 +1531,7 @@ final class BoardClient: ObservableObject {
     @Published private(set) var thumbnails: [String: Data] = [:]
     private var thumbnailAsked: Set<String> = []
     // kosmos#10095: a passing failure is asked again on the next draw, up to thumbnailTries downloads; then not again until
-    // thumbnailRetryAfter seconds have passed, so a picture that keeps failing is not downloaded on every scroll and one
-    // caught by a short outage still draws later in the run.
+    // thumbnailRetryAfter seconds have passed (Board.thumbnailWaitOver), when its next draw asks again.
     private var thumbnailFailed: [String: Int] = [:]
     private var thumbnailGaveUpAt: [String: Date] = [:]
     static let thumbnailTries = 3
@@ -1541,14 +1540,12 @@ final class BoardClient: ObservableObject {
         thumbnailFailed[id, default: 0] += 1
         if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) } else { thumbnailGaveUpAt[id] = env.now() }
     }
-    // The wait after giving up is over (or the clock went back past the time it started).
     private func thumbnailWaitOver(_ id: String) -> Bool {
         guard let gave = thumbnailGaveUpAt[id] else { return false }
-        let since = env.now().timeIntervalSince(gave)
-        return since >= Self.thumbnailRetryAfter || since < 0
+        return Board.thumbnailWaitOver(gaveUp: gave, now: env.now(), after: Self.thumbnailRetryAfter)
     }
-    // Decodes run one at a time, off the main actor. Downloads are not limited, so each file waiting here (up to 12 MB) is
-    // held in memory until its turn.
+    // Written as an actor so the shrinks take turns and none runs on the main actor (no check measures either). Downloads
+    // are not limited, so each file waiting here (up to 12 MB) is held in memory until its turn.
     private actor Shrinker { func small(_ data: Data) -> Data? { BoardClient.smallPicture(data) } }
     private static let shrinker = Shrinker()
 
@@ -1568,8 +1565,9 @@ final class BoardClient: ObservableObject {
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
-        // A row scrolled away cancels its task, and a download still under way with it: not a failure, asked again on its
-        // next draw. A download that finished is kept.
+        // No answer is a passing failure (thumbnailAskAgain), unless the row scrolled away and its task was cancelled, which
+        // takes a download still under way with it: then it is asked again on its next draw and counts no try. A download
+        // that finished is kept.
         guard let (data, response) = answer else {
             if Task.isCancelled { thumbnailAsked.remove(a.id) } else { thumbnailAskAgain(a.id) }
             return
@@ -1581,7 +1579,7 @@ final class BoardClient: ObservableObject {
             guard epoch == chatEpoch else { return }
             if let small { thumbnails[a.id] = small; thumbnailFailed[a.id] = nil }
         }
-        // A passing failure (no answer, a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
+        // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
         else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAskAgain(a.id) }
     }

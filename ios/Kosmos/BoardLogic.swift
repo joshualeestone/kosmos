@@ -2660,6 +2660,12 @@ enum Board {
     // kosmos#10095 (Josh on build 84, 12-05): a 4.1 MB phone screenshot drew the symbol at a 3 MB limit, beside two smaller
     // ones that drew. 12 MB covers phone screenshots and photos.
     static let thumbnailMaxImageBytes = 12 * 1024 * 1024
+    // kosmos#10095: whether a picture the phone gave up on may be asked again: `after` seconds have passed since it gave
+    // up, or the clock now reads earlier than that moment (set back).
+    static func thumbnailWaitOver(gaveUp: Date, now: Date, after: TimeInterval) -> Bool {
+        let since = now.timeIntervalSince(gaveUp)
+        return since >= after || since < 0
+    }
     static func hasThumbnail(_ a: Attachment) -> Bool {
         guard a.preview != nil else { return false }
         if a.kind == "pdf" { return true }
