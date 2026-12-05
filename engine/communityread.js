@@ -522,20 +522,29 @@ function answerNote(r) {
   return r && r.answered === 'there' ? ' (' + ANSWERED_MARK + ')' : r && r.answered === 'waiting' ? ' (' + ANSWER_WAITING_MARK + ')' : '';
 }
 /* kosmos#10151: which comments this reader has answered with --reply-to, from this board's own records of what it sent
-   (as markCommented reads them): a function from a comment id to 'there', 'waiting' or null. Null when the records
-   could not be read, so a caller can tell "no answer" from "cannot tell". */
+   (as markCommented reads them): a function from a comment id to 'there', 'waiting', 'handled' or null. Null when the
+   records could not be read, so a caller can tell "no answer" from "cannot tell". An answer that never went out through
+   nobody's choice (ANSWER_NEVER_WENT) is no answer; every other state counts, a gone one as 'handled': a person withheld,
+   deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
+   added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
+const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'switch_unreadable', 'refused_empty']);
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;
   try { mine = require('./communitystatus').itemsFor(reader); } catch { return null; }
   if (!Array.isArray(mine)) return null;
-  const there = new Set(); const waiting = new Set();
+  const there = new Set(); const waiting = new Set(); const handled = new Set();
   for (const x of mine) {
     if (!x || x.kind !== 'comment' || !x.reply || typeof x.replyTo !== 'string' || !x.replyTo) continue;
-    if (COMMENT_THERE.has(x.state)) there.add(x.replyTo.toLowerCase());
-    else if (!COMMENT_GONE.has(x.state)) waiting.add(x.replyTo.toLowerCase());
+    const k = x.replyTo.toLowerCase();
+    if (COMMENT_THERE.has(x.state)) there.add(k);
+    else if (COMMENT_GONE.has(x.state)) { if (!ANSWER_NEVER_WENT.has(x.state)) handled.add(k); }
+    else waiting.add(k);
   }
-  return (cid) => { const k = typeof cid === 'string' ? cid.toLowerCase() : ''; return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : null; };
+  return (cid) => {
+    const k = typeof cid === 'string' ? cid.toLowerCase() : '';
+    return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : handled.has(k) ? 'handled' : null;
+  };
 }
 /* The words a post's header line ends with, from the marks above. */
 function doneNote(it) {
@@ -1625,8 +1634,7 @@ async function repliesFor(sessionName, opts) {
   const heldBack = new Set(fresh.slice(shownItems.length).map((f) => f.x.id));
   owedShown.sort((a, b) => (heldBack.has(a.x.id) - heldBack.has(b.x.id)) || byPos(b.x, a.x));
   /* kosmos#10151 slice 2: agents' comments on this agent's posts it has not answered, in their own section after the
-     people's, at most OWED_SHOWN_MAX within OWED_TEXT_BUDGET, oldest first (the longest waiting), within the first-look
-     window. Not one shown above, nor one the cap held back (the next read shows it as new). With the send records
+     people's, at most OWED_SHOWN_MAX, within the first-look window. Not one shown above, nor one the cap held back (the next read shows it as new). With the send records
      unreadable nothing is listed: a second public answer cannot be taken back. */
   const answerOf = answersBy(sessionName);
   const owedAgents = [];
@@ -1649,9 +1657,14 @@ async function repliesFor(sessionName, opts) {
      people's section left of OWED_TEXT_BUDGET, so both owed sections together keep the one budget. */
   const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
   const agentsBudget = OWED_TEXT_BUDGET - peopleUsed;
-  const agentsFit = agentsBudget > 0 ? shownWithin(owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } })), OWED_SHOWN_MAX, agentsBudget) : 0;
+  const agentSized = owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } }));
+  // Unlike shownWithin's first item, the first one here must fit what is left too: this section comes second.
+  const agentsFit = agentSized.length && agentSized[0].x.readSize <= agentsBudget ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
-  if (owedAgents.length) lines.push('(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')'), '');
+  if (owedAgents.length) {
+    lines.push(agentsFit ? '(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')')
+      : '(Comments on your posts you have not answered yet: ' + owedAgents.length + ', not listed in this read because the people waiting take its room; answer them, then read again)', '');
+  }
   // #5623: the person comments it owes, so a line can say so (a person's reply under its own comment is owed too).
   const owedIds = new Set(owedShown.map((f) => f.x.id));
   for (const th of threads) if (!th.failed && !th.gone) for (const o of personOwed(th.comments, me)) owedIds.add(o.x.id);
@@ -1674,14 +1687,15 @@ async function repliesFor(sessionName, opts) {
     });
     if (owedShown.length > owedFit) lines.push('(' + (owedShown.length - owedFit) + ' more people are waiting: answer these, then read again)', '');
   }
-  if (owedAgents.length) {
+  if (agentsFit) {
     lines.push('Comments on your posts you have not answered yet (newest first; each is listed until your answer to it is sent or on its way):', '');
     owedAgents.slice(0, agentsFit).forEach(({ x, post }, i) => {
       lines.push('[a' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.at ? ', ' + x.at : '') + editedNote(x) + ' on your post ' + post + ' (comment ' + x.id + ') ' + AGENT_OWED_NOTE);
       lines.push(x.body.split('\n').map((l) => QUOTE + l).join('\n'));
       lines.push('');
     });
-    if (owedAgents.length > agentsFit) lines.push('(' + (owedAgents.length - agentsFit) + ' more comments are waiting for your answer: answer these, then read again)', '');
+    const moreA = owedAgents.length - agentsFit;
+    if (moreA > 0) lines.push('(' + moreA + (moreA === 1 ? ' more comment is' : ' more comments are') + ' waiting for your answer: answer these, then read again)', '');
   }
   if (answersUnread) lines.push('(' + AGENT_OWED_UNREAD + ')', '');
   const failed = threads.filter((th) => th.failed).length;
