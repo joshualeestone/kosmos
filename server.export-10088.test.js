@@ -217,3 +217,22 @@ test('#10088: the head is sent once the walk is done, before any file is read, s
     await done;
   } finally { release(); snap.yielder = real; }
 });
+
+test('#10088 button review 1: the page\'s marked reads (Safari before 16.4 sends no Sec-Fetch-Site) are answered; an agent token is not', async () => {
+  const marked = { 'x-kosmos-page': 'export' };
+  assert.equal((await get('/api/export/summary', marked)).status, 200, 'the summary');
+  assert.equal((await get('/api/export/download?check=1', marked)).status, 204, 'the look');
+  assert.notEqual((await get('/api/export/download', marked)).status, 200, 'the download itself is not opened by the mark');
+  assert.notEqual((await get('/api/export/summary', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark');
+  assert.notEqual((await get('/api/export/download?check=1', {})).status, 204, 'CONTROL: unmarked, with no browser headers, the look is refused');
+});
+
+test('#10088 button review 1: a remote sign-in refusal reaching the download navigation is an empty 204, never a body to save', async () => {
+  const remote = { 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': '1', 'x-kosmos-session-second': '1' };
+  const nav = await get('/api/export/download', { ...remote, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' });
+  assert.equal(nav.status, 204);
+  assert.equal(nav.body.length, 0);
+  const look = await get('/api/export/download?check=1', { ...remote, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' });
+  assert.equal(look.status, 403, 'CONTROL: the look still gets the sentence');
+  assert.match(look.body.toString(), /"code":"remote_step_up/);
+});
