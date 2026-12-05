@@ -107,3 +107,31 @@ internal class OpenablePhotos : ActivityResultContracts.PickMultipleVisualMedia(
     override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent =
         openable(super.createIntent(context, input))
 }
+
+/** The four registered pickers, as the plain functions that open them (JVM-tested with recording functions). */
+internal class Launchers(
+    val photo: (PickVisualMediaRequest) -> Unit,
+    val photos: (PickVisualMediaRequest) -> Unit,
+    val document: (Array<String>) -> Unit,
+    val documents: (Array<String>) -> Unit,
+) {
+    fun open(picker: FileChooserLogic.Picker) {
+        when (picker) {
+            is FileChooserLogic.Picker.Photos -> {
+                val request = PickVisualMediaRequest(mediaType(picker))
+                if (picker.multiple) photos(request) else photo(request)
+            }
+            is FileChooserLogic.Picker.Documents -> {
+                val types = picker.mimeTypes.toTypedArray()
+                if (picker.multiple) documents(types) else document(types)
+            }
+        }
+    }
+
+    internal fun mediaType(p: FileChooserLogic.Picker.Photos): PickVisualMedia.VisualMediaType =
+        p.exactType?.let { PickVisualMedia.SingleMimeType(it) } ?: when (p.media) {
+            FileChooserLogic.Media.IMAGES -> PickVisualMedia.ImageOnly
+            FileChooserLogic.Media.VIDEOS -> PickVisualMedia.VideoOnly
+            FileChooserLogic.Media.IMAGES_AND_VIDEOS -> PickVisualMedia.ImageAndVideo
+        }
+}
