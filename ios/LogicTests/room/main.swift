@@ -2609,7 +2609,7 @@ do {
     check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                if roomDiagSendState != .sending {\n                    roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing, never over one still Sending")
     // kosmos#9644 review 1: counts and reports go only to the computer the showing was counted on, and a report carries
     // only the ring since its showing started, with the rebuild line already in it.
-    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
+    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch, uikit = roomUIKit\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
     check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
     // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
