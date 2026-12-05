@@ -115,10 +115,6 @@ function claudePlugins(claudeHomes, workdir, managed = managedSettings()) {
   return { names: [...names].sort(), unread: [...new Set(unread)], skipped };   // a file reached by two routes is said once
 }
 
-function claudePluginNames(claudeHomes, workdir, managed) {
-  return claudePlugins(claudeHomes, workdir, managed).names;
-}
-
 /* A name as a TOML basic string. JSON's escapes are TOML's for everything saneName lets through. */
 function tomlString(name) { return JSON.stringify(name); }
 
@@ -389,7 +385,7 @@ function ensureDisabled(configPath, names) {
   return { written: true, changed: true, count: names.length };
 }
 
-module.exports = { bareName, saneName, claudePlugins, claudePluginNames, mergeDisabled, ensureDisabled };
+module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisabled };
 
 /* The supervisor's call: node grokplugins.js <workdir> <claude home> [<another claude home> ...]
    Prints nothing when all is well. On stderr, which the supervisor sends to the agent's log: a line for each Claude

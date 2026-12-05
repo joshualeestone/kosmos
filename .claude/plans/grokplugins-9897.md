@@ -136,3 +136,14 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 - Measured by that round: nine kinds of thing that are not a plain file (links to a pipe, a loop, a device, a
   socket) are each reported and none holds the call; 148 hand-written real-world config files (MCP tables, hooks
   with scripts holding `[plugins]` text, Cargo, Windows paths), all correct under Python's parser, none refused.
+
+## Review round 6 (blind, on the repo's wiring) and the full validation: one red, the same one, fixed
+
+- **`engine.reachable.test.js` red**: `claudePluginNames` was exported and, since review 1 moved the CLI to
+  `claudePlugins`, named by nothing but tests. The reviewer found it by reading and the full run showed it the same
+  minutes. Fixed: the wrapper and its export are gone; the tests take `.names` from `claudePlugins`.
+- Read clean by that round: all three bundle builders ship `engine/*.js` by glob, and the launcher's engine folder
+  is the one that holds `groksettings.js`; no other hand list needs the new files; no convention guard trips
+  (raw writes, comment deferral, "this Mac", `sessionName:`); nothing in the new tests is macOS-only.
+- Not checked by anyone: the unskipped unit tests on a real Windows runner. CI's Windows job is the first to say.
+

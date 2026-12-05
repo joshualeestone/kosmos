@@ -11,12 +11,14 @@ const os = require('node:os');
 const path = require('node:path');
 
 const grokplugins = require('./grokplugins');
+/* The names alone, for the tests that look at nothing else. */
+const namesOf = (homes, workdir, managed) => grokplugins.claudePlugins(homes, workdir, managed).names;
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'grokplugins-9897-'));
 let n = 0;
 /* Review 4: the walk up from a work folder also reads .claude settings ABOVE the temporary folder, which belong to the
    machine the tests run on. Whatever is found there is taken out before a list is compared. */
-const AMBIENT = new Set(grokplugins.claudePluginNames([], SANDBOX, []));
+const AMBIENT = new Set(namesOf([], SANDBOX, []));
 const mine = (names) => names.filter((x) => !AMBIENT.has(x));
 function claudeHome({ enabled = null, local = null, installed = null } = {}) {
   const dir = path.join(SANDBOX, `claude-${++n}`);
@@ -33,12 +35,12 @@ test('the names come from settings, local settings and the installed record, bar
     local: { 'notes@mine': true },
     installed: { 'discord@claude-plugins-official': [{}], 'rust-analyzer-lsp@claude-plugins-official': [{}] },
   });
-  assert.deepEqual(grokplugins.claudePluginNames([home], null, []), ['discord', 'notes', 'rust-analyzer-lsp', 'swift-lsp']);
+  assert.deepEqual(namesOf([home], null, []), ['discord', 'notes', 'rust-analyzer-lsp', 'swift-lsp']);
 });
 
 test('a plugin switched off for Claude is named too (it can be switched on between two launches)', () => {
   const home = claudeHome({ enabled: { 'later@m': false } });
-  assert.deepEqual(grokplugins.claudePluginNames([home], null, []), ['later']);
+  assert.deepEqual(namesOf([home], null, []), ['later']);
 });
 
 test('the work folder\'s own Claude settings count, and so does a second Claude home', () => {
@@ -47,14 +49,14 @@ test('the work folder\'s own Claude settings count, and so does a second Claude 
   const work = path.join(SANDBOX, `work-${++n}`);
   fs.mkdirSync(path.join(work, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(work, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'three@m': true } }));
-  assert.deepEqual(mine(grokplugins.claudePluginNames([a, b, ''], work, [])), ['one', 'three', 'two']);
+  assert.deepEqual(mine(namesOf([a, b, ''], work, [])), ['one', 'three', 'two']);
 });
 
 test('no Claude home, a broken settings file or a list where a map belongs gives no names and does not throw', () => {
   const home = claudeHome();
   fs.writeFileSync(path.join(home, 'settings.json'), '{ not json');
   fs.writeFileSync(path.join(home, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: ['a@b'] }));
-  assert.deepEqual(mine(grokplugins.claudePluginNames([home, path.join(SANDBOX, 'no-such-home')], path.join(SANDBOX, 'no-such-work'), [])), []);
+  assert.deepEqual(mine(namesOf([home, path.join(SANDBOX, 'no-such-home')], path.join(SANDBOX, 'no-such-work'), [])), []);
 });
 
 test('a name with an @ in it keeps everything before the last one', () => {
@@ -253,7 +255,7 @@ test('review 1: a project\'s Claude settings ABOVE the work folder count, and so
   fs.writeFileSync(path.join(top, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'from-above@m': true } }));
   const managed = path.join(SANDBOX, `managed-${++n}.json`);
   fs.writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'from-admin@m': true } }));
-  assert.deepEqual(mine(grokplugins.claudePluginNames([], work, [managed])), ['from-above', 'from-admin']);
+  assert.deepEqual(mine(namesOf([], work, [managed])), ['from-above', 'from-admin']);
 });
 test('review 1: a config file that is a link is refused and both the link and its target stay as they were', { skip: process.platform === 'win32' ? 'links need rights on Windows' : false }, () => {
   const work = path.join(SANDBOX, `work-${++n}`);
