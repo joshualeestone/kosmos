@@ -953,8 +953,10 @@ function sessionOps(platform, tmuxBin) {
        cannot say "Nothing was changed". */
     const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
     /* `mayHaveClosed` starts false: a close that throws before its taskkill tried nothing, so "Nothing was changed" stays
-       true. A throw AFTER the taskkill (in the look-again) would also read false, and that claim could be wrong; neither
-       throw is known to happen today (win32stop's end/endSteps return rather than throw). */
+       true. kosmos#10032: endSteps sets it the moment the taskkill is handed out, so a throw from then on (the taskkill
+       itself, or the look-again) says it may have closed; `keep` replaces it with the real answer when one comes back.
+       The sync `end` cannot see that moment (win32stop runs its taskkill inside), so a throw there still reads false;
+       only the restart says "Nothing was changed", and it closes through endSteps. */
     const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
@@ -976,7 +978,19 @@ function sessionOps(platform, tmuxBin) {
        pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
        { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`); `keep` also
        records the reason (kosmos#7451). */
-    ops.endSteps = function* (session) { begin(); return keep(yield* win32stop.endSteps(session)); };
+    ops.endSteps = function* (session) {
+      begin();
+      const it = win32stop.endSteps(session);
+      let next = it.next();
+      while (!next.done) {
+        const s = next.value;
+        if (s && Array.isArray(s.exec) && /^taskkill(\.exe)?$/i.test(String(s.exec[0]))) ops.mayHaveClosed = true;   // kosmos#10032
+        let back;
+        try { back = yield s; } catch (err) { next = it.throw(err); continue; }
+        next = it.next(back);
+      }
+      return keep(next.value);
+    };
     return ops;
   }
   const tmux = tmuxBin || defaultTmux(platform);
