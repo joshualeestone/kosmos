@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: train84-angel
-diff_hash: 64b07f91b22a51946d86de15e298ff9be0215822f5125287e6c2090982efe5a6
+diff_hash: adbbabd6938c0f0810ec1ed132b8f8ec7f408f8d35346128162e3951c4b14530
 validation: pending (rebased onto main 0d2551d31d after train 1 merged; the reviewed content is unchanged, patch ids equal; CI on the PR reruns every suite)
 subdir_audit: passed
-timestamp: 2026-12-04T21:41:10Z
-iterations: 9
+timestamp: 2026-12-05T02:21:06Z
+iterations: 11
 converged: true
 ---
 
@@ -121,3 +121,19 @@ so the loop runs again there, together with every check under the plan's "Still 
 ## Restamp after train 1 merged (2026-12-04T21:41:10Z)
 
 Train 1 (#9845) merged as 0d2551d31d. This branch was rebased onto it with plain `git rebase origin/main`: 78 commits already on main by patch id were skipped (train 1 and the branches merged on their own: wnstamps-9841, findleft-9771, updnoask-9852, slowctl-5727), 64 replayed with no conflict. Checked: for the four files that conflict in a naive merge (KosmosApp.swift, SettingsView.swift, ui-sample.sh, whats-new-pool.js), this branch's added and removed lines are identical before and after; whats-new-pool.js now carries none, because wnstamps-9841 already landed it. Every file that dropped out of the diff is byte-identical between the old and new trees except server.js and whats-new-pool.js, which differ only by main's own newer work. So the reviewed change is unchanged and only its base moved. Every run recorded above ran on the old base and is orphaned by the rebase; the PR's CI is the rerun.
+
+## Restamp after two checks were fixed (2026-12-05T02:21:06Z)
+
+CI on #9930 (run 47431774469, "ui tests (sample board) 2/2", an iPhone 17e on iOS 26.5) failed two checks both tries,
+each stale against the train's own changes; no app code changed:
+- TextSizeUITests.testTheRowSettlesAtTheNearestPlaceAndThenHolds read the status-bar line as a fixed 54 pt (the iPhone 17
+  Pro). On the 17e the line is 47 pt and the row sat at exactly 47.0. The check now names the line per phone from the
+  window's height (844 pt: 47; 874 pt: 54; read from the simulator profiles) and fails on any other phone.
+- DuoFoldUITests.testAPageOpenedFoldedHasTheTabsBackOnAnUnfold looked for Cleo on the project page, which #8956 made one
+  scrolling screen with Members below the fold. It now drags the page (its own half, slow and held) until Cleo is hittable.
+
+Iteration 10 (Opus, blind): 1 BLOCKER fixed (the first fix read the Settings list's frame as the safe area; a List runs up
+under the status bar), 1 WARNING fixed (an unthrottled drag could coast past the members), 2 NITs accepted.
+Iteration 11 (Sonnet, blind): 0 BLOCKERs, 0 WARNINGs; NITs only (exact 47 at 3x is exact; the 17 Pro's 54 is the status bar,
+as before; a third phone fails loudly by design). Converged.
+
