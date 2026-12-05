@@ -134,7 +134,9 @@ function chk(ok, label, extra) {
       waitLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting')].map((el) => el.textContent),
       /* #6157: the decision row's line naming who put it there and why. */
       whoLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting-who')].map((el) => el.textContent),
-      textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove()); return c.textContent; })(),
+      textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove());
+        // #9944: the Your day band above the tiles names "Waiting on you" as its own heading (the Needs Your Decision tile's set); it is not a group of this list
+        c.querySelectorAll('#tsk-day').forEach((el) => el.remove()); return c.textContent; })(),
       tiles,
       rows,
       fold: !!document.querySelector('#tsk-groups .tsk-fold'),
@@ -1064,7 +1066,9 @@ function chk(ok, label, extra) {
         /* A short window makes the list longer than it whatever the fixture's size, so this cannot quietly skip. */
         // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse pass of the loop above; the touch phone is a separate arm.
         await page.setViewportSize({ width, height: 520 });
-        const stick = await page.evaluate(() => { scrollTo(0, 0); const b = document.getElementById('tsk-bulk').getBoundingClientRect();
+        /* #9944: measured with the list at the window's top, where the person ticking rows is: the Your day band can put the
+           list's start below a 520 px window at scroll 0, where no row can be ticked and the bar is not yet in its box. */
+        const stick = await page.evaluate(() => { document.getElementById('tsk-groups').scrollIntoView({ block: 'start' }); const b = document.getElementById('tsk-bulk').getBoundingClientRect();
           return { tall: document.getElementById('tsk-groups').getBoundingClientRect().bottom > innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight }; });
         await page.setViewportSize({ width, height: width < 500 ? 1200 : 1000 });   // back to this loop's window
         chk(stick.tall && stick.top >= 0 && stick.bottom <= stick.h, `${tag} with a list longer than the window the Close bar stays on screen at the bottom (sticky)`, JSON.stringify(stick));

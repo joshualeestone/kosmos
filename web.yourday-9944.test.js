@@ -203,7 +203,8 @@ test('kosmos#9944: an open Tasks screen reads Finished again on a poll once the 
   assert.equal(reads, 1, 'CONTROL: an old one is read again');
   panel.hidden = true; old();
   assert.equal(reads, 1, 'not while Tasks is hidden');
-  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n  tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
+  // Read on arrival (or the first load), not on the reload after Close them, which would move the list (render-tasks-view-3559).
+  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n(  \/\*[\s\S]*?\*\/\n)?  if \(arrival \|\| !TSK_DAY\.readAt\) tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
 });
 
 /* The Settings switch: the app icon switch's shape (web.waiting-badge-4025.test.js), run on the real functions. */
