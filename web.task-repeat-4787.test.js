@@ -365,3 +365,14 @@ test('#5752 round 4: the box changed between pressing Save and the answer: the c
   assert.equal(box.value, '22:00');
   assert.equal(save.disabled, true);
 });
+
+test('kosmos#10146: a run due while Kosmos was not running, waiting on the person, says why and what clears it', () => {
+  const NOW10146 = Date.parse('2026-12-01T18:00:00Z');
+  const t = { repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatMissed: 1, repeatMissedWords: 'today at 9am' };
+  const why = 'Missed the run due today at 9am. Kosmos was not running then, so it waits on you until it runs. Repeats every day at 9am.';
+  assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision' }, NOW10146).startsWith(why));
+  assert.ok(tskRepeatSentence({ ...t, state: 'scheduled' }, NOW10146).startsWith('Missed the run due today at 9am. Repeats'),
+    'CONTROL: a miss the owner answers says only that it was missed');
+  assert.ok(!tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'scheduled' }, NOW10146).includes('Kosmos was not running'),
+    'the reason without the decision state');
+});

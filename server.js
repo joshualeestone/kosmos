@@ -26443,7 +26443,8 @@ const server = http.createServer(async (req, res) => {
       /* #5034: with the project's members, so a holder taken off the project does not keep its card red. */
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
-      const runMissed = missedtell.personReviewMissed(t) || missedtell.unreviewedMissedDown(t, readAt, downsNow);   // read once: both lines below must agree
+      const missedDown = !missedtell.personReviewMissed(t) && missedtell.unreviewedMissedDown(t, readAt, downsNow);
+      const runMissed = missedDown || missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
       /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
@@ -26466,6 +26467,9 @@ const server = http.createServer(async (req, res) => {
            same cards. Empty when it is not waiting; a missed run the person reviews names no agent itself (its repeat line says it). */
         waitingOn: !waitingOnPerson ? [] : tasks.waitingOnOf(t, roster, membersOf.get(t.projectId)),
         state,
+        /* kosmos#10146 review 5: on the person because a run was due while Kosmos was not running (no reviewer named), so
+           the page says why; the same missed words with no flag are the owner's to answer. */
+        ...(missedDown && state === 'decision' ? { repeatMissedDown: true } : {}),
         lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtEvents),
         /* kosmos#9945: when new input last arrived since the built mark; the field is left out when there is none. */
         ...(builtInputAt ? { builtInputAt } : {}),
