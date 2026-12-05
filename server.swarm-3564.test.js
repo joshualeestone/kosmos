@@ -273,3 +273,67 @@ test('#3564 a swarm that is not running still reaches the board as a swarm: sett
   assert.ok(row('sleepysolo'), 'CONTROL: the plain agent is on the board too');
   assert.equal(row('sleepysolo').swarm, null, 'an ordinary stopped agent was given a swarm field');
 });
+
+/* kosmos#9486 slice 5: the minute tick decides from the shared reading and types by a fresh one. The shared reading here
+   is deliberately stale (the lead's pane target is wrong in it), so a key that reached the old target would be caught. */
+test('kosmos#9486: the limit tick decides on the shared reading, and its keys go by one fresh read, only when it pauses', async () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  lead('hive9', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  lead('calm9', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const board = fleetMod.install([fleetMod.agent('hive9', { state: 'idle' }), fleetMod.agent('calm9', { state: 'idle' })]);
+  const calls = [];
+  chat.setRunner((args) => { calls.push(args); return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; });
+  chat.setDryRun(false);
+  try {
+    const own = board.agents.find((c) => c.sessionName === 'hive9');
+    assert.ok(own && own.isNamedOurs === true && own.target, 'precondition: the fixture card is ours and has a target');
+    const tokens = { hive9: 5000, calm9: 10 };
+    const shared = board.agents.map((c) => ({ ...c, target: c.sessionName === 'hive9' ? 'stale-session:9.9' : c.target, swarm: { tokensToday: tokens[c.sessionName] } }));
+    let freshReads = 0;
+    const fresh = () => { freshReads += 1; return board.agents; };
+
+    /* No reading: the tick is skipped, nothing paused, nothing read fresh. */
+    assert.equal(await tick(async () => null, fresh), null);
+    assert.equal(freshReads, 0);
+    assert.equal(swarm.settingsOf(store.readProfile('hive9')).active, true, 'a tick with no reading paused a swarm');
+
+    const did = await tick(async () => shared, fresh);
+    assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive9', 'paused']], JSON.stringify(did));
+    assert.equal(freshReads, 1, 'the stop chord and the Escape share ONE fresh read');
+    const keys = calls.filter((a) => a[0] === 'send-keys');
+    assert.deepEqual(keys.map((a) => a[a.length - 1]), ['C-x', 'C-k', 'C-x', 'C-k', 'Escape']);
+    for (const a of keys) {
+      assert.ok(a.join(' ').includes(own.target), 'a key did not go by the fresh reading: ' + a.join(' '));
+      assert.ok(!a.join(' ').includes('stale-session'), 'a key went by the stale shared reading: ' + a.join(' '));
+    }
+
+    /* Nothing over its limit: no fresh read at all (calm9 alone, hive9 already paused). */
+    calls.length = 0;
+    await tick(async () => shared, fresh);
+    assert.equal(freshReads, 1, 'a tick that paused nobody read fresh');
+    assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0);
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+test('kosmos#9486: a fresh read that fails falls back to the shared reading for the keys', () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { swarmSweepDeps } = require('./server');
+  lead('hive10', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const board = fleetMod.install([fleetMod.agent('hive10', { state: 'idle' })]);
+  const calls = [];
+  chat.setRunner((args) => { calls.push(args); return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; });
+  chat.setDryRun(false);
+  try {
+    const own = board.agents.find((c) => c.sessionName === 'hive10');
+    let reads = 0;
+    const d = swarmSweepDeps(board.agents, () => { reads += 1; throw new Error('tmux is down'); });
+    assert.equal(d.interrupt('hive10').ok, true);
+    assert.equal(d.stopHelpers('hive10').ok, true);
+    assert.equal(reads, 1, 'a failed fresh read is not retried within one pause');
+    const keys = calls.filter((a) => a[0] === 'send-keys');
+    assert.ok(keys.length > 0 && keys.every((a) => a.join(' ').includes(own.target)), JSON.stringify(keys));
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});

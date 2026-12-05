@@ -3436,7 +3436,7 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
    roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
    own. Three kinds of reader: every sweep that ticks each minute (delivery stalls, Gemini and Antigravity quota, account
-   notices, the crashloop and stuck tick, the Assigner while on; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
+   notices, the crashloop and stuck tick, the Assigner while on, the swarm limit sweep; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
    this one, or one round when it is stale), so they pay about one round per stale minute between them, as the blocking
    reads did, and never keep a poll running. The usage poll's plan PEEKS (sweepRosterPeek), just after its outside-agents
    read awaited one. Only permgrow asks lazily, on a tick that could act, through sweepRoster(), which never waits;
@@ -5701,12 +5701,38 @@ function calibrateSwarmAllowances(roster, now = Date.now(), tokensFor = null) {
 
 /* #3564: what the daily-limit sweep acts through, for one roster. Named so its wiring is
    tested (server.swarm-3564.test.js), not only the sweep's decisions. */
-function swarmSweepDeps(roster) {
+/* kosmos#9486 slice 5: `freshRoster` (optional) is read once, and only when a swarm is actually paused, so the stop chord
+   and the Escape go by a reading taken just before they are typed (the rule above sweepRoster: a sweep that types reads
+   fresh), while deciding takes the shared reading. A fresh read that fails falls back to `roster`, the same agents. */
+/* kosmos#9486 slice 5 (measured 12-05 02:00 to 04:00 CST on this Mac's 0.8.47 board: the swarm sweep's blocking
+   safeRoster() held the board 27 s over 8 [loop-held] lines, the most of any caller left). One tick of the daily-limit
+   sweep: it decides from the shared reading, awaited as the other minute sweeps, and skips the tick when there is none
+   (as [] it would decide over no agents). Only a pause types, and that reads fresh (swarmSweepDeps). `read`/`fresh` are
+   seams for its test. Returns what sweepOnce did, or null for a skipped tick. */
+let swarmSweepBusy = false;
+async function swarmSweepTick(read = sweepRosterWait, fresh = safeRoster) {
+  if (swarmSweepBusy) return null;   // a tick still waiting on its reading is not joined by the next
+  swarmSweepBusy = true;
+  try {
+    const roster = await read();
+    if (!Array.isArray(roster)) return null;
+    const swarmMod = require('./engine/swarm');
+    try { calibrateSwarmAllowances(roster); } catch { /* the limit in tokens still holds */ }
+    return swarmMod.sweepOnce(swarmMod.sweepRows(roster), swarmSweepDeps(roster, fresh));
+  } finally { swarmSweepBusy = false; }
+}
+function swarmSweepDeps(roster, freshRoster) {
+  let fresh;
+  const actRoster = () => {
+    if (typeof freshRoster !== 'function') return roster;
+    if (fresh === undefined) { try { fresh = freshRoster(); } catch { fresh = null; } }
+    return Array.isArray(fresh) ? fresh : roster;
+  };
   return {
     readProfile: (n) => store.readProfile(n),
     writeProfile: (n, patch) => store.writeProfile(n, patch),
-    interrupt: (n) => chat.interrupt(n, roster),
-    stopHelpers: (n) => chat.stopHelpers(n, roster),
+    interrupt: (n) => chat.interrupt(n, actRoster()),
+    stopHelpers: (n) => chat.stopHelpers(n, actRoster()),
     /* #4354: Kosmos speaking, not the agent (marked), and stamped with the sweep's own `now`, the clock the pause's
        pausedAt was written with, so chat.noticeStands can never see the notice as older than its own pause. */
     say: (n, text, now) => keepAgentReply(n, text, Number.isFinite(now) ? new Date(now).toISOString() : undefined, { kosmos: true }),
@@ -33175,14 +33201,9 @@ function start(port = PORT) {
          lifts at local midnight. Its own ~1-minute timer, unref'd, best-effort, like
          the sweeps above (engine/swarm.js sweepOnce does the deciding). It types into
          panes, so it is gated on the live-execution opt-in like them: inert under test. */
-      const swarmSweep = setInterval(() => {
+      const swarmSweep = setInterval(async () => {
         if (!liveExecution.liveExecutionAllowed()) return; // inert under test / before opt-in
-        try {
-          const roster = safeRoster();
-          const swarmMod = require('./engine/swarm');
-          try { calibrateSwarmAllowances(roster); } catch { /* the limit in tokens still holds */ }
-          swarmMod.sweepOnce(swarmMod.sweepRows(roster), swarmSweepDeps(roster));
-        } catch { /* best-effort; the card still shows today's tokens against the limit */ }
+        try { await swarmSweepTick(); } catch { /* best-effort; the card still shows today's tokens against the limit */ }
       }, 60 * 1000);
       if (swarmSweep && typeof swarmSweep.unref === 'function') swarmSweep.unref();
       /* #3932: re-tell an agent once the person fixes what the project notice's Act row asked
@@ -34547,6 +34568,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   givePart, // #3595: the assign-and-tell path, exported so the Assigner's real write path is tested
   federateOut, // #3311: what leaves this computer for a federated room, exported so the agent arm is tested
   swarmSweepDeps, // #3564: the limit sweep's wiring, exported so it is tested
+  _swarmSweepTickForTest: swarmSweepTick,   // kosmos#9486 slice 5
   HOOK_RATE, // #1307: the webhook limits, so a test reads the number it asserts
   markGuide, // #3739: the guide row's mark and title, for its tests
   withCardWords, // #7004: the card word and tone on the finished rows, for its tests
