@@ -96,22 +96,34 @@ const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
    five real Codex agents (12-05): the file holds the check's message as the agent received it and a turn-complete
    entry when that turn ends. So: both there, answered; the message there and no turn end after it, a missing answer
    (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
-   the input box moved nothing in it for 50 s). No file to read: as before, not known. */
-function fromSession(row, s, a) {
+   the input box moved nothing in it for 50 s). No file to read: as before, not known.
+   Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
+   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
+   standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
+   the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing. */
+function fromSession(s, a) {
   if (!a || a.found !== true) return null;
-  if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(s && s.found === true && s.at ? s.at : a.receivedAt, a.completeAt), words: 'answered' };
+  const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;
+  if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
   if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
 function outcome(row, s, runsNow, sessionAnswer, id) {
+  if (row.answered) return row.answered;
+  const old = fromRecord(row, s, runsNow);
+  if (old.kind === 'answered' || row.turnReports !== false || !row.msg || row.refused || typeof sessionAnswer !== 'function') return old;
+  if (s && s.found === true && (s.unsubmitted === true || s.waitStanding === true || s.status === 'not_delivered' || s.status === 'session_ended')) return old;
+  let a = null;
+  try { a = sessionAnswer(row.session, 'Answer check ' + id + ','); } catch { a = null; }
+  const read = fromSession(s, a);
+  if (!read) return old;
+  if (read.kind === 'answered') { row.answered = read; return read; }
+  // A window that is no longer a running agent is a missing answer whatever its file holds, unless it had answered.
+  if (typeof runsNow === 'function' && runsNow(row.session) === false) return old;
+  return read;
+}
+function fromRecord(row, s, runsNow) {
   const blind = row.turnReports === false;   // nothing reports this agent's turn ends
-  if (blind && row.msg && !row.refused && typeof sessionAnswer === 'function' && !(s && s.found === true && (s.status === 'not_delivered' || s.status === 'session_ended'))) {
-    let a = null;
-    try { a = sessionAnswer(row.session, 'Answer check ' + id + ','); } catch { a = null; }
-    const read = fromSession(row, s, a);
-    // A window that is no longer a running agent is a missing answer whatever its file holds, unless it had answered.
-    if (read && (read.kind === 'answered' || !(typeof runsNow === 'function' && runsNow(row.session) === false))) return read;
-  }
   /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
      no session end either), which is a missing answer. */
   const notKnown = (words) => (typeof runsNow === 'function' && runsNow(row.session) === false

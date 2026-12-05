@@ -347,29 +347,32 @@ function read(dir, home) {
 
 /* kosmos#9496: did this agent take a message in, and finish a turn after it? Measured on five real Codex agents
    (12-05): the session file records the message as the agent received it (a response_item, role user, its text
-   whole), then a task_complete when the turn ends. The token_count mark is NOT an answer: Codex writes one after
-   each tool result, and one landed 6 ms BEFORE a message sent into a running turn was recorded.
+   whole), then the agent's words (a response_item, role assistant), then a task_complete when the turn ends. The
+   token_count mark is NOT an answer: Codex writes one after each tool result, and one landed 6 ms BEFORE a message
+   sent into a running turn was recorded.
+   Review 1: a turn end counts only when the agent SAID something since the message and no error entry lies between.
+   What a turn that fails (signed out, a limit, no network) writes was not measured; one that ends with no words from
+   the agent, or after an error, is not taken as an answer, and a later turn that does end well still is.
    `needle` is words only that message holds (the check's own id). Returns { found: false } when no session file
    can be read for the folder; else { found: true, receivedAt, completeAt }, each an ISO time or null.
-   Only the file's last ANSWER_TAIL bytes are read: a check is kept for half an hour, and an agent that wrote more
-   than that since the message reads as not having it, which is a missing answer, never a false one. */
+   Which file (review 1): the newest session for the folder first, as read() takes; when it does not hold the message,
+   the next few for the same folder (a run the agent started in its own folder writes a newer one), ANSWER_FILES at most.
+   Only each file's last ANSWER_TAIL bytes are read. An agent that wrote more than that since the message reads as
+   not having it: a healthy agent shown as missing, so the caller keeps an answer once it has read one. */
 const ANSWER_TAIL = 4 * 1024 * 1024;
-function answerTo(dir, home, needle) {
-  const want = String(needle || '');
-  if (!want) return { found: false };
-  const found = forWorkdir(dir, home);
-  if (!found) return { found: false };
+const ANSWER_FILES = 5;
+function answerIn(file, want, tail) {
   let text;
-  try {
-    const st = fs.statSync(found.file);
-    const from = Math.max(0, st.size - ANSWER_TAIL);
-    text = readBytes(found.file, from, st.size).toString('utf8');
-    if (from > 0) text = text.slice(text.indexOf('\n') + 1);   // the first line is cut: not a row
-  } catch { return { found: false }; }
+  const st = fs.statSync(file);
+  const from = Math.max(0, st.size - tail);
+  // A read that starts inside a line leaves a piece of one first: it does not parse, so it is no row (no need to drop it,
+  // and dropping it would lose a whole row when the read starts exactly on one).
+  text = readBytes(file, from, st.size).toString('utf8');
   let receivedAt = null;
   let completeAt = null;
+  let said = false;
   for (const line of text.split('\n')) {
-    if (receivedAt === null ? !line.includes(want) : !line.includes('task_complete')) continue;
+    if (receivedAt === null ? !line.includes(want) : !(line.includes('task_complete') || line.includes('assistant') || line.includes('error'))) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (!row || typeof row !== 'object' || !row.payload || typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) continue;
@@ -378,9 +381,29 @@ function answerTo(dir, home, needle) {
       // The agent's own words can quote the id; only a message it was GIVEN counts.
       if (row.type === 'response_item' && p.type === 'message' && p.role === 'user' && Array.isArray(p.content)
         && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) receivedAt = row.timestamp;
-    } else if (row.type === 'event_msg' && p.type === 'task_complete') { completeAt = row.timestamp; break; }
+    } else if (row.type === 'response_item' && p.type === 'message' && p.role === 'assistant') { said = true; }
+    else if (row.type === 'event_msg' && typeof p.type === 'string' && /error/.test(p.type)) { said = false; }
+    else if (row.type === 'event_msg' && p.type === 'task_complete') {
+      if (said) { completeAt = row.timestamp; break; }
+    }
   }
-  return { found: true, receivedAt, completeAt };
+  return { receivedAt, completeAt };
+}
+function answerTo(dir, home, needle, tail) {
+  const want = String(needle || '');
+  if (!want || !dir) return { found: false };
+  const mine = trust.canonicalOnDisk(path.resolve(dir));
+  let read = 0;
+  for (const file of rollouts(home)) {
+    const meta = metaOf(file);
+    if (!meta || !meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
+    let a;
+    try { a = answerIn(file, want, tail > 0 ? tail : ANSWER_TAIL); } catch { if (read === 0) return { found: false }; break; }
+    read += 1;
+    if (a.receivedAt) return { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt };
+    if (read >= ANSWER_FILES) break;
+  }
+  return read ? { found: true, receivedAt: null, completeAt: null } : { found: false };
 }
 
 /* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */
