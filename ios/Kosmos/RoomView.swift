@@ -743,7 +743,12 @@ struct RoomView: View {
     // Live and fresh, as the Agents tab decides "not updating" (review 2: fresh alone stays true while unreachable).
     private var statusCurrent: Bool { if case .live = client.phase { return client.fresh } else { return false } }
     private var workingNow: [String] {
-        statusCurrent ? Board.workingNames(members: project.members.map(\.session), agents: client.agents, project: project.id,
+        #if DEBUG
+        // kosmos#9644 (Josh 12-05 07:13, "I couldn't type in the input field" while an agent was working):
+        // KOSMOS_SAMPLE_ROOM_WORKING=1 shows Eli working in the sample room.
+        if RoomStore.sample && ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_WORKING"] == "1" { return ["Eli"] }
+        #endif
+        return statusCurrent ? Board.workingNames(members: project.members.map(\.session), agents: client.agents, project: project.id,
                                            spokeSinceStatus: store.spokeSince(client.updatedAt, in: project.id)) : []
     }
     @ViewBuilder private var workingLine: some View {
@@ -1008,10 +1013,11 @@ struct RoomView: View {
     // The handlers below sit on the choice, not inside either list: opening the archive or a search swaps the UIKit list for
     // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
     // The UIKit list draws the live room and a search box with nothing typed yet; a search that filters and the archive draw
-    // the old list (until slice 2). Opening the magnifier alone keeps the reader's place (review 2).
+    // the old list. Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit && archiveShown == nil && !searching }
 
-    // In a Release build of slice 1 roomUIKit is false, so the room never swaps lists and the handlers below stand down.
+    // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false, so the room never swaps lists and the
+    // handlers below stand down.
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
@@ -1048,16 +1054,20 @@ struct RoomView: View {
             }
     }
 
-    // kosmos#9644: which list draws a room. There is no Settings switch (kosmos#9857, Josh 12-03), so a build is the only way
-    // back: slice 1 leaves rooms on the old list, and slice 2 (the new list's blank check, search on it, the return from the
-    // archive) turns the new list on. Debug only, for UI checks: KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else
-    // the old one).
+    // kosmos#9644: which list draws a room. The new list, since Josh's build 84 room (12-05 07:09 to 07:21: the room going
+    // to "Loading the conversation" as he typed, a post drawn hard left, a box that took no typing) was the old list failing
+    // (Splinter 07:19). The way back is a row under Settings > Diagnostics, shown only while diagnostics are shown (not a
+    // list switch in Settings for everyone, kosmos#9857). Search and the archive still draw the old list (uikitShowing).
+    // Debug only, for UI checks: KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else the old one), and a sample run
+    // that does not name one keeps the old list its checks were written on.
+    static let earlierListKey = "kosmos.rooms.earlierList"
     static func uikitRoomChosen() -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let v = env["KOSMOS_SAMPLE_ROOMLIST"] { return v == "1" }
+        if env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
         #endif
-        return false
+        return !UserDefaults.standard.bool(forKey: earlierListKey)
     }
 
     // kosmos#9644 slice 1: the live room on the chat's UIKit list (ChatList, #8221), which moved direct chats from about one

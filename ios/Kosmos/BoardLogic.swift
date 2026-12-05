@@ -97,6 +97,9 @@ enum Board {
     /// The value when the person never set it. Both views that read the switch start from this one constant.
     static let showDiagnosticsDefault = false
     static let diagnosticsSwitchWord = "Show diagnostic messages"
+    // kosmos#9644 (Splinter 12-05 07:19): the way back to the old room list, shown only while diagnostic messages are.
+    static let roomsEarlierWord = "Project rooms on the earlier list"
+    static let roomsEarlierFooter = "Only for comparing, if a project room misbehaves. Applies to the next room you open."
     static let diagnosticsFooter = "Shows a short note on the Agents tab when the app closes a chat by itself. It is for finding problems, and you can leave it off."
     /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
     static let diagnosticWord = "Diagnostic"
