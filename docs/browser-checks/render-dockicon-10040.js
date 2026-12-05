@@ -7,7 +7,9 @@
  * icon) outranked the tile's class-only `.s7-app.s7-k .fc-k`, since an id beats classes. #10010 found the same on the
  * Windows taskbar tile; render-runmark-10010.js's icon arm is the pattern.
  *
- * Control: with the tile's rule put back without `#firstrun` (the drawing before this card) the icon arm fails.
+ * Arms: the icon is 40x40 and inside its tile. Control: a 42px rule forced onto the tile icon (the size main drew)
+ * makes the icon arm fail; that it reached the icon on main itself was measured by running this check on main's
+ * code (6 FAIL), recorded in the plan.
  *
  * Hermetic: web/index.html over file://, no board; the page's fetches are stubbed before it loads.
  *
@@ -22,8 +24,8 @@ const PAGE = require('node:url').pathToFileURL(nodePath.join(__dirname, '..', '.
 const fails = [];
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
 
-/* In the page: stamp the Mac, show the success screen's dock, and measure the Kosmos tile and its icon. `old` puts
-   back the drawing before this card: the header icon's 42px reaching the tile's icon. */
+/* In the page: stamp the Mac, show the success screen's dock, and measure the Kosmos tile and its icon. `old` forces
+   the size main drew (42px) onto the tile's icon, for the control. */
 const SETUP = ({ theme, old }) => {
   const meta = document.querySelector('meta[name="kosmos-platform"]');
   if (meta) meta.setAttribute('content', 'darwin');
@@ -47,6 +49,7 @@ const SETUP = ({ theme, old }) => {
   return {
     drawn: box.width > 0 && box.height > 0 && !!ib && ib.width > 0,
     inFirstrun: !!tile.closest('#firstrun'),
+    iconSize: ib ? [Math.round(ib.width), Math.round(ib.height)] : null,
     iconInTile: !!ib && ib.left >= box.left - 0.5 && ib.top >= box.top - 0.5 && ib.right <= box.right + 0.5 && ib.bottom <= box.bottom + 0.5,
     says: (ib ? 'icon ' + Math.round(ib.width) + 'x' + Math.round(ib.height) : 'no icon') + ' in tile ' + Math.round(box.width) + 'x' + Math.round(box.height),
   };
@@ -74,9 +77,10 @@ const SETUP = ({ theme, old }) => {
     if (r.error) { say(false, label + ': ' + r.error); continue; }
     say(r.drawn && r.inFirstrun, label + ': the Kosmos dock tile and its icon are drawn, inside the first-run screen');
     say(r.iconInTile, label + ': the Kosmos icon stays inside its tile (the first-run header icon rule does not reach it)', r.says);
+    say(!!r.iconSize && r.iconSize[0] === 40 && r.iconSize[1] === 40, label + ': the Kosmos icon is the tile rule\'s 40x40', r.says);
   }
   const old = await read('light', 'light', true);
-  say(!old.error && old.iconInTile === false, 'CONTROL: with the header icon\'s 42px put back on the tile icon, the icon arm fails', old.error || old.says);
+  say(!old.error && old.iconInTile === false, 'CONTROL: with 42px forced onto the tile icon, the icon arm fails', old.error || old.says);
   say(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
   console.log(fails.length ? 'FAILED: ' + fails.length : 'ALL PASS');
