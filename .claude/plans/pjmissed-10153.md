@@ -16,3 +16,11 @@ Stacked on missedtell-10146 (PR #10156), which counts these tasks for the app ic
 
 ## Weakest premise
 The label "Missed run" is mine, not design's: Mona Lisa is asked. Changing it is one string in each place.
+
+## Review 1
+- A test for the person-reviewed path (#4787), which no test covered.
+- Comments name the new case (pjNeedsPerson, the iPhone's word order).
+- Accepted: the summary walks each open repeating task on every projects list; about 38 ms at 50 projects of 40
+  repeating tasks with 200 long down times, 1 ms with none. Join the down times once per list if it ever shows.
+
+## Design (Mona Lisa, 12-05 17:55): "Missed run" is right, and its ranking.
