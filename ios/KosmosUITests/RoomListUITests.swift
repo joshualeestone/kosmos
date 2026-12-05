@@ -300,8 +300,10 @@ final class RoomListUITests: XCTestCase {
         let view = app.buttons["View archive"]
         XCTAssertTrue(view.waitForExistence(timeout: 5), "the boundary row has no View archive")
         view.tap()
-        let back = app.buttons["Back to the room"]
-        XCTAssertTrue(back.waitForExistence(timeout: 10), "the archive did not open")
+        // Two buttons say it (the archive's header and the bar in place of the box); both run backToRoom, so the hittable one.
+        let backs = app.buttons.matching(NSPredicate(format: "label == 'Back to the room'"))
+        XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 10), "the archive did not open")
+        guard let back = backs.allElementsBoundByIndex.first(where: { $0.isHittable }) else { return XCTFail("no Back to the room on screen") }
         // The archive is the old list: the UIKit list is gone while it shows, so coming back is a new list (the case under test).
         XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForNonExistence(timeout: 5), "the UIKit list stayed up under the archive")
         back.tap()
