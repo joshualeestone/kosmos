@@ -6503,6 +6503,9 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
+  // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session signs in again, and
+  // recently (REMOTE_STEP_UP_OUTLIVES). The page's ?check=1 look is the same route, so it meets the same answer first.
+  'GET /api/export/download',
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
   // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
@@ -6571,7 +6574,7 @@ const REMOTE_STEP_UP_PATTERNS = [
    the window. What OUTLIVES it asks for a code from the last ten minutes: a route that hands the window something it
    can carry away, or lets another party in. Letting in a device is held to that in remoteAllowCheck; these are the
    others. Turning personal backup on, or making its key again, answers the recovery code. */
-const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key']);
+const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key', '/api/export/download']);
 function needsRemoteStepUp(pathname, method) {
   if (REMOTE_STEP_UP_EXACT.has(method + ' ' + pathname)) return true;
   // A gated path is gated for every writing method but DELETE, so a later PUT or PATCH handler on it is covered too.
@@ -9199,31 +9202,34 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    // A keyed download (DL_KEY_REQS) is the page's own: its key was minted by a board-token POST for this exact address,
+    // and a keyed navigation carries neither Sec-Fetch-Site nor Origin, so isViaScreen alone would refuse it.
+    if (!isViaScreen(req) && !DL_KEY_REQS.has(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
-    /* The page's look beside the click says what the click will meet: nothing to export, or more than one zip holds
+    const now = new Date();   // one date for the file's name and LEFT-OUT.txt
+    const headers = {
+      'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
+      'content-disposition': attachmentDisposition('Kosmos-' + require('./engine/dataexport').localDate(now) + '.zip'),
+      'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
+    };
+    /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
        (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
        already hold the place. */
-    if (isDownloadCheck(req)) {
+    if (isDownloadCheck(req) || req.method === 'HEAD') {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {
         if (!s.ok) { refuseDownload(req, res, s.because, 409); return; }
         if (s.tooLarge) { refuseDownload(req, res, 'this Kosmos holds ' + s.tooLarge, 413); return; }
+        if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
         res.writeHead(204, { 'cache-control': 'no-store' }); res.end();
       }).catch(() => refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500));
       return;
     }
     if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
-    const headers = {
-      'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
-      'content-disposition': attachmentDisposition('Kosmos-' + require('./engine/dataexport').localDate(new Date()) + '.zip'),
-      'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
-    };
-    if (req.method === 'HEAD') { res.writeHead(200, headers); res.end(); return; }
     EXPORT_IN_FLIGHT = true;
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
@@ -9231,10 +9237,10 @@ const server = http.createServer(async (req, res) => {
       if (!started) { started = true; res.writeHead(200, headers); }
       return zipPut(res, buf);
     };
-    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone })
+    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now })
       .then(() => { if (!res.writableEnded) res.end(); })
       .catch((err) => {
-        if (!started && !res.headersSent) { refuseDownload(req, res, String((err && err.message) || 'the download could not be made'), 409); return; }
+        if (!started && !res.headersSent) { refuseDownload(req, res, (err && err.said) ? err.message : 'the download could not be made', 409); return; }   // only the engine's own sentences reach the page
         if (!res.destroyed) res.destroy();
       })
       .finally(() => { EXPORT_IN_FLIGHT = false; });
