@@ -292,7 +292,13 @@ test('kosmos#10032: a saved trust with an unfinished restart does not say "Nothi
   assert.equal(sb.because, 'Its folder trust is saved. This board is a sandbox and did not create alice.', JSON.stringify(sb));
   const notStarted = { outcome: 'refused', steps: [], because: 'it was not started: it is quiet hours. Nothing was changed.' };
   assert.equal(answer(notStarted, wrote).because, 'Its folder trust is saved. It was not started: it is quiet hours.');
-  /* An agent's name is never re-cased: "alice" above stays "alice". */
+  /* An agent's name is never re-cased: "alice" above stays "alice", and nor does one that starts like a word. */
+  assert.equal(answer({ outcome: 'refused', steps: [], because: 'its-bot is not running. Nothing was changed.' }, wrote).because,
+    'Its folder trust is saved. its-bot is not running.');
+  /* The routes answer through these helpers (the tests above call them directly, so pin the calls). */
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /sendJson\(res, out\.outcome === removal\.OUTCOME\.REFUSED \? 400 : 200, trustRestartAnswer\(out, trusted\)\);/, 'trust-and-restart no longer answers through trustRestartAnswer');
+  assert.match(src, /because: savedThenWhy\('Your answer is saved\.', out\) \}\);/, 'decline-imports no longer answers through savedThenWhy');
 
   /* Controls: nothing was written, so the restart's sentence is true and stays. */
   for (const t of [{ wrote: false, because: 'no job' }, { wrote: true, runner: 'claude', already: true }, undefined]) {

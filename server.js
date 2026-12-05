@@ -8894,7 +8894,7 @@ function trustRestartAnswer(out, trusted) {
 /* kosmos#10032 review 1: "<what was saved>. <the restart's reason>", with that reason's own "Nothing was changed." left
    out. Most restart reasons begin with an ordinary word ("it was not started", "we could not close ..."), raised here
    to start the sentence; one that begins with an agent's name keeps it as written (a name is never re-cased). */
-const SAVED_THEN_RAISE = /^(it|its|we|this|that|there|the|something|nothing|your|our)\b/;
+const SAVED_THEN_RAISE = /^(it|its|we|this|that|there|the|something|nothing|your|our)(?= )/;   // a space after: 'its-bot' is a name
 function savedThenWhy(lead, out) {
   const why = switchRestartWhy(out, { keepNextStep: true }) || '';
   return (lead + ' ' + (SAVED_THEN_RAISE.test(why) ? why.charAt(0).toUpperCase() + why.slice(1) : why)).trim();
