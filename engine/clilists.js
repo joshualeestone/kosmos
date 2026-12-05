@@ -71,7 +71,7 @@ function cantTellOf(a) {
 /* `lastReport` (kosmos#7977): the agent's latest self-report for a "Can't tell" card, as the route makes it: { state, at }
    when it has one, { never: true } only when it has no record at all (never for a record that could not be read, review
    1), else null. Its state and time travel, never its words. */
-function rosterRow(a, lastReport, signin, now = Date.now()) {
+function rosterRow(a, lastReport, signin, now = Date.now(), update = null) {
   const row = { name: a.name, role: (a.profile && a.profile.role) || a.role || null, state: a.cardWord || null };
   row.model = modelWordsOf(a);   // kosmos#8665: the card's model line, in its words
   /* kosmos#9977: the board's login notice (status loginAdvisories, #3532) for one of our own cards. Only the date, the
@@ -85,6 +85,12 @@ function rosterRow(a, lastReport, signin, now = Date.now()) {
       else if (signin.expired !== true) row.signinStopUnknown = true;   // ended by the clock before the notice was re-read
     }
     if (typeof signin.email === 'string' && signin.email) row.signinAccount = signin.email;
+  }
+  /* kosmos#9977 slice 3: an update to its Claude Code that waits for its restart (status clientUpdates). Versions only. */
+  const ver = (v) => typeof v === 'string' && /^\d+(?:\.\d+){1,3}$/.test(v);
+  if (a.isNamedOurs === true && update && typeof update === 'object' && ver(update.running) && ver(update.installed)) {
+    row.clientRunning = update.running;
+    row.clientInstalled = update.installed;
   }
   if (row.state === CANT_TELL && a.isNamedOurs === true) {
     row.cantTell = cantTellOf(a);
@@ -146,6 +152,9 @@ function stateLines(a) {
     lines.push('  last report: ' + a.lastReportState.replace('_', ' ') + ' at ' + when(a.lastReportAt));
   } else if (a.cantTell && a.neverReported === true) lines.push('  it has never reported to this board');
   if (Number.isInteger(a.restartsLately)) lines.push('  restarted ' + a.restartsLately + ' times in the last half hour, stopping within minutes each time');
+  if (typeof a.clientRunning === 'string' && typeof a.clientInstalled === 'string') {   // kosmos#9977 slice 3
+    lines.push('  it runs Claude Code ' + oneLine(a.clientRunning) + '; ' + oneLine(a.clientInstalled) + ' is installed and takes over when the agent restarts');
+  }
   if (typeof a.signinEndsAt === 'string') {   // kosmos#9977
     const acct = typeof a.signinAccount === 'string' && a.signinAccount ? ' (' + oneLine(a.signinAccount) + ')' : '';
     const again = 'the person signs in again in Settings, AI Models';
