@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: macinuse-9827
-diff_hash: cfc032c0d2ddcb19a973c41fcce514d842e44b6f9ed52c8d21665e1e93c79a99
+diff_hash: 43b3e6fac9cdd8419f2b9be27d9bad42aabf095df986df5595c5a03c9716bd7f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T19:49:37Z
@@ -49,3 +49,6 @@ converged: true
 **Re-hashed after review:** only .claude/plans/macinuse-9827.md (the plan) was added after round 5; no code changed.
 
 **Weakest premise:** the cause of Josh's report (an old app on his laptop) is reasoned from code, not measured; this branch's log is what will measure it once the mini runs the release.
+
+
+**Re-hashed 12-05 14:49 after CI red on dc02a316e4**, three repo-wide checks: three box sentences said "this Mac" (now "this computer", Josh's #1004 rule); server.macinuse-9827.test.js now requires tmpscope first (#9104); and the box's button-loop variable `msg` was renamed `said`, so render-unread-edge-3743 and render-agentdm-3414's surface token is untouched (#2518 gate now 0). Wording and a rename, no behaviour change; the 9827 tests, the three failed lints and 30 repo-wide lint files pass (651 tests).
