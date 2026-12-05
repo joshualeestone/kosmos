@@ -139,6 +139,36 @@ test('kosmos#9980 review 1 (controls): a forward journal for this version beats 
   } finally { clearJournal(); }
 });
 
+/* Review 2: after a rollback the OLDER build's page runs, and it may not know rolledBack. So the rollback press (in the
+   newer build) records the version rolled back to as seen; every page returns quietly when seen === current. */
+test('kosmos#9980 review 2: the rollback press raises the seen record to the version rolled back to, never lowers it', () => {
+  const { seenAfterRollback } = require('./engine/whatsnew');
+  const { newer } = update;
+  assert.deepEqual(seenAfterRollback({ version: '0.8.40' }, '0.8.46', newer), { version: '0.8.46' }, 'the measured case: 0.8.40 is not raised to 0.8.46');
+  assert.deepEqual(seenAfterRollback(null, '0.8.46', newer), { version: '0.8.46' }, 'no record is not written');
+  assert.deepEqual(seenAfterRollback({ version: '0.8.40', highlightsFor: '0.8.39' }, '0.8.46', newer), { version: '0.8.46', highlightsFor: '0.8.39' }, 'the dismissed highlights were dropped');
+  assert.equal(seenAfterRollback({ version: '0.8.47' }, '0.8.46', newer), null, 'a newer seen record was lowered (a rollback that does not take would then announce 0.8.47 again)');
+  assert.equal(seenAfterRollback({ version: '0.8.46' }, '0.8.46', newer), null, 'an equal record was rewritten');
+  assert.equal(seenAfterRollback({ version: '0.8.9' }, '0.8.10', newer).version, '0.8.10', 'versions compared as text');
+  assert.equal(seenAfterRollback({ version: '0.8.40' }, 'not-a-version', newer), null);
+});
+
+test('kosmos#9980 review 2: an OLD page (no rolledBack in its answer) opens nothing once the press recorded the version', async () => {
+  const r = await check({ current: '0.8.46', seen: '0.8.46', highlights: H1 });
+  assert.deepEqual(r.opened, [], 'the old page announced the version the press recorded as seen');
+});
+
+test('kosmos#9980 review 2: the rollback route records the version as seen only after the rollback has started', () => {
+  const server = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
+  const at = server.indexOf("if (pathname === '/api/update/rollback' && req.method === 'POST')");
+  assert.notEqual(at, -1);
+  const route = server.slice(at, server.indexOf("say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });", at));
+  const began = route.indexOf('try { updates.beginRollback(); }');
+  const seen = route.indexOf("require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer)");
+  assert.ok(began !== -1 && seen > began, 'the seen record is not raised after beginRollback in the rollback route');
+  assert.match(route.slice(seen), /store\.saveFlushed\(seenFile, JSON\.stringify\(next\) \+ '\\n'\)/);
+});
+
 test('kosmos#9980: /api/whats-new carries rolledBack only when the engine says so', () => {
   const server = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const at = server.indexOf("if (pathname === '/api/whats-new' && (req.method === 'GET' || req.method === 'HEAD'))");

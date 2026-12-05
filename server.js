@@ -20609,6 +20609,16 @@ const server = http.createServer(async (req, res) => {
         say(500, { error: UPDATE_PRESS_FAILED.rollback });
         return;
       }
+      /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
+         older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
+         raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. */
+      try {
+        const seenFile = path.join(store.ROOT, 'seen-version.json');
+        let rec = null;
+        try { rec = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch { rec = null; }
+        const next = require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer);
+        if (next) { fs.mkdirSync(store.ROOT, { recursive: true }); store.saveFlushed(seenFile, JSON.stringify(next) + '\n'); }
+      } catch { /* the rolled-back page decides as before */ }
       say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });
       return;
     } catch (err) {
