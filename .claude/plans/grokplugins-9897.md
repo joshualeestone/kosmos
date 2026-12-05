@@ -48,8 +48,8 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 
 ## Tests
 
-- `engine/grokplugins.test.js`: 41 (names, the merge on each file shape, refusals, the write, and one for each
-  finding of reviews 1 to 3).
+- `engine/grokplugins.test.js`: 43 (names, the merge on each file shape, refusals, the write, and one for each
+  finding of reviews 1 to 4).
 - `supervisor.grokplugins-9897.test.js`: 10, running the shipped launcher with a fake tmux and a fake grok. With the
   launcher's call removed, 6 of the first 8 failed when I removed it (the two that passed are the controls for another
   runner and for no engine); not measured again with the two tests added in review 1.
@@ -108,3 +108,19 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 - Minor, not changed: the escapes `\e` and `\xHH`, which only TOML 1.1 has, are refused. If Grok's reader is 1.1 a
   file using them is left alone and the log says so.
 - Nit, not changed: a settings key that starts with `@` and has no second one is taken whole as the name.
+
+## Review round 4 (blind): nothing in the merge or the write; one hang at the edge, fixed
+
+- **A named pipe where a Claude settings file belongs held the call forever**, and the launch with it, with nothing
+  in the log. Fixed: only a plain file is opened; anything else is reported as unread. A test runs the read in a
+  child with a time limit.
+- **No time limit on the call**, not changed: a Claude home on a dead network mount would hold it, as it would hold
+  the supervisor's own reads of the same folders and the `groksettings.js` call beside it. Weakest premise of that
+  call: that nobody keeps a Claude home on such a mount. What would change my mind: one report of a held launch.
+- Tests depended on the machine (its managed settings, and `.claude` settings above the temporary folder). Fixed:
+  the unit tests pass no managed file, and both files take out whatever the machine itself contributes.
+- A key with no name in it is now counted as left out.
+- Measured by that round: 50 runs change nothing after the first (bytes, mode, inode, mtime); alternating name sets
+  only grow the list; modes kept; no temporary file left; 25 to 31 ms a run; 2,000 more generated documents, 0
+  wrong. A read-only config file in a writable folder is still replaced (its mode kept): the rename does not need
+  the file's own write bit.
