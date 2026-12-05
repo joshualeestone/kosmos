@@ -67,6 +67,7 @@ test('nothing is printed for an empty answer, an older board\'s JSON, a refusal,
   for (const [name, answer] of Object.entries(cases)) {
     const r = await runMain(answer);
     assert.equal(r.code, 0, name);
+    assert.ok(r.calls.some((u) => u.endsWith('/api/undo/keep?as=hook')), name + ': the keep call was never made, so this case tests nothing');
     assert.equal(r.out, '', name + ' printed: ' + r.out);
   }
 });

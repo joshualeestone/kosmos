@@ -258,7 +258,10 @@ function keepRequestFor(evt, platform) {
  * answer is the PreToolUse JSON telling this agent another agent wrote the file minutes ago, or an empty body. That
  * line comes back as `hook`, or '' for anything else (an older board answers JSON, which is not passed on).
  */
-const KEEP_BODY_MS = 1000;      // kosmos#9976: the most an answer's body is waited for once its headers are in
+/* kosmos#9976: the most an answer's body is waited for once its headers are in. The board writes the notice with its
+   headers in one go, so a healthy answer is whole at once; this only bounds a stalled one. 500 ms, not more: #8014's
+   spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it (review 1). */
+const KEEP_BODY_MS = 500;
 const KEEP_BODY_BYTES = 4096;   // and the most read of it: the notice is one line, well under this
 const KEEP_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse"';
 /** kosmos#9976: the answer's body as text, read for at most `ms` and `max` bytes, then the rest cancelled, so a body

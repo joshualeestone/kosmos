@@ -11,12 +11,12 @@ nothing.
 ## Done when
 1. `keepCopy` asks `POST /api/undo/keep?as=hook`, reads the answer within its existing timeout, and the hook prints
    the PreToolUse JSON when the board gives one, alone on one line; anything else prints nothing.
-2. A body that never finishes holds the edit for at most KEEP_BODY_MS (1 s) after its headers, prints nothing, and
+2. A body that never finishes holds the edit for at most KEEP_BODY_MS (500 ms) after its headers, prints nothing, and
    does not hold the run (#8014's stalled-body test, and this change's own, both bounded).
 3. `engine/kosmos-report-hook.exit-8014.test.js` and this change's spawn tests run on the real Windows runner.
 
 ## Design
-- **The body is read only on a 200**, through `readBounded`: at most KEEP_BODY_MS (1000 ms) and KEEP_BODY_BYTES
+- **The body is read only on a 200**, through `readBounded`: at most KEEP_BODY_MS (500 ms) and KEEP_BODY_BYTES
   (4096), then the rest is cancelled. A refusal is cancelled unread, as before. The fetch's own abort (the 3 s keep
   bound) still covers the whole call.
 - **Passed on only when it is one PreToolUse hook JSON line** (`keepHookLine`), as the Mac CLI and hook check: an
@@ -27,10 +27,11 @@ nothing.
   windows-tests-1777's only-by-line list.
 
 ## Cost, named
-A board whose keep answer stalls mid-body now holds the edit up to 1 s more than on main (main cancelled at once).
-Within the 3 s keep bound, and only when the board is already misbehaving. Rejected: a shorter body bound (the
-notice is worked out before the answer, so a healthy board's body arrives with its headers; 1 s leaves room on a
-loaded Windows box without nearing #8014's 1950 ms tail bound).
+A board whose keep answer stalls mid-body now holds the edit up to 500 ms more than on main (main cancelled at once).
+Within the 3 s keep bound, and only when the board is already misbehaving: the board writes the notice with its
+headers in one go, so a healthy answer is whole at once. Rejected: 1 s (the first draft). #8014's spawn test allows
+1950 ms after the keep call, and 1 s left a loaded Windows runner (#8968 saw a 2x slowdown) under 1 s for the next
+proof and request (review 1).
 
 ## Rejected
 - Reading the body with `res.text()` as takeFileNotices does: unbounded on a stalled body until the 3 s abort, which
