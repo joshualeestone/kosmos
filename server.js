@@ -3205,9 +3205,10 @@ function policySummaries(r) {
    looping agent cannot spam a task's people. This is a rate limit, so an in-memory
    rolling window is sufficient (a restart resets it, which only ever frees a caller,
    never wrongly blocks one) -- unlike the task-CREATION valve, which counts persisted
-   tasks because those must survive a restart. CAP process task-messages per hour,
-   fleet-wide, matching the task-creation valve's spirit. */
-/* #3959: the default was 30 an hour; it is now the shared runaway breaker (engine/runaway.js).
+   tasks because those must survive a restart. CAP process task-messages per hour, for each
+   agent (kosmos#9936; it was fleet-wide, and a busy hour of many agents spent it for everyone). */
+/* #3959: the default was 30 an hour; it is now the runaway breaker's number (engine/runaway.js), counted for each agent
+   (kosmos#9936).
    An operator's AGENT_WORKFORCE_TASK_MSG_CAP still wins. Read by taskMsgCapFrom:
      - a whole number of 0 or more is the cap, and 0 means agent task messages are switched off
        (so `>= 0`, never `|| default`, which would turn a deliberate 0 into the default);
@@ -3229,13 +3230,21 @@ function setTaskMsgCapForTests(n) {
   TASK_MSG_CAP_PER_HOUR = taskMsgCapFrom(n === undefined ? process.env.AGENT_WORKFORCE_TASK_MSG_CAP : n);
 }
 const TASK_MSG_WINDOW_MS = AGENT_RUNAWAY_WINDOW_MS; // the breaker's own window
+/* kosmos#9936: counted for each agent, not for all agents together. The breaker stops a loop, and a loop is one
+   agent; a shared count let a busy hour of many agents spend it and refuse everyone's task replies. Each entry is
+   { at, who }: `who` is the sender's name folded to lower case, or '' for a sender Kosmos could not name (those count
+   together, as one unnamed agent, so a tokenless loop is still stopped). */
 let taskMessageSends = [];
 let taskMessageOnly = [];   // #7408 review 7: one per message (taskMessageSends also holds one per agent `to` added), for the words
-/* null to allow, or { because, retryAfterSecs }. The sentence names the limit, that it is shared
-   by all agents, and when it lifts; a cap of 0 says the messages are switched off instead. */
-function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
-  taskMessageSends = taskMessageSends.filter((t) => t >= now - TASK_MSG_WINDOW_MS);
-  taskMessageOnly = taskMessageOnly.filter((t) => t >= now - TASK_MSG_WINDOW_MS);
+const taskMsgWho = (who) => String(who || '').trim().toLowerCase();
+/* null to allow, or { because, retryAfterSecs }. The sentence names the limit, that it is each agent's own,
+   and when it lifts; a cap of 0 says the messages are switched off instead. */
+function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who = '') {
+  taskMessageSends = taskMessageSends.filter((e) => e.at >= now - TASK_MSG_WINDOW_MS);
+  taskMessageOnly = taskMessageOnly.filter((e) => e.at >= now - TASK_MSG_WINDOW_MS);
+  const key = taskMsgWho(who);
+  const mine = taskMessageSends.filter((e) => e.who === key).map((e) => e.at);
+  const mineOnly = taskMessageOnly.filter((e) => e.who === key).length;
   if (TASK_MSG_CAP_PER_HOUR === 0) {
     // No retry time: waiting does not help while the cap is 0, so none is offered. It stays a 429,
     // not a 403, on purpose: both kosmos CLIs print the error text either way, and a 403 reads as
@@ -3246,10 +3255,10 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
       : 'agent task messages are switched off on this computer (AGENT_WORKFORCE_TASK_MSG_CAP is 0); the person can still send from the screen', retryAfterSecs: null };
   }
   const cap = TASK_MSG_CAP_PER_HOUR;
-  const sent = taskMessageSends.length;
+  const sent = mine.length;
   /* #7408 review 7: what the count holds, said truly: messages alone when no message named agents, otherwise both. */
-  const counted = sent === taskMessageOnly.length ? null
-    : sent + ' counted in the last hour (' + taskMessageOnly.length + (taskMessageOnly.length === 1 ? ' message' : ' messages') + ', and ' + (sent - taskMessageOnly.length) + ' for the agents they named)';
+  const counted = sent === mineOnly ? null
+    : sent + ' counted in the last hour (' + mineOnly + (mineOnly === 1 ? ' message' : ' messages') + ', and ' + (sent - mineOnly) + ' for the agents they named)';
   /* #7408 review 4-7: a message that adds agents with `to` costs 1 + extra, all counted before it is sent, so one
      message cannot pass the limit by its own list. Said in its own words, whether or not the limit is already reached,
      so a wait it is given is the wait for ITS cost (never one slot's, then a second refusal), and a list bigger than the
@@ -3258,24 +3267,24 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
   if (extra > 0) {
     const cost = 1 + extra;
     const costs = 'that message and the ' + extra + (extra === 1 ? ' agent' : ' agents') + ' it adds to tell count ' + cost
-      + ' toward the limit of ' + cap + ' task messages an hour, shared by all agents together (one per message, and one per agent a message names)';
+      + ' toward the limit of ' + cap + ' task messages an hour for each agent (one per message, and one per agent a message names)';
     if (cost > cap) {
       return { because: costs + ', so it can never fit; ' + (cap - 1 > 0 ? 'name at most ' + (cap - 1) + (cap - 1 === 1 ? ' agent' : ' agents') : 'send it without --to'), retryAfterSecs: null };
     }
     if (sent + cost <= cap) return null;
-    const oldest = taskMessageSends.slice().sort((a, b) => a - b);
+    const oldest = mine.slice().sort((a, b) => a - b);
     const freeAt = oldest[sent + cost - cap - 1] + TASK_MSG_WINDOW_MS;
     const secs = Math.min(TASK_MSG_WINDOW_MS / 1000, Math.max(1, Math.ceil((freeAt - now) / 1000)));
     const mins = Math.max(1, Math.ceil(secs / 60));
-    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent in the last hour'))
+    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent by this agent in the last hour'))
       // Review 8: naming fewer helps only while the message itself still fits; at the limit only waiting does.
       + ', so it would pass the limit; ' + (sent < cap ? (cap - sent - 1 > 0 ? 'name at most ' + (cap - sent - 1) + (cap - sent - 1 === 1 ? ' agent' : ' agents') : 'send it without --to') + ', or send it again' : 'send it again')
       + ' in about ' + mins + (mins === 1 ? ' minute' : ' minutes'), retryAfterSecs: secs };
   }
-  const plain = runawayRefusal(taskMessageSends, counted
+  const plain = runawayRefusal(mine, counted
     ? { noun: 'of the hourly task-message count (one per message, and one per agent a message named with --to)', did: 'used',
-      pausing: 'agent task messages', again: 'send task messages', screen: 'send them' }
-    : { noun: 'task messages', did: 'sent', pausing: 'agent task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap });
+      pausing: 'task messages', again: 'send task messages', screen: 'send them' }
+    : { noun: 'task messages', did: 'sent', pausing: 'task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap, perAgent: true });
   if (!plain) return null;
   // Review 7: a message that names agents was not sent from the screen, and the screen names nobody: no screen tail.
   const because = hasTo ? plain.because.replace(/; the person can still send them from the screen$/, '') : plain.because;
@@ -3284,10 +3293,11 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
 /* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
    agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
    limit allows). Checked before sending with every name in `to` counted (taskMessageRefusal's `extra`, review 4). */
-function taskMessageValveRecord(count = 1) {
-  const now = Date.now();
-  taskMessageOnly.push(now);
-  for (let i = 0; i < count; i += 1) taskMessageSends.push(now);
+function taskMessageValveRecord(count = 1, who = '') {
+  const at = Date.now();
+  const key = taskMsgWho(who);   // kosmos#9936: each agent's own count
+  taskMessageOnly.push({ at, who: key });
+  for (let i = 0; i < count; i += 1) taskMessageSends.push({ at, who: key });
 }
 
 /* #3951 (review round 5): the built route's own breaker, the same runaway breaker as task messages and parts (#4019,
@@ -30227,8 +30237,8 @@ const server = http.createServer(async (req, res) => {
         try {
           // One mark is one task message on the valve (as #768 spends one per message, whatever its audience), spent as it is admitted.
           told = await tellBuiltMark(id, out.task, by, panelessCaller(tokenSender), roster, () => {
-            const no = taskMessageRefusal();
-            if (!no) taskMessageValveRecord();
+            const no = taskMessageRefusal(Date.now(), 0, false, by);   // kosmos#9936: the marker's own count
+            if (!no) taskMessageValveRecord(1, by);
             return no;
           }, out.replacedFiles || out.replaced || null, out.sentPrints || out.sentFiles || []);   // kosmos#8307; kosmos#9105: every file it replaced, and the files it sent
         } catch (err) {
@@ -30448,7 +30458,7 @@ const server = http.createServer(async (req, res) => {
         catch { preAssignees = []; }   // unknown: every name counts, the safe direction
         const toExtra = toNames.filter((n) => !(senderCard && sameAgentName(n, senderCard.sessionName, byKey))
           && !preAssignees.some((a) => sameAgentName(a, n, false))).length;
-        const msgRefusal = viaScreen && body.to === undefined ? null : taskMessageRefusal(Date.now(), toExtra, body.to !== undefined);
+        const msgRefusal = viaScreen && body.to === undefined ? null : taskMessageRefusal(Date.now(), toExtra, body.to !== undefined, senderCard ? senderCard.sessionName : '');
         if (msgRefusal) {
           if (msgRefusal.retryAfterSecs !== null) {
             res.setHeader('retry-after', String(msgRefusal.retryAfterSecs));
@@ -30473,7 +30483,7 @@ const server = http.createServer(async (req, res) => {
         else if (senderCard && senderCard.sessionName) holdtold.noteTold(senderCard.sessionName, { via: 'task', projectId: id, task: t.number });
         /* #7408 review 5: counted as soon as it is recorded, before any delivery is awaited, so sends that arrive
            together cannot all pass the check before any of them is counted: one, plus each agent `to` adds. */
-        if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra);
+        if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra, senderCard ? senderCard.sessionName : '');   // kosmos#9936
         /* Deliver to the agents ASSIGNED to the task (Josh, 2026-09-12: "only to
            the agents assigned to the task"), never the whole project. The full
            message lives in the task record (say, above); what an assignee receives
@@ -34381,15 +34391,17 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   enumerateAgentsOnAccount, claudeAgentsByAccount, restartForMove, restartForMoveAsync, // #6108 (+ #6174's note): the shared walk's two readings (guards count the guide, lists do not), for their tests
   HEARD_PER_AGENT_MAX, HEARD_RUNAWAY_MAX, spendHeardBudgetForTests, // #3961: the per-assignee paging allowance, for its tests
   AGENT_RUNAWAY_PER_HOUR, agentRunawayRefusal, setAgentRunawayLimitForTests, // #3959: the agent task/project breaker, for its tests
-  get TASK_MSG_CAP_PER_HOUR() { return TASK_MSG_CAP_PER_HOUR; }, // #3959: the task-message limit (default: the shared breaker); read it when needed, a destructured copy goes stale after setTaskMsgCapForTests
+  get TASK_MSG_CAP_PER_HOUR() { return TASK_MSG_CAP_PER_HOUR; }, // #3959: the task-message limit for each agent (kosmos#9936; default: the breaker's number); read it when needed, a destructured copy goes stale after setTaskMsgCapForTests
   taskMsgCapFrom, setTaskMsgCapForTests, // #3959: how the operator's value is read, and the test seam
-  taskMessageSendCountForTests: () => taskMessageSends.filter((t) => t >= Date.now() - TASK_MSG_WINDOW_MS).length,   // #7408 review 3
+  // #7408 review 3: the counted entries in the hour; kosmos#9936: one agent's when `who` is given, every agent's when not
+  taskMessageSendCountForTests: (who) => taskMessageSends.filter((e) => e.at >= Date.now() - TASK_MSG_WINDOW_MS && (who === undefined || e.who === taskMsgWho(who))).length,
   taskMessageRefusal,   // #7408 review 5: so a test can reach the never-fits words (a list bigger than the limit)
   /* #7408 review 7: replace the counted times (entries, and one per message) for a test that pins the wait; returns a
-     function that puts the real ones back. */
-  seedTaskMessageSendsForTests: (entries, messages) => {
+     function that puts the real ones back. kosmos#9936: the times are counted for `who` (the unnamed sender by default). */
+  seedTaskMessageSendsForTests: (entries, messages, who = '') => {
     const was = [taskMessageSends, taskMessageOnly];
-    taskMessageSends = entries.slice(); taskMessageOnly = messages.slice();
+    const as = (t) => ({ at: t, who: taskMsgWho(who) });
+    taskMessageSends = entries.map(as); taskMessageOnly = messages.map(as);
     return () => { [taskMessageSends, taskMessageOnly] = was; };
   },
   setBuiltTellWaitForTests, // #6330: how long one built line may hold the answer (test seam)
