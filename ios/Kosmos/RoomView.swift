@@ -1039,6 +1039,12 @@ struct RoomView: View {
             .onChange(of: searchMode) { now in
                 guard roomUIKit, !now else { return }
                 filteredInMode = false
+                // Putting a search away unsettles the room (putSearchAway), and this list is not rebuilt when the search had
+                // already been cleared, so it settles here: at once at the end, else a second later as the old list did.
+                if atBottom && !rows.isEmpty { settledAtBottom = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    if !searchMode && !settledAtBottom && !rows.isEmpty { settledAtBottom = true }
+                }
                 // The magnifier held off earlier pages while open: a reader left at the top is asked for them now.
                 if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
             }

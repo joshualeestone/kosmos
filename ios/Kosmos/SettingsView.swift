@@ -366,8 +366,9 @@ struct SettingsView: View {
                 .onChange(of: newChatList) { on in
                     Board.listSwitchChanged(UserDefaults.standard, on: on, app: Board.appVersion(Bundle.main.infoDictionary))
                 }
+            // kosmos#9644: not in the chat switch's launch note (Board.listSwitchChanged), which counts chats only.
             Toggle("New room list", isOn: $newRoomList).foregroundColor(Palette.primary)
-                .accessibilityIdentifier("settings-new-room-list")   // kosmos#9644
+                .accessibilityIdentifier("settings-new-room-list")
         } header: {
             Text("Chat").id("chat")
         } footer: {

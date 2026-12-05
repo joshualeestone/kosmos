@@ -152,3 +152,9 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R3 CONVENTION fixed: test 3's comment no longer claims a sample answer.
 - R3 CONVENTION rejected: "review N" in comments is this repo's practice for tying a line to its reason.
 - R3 NIT accepted: each swap builds the new list twice (onChange bumps the epoch after the build); harmless, the callbacks carry the same values.
+- R4 WARNING fixed: putting away a search that had already been cleared left the room unsettled (no rebuild to settle it), so earlier pages stopped; the choice's handler now settles at once at the end, else a second later, as the old list did.
+- R4 WARNING deferred (slice 2): the room open count does not say which list drew a showing (the chat has its own route per list). Needs an engine change; until then a build's room count is read as the new list's, since the switch is on by default.
+- R4 CONVENTION deferred: no sample escape to test the Settings switch reaching the room (the chat's KOSMOS_SAMPLE_UIKITLIST_SWITCH); slice 2.
+- R4 CONVENTION fixed: a comment says the room switch is deliberately not in the chat switch's launch note.
+- R4 NIT accepted: the reply jump is not animated on the new list (centred, laid out, centred again once; an animation would read estimated heights). The flash still marks the post.
+- R4 NIT accepted: a jump while a finger is on the list does not move it (as a finger on the chat list is never moved).
