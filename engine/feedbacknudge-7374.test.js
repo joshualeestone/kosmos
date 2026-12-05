@@ -454,7 +454,9 @@ test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiti
     deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; }, DELIVERY,
   });
   const first = tick();
-  assert.equal(await tick(), null, 'a second tick joined one still waiting');
+  // Raced against 300 ms: a second tick that joins waits on the same gate, and must fail here rather than hang the file.
+  const second = await Promise.race([tick(), new Promise((r) => setTimeout(() => r('joined, still waiting'), 300))]);
+  assert.equal(second, null, 'a second tick joined one still waiting');
   release();
   const out = await first;
   assert.equal(out.result.act, 'nudge', JSON.stringify(out));
