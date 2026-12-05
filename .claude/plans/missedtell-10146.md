@@ -69,3 +69,11 @@ miss with Kosmos running that the person never heard about.
   redundant person-reviewer guard in the route is gone (unreviewedMissedDown already refuses that task).
 - Accepted: a decision row's age (waitingSince) is left out whenever a missed run is also waiting, as for the
   person-reviewed miss before.
+
+## Review 7
+- The LATEST missed run decides: it must have been due inside a long, aged down time. An earlier run missed in a sleep
+  with later ones missed while Kosmos ran is the owner's, so the row never says "Kosmos was not running then" of a run
+  that was due while it ran, and the reason does not outlive the sleep.
+- The icon's count is skipped when the person has the icon count off.
+- Accepted: the status route builds the needs-you map twice (once per count); the held-for-you block's shape is pinned
+  by engine/holdforperson-7788.test.js.
