@@ -43,8 +43,8 @@ function bareName(key) {
    would reject). Real plugin names are plain words; anything else is left out and counted. */
 function saneName(name) {
   if (typeof name !== 'string' || name.length < 1 || name.length > 200) return false;
-  for (let k = 0; k < name.length; k++) {
-    const c = name.charCodeAt(k);
+  for (const ch of name) {   // by character, so a whole pair (an emoji) passes and only a lone half fails
+    const c = ch.codePointAt(0);
     if (c < 0x20 || c === 0x7f || (c >= 0xd800 && c <= 0xdfff)) return false;
   }
   return true;
@@ -132,7 +132,31 @@ function readToml(src) {
   const isNl = (k) => src[k] === '\n' || (src[k] === '\r' && src[k + 1] === '\n');
   const ws = (k) => { while (k < n && (src[k] === ' ' || src[k] === '\t')) k++; return k; };
   const comment = (k) => { while (k < n && !isNl(k)) k++; return k; };
-  /* After a string that opens at k: { end, text } (text decoded as far as this needs), or null. */
+  /* The text of a basic string's body as TOML reads it, or null for an escape TOML does not have (review 2: this
+     used JSON's reader, which has no \U and no line-ending backslash, and fell back to the raw text). */
+  const unescape = (body, multi) => {
+    let out = '';
+    for (let p = 0; p < body.length; p++) {
+      const c = body[p];
+      if (c !== '\\') { out += c; continue; }
+      const d = body[++p];
+      if (d === 'b') out += '\b'; else if (d === 't') out += '\t'; else if (d === 'n') out += '\n';
+      else if (d === 'f') out += '\f'; else if (d === 'r') out += '\r'; else if (d === '"') out += '"'; else if (d === '\\') out += '\\';
+      else if (d === 'u' || d === 'U') {
+        const len = d === 'u' ? 4 : 8;
+        const hex = body.slice(p + 1, p + 1 + len);
+        if (hex.length !== len || /[^0-9A-Fa-f]/.test(hex)) return null;
+        const cp = parseInt(hex, 16);
+        if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return null;
+        out += String.fromCodePoint(cp); p += len;
+      } else if (multi && d !== undefined && /^[ \t]*\r?\n/.test(body.slice(p))) {
+        const m = /^[ \t\r\n]*/.exec(body.slice(p));   // a backslash ending a line takes the line break and the blanks after it
+        p += m[0].length - 1;
+      } else return null;
+    }
+    return out;
+  };
+  /* After a string that opens at k: { end, text } with the text as TOML reads it, or null. */
   const str = (k) => {
     const q = src[k];
     if (src.startsWith(q + q + q, k)) {
@@ -141,8 +165,14 @@ function readToml(src) {
         e = src.indexOf(q + q + q, e);
         if (e < 0) return null;
         if (q === '"') { let b = 0; while (src[e - 1 - b] === '\\') b++; if (b % 2) { e++; continue; } }
-        while (src[e + 3] === q) e++;   // up to two more quotes may end the text itself
-        return { end: e + 3, text: src.slice(k + 3, e) };
+        let extra = 0;
+        while (extra < 2 && src[e + 3 + extra] === q) extra++;   // up to two more quotes may end the text itself
+        e += extra;
+        let body = src.slice(k + 3, e);
+        if (body.startsWith('\r\n')) body = body.slice(2); else if (body.startsWith('\n')) body = body.slice(1);
+        if (q === "'") return { end: e + 3, text: body };
+        const text = unescape(body, true);
+        return text === null ? null : { end: e + 3, text };
       }
     }
     let e = k + 1;
@@ -153,7 +183,8 @@ function readToml(src) {
     if (e >= n) return null;
     const body = src.slice(k + 1, e);
     if (q === "'") return { end: e + 1, text: body };
-    try { return { end: e + 1, text: JSON.parse('"' + body + '"') }; } catch { return { end: e + 1, text: body }; }
+    const text = unescape(body, false);
+    return text === null ? null : { end: e + 1, text };
   };
   /* A key at k: { parts, end }, or null. Bare or quoted parts, joined by dots. */
   const key = (k) => {
@@ -165,9 +196,10 @@ function readToml(src) {
         const s = str(k); if (!s) return null;
         parts.push(s.text); k = s.end;
       } else {
-        const m = /^[A-Za-z0-9_-]+/.exec(src.slice(k, k + 256));
-        if (!m) return null;
-        parts.push(m[0]); k += m[0].length;
+        let e = k;
+        while (e < n && /[A-Za-z0-9_-]/.test(src[e])) e++;
+        if (e === k) return null;
+        parts.push(src.slice(k, e)); k = e;
       }
       k = ws(k);
       if (src[k] !== '.') return { parts, end: k };
@@ -194,7 +226,8 @@ function readToml(src) {
     }
     let e = k;
     while (e < n && !isNl(e) && src[e] !== ',' && src[e] !== ']' && src[e] !== '}' && src[e] !== '#') e++;
-    return src.slice(k, e).trim() === '' ? -1 : e;
+    const bare = src.slice(k, e);
+    return bare.trim() === '' || /[\r"'=\[{]/.test(bare) ? -1 : e;   // a number, a date or a boolean holds none of these
   };
   /* The list that opens at k: { end, strings, at, last }. at: where a new item goes. last: 'open' (nothing in the list
      yet), 'value' (after an item) or 'comma' (after a comma). */
@@ -240,6 +273,8 @@ function readToml(src) {
       const next = lineEnd(ky.end + (many ? 2 : 1));
       if (next < 0) return refused('a table heading could not be read');
       const ours = ky.parts.length === 1 && ky.parts[0] === 'plugins';
+      /* [plugins.disabled] or anything under it makes disabled a table: a list beside it is a file TOML rejects (review 2). */
+      if (ky.parts.length > 1 && ky.parts[0] === 'plugins' && ky.parts[1] === 'disabled') return refused('plugins.disabled is not a list');
       if (ours && many) return refused('the file sets plugins as a list of tables');
       inPlugins = ours; rootLevel = false;
       if (ours) {
@@ -286,7 +321,7 @@ function mergeDisabled(text, names) {
   let src = String(text || '');
   let bom = '';
   if (src.charCodeAt(0) === 0xfeff) { bom = src[0]; src = src.slice(1); }
-  const want = [...new Set((names || []).filter(saneName))];
+  const want = [...new Set((Array.isArray(names) ? names : []).filter(saneName))];
   const r = readToml(src);
   if (r.refused) return r;
   const eol = src.includes('\r\n') ? '\r\n' : '\n';
@@ -316,6 +351,10 @@ function mergeDisabled(text, names) {
 function ensureDisabled(configPath, names) {
   let text = '';
   let mode = null;   // a new file takes the umask default, as a person's own config file does
+  try {
+    /* The .grok folder too: through a link to a folder the write would land somewhere else (review 2). */
+    if (fs.lstatSync(path.dirname(configPath)).isSymbolicLink()) return { written: false, because: 'the .grok folder is a link' };
+  } catch { /* not there yet: made below */ }
   try {
     /* lstat: a link is not followed. Writing through one would replace the link with a file and leave what it pointed
        at unchanged, which reads as written and is not (review 1). */
@@ -349,7 +388,8 @@ module.exports = { bareName, saneName, claudePlugins, claudePluginNames, mergeDi
    settings file that is there and could not be read (the list is still written from the rest, exit 0), and the reason
    when the list could not be written (exit 1). */
 if (require.main === module) {
-  const [workdir, ...homes] = process.argv.slice(2);
+  const [workdir, ...given] = process.argv.slice(2);
+  const homes = [...new Set(given.filter(Boolean).map((h) => path.resolve(h)))];   // one folder given twice is read once
   const fail = (why) => { process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: ' + why + '\n'); process.exit(1); };
   if (!workdir) fail('no work folder given');
   let isDir = false;
