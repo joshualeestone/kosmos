@@ -90,9 +90,10 @@ test('on the held snapshot path (a board nobody has open in a browser), the logi
   const { line } = require('../test-support/fleet');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clientupdate-held-'));
   const bin = path.join(dir, 'tmux');
-  fs.writeFileSync(bin, `#!/bin/sh
+  /* One fake tmux, the pid answer varied: a pid, or a failed read. It always lists the pane, so a read really runs. */
+  const fakeTmux = (pidCase) => fs.writeFileSync(bin, `#!/bin/sh
 case "$*" in
-  *pane_pid*) printf '%s\\n' '${process.pid}'; exit 0 ;;
+  *pane_pid*) ${pidCase} ;;
 esac
 for a in "$@"; do
   case "$a" in
@@ -103,6 +104,7 @@ for a in "$@"; do
 done
 exit 0
 `, { mode: 0o755 });
+  fakeTmux(`printf '%s\\n' '${process.pid}'; exit 0`);
   const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
   process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
   const realNow = Date.now;
@@ -115,13 +117,30 @@ exit 0
     const have = [...st.paneCcdWarmForTests().values()].some((e) => e.got && e.got.pid === String(process.pid));
     assert.ok(have, 'the held path\'s login read was not kept, so the update notice has no pid on a board with no page open');
     t += 1000;
-    const board = st.snapshot();
+    st.snapshot();
     await tick();
     assert.deepEqual(reads, [String(process.pid)], 'the real pid source did not hand the login read\'s pid to the update read');
     t += 1000;
     const again = st.snapshot();
     assert.ok((again.clientUpdates || []).some((g) => g.running === U.running), 'the notice did not reach the snapshot: ' + JSON.stringify(again.clientUpdates));
-    assert.ok(board, 'premise');
+    // A held read that FAILS (tmux answers no pid) does not replace the good reading the login notice uses.
+    fakeTmux('exit 1');
+    const ask = () => require('node:child_process').spawnSync(bin, ['display-message', '-p', '-t', 'x', '#{pane_pid}'], { encoding: 'utf8' });
+    assert.equal(ask().status, 1, 'premise: the fake tmux now fails the pid read');
+    assert.match(require('node:child_process').spawnSync(bin, ['list-panes'], { encoding: 'utf8' }).stdout, /held-discord/, 'premise: and still lists the pane, so a read runs');
+    const before = [...st.paneCcdWarmForTests().entries()].find(([, e]) => e.got && e.got.pid === String(process.pid));
+    assert.ok(before, 'premise: the good reading is there');
+    t += 6 * 60 * 1000; st.snapshot();
+    assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, String(process.pid), 'a failed held read replaced the good reading');
+    // And an entry with a warm read in flight is left alone (the same object), whatever the held read finds.
+    fakeTmux(`printf '%s\\n' 1; exit 0`);
+    assert.equal(ask().stdout.trim(), '1', 'premise: the fake tmux now answers pid 1: ' + JSON.stringify(ask()));
+    const live = st.paneCcdWarmForTests().get(before[0]); live.asking = true;
+    t += 6 * 60 * 1000; st.snapshot();
+    assert.equal(st.paneCcdWarmForTests().get(before[0]), live, 'an entry with a read in flight was replaced');
+    live.asking = false;
+    t += 6 * 60 * 1000; st.snapshot();
+    assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, '1', 'CONTROL: with nothing in flight a good held read is kept: ' + JSON.stringify(st.paneCcdWarmForTests().get(before[0])));
   } finally {
     Date.now = realNow;
     st.setClientUpdateSeamsForTests(null);
@@ -148,6 +167,29 @@ test('at most four reads run at once, the rest start on later snapshots; a read 
     t += 31 * 1000; const out = st.computeClientUpdates(panes, t, {}); await tick();
     assert.deepEqual(reads.slice(6), ['1001'], 'the unread one was not asked again after a minute, or an answered one was');
     assert.ok(out.length === 1 && !out[0].agents.includes('a1'), 'an unread agent got a line: ' + JSON.stringify(out));
+    release.splice(0).forEach((f) => f()); await tick();
+  } finally { st.setClientUpdateSeamsForTests(null); }
+});
+
+test('a restarted agent\'s new read, started while its old one is still out, counts against the cap of four', async () => {
+  const reads = []; const release = [];
+  let shifted = false;
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true,
+    pidOf: (t) => String((shifted && t.startsWith('b1:') ? 5000 : 1000) + Number(t.split(':')[0].slice(1))),
+    read: (p) => { reads.push(p); return new Promise((r) => release.push(() => r(U))); } });
+  try {
+    const panes = [1, 2, 3, 4, 5].map((i) => pane('b' + i));
+    let t = 6e12;
+    st.computeClientUpdates(panes.slice(0, 3), t, {}); await tick();
+    assert.equal(reads.length, 3, 'premise: three reads out');
+    shifted = true; t += 1000;
+    st.computeClientUpdates(panes.slice(0, 3), t, {}); await tick();
+    assert.deepEqual(reads.slice(3), ['5001'], 'premise: the restarted agent\'s new read started beside its old one');
+    t += 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 4, 'five reads ran at once: the old read still out was not counted');
+    release.splice(0).forEach((f) => f()); await tick();
+    t += 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 6, 'CONTROL: once the reads finished, the two waiting did not start');
     release.splice(0).forEach((f) => f()); await tick();
   } finally { st.setClientUpdateSeamsForTests(null); }
 });
