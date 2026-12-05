@@ -2701,7 +2701,7 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
     /* kosmos#10067: "the agent named", since the name can also be the person's own ("Splinter -> Josh:" beside an agent
        named josh), and the person reads every post in the room whatever this says about the agent. */
     const said = [...found].map(([handle, name]) => 'The agent named ' + name + ' is not on this project, so this post did not reach that agent. To reach it: kosmos msg ' + handle + '.').join(' ');
-    return said ? said + ' The person reads every post here.' : '';
+    return said ? said + ' The person can read every post here.' : '';
   } catch { return ''; }
 }
 

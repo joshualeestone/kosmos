@@ -95,7 +95,7 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
 
 test('an agent off the project gets the outsider sentence only, not this one too', () => {
   const n = send({ text: '@homer please' }, [...FLEET(), fleet.agent('homer', { state: 'idle' })]).ambiguousNote;
-  assert.equal(n, 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person reads every post here.');
+  assert.equal(n, 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person can read every post here.');
 });
 
 test('a room with no member but the poster says nothing (as for a header name)', () => {

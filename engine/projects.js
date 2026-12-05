@@ -4045,7 +4045,7 @@ function blockBody(projects, sessionName) {
     // kosmos#8832: the starter project says what it is in the same place.
     const testLine = isTestOnly(p) ? '\n  - ' + TEST_PROJECT_LINE : isStarter(p) ? '\n  - ' + STARTER_PROJECT_LINE : '';
     const head = `- **${oneLine(p.name)}**: \`${oneLine(p.folder)}\`` + testLine + (p.id
-      ? `\n  - Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with 'YourName -> Name:', @-name them, or use @all): \`${cliShown}${projectPostKey(p.id)}\``   // kosmos#7246 slice 2: an agent's post wakes only who it addresses
+      ? `\n  - Post to the room (the person can read every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with 'YourName -> Name:', @-name them, or use @all): \`${cliShown}${projectPostKey(p.id)}\``   // kosmos#7246 slice 2: an agent's post wakes only who it addresses
         + taskLine
       : '');
     const mine = (sessionName && Array.isArray(p.tasks))
@@ -4529,7 +4529,7 @@ function membershipLine(project, kind, { told } = {}) {
   if (kind === 'listed') {
     const lfolder = folderSentence(project);
     const lroom = project && project.id
-      ? ' Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+      ? ' Post to the room (the person can read every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
       : '';
     return 'Your instructions now list the project "' + name + '".' + lfolder + lroom;
   }
@@ -4542,7 +4542,7 @@ function membershipLine(project, kind, { told } = {}) {
   }
   const folder = folderSentence(project);
   const room = project && project.id
-    ? ' Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+    ? ' Post to the room (the person can read every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
     : '';
   const listed = !told || told.state === TOLD.TOLD;
   return 'Kosmos put you on the project "' + name + '".' + folder + room
@@ -4551,7 +4551,7 @@ function membershipLine(project, kind, { told } = {}) {
     // this one-time message just points at it instead of promising a feature the
     // project may have none of.
     + (listed ? ' The "Your projects" section of your instructions has the details.'
-      : ' Your instructions do not list it, so after a restart you will not have this message: '
+      : ' Your instructions do not list it, so after a fresh start you may not have this message: '
         + (project && project.id ? kosmosCliShown() + ' project show ' + oneLine(String(project.id)) + ' shows the project, its tasks and its members.'
           : kosmosCliShown() + ' project list shows your projects.'));
 }

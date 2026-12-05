@@ -194,7 +194,7 @@ test('#4653: the post answer tells the sender who an ambiguous @-word could mean
 
 // kosmos#8270: homer and Ice Cream are agents on this board, not on the project.
 const WITH_OUTSIDER = () => [...FLEET(), fleet.agent('homer', { state: 'idle' }), fleet.agent('icecream', { state: 'idle', displayName: 'Ice Cream' })];
-const HOMER = 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person reads every post here.';
+const HOMER = 'The agent named homer is not on this project, so this post did not reach that agent. To reach it: kosmos msg homer. The person can read every post here.';
 test('#8270: a header or @-word for an agent off the project says so and how to reach them; nobody is typed to', () => {
   const head = post('Leo -> Homer: please check the Windows job', WITH_OUTSIDER());
   assert.deepEqual(head.addressed, [], 'CONTROL: an outsider was typed to');
@@ -202,7 +202,7 @@ test('#8270: a header or @-word for an agent off the project says so and how to 
   assert.equal(Object.keys(head.sent).pop(), 'ambiguousNote', 'the note is no longer the last key, which kosmos post reads anchored');
   assert.equal(post('@homer can you look', WITH_OUTSIDER()).note, HOMER);
   assert.equal(post('Leo to Homer: the numbers', WITH_OUTSIDER()).note, HOMER);
-  assert.equal(post('Leo -> Ice Cream: hello', WITH_OUTSIDER()).note, 'The agent named Ice Cream is not on this project, so this post did not reach that agent. To reach it: kosmos msg icecream. The person reads every post here.');
+  assert.equal(post('Leo -> Ice Cream: hello', WITH_OUTSIDER()).note, 'The agent named Ice Cream is not on this project, so this post did not reach that agent. To reach it: kosmos msg icecream. The person can read every post here.');
   const beside = post('Leo -> Homer, Kano: the numbers', WITH_OUTSIDER());
   assert.deepEqual(beside.addressed, ['kano'], 'the member beside the outsider was not reached');
   assert.equal(beside.note, HOMER);
@@ -246,7 +246,7 @@ test('#8270 review 1: a terminal session that is not one of our agents, a word o
 });
 test('#8270: an outsider beside an ambiguous word gets both sentences, in one note', () => {
   const r = post('@Sub-Zero and @homer please', [...CLASH(), fleet.agent('homer', { state: 'idle' })], CLASH_ROOM);
-  assert.match(r.note, /^@Sub-Zero could mean .* The agent named homer is not on this project, so this post did not reach that agent\. To reach it: kosmos msg homer\. The person reads every post here\.$/, r.note);
+  assert.match(r.note, /^@Sub-Zero could mean .* The agent named homer is not on this project, so this post did not reach that agent\. To reach it: kosmos msg homer\. The person can read every post here\.$/, r.note);
 });
 test('#8270: a person\'s own post gets no such note (their page shows who is on the project)', () => {
   const board = fleet.install(WITH_OUTSIDER());
