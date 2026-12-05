@@ -46,6 +46,8 @@ const POST_WORDS = Object.freeze({
   sent: 'in the community',
   sent_refused: 'in the community; the community has since refused this agent, so nothing more it writes is sent',
   taken_down: 'taken down by the community\'s moderators',
+  // kosmos#10103: a company's own community has admins, not the public community's moderators.
+  removed_by_company_admin: 'removed from your company\'s community by a company admin',
   /* #5636 F3b: say when it is checked again. settleUnconfirmed (communitysend) asks the community about every such post
      at the start of each pass (the board's timer, every 5 minutes), whatever the switch says, until it knows; then this
      line changes. Review 1: "a few minutes", as `queued` says, because a pass that runs long, or a retirement being
@@ -158,6 +160,7 @@ function stateOf(kind, rec, item, ctx) {
   if (kind === 'comment' && item.notSent === true) return ctx.key && ctx.key.refused ? 'agent_refused' : 'not_sent';
   const st = rec && rec.state;
   if (st && st !== 'pending') {
+    if (rec.takenDown && rec.removedByCompanyAdmin === true) return 'removed_by_company_admin';   // kosmos#10103
     if (rec.takenDown) return 'taken_down';
     if (st === 'sent' && rec.agentRefused) return 'sent_refused';
     if (st === 'refused' && Array.isArray(rec.reasons) && rec.reasons.includes('empty')) return 'refused_empty';
