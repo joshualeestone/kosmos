@@ -13793,8 +13793,9 @@ const server = http.createServer(async (req, res) => {
   }
   // #8221 slice 6: the New chat list's showings come to their own path, counted apart; an older board answers it 404.
   // #9644 slice 1: a project room's showings come to their own path and are counted in the room block.
-  if ((pathname === '/api/phone/chat-open' || pathname === '/api/phone/chat-open-uikit' || pathname === '/api/phone/room-open') && req.method === 'POST') {
-    const list = pathname === '/api/phone/chat-open-uikit' ? 'uikit' : pathname === '/api/phone/room-open' ? 'room' : undefined;
+  // #9644 slice 2: a room drawn by the new list comes to room-open-uikit and is counted in the roomuikit block.
+  if ((pathname === '/api/phone/chat-open' || pathname === '/api/phone/chat-open-uikit' || pathname === '/api/phone/room-open' || pathname === '/api/phone/room-open-uikit') && req.method === 'POST') {
+    const list = pathname === '/api/phone/chat-open-uikit' ? 'uikit' : pathname === '/api/phone/room-open' ? 'room' : pathname === '/api/phone/room-open-uikit' ? 'roomuikit' : undefined;
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
     readBody(req, 4096)
       .then((buf) => {
