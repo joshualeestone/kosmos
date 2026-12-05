@@ -549,6 +549,14 @@ func isOtherLocalLoad(_ url: URL?, board: (host: String, port: Int)?) -> Bool {
     return !isOwnBoardPage(url, board: board)
 }
 
+/// kosmos#10049: PURE, for --kosmos-app-mode-selftest. Whether a link activation counts as the person's own click
+/// when it leads to another port on this computer. A page can "click" a link itself (a.click(), a made-up mouse
+/// event) and the web view calls that a link activation too; it then reports no button, where a real click or key
+/// press reports one (measured: 1 for both, 0 for the page's own). For any other address the answer is unchanged.
+func isPersonsClick(linkActivated: Bool, buttonNumber: Int, otherLocal: Bool) -> Bool {
+    linkActivated && (!otherLocal || buttonNumber != 0)
+}
+
 /// kosmos#10049: PURE, for --kosmos-app-mode-selftest. The content rules for the board window: every load to this
 /// computer is refused, and then the board's own address is let through, only while the board itself is the page in
 /// the window (so another computer's board shown here gets no way to this computer's). One rule per spelling: the
@@ -2868,6 +2876,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// that moment (about a quarter of a second) the window has no rules. If the
     /// rules do not compile, the last ones are taken off and the window works as before this card, with a log line:
     /// rules for an old address would refuse the new board its own page.
+    /// Only the local-load selftest calls this: the main-frame link policy applies on a computer that runs agents.
+    fileprivate func runModeForSelftest() { computerMode = .run }
     fileprivate func applyLocalLoadRules() {
         guard let webView = webView, !AppDelegate.localLoadsAllowedForSelftest else { return }
         let board = badgeOrigin
@@ -2889,6 +2899,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 self.localLoadRulesApplied += 1
                 logLine("#10049: local-load rules on the window, board port \(board.map { String($0.port) } ?? "none")")
             } else {
+                self.localLoadRulesText = nil   // so the next call for the same board tries again
                 logLine("#10049: the local-load rules did not compile, so none are on the window: \(error.map { String(describing: $0) } ?? "no error given")")
             }
         }
@@ -4497,12 +4508,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         // #5169: fromKosmosPlusPage keys on the Kosmos+ SITE only (isKosmosPlusSiteURL), NOT a computer's
         // board address, so a board page stays blocked while the sign-in page's scripted checkout hand-off works.
-        switch connectLinkDecision(for: url, clicked: navigationAction.navigationType == .linkActivated, board: badgeOrigin, fromKosmosPlusPage: isKosmosPlusSiteURL(committedPageURL)) {
+        let clicked = isPersonsClick(linkActivated: navigationAction.navigationType == .linkActivated, buttonNumber: navigationAction.buttonNumber,
+                                     otherLocal: !AppDelegate.localLoadsAllowedForSelftest && isOtherLocalLoad(url, board: badgeOrigin))
+        switch connectLinkDecision(for: url, clicked: clicked, board: badgeOrigin, fromKosmosPlusPage: isKosmosPlusSiteURL(committedPageURL)) {
         case .inApp:
             decisionHandler(.allow)
         case .browser:
             logLine("#4356: opening in the browser: \(url.absoluteString)")
-            NSWorkspace.shared.open(url)
+            if let opened = AppDelegate.browserOpenForSelftest { opened(url) } else { NSWorkspace.shared.open(url) }
             decisionHandler(.cancel)
         case .block:
             logLine("#4356: refused a navigation: \(url.absoluteString)")
@@ -5780,10 +5793,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return nil
         }
         // kosmos#10049: only a link the person clicks takes their browser to another port on this computer. A page
-        // can ask for a new window with no click (a form it submits itself); that is refused, and quietly: nobody
-        // pressed anything, so there is nobody to tell.
-        if !AppDelegate.localLoadsAllowedForSelftest, navigationAction.navigationType != .linkActivated,
-           isOtherLocalLoad(url, board: badgeOrigin) {
+        // can ask for a new window with no click (a form it submits itself, a link it "clicks" itself); that is
+        // refused, and quietly: nobody pressed anything, so there is nobody to tell.
+        if !AppDelegate.localLoadsAllowedForSelftest, isOtherLocalLoad(url, board: badgeOrigin),
+           !isPersonsClick(linkActivated: navigationAction.navigationType == .linkActivated, buttonNumber: navigationAction.buttonNumber, otherLocal: true) {
             logLine("#10049: refused a new window nobody clicked for, to another port on this computer")
             return nil
         }
@@ -7952,6 +7965,40 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
             wait("the probe page loading", until: { ready }, then: then)
         }
     }
+    /// The same load, judged as a ROW: a board that does not load within 10 s is a wrong row (the product refusing
+    /// the board its own page), not a selftest that could not run.
+    func loadRow(_ why: String, then: @escaping () -> Void) {
+        web.evaluateJavaScript("window.__probeReady = 0") { _, _ in
+            web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(ports["board"] ?? 0)/")!))
+            func poll(_ tries: Int) {
+                web.evaluateJavaScript("window.__probeReady === 1") { r, _ in
+                    if (r as? Bool) == true { row(true, why); then(); return }
+                    if tries == 0 { row(false, why); print("\nlocalload-check: the board did not load its own page, so the rows after it did not run"); exit(1) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries - 1) }
+                }
+            }
+            poll(100)
+        }
+    }
+    /// A real Return key press on whatever the page has focused.
+    func pressReturn() {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let e = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: win.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) else { continue }
+            if kind == .keyDown { web.keyDown(with: e) } else { web.keyUp(with: e) }
+        }
+    }
+    /// Puts a link to the other port on the page (in a new window or not) and activates it: by the page's own
+    /// click() or by a real key press. Then `then`, 1.5 s later.
+    func link(_ name: String, blank: Bool, real: Bool, then: @escaping () -> Void) {
+        let o = "http://127.0.0.1:\(ports["other"] ?? 0)/\(name)"
+        let make = "var a=document.createElement('a');a.href='\(o)';a.textContent='x';" + (blank ? "a.target='_blank';" : "") + "document.body.appendChild(a);"
+        win.makeFirstResponder(web)
+        web.evaluateJavaScript(make + (real ? "a.focus();1" : "a.click();1")) { _, _ in
+            if real { pressReturn() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { then() }
+        }
+    }
     /// Fires the page's loads tagged `tag`, waits for `settled` (something this arm expects to arrive) and then two
     /// more seconds for anything that should not.
     func fire(_ tag: String, settled: @escaping () -> Bool, then: @escaping () -> Void) {
@@ -7962,7 +8009,7 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     func finish() {
-        let expected = 38   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none
+        let expected = 43   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none, 1 from another page, 4 links
         if ran != expected { print("\nlocalload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
         if bad > 0 { print("\nlocalload-check: \(bad) row(s) wrong"); exit(1) }
         print("\nlocalload-check: all good (\(ran) rows)"); exit(0)
@@ -8013,12 +8060,33 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                                                 row(!arrived("img", "none"), "with no board of its own, a load to another port does not arrive")
                                                 // 6. A board again, loaded in the same breath: the rules for no board must not refuse it its own page.
                                                 d.badgeOrigin = board
-                                                load {
-                                                    row(true, "a board set after none loads its own page straight away")
+                                                loadRow("a board set after none loads its own page straight away") {
                                                     wait("the rules for the board being put on the window again", until: { d.localLoadRulesApplied == 3 }) {
                                                         fire("again", settled: { own("again") }) {
                                                             row(!arrived("img", "again") && !arrived("user", "again"), "and its rules are back: a load to another port does not arrive")
-                                                            finish()
+                                                            // 7. The board, loaded from a page that is not the board (as at launch), under its rules.
+                                                            web.loadHTMLString("<p>not the board</p>", baseURL: nil)
+                                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                                                loadRow("under its rules, the board loads from a page that is not the board") {
+                                                                    // 8. Links to another port, on a computer that runs agents: the person's own
+                                                                    //    key press opens the browser; the page's own click() does not.
+                                                                    d.runModeForSelftest()
+                                                                    browser = []
+                                                                    link("pageclick-same", blank: false, real: false) {
+                                                                        link("pageclick-blank", blank: true, real: false) {
+                                                                            row(!browser.contains("/pageclick-same") && !(hits["other"]?.contains("/pageclick-same") ?? false), "a link the PAGE clicks, to another port, is not handed to the browser")
+                                                                            row(!browser.contains("/pageclick-blank") && !(hits["other"]?.contains("/pageclick-blank") ?? false), "nor one the page clicks into a new window")
+                                                                            link("key-blank", blank: true, real: true) {
+                                                                                row(browser.contains("/key-blank"), "CONTROL: a link the person presses, to another port in a new window, is handed to the browser")
+                                                                                link("key-same", blank: false, real: true) {
+                                                                                    row(browser.contains("/key-same"), "CONTROL: and so is one in the same window")
+                                                                                    finish()
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -10373,11 +10441,15 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         let through = rules.filter { (($0["action"] as? [String: Any])?["type"] as? String) == "ignore-previous-rules" }.count
         return "\(rules.count) rules, \(through) let through"
     }
+    pin(String(isPersonsClick(linkActivated: true, buttonNumber: 1, otherLocal: true)), "true", "a real click to another local port is the person's")
+    pin(String(isPersonsClick(linkActivated: true, buttonNumber: 0, otherLocal: true)), "false", "a click with no button, to another local port, is the page's own")
+    pin(String(isPersonsClick(linkActivated: true, buttonNumber: 0, otherLocal: false)), "true", "control: for any other address a link activation counts as before")
+    pin(String(isPersonsClick(linkActivated: false, buttonNumber: 1, otherLocal: true)), "false", "what is not a link activation is no click")
     pin(ruleCount(localLoadRules(board: ownBoard)), "5 rules, 1 let through", "window rules: the board's own address is let through")
     pin(String(localLoadRules(board: ownBoard).contains(#"127\\.0\\.0\\.1:16180/"#)), "true", "window rules: and it is this board's port that is named")
     pin(ruleCount(localLoadRules(board: nil)), "4 rules, 0 let through", "window rules: with no board nothing local is let through")
     pin(ruleCount(localLoadRules(board: (host: "localhost", port: 16180))), "4 rules, 0 let through", "window rules: a board address that is not plain 127.0.0.1 is not let through")
-    let expected = 353   // kosmos#10049: +24 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
+    let expected = 357   // kosmos#10049: +24 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
     if ran != expected {
         print("\nmode-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)
