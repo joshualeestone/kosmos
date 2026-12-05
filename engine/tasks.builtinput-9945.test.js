@@ -5,6 +5,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#9945: a task marked built that has had NEW INPUT since the mark says so on its row. The engine's half:
  * builtInputSinceOf(task, events), the time of the newest message, edit or done-when change that is later than the
  * latest mark and was not written by whoever made that mark (the latest marker); and say() recording who wrote a message, which that rule needs.
+ * Any mark that restamps the built time clears it, whoever makes it; a wait-only correction does not restamp and does not clear.
  *
  * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
  *
@@ -389,6 +390,26 @@ test('end to end: the same mark again with a commit keeps when and by whom the c
   assert.equal(now.landedAt, was.landedAt, 'the same mark again gave an unchanged commit a new time');
   assert.equal(now.landedBy, was.landedBy);
   assert.equal(now.landedCommit, commit.sha);
+});
+
+/* Review 7, decided: the row states "new input since the task was last marked built". ANOTHER agent's mark restamps the
+   built time too, so it clears it, and that agent is then the latest marker; input after that mark lights it again. */
+test('end to end: another agent\'s mark after the input clears it, whoever the builder was; the person\'s next word lights it again', () => {
+  const { id, n } = freshBuilt();
+  tasks.say(id, n, 'please also cover the phone', { person: true });
+  assert.ok(live(id, n), 'premise: the message lit it');
+  const markAt = stored(id, n).builtAt;
+  pause(3);
+  const other = tasks.setBuilt(id, n, { by: 'april' });
+  assert.equal(other.changed, true);
+  assert.equal('sameAgain' in other, false, 'premise: another agent\'s mark is a new mark, not the same one again');
+  const t = stored(id, n);
+  assert.equal(t.builtBy, 'april', 'the latest marker is not the agent that just marked');
+  assert.ok(Date.parse(t.builtAt) > Date.parse(markAt), 'premise: its mark restamped the built time');
+  assert.equal(live(id, n), null, 'another agent\'s mark did not clear the new input');
+  pause(3);
+  tasks.say(id, n, 'and the tablet', { person: true });
+  assert.equal(live(id, n), taskchat.read(id, n).filter((e) => e.kind === 'said').pop().at, 'input after the other agent\'s mark did not light it again');
 });
 
 test('end to end: the person sets, changes and clears the done-when checks after the mark; the builder\'s own change does not count', () => {

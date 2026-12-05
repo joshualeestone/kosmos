@@ -76681,8 +76681,9 @@ function tskRow(t, at) {
       + (t.builtAt && agoWords(Date.now() - Date.parse(t.builtAt)) ? ' ' + esc(agoWords(Date.now() - Date.parse(t.builtAt))) : '')
       + (typeof tskBuiltWaitsWords === 'function' ? tskBuiltWaitsWords(t) : '')   // kosmos#8934: what it waits on; typeof: tests lift this function alone
       + (t.builtNote ? ': ' + esc(builtNoteRow) : '')
-      /* kosmos#9945: new input since the mark (a message or a change that is not the builder's own; the board works it
-         out), said before Undo so the line still ends with the button. Only the fact: what it means for the work is
+      /* kosmos#9945: new input since the task was last marked built (a message or a change that is not that marker's
+         own; the board works it out, and any later mark that restamps the built time clears it, whoever makes it),
+         said before Undo so the line still ends with the button. Only the fact: what it means for the work is
          the reader's to judge (review 2). An empty ago leaves no stray space. No full stop is added after a note that
          already ends its sentence (a stop, with or without a closing quote or bracket after it, or an ellipsis) or
          ends in a colon. */

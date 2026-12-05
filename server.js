@@ -26241,7 +26241,8 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
          and for whether new input has arrived since the mark (tasks.builtInputSinceOf). Whatever group the row is shown
          in (built, on hold, needs your decision), since the page draws the "Marked built" line on all of them (review 1).
-         builtInputSinceOf itself answers null for an unmarked or a closed task. Any other row is read by lastActivityOf,
+         builtInputSinceOf itself answers null for an unmarked or a closed task. The field goes when the built time is
+         next restamped, by any mark, whoever makes it; a wait-only correction does not restamp it. Any other row is read by lastActivityOf,
          as before. */
       const marked = typeof t.builtAt === 'string' && t.builtAt && state !== 'closed';
       let builtEvents;

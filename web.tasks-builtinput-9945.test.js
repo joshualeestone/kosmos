@@ -2,7 +2,8 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9945: a task marked built that has had new input since the mark says so on its own row of the Tasks screen:
  * in the built sentence, before its Undo button, and as plain words in the row's meta line (drawn as "project paused"
- * is). No tile, state, colour or badge of its own. The row is the REAL tskRow lifted from web/index.html, with the
+ * is). No tile, state, colour or badge of its own. The board sends the time (`builtInputAt`) until any mark restamps
+ * the built time, whoever makes it. The row is the REAL tskRow lifted from web/index.html, with the
  * page's real agoWords and esc.
  *
  *   node --test web.tasks-builtinput-9945.test.js

@@ -1178,7 +1178,9 @@ function withoutBuilt(t) {
  * The same mark again (same marker, same note, same fingerprint and file path, and since #8307 the same checkers and the
  * same replaced file) records nothing (`changed: false`), unless new input has arrived on the task since the mark
  * (kosmos#9945, builtInputSinceOf): then it is recorded as a mark is, `builtAt` restamped and a built row written, and
- * the answer carries `sameAgain: true` so the route tells nobody of work that did not change. `refusePersonMark` refuses a
+ * the answer carries `sameAgain: true` so the route tells nobody of work that did not change. (Any mark that restamps
+ * `builtAt` clears the row's "New input", whoever makes it: another agent's mark does too. A wait-only correction
+ * does not restamp and does not clear.) `refusePersonMark` refuses a
  * change to a mark the person made, checked inside the write (review round 9: it was read before it). A closed
  * task is refused: closing already cleared the mark.
  */
@@ -1460,9 +1462,9 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       // included: #8307 review 4, so a change to it alone is never skipped as the same mark).
       if (restSame && (t.builtWaitingOn || '') === waits) {
         /* kosmos#9945 review 2: the same mark again records nothing, UNLESS new input has arrived since the mark
-           (builtInputSinceOf, a declaration further down). Then marking it built again is the builder's answer to that
-           input, so it is recorded as any changed mark is: builtAt restamps (which clears the row's "New input") and
-           the usual built row is written. The transcript is read only here, in the identical case. */
+           (builtInputSinceOf, a declaration further down). Then it is recorded as any changed mark is: builtAt restamps
+           (which clears the row's "New input", as every mark that restamps it does, whoever makes it) and the usual
+           built row is written. Otherwise the latest marker, alone among the agents, could not clear it by marking again. The transcript is read only here, in the identical case. */
         /* Review 5: never for a wait-only correction (`correction`, kosmos#8934: the builder's own mark with only a wait
            value) of a mark that has a note or a file, which the correction borrows. Repeating the wait already set is
            then not marking the work built again, so it stays the no-op it was, as a correction that CHANGES the wait
@@ -3389,8 +3391,12 @@ function lastActivityOf(projectId, task, readAlready) {
  * transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads no store itself.
  *
  * New input is a message on the task (`said`), a change to its title or detail (`edited`), or a change to what done
- * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). Marking it built
- * again clears this by itself: a mark that changes anything but what it waits on restamps `builtAt`, and the same mark
+ * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). What is stated is a
+ * fact: new input since the task was LAST marked built. So any mark that restamps the built time clears it, whoever
+ * makes it (review 7, decided): the builder's, another agent's (a checker's included), the person's. Such a mark is a
+ * later statement that the task is built, made with the input already on the task, so the input is no longer "since
+ * built"; carrying it across marks would need a judgement about whether the marker answered it, which the board
+ * cannot prove. A mark that changes anything but what it waits on restamps `builtAt`, and the same mark
  * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). The one exception:
  * the builder's mark with ONLY a wait value, on a mark that has a note or a file (a wait-only correction,
  * kosmos#8934), keeps `builtAt` and so does not clear this, whether it changes the wait or repeats the one already
