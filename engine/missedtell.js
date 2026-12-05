@@ -91,6 +91,22 @@ function personReviewMissed(t, now = Date.now()) {
 const LONG_DOWN_MS = 60 * 60 * 1000;   // kosmos#10146 review 2: the shortest down time that puts a missed run on the person
 const WAKE_WINDOW_MS = 60 * 60 * 1000;   // kosmos#10146 review 3: the owner's time to run it after Kosmos came back
 
+/* kosmos#10146 review 4: down times a brief wake split (a dark wake, a timed wake) joined back into one, so a long sleep
+   is measured whole: two are one stop when the board was up between them for no more than a gap plus one beat, the
+   most boardup lets pass without keeping a new down time. */
+function joinedDowns(downs) {
+  const { GAP_MS, BEAT_MS } = require('./boardup');
+  const list = (Array.isArray(downs) ? downs : []).filter((d) => d && Number.isFinite(d.from) && Number.isFinite(d.to) && d.to > d.from)
+    .map((d) => ({ from: d.from, to: d.to })).sort((a, b) => a.from - b.from);
+  const out = [];
+  for (const d of list) {
+    const last = out[out.length - 1];
+    if (last && d.from - last.to <= GAP_MS + BEAT_MS) last.to = Math.max(last.to, d.to);
+    else out.push(d);
+  }
+  return out;
+}
+
 /* kosmos#10146: a repeating task with NO reviewer named (neither an agent nor the person) whose run was missed while
    Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
    cover that run while it was due; the owner is told when Kosmos comes back (repeatdue), and if it has still not run an
@@ -104,8 +120,8 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
   /* Review 2: only a down time of an hour or more. boardup keeps any gap over three minutes, so a short nap would put
      an hourly task (or two daily runs close together) on the person for a run its owner's nudge restarts within minutes;
-     a night asleep or a computer off for the afternoon still counts. */
-  const long = (Array.isArray(downs) ? downs : []).filter((d) => d && d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
+     a night asleep or a computer off for the afternoon still counts, measured whole across a brief wake (joinedDowns). */
+  const long = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
   // Review 1 (cost): no such down time answers at once; a slot inside one is checked before the full missed-run walk.
   if (long.length === 0 || taskrepeat.missedWhileDown(t, now, long).count < 1) return false;
   return !!taskrepeat.missedRuns(t, now);
@@ -256,4 +272,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, markTold, sweep, MAX_TRIES };
