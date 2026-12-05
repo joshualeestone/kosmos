@@ -33,6 +33,18 @@ test('the real list: every entry is a test file of the suite, named once', () =>
   assert.ok(listed.length < files.length / 4, 'the Mac share is most of the suite (' + listed.length + ' of ' + files.length + '): the split buys little, say so on kosmos#10135');
 });
 
+test('no unlisted file has a test that returns early off a Mac (it would be green on ubuntu and test nothing)', () => {
+  const EARLY = /if \(process\.platform (?:!== 'darwin'|=== 'linux')[^)]*\)\s*\{?\s*return\s*;/;
+  const WIN_OR_LINUX = /if \([^)]*process\.platform === 'linux'[^)]*\)\s*\{?\s*return\s*;/;
+  assert.match("  if (process.platform !== 'darwin') return;   // offered on a Mac only", EARLY, 'CONTROL: the shape is matched');
+  assert.match("  if (process.platform === 'win32' || process.platform === 'linux') return;", WIN_OR_LINUX, 'CONTROL: beside a Windows return');
+  assert.doesNotMatch("  if (process.platform !== 'win32') return 'bash';", EARLY);
+  const listed = new Set(ns.listedLines(fs.readFileSync(ns.MAC_ONLY_FILE, 'utf8')));
+  const has = (f) => { const t = fs.readFileSync(path.join(ROOT, f), 'utf8'); return EARLY.test(t) || WIN_OR_LINUX.test(t); };
+  assert.ok(has('engine/agystatus.test.js') && listed.has('engine/agystatus.test.js'), 'CONTROL: a listed file of this shape is found');
+  assert.deepEqual(suiteFiles().filter((f) => f !== 'tools.node-platform-10135.test.js' && !listed.has(f) && has(f)), [], 'list these in tools/node-macos-only.txt, or make the test a skip');
+});
+
 test('the two shares are disjoint and together are every file, on the real list and through the shards CI runs', () => {
   const files = suiteFiles();
   const mac = ns.forPlatform(files, 'mac');
@@ -103,6 +115,32 @@ test('test.yml: the split is asked for only on a pull request with the variable 
   assert.ok(lit, 'the suite matrix is scope\'s, with a literal beside it');
   assert.deepEqual(JSON.parse(lit[1]), matrix('off'), 'the literal used when scope gave no matrix must be the full Mac shape');
   assert.match(WF, /\n          split=off\n          if \[ "\$EVENT_NAME" = pull_request \] && \[ "\$NODE_SPLIT" = on \]; then split=on; fi\n          m="\$\(node tools\/ci-suite-matrix\.js "\$split" 2>\/dev\/null\)" \|\| m=""\n/);
+  // The lines that decide and write the matrix, run for real: split only for a pull request with the variable on, a
+  // matrix of more than one line or of another shape is not written, and nothing written is the full Mac shape.
+  const from = WF.indexOf('\n          split=off\n');
+  const block = WF.slice(from, WF.indexOf('\n          esac\n', from) + 16).split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  const decide = (env, fake) => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'matrix-10135-'));
+    try {
+      const out = path.join(dir, 'out');
+      fs.writeFileSync(out, '');
+      fs.mkdirSync(path.join(dir, 'tools'));
+      fs.writeFileSync(path.join(dir, 'tools', 'ci-suite-matrix.js'), fake === undefined ? fs.readFileSync(path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'utf8').replace("require('./node-shard')", `require(${JSON.stringify(path.join(ROOT, 'tools', 'node-shard.js'))})`) : fake);
+      const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env } });
+      assert.equal(r.status, 0, r.stderr);
+      const m = fs.readFileSync(out, 'utf8').match(/^suite_matrix=(.*)\n$/);
+      return { written: fs.readFileSync(out, 'utf8'), matrix: m ? JSON.parse(m[1]) : null, said: r.stdout };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  assert.deepEqual(decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on' }).matrix, matrix('on'));
+  for (const env of [{ EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'pull_request', NODE_SPLIT: '' }, { EVENT_NAME: 'pull_request', NODE_SPLIT: 'ON' }, { EVENT_NAME: 'pull_request' }, { EVENT_NAME: 'workflow_dispatch', NODE_SPLIT: 'on' }]) {
+    assert.deepEqual(decide(env).matrix, matrix('off'), JSON.stringify(env) + ' must get the full Mac shape');
+  }
+  for (const fake of ["console.log('[1]\\nextra=[2]')", "console.log('{}')", 'process.exit(3)', "console.log('[1]'); process.exit(1)"]) {
+    const r = decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on' }, fake);
+    assert.equal(r.written, '', fake + ' was written to the outputs: ' + r.written);
+    assert.match(r.said, /no matrix printed, so the suite takes its full Mac shape/);
+  }
   assert.match(WF, /\n          NODE_SPLIT: \$\{\{ vars\.KOSMOS_CI_NODE_SPLIT \}\}\n/);
   assert.match(WF, /\n      suite_matrix: \$\{\{ steps\.decide\.outputs\.suite_matrix \}\}\n/);
   assert.match(WF, /\n    runs-on: \$\{\{ fromJSON\(matrix\.node_platform == 'linux' && '"ubuntu-latest"' \|\| matrix\.part == 'node' && needs\.scope\.outputs\.mac_runner \|\| /, 'only the Linux share leaves the Mac');

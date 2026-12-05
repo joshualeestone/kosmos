@@ -7,10 +7,12 @@
 #
 # A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING work it does on a Mac (a
 # skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
-# does not belong here for good: it is listed with its card, and comes off with the fix.
+# does not belong here for good: it is listed with its card, and comes off with the fix. A test that RETURNS early off
+# a Mac is counted as passed, so the measurement cannot see it: such a file is listed by reading, and
+# tools.node-platform-10135.test.js fails on an unlisted file that has a test of that shape.
 #
 # HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, runs 47579636789 and 47582252202,
-# KOSMOS_TEST_FILE_SUMMARY), and every file that failed or skipped anything there run again on a Mac the same way.
+# KOSMOS_TEST_FILE_SUMMARY; those two ran with the home unset, and linux.yml now runs in a cut's home, as the split's jobs do), and every file that failed or skipped anything there run again on a Mac the same way.
 # To check a file: start linux.yml by hand (or push a linux-ci-* branch), read its node-file-summary artifact, and
 # compare the file's row with a Mac run of it. One run each, so a file that skips or fails only sometimes can be missed;
 # main's full Mac run is what catches a file wrongly left off.
@@ -39,11 +41,18 @@ server.runners.test.js
 # the same switch, at the supervisor: every vendor launch is refused off a Mac.
 supervisor.anthropiccompat-7206.test.js
 
+# --- Returns early off a Mac: a test that ends at its first line anywhere else, so it is green on ubuntu and tests nothing.
+# four tests (the Antigravity sign-in offer is Mac only).
+engine/agystatus.test.js
+# one test (the heavy-job wait reads a Mac's memory pressure). A skip there would say so in the counts.
+engine/heavyjobs-9217.test.js
+
 # --- Listed until fixed. kosmos#10141: an agent name typed with other capitals is not matched against removed agents on Linux.
 server.agent-restart-name-9818.test.js
 server.agent-restart-removed-8071.test.js
 
-# --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there.
+# --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there. (startplugins and
+# update-pause were partly fixed with the list: 4 names and 1 name still fail on ubuntu.)
 engine/manipcheck-5683.test.js
 engine/startplugins-5774.test.js
 engine/updating-988.test.js
