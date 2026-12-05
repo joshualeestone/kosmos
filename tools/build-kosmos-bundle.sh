@@ -731,7 +731,7 @@ if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
   printf '%s\n' "$_ll_out" | sed 's/^/    /'
   case "$_ll_out" in
     *"localload selftest TIMED OUT"*|*"localload selftest NEVER HAPPENED"*|*"localload selftest: no listener"*)
-      echo "the #10049 local-load gate did not finish (exit $_ll_rc). It could not judge either way, so this is NOT a verdict on the product. Look at the output above." >&2
+      echo "the #10049 local-load gate did not finish (exit $_ll_rc). It could not judge the loads either way. One exception: if the line above names \"the rules being put on the window\", the app's own rules did not compile, and that IS the product. Look at the output above." >&2
       exit 1 ;;
     *"rows ran, so this proved nothing"*)
       echo "the #10049 local-load gate ran short, so it could not judge either way. This is the gate, not a verdict on the product." >&2
@@ -742,7 +742,7 @@ if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
     *"localload-check: all good"*)
       [ "$_ll_rc" -eq 0 ] || { echo "the #10049 local-load gate reported all good but exited $_ll_rc. Treat that as the gate being broken." >&2; exit 1; } ;;
     *"localload-check:"*)
-      echo "the native app lets a board page load from another port on this computer, or refuses the board its own (#10049). Its own rows are above." >&2
+      echo "the native app lets a board page load from another port on this computer, or refuses the board its own, or a control row failed (#10049). Its own rows are above." >&2
       exit 1 ;;
     *)
       [ "$_ll_rc" -eq 142 ] && { echo "the #10049 local-load gate was stopped by the build's own alarm (150s): it timed out, so it could not judge either way." >&2; exit 1; }

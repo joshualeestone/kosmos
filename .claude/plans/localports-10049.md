@@ -33,7 +33,8 @@ changing now; it follows once that has merged.
   from the right-click menu reach the app exactly as a page opening a window by itself does, so the first version
   of the fix above refused the person's own pick (review 3, measured). The web view now notes the pick as it is
   made and the next new window within 1 s is the person's. One pick, one window: the pick ends at the next
-  new window or link navigation of any kind, before anything else is decided (review 4 measured the first
+  new window of any kind, before anything else is decided there, and at the next link navigation the person made
+  (one with a button, in a frame; the page's own click() must not end it) (review 4 measured the first
   version letting a page's own new window through after a pick that had opened no window). Only the menu's
   own kind of new window counts as the pick, never a form or a link the page makes (review 5 measured a pick on
   a link that goes nowhere staying on for the page's next form).
@@ -89,6 +90,10 @@ changing now; it follows once that has merged.
   port on this computer is refused where it used to open. Return on a focused link is measured and opens.
 - The selftest compiles its rules under the same name as every other unbundled run on a computer (one folder,
   one identifier). Twelve runs at once showed no interference (review 3).
+- Two real paths have no selftest row and were measured by review 7 with its own probes: the launch order (the
+  no-board rules and the board's rules compiled in the same turn: 25 rounds, the board loaded its page 25 times
+  and another port arrived 0 times), and a service worker that re-fetches every request under the rules (own
+  loads arrived, another spelling of the port was refused).
 - A board on port 80 would be refused its own page (the web view drops ":80" from the address and the rule that
   lets the board through names its port). Not a configuration the app uses.
 - A page script that opens a new window to another local port from inside the person's click (window.open in a
