@@ -1,0 +1,60 @@
+import XCTest
+
+// kosmos#7840, #7842, #8626: the native agent screens against a REAL throwaway board (not the sample), on a hosted Mac
+// (.github/workflows/ios-real-board.yml). Skipped unless the job gives the board's address: the runner passes
+// TEST_RUNNER_KOSMOS_DEV_BOARD_URL, which reaches this process as KOSMOS_DEV_BOARD_URL, and the app is launched with it
+// (BoardClient.devBoard, a Debug-only switch). KOSMOS_TEST_CONTROL_URL is the job's control server: POST /stop ends the
+// board, so the screen can be seen as the board goes away.
+// The shots are the deliverable (attached, kept); the assertions only say the screen is the one meant.
+final class RealBoardUITests: XCTestCase {
+    override func setUp() { super.setUp(); continueAfterFailure = true }
+
+    func testAgentScreensOnARealBoard() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let board = env["KOSMOS_DEV_BOARD_URL"], !board.isEmpty else { throw XCTSkip("no real board given (KOSMOS_DEV_BOARD_URL)") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_DEV_BOARD_URL": board]
+        app.launch()
+        defer { app.terminate() }
+
+        let list = app.descendants(matching: .any).matching(identifier: "agents-list").firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 60), "the Agents list did not show from the real board")
+        shot(app, "1-agents")
+        let ada = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Ada")).firstMatch
+        XCTAssertTrue(ada.waitForExistence(timeout: 30), "no Ada row (the throwaway board's chat agent)")
+        ada.tap()
+
+        let info = app.buttons["Ada\u{2019}s profile and AI settings"]
+        XCTAssertTrue(info.waitForExistence(timeout: 30), "the chat did not open (no profile button)")
+        shot(app, "2-chat")
+        info.tap()
+        XCTAssertTrue(app.navigationBars["Ada"].waitForExistence(timeout: 20), "the profile did not open")
+        sleep(5)   // the profile's reads (instructions, skills, files, models) answer
+        let cannot = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "We cannot read this right now"))
+        print("REAL-BOARD #7840: 'We cannot read this right now' shown \(cannot.count) times on a working board")
+        shot(app, "3-profile-top")
+        for i in 0..<6 { app.swipeUp(); shot(app, "4-profile-scroll-\(i)") }   // instructions, skills, provider, files
+
+        // #7842: the board goes away with Files on screen; its list should stay, marked as not answering.
+        if let control = env["KOSMOS_TEST_CONTROL_URL"], let url = URL(string: control + "/stop") {
+            var req = URLRequest(url: url); req.httpMethod = "POST"
+            let done = expectation(description: "board stopped")
+            URLSession.shared.dataTask(with: req) { _, r, e in
+                print("REAL-BOARD stop: \((r as? HTTPURLResponse)?.statusCode ?? -1) \(e.map { String(describing: $0) } ?? "")")
+                done.fulfill()
+            }.resume()
+            wait(for: [done], timeout: 20)
+            sleep(20)   // more than one refresh (5 s) and a read's timeout
+            print("REAL-BOARD #7842: after the stop, 'We cannot read this right now' shown \(cannot.count) times")
+            shot(app, "5-after-stop")
+            app.swipeDown(); shot(app, "6-after-stop-up")
+        }
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+}

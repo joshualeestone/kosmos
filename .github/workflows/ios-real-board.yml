@@ -1,0 +1,90 @@
+# kosmos#7840, #7842, #8626: the iPhone app's NATIVE agent screens against a real throwaway board, on a hosted Mac.
+# The sample board cannot show these cards (its Files is static; #7840 was a real board's answer), and no simulator is
+# booted on the dev Mac while Josh uses Kosmos (12-01: one boot took the load from 6 to 116). So it runs here, by hand:
+#     gh workflow run ios-real-board.yml --ref <branch>
+# and on a pull request that changes its own pieces. The shots are the result: download the xcresult artifact and open
+# it in Xcode (or read the attachment list in the log).
+# How: ios/tools/real-board.js starts mobile-shots.js --keep (the sanctioned throwaway board, sample team, leak guard)
+# and a control address; the Debug build's KOSMOS_DEV_BOARD_URL (BoardClient.devBoard) points the native client at it;
+# RealBoardUITests taps to Ada's profile, shoots each part, then asks the control address to stop the board and shoots
+# Files again (#7842).
+name: ios-real-board
+
+on:
+  workflow_dispatch:
+  push:   # TEMPORARY while the job is proved on its own branch; removed before the PR
+    branches: [realshots-7840]
+  pull_request:
+    paths:
+      - .github/workflows/ios-real-board.yml
+      - ios/tools/real-board.js
+      - ios/KosmosUITests/RealBoardUITests.swift
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: native screens on a real board
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # The throwaway board must never count as an install or reach the community (as linux-family-install-7281.yml).
+      AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+      AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+      AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+      KOSMOS_NO_OPEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Playwright for the throwaway board (mobile-shots.js shoots once before it keeps the board)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.62.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
+      - name: Start the throwaway board
+        run: |
+          node ios/tools/real-board.js > "$RUNNER_TEMP/board.out" 2> "$RUNNER_TEMP/board.err" &
+          echo $! > "$RUNNER_TEMP/board.pid"
+          for i in $(seq 1 120); do grep -q '^CONTROL ' "$RUNNER_TEMP/board.out" && break; sleep 2; done
+          cat "$RUNNER_TEMP/board.out"
+          b="$(sed -n 's/^BOARD //p' "$RUNNER_TEMP/board.out")"; c="$(sed -n 's/^CONTROL //p' "$RUNNER_TEMP/board.out")"
+          [ -n "$b" ] && [ -n "$c" ] || { echo "::error::the throwaway board did not come up"; tail -30 "$RUNNER_TEMP/board.err"; exit 1; }
+          curl -fsS -m 10 "${b}api/status" -o /dev/null -w "board /api/status: %{http_code}\n"
+          echo "BOARD_URL=$b" >> "$GITHUB_ENV"; echo "CONTROL_URL=$c" >> "$GITHUB_ENV"
+
+      - name: Build and run RealBoardUITests
+        run: |
+          set -o pipefail
+          rt="$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)"
+          dt="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*\))$/\1/p' | sort -V | tail -1)"
+          udid="$(xcrun simctl create kosmos-real-board "$dt" "$rt")"
+          xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b > /dev/null
+          echo "simulator ${dt##*.} on ${rt##*.}"
+          TEST_RUNNER_KOSMOS_DEV_BOARD_URL="$BOARD_URL" TEST_RUNNER_KOSMOS_TEST_CONTROL_URL="$CONTROL_URL" \
+            xcodebuild test -project ios/Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
+              -destination "id=$udid" -only-testing:KosmosUITests/RealBoardUITests \
+              -resultBundlePath "$RUNNER_TEMP/real-board.xcresult" CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/real-board.log" | grep -E "REAL-BOARD|Test Case|error:|\*\* TEST" || true
+          grep -q "Test Case .*testAgentScreensOnARealBoard.* passed" "$RUNNER_TEMP/real-board.log"
+
+      - name: What the board said
+        if: always()
+        run: |
+          tail -40 "$RUNNER_TEMP/board.out" "$RUNNER_TEMP/board.err" 2>/dev/null || true
+          kill "$(cat "$RUNNER_TEMP/board.pid" 2>/dev/null)" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-board-shots-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/real-board.xcresult
+            ${{ runner.temp }}/real-board.log
+          retention-days: 14
