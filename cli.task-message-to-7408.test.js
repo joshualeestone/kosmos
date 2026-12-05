@@ -289,17 +289,17 @@ test('#7408 review 4: the limit counts every agent to names before the message i
   projects.mutate(projectId, (p) => ({ ...p, agents: [...p.agents, 'kai'] }));
   try {
     const n = make('cap-to');
-    const c = taskMessageSendCountForTests();
+    const c = taskMessageSendCountForTests('mara');   // kosmos#9936: the limit is each agent's; mara sends these
     setTaskMsgCapForTests(c + 2);
     const before = said(n).length;
     const over = await post(n, { text: 'two more', to: ['otto', 'kai'] });   // 1 + 2 would make c + 3
     const oj = await over.json();
     assert.equal(over.status, 429, 'refused before it is sent: ' + JSON.stringify(oj));
     // Review 5: its own words, with the real count (not one that includes the names), and when it fits again.
-    assert.match(oj.error, new RegExp('^that message and the 2 agents it adds to tell count 3 toward the limit of ' + (c + 2) + ' task messages an hour, shared by all agents together .*, and ' + c + ' (counted in the last hour|task messages were sent)'), oj.error);
+    assert.match(oj.error, new RegExp('^that message and the 2 agents it adds to tell count 3 toward the limit of ' + (c + 2) + ' task messages an hour for each agent .*, and ' + c + ' (counted in the last hour|task messages were sent)'), oj.error);
     assert.ok(Number(oj.retry_after_secs) > 0, 'says when it fits');
     assert.equal(said(n).length, before, 'nothing recorded');
-    assert.equal(taskMessageSendCountForTests(), c, 'nothing counted');
+    assert.equal(taskMessageSendCountForTests('mara'), c, 'nothing counted');
     // A screen claim (a browser header, no token) naming agents is refused (review 8: the screen names nobody).
     const screen = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${n}/message`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ text: 'as the screen', to: ['otto', 'kai'] }) });
     assert.equal(screen.status, 400, 'a screen claim with to is not the screen');
@@ -307,7 +307,7 @@ test('#7408 review 4: the limit counts every agent to names before the message i
     // CONTROL: one name fits (c + 2), and naming yourself adds nothing.
     const fits = await post(n, { text: 'one more', to: ['otto', 'mara'] });
     assert.equal(fits.status, 200, JSON.stringify(await fits.json()));
-    assert.equal(taskMessageSendCountForTests(), c + 2, 'the message plus otto; mara is the sender');
+    assert.equal(taskMessageSendCountForTests('mara'), c + 2, 'the message plus otto; mara is the sender');
   } finally {
     setTaskMsgCapForTests();
     projects.mutate(projectId, (p) => ({ ...p, agents: p.agents.filter((a) => a !== 'kai') }));
@@ -344,7 +344,7 @@ test('#7408 review 6: at the limit, a message with to is told the wait for its o
   projects.mutate(projectId, (p) => ({ ...p, agents: [...p.agents, 'kai'] }));
   try {
     const n = make('atlimit');
-    const c = taskMessageSendCountForTests();
+    const c = taskMessageSendCountForTests('mara');   // kosmos#9936: mara's own count
     setTaskMsgCapForTests(c);   // the limit is already reached
     const r = await post(n, { text: 'two more', to: ['otto', 'kai'] });
     const j = await r.json();
@@ -398,12 +398,12 @@ test('#7408 review 7: the wait for a message with to is exact, and the count is 
     // The plain path, once the count is reached, says what it counts (not "sent 6 task messages").
     setTaskMsgCapForTests(5);
     const plain = taskMessageRefusal(now, 0);
-    assert.match(plain.because, /^agents have used 5 of the hourly task-message count \(one per message, and one per agent a message named with --to\)/, plain.because);
+    assert.match(plain.because, /^this agent has used 5 of the hourly task-message count \(one per message, and one per agent a message named with --to\)/, plain.because);
     // CONTROL: with no agents named, the plain words are unchanged.
     restore();
     const restore2 = seedTaskMessageSendsForTests(entries, entries);
     try {
-      assert.match(taskMessageRefusal(now, 0).because, /^agents have sent 5 task messages in the last hour/);
+      assert.match(taskMessageRefusal(now, 0).because, /^this agent has sent 5 task messages in the last hour/);
     } finally { restore2(); }
   } finally {
     setTaskMsgCapForTests();
