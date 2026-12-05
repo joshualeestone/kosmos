@@ -34,7 +34,8 @@ final class ReviewSignInUITests: XCTestCase {
         let signIn = app.buttons["Sign in"]
         XCTAssertTrue(signIn.exists, "no Sign in button on the password step")
         let started = Date()
-        signIn.tap()
+        // Behind the keyboard on a small screen the button cannot be tapped; the password field's Go does the same.
+        if signIn.isHittable { signIn.tap() } else { passField.typeText("\n") }
         // The clock time of the tap in UTC (the trailing Z), so a board record of the allow can be matched to this run.
         print("TIMING signin-tapped \(ISO8601DateFormatter().string(from: started))")
         func since() -> String { String(format: "%.1f", Date().timeIntervalSince(started)) }
@@ -58,9 +59,10 @@ final class ReviewSignInUITests: XCTestCase {
         while Date() < deadline && !boardAnswered() {
             if refused() || saidNo() { break }
             if noComputer() { noComputerSince = noComputerSince ?? Date() } else { noComputerSince = nil }
-            if let since = noComputerSince, Date().timeIntervalSince(since) > 5 { break }
+            if let waitingSince = noComputerSince, Date().timeIntervalSince(waitingSince) > 5 { break }
             if allowSeen == nil, askedAllow() { allowSeen = since() }
             if tabsSeen == nil, agentsTab.exists { tabsSeen = since() }
+            // Bring the Agents tab forward if the app opened on another one.
             if agentsTab.exists && !agentsTab.isSelected { agentsTab.tap() }
             Thread.sleep(forTimeInterval: 0.5)
         }
