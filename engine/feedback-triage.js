@@ -109,13 +109,19 @@ const FORM_QUESTIONS = [
 ];
 
 /** kosmos#4415: an item made only of this kind of statement reports that nothing was wrong. */
-const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:new |else )?(?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\beverything (?:else |i touched |i tried |i used )?(?:worked|works|ran fine|went fine)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
+const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
+
+/** kosmos#9949: the rest of an answered "anything broken?" item is clean when it is clean by CLEAN or by these, and holds
+ *  no contrast word. Only there: on a whole item, "Everything I touched worked, but the colors are ugly" is a report
+ *  whose gap uses words the tool does not know, and main keeps it. */
+const REST_CLEAN = new RegExp(CLEAN.source + /|\beverything (?:else |i touched |i tried |i used )?(?:worked|works|ran fine|went fine)\b|\bnothing (?:new |else )(?:is |was )?(?:broken|wrong)\b/.source);
+const CONTRAST = /(?:^| )(?:but|except|though|although|however|still|apart from|other than)(?: |$)/;
 
 /** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
  *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
  *  above only looks back from a problem word, so such an item was a candidate for "names something to change or fix
  *  (broken)". The answered span is rewritten to "nothing wrong" ONLY when the rest of the item says nothing more (under
- *  three content words) or is itself a clean report by the rule in classify(); otherwise the item is left as written,
+ *  three content words) or is itself a clean report (REST_CLEAN, no contrast word); otherwise the item is left as written,
  *  so "Is anything broken? No. The board is sluggish after an hour." is still a candidate.
  *
  *  The label must be made only of ASKS_PROBLEM and ASKS_GLUE words and hold a problem word, so a label that names a
@@ -141,7 +147,8 @@ function rewriteAnsweredLabels(item, depth) {
   for (const m of s.matchAll(LABEL_ANSWERED)) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
-    const restSaysNothingMore = tokens(rest).size < 3 || isCleanReport(rest, problemHits(rest));
+    const restSaysNothingMore = tokens(rest).size < 3
+      || (!CONTRAST.test(normalize(rest)) && isCleanReport(rest, problemHits(rest), REST_CLEAN));
     return restSaysNothingMore ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
   }
   return s;
@@ -269,7 +276,8 @@ function problemHits(item) {
 }
 
 /** kosmos#4415: an item that reports nothing was wrong, given its problemHits. */
-function isCleanReport(item, actionHits) {
+function isCleanReport(item, actionHits, cleanRe) {
+  const re = cleanRe || CLEAN;
   /* Clean when a clause is a clean phrase and no OTHER clause carries a negation: "could not find the button but it
      works fine" has a problem in its other clause and is a report; "the queue is idle and ready rather than stuck" is
      clean. (A problem WORD anywhere already made actionHits non-empty.) */
@@ -277,7 +285,7 @@ function isCleanReport(item, actionHits) {
   /* Review 5: a clean phrase with a negation just before it is the OPPOSITE ("not working correctly", "never works
      correctly", "has not worked well"): only an un-negated clean phrase makes a clause clean. */
   const cleanClause = (c) => {
-    const m = CLEAN.exec(c);
+    const m = re.exec(c);
     if (!m) return false;
     const before = c.slice(0, m.index).split(' ').filter(Boolean).slice(-NEGATION_REACH);
     return !before.some((x) => NEGATORS.has(x));
