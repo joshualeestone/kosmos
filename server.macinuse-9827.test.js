@@ -230,3 +230,16 @@ test('one Mac that changes and changes back is logged both times, so the last li
   });
   assert.deepEqual(lines.map((l) => /\((\w+)\)$/.exec(l)[1]), ['allowed', 'quiet', 'allowed']);
 });
+
+test('a change over the cap is not lost: it is written once there is room', async () => {
+  phonenotify.resetMacNoticeSaidForTests();
+  let now = 5_000_000;
+  phonenotify.setClock(() => now);
+  const states = ['allowed', 'quiet', 'allowed', 'quiet', 'allowed', 'quiet', 'denied'];
+  const first = await saidLines(async () => { for (const st of states) await poll('?macnotice=' + st); });
+  assert.equal(first.length, 6, 'six written, the seventh (denied) held back by the cap');
+  now += 10 * 60 * 1000 + 1;
+  const later = await saidLines(async () => { await poll('?macnotice=denied'); });
+  assert.equal(later.length, 1, 'the same state on the next poll after the window: written, so the last line is true');
+  assert.match(later[0], /\(denied\)$/);
+});
