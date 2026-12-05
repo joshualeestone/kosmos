@@ -5305,7 +5305,7 @@ function consentPrompt(tail) {
    standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
    caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
 function startupDialogIn(text) {
-  const plain = String(text == null ? '' : text).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+  const plain = String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
   return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
 }
 
@@ -11333,7 +11333,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead,   // kosmos#9948
+  startupDialogIn, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,

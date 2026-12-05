@@ -20,6 +20,16 @@
  */
 const status = require('./status');
 
+/* A numbered menu (`❯ 1. ...`) on a new session's screen with no input box: the consent rule leaves numbered rows to
+   drawsOptionMenu, so the watch asks it too. Read on the last 25 rows, trailing padding off, as classify reads them. */
+function numberedMenuIn(text) {
+  if (status.composerText(text).ok) return null;
+  const plain = String(text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+  const tail = plain.replace(/\s+$/, '').split('\n').slice(-25);
+  if (!status.drawsOptionMenu(tail.join('\n'))) return null;
+  return { because: status.CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
+}
+
 const BUDGET_MS = 25 * 1000;   // Splinter's measurement found the dialog at 25 s; a healthy start reaches its box in under 10
 const STEP_MS = 1000;
 const STEADY_MS = 3000;
@@ -51,7 +61,7 @@ async function settle(target, pidBefore, opts = {}) {
       const p = pid(target);
       const text = p && p !== pidBefore ? read(target) : null;
       if (typeof text === 'string' && text) {
-        const dialog = status.startupDialogIn(text);
+        const dialog = status.startupDialogIn(text) || numberedMenuIn(text);
         if (dialog) {
           boxSince = null;
           dialogRun += 1;

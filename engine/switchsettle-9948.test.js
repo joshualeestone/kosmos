@@ -217,6 +217,22 @@ test('a window that never comes back (no pid, no screen) is unsure, never prompt
   assert.equal((await settle.settle('=casey:0.0', '100', boom)).at, 'unsure');
 });
 
+test('a NUMBERED dialog on the new session reads dialog too (the consent rule leaves numbered rows to the menu reading)', async () => {
+  const numbered = AUTOCOMPACT.replace('  \u276f Use 400K', '  \u276f 1. Use 400K').replace('    Keep 1M', '    2. Keep 1M');
+  assert.equal(status.startupDialogIn(numbered), null, 'premise: the consent rule does not take it');
+  const got = await settle.settle('=casey:0.0', '100', fakePane([['200', numbered]]).opts);
+  assert.equal(got.at, 'dialog', JSON.stringify(got));
+  assert.equal(got.because, 'it is waiting for you to answer a prompt');
+  // CONTROL: numbered rows in old output above a live input box are not a dialog.
+  const scrolled = ['  \u276f 1. Use 400K', '    2. Keep 1M', IDLE].join('\n');
+  assert.deepEqual(await settle.settle('=casey:0.0', '100', fakePane([['200', scrolled]]).opts), { at: 'prompt' });
+});
+
+test('an OSC hyperlink in a colour capture does not hide the dialog', () => {
+  const osc = AUTOCOMPACT.replace('  Enter to confirm', '\x1b]8;;https://x\x07\x1b]8;;\x07  Enter to confirm');
+  assert.equal(status.startupDialogIn(osc).because, status.AUTOCOMPACT_BECAUSE);
+});
+
 test('no watch at all (another runner, a Windows agent) keeps the old words', () => {
   assert.equal(settle.startWords(null), 'It is starting again now, and it will look idle until you say something to it.');
 });
@@ -231,6 +247,8 @@ test('both switch routes watch the new session and say where it got to', () => {
     assert.ok(restart > 0, `CONTROL: the ${why} restart was not found`);
     const before = src.lastIndexOf('switchWatchBefore(name)', restart);
     assert.ok(before > 0 && restart - before < 2000, `the ${why} switch does not read the pane before its restart`);
+    // Decided by the runner the job names (Claude, or a vendor run through Claude Code), never by the provider string.
+    assert.match(src.slice(before - 200, before), /runsClaudeCode\(name\)/, `the ${why} switch does not decide the watch by the runner`);
     const after = src.slice(restart, restart + 15000);
     assert.match(after.slice(0, 600), /const settled = await switchSettled\(watch, back\);/, `the ${why} switch does not watch after its restart`);
     assert.match(after, /switchsettle\.startWords\(settled\)/, `the ${why} switch does not word the start from the watch`);
