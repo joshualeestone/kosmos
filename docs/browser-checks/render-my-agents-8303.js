@@ -383,8 +383,8 @@ const read = () => {
       });
       ok(t + ' #10115 PRECONDITION: the folded row is working and has a bubble', folded.hasWork && folded.badge, JSON.stringify(folded));
       ok(t + ' #10115 folded, the dots are hidden and the name stays 1 px with no bubble room', folded.workShown === false && folded.nameW <= 1 && folded.namePad === '0px', JSON.stringify(folded));
-      const starInk = async (how) => {
-        const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
+      const starInk = async (how, agent = 'jen') => {
+        const star = page.locator('#my-agents-list .lrow[data-agent="' + agent + '"] .astar:not(.on)');
         const read = () => star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove();
           const n = (c) => (c.match(/-?[\d.]+/g) || []).slice(0, 3).map(Number).map((v) => (/^color\(/.test(c) ? v * 255 : v));
           const a = n(getComputedStyle(el).color); const b = n(ink); return Number(getComputedStyle(el).opacity) === 1 && a.length === 3 && b.length === 3 && a.every((v, k) => Math.abs(v - b[k]) < 1.5); });   // full ink means its color AND full opacity (a stopped row draws it at 50%)
@@ -394,11 +394,32 @@ const read = () => {
         if (how === 'hover') await page.mouse.move(0, 0); else await star.evaluate((el) => el.blur());
         return { before, now };
       };
-      const hov = await starInk('hover');
-      ok(t + ' #10115 an unfilled star is not full ink, and hovering it brings full ink back', hov.before === false && hov.now === true, JSON.stringify(hov));
-      await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');   // keyboard modality, so :focus-visible applies
-      const foc = await starInk('focus');
-      ok(t + ' #10115 keyboard focus on an unfilled star brings full ink back', foc.before === false && foc.now === true, JSON.stringify(foc));
+      // Review 5: a stopped row (jen) and a running row that is not stopped (mark, idle and unstarred), because each
+      // restores full ink through a different rule.
+      await page.evaluate(() => { window.__keep10115 = { r: LAST[1].running, s: LAST[1].state, c: LAST[1].context, stars: AGENT_STARS };
+        LAST[1].running = true; LAST[1].state = 'idle'; LAST[1].context = { percent: 10 }; AGENT_STARS = new Set(); paintMyAgents(); });
+      for (const agent of ['jen', 'mark']) {
+        const off = await page.evaluate((a) => document.querySelector('#my-agents-list .lrow[data-agent="' + a + '"]').classList.contains('off'), agent);
+        ok(t + ' #10115 PRECONDITION: ' + agent + (agent === 'jen' ? ' is stopped' : ' is not stopped'), off === (agent === 'jen'), String(off));
+        const hov = await starInk('hover', agent);
+        ok(t + ' #10115 ' + agent + ': an unfilled star is not full ink, and hovering it brings full ink back', hov.before === false && hov.now === true, JSON.stringify(hov));
+        await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');   // keyboard modality, so :focus-visible applies
+        const foc = await starInk('focus', agent);
+        ok(t + ' #10115 ' + agent + ': keyboard focus on an unfilled star brings full ink back', foc.before === false && foc.now === true, JSON.stringify(foc));
+      }
+      await page.evaluate(() => { const k = window.__keep10115; LAST[1].running = k.r; LAST[1].state = k.s; LAST[1].context = k.c; AGENT_STARS = k.stars; delete window.__keep10115; paintMyAgents(); document.activeElement && document.activeElement.blur(); });
+      // NIT 2 (review 5): the manual theme gives My Agents the same tokens as the system's own setting.
+      const tokens = await page.evaluate((th) => {
+        const read = () => { const l = document.getElementById('my-agents-list'); const d = document.createElement('i'); l.appendChild(d);
+          d.style.color = 'var(--star-off)'; const so = getComputedStyle(d).color; d.style.color = 'var(--ma-dot)'; const md = getComputedStyle(d).color; d.remove(); return so + ' ' + md; };
+        const was = document.documentElement.getAttribute('data-theme');
+        const sys = read();
+        document.documentElement.setAttribute('data-theme', th); const manual = read();
+        document.documentElement.setAttribute('data-theme', th === 'dark' ? 'light' : 'dark'); const other = read();
+        if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
+        return { sys, manual, other };
+      }, theme);
+      ok(t + ' #10115 the manual ' + theme + ' theme gives the same star and dot colors as the system\'s ' + theme + ' setting, and the other theme does not', tokens.sys === tokens.manual && tokens.other !== tokens.sys, JSON.stringify(tokens));
 
       const boardList = await page.evaluate(() => {
         // The board's own list row carries the same span; it must not show there.
