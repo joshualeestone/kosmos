@@ -1228,7 +1228,7 @@ console.log((verdict === 'pass' ? 'PASS ' : 'FAIL ') + sha + ' ' + file); proces
 '@
 # The script goes to node on STDIN (`node -`), so there is no temp file another process could swap.
 # Both directions UTF-8 (Invoke-ChildBounded), and a limit (#7951): a stopped run decided nothing, whatever it printed.
-$vr = Invoke-ChildBounded $nodeExe.Source @('-', $spec, $ApprovedVersion, $ApprovedSha, $(if ($SetupBytes) { $SetupSha } else { 'none' })) $verdictJs
+$vr = Invoke-ChildBounded $nodeExe.Source @('-', $spec, $ApprovedVersion, $ApprovedSha, $(if ($null -ne $SetupBytes) { $SetupSha } else { 'none' })) $verdictJs
 $verdict = $vr.Out; $rc = $vr.Rc
 if ($vr.Undecided) { Refuse "the verification record check decided nothing: $($vr.Undecided)$(if ($verdict) { " (it had printed: $verdict)" }). Run it again. Nothing was written." }
 if ($rc -ne 0) { Refuse "the verification record does not pass ($verdict) (exit $rc). Verify the staged build on this PC first (node tools/win-staging-verify.js). Nothing was written." }

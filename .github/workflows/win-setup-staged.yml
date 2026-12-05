@@ -46,7 +46,8 @@ jobs:
           if ($env:WANT_ZIP_SHA -cnotmatch '^[0-9a-f]{64}\z') { "zip_sha is not a sha256 (64 lower-case hex)"; exit 1 }
           if ($env:WANT_SHA -cnotmatch '^[0-9a-f]{64}\z') { "setup_sha is not a sha256 (64 lower-case hex)"; exit 1 }
           # setup.ps1 installs what this pointer names, so it must be the zip V1 verified.
-          $p = (Invoke-WebRequest -Uri 'https://installkosmos.com/dist/latest-win-staging.json' -UseBasicParsing).Content
+          # A cache-buster, as setup.ps1 uses: a cached pointer would name an older build.
+          $p = (Invoke-WebRequest -Uri "https://installkosmos.com/dist/latest-win-staging.json?nocache=$([guid]::NewGuid().ToString('N'))" -UseBasicParsing).Content
           if ($p -is [byte[]]) { $p = [Text.Encoding]::UTF8.GetString($p) }
           $p = $p | ConvertFrom-Json
           if ($p.version -cne $env:WANT_VERSION -or $p.sha256 -cne $env:WANT_ZIP_SHA) { "FAIL: staging now names $($p.version) $($p.sha256), not $($env:WANT_VERSION) $($env:WANT_ZIP_SHA)"; exit 1 }
@@ -95,4 +96,9 @@ jobs:
           if (-not (Test-Path -LiteralPath $m)) { "FAIL: no installed manifest at $m"; exit 1 }
           $v = (Get-Content -LiteralPath $m -Raw | ConvertFrom-Json).version
           if ($v -cne $env:WANT_VERSION) { "FAIL: installed $v, not the staged $($env:WANT_VERSION)"; exit 1 }
-          "PASS ($($env:ROUTE)): installed $v from the zip V1 verified, and the board answered"
+          # The installer took whatever staging named while it ran: it must still be the zip V1 verified.
+          $p = (Invoke-WebRequest -Uri "https://installkosmos.com/dist/latest-win-staging.json?nocache=$([guid]::NewGuid().ToString('N'))" -UseBasicParsing).Content
+          if ($p -is [byte[]]) { $p = [Text.Encoding]::UTF8.GetString($p) }
+          $p = $p | ConvertFrom-Json
+          if ($p.sha256 -cne $env:WANT_ZIP_SHA) { "FAIL: staging moved to $($p.version) $($p.sha256) while this ran; the install may not be the zip V1 verified"; exit 1 }
+          "PASS ($($env:ROUTE)): installed $v, staging named the zip V1 verified before and after, and the board answered"

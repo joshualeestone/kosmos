@@ -451,13 +451,13 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
       (`kosmos-scripts\repoint-main.js <repo> <node.exe>` for a checkout), and check that
       `engine-path` equals the noted value again.
     - The script prints the checklist and the command that records the answers:
-      `--for-sha <sha256> --attest <id>=<pass|fail> ...`, one placeholder per check, never a
+      `--for-sha <sha256> --for-setup-sha <sha|none> --attest <id>=<pass|fail> ...`, one placeholder per check, never a
       ready-made all-pass line.
     - `--attest` requires `--for-sha`, the sha256 the checklist was run on. If the staging pointer
       names another build by the time the answers are recorded, the run refuses (exit 3) and
       writes nothing.
     - An un-attested check is `not-run`, never `pass`. An automated check cannot be attested.
-    - Automating V2 is a later slice.
+    - Automating the on-box V2 checks is a later slice (`installer` runs on GitHub, but is still attested).
   - **Dry run unless `--yes`.** With `--yes` the record is written atomically: a 0600 temp file in
     the same directory, then a hard link into place for a new record, or a rename under
     `--force-rewrite`. The temp file is removed on every path, a failed write included.
