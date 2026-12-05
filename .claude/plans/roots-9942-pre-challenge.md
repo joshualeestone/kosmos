@@ -2,68 +2,115 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: d982ee929627ec8c2210e246aefdcc5a372a1e9ba2d99001a294a5a62cdb3d3c
-validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
+diff_hash: a0f8e44f8e246635de0a65c7c26bf36428ce5d6690bcb8823df21d537a48d264
+validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T04:07:58Z
-iterations: 9
+timestamp: 2026-12-05T07:41:05Z
+iterations: 15
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4 (fresh blind reviewer each round, given the code and the plan)
-**Converged:** No. Round 4 found no BLOCKER and no false clean on Windows; its one WARNING and three NITs were fixed and not re-reviewed.
+**Iterations:** 15. These are PigeonPete's loop on the Mac and Linux half. An earlier 9-round loop on the Windows half came before it and is recorded in roots-9942.md.
+**Converged:** No. The loop stopped under the fleet's standing review rule: at most 8 rounds unless a BLOCKER is open, and the last round reads the whole branch. Round 14 had BLOCKERs, so round 15 ran as the whole-branch read. It found **no BLOCKER**, but it did find 4 WARNINGs and 2 NITs. Every one of the six errs on the safe side: a false "cannot tell" or a false flag, never a false "Isolated". All six are DEFERRED to kosmos#10018. This is a stop under that rule, not a round with zero findings, so the field reads false.
+**Total findings (from each round's heading in roots-9942.md):** 102. That is 13 BLOCKERs, 50 WARNINGs, 3 CONVENTIONs and 36 NITs, counting each round's heading as written. Round 8's body also holds a CONVENTION that its heading does not count.
+**Fixed:** every BLOCKER, and every WARNING and NIT marked accepted in the plan. **Deferred:** round 15's six, to #10018. The NITs the plan marks declined each have their reason written there. **Asked (awaiting user):** 0.
+
+**Branch note:** the PR's branch is roots-9942 (PR #9990). Rounds after the PR opened were pushed to roots-9942-pp, the local branch name, so they started no CI. This proof is named for the PR's branch, and its hash is the same diff either way.
+
+**After round 15:** one commit, ec069fca7a. The first final validation was red on the #5548 orphan test (engine.reachable.test.js). A comment in tools/print-roots.js named LAUNCH_VARS, and that test counts a mention in tools/ as a caller. The commit rewords only that comment, with no code change. The test file fails alone before the commit and passes alone after it (8 of 8). The second full validation, on this hash, PASSED: 2094 tests, 2074 pass, 0 fail, 20 skipped.
+
+### Per-Iteration Breakdown
+
+Each round's findings, with file and reason, are in .claude/plans/roots-9942.md under "PigeonPete's loop, round N". The counts below come from those headings.
 
 #### Iteration 1
-- [BLOCKER] one home for all rows; an AGENT_WORKFORCE_HOME-only sandbox read Isolated. FIXED, test added.
-- [BLOCKER] raw string compare missed a respelled real folder. FIXED (samePath), test added.
-- [WARNING] Linux unit folder; [WARNING] Windows agents' Claude folder; [WARNING] tests too kind. FIXED.
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 0 NITs
+**Self-generated:** 0
+- [WARNING] tools/print-roots.js: a relative AGENT_WORKFORCE_WORKERS/PROJECTS/LAUNCH printed Isolated --> FIXED
+- [WARNING] tools/print-roots.js: --probe-tmux found the real tmux through the sandbox's PATH --> FIXED
+- [WARNING] tools/print-roots.js: a failed probe read as finding nothing --> FIXED (now cannot tell)
+- [WARNING] tools.print-roots-9942.test.js: the tmux stand-in could not see the three above --> FIXED
 
 #### Iteration 2
-- [BLOCKER] Windows agents run as tasks with no environment; their folders follow only the roots file. FIXED: agent-side rows, tests.
-- [BLOCKER] Mac/Linux agents' Claude folder ignores the board's CLAUDE_CONFIG_DIR. FIXED, test (Mac CI).
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 0 NITs
+- [BLOCKER] tools/print-roots.js: a tester's own folders over an inherited named-Kosmos marker --> FIXED
+- [WARNING] macOS launchd labels shared across boards --> FIXED
+- [WARNING] --probe-tmux and the default socket --> FIXED
+- [WARNING] a relative folder now cannot tell (exit 2) --> FIXED
 
 #### Iteration 3
-- [BLOCKER] a sandbox moving only profile folders read as the product's own. FIXED, test.
-- [WARNING] shared tmux server not counted. FIXED via sandbox.audit, test (Mac CI).
-- [NIT] task-name collision warning added.
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 2 NITs
+- [BLOCKER] the Claude folder the board itself reads (engine/status.js configRoots) --> FIXED
+- [WARNING] any bare tmux program name called the real tmux --> FIXED
 
 #### Iteration 4
-- No issues found that give a false clean on Windows.
-- [WARNING] Mac/Linux: the board's own real HOME still read. FIXED: board-home row.
-- [NIT] relative data root threw; [NIT] case-sensitive strip. FIXED.
-
-### Validation actually run (this Windows box, no-schtasks preload)
-- tools.print-roots-9942.test.js: 10 pass, 2 skipped (the Mac/Linux arms, which run on Mac/Linux CI).
-- engine.reachable, fixture-discipline, no-name-refs-3071, windows-tests-1777: green.
+**Reviewer model:** opus
+**New findings:** 2 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [BLOCKER] a folder not made yet under a link into the real tree --> FIXED
+- [BLOCKER] folder settings the board honours were never read --> FIXED
 
 #### Iteration 5
-- No issues found that give a false clean for the cases rounds 1-4 fixed.
-- [WARNING] Mac case-sensitive compare and links. FIXED (case fold on darwin, realpath), test.
-- [WARNING] a real tmux program as the stub. FIXED (full-size check unless TMUX_TMPDIR), test.
-- [NIT] any AGENT_WORKFORCE_* is a sandbox; unresolved is flagged; inclusion assertion. FIXED.
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [BLOCKER] the vendor homes the engine reads first (AGENT_WORKFORCE_CODEX_HOME and others) --> FIXED
 
 #### Iteration 6
-- No issues found at BLOCKER level.
-- [WARNING] the real Mac board read as a sandbox (CLI exports TMUX_BIN). FIXED, test.
-- [WARNING] a bare tmux name passed as a stub. FIXED, test; wrapper scripts are a stated limit.
-- [NIT] unresolved rows marked; case-fold test. FIXED.
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [BLOCKER] insideOwn trusted any folder under a sandbox variable --> FIXED
 
 #### Iteration 7
-- No issues found at BLOCKER level.
-- [WARNING] inherited TMUX_TMPDIR counted as private. FIXED, test.
-- [WARNING] a stub-only environment read as the product. FIXED, test.
-- [NIT] bare name / directory / missing path as stub. FIXED, test.
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [WARNING] the per-account port, a sandbox HOME, a drive root --> FIXED; only-Linux-exits-0 --> DECLINED (stated in header)
 
-#### Iteration 8 (cap)
-- No issues found at BLOCKER level.
-- [WARNING] a real board with a small launcher-picked tmux shim reads as sandboxed. CARRIED to #9942.
-- [WARNING] an inherited KOSMOS_TMUX_BIN_PICKED makes the CLI swap a stub for the real tmux, unseen here. CARRIED to #9942.
-- [NIT] the /usr/bin/tmux arm does not exercise the size rule on macOS.
+#### Iteration 8
+**Reviewer model:** opus (whole branch)
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs (one in the body), 5 NITs
+- [BLOCKER] trustedOwn refused only around the main folders --> FIXED; the open BLOCKER kept the loop going past 8
 
-#### Iteration 9 (hard stop, approved by Splinter)
-- [BLOCKER] a sandbox folder nested inside a real one (a named Kosmos world under the real data root) reads as Isolated. OPEN, handed to a Mac builder.
-- [BLOCKER] Linux: AGENT_WORKFORCE_SYSTEMD_DIR re-enables real systemctl by unit name; reads as Isolated. OPEN, handed on.
-- [WARNING] an unmarked small tmux wrapper that runs the real tmux reads as a stub. OPEN.
-- [WARNING] the product with a person-chosen small tmux shim reads as sandboxed. OPEN.
+#### Iteration 9
+**Reviewer model:** sonnet (whole branch)
+**New findings:** 1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [BLOCKER] CLAUDE_CONFIG_DIR judged only when AGENT_WORKFORCE_CONFIG_ROOT was unset --> FIXED
+
+#### Iteration 10
+**Reviewer model:** opus (whole branch)
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [BLOCKER] the kosmos command with no KOSMOS_HOME --> FIXED
+
+#### Iteration 11
+**Reviewer model:** sonnet (whole branch)
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 3 NITs
+- [WARNING] inherited runner folder settings in tests; more sign-ins --> FIXED
+
+#### Iteration 12
+**Reviewer model:** opus (whole branch)
+**New findings:** 1 BLOCKER, 3 WARNINGs, 1 CONVENTION, 2 NITs
+- [BLOCKER] links under the sandbox home into real sign-in places --> FIXED
+
+#### Iteration 13
+**Reviewer model:** sonnet (whole branch)
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [BLOCKER] the link check went one level deep --> FIXED
+
+#### Iteration 14
+**Reviewer model:** opus (whole branch)
+**New findings:** 2 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [BLOCKER] a link landing inside the sandbox was not followed --> FIXED
+- [BLOCKER] the kosmos command's PATH carries $KOSMOS_HOME/tmux/bin --> FIXED
+
+#### Iteration 15
+**Reviewer model:** sonnet (whole branch)
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [WARNING] a used sandbox deeper than the walk depth or over 20000 folders reads cannot tell --> DEFERRED: kosmos#10018
+- [WARNING] a Windows sandbox under the default %TEMP% is flagged --> DEFERRED: kosmos#10018
+- [WARNING] more sign-in places (.gnupg and others) --> DEFERRED: kosmos#10018
+- [WARNING] case-insensitive names on Windows --> DEFERRED: kosmos#10018
+- [NIT] the Linux CLI test arm depends on the runner having an install --> DEFERRED: kosmos#10018
+- [NIT] see roots-9942.md round 15 --> DEFERRED: kosmos#10018
