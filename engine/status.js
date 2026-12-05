@@ -10088,6 +10088,21 @@ function paneCcdReadWarm(target, now = Date.now()) {
   return e.have ? e.got : { ccd: undefined, pid: null };
 }
 
+/* kosmos#9977 slice 3: a reading the held snapshot path made (paneCcdRead, the same answers as the warm read) is kept
+   in the warm map too, so the agent list's update notice has a pid on a board nobody has open in a browser, where only
+   that path runs. Only a whole reading (its pid AND its Claude folder) is kept, so a held read that failed never replaces a warm one the
+   login notice is using; and never while a warm read is in flight (replacing that entry would let its answer reset
+   the login notice's cache and start a second read of the same pane). Pruned the way paneCcdReadWarm prunes. */
+function notePaneRead(target, got, now) {
+  for (const [t, old] of paneCcdWarm) if (!old.asking && now - old.seen > 2 * LOGIN_ADV_TTL_MS) paneCcdWarm.delete(t);
+  const e = paneCcdWarm.get(target);
+  if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
+  if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
+  if (e && e.asking) return got;
+  paneCcdWarm.set(target, { at: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
+  return got;
+}
+
 /* kosmos#7194 review 3: the program a pid runs, by a second `ps` of that pid, for the board log only (null when it
    cannot be read). Never its arguments or environment. A pid that exits and is reused between the two reads names the
    new program; accepted for a log line, which also records the pid. */
@@ -10164,13 +10179,115 @@ function win32JobCcd(name, readJob) {
   return { ccd: typeof job.configDir === 'string' && job.configDir ? job.configDir : null, pid: null, cmd: 'launch job' };
 }
 
+/* kosmos#9977 slice 3: agents whose Claude Code was updated on disk and still run the old version until they restart
+   (engine/clientupdate.js, macOS only). A pane's leader is its Claude process, and the login notice's read already has
+   its pid, on either snapshot path (paneCcdReadWarm, or paneCcdRead through notePaneRead), so this asks tmux nothing of
+   its own. Each reading is tied to the pid it was
+   read from: when the pane's pid changes (a restart, which is how an update is taken) or cannot be read, the line goes
+   at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. The warm pid can
+   be one login TTL (5 min) plus a snapshot old (that read runs at most once a TTL, on whichever snapshot comes first), so a pid that no longer exists (signal 0, which sends nothing) counts as
+   unread too, which clears the line the moment the restarted agent's old process is gone. An agent just started or
+   restarted says nothing until the login notice next reads its pane, up to one login TTL (5 min), and then until this
+   read lands: silence, never a false line. Also silent, by design: an agent started through a versioned path itself,
+   and one whose running binary the installer already deleted (lsof names no version). At most
+   CLIENT_UPDATE_MAX_READS run at once, so a large board's reads are spread over snapshots instead of all starting
+   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS, doubling up to the TTL. A pid given to another process
+   is caught by its start time before any line is shown (below). The installed version is read again (the launcher's link) each time a line is shown.
+   Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
+   CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. */
+const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
+const CLIENT_UPDATE_RETRY_MS = 60 * 1000;
+const CLIENT_UPDATE_MAX_READS = 4;
+let clientUpdateReads = new Set();    // reads actually running (an entry can have an old pid's read still out beside a new one)
+const clientUpdateWarm = new Map();   // target -> { at, asking, got, pid, seen }
+let clientUpdateSeams = null;         // tests: { platform, pidOf(target) -> pid | null, alive(pid) -> bool, read(pid) -> Promise<update | null> }; any left out is the real one
+function warmPaneLeaderPid(target) {
+  const w = paneCcdWarm.get(target);
+  return w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
+}
+/* A reading carries its process's start time, read before and after the version reads: a pid given to another process
+   between them gives two different times, and so no reading (undefined: asked again). */
+async function readWithStart(pid, deps = {}) {
+  const cu = require('./clientupdate');
+  const startOf = deps.startOf || (async (p) => { const d = await shDetailAsync('/bin/ps', ['-o', 'pid=,lstart=', '-p', String(p)]); return d && d.ran && d.status === 0 ? cu.parseStarts(d.out).get(String(p)) : undefined; });
+  const readProcess = deps.readProcess || ((p) => cu.readProcess(p, (c, a) => shDetailAsync(c, a)));
+  const before = await startOf(pid);
+  if (!before) return undefined;
+  const got = await readProcess(pid);
+  if (!got) return got;
+  return before === await startOf(pid) ? { ...got, start: before } : undefined;
+}
+/* The start time of each pid now: Map, or null when ps could not run. One ps for all of them, run only while some agent
+   has a line, and kept for CLIENT_UPDATE_STARTS_MS so a board polled many times a second does not run it each time (a
+   pid would have to die and be given to another process inside that window, and pass the signal-0 check, to slip by).
+   A pid ps does not list (gone) is simply absent. */
+const CLIENT_UPDATE_STARTS_MS = 2000;
+let clientUpdateStarts = { key: '', at: -Infinity, map: null };
+function startsOfPids(pids, nowMs = Date.now(), run = shDetail) {
+  const key = [...pids].sort().join(',');
+  if (clientUpdateStarts.key === key && clientUpdateStarts.map && nowMs - clientUpdateStarts.at < CLIENT_UPDATE_STARTS_MS) return clientUpdateStarts.map;
+  const d = run('/bin/ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], 2000);
+  const map = d && d.ran ? require('./clientupdate').parseStarts(d.out) : null;
+  clientUpdateStarts = { key, at: nowMs, map };
+  return map;
+}
+
+function computeClientUpdates(panes, nowMs, opts = {}) {
+  const seams = clientUpdateSeams;
+  if (!seams && paneSource) return [];
+  if ((opts.platform || (seams && seams.platform) || process.platform) !== 'darwin') return [];   // the reader is macOS only
+  const pidOf = seams && seams.pidOf ? seams.pidOf : warmPaneLeaderPid;
+  const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); } };
+  const cu = require('./clientupdate');
+  const read = seams && seams.read ? seams.read : (pid) => readWithStart(pid);
+  const startsNow = seams && seams.startsNow ? seams.startsNow : (pids) => startsOfPids(pids, nowMs);
+  const nonClaude = require('./create').isNonClaudeRunner;
+  const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
+    && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
+  for (const [t, old] of clientUpdateWarm) if (!old.asking && nowMs - old.seen > 2 * CLIENT_UPDATE_TTL_MS) clientUpdateWarm.delete(t);
+  const readings = [];
+  for (const p of ours) {
+    const raw = pidOf(p.target);
+    const pid = /^[1-9]\d*$/.test(String(raw || '')) && alive(String(raw)) ? String(raw) : null;   // 0 would signal a group
+    let e = clientUpdateWarm.get(p.target);
+    if (!e) { e = { at: -Infinity, asking: false, got: null, pid, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
+    e.seen = nowMs;
+    if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; e.misses = 0; }   // restarted, or unread: nothing is known now
+    // A read still out for an OLD pid does not hold up the new pid's (its answer is dropped anyway).
+    if (pid && e.asking !== pid && nowMs - e.at >= CLIENT_UPDATE_TTL_MS && clientUpdateReads.size < CLIENT_UPDATE_MAX_READS) {
+      const token = {}; clientUpdateReads.add(token);
+      e.asking = pid; e.at = nowMs;
+      const forPid = pid, started = nowMs;
+      // Asked again after a minute, then 2, 4, 8, up to the TTL: a process that can never be read stops taking slots.
+      const unread = () => { if (e.pid === forPid) { e.got = null; e.misses = (e.misses || 0) + 1; e.at = started - CLIENT_UPDATE_TTL_MS + Math.min(CLIENT_UPDATE_TTL_MS, CLIENT_UPDATE_RETRY_MS * 2 ** (e.misses - 1)); } };
+      Promise.resolve().then(() => read(forPid))
+        .then((got) => { if (got === undefined) unread(); else if (e.pid === forPid) { e.got = got || null; e.misses = 0; } }, unread)
+        .then(() => { clientUpdateReads.delete(token); if (e.asking === forPid) e.asking = false; });
+    }
+    readings.push([p.name, e]);
+  }
+  /* A pid can die and be given to another process between two snapshots (they run only when something asks for one),
+     and the signal-0 check then says alive. So before a line is shown, the pid must still be
+     the process that was read: the same start time. A different one drops the reading and reads again; when ps cannot
+     run, nothing is shown this time. See startsOfPids. A process read as current is read again only after the TTL, so a version installed meanwhile
+     shows up to ten minutes late (silence, not a false line). */
+  const shown = readings.filter(([, e]) => e.got && e.got.start);
+  const starts = shown.length ? startsNow(shown.map(([, e]) => e.pid)) : null;
+  return cu.groupUpdates(readings.map(([name, e]) => {
+    if (!e.got || !e.got.start) return [name, e.got];
+    if (!starts) return [name, null];
+    if (starts.get(String(e.pid)) !== e.got.start) { e.got = null; e.at = -Infinity; return [name, null]; }
+    return [name, cu.currentUpdate(e.got)];
+  }));
+}
+
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
   const le = require('./loginexpiry');
   /* kosmos#7194: every read is kept with its process, for the board log when the notices change (logLoginAdvReads). */
   const reads = new Map();
   const readDetail = opts.readCcd ? ((a) => ({ ccd: opts.readCcd(a), pid: null }))
     : (opts.readDetail || ((opts.platform || process.platform) === 'win32' ? ((a) => win32JobCcd(a.name, opts.readJob))
-      : gathered ? ((a) => paneCcdReadWarm(a.target)) : ((a) => paneCcdRead(a.target))));   // kosmos#9486: the status page's snapshot never waits on it
+      : gathered ? ((a) => paneCcdReadWarm(a.target)) : ((a) => notePaneRead(a.target, paneCcdRead(a.target), nowMs))));   // kosmos#9486: the status page's snapshot never waits on it
   const readCcd = (a) => { const r = readDetail(a) || {}; reads.set(a.name, { ccd: r.ccd, pid: r.pid || null, cmd: r.cmd, target: a.target }); return r.ccd; };
   // The TTL + last-good-on-failure logic lives in loginexpiry.cachedAdvisories (unit-tested);
   // here we supply the impure compute: filter to our named panes, resolve each one's live CCD.
@@ -11019,6 +11136,8 @@ function snapshot() {
     agents,
     // #3532: per-account login-expiry advisories (advisory overlay, not a per-agent state).
     loginAdvisories: computeLoginAdvisories(panes, nowMs),
+    // kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart.
+    clientUpdates: computeClientUpdates(panes, nowMs),
   };
 }
 
@@ -11337,6 +11456,12 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   paneAccountRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
+  computeClientUpdates,
+  warmPaneLeaderPid,
+  paneCcdWarmForTests: () => paneCcdWarm,
+  setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
+  readWithStart,
+  startsOfPids,
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into
