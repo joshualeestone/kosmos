@@ -6958,6 +6958,9 @@ do {
     check(!Board.roomBlankRebuilds(visible: true, searching: false, scrolling: true, drawn: 0, posts: 220, rebuilds: 0), "under a finger")
     check(Board.roomBlankRebuilds(visible: true, searching: false, scrolling: false, drawn: 0, posts: 220, rebuilds: 1), "a second try")
     check(!Board.roomBlankRebuilds(visible: true, searching: false, scrolling: false, drawn: 0, posts: 220, rebuilds: 2), "never a third, so it cannot loop")
+    // kosmos#9644 review 1: the look after a room's posts first arrive comes after the opening retries (2.3 s, RoomView.endRetries,
+    // which this suite does not compile) and before the ring gives up.
+    check(Board.roomArrivalLook > 2.3 && Board.roomArrivalLook < Board.blankRingGivesUp, "the arrival look waits out the opening and comes before the give-up")
 
     // kosmos#7596: the + panel's rules.
     check(AttachChoice.allCases.map(\.title) == ["Camera", "All photos", "Files"], "the tray offers Camera, All photos and Files, in that order")

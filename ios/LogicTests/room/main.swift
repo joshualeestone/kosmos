@@ -2611,19 +2611,31 @@ do {
     // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
-    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\") {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
 }
-// kosmos#9644: a room whose posts arrive is looked at a second later, from any cause, and repairs itself if none drew (the
-// same guards and the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in the main suite).
+// kosmos#9644: a room whose posts arrive is looked at once the opening has settled, and at each new newest post after that,
+// and repairs itself if none drew (the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in
+// the main suite). Review 1: each pin is one line of code, so a comment can be reworded freely.
 do {
     let room = roomTraceSource
-    check(room.contains(".onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty); roomBlankLook(proxy, why: \"the posts arrived\") } }"),
-          "kosmos#9644: posts arriving start the room's look for a blank")
-    check(room.contains("rowsPart = archiveShown != nil; return }   // the archive's handler places the reader\n                // kosmos#9644 (a room on a far computer, 12-04: blank again within a minute while its agent was posting): each new\n                // newest post asks for the same look, since the list can go blank as a post lands with the keyboard up.\n                roomBlankLook(proxy, why: \"a post arrived\")"),
-          "kosmos#9644: a new newest post starts the look too, after the archive's early return")
-    check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why)"), "kosmos#9644: the look after a rebuild keeps the first look's reason")
-    check(room.contains("guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }\n            guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }"),
-          "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a search, a scroll or a room off screen")
+    check(room.contains("if !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the posts arrived\") }"),
+          "kosmos#9644: posts arriving start the room's look for a blank, after the opening retries")
+    check(room.contains("let opening = roomArrivedAt.map { Date().timeIntervalSince($0) < Board.roomArrivalLook } ?? false"),
+          "kosmos#9644 review 1: a new post during the opening leaves the look to the arrival's")
+    check(room.contains("if !opening && !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }"), "kosmos#9644: a new newest post starts the look too")
+    check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why, own: true)"), "kosmos#9644: the look after a rebuild keeps the first look's reason, and is the rebuild's own")
+    check(room.contains("roomBlankLook(proxy, after: 0, why: \"Try again\", own: true)"), "kosmos#9644 review 1: Try again's rebuild names the tap, and is never stood down")
+    check(room.contains("if RoomStore.sample, ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_NOLOOK\"] == \"1\" { return true }"), "kosmos#9644 review 1: the no-look switch is the sample's only")
+    // The look's guards, in order: a newer list, a post drawn, sends filling the screen, a rebuild's own look still coming, then the rule.
+    let g = ["guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }",
+             "if endShown && !(store.pending[project.id] ?? []).isEmpty { return }",
+             "if !own, let t = roomRebuiltAt, Date().timeIntervalSince(t) < Board.rebuildGrace + Board.rebuildCheckBump { return }",
+             "guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }",
+             "roomRebuiltAt = Date()"].map { room.range(of: $0) }
+    check(g[1] != nil, "kosmos#9644 review 1: sends filling the screen at the end are not a blank, as the ring and the count")
+    check(g[2] != nil, "kosmos#9644 review 1: a look that is not the rebuild's own waits for the rebuild's")
+    check(!g.contains(where: { $0 == nil }) && zip(g, g.dropFirst()).allSatisfy { $0.0!.upperBound <= $0.1!.lowerBound },
+          "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a send filling the screen, a search, a scroll or a room off screen")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
