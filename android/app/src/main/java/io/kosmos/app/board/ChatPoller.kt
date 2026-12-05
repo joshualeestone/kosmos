@@ -89,12 +89,16 @@ class ChatPoller(
         coroutineContext.ensureActive()
         if (n < readApplied) return false
         readApplied = n
-        val known = s.thread?.rows?.mapNotNullTo(HashSet()) { it.atRaw }
+        val shownNewest = s.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
+        val hadThread = s.thread != null
         apply(read, wholeWindow = tail == null)
-        // Any agent row this read brings that was not shown before, wherever it falls (a Kosmos line or the person's own
-        // send can land after it in the same read).
-        if (read is Chat.ThreadRead.Got && known != null &&
-            read.thread.rows.any { it.who == Chat.Who.AGENT && it.atRaw != null && it.atRaw !in known }) seen()
+        // An agent row newer than the newest shown before, wherever it falls in this read (a Kosmos line or the person's
+        // own send can land after it). Older rows a whole window brings under a first page are not new.
+        if (read is Chat.ThreadRead.Got && hadThread) {
+            val rows = read.thread.rows
+            val from = shownNewest?.let { at -> rows.indexOfLast { it.atRaw == at } } ?: -1
+            if (rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
+        }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
     }
 

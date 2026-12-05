@@ -300,6 +300,20 @@ class ChatPollerTest {
         assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
     }
 
+    @Test fun olderAgentRowsUnderAFirstPageAreNotNewSoNoSecondSeen() = runBlocking {
+        fun row(at: String, text: String, agent: Boolean) =
+            if (agent) mapOf("at" to at, "text" to text, "from" to "dana") else mapOf("at" to at, "text" to text)
+        val first = BoardReply(200, mapOf("messages" to listOf(row("2026-12-05T10:00:05Z", "hi", false)), "olderCount" to 2),
+            contentType = json)
+        val whole = BoardReply(200, mapOf("messages" to listOf(row("2026-12-05T09:00:00Z", "old reply", true),
+            row("2026-12-05T09:30:00Z", "older", false), row("2026-12-05T10:00:05Z", "hi", false))), contentType = json)
+        val m = Mac(first, whole)
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        assertEquals(3, p.state.value.thread!!.rows.size)
+        assertEquals(0, m.asked.count { it.url.endsWith("/seen") })
+    }
+
     @Test fun aReplyFollowedByAKosmosLineInTheSameReadIsStillMarkedSeen() = runBlocking {
         val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
             mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"),

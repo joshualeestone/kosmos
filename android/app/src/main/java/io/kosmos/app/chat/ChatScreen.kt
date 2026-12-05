@@ -378,7 +378,8 @@ private fun SentRow(
                 val (line, canRetry) = Chat.notSentLine(agentRunning, name)
                 // The line that says "Tap to try again" is itself the button, as the iPhone's NotSentLine.
                 Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp,
-                    modifier = small.minimumInteractiveComponentSize().then(
+                    // Read without the "!" glyph, as the failed line is.
+                    modifier = small.semantics { contentDescription = if (retrying) "sending…" else line }.minimumInteractiveComponentSize().then(
                         if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = "Try again") { onRetry(pending.id) }
                         else Modifier))
                 s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }

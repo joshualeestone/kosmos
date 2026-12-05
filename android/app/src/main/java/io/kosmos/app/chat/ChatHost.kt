@@ -25,10 +25,15 @@ import kotlinx.coroutines.withContext
 
 /** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
  *  and agent; [clear] is for a change of account, which the wiring after agents-8046 calls (nothing calls it yet). */
+/** One Mac and agent, the Mac written as Chat.macBase writes it (no trailing slash), so one Mac never gets two chats. */
+private fun chatKey(mac: String, session: String) = mac.trimEnd('/') + "|" + session
+
 object ChatDrafts {
     private val drafts = HashMap<String, String>()
-    fun get(mac: String, session: String): String = drafts["$mac|$session"].orEmpty()
-    fun put(mac: String, session: String, text: String) { if (text.isEmpty()) drafts.remove("$mac|$session") else drafts["$mac|$session"] = text }
+    fun get(mac: String, session: String): String = drafts[chatKey(mac, session)].orEmpty()
+    fun put(mac: String, session: String, text: String) {
+        if (text.isEmpty()) drafts.remove(chatKey(mac, session)) else drafts[chatKey(mac, session)] = text
+    }
     /** Another account: every draft goes (BoardClient drops them on that change). */
     fun clear() = drafts.clear()
 }
@@ -38,7 +43,8 @@ object ChatDrafts {
 @Composable
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
     // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
-    // the state, or the hand-back below fires on it. It runs once per opening (and again after a rotation, which costs at most one more read), not on every recomposition.
+    // the state, or the hand-back below fires on it. It runs once per opening (and again after a rotation, which costs
+    // at most one more read), not on every recomposition.
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
@@ -49,12 +55,12 @@ object ChatPollers {
      *  new one for its key, and its taps must never run in the new one's scope. */
     private val scopes = java.util.IdentityHashMap<ChatPoller, kotlinx.coroutines.CoroutineScope>()
     private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
-    fun get(mac: String, session: String): ChatPoller = pollers.getOrPut("$mac|$session") { makeChatPoller(mac, session) }
+    fun get(mac: String, session: String): ChatPoller = pollers.getOrPut(chatKey(mac, session)) { makeChatPoller(mac, session) }
     /** Where a poller's sends and retries run: lives as the poller does, so leaving the chat or rotating never cancels a
      *  send in flight (BoardClient owns them on the iPhone, not the view). */
     fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope =
         // A poller dropped by clear() (an account change) gets a cancelled scope: its sends do not go out at all.
-        if (pollers[poller.mac + "|" + poller.session] !== poller) dead
+        if (pollers[chatKey(poller.mac, poller.session)] !== poller) dead
         else scopes.getOrPut(poller) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
     fun clear() {
         scopes.values.forEach { it.cancel() }
