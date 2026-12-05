@@ -4689,27 +4689,40 @@ function withAccountRow(messages, agentName, problem) {
  * (slices 1 to 3 log it and press Enter again only when the box shows exactly that line; 11-30 and 12-02 each left one
  * lost). Until this, the person's bubble read as delivered and nothing told them.
  *
- * Like withAccountRow it is NOT stored and changes no delivery: it is derived on every read from two facts the board
- * already holds, so it clears itself the moment either stops being true:
- *   - `neverTurned`: the agent reported its start and has never reported a turn (selfreport.turnTakenOf === false).
- *     The caller decides it, and passes true only for an agent whose prompt hook would have said so (a Claude agent),
- *     with no question on its screen and no account problem (each of those has its own line and its own remedy);
- *   - the LAST thing in the conversation is the person's own message, recorded placed, FIRST_LINE_WAIT_MS or more ago
- *     (longer than the watch of slice 2 runs, so a line that watch recovers never shows this).
- * It says only what is known (not picked up) and the remedy that is safe either way: a second send to an agent that has
- * taken no turn either goes, or is refused with its own sentence when the box still holds the first.
+ * Like withAccountRow it is NOT stored and changes no delivery: it is derived on every read from facts the board
+ * already holds, so it clears itself the moment one stops being true:
+ *   - `neverTurned` (firstLineNeverTaken below decides it): the agent's card says it launched and has never taken a
+ *     turn, it can be typed to, and nothing else on its card needs the person first;
+ *   - the LAST thing in the conversation is a message the person typed, recorded placed, FIRST_LINE_WAIT_MS or more
+ *     ago (longer than the watch of slice 2 runs, so a line that watch recovers never shows this).
+ * It says only what is known (not picked up) and a remedy that cannot double work: the agent has taken no turn. A
+ * second send goes; or, while the box still holds the first, it is refused or kept to send later, each with its own
+ * sentence (and a row that is not placed takes this line away).
+ *
+ * What it does NOT cover, on purpose (each is a miss, never a false line):
+ *   - an agent restarted, or removed and made again under a name that has worked before: its record already holds a
+ *     turn, so it never reads as never turned;
+ *   - Kosmos's own wake "hello" (`automatic`): the person did not type it, so "your message" would be untrue;
+ *   - a message that is only a command (starts with "/"): whether the agent's prompt report fires for one is not
+ *     measured, so nothing is said about it;
+ *   - a button answer (`wire`) as the last row: a dialog was answered there, and what followed is not known.
  * `now` is a time in ms, for tests. Never throws.
  */
 const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
 const FIRST_LINE_WAIT_MS = 120 * 1000;
 const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent had only just started, and a first message sometimes does not get through. Send it again.';
-/* Whether the caller may pass `neverTurned: true`. `turnTaken` is selfreport.turnTakenOf's answer for this agent: only
-   false (it reported its start and no turn since) counts; null (its record cannot say) and true do not. Only a Claude
-   agent of ours (composerReadable: the one whose prompt hook reports a turn the moment a message is taken), with no
-   question on its screen and no account problem. Any doubt is false. */
-function firstLineNeverTaken(card, question, accountProblem, turnTaken) {
-  return !!card && typeof card.sessionName === 'string' && !!card.sessionName && composerReadable(card)
-    && !question && !accountProblem && turnTaken === false;
+/* Whether the caller may pass `neverTurned: true`, from the agent's card and what the conversation route already knows:
+   - `card.neverTurned` (engine/status.js neverTurnedOf): an IDLE card of ours whose record holds a launch and no turn,
+     and NOT one whose reports are known to be missing (kosmos#9422: an agent seen working whose reports do not arrive
+     reads false there). Idle also rules out a stopped agent, one at a question, and one stopped by its account;
+   - a Claude agent only: the loss was measured there, and its prompt report is the one this reads;
+   - `presence` 'on': it can be typed to, so "send it again" can be done;
+   - not `asking` (a question on its screen, read or not) and no account problem: said again here although an idle card
+     has neither, so that a change to what idle means cannot put two remedies on one screen.
+   Any doubt is false. */
+function firstLineNeverTaken(card, asking, accountProblem, presence) {
+  return !!card && card.neverTurned === true && composerReadable(card)
+    && presence === 'on' && !asking && !accountProblem;
 }
 function withFirstLineRow(messages, agentName, opts) {
   const list = Array.isArray(messages) ? messages : [];
@@ -4723,10 +4736,12 @@ function withFirstLineRow(messages, agentName, opts) {
       last = m;
       break;
     }
-    /* The person's own stored message: no sender (absent means the person; a reader may stamp kind 'operator'), a
-       placed delivery, and words, not a menu answer (`wire`: a digit typed at a dialog is not a message to pick up). A
-       question row, or an agent's own row, last means the agent is there and talking: nothing to say. */
-    if (!last || last.from || (last.kind && last.kind !== 'operator') || (typeof last.wire === 'string' && last.wire)) return list;
+    /* A message the person typed: no sender (absent means the person; a reader may stamp kind 'operator'), not
+       Kosmos's own wake hello, words and not a button answer or a bare command, and a placed delivery. A question
+       row, or an agent's own row, last means the agent is there and talking: nothing to say. */
+    if (!last || last.from || (last.kind && last.kind !== 'operator')) return list;
+    if (last.automatic === true || (typeof last.wire === 'string' && last.wire)) return list;
+    if (typeof last.text !== 'string' || !last.text.trim() || last.text.trim().startsWith('/')) return list;
     if (!last.delivery || last.delivery.state !== DELIVERY.PLACED) return list;
     const sentMs = Date.parse(last.at);
     const nowMs = Number.isFinite(o.now) ? o.now : Date.now();

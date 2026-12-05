@@ -92,24 +92,38 @@ test('#9398 never throws and never invents a conversation', () => {
   assert.equal(lines(add([mine(-60 * 1000)])).length, 0);
 });
 
-test('#9398 who may be told: a Claude agent of ours, started and never turned, with no question and no account problem', () => {
+test('#9398 not for Kosmos\'s own wake hello, a bare command, or a message with no words', () => {
+  const old = 10 * 60 * 1000;
+  assert.equal(lines(add([mine(old)])).length, 1, 'the control: the same row with none of these gets the line');
+  assert.equal(lines(add([mine(old, { automatic: true, text: 'hello' })])).length, 0, 'the person did not type the wake hello');
+  assert.equal(lines(add([mine(old, { text: '/clear' })])).length, 0);
+  assert.equal(lines(add([mine(old, { text: '  /compact now' })])).length, 0);
+  assert.equal(lines(add([mine(old, { text: '' })])).length, 0);
+  assert.equal(lines(add([mine(old, { text: null })])).length, 0);
+  // The person's own message, then Kosmos's hello after it: the hello is last, so nothing is said.
+  assert.equal(lines(add([mine(old), mine(old - 1000, { automatic: true, text: 'hello' })])).length, 0);
+});
+
+test('#9398 who may be told: an idle Claude agent of ours whose card says never turned, reachable, nothing else pending', () => {
   const board = fleet.install([fleet.agent('nova', { state: 'idle' }), fleet.agent('rex', { state: 'unknown', runner: 'codex', command: 'node' })]);
   try {
-    const card = board.agents.find((a) => a.sessionName === 'nova');
-    const codex = board.agents.find((a) => a.sessionName === 'rex');
-    assert.ok(card && codex, 'the staging is wrong: both agents should be on the board');
-    assert.equal(codex.runner, 'codex', 'the staging is wrong: rex should be a Codex agent');
-    assert.equal(chat.firstLineNeverTaken(card, null, null, false), true);
+    const real = board.agents.find((a) => a.sessionName === 'nova');
+    const codexReal = board.agents.find((a) => a.sessionName === 'rex');
+    assert.ok(real && codexReal, 'the staging is wrong: both agents should be on the board');
+    assert.equal(codexReal.runner, 'codex', 'the staging is wrong: rex should be a Codex agent');
+    // The card's own fact (engine/status.js neverTurnedOf) is set here; the server test reads the real one.
+    const card = { ...real, neverTurned: true };
+    const codex = { ...codexReal, neverTurned: true };
+    assert.equal(chat.firstLineNeverTaken(card, false, null, 'on'), true);
     // Each fact on its own turns it off (the control for each is the line above).
-    assert.equal(chat.firstLineNeverTaken(card, null, null, true), false, 'it has taken a turn');
-    assert.equal(chat.firstLineNeverTaken(card, null, null, null), false, 'its record cannot say');
-    assert.equal(chat.firstLineNeverTaken(card, null, null, undefined), false);
-    assert.equal(chat.firstLineNeverTaken(card, { text: 'Trust this folder?' }, null, false), false, 'a question on its screen is answered there');
-    assert.equal(chat.firstLineNeverTaken(card, null, { text: 'It looks like nova has hit a usage limit' }, false), false, 'an account problem has its own line');
-    assert.equal(chat.firstLineNeverTaken(codex, null, null, false), false, 'an agent of another provider');
-    assert.equal(chat.firstLineNeverTaken(null, null, null, false), false, 'no card');
-    const nameless = { ...card };
-    delete nameless.sessionName;
-    assert.equal(chat.firstLineNeverTaken(nameless, null, null, false), false, 'a card with no session');
+    assert.equal(chat.firstLineNeverTaken(real, false, null, 'on'), false, 'the real card of an agent with no launch record does not say never turned');
+    assert.equal(chat.firstLineNeverTaken({ ...real, neverTurned: 'true' }, false, null, 'on'), false, 'only the boolean true');
+    assert.equal(chat.firstLineNeverTaken(card, true, null, 'on'), false, 'a question on its screen, read or not');
+    assert.equal(chat.firstLineNeverTaken(card, false, { text: 'It looks like nova has hit a usage limit' }, 'on'), false, 'an account problem has its own line');
+    assert.equal(chat.firstLineNeverTaken(card, false, null, 'off'), false, 'it cannot be typed to');
+    assert.equal(chat.firstLineNeverTaken(card, false, null, 'unsure'), false);
+    assert.equal(chat.firstLineNeverTaken(card, false, null, undefined), false);
+    assert.equal(chat.firstLineNeverTaken(codex, false, null, 'on'), false, 'an agent of another provider');
+    assert.equal(chat.firstLineNeverTaken(null, false, null, 'on'), false, 'no card');
   } finally { board.restore(); }
 });

@@ -23695,15 +23695,13 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#6717: text Kosmos moved out of the agent's input box, as Kosmos lines at their time (never sent). */
     let stuckDrafts = [];
     try { stuckDrafts = require('./engine/unsentdrafts').list((card && card.sessionName) || name); } catch { stuckDrafts = []; }
-    /* kosmos#9398 slice 4: Kosmos's line under a first message a just-started agent never picked up. Only for a Claude
-       agent of ours that reported its start and no turn since (its prompt hook would have said so), and only when
-       neither other line applies: a question on its screen is answered there, an account problem has its own remedy.
-       Any doubt (no card, a record that cannot say) is no line. */
+    /* kosmos#9398 slice 4: Kosmos's line under a first message a just-started agent never picked up. The card's own
+       "launched and never took a turn" (idle, and not an agent whose reports are known to be missing), a Claude agent
+       that can be typed to, and neither other line: a question on its screen (read or not) is answered there, an
+       account problem has its own remedy. Any doubt is no line (chat.firstLineNeverTaken). */
     const accountProblem = accountProblemOf(card);
     let firstLineNeverTaken = false;
-    try {
-      firstLineNeverTaken = chat.firstLineNeverTaken(card, question, accountProblem, card && card.sessionName ? selfreport.turnTakenOf(card.sessionName) : null);
-    } catch { firstLineNeverTaken = false; }
+    try { firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence); } catch { firstLineNeverTaken = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */

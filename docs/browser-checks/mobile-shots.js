@@ -883,6 +883,24 @@ async function permCardGo(page, data, press) {
   }
 }
 
+/* kosmos#9398 slice 4: a first message a just-started agent never picked up, with Kosmos's line under it. The thread is
+   stubbed in this screen's context in the route's shape; the line itself is made by the engine (chat.withFirstLineRow)
+   from the person's message five minutes old, so the shot shows the engine's own words and row, not a copy of them. */
+async function firstLineGo(page, data) {
+  const chatEng = require(path.join(REPO, 'engine', 'chat'));
+  const mine = { at: new Date(Date.now() - 5 * 60 * 1000).toISOString(), text: 'Hi! Please draft a short welcome note for the new starters.', from: null,
+    delivery: { state: 'placed', because: null, paneState: null, paneNote: null } };
+  const messages = chatEng.withFirstLineRow([mine], data.chatAgent, { neverTurned: true });
+  if (messages.length !== 2) throw new Error('the engine made no first-message line for the staged conversation');
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: false, question: null, questionBecause: null, codexHooks: null, answerNote: null, messages };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-dmthread .dm-kosmos', { state: 'visible', timeout: 8000 });
+}
+
 /* kosmos#8039: an agent stopped at Claude Code's "Allow external CLAUDE.md file imports?", with the "Continue without
    them" box under its question. The thread is stubbed in this screen's context in the route's shape (asking, importsAsk),
    so nothing is pressed and no pane is read. The imported path is a made-up one. */
@@ -1830,6 +1848,7 @@ const SCREENS = [
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
   { name: 'agent-perm-card-denied', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Deny') },
+  { name: 'agent-first-line-9398', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => firstLineGo(page, data) },
   // #5481: the Mac app's refused mic, which becomes [X   Turn on in Settings] in the mic's place. A stand-in bridge
   // (the app's message handler) answers the press with the refusal the app sends; nothing reaches System Settings.
   { name: 'agent-chat-mic-settings', owner: 'Renet Tilley', go: async (page, data) => {
