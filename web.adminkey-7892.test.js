@@ -233,3 +233,45 @@ test('#7892 slice 2 review 4: a Make line does not hold the block up over a late
   await w.read({ offer: false, key: null });
   assert.equal(w.el('plus-org-adminkey').hidden, true, 'the block stayed up holding only the old line');
 });
+
+const ASIDE_NO_MAKE = 'The admin key is set aside. This Kosmos cannot make admin keys.';
+test('#7892 slice 3: on a build that cannot make a key, the set-aside line stays after the read that offers nothing (CONTROL: a later read with its own line replaces it)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: true, because: ASIDE_NO_MAKE });
+  await pressed;
+  const again = w.asked.pop();
+  assert.ok(again && again.method === 'GET', 'premise: a read went out after the success');
+  again.answer({ offer: false, key: null });   // no helper: nothing to offer, no error
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid the set-aside line');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_NO_MAKE);
+  assert.equal(w.el('plus-org-adminkey-row').hidden, true, 'no Make offered');
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true, 'no second set-aside offered');
+  // A later read with a line of its own takes the line over, and the block follows that read from then on.
+  await w.read({ offer: false, key: null, error: SIGN_IN });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, SIGN_IN);
+  await w.read({ offer: false, key: null });
+  assert.equal(w.el('plus-org-adminkey').hidden, true, 'the old set-aside line came back to hold the block up');
+});
+
+test('#7892 slice 3: leaving the company view, or a failed set-aside, never keeps the block up by the set-aside line', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  let pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: true, because: ASIDE_NO_MAKE });
+  await pressed;
+  w.asked.pop().answer({ offer: false, key: null });
+  await w.settle(); await w.settle();
+  w.ctx.maybe(false);
+  assert.equal(w.el('plus-org-adminkey').hidden, true);
+  assert.equal(w.ctx.S.asideSaid, false, 'left the company with the set-aside line still counted');
+  // A failed press keeps its own line by the existing rule, not as a success.
+  const v = world();
+  await v.read({ offer: false, key: null, error: OTHER, aside: true });
+  pressed = v.ctx.aside();
+  v.asked.pop().answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' }, 500);
+  await pressed;
+  assert.equal(v.ctx.S.asideSaid, false, 'a failure was counted as a set-aside');
+});

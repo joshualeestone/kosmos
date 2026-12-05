@@ -60906,7 +60906,8 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
 // made: a count of presses, so a read from before one is dropped. readSaid: the line is a read's, not a press's.
 // company: whether the view is a company now. left: a count of the times it stopped being one, so a press that ends
 // after that writes neither its line nor its key into whatever view is there by then.
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0 };
+// asideSaid (slice 3): the line is a successful set-aside's, which keeps the block up until another line replaces it.
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0, asideSaid: false };
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -60917,7 +60918,10 @@ function plusAdminKeyShow() {
   // Review 3: with no state (a set-aside's read is out, or failed), a press's line keeps the block up. Once a read lands
   // the state decides, as before (review 4).
   const pressLine = !s && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
-  box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine);
+  // Slice 3: on a build that cannot make a key, the read after a set-aside offers nothing, so without this the block
+  // (and the line saying the key is aside and why no new one is offered) went the moment that read landed.
+  const asideLine = PLUS_ADMINKEY.asideSaid && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
+  box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine || asideLine);
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
@@ -60932,7 +60936,7 @@ function plusAdminKeyShow() {
   // Review 3: a read's line follows the reads, so it goes when a later read no longer says it; a press's line stays.
   const msg = document.getElementById('plus-org-adminkey-msg');
   // Slice 2: never while a press is out; the press owns the line until it ends (a set-aside is pressed from an error).
-  if (err && !PLUS_ADMINKEY.busy) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
+  if (err && !PLUS_ADMINKEY.busy) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; PLUS_ADMINKEY.asideSaid = false; }
   else if (PLUS_ADMINKEY.readSaid) { msg.textContent = ''; PLUS_ADMINKEY.readSaid = false; }
 }
 function plusAdminKeyMaybe(company) {
@@ -60941,7 +60945,7 @@ function plusAdminKeyMaybe(company) {
   // Review 3: a line about one company's key never waits under the next company's view.
   if (PLUS_ADMINKEY.company && !company) PLUS_ADMINKEY.left += 1;
   PLUS_ADMINKEY.company = !!company;
-  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
+  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; PLUS_ADMINKEY.asideSaid = false; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
   const made = PLUS_ADMINKEY.made, left = PLUS_ADMINKEY.left;
@@ -60959,6 +60963,7 @@ async function plusAdminKeyMake() {
   const msg = document.getElementById('plus-org-adminkey-msg');
   PLUS_ADMINKEY.busy = true;
   PLUS_ADMINKEY.made += 1;
+  PLUS_ADMINKEY.asideSaid = false;
   const left = PLUS_ADMINKEY.left;
   plusAdminKeyShow();
   msg.textContent = 'Making your admin key on this computer.';
@@ -60989,6 +60994,7 @@ async function plusAdminKeyAside() {
   const left = PLUS_ADMINKEY.left;
   plusAdminKeyShow();
   PLUS_ADMINKEY.readSaid = false;   // the line is this press's from here on
+  PLUS_ADMINKEY.asideSaid = false;
   msg.textContent = 'Setting the admin key aside.';
   let done = false;
   try {
@@ -61000,6 +61006,7 @@ async function plusAdminKeyAside() {
       // to that read, which says the state as it is now; the refusal would sit over a Make that works.
       const stale = r.status === 409;
       done = !!(j && j.ok === true) || stale;
+      PLUS_ADMINKEY.asideSaid = !!(j && j.ok === true) && !stale;   // slice 3
       msg.textContent = stale ? '' : j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
     }
   } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
