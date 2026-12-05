@@ -18,9 +18,9 @@ not asked.
    that the newest was somewhere on screen once the box had grown.
 2. After the send: the sent message is 12 lines, taller than the space once "Dana is working" sits under it, so its top
    is under the bar by design. Asked instead: its bottom on screen, just above the box (no more than 120 pt between, the
-   working row and the time), and its whole frame only when it fits. The after-send gap is printed; the 120 is checked
-   against the measured value from the next run (recorded below). On the 17e the "fits" branch does not run (12 lines
-   never fit); it is for a larger screen.
+   working row and the time). The after-send gap is printed; the 120 is checked against the measured value from the next
+   run (recorded below). A whole-message check for a message that fits was dropped: on the 17e 12 lines never fit, so it
+   could never run.
 
 ## Evidence (card comments 12-04 23:09 to 12-05 00:46)
 - UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5: 4 of 4 pass, gap 62 pt at every read (then
