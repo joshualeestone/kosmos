@@ -31,12 +31,13 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
 - The kind check applies to entitled agents only; a carrier that is not entitled (a test seat while ON) is STALE
   whatever its section holds (iter 3). While stopped, the stopped lines must be in the form in force (policy or
   family), since the refresh rewrites the other form.
-- While ON a section counts when it starts with the rules' own first line (from `blockBody()`) and is not the
-  stopped lines, so an empty or placeholder section is UNDELIVERED (iter 5). Beyond that first line it is the
-  KIND of section that is checked, not its wording: an agent holding older rules counts as
+- While ON a section counts when it holds the rules' first safety line (`communityblock.SAFETY`, absent from the
+  stopped lines), so an empty, heading-only or placeholder section is UNDELIVERED (iter 5, 6). Beyond that line
+  it is the KIND of section that is checked, not its wording: an agent holding older rules counts as
   delivered until its next board start. Comparing wording was rejected on #1071 (09-27): every boot-synced
   block is rewritten from source at each board start, so drift is bounded by that.
-- Not covered by an arm: a family's Kosmos itself (orgenroll kind = family); the family FORM is covered.
+- A family's Kosmos (`org-enrollment.json` kind family, no policy) has its own arm, with every agent in the family
+  wording so the arm fails if the family mapping is lost (a mixed fixture would not; measured, iter 6).
 - The unreadable-switch and unreadable-policy arms read CANNOT TELL on the older code too: they guard the
   null path against a later slip, they do not catch the original gap.
 - Connected agents are not handled: their files live outside the workers folder, so the tool never lists them.

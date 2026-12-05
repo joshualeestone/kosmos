@@ -103,7 +103,8 @@ function hasContent(name) {
        (or on a family's Kosmos), whatever the switch says. Switch off with the policy allowing, it writes nothing.
        Asked here through communityMode, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
        read a failed read as "no", which would turn "could not look" into "nothing to deliver" and call every agent
-       carrying the block STALE. A failed read of either source is CANNOT TELL. */
+       carrying the block STALE. A failed read of the policy is CANNOT TELL; so is a failed read of the switch, unless
+       the policy stops the community, which decides it without the switch. */
     case 'community': return safe(() => { const mode = communityMode(); return mode === null ? null : mode !== 'off'; });
     default: return null;
   }
@@ -290,14 +291,14 @@ for (const name of names) {
   const content = hasContent(name);
   const ent = entitled(name, agents, text);
   /* #9975: the community markers hold either the rules or the stopped lines. While on, an entitled agent counts when its
-     section starts with the rules' own first line and is not the stopped lines; the rest is not compared. While stopped, it counts when its section
+     section holds the rules' first safety line (communityblock.SAFETY, which the stopped lines do not carry); the rest
+     of the wording is not compared. While stopped, it counts when its section
      is the stopped lines in the form in force. A carrier that is not entitled stays counted, so it reads STALE. A file
      with two sections is not counted. Switch off, this is skipped and any carrier is STALE. */
   const cmode = name === 'community' ? communityMode() : null;
   if (ent && (cmode === 'on' || cmode === 'stopped-policy' || cmode === 'stopped-family')) {
     const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
     const want = cmode === 'on' ? null : cb.stoppedBody(cmode === 'stopped-family').trim();
-    const head = String(cb.blockBody() || '').split('\n')[0].trim();
     const inner = (t) => {
       const f = projects.findBlock(t, projects.COMMUNITY_START, projects.COMMUNITY_END);
       return f && !f.ambiguous ? t.slice(f.start + projects.COMMUNITY_START.length, f.end - projects.COMMUNITY_END.length).trim() : null;
@@ -305,7 +306,7 @@ for (const name of names) {
     const right = (a) => {
       const got = inner(text[a]);
       if (got === null) return false;
-      return want === null ? head.length > 0 && got.startsWith(head) && !cb.isStoppedSection(text[a]) : got === want;
+      return want === null ? typeof cb.SAFETY === 'string' && cb.SAFETY.length > 0 && got.includes(cb.SAFETY) : got === want;
     };
     const unsureSet = new Set(ent.unsure || []);
     have = have.filter((a) => !unsureSet.has(a) && (!ent.includes(a) || right(a)));
