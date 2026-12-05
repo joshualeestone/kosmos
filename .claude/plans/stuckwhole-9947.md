@@ -97,4 +97,4 @@ Loop ended at round 8 with no BLOCKER open (8-round rule): the round-8 items mar
 
 ## Tests
 engine/chat.stuckinput-6717.test.js alone: 46 (14 new); with rawwrites-8718: 48. Mutants: no check in the sweep, nothing recorded, every long box ours,
-short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste, off by one at TYPED_MIN: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
+short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste, off by one at TYPED_MIN: each turns it red. Final validation (6j): every chat test, every test that reads chat.js, unsentdrafts.js or CLAUDE.md, every web test and the static guards, 775 files: 10571 pass, 1 fail, engine.reachable, which caught the new typedForTests seam unexcused. Excused with its reason; engine.reachable then 8 pass, 0 fail.
