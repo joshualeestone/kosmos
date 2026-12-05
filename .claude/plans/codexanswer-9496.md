@@ -30,10 +30,14 @@ That a failed turn always carries `error` on its end. Measured only for a first 
 
 A real session file where a failed turn ends with no `error` and has words or a new count in it.
 
-## Not measured
+## Measured on real agents (12-05, a throwaway board, served 0.8.48 with this branch's six files laid over it)
 
-A real Codex agent through `kosmos agent check` on this branch. The reader was checked against 35 real session
-files (types, keys and counts) and against fixtures in their shape.
+Five real Codex agents (Codex 0.169.0), the check asked by one of them. Stock 0.8.48: 0 of 5, "cannot tell", exit 1.
+This branch, healthy: 5 of 5 answered in 1 s, exit 0. This branch with the provider cut at the network: 0 of 5,
+each "has the message and has not finished its turn", exit 1, matching their windows. Details on the card.
+
+Still not seen: the end row of a turn whose later model call fails after a good one (a cut-off Codex kept retrying
+and wrote no end in 7.5 minutes), a signed-out agent, a usage limit.
 
 ## Review record (one blind reviewer at a time, each reading the whole change fresh)
 
