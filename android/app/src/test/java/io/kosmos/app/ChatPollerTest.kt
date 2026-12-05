@@ -24,9 +24,11 @@ class ChatPollerTest {
     /** Answers [script] in order; when it runs out, the run is ended (as the chat closing would). */
     private class Mac(vararg script: BoardReply) {
         val asked = mutableListOf<BoardRequest>()
+        /** Every request made, the one that ends the run included: what a "nothing was asked" check must count. */
+        var calls = 0
         val left = ArrayDeque(script.toList())
-        // The request that ends the run is not recorded: it stands for the chat closing, not a read the Mac answered.
-        val net: suspend (BoardRequest) -> BoardReply = { r -> left.removeFirstOrNull()?.also { asked.add(r) } ?: throw Stop() }
+        // The request that ends the run is not recorded in [asked]: it stands for the chat closing, not a read the Mac answered.
+        val net: suspend (BoardRequest) -> BoardReply = { r -> calls++; left.removeFirstOrNull()?.also { asked.add(r) } ?: throw Stop() }
         fun reads() = asked.filter { it.method == "GET" }.map { it.url.substringAfter("/api/agent/") + "|" + (it.headers["If-None-Match"] ?: "") }
     }
 
@@ -84,7 +86,7 @@ class ChatPollerTest {
         val p = poller(m, cookie = null)
         p.runToEnd()
         assertTrue(p.state.value.signedOut)
-        assertTrue(m.asked.isEmpty())
+        assertEquals(0, m.calls)
     }
 
     @Test fun aSendShowsAtOnceAndSettlesIntoItsRow() = runBlocking {
@@ -105,7 +107,7 @@ class ChatPollerTest {
         val p = poller(m)
         assertFalse(p.send("   "))
         assertFalse(p.send("a".repeat(10_001)))
-        assertTrue(m.asked.isEmpty())
+        assertEquals(0, m.calls)
         assertTrue(p.state.value.pending.isEmpty())
     }
 
@@ -147,7 +149,7 @@ class ChatPollerTest {
         val p = poller(m, cookie = null)
         assertTrue(p.send("hi"))
         assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
-        assertTrue(m.asked.isEmpty())
+        assertEquals(0, m.calls)
     }
 
     @Test fun aSendCancelledPartWayIsLeftFailedNotSending() = runBlocking {
@@ -267,6 +269,28 @@ class ChatPollerTest {
         assertTrue(p.state.value.signedOut)
         p.reopen()
         assertFalse(p.state.value.signedOut)
+    }
+
+    @Test fun aSecondTapWhileTryAgainsReadIsOutPostsOnce() = runBlocking {
+        val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
+        val readAfter = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+        var reads = 0
+        var posts = 0
+        val net: suspend (BoardRequest) -> BoardReply = { r ->
+            if (r.method == "POST") { posts++; BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json) }
+            else if (reads++ == 0) failed else readAfter.await()
+        }
+        val p = ChatPoller(mac, "dana", net, { "tok" })
+        p.readOnce()
+        val row = p.state.value.thread!!.rows.single()
+        val first = launch { p.retryRow(row) }
+        kotlinx.coroutines.yield()                 // the POST answered; its read after is out
+        assertTrue("A" in p.state.value.flying)    // still flying, so the old "try again" is not offered
+        p.retryRow(row)                            // the second tap
+        readAfter.complete(failed); first.join()
+        assertEquals(1, posts)
+        assertTrue(p.state.value.flying.isEmpty())
     }
 
     @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {

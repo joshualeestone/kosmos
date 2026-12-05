@@ -455,7 +455,8 @@ object Chat {
     fun sentence(s: String?): String {
         val said = s?.trim().orEmpty()
         if (said.isEmpty()) return ""
-        return said.substring(0, 1).uppercase() + said.substring(1) + (if (said.last() in ".!?") "" else ".")
+        val first = said.offsetByCodePoints(0, 1)   // a whole first character, never half a surrogate pair
+        return said.substring(0, first).uppercase() + said.substring(first) + (if (said.last() in ".!?") "" else ".")
     }
 
     // MARK: a message's text (inline Markdown the bubble draws; links only to web pages)

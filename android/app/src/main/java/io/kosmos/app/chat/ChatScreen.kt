@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +49,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -128,9 +131,10 @@ fun ChatScreen(
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         TopBar(name, p, onBack)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
-        if (state.thread != null && state.notAnswering) {
+        if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
-                Chat.notUpdatingLine(macName, state.lastChecked?.let(::time)),
+                // A refusal over a conversation already shown is said too, in the Mac's own words.
+                state.refused ?: Chat.notUpdatingLine(macName, state.lastChecked?.let(::time)),
                 color = p.secondary, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().background(p.banner).padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -143,7 +147,7 @@ fun ChatScreen(
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (state.loading) Loading(p)
+                        if (state.loading || state.signedOut) Loading(p)   // signed out: the host is handing back
                         else Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
@@ -308,15 +312,22 @@ private fun MessageRow(
 
 @Composable
 private fun FailedLineView(line: Chat.FailedLine, p: ChatPalette, onRetry: () -> Unit) {
-    val m = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).semantics { contentDescription = line.text + " " + line.because }
+    // One element for TalkBack (its words, the Mac's reason, and Try again as its one action), as the iPhone's
+    // FailedLineView; the line is in the secondary colour, as there (only a phone-sent bubble's line is red).
+    val spoken = line.text + " " + line.because
     if (line.canRetry) {
-        Row(m) {
-            Text(Chat.failedWords + ", ", color = p.danger, fontSize = 12.sp)
-            Text(line.button ?: "", color = p.link, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onRetry))
-            Text(".", color = p.danger, fontSize = 12.sp)
+        Row(
+            Modifier.padding(start = 6.dp, end = 6.dp).minimumInteractiveComponentSize()
+                .clickable(role = Role.Button, onClickLabel = "Try again", onClick = onRetry)
+                .clearAndSetSemantics { contentDescription = spoken; role = Role.Button },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(Chat.failedWords + ", ", color = p.secondary, fontSize = 12.sp)
+            Text(line.button ?: "", color = p.link, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(".", color = p.secondary, fontSize = 12.sp)
         }
-    } else Text(line.text, color = p.danger, fontSize = 12.sp, modifier = m)
+    } else Text(line.text, color = p.secondary, fontSize = 12.sp,
+        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { contentDescription = spoken })
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -348,8 +359,12 @@ private fun SentRow(
             is Chat.PendingState.KeptUndelivered -> Text(s.note, color = p.secondary, fontSize = 12.sp, modifier = small)
             Chat.PendingState.Unconfirmed -> Text("Not confirmed", color = p.secondary, fontSize = 12.sp, modifier = small)
             is Chat.PendingState.Failed -> {
-                val (line, _) = Chat.notSentLine(agentRunning, name)
-                Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp, modifier = small)
+                val (line, canRetry) = Chat.notSentLine(agentRunning, name)
+                // The line that says "Tap to try again" is itself the button, as the iPhone's NotSentLine.
+                Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp,
+                    modifier = small.minimumInteractiveComponentSize().then(
+                        if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = "Try again") { onRetry(pending.id) }
+                        else Modifier))
                 s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
             }
         }

@@ -310,5 +310,7 @@ class ChatLogicTest {
         assertEquals("", Chat.sentence("  "))
         assertEquals("Hi.", Chat.sentence("hi"))
         assertEquals("Why?", Chat.sentence("why?"))
+        // A first character outside the BMP is kept whole, never half a surrogate pair.
+        assertEquals("\uD83D\uDE00 done.", Chat.sentence("\uD83D\uDE00 done"))
     }
 }

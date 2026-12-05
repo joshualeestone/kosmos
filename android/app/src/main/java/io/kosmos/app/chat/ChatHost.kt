@@ -18,6 +18,9 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.UrlBoardNet
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
@@ -34,17 +37,28 @@ object ChatDrafts {
  *  put there by the sign-in's letBoardIn), as rememberAgentsPoller. */
 @Composable
 fun rememberChatPoller(mac: String, session: String): ChatPoller =
+    // reopen() is in the remember block on purpose: it must clear a flag left from last time BEFORE the host first reads
+    // the state, or the hand-back below fires on it. It runs once per opening, not on every recomposition.
     remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
 object ChatPollers {
     private val pollers = HashMap<String, ChatPoller>()
-    fun get(mac: String, session: String): ChatPoller = pollers.getOrPut("$mac|$session") { make(mac, session) }
-    fun clear() = pollers.clear()
+    private val scopes = HashMap<String, kotlinx.coroutines.CoroutineScope>()
+    fun get(mac: String, session: String): ChatPoller = pollers.getOrPut("$mac|$session") { makeChatPoller(mac, session) }
+    /** Where a poller's sends and retries run: lives as the poller does, so leaving the chat or rotating never cancels a
+     *  send in flight (BoardClient owns them on the iPhone, not the view). */
+    fun scope(poller: ChatPoller): kotlinx.coroutines.CoroutineScope = scopes.getOrPut(poller.mac + "|" + poller.session) {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+    }
+    fun clear() {
+        scopes.values.forEach { it.cancel() }
+        scopes.clear(); pollers.clear()
+    }
 }
 
-private fun make(mac: String, session: String): ChatPoller {
+private fun makeChatPoller(mac: String, session: String): ChatPoller {
     val net = UrlBoardNet()
     return ChatPoller(
         mac = mac, session = session,
@@ -98,9 +112,10 @@ fun ChatHost(
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
-        onSend = { poller.send(it) },
-        onRetryPending = { poller.retryPending(it) },
-        onRetryRow = { poller.retryRow(it) },
+        // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
+        onSend = { text -> ChatPollers.scope(poller).async { poller.send(text) }.await() },
+        onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
+        onRetryRow = { row -> ChatPollers.scope(poller).launch { poller.retryRow(row) } },
         onDelete = { poller.delete(it) },
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, modifier = modifier,

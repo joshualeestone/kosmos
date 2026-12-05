@@ -198,10 +198,14 @@ class ChatPoller(
         val line = Chat.failedLine(row, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return
         _state.value = s.copy(flying = s.flying + at, note = null)
-        val said = try { Chat.retryResult(net(request)) } finally {
+        // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
+        // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
+        try {
+            val said = Chat.retryResult(net(request))
+            if (said.refused) _state.value = _state.value.copy(note = said.said)
+            readOnce()
+        } finally {
             _state.value = _state.value.copy(flying = _state.value.flying - at)
         }
-        if (said.refused) _state.value = _state.value.copy(note = said.said)
-        readOnce()
     }
 }
