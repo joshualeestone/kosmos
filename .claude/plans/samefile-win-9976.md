@@ -39,8 +39,9 @@ proof and request (review 1).
 - A separate request for the notice: one more round trip on every edit.
 
 ## Merge gate
-The PR's Windows job must be green with `engine/kosmos-report-hook.exit-8014.test.js` and this change's spawn tests in
-its executed list: exit-8014 joins the required Windows job here for the first time, and its stdin and tail timings
+The PR's Windows job must be green with `engine/kosmos-report-hook.exit-8014.test.js`, this change's spawn tests
+(`engine/kosmos-report-hook.win32-samefile-9976.test.js`) and the real-server arm in `server.samefile-9950.test.js`
+(selected by its skipOnWin32 call; the hook as a child against the real as=hook route) in its executed list: exit-8014 joins the required Windows job here for the first time, and its stdin and tail timings
 have never been measured on a Windows pipe. A green job that did not execute them is not the gate.
 
 ## Weakest part, named
@@ -57,6 +58,7 @@ tells the agent at once whose work it replaced, it does not stop the overwrite.
 - server.samefile-9950.test.js (+1): the real Windows hook, as a child, against the real server: nothing for the first
   writer, the notice naming it for the second.
 - Existing tests now pin the `?as=hook` query (keepcopy-5812, board-proof-1765).
-- Controls: main's hook fails 4 of the 5 new tests and the real-server arm; a 2600 ms body bound fails both stalled-body
+- Controls: main's hook fails 4 of the 5 new tests written first (the sixth, a body after its headers, came later and was not
+  re-run against main; it needs the notice printed, which main never does) and the real-server arm; a 2600 ms body bound fails both stalled-body
   tests (this one and #8014's).
 - Neighbours: every kosmos-report-hook test, windows-tests-1777, and #9950's: 174/174.
