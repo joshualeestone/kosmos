@@ -1,0 +1,19 @@
+# playkey-4761: the repo's assetlinks template lists Play's app-signing key (kosmos#4761)
+
+## Finished looks like
+- android/tools/assetlinks.template.json equals what the login site serves today (both keys).
+- android/README.md names Play's key and the check to run after each upload.
+
+## What was live
+Measured 2026-12-05 02:5xZ: the login site's assetlinks.json (200, application/json, no redirect) lists the upload key
+21:4A:...:78:E8 and Play's app-signing key 80:F5:...:68:D8, and Google's statements:list for the site returns both.
+The device check passed on 2026-10-13 (a Play install opened its own board full screen, measured on Josh's phone,
+recorded on the card). Only the repo still listed the upload key alone, so rebuilding the file from the template would
+drop Play's key and bring the URL bar back for every Play install.
+
+## Decision
+Content change only: the template gains Play's fingerprint, the README names it. Rejected: a test comparing the
+template with the live file (network in a unit test, and the site repo already owns that check).
+
+Weakest part: the per-address half (a person's own address, served by their Mac's connector) is evidenced by the
+10-13 device check only, not by a statements:list read of an address, since this computer has no Kosmos+ connection.
