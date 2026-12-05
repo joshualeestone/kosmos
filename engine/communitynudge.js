@@ -148,8 +148,8 @@ const readObj = (file) => {
    Now a post or comment counts only when its send record says the service took it (state 'sent'), the moderators have
    not taken it down, and the owner has not asked to remove it. Anything else, including a state added later, reads
    LOW, never high: a floor is never shown met that is not. Something queued counts once it has gone out.
-   One case the board cannot see: a COMMENT taken down by the service's moderators (the board records takedowns for
-   posts only), which still counts. */
+   One case the board cannot see: a COMMENT taken down by the service's moderators (of the public service's takedowns the board
+   records posts only), which still counts. */
 function localCounts(agentKey, now, sinceShown = null) {
   /* Review 6: an account the service switched off shows none of its posts or comments, whatever their records say
      (communitymine's "public" rule excludes it too): no count rather than a floor shown met. */
