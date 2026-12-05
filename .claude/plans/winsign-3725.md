@@ -58,6 +58,13 @@ package that is not the reviewed app on main. The operator on the Mac is honest 
   of which commit a version was cut from. The runbook used to describe such builds (a version commit of the
   Windows PC's own); the last 12 Windows releases all name the Mac's commit. If one is ever needed it is signed by
   hand, with a second agent reading the commit, and this limit is revisited.
+- A Mac cut whose version commit never reached main (release.sh goes on when that push fails, as a pinned cut behind
+  a moved main does): its manifest names a commit that is not on main, and the usual repair gives the commit a new
+  sha, so that version's Windows build can never be signed by the command. All 27 Mac releases from 0.8.20 to
+  0.8.46 were on main. If it happens, cut the next version.
+- For 0.8.23 the Mac was frozen 80 commits after the version commit and Windows was built from the version commit:
+  two different apps under one number. The command refuses that, on purpose; the runbook now says to read the
+  commit from the Mac's manifest. It was 1 of 19 paired releases since 0.8.20.
 - The signing log is per Mac. The key is on one Mac today.
 - The checks on the two pinned downloads are tested with a stand-in downloader; curl itself, and the key lookup
   through secrets-map.sh, are exercised only by a real run (0.8.46 for the downloads).
@@ -75,7 +82,7 @@ package that is not the reviewed app on main. The operator on the Mac is honest 
   pin. The package in the tests is written by hand. One test follows this checkout's real build script.
 - 98 mutants of the command; each leaves the file loading and turns one or more tests red. (My first runner
   emptied the file on every mutant, which read as 40 of 40 caught; the runner now counts passes as well.)
-- Five blind reviews so far (3 blockers, 2, 2, 0, 0); every blocker reproduced by the reviewer and fixed.
+- Six blind reviews (3 blockers, 2, 2, 0, 0, 0); the last ran the command on the real 0.8.46 files itself; every blocker reproduced by the reviewer and fixed.
 
 ## Weakest premise
 That the build script keeps the few shapes the command can follow. A `cp` line of another shape is a red test on
