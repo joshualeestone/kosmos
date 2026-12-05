@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wintoken-928
-diff_hash: 1549a3e6c519f69538ce59f23ed0a74a533da999f4085526d3cd7deefa6f088d
+diff_hash: 5962e8f5889c1a67b7ae8c7202de327deb1ab432edab85ae8264fb3ac7553d32
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-05T21:20:09Z
 iterations: 3
@@ -35,6 +35,10 @@ converged: true
 - [NIT] The guard accepted any mention of the sentence. Fixed: it requires the key set to '1'. Its other blind spots (fork, exec, a server path held in a variable, a file-wide spread) are not hit today (measured by the reviewer) and are left as stated.
 - [NIT] windows-tests.js lets an inherited value win: kept, now stated in the Decision section.
 - Out of scope, stated: the render-* browser checks build their own env and run only on Mac and Linux (tools/browser-checks.sh); one run by hand on Windows would meet the token.
+
+After review, pre-pr found two mechanical reds, both fixed: personlanguage's pin wants the locale line directly before
+`const env = childEnv();` (the sentence line now sits above the locale comment), and the new test file now requires
+test-support/tmpscope first (#9104). No behaviour changed.
 
 ### Final Ledger
 | round | model | BLOCKER | WARNING | NIT | result |
