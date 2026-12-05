@@ -27,11 +27,15 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
   - on: a section containing `communityblock.SAFETY` (the rules' first safety line; the stopped lines do not
     carry it). The rest of the wording is not compared: an agent with older rules counts as delivered until its
     next board start. Comparing wording was rejected on #1071 (09-27): the refresh rewrites the block from
-    source at every board start, which bounds the drift.
+    source at every board start, which bounds the drift. The report prints a note saying so whenever it judged
+    the community row this way (iter 8).
   - stopped: a section exactly equal to `stoppedBody()` in the form in force (policy or family).
   - a carrier that is not entitled (a test seat while on) stays counted, so it reads STALE.
   - a file with two community sections is CANNOT TELL while on or stopped (the refresh refuses it); with the
     switch off every carrier reads STALE.
+- The population is the workers folder, not the board's roster, as for every row of this tool: a stopped agent
+  the refresh never reaches (like `test-1`) reads UNDELIVERED here exactly as it does for dmfiles. Left as it is
+  (iter 8): changing what every row counts is outside this card.
 - Connected agents are not handled: their files live outside the workers folder, so the tool never lists them.
 
 ## Validation (measured on this branch)
