@@ -221,3 +221,28 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
 - NIT (declined): the "writes nothing" test reads only the sandbox; the spawn and write logger run in the plan is
   the whole-system check, rerun each round.
 - CONVENTION (accepted): the header says it loads the engine's modules, which start nothing.
+
+### PigeonPete's loop, round 8 (Opus, blind, whole branch): one BLOCKER, three WARNINGs, five NITs
+The BLOCKER keeps the loop open past 8 (review-usage rule 1); round 9 is a whole-branch read of these fixes.
+- BLOCKER (measured): trustedOwn refused only around the product's main folders, so on Linux a sandbox folder at
+  ~/.local/share made the real runners folder (or ~/.local the real XDG data home) "own": exit 0. The account's config
+  and data trees (~/.local, ~/.config, Library, AppData) and each agent program's dot folder (.claude, .claude.json,
+  .codex, .gemini, .grok) are now among the folders a sandbox folder must be away from. Tests (both measured cases,
+  control); mutant red.
+- WARNING (measured, accepted): sign-ins in the environment (GH_TOKEN, GITHUB_TOKEN, CLOUDFLARE_API_TOKEN, which
+  agent-supervisor.sh hands to agent panes; CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY) are flagged rows; the value is
+  never printed (tested). The tests strip them from the inherited environment, since CI sets GH_TOKEN. Mutant red.
+- WARNING (accepted): KOSMOS_PORT is judged too, and a board started through the kosmos command (the picked-tmux mark)
+  listens on KOSMOS_PORT, else this account's port. Tests; mutants red.
+- WARNING (measured, accepted): a board engine/sandbox.js refuses (a half sandbox) read Isolated; it is now cannot tell
+  (exit 2) with the reason. Test with the audit as premise; mutant red. The tmux comment that said the audit decides
+  "whatever the socket folder" is corrected.
+- CONVENTION (accepted): the header said it asks the engine for every folder; it now names the three it copies.
+- NIT (declined): relation() and samePath() share normalising inline; merging them touches every caller's semantics
+  for no behaviour, after eight rounds on them.
+- NIT (declined, stated): "installed copy" is judged from where the tool lives, the same way the engine decides it
+  (engine/runners.js keys on its own location); run the tool from the copy you start.
+- NIT (declined): probeTmux's ownSocketDir without `before` matters only for a named Kosmos under --probe-tmux, and
+  there the probe only narrows a non-own socket to the real listing.
+- NIT (declined, as rounds 5 and 7): the "writes nothing" test reads only the sandbox; the logger run is the check.
+- Live: product exit 1; no spawn, no write.

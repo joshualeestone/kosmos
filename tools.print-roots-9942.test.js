@@ -22,6 +22,8 @@ const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
 delete base.TMUX_TMPDIR;   // review 7: never inherit the runner's own socket folder
+for (const k of roots.SIGNIN_VARS) delete base[k];   // CI sets GH_TOKEN for its steps; a sign-in is judged on its own test
+for (const k of ['KOSMOS_PORT', 'KOSMOS_TMUX_BIN_PICKED']) delete base[k];
 delete base.KOSMOS_TMUX_BIN_PICKED; delete base.KOSMOS_TMUX_BIN_PICKED_AS;   // review 8: nor a launcher's tmux pick
 
 /* Review 6: an inert tmux is an existing SMALL file (a stub script); a missing path or a bare name runs the real one. One
@@ -548,4 +550,34 @@ test('kosmos#9942 (PigeonPete round 7): the sandbox\'s own home is its own; a dr
   assert.equal(roots.relation('C:\\', 'C:\\Users\\a', 'win32'), 'around', 'a drive root was not around the profile');
   assert.equal(roots.trustedOwn('C:\\', { profile: 'C:\\Users\\a', real: [] }, 'win32'), false, 'a sandbox at a drive root was trusted');
   assert.equal(roots.trustedOwn('D:\\sb', { profile: 'C:\\Users\\a', real: [] }, 'win32'), true, 'CONTROL: another drive distrusted');
+});
+
+test('kosmos#9942 (PigeonPete round 8): a sandbox folder in the account\'s config or data trees trusts nothing under it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const prof = roots.accountProfile();
+  const sb = sandboxEnv(dir);
+  const lin = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000 });
+  const a = lin({ AGENT_WORKFORCE_DATA: path.join(prof, '.local', 'share'), AGENT_WORKFORCE_RUNNERS_DIR: path.join(prof, '.local', 'share', 'kosmos', 'runners') });
+  assert.notEqual(roots.exitCodeOf(a), 0, 'the real runners folder under a sandbox at ~/.local/share read Isolated');
+  assert.ok(a.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_DATA'), JSON.stringify(a.flagged.map((x) => x.key)));
+  const b = lin({ AGENT_WORKFORCE_DATA: path.join(prof, '.local'), XDG_DATA_HOME: path.join(prof, '.local', 'share') });
+  assert.ok(b.flagged.some((x) => x.key === 'set:XDG_DATA_HOME'), 'the real data home under a sandbox at ~/.local passed');
+  assert.equal(roots.exitCodeOf(lin({})), 0, 'CONTROL: the full sandbox under a temp folder reads Isolated');
+});
+
+test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_PORT, and a board the engine refuses', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const lin = (extra) => roots.report({ ...sb, ...extra }, 'linux', { uid: 1000 });
+  const tok = lin({ GH_TOKEN: 'zz9942secretvalue' });
+  assert.ok(tok.flagged.some((x) => x.key === 'token:GH_TOKEN'), 'an inherited GH_TOKEN passed');
+  assert.ok(!JSON.stringify(tok).includes('zz9942secretvalue'), 'the token value was printed');
+  for (const k of roots.SIGNIN_VARS) assert.ok(lin({ [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
+  assert.ok(lin({ KOSMOS_PORT: '17181' }).flagged.some((x) => x.key === 'port'), 'KOSMOS_PORT on this account\'s board passed');
+  assert.ok(lin({ KOSMOS_TMUX_BIN_PICKED: '1' }).flagged.some((x) => x.key === 'port'), 'started through kosmos, with no KOSMOS_PORT, it listens on this account\'s port');
+  assert.ok(!lin({ KOSMOS_PORT: '17999' }).flagged.some((x) => x.key === 'port'), 'CONTROL: a KOSMOS_PORT of its own flagged');
+  const half = { ...sb }; delete half.AGENT_WORKFORCE_TMUX_BIN;
+  const r = roots.report(half, 'linux', { uid: 1000 });
+  assert.equal(Boolean(r.sandboxAudit && r.sandboxAudit.partial), true, 'premise: the engine calls it a half sandbox');
+  assert.equal(roots.exitCodeOf(r), 2, 'a board the engine refuses to start read Isolated: ' + JSON.stringify({ f: r.flagged.map((x) => x.key), u: r.unknown.map((x) => x.key) }));
 });
