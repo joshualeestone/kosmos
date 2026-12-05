@@ -76379,7 +76379,7 @@ function tskScoped(all, st, now) {
    and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
    for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
    search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
-const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: 0, hold: 0, pending: false };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: 0 };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
 const TSK_DAY_REREAD_MS = 10 * 60 * 1000;   // while Tasks is open, Finished is read again on a board poll once this old (a quiet night crosses midnight)
 /* The Needs Your Decision set, for the tile's count and the band's list alike (review round 2): one function, so the two
    cannot drift apart. `scoped` and `asking` are the arrays tskPaint holds. */
@@ -76448,17 +76448,6 @@ function tskDayPaint(scoped, asking) {
       + '<div class="tsk-day-col">' + head('Waiting on you', TSK.rosterUnknown ? null : waitN) + (waitN === 0 && !TSK.rosterUnknown ? '<p class="tsk-day-none">Nothing is waiting on you.</p>' : wait) + '</div>';
   }
   box.hidden = false;
-  /* render-tasks-view-3559: while the person's own Close them reloads the list, the band keeps the height it had when
-     they clicked (TSK_DAY.hold, set in tskBulkClose), so a task leaving Waiting leaves space in the band instead of
-     moving the list under the pointer. Any other paint lays it out afresh (tskDayHoldEnd). */
-  box.style.minHeight = TSK_DAY.hold ? TSK_DAY.hold + 'px' : '';
-}
-/* A resize lays everything out again, so a held height (a phone turned, a window widened) would only be blank space. */
-window.addEventListener('resize', () => { if (TSK_DAY.hold) tskDayHoldEnd(); });
-function tskDayHoldEnd() {
-  TSK_DAY.hold = 0;
-  const box = document.getElementById('tsk-day');
-  if (box && box.style) box.style.minHeight = '';
 }
 async function tskDayRead() {
   const mine = ++TSK_DAY.gen;
@@ -76482,11 +76471,9 @@ async function tskDayRead() {
   if (!r && prev && (prev.on === false || (prev.ok === true && tskDayFresh(started)))) r = prev;
   else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
-  /* While rows are ticked, a late answer is kept and painted when the last tick goes (tskPaintBulk), so a Finished row
-     arriving mid-selection does not move the list either. */
-  if (TSK.sel && TSK.sel.size > 0) { TSK_DAY.pending = true; return; }
-  TSK_DAY.pending = false;
-  tskDayHoldEnd();   // an answer the person did not cause: the band takes its own height again
+  /* render-tasks-view-3559: while rows are ticked, a late answer is kept and shown by the next paint of the screen,
+     so a Finished row arriving mid-selection does not move the list under the pointer. */
+  if (TSK.sel && TSK.sel.size > 0) return;
   const mark = tskFocusMark(document.activeElement);
   tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
   tskFocusRestore(mark);
@@ -76512,8 +76499,6 @@ function tskDayFresh(now) {
 /* The Settings switch just saved: off hides the band from the next paint; on reads it again at the next load or poll. */
 function tskDaySwitched(on) {
   TSK_DAY.gen++;   // an answer already on its way is from before the switch
-  TSK_DAY.pending = false;
-  tskDayHoldEnd();
   TSK_DAY.read = on ? null : { on: false };
   TSK_DAY.readAt = 0;
 }
@@ -76529,7 +76514,6 @@ async function tskOpenDayTask(key) {
 async function tskLoad(arrival) {
   /* #9944 (render-tasks-view-3559): Your day is read on arrival and by the board poll, never on a reload after the
      person's own action (Close them, a tick): a Finished list growing by a row would move the list under the pointer. */
-  if (arrival) { tskDayHoldEnd(); TSK_DAY.pending = false; }   // a new visit lays the band out afresh
   if (arrival || !TSK_DAY.readAt) tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
@@ -77027,13 +77011,6 @@ function tskPaintBulk() {
   if (!bar) return;
   const n = TSK.sel.size;
   bar.hidden = n === 0;
-  if (n === 0 && TSK_DAY.pending) {   // an answer that landed while rows were ticked (tskDayRead)
-    TSK_DAY.pending = false;
-    tskDayHoldEnd();
-    const mark = tskFocusMark(document.activeElement);
-    try { tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking); } catch (err) { const b = document.getElementById('tsk-day'); if (b) b.hidden = true; }
-    tskFocusRestore(mark);
-  }
   document.getElementById('tsk-bc').textContent = n + (n === 1 ? ' task selected' : ' tasks selected');
 }
 /* Into a project (and a task in it) from the Tasks view. The project list may not have been read
@@ -77146,7 +77123,6 @@ async function tskBulkClose() {
   if (TSK.busy || !TSK.sel.size) return;
   const msg = document.getElementById('tsk-msg');
   const note = document.getElementById('tsk-bnote').value.trim();
-  { const box = document.getElementById('tsk-day'); TSK_DAY.hold = box && !box.hidden ? Math.ceil(box.getBoundingClientRect().height) : 0; }
   const picks = [...TSK.sel].map((k) => { const i = k.lastIndexOf('#'); return { projectId: k.slice(0, i), number: Number(k.slice(i + 1)) }; });
   TSK.busy = true;
   document.getElementById('tsk-bclose').disabled = true;
