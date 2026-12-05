@@ -1,7 +1,7 @@
 # kosmos#9976: the Windows report hook tells an agent about to overwrite another agent's fresh project file
 
-**Posture:** production. Stacked on #9950 (branch samefile-9950, PR #10003): the board's `?as=hook` answer is that
-change. This branch is rebased onto main once #10003 merges, and its PR opened then.
+**Posture:** production. Follows #9950 (PR #10003, merged as 44499e884f): the board's `?as=hook` answer is that
+change. Rebased onto main 12-05.
 
 ## Goal
 On the Mac, #9950 tells the agent about to write a project file that another agent on the project wrote it minutes

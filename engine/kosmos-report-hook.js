@@ -252,7 +252,9 @@ function keepRequestFor(evt, platform) {
 
 /* kosmos#9976: the most an answer's body is waited for once its headers are in. The board writes the notice with its
    headers in one go, so a healthy answer is whole at once; this only bounds a stalled one. 500 ms, not more: #8014's
-   spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it (review 1). */
+   spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it. A notice later than
+   this is dropped without a note: it is advice after the edit has gone (Claude Code shows it then), and a note on the
+   edit path is a file write per edit for a board that is already misbehaving. */
 const KEEP_BODY_MS = 500;
 const KEEP_BODY_BYTES = 4096;   // and the most read of it: the notice is one line, well under this
 const KEEP_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse"';
@@ -308,8 +310,8 @@ async function keepCopy(req, io) {
   const timer = setTimeout(() => ctl.abort(), o.timeoutMs || KEEP_TIMEOUT_MS);
   try {
     const res = await doFetch(o.url + '/api/undo/keep?as=hook', { method: 'POST', headers, body: JSON.stringify(req), signal: ctl.signal, redirect: 'manual' });   // kosmos#6464: never follow, as deliver
-    /* kosmos#8014: an answer left unread held the run open until the 2 s exit backstop, the path that crashed (review
-       2), and a stalled body must not hold the edit. kosmos#9976: so the body is read only on a 200, for at most
+    /* kosmos#8014: an answer left unread held the run open until the 2 s exit backstop, the path that crashed, and a
+       stalled body must not hold the edit. kosmos#9976: so the body is read only on a 200, for at most
        KEEP_BODY_MS and KEEP_BODY_BYTES, and whatever is left is cancelled; any other answer is cancelled unread. */
     let hook = '';
     if (res && res.status === 200) hook = keepHookLine(await readBounded(res, o.bodyMs || KEEP_BODY_MS, KEEP_BODY_BYTES));
