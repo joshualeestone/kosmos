@@ -176,6 +176,11 @@ test('kosmos#9944: a failed read keeps the switch Off and a recent good answer, 
   TSK_DAY.goodAt -= 3 * 600000;
   await api.tskDayRead();
   assert.deepEqual(TSK_DAY.read, { ok: false }, 'CONTROL: an old answer is not kept; the band says it could not read');
+  answer = { ok: true, json: async () => DAY([fin(2)]) };
+  await api.tskDayRead();
+  answer = { ok: true, json: async () => ({ ok: false, on: true }) };
+  await api.tskDayRead();
+  assert.equal(TSK_DAY.read.ok, true, 'the board saying it could not read its store is a blip too: the recent answer stays');
   assert.match(els['tsk-day-body'].innerHTML, /We could not read what finished today/);
 });
 
