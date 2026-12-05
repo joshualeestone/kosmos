@@ -94,3 +94,54 @@ test('#9403: control: without a forget, the same in-flight read IS remembered', 
   job.cachedTaskSpec('specfive');
   assert.equal(queries, 1, 'a read with no forget across it was not remembered');
 });
+
+/* A runner whose first /Query /XML for `name` waits for release(); every other call answers at once. */
+function heldRunner(name) {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const state = { queries: 0, release: () => release() };
+  job.setRunner((args) => {
+    if (args[0] !== '/Query') return { ok: true, out: 'SUCCESS' };
+    const mine = args.join(' ').includes(name);
+    if (mine) state.queries += 1;
+    const out = { ok: true, out: xmlFor(mine ? name : 'other') };
+    return mine && state.queries === 1 ? held.then(() => out) : out;
+  });
+  return state;
+}
+
+test('#9403 review 5: ANOTHER agent forgotten during the read does not drop this one', async () => {
+  const st = heldRunner('specsix');
+  const inFlight = job.cachedTaskSpecAsync('specsix');
+  await new Promise((r) => setImmediate(r));
+  job.disable('someoneelse');   // forgets someoneelse's definition only
+  st.release();
+  await inFlight;
+  job.cachedTaskSpec('specsix');
+  assert.equal(st.queries, 1, 'another agent\'s forget dropped this read: the sync reader asked again');
+});
+
+test('#9403 review 5: a runner swap during the read drops it (the whole cache was cleared)', async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  job.setRunner(() => held.then(() => ({ ok: true, out: xmlFor('specseven') })));
+  const inFlight = job.cachedTaskSpecAsync('specseven');
+  await new Promise((r) => setImmediate(r));
+  let asked = 0;
+  job.setRunner(() => { asked += 1; return { ok: true, out: xmlFor('specseven') }; });
+  release();
+  await inFlight;
+  job.cachedTaskSpec('specseven');
+  assert.equal(asked, 1, 'a read from before the runner swap was remembered');
+});
+
+test('#9403 review 5: an answer a sync read stored while the async one was in flight is the one kept', async () => {
+  const st = heldRunner('speceight');
+  const inFlight = job.cachedTaskSpecAsync('speceight');
+  await new Promise((r) => setImmediate(r));
+  const viaSync = job.cachedTaskSpec('speceight');   // the second /Query, answered at once, and stored
+  st.release();
+  const viaAsync = await inFlight;
+  assert.equal(viaAsync, viaSync, 'the async read did not hand back the answer already stored');
+  assert.equal(job.cachedTaskSpec('speceight'), viaSync);
+});
