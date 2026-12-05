@@ -134,21 +134,19 @@ test('#10116 review 5: the microphone check is input only, and the wait log name
   assert.doesNotMatch(SRC, /noteConnectWait\("the Mac is in use, or busy without input"\)/);
 });
 
-test('#10116 review 7: 24 hours held busy with nobody at the Mac changes the bar only; the loop keeps going', () => {
-  const step = body('private func stepConnectRestart(to v: String)');
+test('#10116 review 8: 24 hours waiting with nobody at the Mac, for any reason, changes the bar only; the loop keeps going', () => {
   assert.match(SRC, /static let connectBusyCeiling: TimeInterval = 24 \* 3600/);
-  // The clock (rows in the update self-test) is fed a typed answer, never a log string.
-  assert.match(step, /connectBusySince = Self\.connectBusyClock\(since: connectBusySince, now: ProcessInfo\.processInfo\.systemUptime,\n\s+heldBusyOnly: connectHeldBusyOnly\(idle: idle\)\)/);
-  assert.doesNotMatch(step, /why\.hasPrefix|why ==/, 'the ceiling must not key on the words of a log line');
-  const held = body('private func connectHeldBusyOnly(idle: TimeInterval) -> Bool');
-  assert.match(held, /idle >= quiet/, 'a person using the Mac must not count toward the 24 hours');
-  // At the ceiling: the words change, the loop does not stop.
-  const at = step.indexOf('ProcessInfo.processInfo.systemUptime - since >= Self.connectBusyCeiling');
-  const block = step.slice(at, step.indexOf('\n            }\n', at));
-  assert.match(block, /connectPromiseDropped = true[\s\S]*showInstalledOffer\(v\)/);
-  assert.doesNotMatch(block, /connectRestartFor = nil|return/, 'the ceiling must not end the loop');
-  // Reset by a poll that reached the page, and by a wake.
-  assert.match(step, /connectBusySince = nil   \/\/ review 7: the first check passed[^\n]*\n\s+guard let web = webView/);
+  const step = body('private func stepConnectRestart(to v: String)');
+  // Both waits feed the clock: the app's own check, and the page or the app on disk.
+  assert.match(step, /let why = connectWaitWhy\(idle: idle\)\n\s+connectWaitedUnused\(v, idle: idle, why: why\)/);
+  assert.match(step, /guard step == \.relaunchNow, let target else \{\n(\s+\/\/[^\n]*\n)+\s+self\.connectWaitedUnused\(v, idle: self\.idleSinceWake\(\)/);
+  // Unused means the wait itself, whatever holds the restart.
+  assert.match(body('private func connectUnused(idle: TimeInterval) -> Bool'),
+    /\{\n\s+idle >= \(NSApp\.isActive \? max\(Self\.connectRestartIdle, Self\.relaunchWhatsNewAttended\) : Self\.connectRestartIdle\)\n\s+\}/);
+  const w = body('private func connectWaitedUnused(_ v: String, idle: TimeInterval, why: String)');
+  assert.match(w, /let now = ProcessInfo\.processInfo\.systemUptime\n\s+connectBusySince = Self\.connectBusyClock\(since: connectBusySince, now: now, heldBusyOnly: connectUnused\(idle: idle\)\)/);
+  assert.match(w, /connectPromiseDropped = true[\s\S]*if installedUpdate == v \{ showInstalledOffer\(v\) \}/);
+  assert.doesNotMatch(w, /connectRestartFor = nil/, 'the ceiling must not end the loop');
   assert.match(SRC, /self\?\.lastWakeUptime = ProcessInfo\.processInfo\.systemUptime\n\s+self\?\.connectBusySince = nil/);
   assert.match(body('private func showInstalledOffer(_ v: String)'), /let note = connectRestartFor == v && !connectPromiseDropped/);
 });
