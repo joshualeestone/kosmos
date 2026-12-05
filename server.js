@@ -3572,9 +3572,11 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         if (!freshRead) { freshRead = true; try { freshRoster = fresh(); } catch { freshRoster = null; } }
         if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT, because: 'the agents could not be read just before sending' };
         /* Review 1: the decision's fill is up to 20 s old; an agent that handed off or cleared since reads low now, and
-           its new session must not be asked for a handoff. Only a fresh fill at or over the threshold is sent. */
+           its new session must not be asked for a handoff. Only a fresh fill at or over the threshold is sent. The prompt's
+           text and the band sweepOnce records still use the decision's fill (review 2): one that climbed a band in those
+           seconds is asked once more next minute, as a climb is anyway. */
         const now = freshRoster.find((c) => c && c.sessionName === session);
-        const fill = now && now.context && typeof now.context.percent === 'number' ? now.context.percent : null;
+        const fill = now && now.context && Number.isFinite(now.context.percent) ? now.context.percent : null;
         if (fill === null || fill < setting.threshold) return { state: chat.DELIVERY.COULD_NOT, because: 'its context fill was no longer over the threshold just before sending' };
         try { return send(session, textToSend, freshRoster, undefined, undefined); }
         catch { return { state: chat.DELIVERY.COULD_NOT }; }
