@@ -213,9 +213,7 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken? Nothing that I hit today.',
     'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
     'What broke today? Nothing.', 'Is anything broken or wrong? No.', 'Have you seen any crashes? No.',
-    // The rest of the item is itself a clean report (the two shapes seen in the real store).
-    'Anything broken: No. Everything I touched worked: the relays over two channels and this feedback flow.',
-    'Anything broken: No. One unreachable moment resolved itself on retry. Everything else worked fine.',
+    'Any errors? None. Any crashes? No.',
   ];
   for (const l of below) {
     const c = t.classify(l);
@@ -243,6 +241,13 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Upload broken: nothing in the logs.', 'Export crashes: nothing in the console.',
     'Agent stuck: nothing on screen for ten minutes.', 'Export still failing: no.',
     'Why does export crash? No idea, it just does.',
+    // Review 7: a short gap, or a gap after a clean phrase without a contrast word.
+    'Is anything broken? No, but laggy.', 'Is anything broken? No. Sync lags.', 'Any errors? None. Login sluggish.',
+    'Is anything broken? No. Everything I touched worked, the colors are ugly and hard to read.',
+    'Any errors? None. Everything else worked fine. The sync is flaky on the phone.',
+    // Anything after the answer leaves the line as written, so a list of what worked stays a candidate too (the
+    // real-store shape): telling it from a gap in unknown words needs words the tool does not have.
+    'Anything broken: No. Everything I touched worked: the relays over two channels and this feedback flow.',
     // Review 6: a clean phrase with a gap after it, in words the tool does not know or after a contrast word.
     'Everything I touched worked, but the colors are ugly and hard to read.',
     'Nothing else is broken. The color of the button is ugly and hard to read.',

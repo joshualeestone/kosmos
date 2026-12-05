@@ -10,27 +10,29 @@ The #4415 negation only looks back from a problem word. Lines that name the word
 Lines written the usual way ("Nothing is broken", "No bugs today") were already below the bar.
 
 ## Decision
-Rewrite the answered span to "nothing wrong" before classifying, only when (a) the label is made of a closed set of
+Rewrite the answered span to "nothing wrong" before classifying only when (a) the label is made of a closed set of
 words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
-(c) the rest of the item says nothing more (under three content words) or is itself a clean report with no contrast word.
-Otherwise the item scores exactly as on main. For that rest check only, "everything (else / I touched) worked" and
-"nothing new / else is broken" also read as clean, and a rest with a contrast word (but, except, though) never does.
-Main's clean phrases for a whole item are unchanged (review 6: widening them hid gaps on items with no question).
+(c) nothing follows but scope words or another such answered question. Every other item scores exactly as on main.
 
 Rejected, in the order tried:
 - A label-length cap with a wh-question exclusion. Review 1: it dropped "Is the crash fixed? No." and "Upload broken:
   nothing in the logs.", and backtracked on runs of spaces.
-- Rewriting whatever follows. Reviews 3, 4 and 5: the clean rule then cleared a real gap after the answer whenever it
-  used words the tool does not know ("sluggish", "flaky", "takes forever"). Adding those words one review at a time
-  (froze, had to restart, would love) lifted clean lines instead ("I would like to thank the team") and was removed.
-- A neutral blank instead of "nothing wrong": the two real nothing-is-broken items would stay candidates on detail.
+- Rewriting whatever follows, then letting the rest decide (reviews 2 to 7). Each version let the #4415 clean rule
+  swallow a real gap after the answer phrased in words the tool does not know ("sluggish", "Sync lags", "the colors
+  are ugly"): the label's problem word was main's only safety net for those. Vocabulary patches (froze, had to
+  restart, would love) lifted clean lines instead; a rest-is-clean check with contrast words still missed comma and
+  short gaps. Removed.
+- A neutral blank instead of "nothing wrong": same exposure, reached differently.
 
-Weakest part: (c) leans on the clean-phrase list. A clean day described in words it lacks stays a candidate (the safe
-direction). What would change my mind: a day's digest with a nothing-is-broken candidate whose rest is clean in a
-phrasing the list misses, or a real report the rule swallows.
+Cost, stated: the real-store shape "Anything broken: No. Everything I touched worked: <list>" stays a candidate, as on
+main. Telling that list from a gap needs words the tool lacks. Five reviews in a row found a real report hidden by the
+looser rules; a visible false positive is the cheaper error in an advisory digest.
+
+Weakest part: whether Splinter's four lines of 2026-12-04 were bare answers (fixed) or answers with more after them
+(unchanged). The collected store needs a token this computer does not have. What would change my mind: those lines.
 
 ## Evidence
-- This computer's stored reports (31 files, 189 items): 2 flip candidate -> below, both "Anything broken: No. ...";
-  none flip the other way. A small sample: the fixtures, not this count, carry the kept cases. The collected store needs a token this computer does not have.
+- This computer's stored reports (31 files, 189 items): 0 flip. Both nothing-is-broken items there have more after
+  the answer and stay candidates (see Cost). The collected store needs a token this computer does not have.
 - Controls: every below-the-bar fixture clears the bar on main; the timing guard is red on the first pattern
-  (506.7 ms vs 16) and with the depth cap removed (412 ms vs 16).
+  (506.7 ms vs 16) and with the depth cap removed (417 ms vs 16).
