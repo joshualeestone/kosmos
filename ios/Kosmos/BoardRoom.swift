@@ -1534,7 +1534,9 @@ extension Board {
        the computer acted, so it is "cannot tell", never a refusal; a 4xx or 5xx that says why is the board's own reason.
        Review 1: no answer to a request that was SENT is "cannot tell" too (the reply can be lost after the computer acted);
        only no computer at all (`notSent`, decided before sending) means nothing changed. */
-    enum ProjectTold: Equatable { case told, couldNot(String?), notTried }
+    /* kosmos#10066: toldInSession is could_not for the instructions file while the board's line reached the agent's
+       session (`said` placed): it knows now, and only a restart loses it. Said quietly, never as "may not know". */
+    enum ProjectTold: Equatable { case told, couldNot(String?), notTried, toldInSession(String?) }
     enum ProjectMemberResult: Equatable { case done(ProjectTold), refused(String), cannotTell, notSent }
     static func projectMemberResult(status: Int, body: Data?) -> ProjectMemberResult {
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -1543,7 +1545,10 @@ extension Board {
             let t = obj["told"] as? [String: Any]
             switch t?["state"] as? String {
             case "told": return .done(.told)
-            case "could_not": return .done(.couldNot((t?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 }))
+            case "could_not":
+                let why = (t?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                let said = (obj["said"] as? [String: Any])?["state"] as? String
+                return .done(said == "placed" ? .toldInSession(why) : .couldNot(why))
             default: return .done(.notTried)
             }
         }
@@ -1557,9 +1562,11 @@ extension Board {
         case .done(let t):
             switch (add, t) {
             case (true, .told), (true, .notTried): return addedMemberLine(name)   // review 3: the room's own add line; the board says nothing more
+            case (true, .toldInSession):
+                return "Added \(name) and told them in their session. Their instructions do not list this project, so they will not remember it after a restart."
             case (true, .couldNot(let why)):
                 return "Added \(name), but we could not update them, so they may not know about this project yet." + (why.map { " " + sentence($0) } ?? "")
-            case (false, .couldNot(let why)):
+            case (false, .couldNot(let why)), (false, .toldInSession(let why)):   // the file may still name it, told or not
                 return "\(name) is off this project. We could not update them, so this project may still be named in what they were told." + (why.map { " " + sentence($0) } ?? "")
             case (false, _): return "\(name) is off this project and still on your computer."
             }

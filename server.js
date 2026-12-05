@@ -26657,7 +26657,7 @@ const server = http.createServer(async (req, res) => {
                ⚠️ One sentence this leaves loose: a synced member's card can read "Kosmos changed its instructions,
                and told it on its screen" (projects.toldOverride). For the maker, what was on its screen is the
                CLI's own "Created project ..." line, not a line Kosmos typed. It does know: it made it. */
-            const said = a === makerMember ? null : await projects.speakOfMembershipAsync(a, made, 'joined', roster);
+            const said = a === makerMember ? null : await projects.speakOfMembershipAsync(a, made, 'joined', roster, { told: verdict });   // #10066
             return { agent: a, ...verdict, said };
           }));
         } catch (err) {
@@ -28855,7 +28855,7 @@ const server = http.createServer(async (req, res) => {
         fedseats.ensure(made.id).catch(() => {});
         // The receiver's own agents, told the same way the create route tells them.
         for (const a of made.agents || []) {
-          try { projects.syncAgent(a, roster); await projects.speakOfMembershipAsync(a, made, 'joined', roster); }
+          try { const verdict = projects.syncAgent(a, roster); await projects.speakOfMembershipAsync(a, made, 'joined', roster, { told: verdict }); }   // #10066
           catch { /* membership is recorded; telling the agent is best-effort here */ }
         }
         let project = null;
@@ -31093,7 +31093,7 @@ const server = http.createServer(async (req, res) => {
     // its next start.
     let said = null;
     if (moved && project) {
-      said = await projects.speakOfMembershipAsync(name, project, req.method === 'POST' ? 'joined' : 'left', roster);
+      said = await projects.speakOfMembershipAsync(name, project, req.method === 'POST' ? 'joined' : 'left', roster, { told: verdict });   // #10066
     }
     sendJson(res, 200, { project, told: verdict, said, agentsUnreadable: roster === null, ...(leftBehind ? { leftBehind } : {}) });
     return;
