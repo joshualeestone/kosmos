@@ -220,3 +220,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   jump, R3), VoiceOver focus after a jump (follow-up card), `heldByFocus` in `toRow`.
 - Weakest premise of that call: rooms keep the old list's blanks until slice 2 is in a build; slice 2 is built and its
   simulator run passed, so the gap is one merge, not a slice of work.
+- Round 4: the UI check's header no longer calls the new list the default. Known gap, recorded: a room's open count
+  names the list chosen when the room opened (`roomUIKit`), so a showing spent mostly in search or the archive (the old
+  list) is counted under the new list's block; search and the archive excuse the count, so it is small. To revisit when
+  slice 2 turns the list on.

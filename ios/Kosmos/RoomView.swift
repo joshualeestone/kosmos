@@ -1011,6 +1011,7 @@ struct RoomView: View {
     // the old list (slice 2). Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit && archiveShown == nil && !searching }
 
+    // In a Release build of slice 1 roomUIKit is false, so the room never swaps lists and the handlers below stand down.
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
