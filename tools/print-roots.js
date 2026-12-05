@@ -251,6 +251,19 @@ function realFromNearest(s) {
   }
 }
 
+/* kosmos#10128: on Windows one local folder has other spellings that name it exactly: the long-path prefix (\\?\C:\x),
+   its UNC form (\\?\UNC\localhost\C$\x) and this computer's administrative share (\\localhost\C$\x, \\127.0.0.1\C$\x).
+   Each is read as the drive path it names (C:\x), so a folder written that way is matched like the plain one. Run after
+   the separators are backslashes. A share on another computer, or one that is not a drive's admin share, is left as is. */
+function winLocalForm(s) {
+  let v = String(s);
+  if (/^\\\\\?\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);
+  else if (/^\\\\\?\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);
+  const share = /^\\\\(localhost|127\.0\.0\.1)\\([a-z])\$(\\.*)?$/i.exec(v);
+  if (share) v = share[2] + ':' + (share[3] || '\\');
+  return v;
+}
+
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
 function samePath(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
@@ -259,6 +272,7 @@ function samePath(a, b, platform = process.platform) {
     /* a link to a real folder is the real folder. Only when this platform's paths are being compared and the
        folder exists (read-only; nothing is created). */
     if (platform === process.platform && path.isAbsolute(s)) s = realFromNearest(s);
+    if (platform === 'win32') s = winLocalForm(s.replace(/\//g, '\\'));
     s = p.normalize(s);
     if (platform === 'win32') s = s.replace(/\//g, '\\');
     // Windows and the default Mac disk (APFS) both ignore case.
@@ -276,6 +290,7 @@ function relation(a, b, platform = process.platform) {
   const norm = (x) => {
     let v = String(x);
     if (platform === process.platform && path.isAbsolute(v)) v = realFromNearest(v);
+    if (platform === 'win32') v = winLocalForm(v.replace(/\//g, '\\'));
     v = p.normalize(v);
     if (platform === 'win32') v = v.replace(/\//g, '\\');
     if (platform === 'win32' || platform === 'darwin') v = v.toLowerCase();
@@ -910,4 +925,5 @@ if (require.main === module) {
   }
 }
 
-module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = {
+  winLocalForm, realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };

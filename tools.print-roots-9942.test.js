@@ -1223,3 +1223,34 @@ test('kosmos#10122: a sandbox folder at a known per-user or system temp folder k
     assert.ok(has(roots.report(e, 'win32'), 'tmpdir:TEMP'), 'SystemRoot ' + JSON.stringify(sr) + ': C:\\Windows\\Temp\\me read as the sandbox\'s own');
   }
 });
+
+test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder is judged as the drive path it names', () => {
+  const keys = (r) => r.flagged.map((x) => x.key).sort();
+  const forms = {
+    'long path': (d) => '\\\\?\\' + d,
+    'long UNC': (d) => '\\\\?\\UNC\\localhost\\' + d[0] + '$' + d.slice(2),
+    'admin share': (d) => '\\\\localhost\\' + d[0] + '$' + d.slice(2),
+    'admin share by address': (d) => '\\\\127.0.0.1\\' + d[0].toLowerCase() + '$' + d.slice(2),
+    'forward slashes': (d) => '//?/' + d.replace(/\\/g, '/'),
+  };
+  for (const [name, f] of Object.entries(forms)) assert.equal(roots.winLocalForm(f('C:\\Temp\\me').replace(/\//g, '\\')).toLowerCase(), 'c:\\temp\\me', name);
+  const w = { PATH: 'C:\\Windows\\system32', USERPROFILE: 'D:\\zz10128\\home', HOME: 'D:\\zz10128\\home', APPDATA: 'D:\\zz10128\\home\\AppData\\Roaming', LOCALAPPDATA: 'D:\\zz10128\\home\\AppData\\Local', SystemRoot: 'C:\\Windows', PORT: '29999', KOSMOS_PORT: '29999', AGENT_WORKFORCE_PROJECTS: 'D:\\zz10128\\p', AGENT_WORKFORCE_WORKERS: 'D:\\zz10128\\w', AGENT_WORKFORCE_LAUNCH: 'D:\\zz10128\\l' };
+  /* Each case is written plainly (the CONTROL, which must flag what the case is about, or must flag nothing for a
+     sandbox of its own), then in every other spelling, which must flag exactly the same rows. */
+  const cases = [
+    ['a data folder at C:\\Temp with TEMP inside it', { AGENT_WORKFORCE_DATA: 'C:\\Temp', TEMP: 'C:\\Temp\\me', TMP: 'C:\\Temp\\me' }, ['own:AGENT_WORKFORCE_DATA', 'tmpdir:TEMP', 'tmpdir:TMP']],
+    ['a data folder at the system Temp, on another drive', { SystemRoot: 'E:\\Win', AGENT_WORKFORCE_DATA: 'E:\\Win\\Temp', TEMP: 'E:\\Win\\Temp\\me', TMP: 'E:\\Win\\Temp\\me' }, ['own:AGENT_WORKFORCE_DATA', 'tmpdir:TEMP', 'tmpdir:TMP']],
+    ['a sandbox of its own', { AGENT_WORKFORCE_DATA: 'D:\\zz10128\\data', TEMP: 'D:\\zz10128\\data\\tmp', TMP: 'D:\\zz10128\\data\\tmp' }, []],
+  ];
+  for (const [what, vars, must] of cases) {
+    const plain = keys(roots.report({ ...w, ...vars }, 'win32'));
+    for (const k of must) assert.ok(plain.includes(k), 'CONTROL, ' + what + ': the plain spelling did not flag ' + k + ': ' + JSON.stringify(plain));
+    if (!must.length) assert.ok(!plain.some((k) => k.startsWith('own:') || k.startsWith('tmpdir:')), 'CONTROL, ' + what + ': ' + JSON.stringify(plain));
+    for (const [name, f] of Object.entries(forms)) {
+      const spelled = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, k === 'SystemRoot' ? v : f(v)]));   // Windows sets SystemRoot plainly
+      assert.deepEqual(keys(roots.report({ ...w, ...spelled }, 'win32')), plain, what + ', every folder written as ' + name);
+    }
+  }
+  // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
+  for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
+});
