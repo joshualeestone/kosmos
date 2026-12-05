@@ -39,8 +39,15 @@ in the verification record; then -Promote can require the record's installer sha
    asserts the script's sha equals the one V1 printed, that the board answers on 127.0.0.1:16180, and that the
    installed manifest is the staged version. Attest installer=pass when both jobs pass, and put the run id in the
    detail.
-4. `.github/workflows/win-setup-staged.yml`: `workflow_dispatch` only (inputs: version, sha), so it never runs on a
-   push or a PR.
+4. `.github/workflows/win-setup-staged.yml`: `workflow_dispatch` only (inputs: version, zip_sha, setup_sha), so it
+   never runs on a push or a PR. Inputs reach the scripts only through env. Before running, it checks that the
+   staging pointer still names zip_sha (setup.ps1 installs what that pointer names). The file route hashes the
+   downloaded file; the irm | iex route runs in a child PowerShell, as a paste does, and hashes the text irm returned
+   before iex runs it (setup.ps1 is ASCII, so text and bytes hash the same: measured, 605f413bab70...).
+5. The installer answer is bound to the installer it was given on: `--attest installer=...` needs
+   `--for-setup-sha <sha|none>`, and a run whose V1 now reads another installer refuses (exit 3) and writes nothing.
+   `setup-<v>.ps1` CAN be replaced (publish-r2.ps1's -ReplaceVersioned, with If-Match), which is why both the
+   workflow and the writer check the sha rather than trust the name.
 
 ## Calls
 - **A fresh runner, not the release box.** The installer replaces the installed Kosmos and moves engine-path; the

@@ -433,10 +433,14 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
   - **V2 (operator-attested):** `install` (Explorer unpack plus `Kosmos.exe`), `z-checks`
     (`kosmos-scripts\e2e-zip.js`, Z0-Z6), `multiline`, `msg` and `installer`.
     - **`installer` runs on GitHub, never on the box** (kosmos#7890): `gh workflow run
-      win-setup-staged.yml -f version=<v> -f setup_sha=<the setup_sha256 V1 printed>`. It runs the staged
-      script on two fresh Windows runners, as a file and through `irm | iex`, with the staging
-      channel, and checks that version installed and the board answered. The box has one Kosmos,
-      which the installer would replace. With no script staged, attest `installer=pass`.
+      win-setup-staged.yml -f version=<v> -f zip_sha=<sha256> -f setup_sha=<the setup_sha256 V1 printed>`
+      (the checklist prints it filled in). It checks staging still names that zip, then runs the
+      staged script on two fresh Windows runners, as a file and through `irm | iex` (each hashing
+      what it runs), with the staging channel, and checks that version installed and the board
+      answered. The box has one Kosmos, which the installer would replace. With no script staged,
+      attest `installer=pass`.
+    - The installer answer needs `--for-setup-sha <sha|none>`, like `--for-sha` for the zip. If
+      the staged installer has changed since (a `-ReplaceVersioned` re-stage), the run refuses (exit 3).
     - **Get Josh's go before running the build.** Running it moves `engine-path` (which the box's
       logon tasks run) onto the scratch folder, and `e2e-zip.js` drives the board on the live
       port. The checklist has you note `engine-path` first, put the box back afterwards
