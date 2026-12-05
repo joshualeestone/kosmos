@@ -36,6 +36,8 @@ class BoardWebViewClient(
     private val isOnline: () -> Boolean,
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
+    /** kosmos#8046 agents: the address a main-frame page settled on, so the Agents tab knows which Mac the board is on. */
+    private val onPageUrl: (String?) -> Unit = {},
 ) : WebViewClient() {
 
     private val coordinatorHost: String? = runCatching { Uri.parse(coordinatorOrigin).host }.getOrNull()
@@ -44,6 +46,7 @@ class BoardWebViewClient(
         super.onPageFinished(view, url)
         // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
         view.evaluateJavascript(SignInTheme.script, null)
+        onPageUrl(url)
         onMainFrameFinished()
     }
 

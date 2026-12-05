@@ -571,11 +571,27 @@ object Agents {
             return Picture(bytes, ver)
         }
         if (status == 404) return Picture(null, ver)
-        val failures = (if (held?.failingVer == ver) held.failures else 0) + 1
+        val failures = (if (held != null && held.failingVer == ver) held.failures else 0) + 1
         if (failures >= 3) return Picture(held?.bytes, ver)
         return Picture(held?.bytes, held?.ver, ver, failures)
     }
 
     /** A picture the agent no longer has is not shown, whatever was fetched before. */
     fun pictureShown(agent: Agent, held: Picture?): ByteArray? = if (agent.hasAvatar) held?.bytes else null
+
+    // MARK: the tab's wiring (MainActivity), kept here so its decisions are tested
+
+    /** The Mac the list reads from after a page settles: a board page on a Mac names it; any other page (the sign-in
+     *  page) leaves the one already known. */
+    fun nextMac(current: String?, pageUrl: String?, coordinatorHost: String): String? = macOrigin(pageUrl, coordinatorHost) ?: current
+
+    /**
+     * The native list is drawn on the Agents tab once the board has reached a Mac, unless a board page (an agent's chat,
+     * or the hand-back after an ended session) is open over the tabs. Before a Mac is known the tab shows the board page
+     * as it did, since that is where signing in and choosing a computer happen.
+     */
+    fun listShown(agentsTab: Boolean, boardOver: Boolean, mac: String?): Boolean = agentsTab && !boardOver && mac != null
+
+    /** No reading in the background: only while the list is on screen and the app is in front. */
+    fun polls(listShown: Boolean, foreground: Boolean): Boolean = listShown && foreground
 }

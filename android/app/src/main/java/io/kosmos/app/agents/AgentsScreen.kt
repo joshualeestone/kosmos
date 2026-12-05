@@ -1,0 +1,290 @@
+package io.kosmos.app.agents
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.kosmos.app.board.Agents
+import io.kosmos.app.shell.ShellLoad
+import io.kosmos.app.sweep.SweepDots
+
+/**
+ * kosmos#8046 slice 2: the native Agents tab, ported from ios/Kosmos/AgentsView.swift (Mona Lisa's slice 1 spec,
+ * kosmos#6838, and the pills and bubbles of kosmos#7342): one list of agents with picture, presence dot, name, role and
+ * status pill, the board's light and dark colours, rows that hold still during live updates (Agents.keepingOrder), and
+ * the states for reaching, no agents and not updating. Every decision is in Agents (AgentsLogic.kt, unit-tested); this
+ * file only draws. Compile-verified; not yet seen on a device or emulator.
+ *
+ * Not drawn here, as on the iPhone (each a later slice): the + to add an agent and the empty state's "Make an agent"
+ * button (TODO kosmos#8046 slice 2b), the sort menu and stars, the notification ask, the memory ring round the picture,
+ * the Mac switcher, pull to refresh, and the native chat (a tap opens the board's chat instead).
+ */
+@Composable
+fun AgentsScreen(
+    feed: Agents.Feed,
+    pictures: Map<String, Agents.Picture>,
+    onOpen: (Agents.Agent) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = agentsPalette()
+    Box(modifier = modifier.fillMaxSize().background(p.ground)) {
+        when (feed.screen) {
+            Agents.Screen.REACHING -> Reaching(p)
+            Agents.Screen.NO_AGENTS -> NoAgents(p)
+            Agents.Screen.UNREACHABLE -> Unreachable(p, onRetry)
+            Agents.Screen.LIST -> AgentList(feed, pictures, p, onOpen)
+        }
+    }
+}
+
+/** The board's own light and dark tokens (web/index.html), as AgentsView.swift's Palette lists them. */
+class AgentsPalette(
+    val ground: Color, val card: Color, val primary: Color, val secondary: Color, val separator: Color,
+    val avatarFill: Color, val avatarLetter: Color, val banner: Color, val on: Color, val quiet: Color, val dark: Boolean,
+) {
+    fun pillGround(pill: Agents.Pill): Color = when (pill) {
+        Agents.Pill.WORKING -> pair(0xe3f1e8, 0x173a26)
+        Agents.Pill.ASKS -> pair(0xe6eefb, 0x1b2c4a)
+        Agents.Pill.HELD -> pair(0xfbefd9, 0x3d2e0f)
+        Agents.Pill.PROBLEM -> pair(0xfbe3e1, 0x4a1c19)
+        Agents.Pill.CANT_TELL -> pair(0xececee, 0x2c2c2e)
+    }
+
+    fun pillWord(pill: Agents.Pill): Color = when (pill) {
+        Agents.Pill.WORKING -> pair(0x2b7149, 0x6fd69a)
+        Agents.Pill.ASKS -> pair(0x2d5fb3, 0x8fb4ff)
+        Agents.Pill.HELD -> pair(0x8a5a00, 0xf2c260)
+        Agents.Pill.PROBLEM -> pair(0xb3261e, 0xff8a80)
+        Agents.Pill.CANT_TELL -> pair(0x5f5f66, 0xa1a1a8)
+    }
+
+    fun presence(pr: Agents.Presence): Color = if (pr == Agents.Presence.ON) on else quiet
+
+    private fun pair(light: Long, darkHex: Long) = rgb(if (dark) darkHex else light)
+}
+
+private fun rgb(hex: Long) = Color(0xff000000 or hex)
+
+@Composable
+fun agentsPalette(): AgentsPalette {
+    val dark = isSystemInDarkTheme()
+    fun pair(light: Long, darkHex: Long) = rgb(if (dark) darkHex else light)
+    return AgentsPalette(
+        ground = pair(0xfaf9f7, 0x0c0d0f), card = pair(0xffffff, 0x17191c), primary = pair(0x14161a, 0xf5f5f4),
+        secondary = pair(0x4a4f57, 0xa9adb3), separator = pair(0xe3e1dc, 0x2a2d31), avatarFill = pair(0xece7dd, 0x252529),
+        avatarLetter = pair(0x4a4f57, 0xc7c7cc), banner = pair(0xf3efe6, 0x1c1f23),
+        on = pair(0x1f7a4d, 0x4ade80), quiet = pair(0xa9adb3, 0x6e7278), dark = dark,
+    )
+}
+
+// First connect, nothing shown yet (spec frame 3): the board's dots and "Connecting…", as BoardStates.reaching.
+@Composable
+private fun Reaching(p: AgentsPalette) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        AndroidView(factory = { ctx -> SweepDots(ctx) })
+        Text("Connecting…", color = p.secondary, fontSize = 15.sp)
+    }
+}
+
+// No agents (spec frame 4): no list.
+@Composable
+private fun NoAgents(p: AgentsPalette) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Text("No agents yet", color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+        Text("It takes a few steps, and you can stop at any point.", color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        // TODO(kosmos#8046 slice 2b): the iPhone's "Make an agent" button (AgentsView.noAgents, kosmos#8783/#8954) and the
+        // + at the top right (kosmos#7266) are the create flow, not ported in this slice.
+    }
+}
+
+// The Mac not answering with no list to show: the failure page, as BoardStates' .unreachable (Try again).
+@Composable
+private fun Unreachable(p: AgentsPalette, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    ) {
+        Text(ShellLoad.macUnreachableTitle(null), color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() })
+        Text(ShellLoad.macUnreachableMessage(null), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        // The app's tint is ink (near-white in dark), so the label takes the card colour to stay readable.
+        Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.card)) {
+            Text("Try again")
+        }
+    }
+}
+
+@Composable
+private fun AgentList(feed: Agents.Feed, pictures: Map<String, Agents.Picture>, p: AgentsPalette, onOpen: (Agents.Agent) -> Unit) {
+    val stale = feed.stale
+    val context = LocalContext.current
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        if (stale) {
+            item(key = "not-updating") {
+                // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
+                val checked = feed.updatedAt?.let {
+                    " Last checked " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) + "."
+                } ?: ""
+                Text(
+                    Agents.notUpdatingWords(feed.unreachable) + checked,
+                    color = p.secondary, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        .background(p.banner, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        itemsIndexed(feed.agents, key = { _, a -> a.session }) { i, agent ->
+            val first = i == 0
+            val last = i == feed.agents.lastIndex
+            val shape = RoundedCornerShape(
+                topStart = if (first) 10.dp else 0.dp, topEnd = if (first) 10.dp else 0.dp,
+                bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
+            )
+            Column(modifier = Modifier.fillMaxWidth().clip(shape).background(p.card)) {
+                AgentRow(agent, Agents.pictureShown(agent, pictures[agent.session]), stale, p) { onOpen(agent) }
+                // The separator starts at the text: 16 + picture + 12 from the card edge.
+                if (!last) HorizontalDivider(modifier = Modifier.padding(start = 68.dp), color = p.separator, thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentRow(agent: Agents.Agent, picture: ByteArray?, stale: Boolean, p: AgentsPalette, onClick: () -> Unit) {
+    // kosmos#7342: the pill's word (Issue on a red pill that would say Idle or Working); a list not updating keeps the
+    // plain word, as its pill is grey.
+    val word = if (stale) Agents.statusWord(agent) else Agents.pillWord(agent)
+    val pill = Agents.pill(agent)
+    val showPill = (stale && !Agents.quietBlocked(agent)) || pill != null
+    val bubble = if (stale) null else Agents.noticeBubbleText(Agents.noticeCount(agent))
+    val label = Agents.rowLabel(agent, stale)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Opens the chat", role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = label }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .defaultMinSize(minHeight = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(agent.name, picture, if (stale) Agents.Presence.UNSURE else Agents.presence(agent), p)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(agent.name, color = p.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The row's role line is `role`, as AgentRow draws it (profileRole is the By role order's, not ported).
+            agent.role?.let { Text(it, color = p.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Not updating: every row keeps its last word in a grey pill, Idle included, so no row reads as current.
+            if (showPill) StatusPill(word, if (stale) Agents.Pill.CANT_TELL else pill ?: Agents.Pill.CANT_TELL, p)
+            bubble?.let { NoticeBubble(it) }
+        }
+    }
+}
+
+/** The picture (or its first letter) with the presence dot (kosmos#7341): green while it runs, grey when stopped,
+ *  hollow when Kosmos cannot tell (and on a list not updating). */
+@Composable
+private fun Avatar(name: String, picture: ByteArray?, presence: Agents.Presence, p: AgentsPalette) {
+    val image = remember(picture) { picture?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
+    Box(modifier = Modifier.size(40.dp)) {
+        if (image != null) {
+            Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape))
+        } else {
+            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(p.avatarFill), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase(), color = p.avatarLetter, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        val dot = Modifier.align(Alignment.BottomEnd).offset(x = 1.dp, y = 1.dp).size(12.dp)
+        if (presence == Agents.Presence.UNSURE) {
+            // Hollow: a ring of the quiet grey on the card colour, as the board's pjd-unk.
+            Box(dot.border(2.dp, p.card, CircleShape).padding(2.dp).border(1.5.dp, p.quiet, CircleShape).clip(CircleShape).background(p.card))
+        } else {
+            Box(dot.border(2.dp, p.card, CircleShape).padding(2.dp).clip(CircleShape).background(p.presence(presence)))
+        }
+    }
+}
+
+/** One status pill, 20 tall and fully round, 12 semibold with 8 sides (kosmos#7342). Working's three dots are drawn
+ *  still: the board's moving wave (WorkingDots, kosmos#7427) is not ported in this slice. */
+@Composable
+private fun StatusPill(word: String, pill: Agents.Pill, p: AgentsPalette) {
+    val ink = p.pillWord(pill)
+    Row(
+        modifier = Modifier.background(p.pillGround(pill), RoundedCornerShape(50)).defaultMinSize(minHeight = 20.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (pill == Agents.Pill.WORKING) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(ink)) }
+            }
+        }
+        Text(word, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The system red with white bold numerals, 20 tall and at least 20 wide (kosmos#7342, Mona Lisa). */
+@Composable
+private fun NoticeBubble(text: String) {
+    Box(
+        modifier = Modifier.defaultMinSize(minWidth = 20.dp).height(20.dp).background(Color(0xffff3b30), RoundedCornerShape(50)).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
