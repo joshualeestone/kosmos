@@ -65,7 +65,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const store = require('./store');
 const status = require('./status');
@@ -496,6 +496,27 @@ function tmux(args) {
       err: (e && e.stderr && e.stderr.toString()) || '',
     };
   }
+}
+
+/* kosmos#9486 slice 15: tmux() off the board's thread, the same outcome shape. execFile reports an exit status as a
+   numeric e.code (execFileSync's e.status); a timeout or a signal leaves it non-numeric with e.killed or e.signal set,
+   which spawnFailure reads as "ran, did not answer" exactly as it does for the synchronous call; ENOENT is a string
+   code with neither, so spawnFailed. Never rejects. */
+function tmuxAsync(args) {
+  if (runner || DRY_RUN) return Promise.resolve(tmux(args));
+  return new Promise((resolve) => {
+    execFile(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }, (e, stdout, stderr) => {
+      if (!e) { resolve({ ran: true, spawnFailed: false, status: 0, out: stdout || '', err: '' }); return; }
+      const code = typeof e.code === 'number' ? e.code : null;
+      resolve({
+        ran: code !== null,
+        spawnFailed: code === null && spawnFailure(e),
+        status: code,
+        out: (stdout && String(stdout)) || '',
+        err: (stderr && String(stderr)) || '',
+      });
+    });
+  });
 }
 
 /**
@@ -953,7 +974,21 @@ function chunkUtf8(str, maxBytes) {
  * raw `wire` is pasted with no escaping (the old send-keys path's trailing-`;`
  * escape, and its measured tmux table, were removed in #5582: git history).
  */
+/* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
+   pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
 function pasteWire(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(tmux(step.value));
+  return step.value;
+}
+async function pasteWireAsync(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(await tmuxAsync(step.value));
+  return step.value;
+}
+function* pasteWireSteps(target, wire) {
   const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
@@ -981,17 +1016,17 @@ function pasteWire(target, wire) {
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
     // "unknown buffer"). After `--`, the chunk is literal data of any bytes.
-    const set = tmux(['set-buffer', '-b', buf, '--', chunks[idx]]);
+    const set = yield ['set-buffer', '-b', buf, '--', chunks[idx]];
     if (!set.ran || set.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]); // best-effort; the buffer may not exist
+      yield ['delete-buffer', '-b', buf]; // best-effort; the buffer may not exist
       return { ...set, pastedAny };
     }
     // `-d` deletes the buffer after a successful paste, so no buffer leaks per
     // chunk. On a paste FAILURE the buffer set above still exists (‑d did not
     // run), so clean it up explicitly.
-    const pasted = tmux(['paste-buffer', '-b', buf, '-d', '-t', target]);
+    const pasted = yield ['paste-buffer', '-b', buf, '-d', '-t', target];
     if (!pasted.ran || pasted.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]);
+      yield ['delete-buffer', '-b', buf];
       return { ...pasted, pastedAny };
     }
     pastedAny = true;
@@ -2998,7 +3033,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // is silently shredded into a busy pane (kosmos#3419); `pasteWire` delivers it
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
-  const typed = pasteWire(target, wire);
+  /* kosmos#9486 slice 15: everything from the paste on is `afterPaste`, so deliverAsync's line can paste off the
+     board's thread (pasteWireAsync) and go on from there (the end of this function). Not re-indented, to keep the
+     diff to the split. */
+  const afterPaste = (typed) => {
   // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
   // match). A record that cannot be saved is swallowed in saveTyped.
   if (typed.ran && typed.status === 0) rememberTyped(target, wire);
@@ -3276,6 +3314,12 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   }
   submitGap(gapMs);
   return confirmSync(finishSubmitSync());
+  };
+  /* kosmos#9486 slice 15: deliverAsync's line (its pane already marked busy in deliveryQueues, so deliver() refuses it
+     and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
+     condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
+  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire).then(afterPaste);
+  return afterPaste(pasteWire(target, wire));
 }
 
 /* #5400: the failover's "your part was moved" notice rides on WHATEVER Kosmos next types into an owed agent. A person
