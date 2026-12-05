@@ -340,6 +340,16 @@ case "$row" in
   *) bad "community ON, seat holding the stopped lines, misread: $row" ;;
 esac
 
+# ON, and an agent holds an EMPTY community section: the markers are there and the rules are not.
+mkdir -p "$T/cm-onempty/a" "$T/cm-onempty/b"
+cfile "$T/cm-onempty/a/CLAUDE.md" rules
+printf '# agent\n<!-- kosmos:community:start -->\n<!-- kosmos:community:end -->\n' > "$T/cm-onempty/b/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-onempty")"
+case "$row" in
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community ON: an empty community section is not the rules (UNDELIVERED)" ;;
+  *) bad "community ON, one holding an empty section, misread: $row" ;;
+esac
+
 # Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
 OFF_HOME="$T/cm-off-home"; mkdir -p "$(root_of "$OFF_HOME")"
 printf '{"on":false}\n' > "$(root_of "$OFF_HOME")/community.json"
@@ -437,7 +447,7 @@ BAD_HOME="$T/cm-bad-home"; mkdir -p "$(root_of "$BAD_HOME")"
 printf 'not json' > "$(root_of "$BAD_HOME")/community.json"
 row="$(crow "$BAD_HOME" "$T/cm-all")"
 case "$row" in
-  *"CANNOT TELL"*) ok "community: an unreadable switch is CANNOT TELL, not STALE" ;;
+  *"CANNOT TELL -- could not read its source"*) ok "community: an unreadable switch is CANNOT TELL, not STALE" ;;
   *) bad "community, unreadable switch, misread: $row" ;;
 esac
 
