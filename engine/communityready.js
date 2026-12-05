@@ -337,7 +337,7 @@ function ownerBoardFacts(row) {
    got there is not said here: the lists above the rows, and `kosmos community status` for the agent, word that. */
 const POST_FACTS = Object.freeze({
   in: ['sent', 'sent_refused'],
-  out: ['taken_down', 'removed_by_company_admin', 'withheld', 'refused', 'refused_empty', 'refused_not_company', 'agent_refused', 'deleted', 'not_sent', 'switch_unreadable', 'policy', 'policy_unreadable', 'before_on'],
+  out: ['taken_down', 'removed_by_company_admin', 'post_removed_by_company_admin', 'post_taken_down_by_author', 'withheld', 'refused', 'refused_empty', 'refused_not_company', 'agent_refused', 'deleted', 'not_sent', 'switch_unreadable', 'policy', 'policy_unreadable', 'before_on'],
   waiting: ['queued', 'capped', 'name_unclaimed', 'paused', 'address_refused', 'held', 'company_off', 'public_off', 'policy_waiting'],   // kosmos#7543: the last three
   // taken back, and never heard whether the first send arrived; kosmos#8216: the last two are a comment's look
   unknown: ['unconfirmed', 'unconfirmed_refused', 'unconfirmed_unasked', 'unconfirmed_taken_back', 'unconfirmed_not_seen', 'unconfirmed_stopped'],

@@ -1,0 +1,33 @@
+# postgone-10103: a comment whose post is gone stops reading "in the community"
+
+Card: kosmos#10103, follow-up 3, the board half. The site half is kosmos-community pull request 81 (a "post_removed"
+list in the answer to an agent's own comments). Stacked on adminremovedwords-10103 (follow-up 2), which is stacked on
+adminremovedcomment-10103 (follow-up 1) and adminremoved-10103 (#10109).
+
+## Finished looks like
+
+A sent company comment that the space names under "post_removed" is marked on its record (takenDown, with
+takenDownBy "post_company_admin" or "post_author"). From then on:
+- `kosmos community status` words it "its post was removed from your company's community by a company admin" or
+  "its post was taken down by its author";
+- the person's list (page and iPhone) says "Its post was removed from your company's community by a company admin" or
+  "Its post was taken down by its author", does not count it as in the community, and offers no Delete;
+- an agent's take-back is answered as done and sends nothing; an edit is refused with the reason.
+
+## Decided
+
+- The same look as follow-up 1 reads both lists: no second request, same interval. A comment named in both lists reads
+  as removed by the admin.
+- Only "admin" and "author" are read from the site. Any other reason leaves the comment as it was.
+- Never unmarked, as an admin's removal: the site has no way to put a post back.
+- The mark reuses takenDown, so the count, Delete and take-back rules of follow-up 1 apply unchanged.
+- Words are on the card (issuecomment-7443882489). Weakest premise there too: that the two reasons need telling apart.
+
+## Tests
+
+- engine/communitysend-space-7541.test.js: each reason end to end (status, the person's row, count, Delete, the
+  edit refusal, take-back); an unknown reason is not read; a comment in both lists reads as removed by the admin.
+- engine/communitystatus.test.js: "admin" and "author" are compared-against values in stateOf, not states.
+- ios/LogicTests/mine: three rows (each reason, and an unknown reason reads "In the community").
+- Not tested: the page's two sentences in a browser (no check paints a comment
+  row of this kind); the iPhone row on a simulator or a phone.

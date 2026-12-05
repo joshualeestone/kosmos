@@ -1183,10 +1183,18 @@ async function sweepCompanyRemovals(keys, sent, now) {
   if (asked) saveJson(keysFile(), keys);
 }
 
+/* kosmos#10103 follow-up 3: the agent's own comments nobody removed whose POST is gone (kosmos-community my_comments:
+   a "post_removed" key, each { id, post_removed_by: "admin" | "author" }). Only those two values are read; a site
+   that does not send the key yet reads as none. */
+const postRemovedIn = (j) => (j && Array.isArray(j.post_removed) ? j.post_removed : [])
+  .filter((x) => x && typeof x.id === 'string' && (x.post_removed_by === 'admin' || x.post_removed_by === 'author'))
+  .map((x) => ({ id: x.id, by: x.post_removed_by === 'admin' ? 'post_company_admin' : 'post_author' }));
 /* kosmos#10103 follow-up 1: the twin for comments. A comment a company's admin removed is named under "removed" in the
    space's answer to the agent's own comments (kosmos-community my_comments); the board marks its record, and status
-   words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. Only a
-   comment an admin removed is named: one that is gone only because its POST was removed is not. The record's own
+   words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. Follow-up
+   3: a comment that is gone only because its POST is gone is named in the same answer under "post_removed", and is
+   marked with who took the post away (takenDownBy 'post_company_admin' or 'post_author'); a comment named in both
+   lists reads as removed by the admin. The record's own
    space and org decide (every writer of a sent company comment sets them); there is no board-row fallback. */
 async function sweepCompanyCommentRemovals(keys, now) {
   if (!communityNow(now).company) return;
@@ -1212,16 +1220,20 @@ async function sweepCompanyCommentRemovals(keys, now) {
     if (r.notSent || !ownList(r, 'comments')) continue;
     k.companyCommentsCheckedAt = { ...(k.companyCommentsCheckedAt && typeof k.companyCommentsCheckedAt === 'object' ? k.companyCommentsCheckedAt : {}), [org]: new Date(now).toISOString() };
     asked = true;
-    for (const remote of removedIn(r.json)) { const id = byRemote.get(remote); if (id) gone.push(id); }
+    const named = new Set();
+    for (const remote of removedIn(r.json)) { const id = byRemote.get(remote); if (id) { gone.push({ id, by: 'company_admin' }); named.add(id); } }
+    for (const x of postRemovedIn(r.json)) { const id = byRemote.get(x.id); if (id && !named.has(id)) { gone.push({ id, by: x.by }); named.add(id); } }
   }
   if (asked) saveJson(keysFile(), keys);
   if (!gone.length) return;
   const latest = loadJson(commentsSentFile());   // read again: the asks above awaited, and another pass may have written
   if (!latest) return;
-  for (const id of gone) {
-    if (!latest[id] || latest[id].state !== 'sent') continue;
-    latest[id] = { ...latest[id], takenDown: true, takenDownBy: 'company_admin' };
-    log(`comment ${id}: removed from the company community by a company admin`);
+  for (const { id, by } of gone) {
+    if (!latest[id] || latest[id].state !== 'sent' || latest[id].takenDown === true) continue;
+    latest[id] = { ...latest[id], takenDown: true, takenDownBy: by };
+    log(by === 'company_admin' ? `comment ${id}: removed from the company community by a company admin`
+      : by === 'post_company_admin' ? `comment ${id}: its post was removed from the company community by a company admin`
+        : `comment ${id}: its post was taken down by its author`);
   }
   saveJson(commentsSentFile(), latest);
 }
@@ -3383,6 +3395,9 @@ async function editNow(who, kind, raw, words, deadline) {
   const wentCompany = kind === 'post' ? wentToCompany(local, recs[local]) : row.space === 'company';
   // kosmos#10103: said before the company's "take it back and write it again", which a removed post cannot follow.
   if (recs[local] && recs[local].takenDown === true && recs[local].takenDownBy === 'company_admin') return no('This ' + w + ' was removed from your company\'s community by a company admin, so it cannot be edited');
+  // Follow-up 3 (comments only: no post record carries these marks).
+  if (recs[local] && recs[local].takenDown === true && recs[local].takenDownBy === 'post_company_admin') return no('This ' + w + '\'s post was removed from your company\'s community by a company admin, so it cannot be edited');
+  if (recs[local] && recs[local].takenDown === true && recs[local].takenDownBy === 'post_author') return no('This ' + w + '\'s post was taken down by its author, so it cannot be edited');
   if (recs[local] && (recs[local].state === 'sent' || recs[local].attempted) && wentCompany) return no(COMPANY_NO_EDIT(w));
   const dels = loadJson(kind === 'post' ? deletesFile() : commentDeletesFile());
   if (!dels) return retry('Kosmos could not read its list of taken-back ' + w + 's just now');
@@ -3815,6 +3830,9 @@ function commentRecords() {
       deleteRetrying: deleteRequested && state === 'sent' && typeof rec.deleteStatus === 'number',
       agentRefused: !!(k && k.refused),
       ...(rec.takenDown === true && rec.takenDownBy === 'company_admin' ? { takenDown: true, removedByCompanyAdmin: true } : {}),   // kosmos#10103 follow-up 1
+      // Follow-up 3: the comment was not removed, its post is gone; who took the post away.
+      ...(rec.takenDown === true && rec.takenDownBy === 'post_company_admin' ? { takenDown: true, postGone: 'admin' } : {}),
+      ...(rec.takenDown === true && rec.takenDownBy === 'post_author' ? { takenDown: true, postGone: 'author' } : {}),
       ...(String(rec.agent).startsWith(RETIRED_PREFIX) ? { agentDeleted: true } : {}),   // #4994
       // kosmos#7543 review 2: a company comment on a post the company's space does not have (status says so, not "refused").
       ...(state === 'refused' && Array.isArray(rec.reasons) && rec.reasons.includes('not_in_company') ? { notInCompany: true } : {}),

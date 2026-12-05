@@ -140,6 +140,7 @@ function commentEntries() {
       company: Boolean(c && c.space === 'company'),   // kosmos#7543
       state: rec.state,
       ...(rec.removedByCompanyAdmin === true ? { removedByCompanyAdmin: true } : {}),   // kosmos#10103: only when true, so every other row keeps its shape
+      ...(rec.postGone === 'admin' || rec.postGone === 'author' ? { postGone: rec.postGone } : {}),   // kosmos#10103 follow-up 3: its post is gone, and who took it away
       deleteRequested: rec.deleteRequested === true,
       deleteRetrying: rec.deleteRetrying === true,
       agentRefused: rec.agentRefused === true,

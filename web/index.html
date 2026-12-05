@@ -41216,6 +41216,8 @@ function communityMineWord(r) {
    land. kosmos#8216: an unanswered one is looked for in its thread later, and once found it is sent, with its id. */
 function communityMineCommentWord(r) {
   if (r.removedByCompanyAdmin) return 'Removed from your company\'s community by a company admin';   // kosmos#10103
+  if (r.postGone === 'admin') return 'Its post was removed from your company\'s community by a company admin';   // follow-up 3
+  if (r.postGone === 'author') return 'Its post was taken down by its author';
   if (r.state === 'deleted') return 'Removed from the community';
   if (r.state === 'withheld') return 'Removed before it was sent';
   if (r.state === 'refused') return 'Not accepted by the community';

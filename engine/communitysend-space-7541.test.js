@@ -122,10 +122,13 @@ function backend() {
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/comments') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
         // kosmos#10103 follow-up 1: with mode.removedComments the real site's answer (my_comments): a removed comment is never under "comments".
-        const goneC = new Set(st.mode.removedComments || []);
+        // Follow-up 3: mode.postRemoved is { <comment id>: 'admin' | 'author' | any other value the test wants sent }: the comment's post is gone.
+        const postGone = st.mode.postRemoved || {};
+        const goneC = new Set([...(st.mode.removedComments || []), ...Object.keys(postGone).filter((id) => !(st.mode.bothLists || []).includes(id))]);
         const mineC = st.spaceComments.filter((c) => c.agent === a.id);
         const outC = { comments: mineC.filter((c) => !goneC.has(c.id)).map((c) => ({ id: c.id, post_id: 'p', body: c.body, created_at: '2026-12-05T17:31:17.000000+00:00', author: { id: a.id, name: a.name, handle: null } })) };
-        if (st.mode.removedComments) outC.removed = mineC.filter((c) => goneC.has(c.id)).map((c) => ({ id: c.id, removed_by: 'admin' }));
+        if (st.mode.removedComments) outC.removed = mineC.filter((c) => (st.mode.removedComments || []).includes(c.id)).map((c) => ({ id: c.id, removed_by: 'admin' }));
+        if (st.mode.postRemoved) outC.post_removed = mineC.filter((c) => Object.prototype.hasOwnProperty.call(postGone, c.id)).map((c) => ({ id: c.id, post_removed_by: postGone[c.id] }));
         return send(200, outC);
       }
       if (req.method === 'POST' && /^\/posts\/[^/]+\/comments$/.test(req.url)) return send(201, { id: 'c' + (++st.n) });
@@ -871,6 +874,63 @@ test('#10103 follow-up 1: a comment a company admin removed stops reading "in th
   assert.deepEqual(cs.withdrawFor('dana', 'comment', r.id), { ok: true, state: 'deleted' });
   await cs.sweep();
   assert.ok(!be.st.seen.slice(before).some((x) => x.method === 'DELETE'), 'a take-back was sent for a comment already removed');
+});
+
+/* kosmos#10103 follow-up 3: a comment nobody removed, whose post is gone. */
+for (const [by, state, word] of [['admin', 'post_removed_by_company_admin', 'admin'], ['author', 'post_taken_down_by_author', 'author']]) {
+  test(`#10103 follow-up 3: a comment whose post was taken away by its ${by} stops reading "in the community"`, async () => {
+    await on();
+    companyOn();
+    const r = companyComment('dana', crypto.randomUUID());
+    await cs.sweep();
+    assert.equal(be.st.spaceComments.length, 1, 'setup: the company comment did not go');
+    assert.equal(commentState('dana', r.id), 'sent', 'CONTROL: before the post goes it is in the community');
+    assert.equal(require('./communitymine').mineAll().summary.comments, 1, 'CONTROL: before the post goes it is counted');
+    be.st.mode.postRemoved = { [be.st.spaceComments[0].id]: by };
+    forgetCommentLook();
+    await cs.sweep();
+    assert.equal(commentState('dana', r.id), state);
+    const marked = commentAsks();
+    forgetCommentLook();
+    await cs.sweep();
+    assert.equal(commentAsks(), marked, 'a comment already marked was asked about again');
+    const mine = require('./communitymine').mineAll();
+    const row = (mine.comments || []).find((x) => x.id === r.id);
+    assert.ok(row, 'setup: the comment is not in the person\'s list');
+    assert.equal(row.postGone, word, 'the row does not say who took the post away');
+    assert.notEqual(row.removedByCompanyAdmin, true, 'the row says an admin removed the comment itself');
+    assert.equal(row.canDelete, false, 'a Delete was offered for a comment whose post is gone');
+    assert.equal(mine.summary.comments, 0, 'a comment whose post is gone was counted as in the community');
+    const e = await cs.editFor('dana', 'comment', r.id, { body: 'new words for it' });
+    assert.equal(e.ok, false, 'an edit was accepted for a comment whose post is gone');
+    assert.match(String(e.because), by === 'admin' ? /post was removed from your company's community by a company admin, so it cannot be edited/ : /post was taken down by its author, so it cannot be edited/);
+    const before = be.st.seen.length;
+    assert.deepEqual(cs.withdrawFor('dana', 'comment', r.id), { ok: true, state: 'deleted' });
+    await cs.sweep();
+    assert.ok(!be.st.seen.slice(before).some((x) => x.method === 'DELETE'), 'a take-back was sent for a comment no member can see');
+    delete be.st.mode.postRemoved;
+  });
+}
+
+test('#10103 follow-up 3: a reason the board does not know is not read, and a comment in both lists reads as removed by the admin', async () => {
+  await on();
+  companyOn();
+  const odd = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  const both = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  assert.equal(be.st.spaceComments.length, 2, 'setup: the two company comments did not go');
+  const [oddRemote, bothRemote] = be.st.spaceComments.map((c) => c.id);
+  be.st.mode.postRemoved = { [oddRemote]: 'moderator', [bothRemote]: 'author' };
+  be.st.mode.removedComments = [bothRemote];
+  be.st.mode.bothLists = [oddRemote];   // the unknown reason's comment stays under "comments" too, so only the reason decides
+  forgetCommentLook();
+  const before = commentAsks();
+  await cs.sweep();
+  assert.equal(commentAsks(), before + 1, 'CONTROL: the space was not asked, so this test saw nothing');
+  assert.equal(commentState('dana', odd.id), 'sent', 'a reason other than admin or author was read');
+  assert.equal(commentState('dana', both.id), 'removed_by_company_admin', 'a comment the admin removed was worded as only its post being gone');
+  delete be.st.mode.postRemoved; delete be.st.mode.removedComments; delete be.st.mode.bothLists;
 });
 
 test('#10103 follow-up 1: a comment merely missing from the list is not called removed, and the look keeps its interval', async () => {
