@@ -48,8 +48,8 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 
 ## Tests
 
-- `engine/grokplugins.test.js`: 33 (names, the merge on each file shape, refusals, the write, and one for each
-  finding of review 1).
+- `engine/grokplugins.test.js`: 39 (names, the merge on each file shape, refusals, the write, and one for each
+  finding of reviews 1 and 2).
 - `supervisor.grokplugins-9897.test.js`: 10, running the shipped launcher with a fake tmux and a fake grok. With the
   launcher's call removed, 6 of the first 8 failed when I removed it (the two that passed are the controls for another
   runner and for no engine); not measured again with the two tests added in review 1.
@@ -74,3 +74,22 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 - Weakest premise now: that my TOML reader agrees with Grok's on every file. Where it does not know a form it
   refuses, which leaves the file alone and says so in the log; a form it misreads without refusing is what a
   second round should look for.
+
+## Review round 2 (blind): two blockers in the new reader, both fixed
+
+- **A `[plugins.disabled]` table** got a `disabled = [...]` list written beside it: a file TOML rejects. The reader
+  looked only for a key. Fixed: any heading under `plugins.disabled` is refused, with a control that another
+  sub-table is fine.
+- **Strings were decoded with JSON's reader**, which has no `\U`, no line-ending backslash and no multi-line rules,
+  and fell back to the raw text. A heading or key spelled with an escape was missed (a second `[plugins]`), and a
+  name in the list was compared wrongly. Fixed: TOML's own escapes, the leading line break of a multi-line string,
+  up to two quotes before the closing three; an escape TOML does not have is refused.
+- Minors and nits, fixed: a bare key over 256 characters; a `.grok` folder that is a link; one Claude folder given
+  twice read twice; names that are not a list; a lone carriage return read as part of a value; and, found by
+  rerunning the reviewer's probe on the fix, an emoji in a name was left out as "half a pair".
+- Checked after the fix with the reviewer's own 95 inputs against Python's TOML parser: every output parses, keeps
+  every key and old item, and holds the wanted names. Seven valid forms are refused (a dotted `plugins` key at the
+  root, `plugins.disabled` as a table or a string, lists nested deeper than 64); each leaves the file alone and
+  says so in the agent's log. About 1 MB inputs: 20 ms at most, none throws.
+- Not read, stated: `managed-settings.d/` drop-ins and policy set by device management or the Windows registry.
+- Not measured: that Grok's TOML reader agrees with this one.

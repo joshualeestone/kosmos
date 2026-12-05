@@ -267,3 +267,50 @@ test('review 1: a work folder that is not there is not made', () => {
   assert.equal(fs.existsSync(work), false);
 });
 
+/* Review 2 (blind). */
+test('review 2: a [plugins.disabled] table, in any spelling, is refused (a list beside it is a file TOML rejects)', () => {
+  for (const text of ['[plugins.disabled]\ny = 1\n', '[plugins.disabled]\ny = 1\n[plugins]\nz = 1\n', '[plugins]\nz = 1\n[plugins.disabled.deep]\ny = 1\n',
+    '[[plugins.disabled]]\ny = 1\n', '[ plugins . "disabled" ]\ny = 1\n', '["\\U00000070lugins".disabled]\ny = 1\n']) {
+    assert.match(String(grokplugins.mergeDisabled(text, ['z']).refused), /not a list/, text);
+  }
+  assert.equal(grokplugins.mergeDisabled('[plugins.other]\ny = 1\n', ['z']).text, '[plugins.other]\ny = 1\n\n[plugins]\ndisabled = ["z"]\n', 'CONTROL: another sub-table is fine');
+});
+test('review 2: a key or a heading spelled with an escape is read as TOML reads it', () => {
+  assert.match(String(grokplugins.mergeDisabled('["\\U00000070lugins"]\nx = 1\n[plugins]\n', ['z']).refused), /two \[plugins\] tables/);
+  assert.equal(grokplugins.mergeDisabled('["\\u0070lugins"]\nx = 1\n', ['z']).text, '["\\u0070lugins"]\ndisabled = ["z"]\nx = 1\n');
+  assert.equal(grokplugins.mergeDisabled('[plugins]\n"\\U00000064isabled" = ["a"]\n', ['z']).text, '[plugins]\n"\\U00000064isabled" = ["a", "z"]\n');
+  assert.match(String(grokplugins.mergeDisabled('"\\U00000070lugins".x = 1\n', ['z']).refused), /dotted key/);
+});
+test('review 2: a name in the list is compared as TOML reads it (escapes, multi-line strings)', () => {
+  const same = (text, name) => assert.equal(grokplugins.mergeDisabled(text, [name]).changed, false, text);
+  const differs = (text, name) => assert.equal(grokplugins.mergeDisabled(text, [name]).changed, true, text);
+  same('[plugins]\ndisabled = ["a\\U00000062"]\n', 'ab');
+  differs('[plugins]\ndisabled = ["a\\U00000062"]\n', 'a\\U00000062');
+  same('[plugins]\ndisabled = ["""a\\\\b"""]\n', 'a\\b');
+  differs('[plugins]\ndisabled = ["""a\\\\b"""]\n', 'a\\\\b');
+  same('[plugins]\ndisabled = ["""\ndiscord"""]\n', 'discord');
+  same('[plugins]\ndisabled = ["""dis\\\n   cord"""]\n', 'discord');
+  same("[plugins]\ndisabled = ['''\ndiscord''', 'a\\b']\n", 'a\\b');
+  same('[plugins]\ndisabled = ["""a""""", "x"]\n', 'a""');
+});
+test('review 2: an escape TOML does not have is refused, not guessed at', () => {
+  assert.match(String(grokplugins.mergeDisabled('a = 1\rb = 2\n', ['z']).refused), /could not be read/, 'a lone carriage return is not a line break');
+  for (const text of ['k = "a\\qb"\n', 'k = "\\uD800"\n', 'k = "\\U00110000"\n', 'k = "\\u12"\n']) {
+    assert.match(String(grokplugins.mergeDisabled(text, ['z']).refused), /could not be read/, text);
+  }
+});
+test('review 2: a very long bare key is read; names that are not a list are no names', () => {
+  const long = 'k'.repeat(5000);
+  assert.equal(grokplugins.mergeDisabled(long + ' = 1\n', ['z']).text, long + ' = 1\n\n[plugins]\ndisabled = ["z"]\n');
+  assert.deepEqual(grokplugins.mergeDisabled('', 'discord'), { text: '', changed: false });
+  const smile = String.fromCodePoint(0x1f600);
+  assert.equal(grokplugins.mergeDisabled('', [smile]).text, '[plugins]\ndisabled = ["' + smile + '"]\n', 'a whole surrogate pair is a name; only a lone half is not');
+});
+test('review 2: a .grok folder that is a link is refused and nothing is written through it', { skip: process.platform === 'win32' ? 'links need rights on Windows' : false }, () => {
+  const work = path.join(SANDBOX, `work-${++n}`);
+  const elsewhere = path.join(SANDBOX, `elsewhere-${n}`);
+  fs.mkdirSync(work); fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, path.join(work, '.grok'));
+  assert.deepEqual(grokplugins.ensureDisabled(path.join(work, '.grok', 'config.toml'), ['a']), { written: false, because: 'the .grok folder is a link' });
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+});
