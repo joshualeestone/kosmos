@@ -28,8 +28,22 @@ thread builders read later was left incomplete.
 ## Weakest premise
 That one agent never legitimately needs more than 500 task messages an hour. The card's afternoon was many agents
 together; nothing in it says one agent came near 500.
+Second: the count is keyed on the agent's board name, so an agent renamed mid-loop starts a fresh count. Renaming
+an agent takes the person, so a loop cannot do it to itself.
 
 ## Tests
 server.task-msg-valve-768.test.js: new, one agent at its limit does not pause another, and each is stopped at its own
 (red when the count is made shared again). The valve, #7408 and built-mark tests updated to the new words and to spend
 the named agent's own count.
+
+Every test that reads the breaker, task messages or built marks: 554 files, 11282 tests, 11048 pass, 2 fail. The two
+reds are spreadsheet preview tests (xlsxpreview-8168, xlsxpreview-review-8122) refused by their time budget under load;
+the branch touches no spreadsheet code, and both files pass alone (16 and 54).
+
+## Review ledger
+| round | model | finding | outcome |
+|---|---|---|---|
+| 1 | Sonnet | WARNING: a comment still says the limit is shared by all agents | FIXED |
+| 1 | Sonnet | WARNING: an agent renamed mid-loop starts a fresh count | NO CODE: renaming takes the person; recorded under Weakest premise |
+| 1 | Sonnet | NIT: the count getter and the no-name test seam count every sender | FIXED (comments say so) |
+| 1 | Sonnet | NIT: the perAgent words on the --to paths are covered only by the CLI test | NO CHANGE: cli.task-message-to-7408 covers them, 18/18 |
