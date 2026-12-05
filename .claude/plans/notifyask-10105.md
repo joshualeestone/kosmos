@@ -49,4 +49,8 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
 
 ## Verified
 
-Recorded below once run: Gradle through tools/queued-heavy.sh, then the emulator check through the heavy queue.
+- Commit 3d83d3b627: `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through tools/queued-heavy.sh,
+  exit 0; test XML 317 tests, 0 failures, 0 errors, 0 skipped (317 is the count of `@Test` in app/src/test).
+- The same build on a read-only Android 15 emulator, through the heavy queue: the ask on a fresh install, Android's box
+  from its button, the test notice refused before Allow and shown after, the ask gone after Allow and after Not now, no
+  crash. Shots and the measured steps in `android/evidence/notifyask-10105/`.
