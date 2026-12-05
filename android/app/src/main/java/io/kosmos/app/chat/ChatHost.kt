@@ -33,7 +33,8 @@ object ChatDrafts {
 /** kosmos#8046 slice 3: the chat's poller, wired to the network and to the WebView's cookie jar (the Mac's gate session,
  *  put there by the sign-in's letBoardIn), as rememberAgentsPoller. */
 @Composable
-fun rememberChatPoller(mac: String, session: String): ChatPoller = remember(mac, session) { ChatPollers.get(mac, session) }
+fun rememberChatPoller(mac: String, session: String): ChatPoller =
+    remember(mac, session) { ChatPollers.get(mac, session).also { it.reopen() } }
 
 /** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
  *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */

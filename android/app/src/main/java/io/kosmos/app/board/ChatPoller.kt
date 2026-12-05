@@ -34,6 +34,7 @@ class ChatPoller(
          *  again), as the Agents list does with an ended session (Agents.afterRead's `ended`). */
         val signedOut: Boolean = false,
         val lastHeard: Long? = null,
+        /** The last read the Mac answered (ChatView's lastRead): what "Last checked" says, never a failed attempt. */
         val lastChecked: Long? = null,
         val pending: List<Chat.Pending> = emptyList(),
         /** Rows (by `at`) this phone is sending again now. */
@@ -69,7 +70,13 @@ class ChatPoller(
         }
     }
 
-    /** One read of the conversation, applied. true when it was the newest page only, and it landed. */
+    /** A chat opened again (the poller is kept per Mac and agent): an ended session from before is not this opening's, so
+     *  the host does not hand back on a flag left from last time. */
+    fun reopen() { if (_state.value.signedOut) _state.value = _state.value.copy(signedOut = false) }
+
+    /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
+     *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
+     *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354). */
     suspend fun readOnce(): Boolean {
         val n = ++readsStarted
         val s = _state.value
@@ -79,7 +86,10 @@ class ChatPoller(
         coroutineContext.ensureActive()
         if (n < readApplied) return false
         readApplied = n
+        val before = s.thread?.let { Chat.followKey(it) }
         apply(read, wholeWindow = tail == null)
+        if (read is Chat.ThreadRead.Got && before != null && Chat.followKey(read.thread) != before &&
+            read.thread.rows.lastOrNull { it.atRaw != null }?.who == Chat.Who.AGENT) seen()
         return tail != null && read is Chat.ThreadRead.Got
     }
 
@@ -93,8 +103,8 @@ class ChatPoller(
             )
             Chat.ThreadRead.Unchanged -> s.copy(failures = 0, lastHeard = t, lastChecked = t)
             is Chat.ThreadRead.Refused -> s.copy(refused = read.why, failures = 0, lastHeard = t, lastChecked = t)
-            Chat.ThreadRead.SignedOut -> s.copy(signedOut = true, lastChecked = t)
-            Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1, lastChecked = t)
+            Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
+            Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1)
         }
     }
 
@@ -153,6 +163,8 @@ class ChatPoller(
             if (p.state == Chat.PendingState.Failed(null)) {
                 readOnce()
                 if (_state.value.pending.none { it.id == id }) return
+                // The read found the session ended: nothing is sent with it, the host hands back to sign in again.
+                if (_state.value.signedOut) return
             }
             settleSend(id, Chat.PendingState.Sending)
             deliver(id, p.text)

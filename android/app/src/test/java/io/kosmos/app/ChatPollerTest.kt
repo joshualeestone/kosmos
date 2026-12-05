@@ -168,7 +168,8 @@ class ChatPollerTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         var waitOnce = false
         // Try again's own read afterwards gets no answer, so it cannot put back what a lost write took away.
-        val m = Mac(first, later, BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json), BoardReply(0, null))
+        // `seen` answers the mark-seen that follows the read bringing Dana's new message.
+        val m = Mac(first, later, seen, BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json), BoardReply(0, null))
         val p = ChatPoller(mac, "dana", m.net, { if (waitOnce) { waitOnce = false; gate.await() }; "tok" })
         p.readOnce()
         val row = p.state.value.thread!!.rows.single()
@@ -179,7 +180,7 @@ class ChatPollerTest {
         gate.complete(Unit); retry.join()
         // The read that landed is not undone by Try again's write, and the retry (A is still the person's newest) went once.
         assertEquals(listOf("hi", "new"), p.state.value.thread!!.rows.map { it.text })
-        assertEquals(1, m.asked.count { it.method == "POST" })
+        assertEquals(1, m.asked.count { it.method == "POST" && it.url.endsWith("/thread") })
     }
 
     @Test fun tryAgainWhoseReadGetsNoAnswerSendsAnywayAsTheIphoneDoes() = runBlocking {
@@ -228,6 +229,44 @@ class ChatPollerTest {
         assertTrue(m.asked.none { it.method == "POST" })
         p.clearNote()
         assertNull(p.state.value.note)
+    }
+
+    @Test fun lastCheckedIsTheLastAnsweredReadNotAFailedOne() = runBlocking {
+        var clock = 1_000L
+        val m = Mac(thread("a"), BoardReply(0, null), BoardReply(401, null))
+        val p = ChatPoller(mac, "dana", m.net, { "tok" }, now = { clock })
+        p.readOnce()
+        clock = 9_000L; p.readOnce(); p.readOnce()
+        assertEquals(1_000L, p.state.value.lastChecked)
+    }
+
+    @Test fun aNewReplyFromTheAgentIsMarkedSeenWhileOpen() = runBlocking {
+        val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"))), contentType = json)
+        val m = Mac(thread("hi"), thread("hi"), reply, seen)
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        assertTrue(m.asked.none { it.url.endsWith("/seen") })   // nothing new from the agent
+        p.readOnce()
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun tryAgainStopsWhenItsReadFindsTheSessionEnded() = runBlocking {
+        val m = Mac(thread(), BoardReply(0, null), BoardReply(401, null))
+        val p = poller(m)
+        p.readOnce()
+        p.send("hi")
+        p.retryPending(p.state.value.pending.single().id)
+        assertTrue(p.state.value.signedOut)
+        assertEquals(1, m.asked.count { it.method == "POST" })
+    }
+
+    @Test fun reopeningClearsAnEndedSessionFromBefore() = runBlocking {
+        val p = poller(Mac(BoardReply(401, null)))
+        p.readOnce()
+        assertTrue(p.state.value.signedOut)
+        p.reopen()
+        assertFalse(p.state.value.signedOut)
     }
 
     @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {

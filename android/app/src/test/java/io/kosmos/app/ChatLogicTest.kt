@@ -76,6 +76,12 @@ class ChatLogicTest {
         assertNull(Chat.sendBlocked("hi"))
     }
 
+    @Test fun noBreakSpacesFoldLikeTheBoardsWhitespace() {
+        assertEquals("a b", Chat.sameWords("a\u00A0\u00A0b"))
+        assertFalse(Chat.fitsBoard("\u00A0\u2003"))
+        assertNull(Chat.sendBlocked("\u00A0"))
+    }
+
     @Test fun retryRequestSendsTheRowsWordsAndItsAt() {
         val r = Chat.retryRequest(mac, "dana", cookie, "hello  there", "2026-12-05T10:00:00.000Z")!!
         assertEquals(mapOf("text" to "hello  there", "retry_of" to "2026-12-05T10:00:00.000Z"), r.body)

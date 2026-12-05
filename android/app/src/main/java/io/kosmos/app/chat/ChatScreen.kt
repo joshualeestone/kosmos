@@ -239,12 +239,16 @@ private fun Conversation(
     val follow = Chat.followKey(thread) + "|" + state.pending.size
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
+    var pendingCount by remember { mutableStateOf(state.pending.size) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         val wasAtEnd = lastSeen >= shownCount - 2
+        // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
+        val ownSend = state.pending.size > pendingCount
         shownCount = lines.size
-        if (!opened || wasAtEnd) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
+        pendingCount = state.pending.size
+        if (!opened || wasAtEnd || ownSend) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
@@ -325,6 +329,9 @@ private fun SentRow(
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
         Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
+            role = Role.Button,
+            onClickLabel = if (pending.failed && agentRunning) "Try again" else null,
+            onLongClickLabel = "More",
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
             onLongClick = { menu = true },
         )) {

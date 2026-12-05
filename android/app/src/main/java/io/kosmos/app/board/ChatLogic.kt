@@ -108,7 +108,11 @@ object Chat {
     // MARK: what can be sent
 
     /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
-    fun sameWords(s: String): String = s.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+    fun sameWords(s: String): String = s.split(unicodeSpace).filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it (Java's
+     *  plain `\s` is ASCII only). */
+    private val unicodeSpace = Regex("(?U)\\s+")
 
     fun fitsBoard(text: String): Boolean {
         val said = sameWords(text)
