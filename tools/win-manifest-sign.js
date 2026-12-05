@@ -10,10 +10,15 @@
  *
  *   1. the fetched manifest and zip have exactly the two sha256 given; the manifest's header is the one a Windows
  *      install accepts for that version and zip (engine/manifest-verify.js win32HeaderRefusal), it is manifest
- *      format 1, and the keys it says the release pins are the keys the app commit pins;
- *   2. the manifest says the app was built from a clean commit; that commit is on the remote's main branch (fetched
- *      now into refs/remotes/origin/main, and asked for by that full name, so a tag or branch called "origin/main"
- *      cannot stand in for it) and its package.json carries this version;
+ *      format 1, the keys it says the release pins are the keys the app commit pins, and it holds NO field this
+ *      command does not know (one key signs every family, and a Mac reads fields a Windows manifest never has);
+ *   2. the manifest says the app was built from a clean commit, and that commit is THE commit this version was cut
+ *      from: the one the Mac release of the same version names in its own manifest, whose signature verifies under
+ *      the keys this checkout pins (the Mac cut is made on the release Mac, not by the Windows PC). Being on main
+ *      is not enough: main is rebase-merged, so every pull request's intermediate commits are on it, reviewed or
+ *      not. The commit must also be on the remote's main (fetched now into refs/remotes/origin/main and asked for
+ *      by that full name, so a tag or branch called "origin/main" cannot stand in) and carry this version. Only
+ *      after all of that does the command run anything from the commit (its notes command, its pinned keys);
  *   3. the zip unpacks under the installer's own strict reader (engine/win32zip.js); every path the manifest lists
  *      is a plain forward-slash path, listed once, with no second path that differs only in case; every listed file
  *      is in the zip with the listed sha256, and the zip holds no other file;
@@ -21,26 +26,30 @@
  *      from the repository (read from tools/build-kosmos-windows.sh at that commit) is listed and byte-identical to
  *      the commit's, none is missing and nothing else is there; app/web/index.html is the commit's page with only
  *      the build's version stamp; app/release-notes.json is what the commit's own notes command writes; the inner
- *      manifest.json names this commit, clean, this version, and the listed node.exe; the connector entry names the
- *      listed connector file;
+ *      manifest.json names this commit, clean, this version and processor, the same node as the outer one, and the
+ *      listed node.exe and connector; the connector entry names the listed connector file; the zip holds no folder
+ *      that no listed file is in;
  *   5. the zip's updater checks signed manifests at all (tools/lib/win-release-manifest.js shipsChecker);
- *   6. no other manifest was signed for this version before (the signing log); the key loads and is one the app
- *      pins; a private copy of the inspected manifest is what is signed and verified, and the same bytes with one
- *      space added do NOT verify (the control). The signature is only named .sig once all of 6 holds.
+ *   6. no other manifest was signed for this version before (the signing log, held under a lock from the read to
+ *      the new line); the key loads and is one the app pins; a private copy of the inspected manifest is what is
+ *      signed and verified, and the same bytes with one space added do NOT verify (the control). The signature is
+ *      only named .sig once all of 6 holds.
  *
- * WHAT A SIGNATURE FROM THIS DOES NOT MEAN. Eight files come from the build machine and cannot be compared with
- * anything on this Mac: Kosmos.exe, bin/kosmos.exe, app/bin/kosmos-tunnel.exe, the four runtime files (node.exe,
- * its LICENSE, WebView2Loader.dll and its licence) and the read-me. They are checked against the manifest only. A
- * hostile build machine can still put its own code in those; this command stops everything else. Nothing is run
- * on Windows. Say both when you pass the signature on.
+ * WHAT A SIGNATURE FROM THIS DOES NOT MEAN. Six files are not in the commit and are not compared with anything on
+ * this Mac: app/bin/kosmos-tunnel.exe (the connector, built from the relay repository), the four runtime files
+ * (node.exe, its LICENSE, WebView2Loader.dll and its licence, which the build downloads) and the read-me (text the
+ * build script prints). They are checked against the manifest only. A hostile build machine can still put its own
+ * code in the connector, node.exe or the loader; this command stops everything else. Nothing is run on Windows.
+ * Say both when you pass the signature on.
  *
  * Written to disk: the two downloads and, on success, the .sig, in --out or a new temp folder (its path is printed
- * either way); one line in the signing log. The unpacked zip and the commit's files go to a scratch folder beside
- * the downloads that is removed before the command ends.
+ * either way); one line in the signing log. The unpacked zip and the commit's files go to a scratch folder of the
+ * command's own under the temp folder, removed before the command ends.
  *
  * KOSMOS_WIN_SIGN_SRC  a folder holding the two files, read in place of the download (tests, or a fetch by hand).
  * KOSMOS_WIN_SIGN_KEY  the private key's path; else `secrets-map.sh path kosmos-manifest-signing`. Never printed.
- * KOSMOS_WIN_SIGN_LOG  the signing log; else ~/.local/state/kosmos/release-verify/win-signing.log.
+ * KOSMOS_WIN_SIGN_LOG  the signing log; else ~/.local/state/kosmos/release-verify/win-signing.log. Pointing it at
+ *                      another file takes check 6's "no other manifest for this version" away: tests only.
  */
 const fs = require('fs');
 const os = require('os');
@@ -48,7 +57,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const win32zip = require(path.join(__dirname, '..', 'engine', 'win32zip.js'));
-const { win32HeaderRefusal } = require(path.join(__dirname, '..', 'engine', 'manifest-verify.js'));
+const manifestVerify = require(path.join(__dirname, '..', 'engine', 'manifest-verify.js'));
+const { win32HeaderRefusal } = manifestVerify;
 const winManifest = require(path.join(__dirname, 'lib', 'win-release-manifest.js'));
 
 const ROOT = path.join(__dirname, '..');
@@ -61,8 +71,11 @@ const NODE_EXE = 'runtime/node.exe', CONNECTOR = 'app/bin/kosmos-tunnel.exe';
 const PLACEHOLDER = '__KOSMOS_VERSION__';
 const BUILD_SCRIPT = 'tools/build-kosmos-windows.sh';
 // The files only the build machine can make. Checked against the manifest only: see the header.
-const UNVERIFIED = Object.freeze(['Kosmos.exe', 'bin/kosmos.exe', CONNECTOR, NODE_EXE, 'runtime/LICENSE',
+const UNVERIFIED = Object.freeze([CONNECTOR, NODE_EXE, 'runtime/LICENSE',
   'runtime/WebView2Loader.dll', 'runtime/WebView2Loader.LICENSE.txt', '! READ ME FIRST - Windows will warn you.txt']);
+// Every field a Windows manifest may hold. Another field is a refusal: see check 1.
+const TOP_KEYS = Object.freeze(['manifest', 'platform', 'version', 'arch', 'artifact', 'sha256', 'app', 'node', 'connector', 'webview2_loader', 'built', 'pinned_keys', 'files']);
+const onlyKeys = (o, allowed) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => allowed.includes(k));
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const isHex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
@@ -74,17 +87,22 @@ const plainPath = (p) => typeof p === 'string' && p.length > 0 && !/[\\\u0000-\u
 /* The build's stamp, `sed "s/__KOSMOS_VERSION__/<version>/"`: the first placeholder on each line becomes the version.
  * A Windows checkout may hold the page with CRLF line ends, so a CR directly before a line feed is dropped from both
  * pages first, and only there: a lone CR is content (in JavaScript it ends a comment) and is compared as it is. */
+// latin1 keeps every byte as one character, so this compares bytes: no two different byte strings read the same.
 function stamped(commitPage, version) {
-  return commitPage.toString('utf8').split('\n').map((l) => l.replace(PLACEHOLDER, () => version)).join('\n');
+  return commitPage.toString('latin1').split('\n').map((l) => l.replace(PLACEHOLDER, () => Buffer.from(version, 'utf8').toString('latin1'))).join('\n');
 }
 const isStampOf = (zipPage, commitPage, version) => commitPage.includes(PLACEHOLDER) &&
-  zipPage.toString('utf8').replace(/\r\n/g, '\n') === stamped(commitPage, version).replace(/\r\n/g, '\n');
+  zipPage.toString('latin1').replace(/\r\n/g, '\n') === stamped(commitPage, version).replace(/\r\n/g, '\n');
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, base, out); else out.push(path.relative(base, p).split(path.sep).join('/'));
   }
+  return out;
+}
+function folders(dir, base = dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) { const p = path.join(dir, e.name); out.push(path.relative(base, p).split(path.sep).join('/')); folders(p, base, out); }
   return out;
 }
 const readFile = (p) => { try { return fs.lstatSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } };
@@ -94,6 +112,7 @@ const readFile = (p) => { try { return fs.lstatSync(p).isFile() ? fs.readFileSyn
  * below; a line of another shape throws, so a build step this cannot follow is a refusal, never a file let through.
  *   cp "$REPO/a" ["$REPO/b" ...] "$STAGE/dest/"   files into a folder        cp "$REPO/a" "$STAGE/dest"   one file
  *   cp -R "$REPO/dir" "$STAGE/dest"               a whole folder             cp "$OTHER..." "$STAGE/x"    a built file
+ *   NAME="$REPO/a" ... cp "$NAME" "$STAGE/dest"   a file of the repository copied through a variable
  *   tr -d '\r' < "$REPO/a" > "$STAGE/dest"        a file with CRs removed
  *   for f in "$REPO"/engine/*.js ... *.test.js    the engine, minus its tests (one fixed loop)
  * and engine/service-keys.json with its .sig when the commit holds them (tools/lib/stage-service-keys.sh). */
@@ -104,9 +123,16 @@ function expectedFromCommit(treeDir) {
   const need = (rel) => { const b = readFile(path.join(treeDir, rel)); if (!b) throw new Error('the build script copies ' + rel + ', which the commit does not hold'); return b; };
   const put = (dest, bytes) => { if (!plainPath(dest) || want.has(dest)) throw new Error('the build script stages ' + JSON.stringify(dest) + ' twice or under a path that is not plain'); want.set(dest, bytes); };
   let engineLoop = false;
+  const vars = new Map();   // NAME -> the repository file it was set to; set twice is not followed
   for (const raw of script.toString('utf8').split('\n')) {
     const line = raw.trim();
     let m;
+    if ((m = /^([A-Z][A-Z0-9_]*)=/.exec(line))) {
+      const r = /^[A-Z][A-Z0-9_]*="\$REPO\/([^"$]+)"$/.exec(line);
+      vars.set(m[1], vars.has(m[1]) || !r ? null : r[1]);
+      continue;
+    }
+    if ((m = /^cp "\$([A-Z][A-Z0-9_]*)" "\$STAGE\/([^"$]+)"$/.exec(line)) && vars.get(m[1])) { put(m[2], need(vars.get(m[1]))); continue; }
     if (line === 'for f in "$REPO"/engine/*.js; do') { engineLoop = true; continue; }
     if ((m = /^tr -d '\\r' < "\$REPO\/([^"$]+)" > "\$STAGE\/([^"$]+)"$/.exec(line))) { put(m[2], Buffer.from(need(m[1]).toString('latin1').replace(/\r/g, ''), 'latin1')); continue; }
     if (!/^cp\s/.test(line)) continue;
@@ -158,6 +184,10 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
   try { m = JSON.parse(manifestBytes.toString('utf8')); } catch { problems.push('the manifest is not JSON'); return { problems, facts }; }
   if (!m || typeof m !== 'object' || Array.isArray(m)) { problems.push('the manifest is not an object'); return { problems, facts }; }
   if (m.version !== version) problems.push('the manifest is for version ' + JSON.stringify(m.version) + ', not ' + version);
+  const strange = Object.keys(m).filter((k) => !TOP_KEYS.includes(k));
+  if (strange.length) problems.push('the manifest holds a field this command does not know: ' + strange.slice(0, 5).join(', '));
+  if (!onlyKeys(m.app, ['commit', 'dirty'])) problems.push('the manifest\'s app entry holds more than commit and dirty');
+  if (!m.connector || !isSha40(m.connector.commit)) problems.push('the manifest\'s connector entry names no commit');
   if (m.manifest !== 1) problems.push('the manifest is format ' + JSON.stringify(m.manifest) + ', not 1');
   const header = win32HeaderRefusal(m, { version, arch: 'x64', sha: wantZip });
   if (header) problems.push('a Windows install would refuse this manifest: ' + header);
@@ -174,7 +204,7 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
 
   const listed = new Map(), folded = new Set();
   for (const f of m.files) {
-    if (!f || !plainPath(f.path) || !isHex64(f.sha256)) { problems.push('a manifest entry is malformed: ' + String(JSON.stringify(f)).slice(0, 120)); continue; }
+    if (!onlyKeys(f, ['path', 'sha256']) || !plainPath(f.path) || !isHex64(f.sha256)) { problems.push('a manifest entry is malformed: ' + String(JSON.stringify(f)).slice(0, 120)); continue; }
     if (listed.has(f.path)) { problems.push('listed twice: ' + f.path); continue; }
     if (folded.has(f.path.toLowerCase())) { problems.push('listed again in another case: ' + f.path); continue; }
     listed.set(f.path, f.sha256); folded.add(f.path.toLowerCase());
@@ -190,8 +220,10 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
       let inner = null;
       try { inner = JSON.parse(zb.toString('utf8')); } catch { /* inner stays null */ }
       const nodeSha = (m.files.find((x) => x && x.path === NODE_EXE) || {}).sha256;
-      if (!inner || inner.source_sha !== commit || inner.source_dirty !== false || inner.version !== version || inner.platform !== 'win32' || inner.runtime_node_sha256 !== nodeSha) {
-        problems.push('the package\'s own manifest.json does not name this commit (clean), this version and the listed node.exe');
+      const connSha = (m.files.find((x) => x && x.path === CONNECTOR) || {}).sha256;
+      if (!inner || inner.source_sha !== commit || inner.source_dirty !== false || inner.version !== version || inner.platform !== 'win32' || inner.arch !== 'x64' ||
+          inner.runtime_node_sha256 !== nodeSha || JSON.stringify(inner.node) !== JSON.stringify(m.node) || !inner.connector || inner.connector.file !== CONNECTOR || inner.connector.sha256 !== connSha) {
+        problems.push('the package\'s own manifest.json does not name this commit (clean), this version and processor, the outer manifest\'s node, and the listed node.exe and connector');
       }
     } else if (!UNVERIFIED.includes(f.path)) {
       problems.push('not a file the app commit\'s build puts in the package: ' + f.path);
@@ -199,20 +231,23 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
   }
   for (const p of [...want.keys(), NOTES, INNER, ...UNVERIFIED]) if (!listed.has(p)) problems.push('missing from the package: ' + p);
   for (const p of walk(zipDir)) if (!listed.has(p)) problems.push('in the zip but not in the manifest: ' + p);
+  const used = new Set();
+  for (const p of listed.keys()) { const parts = p.split('/'); for (let i = 1; i < parts.length; i++) used.add(parts.slice(0, i).join('/')); }
+  for (const d of folders(zipDir)) if (!used.has(d)) problems.push('a folder in the zip that no listed file is in: ' + d);
   if (!m.connector || m.connector.file !== CONNECTOR || m.connector.sha256 !== listed.get(CONNECTOR)) problems.push('the manifest\'s connector entry is not the listed ' + CONNECTOR);
   return { problems, facts };
 }
 
-function fetchTo(name, dest) {
+function fetchTo(name, dest, scratchDir) {
   const src = process.env.KOSMOS_WIN_SIGN_SRC;
-  if (fs.existsSync(dest)) return false;   // never over a file that is already there
-  if (src) { try { fs.copyFileSync(path.join(src, name), dest, fs.constants.COPYFILE_EXCL); return true; } catch { return false; } }
-  for (const base of BASES) {
-    const r = spawnSync('curl', ['-fsSL', '-m', '900', '-o', dest, base + '/' + name], { stdio: ['ignore', 'ignore', 'pipe'] });
-    if (r.status === 0) return true;
-    fs.rmSync(dest, { force: true });
-  }
-  return false;
+  // Fetched into the command's own scratch folder, then copied with "fail if it exists": never over, or through, a
+  // file or link that is already at the destination.
+  const tmp = path.join(scratchDir, 'fetch-' + crypto.randomBytes(6).toString('hex'));
+  let got = false;
+  if (src) { try { fs.copyFileSync(path.join(src, name), tmp); got = true; } catch { got = false; } }
+  else for (const base of BASES) { if (spawnSync('curl', ['-fsSL', '-m', '900', '-o', tmp, base + '/' + name], { stdio: ['ignore', 'ignore', 'pipe'] }).status === 0) { got = true; break; } }
+  if (!got) return false;
+  try { fs.copyFileSync(tmp, dest, fs.constants.COPYFILE_EXCL); return true; } catch { return false; }
 }
 
 function keyPath() {
@@ -222,14 +257,14 @@ function keyPath() {
 }
 const defaultLog = () => process.env.KOSMOS_WIN_SIGN_LOG || path.join(os.homedir(), '.local', 'state', 'kosmos', 'release-verify', 'win-signing.log');
 
-/* The sha256 of a manifest already signed for this version, read from the log's "signed win x64 <v> manifest sha256
+/* Every sha256 of a manifest already signed for this version (a list, or null for none), read from the log's "signed win x64 <v> manifest sha256
  * <hex>" lines, or null. A log that is there and cannot be read throws: an unreadable log is not an empty one. */
 function signedBefore(logFile, version) {
   let text;
   try { text = fs.readFileSync(logFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error('the signing log ' + logFile + ' cannot be read'); }
-  let found = null;
-  for (const l of text.split('\n')) { const m = /signed win x64 (\S+) manifest sha256 ([0-9a-f]{64})/.exec(l); if (m && m[1] === version) found = m[2]; }
-  return found;
+  const found = new Set();
+  for (const l of text.split('\n')) { const m = /signed win x64 (\S+) manifest sha256 ([0-9a-f]{64})/.exec(l); if (m && m[1] === version) found.add(m[2]); }
+  return found.size ? [...found] : null;
 }
 
 const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], { encoding: 'utf8' }).status;
@@ -250,10 +285,35 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true } = {}) {
   return null;
 }
 
-/* deps is for the tests only: the checkout that stands for this one, the signer, the capability check, the log, and
- * inspect's notes and keys. The command line cannot set any of them. */
+/* Check 2's first half: the commit the Mac release of this version was cut from. Its manifest and signature are
+ * fetched into the command's scratch folder and verified under the keys THIS checkout pins; a manifest that is for
+ * Windows, or names no clean commit, throws. Returns the commit. */
+function releaseCommit(version, scratchDir, keys = manifestVerify.KEYS) {
+  const name = 'kosmos-' + version + '-arm64.manifest.json';
+  const mf = path.join(scratchDir, 'mac.manifest.json'), sg = mf + '.sig';
+  if (!fetchTo(name, mf, scratchDir) || !fetchTo(name + '.sig', sg, scratchDir)) throw new Error('could not fetch the Mac release\'s signed manifest for ' + version + ' (' + name + '): the Mac release names the commit a version was cut from');
+  const r = manifestVerify.verify({ manifest: mf, sig: sg, tarball: null, stage: '-', version, installedVersion: version, keys, skipTarball: true });
+  const m = r.code === 0 ? r.manifest : null;
+  if (!m || m.version !== version || m.platform === 'win32' || m.arch !== 'arm64' || !m.app || !isSha40(m.app.commit) || m.app.dirty !== false) {
+    throw new Error('the Mac release\'s manifest for ' + version + ' is not a signed Mac manifest naming a clean commit' + (r.code === 0 ? '' : ' (' + r.why + ')'));
+  }
+  return m.app.commit;
+}
+
+/* One signing at a time: a folder made beside the log, removed when the command ends. A lock left by a run that
+ * was killed is a refusal that names it; nothing removes another run's lock. */
+function lockLog(logFile) {
+  const lock = logFile + '.lock';
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  try { fs.mkdirSync(lock); } catch { throw new Error('another signing holds ' + lock + ' (if no signing is running, remove that folder)'); }
+  return () => fs.rmSync(lock, { recursive: true, force: true });
+}
+
+/* deps is for the tests only: the checkout that stands for this one, the signer, the capability check, the log, the
+ * keys the Mac release's manifest is verified under, and inspect's notes and keys. The command line cannot set any
+ * of them. */
 function main(argv, deps = {}) {
-  const { root = ROOT, fetch = true, signer = realSigner, shipsChecker = winManifest.shipsChecker, logFile = defaultLog(), notes, keys, log = console.log, err = console.error } = deps;
+  const { root = ROOT, fetch = true, signer = realSigner, shipsChecker = winManifest.shipsChecker, logFile = defaultLog(), releaseKeys, notes, keys, log = console.log, err = console.error } = deps;
   const usage = () => { err('usage: node tools/win-manifest-sign.js <version> <manifest sha256> <zip sha256> [--out <folder>]'); return 2; };
   const args = argv.slice();
   let outDir = null;
@@ -263,29 +323,32 @@ function main(argv, deps = {}) {
   if (args.length !== 3 || !/^\d+\.\d+\.\d+$/.test(version) || !isHex64(wantManifest) || !isHex64(wantZip)) return usage();
 
   const refuse = (why) => { err('REFUSED, nothing signed: ' + why); return 3; };
-  let scratch = null;
+  let scratch = null, unlock = null;
   try {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-winsign-scratch-'));   // ours alone: not under --out, which may be shared
     const work = outDir ? path.resolve(outDir) : fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-winsign-' + version + '-'));
     fs.mkdirSync(work, { recursive: true });
     log('working folder: ' + work);
     const mName = 'kosmos-' + version + '-win-x64.manifest.json', zName = 'kosmos-' + version + '-win-x64.zip';
     const mFile = path.join(work, mName), zFile = path.join(work, zName), sigFile = mFile + '.sig';
     if (fs.existsSync(sigFile)) return refuse('a signature is already at ' + sigFile + ' (move it away to sign again)');
-    if (!fetchTo(mName, mFile)) return refuse('could not fetch ' + mName + ' (or a file of that name is already in the folder)');
-    if (!fetchTo(zName, zFile)) return refuse('could not fetch ' + zName + ' (or a file of that name is already in the folder)');
+    if (!fetchTo(mName, mFile, scratch)) return refuse('could not fetch ' + mName + ' (or a file of that name is already in the folder)');
+    if (!fetchTo(zName, zFile, scratch)) return refuse('could not fetch ' + zName + ' (or a file of that name is already in the folder)');
     const manifestBytes = fs.readFileSync(mFile), zipBytes = fs.readFileSync(zFile);   // read once; nothing below reads these two paths again
 
-    scratch = fs.mkdtempSync(path.join(work, '.winsign-scratch-'));   // a new folder of ours: nothing of the caller's is removed
     let commit = null;
     try { commit = (JSON.parse(manifestBytes.toString('utf8')).app || {}).commit; } catch { /* refused just below */ }
+    if (!isSha40(commit)) return refuse('the manifest names no app commit');
+    const cutFrom = releaseCommit(version, scratch, releaseKeys);
+    if (commit !== cutFrom) return refuse('the app commit ' + commit + ' is not the commit ' + version + ' was cut from (' + cutFrom + ', named by the Mac release\'s signed manifest)');
     const notMain = commitRefusal(commit, version, { root, fetch });
     if (notMain) return refuse(notMain);
     const zipDir = path.join(scratch, 'zip'), treeDir = path.join(scratch, 'commit');
     fs.mkdirSync(treeDir);
     try { win32zip.extractZip(zipBytes, zipDir, ZIP_LIMITS); } catch (e) { return refuse('the installer\'s zip reader refuses the zip: ' + e.message); }
-    const tar = path.join(scratch, 'commit.tar');
-    if (spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', tar, commit], { stdio: 'ignore' }).status !== 0 ||
-        spawnSync('tar', ['-x', '-f', tar, '-C', treeDir], { stdio: 'ignore' }).status !== 0) return refuse('could not read the app commit ' + commit + ' from this checkout');
+    // tar is given names relative to the scratch folder: a tar that reads "C:" as a host never sees a drive letter.
+    if (spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', path.join(scratch, 'commit.tar'), commit], { stdio: 'ignore' }).status !== 0 ||
+        spawnSync('tar', ['-x', '-f', 'commit.tar', '-C', 'commit'], { stdio: 'ignore', cwd: scratch }).status !== 0) return refuse('could not read the app commit ' + commit + ' from this checkout');
 
     const { problems, facts } = inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipDir, treeDir, ...(notes ? { notes } : {}), ...(keys ? { keys } : {}) });
     if (problems.length) {
@@ -295,8 +358,9 @@ function main(argv, deps = {}) {
     const privateZip = path.join(scratch, 'inspected.zip'), privateManifest = path.join(scratch, 'inspected.manifest.json');
     fs.writeFileSync(privateZip, zipBytes); fs.writeFileSync(privateManifest, manifestBytes);
     if (shipsChecker(privateZip) !== 0) return refuse('this release\'s updater does not check signed manifests, so a signature would mean nothing');
-    const before = signedBefore(logFile, version);
-    if (before && before !== wantManifest) return refuse('another manifest was already signed for ' + version + ' (sha256 ' + before + ', in ' + logFile + ')');
+    unlock = lockLog(logFile);
+    const other = (signedBefore(logFile, version) || []).find((h) => h !== wantManifest);
+    if (other) return refuse('another manifest was already signed for ' + version + ' (sha256 ' + other + ', in ' + logFile + ')');
 
     const key = keyPath();
     if (!key) return refuse('no manifest key (secrets-map.sh path kosmos-manifest-signing)');
@@ -310,13 +374,13 @@ function main(argv, deps = {}) {
     if (signer('verify', tampered, draft) !== 1) return refuse('the control failed: a changed manifest was not plainly refused');
     const sigBytes = fs.readFileSync(draft), sigSha = sha(sigBytes);
     const record = 'signed win x64 ' + version + ' manifest sha256 ' + wantManifest + ' -> sig sha256 ' + sigSha +
-      ' (app ' + facts.commit.slice(0, 12) + ' clean and on the remote\'s main; zip ' + wantZip.slice(0, 8) + ', ' + facts.files + ' files, none extra, none missing; ' +
+      ' (app ' + facts.commit.slice(0, 12) + ' clean, the commit the Mac release names, on the remote\'s main; zip ' + wantZip.slice(0, 8) + ', ' + facts.files + ' files, none extra, none missing; ' +
       facts.fromCommit + ' are the commit\'s own, the notes and the inner manifest match it; ' + facts.unverified +
       ' build-machine files checked against the manifest only; connector ' + String(facts.connector || '').slice(0, 12) +
       '; changed-manifest control refused; nothing was run on Windows)';
-    fs.mkdirSync(path.dirname(logFile), { recursive: true });
-    fs.appendFileSync(logFile, new Date().toISOString() + ' ' + record + '\n');
-    fs.writeFileSync(sigFile, sigBytes, { flag: 'wx' });
+    fs.writeFileSync(sigFile, sigBytes, { flag: 'wx' });   // "wx": never over a file that appeared meanwhile
+    // The log line is what stops a second manifest for this version, so a signature with no line must not be left.
+    try { fs.appendFileSync(logFile, new Date().toISOString() + ' ' + record + '\n'); } catch (e) { fs.rmSync(sigFile, { force: true }); return refuse('could not write the signing log ' + logFile + ', so the signature was removed'); }
     log('SIGNED ' + sigFile);
     log('sig sha256 ' + sigSha);
     log('sig line   ' + sigBytes.toString('utf8').trim());
@@ -325,9 +389,10 @@ function main(argv, deps = {}) {
   } catch (e) {
     return refuse('stopped on an error: ' + (e && e.message));
   } finally {
+    if (unlock) unlock();
     if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { inspect, expectedFromCommit, isStampOf, commitRefusal, signedBefore, UNVERIFIED, MAIN_REF, main };
+module.exports = { inspect, expectedFromCommit, isStampOf, commitRefusal, releaseCommit, signedBefore, UNVERIFIED, TOP_KEYS, MAIN_REF, main };
