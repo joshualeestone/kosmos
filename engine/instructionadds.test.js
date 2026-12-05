@@ -646,7 +646,7 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
    CPU time in steps of about that.
    kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
    run before the five whitespace goes. The goes now ALTERNATE, and which side goes first swaps each pair, so a slow
-   stretch is spread over both sides; the coldest go is a letters go, which can only raise the line. The file arm
+   stretch is spread over both sides; the cold first go is a letters go, and the least of five drops it. The file arm
    runs 6 cycles a go like the text arm (about 7 ms of CPU a cycle, measured on a Mac, so about 3 Windows steps a go,
    not 1). A red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
 function asCheapAsLetters(what, cycles, setUp) {
@@ -671,7 +671,7 @@ function asCheapAsLetters(what, cycles, setUp) {
   const letters = Math.max(16, Math.min(...lettersGoes)), run = Math.min(...wsGoes);
   const goes = (xs) => xs.map((x) => x.toFixed(1)).join(', ');
   assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters '
-    + letters.toFixed(1) + ' ms, at least 16 (every go in order, ms: whitespace ' + goes(wsGoes) + '; letters ' + goes(lettersGoes) + ')');
+    + letters.toFixed(1) + ' ms (floor 16; every go in order, ms: whitespace ' + goes(wsGoes) + '; letters ' + goes(lettersGoes) + ')');
 }
 test('review 12: a long run of whitespace in the file is handled in linear time', () => {
   asCheapAsLetters('file', 6, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
