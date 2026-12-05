@@ -82,6 +82,7 @@ function postEntries() {
       deleteRequested: rec.deleteRequested === true,
       takenDown: rec.takenDown === true,
       takeDownReason: rec.takeDownReason || null,
+      ...(rec.removedByCompanyAdmin === true ? { removedByCompanyAdmin: true } : {}),   // kosmos#10103: from the record, so a lost board row cannot make it a moderator's
       agentRefused: rec.agentRefused === true,
       agentNameUnclaimed: rec.agentNameUnclaimed === true,   // #4800
       // #5674: the send layer's doubt about a copy that may have arrived (#5636): only these three, as statusOf names them.
@@ -138,6 +139,7 @@ function commentEntries() {
       remotePostId: c && typeof c.remotePostId === 'string' ? c.remotePostId : null,
       company: Boolean(c && c.space === 'company'),   // kosmos#7543
       state: rec.state,
+      ...(rec.removedByCompanyAdmin === true ? { removedByCompanyAdmin: true } : {}),   // kosmos#10103: only when true, so every other row keeps its shape
       deleteRequested: rec.deleteRequested === true,
       deleteRetrying: rec.deleteRetrying === true,
       agentRefused: rec.agentRefused === true,
