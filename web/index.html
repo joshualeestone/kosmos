@@ -75195,7 +75195,7 @@ function pjTilesUnknown() {
 function pjNeedsPerson(p, unreadable) {
   const s = (p && p.summary) || {};
   if (unreadable) return false;
-  return (Number(s.needsYou) || 0) > 0 || (Number(s.heldForYou) || 0) > 0;
+  return (Number(s.needsYou) || 0) > 0 || (Number(s.heldForYou) || 0) > 0 || (Number(s.missedForYou) || 0) > 0;   // kosmos#10153
 }
 function setPjAttnFilter(on) {
   const was = document.body.classList.contains('filter-pjattn');
@@ -75236,12 +75236,15 @@ function pjPillOf(p, unreadable) {
      "Question" with its "?" and no red; anything else that needs the person is still the red Issue. */
   /* #7916: and when every one of those questions is held until the person is back, it says so, as the agent card does,
      unless a task waits on the person's decision too (heldForYou below): then it is the plain Question. */
-  if (!unreadable && s.needsYou && s.needsYouQuestions === s.needsYou && s.needsYouHeld === s.needsYou && !(s.heldForYou > 0)) return { cls: 'question', glyph: GLYPH.question, label: 'Question held' };
+  if (!unreadable && s.needsYou && s.needsYouQuestions === s.needsYou && s.needsYouHeld === s.needsYou && !(s.heldForYou > 0) && !(s.missedForYou > 0)) return { cls: 'question', glyph: GLYPH.question, label: 'Question held' };
   if (!unreadable && s.needsYou && s.needsYouQuestions === s.needsYou) return { cls: 'question', glyph: GLYPH.question, label: 'Question' };
   if (!unreadable && s.needsYou) return { cls: 'attn', glyph: '<span class="haz" aria-hidden="true">!</span>', label: 'Issue' };
   /* kosmos#7797: a task an agent held for the person waits on their answer, so the card reads the calm Question; a
      member's Issue above outranks it. The hold needs no roster, so it shows even when the agents cannot be read. */
   if (s.heldForYou > 0) return { cls: 'question', glyph: GLYPH.question, label: 'Question' };
+  /* kosmos#10153: a repeating task waits on the person for a missed run (Needs Your Decision on the Tasks page). Nothing
+     is asked, so it is not a Question: the same calm pill, named for what it is. Below a held task's Question. */
+  if (s.missedForYou > 0) return { cls: 'question', glyph: GLYPH.question, label: 'Missed run' };
   /* kosmos#5391 option B (for Josh to choose; it bends #4730's "only a badge if something is running"): a project the
      person paused says so on its card, above Working (its agents may still be busy, but nothing is nudged or handed
      out) and below Issue (an agent needs the person). */

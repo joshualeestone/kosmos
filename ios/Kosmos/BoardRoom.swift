@@ -769,6 +769,7 @@ extension Board {
         let needsYou: Int
         let needsYouQuestions: Int
         var heldForYou: Int = 0   // kosmos#7797: open tasks an agent held for the person (summary.heldForYou)
+        var missedForYou: Int = 0   // kosmos#10153: repeating tasks waiting on the person for a missed run (summary.missedForYou)
         // kosmos#7918: of needsYouQuestions, those the agent holds until the person is back (summary.needsYouHeld, #7916).
         // 0 from a board older than #7916, which never sent it, so the pill reads the plain Question there.
         var needsYouHeld: Int = 0
@@ -953,7 +954,8 @@ extension Board {
                               paused: isTrue(p["paused"]), createdAt: isoDate(p["createdAt"] as? String), members: members,
                               folderProblem: folderProblem.flatMap { $0.isEmpty ? nil : $0 },
                               needsYou: integer(s["needsYou"]) ?? 0, needsYouQuestions: integer(s["needsYouQuestions"]) ?? 0,
-                              heldForYou: integer(s["heldForYou"]) ?? 0, needsYouHeld: integer(s["needsYouHeld"]) ?? 0,
+                              heldForYou: integer(s["heldForYou"]) ?? 0, missedForYou: integer(s["missedForYou"]) ?? 0,
+                              needsYouHeld: integer(s["needsYouHeld"]) ?? 0,
                               builtWaiting: integer(s["builtWaiting"]) ?? 0,
                               working: integer(s["working"]) ?? 0, restarting: integer(s["restarting"]) ?? 0,
                               quiet: ["mentions", "muted"].contains(p["notify"] as? String ?? ""),
@@ -963,17 +965,19 @@ extension Board {
         return ProjectList(projects: rows, agentsUnreadable: isTrue(obj["agentsUnreadable"]))
     }
 
-    enum ProjectWord: Equatable { case question, questionHeld, issue, paused, working, restarting, builtWaiting }
+    enum ProjectWord: Equatable { case question, questionHeld, issue, missedRun, paused, working, restarting, builtWaiting }
 
     // The board's one status word (pjPillOf): Question (only agents' own questions, calm) > Issue > Paused > Working >
     // Restarting > Built but waiting (kosmos#9011) > none. None when nothing is running or the agents could not be read (#4730).
     // kosmos#7918 (pjPillOf, #7916): when every one of those questions is held until the person is back, Question held.
     static func projectWord(_ p: ProjectRow, agentsUnreadable: Bool) -> ProjectWord? {
-        if !agentsUnreadable && p.needsYou > 0 && p.needsYouQuestions == p.needsYou && p.needsYouHeld == p.needsYou && p.heldForYou == 0 { return .questionHeld }   // #7916: not over a task held for you
+        if !agentsUnreadable && p.needsYou > 0 && p.needsYouQuestions == p.needsYou && p.needsYouHeld == p.needsYou && p.heldForYou == 0 && p.missedForYou == 0 { return .questionHeld }   // #7916: not over a task held for you
         if !agentsUnreadable && p.needsYou > 0 && p.needsYouQuestions == p.needsYou { return .question }
         if !agentsUnreadable && p.needsYou > 0 { return .issue }
         // kosmos#7797: pjPillOf's hold for the person, a calm Question that needs no roster.
         if p.heldForYou > 0 { return .question }
+        // kosmos#10153 (pjPillOf): a repeating task waits on the person for a missed run; calm, below a held task's Question.
+        if p.missedForYou > 0 { return .missedRun }
         if p.paused && !p.archived { return .paused }
         if !agentsUnreadable && p.working > 0 { return .working }
         if !agentsUnreadable && p.restarting > 0 { return .restarting }
@@ -986,6 +990,7 @@ extension Board {
         switch w {
         case .question: return "Question"
         case .questionHeld: return "Question held"
+        case .missedRun: return "Missed run"
         case .issue: return "Issue"
         case .paused: return "Paused"
         case .working: return "Working"

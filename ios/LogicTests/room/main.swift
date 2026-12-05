@@ -318,6 +318,17 @@ check(Board.projectWord(heldWithTask, agentsUnreadable: false) == .question, "#7
 let heldParsed = Board.parseProjects(Data(#"{"projects":[{"id":"h","name":"H","summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":1}},{"id":"o","name":"O","summary":{"needsYou":1,"needsYouQuestions":1}},{"id":"t","name":"T","summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":true}}]}"#.utf8))?.projects ?? []
 check(heldParsed.map { Board.projectWord($0, agentsUnreadable: false) } == [.questionHeld, .question, .question],
       "summary.needsYouHeld is read; a board older than #7916 (no field) and a non-number read the plain Question: \(heldParsed.map { Board.projectWord($0, agentsUnreadable: false) })")
+// kosmos#10153 (pjPillOf): a repeating task waiting on the person for a missed run reads Missed run, calm, needs no roster.
+func missedP(_ needs: Int = 0, q: Int = 0, paused: Bool = false) -> Board.ProjectRow { var p = proj(needs, q: q, working: 1, paused: paused); p.missedForYou = 1; return p }
+check(Board.projectWord(missedP(paused: true), agentsUnreadable: false) == .missedRun && Board.projectWordText(.missedRun) == "Missed run", "a missed run waiting on you: Missed run, above Paused")
+check(Board.projectWord(missedP(), agentsUnreadable: true) == .missedRun, "and with the agents unreadable (it needs none)")
+check(Board.projectWord(missedP(1, q: 0), agentsUnreadable: false) == .issue, "control: a member's Issue outranks it")
+var missedAndHeld = missedP(); missedAndHeld.heldForYou = 1
+check(Board.projectWord(missedAndHeld, agentsUnreadable: false) == .question, "a task held for your decision outranks it")
+var missedOverHeldQ = heldQ(2, q: 2, held: 2); missedOverHeldQ.missedForYou = 1
+check(Board.projectWord(missedOverHeldQ, agentsUnreadable: false) == .question, "a missed run waiting keeps the plain Question over held questions")
+let missedParsed = Board.parseProjects(Data(#"{"projects":[{"id":"m","name":"M","summary":{"missedForYou":2}},{"id":"n","name":"N","summary":{}}]}"#.utf8))?.projects ?? []
+check(missedParsed.map { $0.missedForYou } == [2, 0], "summary.missedForYou is read; absent reads 0: \(missedParsed.map { $0.missedForYou })")
 check(Board.projectWord(proj(working: 1, restarting: 1), agentsUnreadable: false) == .working, "Working above Restarting")
 check(Board.projectWord(proj(restarting: 1), agentsUnreadable: false) == .restarting, "Restarting")
 // kosmos#9011 (pjPillOf): built tasks waiting say so, last of all, and need no roster.
