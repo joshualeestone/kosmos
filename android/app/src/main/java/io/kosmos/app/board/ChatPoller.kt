@@ -236,6 +236,8 @@ class ChatPoller(
         if (!p.failed || id in s0.retrying) return
         _state.value = s0.copy(retrying = s0.retrying + id)
         try {
+            // Only one that got no answer may have arrived: a refusal with a reason was not kept (sendResult reads a kept
+            // row as Kept, never Refused), so it goes straight out, as the iPhone's retry (`state == .failed(reason: nil)`).
             if (p.state == Chat.PendingState.Failed(null)) {
                 readOnce()
                 if (_state.value.pending.none { it.id == id }) return
