@@ -571,6 +571,17 @@ object Rooms {
     const val tooLong = "That is longer than a post can be (10,000 characters). Shorten it and post again."
     const val unsureLine = "We could not tell whether that was posted. Check the room before posting it again."
 
+    /**
+     * The box's text once words given back ([returned]) are taken: the words themselves into an empty box; the box as it
+     * is when it already holds them (the draft carried them while the room was closed, so they are taken and never come
+     * back a second time); null while it holds other words (they wait).
+     */
+    fun takeReturnedInto(returned: String, text: String): String? = when {
+        text.isBlank() -> returned
+        flat(text) == flat(returned) -> text
+        else -> null
+    }
+
     /** Words compared as the board compares them: runs of whitespace as one space, trimmed (the iPhone's flatText). */
     fun flat(s: String): String = s.trim().replace(Regex("(?U)\\s+"), " ")   // (?U): Unicode spaces too, as Swift's
 

@@ -314,6 +314,12 @@ class RoomsLogicTest {
         assertFalse("other words", Rooms.settled("see you later", emptySet(), 1_000L, listOf(mine)))
     }
 
+    @Test fun wordsGivenBackAreTakenOnceAndNeverOverTypedWords() {
+        assertEquals("into an empty box", "not posted", Rooms.takeReturnedInto("not posted", " "))
+        assertEquals("already there (the draft carried them): taken as is, never again", "not  posted", Rooms.takeReturnedInto("not posted", "not  posted"))
+        assertNull("other words typed: they wait", Rooms.takeReturnedInto("not posted", "something new"))
+    }
+
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)

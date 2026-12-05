@@ -98,7 +98,8 @@ fun ProjectsScreen(
         HorizontalDivider(color = p.separator)
         if (shown.open.isEmpty() && shown.archived.isEmpty()) {
             if (behind) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Banner(p, Rooms.listUnreadable + " " + Rooms.listUnreadableWhy) }
-            Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
+            // Behind: the banner says the list could not be read, so "No projects yet" under it would contradict it.
+            if (!behind) Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
             return@Column
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
@@ -273,11 +274,9 @@ fun RoomScreen(
     var text by remember(project.id) { mutableStateOf(draft) }
     val fieldEmpty = text.isBlank()
     LaunchedEffect(returned, fieldEmpty) {
-        if (returned != null && fieldEmpty) {
-            text = returned
-            onDraft(returned)
-            onReturnedTaken()
-        }
+        val into = returned?.let { Rooms.takeReturnedInto(it, text) } ?: return@LaunchedEffect
+        if (into != text) { text = into; onDraft(into) }
+        onReturnedTaken()
     }
     LaunchedEffect(kept) {
         if (kept != null) {
