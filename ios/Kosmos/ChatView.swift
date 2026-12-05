@@ -169,6 +169,7 @@ struct ChatView: View {
     @State private var composerNote: String?
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
+    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
     // kosmos#7136: the refusal a Try again wrote there, so a later one that works clears only its own line (dmRetrySend).
     @State private var retryNote: String?
     // kosmos#7136: rows sent again whose answer is in but whose next read is not: still drawn "sending…", so the stale
@@ -2638,6 +2639,7 @@ struct ChatView: View {
         .onDisappear { dictation.reset(); emojiOpen = false }
         .onDisappear { trayOpen = false }
         .onChange(of: draftText) { [was = draftText] now in
+            phoneWarned = nil
             // The person changed what Send was refused for: the reason no longer applies to it.
             if let b = blocked, now != b.text {
                 if composerNote == b.note { composerNote = nil }
@@ -2871,6 +2873,7 @@ struct ChatView: View {
         if let why = sendBlocked {
             composerNote = why
             blocked = (draftText, why)
+            if why == Board.phoneFileLine { phoneWarned = Board.sendWords(draftText, files: attachedHere) }
         }
     }
 
@@ -2881,7 +2884,8 @@ struct ChatView: View {
     private var canSend: Bool { Board.fitsBoard(Board.sendWords(draftText, files: attachedHere)) && sendBlocked == nil }
     private var sendBlocked: String? {
         Board.dmSendBlocked(said: Board.sendWords(draftText, files: attachedHere), files: attachedHere.count,
-                            uploading: uploadingHere, dictating: dictation.busy, finishing: dictation.finishing)
+                            uploading: uploadingHere, dictating: dictation.busy, finishing: dictation.finishing,
+                            warned: Board.phoneFileWarned(warnedText: phoneWarned, text: Board.sendWords(draftText, files: attachedHere)))
     }
 
     // The bubble appears at once (60% while it sends) and the field clears (spec, "while it sends").
@@ -2890,6 +2894,7 @@ struct ChatView: View {
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if client.pressing.contains(agent.session) { composerNote = Board.choiceWaitLine; return }
         composerNote = nil
+        phoneWarned = nil
         Haptics.sent()   // kosmos#8246: taps once past this view's guards; a press in the air or nothing to send taps nothing
         if trayOpen { PhotoTrayMotion.change(overKeyboard: false) { trayOpen = false } }   // kosmos#8045: sent, back to reading
         dictation.stop()   // kosmos#7268 review 1: before the box is cleared, so no late result brings the words back

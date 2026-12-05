@@ -1939,10 +1939,27 @@ enum Board {
     static let tooLongLine = "This message is too long to send. Shorten it or send it in two."
     static let sendWaitWords = "Waiting for the last words."
     static let sendStopDictating = "Stop dictating first."
-    static func dmSendBlocked(said: String, files: Int, uploading: Int, dictating: Bool, finishing: Bool) -> String? {
+    // kosmos#9923: a file's address on this phone, pasted as words. Paste puts the address in the box when the
+    // clipboard holds a file's address, and the file itself is dropped (measured on an iOS 27 simulator with a PDF and
+    // its file URL on the clipboard; the reported address was under /var/mobile/Library/SMS). The first Send is held
+    // with this line; trying again on the same words sends them (`warned`), for words that only quote such an address,
+    // such as a crash report.
+    static let phoneFileLine = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with + and Files instead; from Messages, save it to Files first. Or try again to send these words as they are."
+    // Whether this Send follows the phone-file line shown for these same words. `warnedText` is the words that line was
+    // last shown for; the composer keeps it apart from its other held reasons, so a later reason does not undo it, and
+    // clears it on an edit or a send.
+    static func phoneFileWarned(warnedText: String?, text: String) -> Bool { warnedText == text }
+    // The scheme in any case, the path as written: iOS writes these folders in lower case, so an upper-case path is not
+    // one it handed over.
+    static func holdsPhoneFileAddress(_ s: String) -> Bool {
+        s.range(of: #"(?<![A-Za-z0-9+.-])(?i:file)://(/private)?/var/(mobile|containers)/"#, options: .regularExpression) != nil
+    }
+    static func dmSendBlocked(said: String, files: Int, uploading: Int, dictating: Bool, finishing: Bool,
+                              warned: Bool = false) -> String? {
         guard !sameWords(said).isEmpty else { return nil }
         if finishing { return sendWaitWords }
         if dictating { return sendStopDictating }
+        if !warned && holdsPhoneFileAddress(said) { return phoneFileLine }
         if files > 0 && uploading > 0 { return stillAddingLine }
         if !fitsBoard(said) { return tooLongLine }
         return nil
@@ -1950,10 +1967,11 @@ enum Board {
     static let roomNotReadLine = "The room is still loading. Try again in a moment."
     static let roomOnlyMentionLine = "Add your words after the @name."
     static func roomPostBlocked(words: String, mentionOnly: Bool, read: Bool, files: Int, uploading: Int,
-                                dictating: Bool, finishing: Bool) -> String? {
+                                dictating: Bool, finishing: Bool, warned: Bool = false) -> String? {
         guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if finishing { return sendWaitWords }
         if dictating { return sendStopDictating }
+        if !warned && holdsPhoneFileAddress(words) { return phoneFileLine }
         if files > 0 && uploading > 0 { return stillAddingLine }
         if !read { return roomNotReadLine }
         if mentionOnly { return roomOnlyMentionLine }
