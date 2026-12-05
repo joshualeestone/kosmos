@@ -10,7 +10,8 @@ import XCTest
 // Four posts sent one after another with the keyboard up, the room read for 14 s, then a drag on the posts and a tap on the box.
 //
 // Three CHECKS, on the room as a person's build has it since build 85 (build 84's room changes off, RoomView.build84):
-// the room never says it rebuilt or did not load, an agent's words never move left of where they started, and the box
+// the room never says it rebuilt or did not load (it cannot say it rebuilt with the report off, so whether the list WAS
+// rebuilt is printed from the sample marker, not failed), an agent's words never move left of where they started, and the box
 // goes on taking typing through the sends, the drag and a tap. What they do NOT show: a box coming back after its
 // keyboard went down. With the drag off nothing in this staging takes the keyboard down, so the tap lands on a box that
 // still has it; each check prints whether the keyboard went down, and a "down" there would be news.
@@ -21,6 +22,9 @@ import XCTest
 // What none of this shows: a phone. His room held an agent's very tall posts on iOS 26.7; this is a simulator's guess at it.
 // Run by ios/tools/ui-sample.sh (the lazy arm), and by hand with TEST_RUNNER_KOSMOS_UI_PLUS=1 and
 // -only-testing:KosmosUITests/RoomQuickSendsUITests.
+// XCTest's null frame is (inf, inf, 0, 0), and Int(inf) traps, which would end the whole runner (TenSendsUITests met it on CI).
+private func n(_ v: CGFloat) -> Int { v.isFinite ? Int(v) : -1 }
+
 final class RoomQuickSendsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = true }
 
@@ -30,7 +34,7 @@ final class RoomQuickSendsUITests: XCTestCase {
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
-    private func f(_ e: XCUIElement) -> String { e.exists ? "x\(Int(e.frame.minX)) y\(Int(e.frame.minY))-\(Int(e.frame.maxY))" : "none" }
+    private func f(_ e: XCUIElement) -> String { e.exists ? "x\(n(e.frame.minX)) y\(n(e.frame.minY))-\(n(e.frame.maxY))" : "none" }
 
     // The sample room as it ships: seven rows.
     func testQuickSendsInAShortRoom() throws { try stage("short", long: nil, tall: false, build84: false) }
@@ -49,6 +53,8 @@ final class RoomQuickSendsUITests: XCTestCase {
         func expect(_ ok: Bool, _ what: String) {
             if build84 { if !ok { print("UI-NOTE \(name): PROBE SAW: \(what)") } } else { XCTAssertTrue(ok, what) }
         }
+        // A probe only prints: a failure XCTest records by itself there (a row gone between two reads, say) is expected, not a red.
+        if build84 { XCTExpectFailure("a probe of build 84's room only prints", strict: false) }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_ROOM_SEND": "1.2", "KOSMOS_SAMPLE_ROOM_ANSWER": "3", "KOSMOS_SAMPLE_TRACE": "1"]
@@ -56,7 +62,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         if tall { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_TALL"] = "1" }
         if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = "looks,drag,pull,report" }
         app.launch()
-        let box = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
+        let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch   // by label: the placeholder goes once the box holds words (ComposerSendUITests)
         guard box.waitForExistence(timeout: 30) else { XCTFail("no message box"); return }
         let anchorWords = long == nil ? "Copy for pages 1 to 8" : (long == "3" ? "Post 2 of 3." : "Post 8 of 9.")
         let agentPost = words(app, anchorWords)
@@ -66,10 +72,10 @@ final class RoomQuickSendsUITests: XCTestCase {
         box.tap()
         guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { XCTFail("no on-screen keyboard"); return }
         Thread.sleep(forTimeInterval: 1.5)
-        print("UI-NOTE \(name): keyboard up, an agent's words \(f(agentPost)), box \(f(box)), keyboard top \(Int(app.keyboards.firstMatch.frame.minY))")
+        print("UI-NOTE \(name): keyboard up, an agent's words \(f(agentPost)), box \(f(box)), keyboard top \(n(app.keyboards.firstMatch.frame.minY))")
         shot(app, "\(name)-1-keyboard-up")
         // Typing only into a box that has the keyboard: XCTest fails a typeText on its own otherwise, which a probe must not.
-        func type(_ text: String) -> Bool {
+        func typeIn(_ text: String) -> Bool {
             guard app.keyboards.firstMatch.exists, box.exists, (box.value(forKey: "hasKeyboardFocus") as? Bool) == true else { return false }
             box.typeText(text)
             return true
@@ -78,7 +84,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         let t0 = Date()
         var sent = 0
         for i in 1...4 {
-            guard type("Quick \(i)") else { expect(false, "the box had no keyboard for post \(i)"); break }
+            guard typeIn("Quick \(i)") else { expect(false, "the box had no keyboard for post \(i)"); break }
             guard send.waitForExistence(timeout: 5) else { expect(false, "no send button for post \(i): the box did not take the words"); break }
             send.tap()
             sent = i
@@ -100,24 +106,24 @@ final class RoomQuickSendsUITests: XCTestCase {
             if failed.exists { sawFailed = true }
             looks += 1
             if newest == nil { blankLooks += 1 }
-            let y = newest.map { Int($0.frame.maxY) } ?? -1
+            let y = newest.map { n($0.frame.maxY) } ?? -1
             if lastY >= 0, y >= 0, abs(y - lastY) > 3 {
                 let dir = y > lastY ? 1 : -1
                 if lastDir != 0, dir != lastDir { turns += 1 }
                 lastDir = dir
             }
-            if y >= 0 { lastY = y; gap = Int(box.frame.minY) - y }
+            if y >= 0 { lastY = y; gap = n(box.frame.minY) - y }
             // Not a UI-NOTE: the runner prints those, and this is a line per look.
-            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@%@%@%@", Date().timeIntervalSince(t0), y, Int(box.frame.minY), f(answer),
+            print(String(format: "UI-TRACE \(name) %.1fs newest bottom %d, box top %d, answer %@%@%@%@", Date().timeIntervalSince(t0), y, n(box.frame.minY), f(answer),
                          rebuilt.exists ? " REBUILT" : "", loading.exists ? " LOADING" : "", failed.exists ? " DID-NOT-LOAD" : ""))
             Thread.sleep(forTimeInterval: 0.15)
         }
         shot(app, "\(name)-3-after-watching")
-        print("UI-NOTE \(name): an agent's words started at x\(Int(x0)), least x seen \(Int(minX)); the newest words changed direction \(turns) times")
+        print("UI-NOTE \(name): an agent's words started at x\(n(x0)), least x seen \(n(minX)); the newest words changed direction \(turns) times")
         print("UI-NOTE \(name): no sent or answered words drawn in \(blankLooks) of \(looks) looks; the newest ended \(gap) pt above the box")
         print("UI-NOTE \(name): while watching: rebuilt \(sawRebuilt), loading \(sawLoading), did not load \(sawFailed)")
         // The box still takes typing with the keyboard up.
-        let typed1 = type("still typing")
+        let typed1 = typeIn("still typing")
         let v1 = (box.value as? String) ?? ""
         // A drag from the middle of the posts down into the keyboard, as RoomKeyboardUITests' drag (build 84 takes the
         // keyboard down on it; before and since, it only scrolls), then a tap on the box.
@@ -135,17 +141,21 @@ final class RoomQuickSendsUITests: XCTestCase {
         shot(app, "\(name)-4-after-drag")
         if box.exists && box.isHittable { box.tap() }
         let up = app.keyboards.firstMatch.waitForExistence(timeout: 5)
-        let typed2 = up && type(" again")
+        let typed2 = up && typeIn(" again")
         let v2 = (box.value as? String) ?? ""
         Thread.sleep(forTimeInterval: 3)
         if rebuilt.exists { sawRebuilt = true }
         if failed.exists { sawFailed = true }
         print("UI-NOTE \(name): typed with the keyboard up \(typed1); after the drag the keyboard was \(downAfterDrag ? "down" : "up"); after a tap on the box it was \(up ? "up" : "DOWN")")
+        // With the report off the room's words never show; the sample marker still says a rebuild happened (the keyboard
+        // hold's own, as build 83 had). Printed, not failed: whether that rebuild is a fault is not agreed.
+        let marked = app.descendants(matching: .any).matching(identifier: "sample-room-rebuilt").firstMatch.exists
+        print("UI-NOTE \(name): the list was rebuilt at some point (the sample marker): \(marked)")
         print("UI-NOTE \(name): typed after the tap \(typed2), the box held '\(v2.suffix(24))'; rebuilt by the end \(sawRebuilt), did not load \(sawFailed)")
         shot(app, "\(name)-5-end")
         expect(!sawRebuilt, "the room said it went blank and was rebuilt")
         expect(!sawLoading && !sawFailed, "the room showed its loading or did-not-load words")
-        expect(minX >= x0 - 2, "an agent's words moved left of where they started (x\(Int(x0)) to x\(Int(minX)))")
+        expect(minX >= x0 - 2, "an agent's words moved left of where they started (x\(n(x0)) to x\(n(minX)))")
         expect(typed1 && v1.contains("still typing"), "the box did not take typing after the sends (it held '\(v1)')")
         expect(up, "no keyboard after a tap on the box")
         expect(typed2 && v2.contains("again"), "the box did not take typing after the drag and the tap (it held '\(v2)')")
@@ -153,9 +163,12 @@ final class RoomQuickSendsUITests: XCTestCase {
 
     // The room's list is given a sideways offset of 16 pt, as the chat's staging does (KOSMOS_SAMPLE_SIDEWAYS=<seconds>,
     // the lock's own probe), and an agent's words are back where they started. Not run here: the control without the
-    // lock (KOSMOS_SAMPLE_NOLOCK=1), where they stay 16 pt left; by hand only.
+    // lock (by hand, TEST_RUNNER_KOSMOS_NOLOCK=1), where they stay 16 pt left. Two limits, each printed when met: below
+    // iOS 26 the room has no lock, so nothing is checked; and the staging gives its one shift to the first list with a
+    // lock that reaches a window, so if no shift was seen here the check passes having shown nothing.
     func testASidewaysShiftOfTheRoomIsPutBack() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        guard #available(iOS 26.0, *) else { print("UI-NOTE sideways: below iOS 26 the room has no lock, nothing checked"); return }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_SIDEWAYS": "8", "KOSMOS_SAMPLE_TRACE": "1"]
@@ -169,11 +182,12 @@ final class RoomQuickSendsUITests: XCTestCase {
         // The shift comes 8 s after the list is found, which is after the launch: read from 1 s before that could be to 6 s after.
         var least = x0, last = x0
         while Date().timeIntervalSince(launched) < 45 {
-            if agentPost.exists { last = agentPost.frame.minX; least = min(least, last) }
+            if agentPost.exists { let x = agentPost.frame.minX; if x.isFinite { last = x; least = min(least, x) } }
             Thread.sleep(forTimeInterval: 0.1)
             if Date().timeIntervalSince(launched) > 20, abs(last - x0) < 1 { break }
         }
-        print("UI-NOTE sideways: an agent's words started at x\(Int(x0)), least x seen \(Int(least)), ended at x\(Int(last))")
-        XCTAssertEqual(last, x0, accuracy: 1, "an agent's words stayed \(Int(x0 - last)) pt left of where they started")
+        print("UI-NOTE sideways: an agent's words started at x\(n(x0)), least x seen \(n(least)), ended at x\(n(last))")
+        if least > x0 - 8 { print("UI-NOTE sideways: NO SHIFT WAS SEEN, so this run shows nothing about the lock") }
+        XCTAssertEqual(last, x0, accuracy: 1, "an agent's words stayed \(n(x0 - last)) pt left of where they started")
     }
 }

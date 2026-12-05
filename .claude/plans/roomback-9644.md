@@ -23,6 +23,12 @@ rebuilt", seconds before he found the box dead. Not reproduced before this was w
 - An own post is no longer remembered or timed at all when the pull is off.
 - The UI class: probes cannot fail on a dead box (typing is guarded), a fourth check stages a sideways shift, and the three checks say plainly they do not show a box coming back after its keyboard went down.
 
+## Changed after review round 2 (whole branch)
+- The new UI class found the box by its placeholder, which goes once the box holds words: every check would have failed on a healthy room. It finds it by label now, as ComposerSendUITests does.
+- A null frame cannot trap the runner (n()), a probe's own XCTest failures are expected failures, and whether the list was rebuilt is printed from the sample marker.
+- RoomKeyboardUITests' drag check asks for "looks,drag", the pair main tested, not "drag" alone.
+- Accepted, not changed: the side lock is the one new mechanism a person's build gets, unrun in a room on a device. It is the chat's lock, shipped there since build 16, and only on iOS 26 and later.
+
 ## The calls
 - All three off, not only the keyboard-down look. That look is the likeliest single cause, but the drag is what takes a
   room's keyboard down at all, and the pull adds moves to a list that was jumping. None is shown harmless.
