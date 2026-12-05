@@ -40,6 +40,8 @@ test('kosmos#9977: the agent list names the sign-in end for an agent the login n
     fleet.agent('zed', { state: 'idle', displayName: 'ann' }),
     fleet.stranger('cy', { state: 'idle' }),
   ]);
+  /* The notice below also names cy, which the real producer never does (it keeps our own panes only): forced here, so
+     the list's own ours-check is what keeps a stranger's row clean. */
   const cache = st._loginAdvCacheForTests();
   const ENDS = Date.now() + 2 * 24 * 60 * MIN;
   const adv = (o) => ({ ccd: null, account: null, agents: ['ann', 'cy'], service: 'Claude Code-credentials', expiresAt: ENDS,
@@ -62,7 +64,7 @@ test('kosmos#9977: the agent list names the sign-in end for an agent the login n
     assert.equal(rowOf(rows, 'ann').signinEndsAt, undefined, 'an agent whose DISPLAY name is another agent\'s pane name gets nothing');
     assert.equal(rowOf(rows, 'cy').signinEndsAt, undefined, 'a session that is not ours gets nothing, though the notice names it');
     let text = textOf(rows);
-    assert.ok(text.includes('Annie  ') && text.includes('\n  its sign-in (owner@example.com) ends at ' + at(ENDS) + '; after that it stops unless the person signs in again in Settings, AI Models'), text);
+    assert.ok(text.includes('Annie  ') && text.includes('\n  its sign-in (owner@example.com) ends at ' + at(ENDS) + '; after that it stops when its current access runs out, unless the person signs in again in Settings, AI Models'), text);
     assert.equal((text.match(/its sign-in/g) || []).length, 1, 'only one agent has a sign-in line: ' + text);
 
     // Ended, with its access still running: when it stops.
@@ -83,6 +85,10 @@ test('kosmos#9977: the agent list names the sign-in end for an agent the login n
     seed([adv({ expiresAt: Date.now() - MIN, expired: false, daysLeft: 0 })]);
     rows = await look();
     assert.equal(rowOf(rows, 'Annie').signinEnded, true, 'an end already past is said as ended, whatever the cached flag says');
+    assert.equal(rowOf(rows, 'Annie').signinStopUnknown, true);
+    text = textOf(rows);
+    assert.match(text, /ended at .*; it stops when its current access runs out, unless the person signs in again/);
+    assert.doesNotMatch(text, /cannot work/, 'a notice not yet re-read does not know the agent has stopped: ' + text);
 
     // No notice at all: nobody gets a line.
     seed([]);
