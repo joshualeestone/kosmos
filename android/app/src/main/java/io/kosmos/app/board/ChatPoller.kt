@@ -86,10 +86,12 @@ class ChatPoller(
         coroutineContext.ensureActive()
         if (n < readApplied) return false
         readApplied = n
-        val before = s.thread?.let { Chat.followKey(it) }
+        val known = s.thread?.rows?.mapNotNullTo(HashSet()) { it.atRaw }
         apply(read, wholeWindow = tail == null)
-        if (read is Chat.ThreadRead.Got && before != null && Chat.followKey(read.thread) != before &&
-            read.thread.rows.lastOrNull { it.atRaw != null }?.who == Chat.Who.AGENT) seen()
+        // Any agent row this read brings that was not shown before, wherever it falls (a Kosmos line or the person's own
+        // send can land after it in the same read).
+        if (read is Chat.ThreadRead.Got && known != null &&
+            read.thread.rows.any { it.who == Chat.Who.AGENT && it.atRaw != null && it.atRaw !in known }) seen()
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
     }
 
@@ -105,7 +107,11 @@ class ChatPoller(
             )
             // A 304 says what is shown is current, so a refusal shown over it is over too.
             Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastHeard = t, lastChecked = t)
-            is Chat.ThreadRead.Refused -> s.copy(refused = read.why, failures = 0, lastHeard = t, lastChecked = t)
+            // As the iPhone's ChatView.read: with no whole window yet, the reason is shown on its own, not over a first page.
+            is Chat.ThreadRead.Refused -> s.copy(
+                refused = read.why, failures = 0, lastHeard = t, lastChecked = t,
+                thread = if (s.fullRead) s.thread else null, etag = if (s.fullRead) s.etag else null,
+            )
             Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
             Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1)
         }

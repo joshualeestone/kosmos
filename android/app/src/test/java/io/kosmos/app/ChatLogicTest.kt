@@ -86,6 +86,10 @@ class ChatLogicTest {
         assertFalse(Chat.denyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
     }
 
+    @Test fun aBareUrlEndsAtANoBreakSpaceAsOnADevice() {
+        assertEquals(listOf("https://example.com/a"), Chat.links("see https://example.com/a\u00A0now"))
+    }
+
     @Test fun noBreakSpacesFoldLikeTheBoardsWhitespace() {
         assertEquals("a b", Chat.sameWords("a\u00A0\u00A0b"))
         assertFalse(Chat.fitsBoard("\u00A0\u2003"))

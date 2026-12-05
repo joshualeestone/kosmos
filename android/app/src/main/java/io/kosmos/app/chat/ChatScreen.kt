@@ -126,7 +126,8 @@ fun ChatScreen(
     val p = chatPalette()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Taken again when the configuration changes (the 12/24-hour setting, the locale), not only with the context.
+    // Taken again on a locale change. The 12/24-hour setting and the time zone are not configuration changes: they apply
+    // when the chat is next opened.
     val configuration = LocalConfiguration.current
     val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
     fun time(ms: Long) = timeFormat.format(java.util.Date(ms))

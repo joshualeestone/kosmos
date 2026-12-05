@@ -496,7 +496,9 @@ object Chat {
         return (scheme == "http" || scheme == "https") && !u.host.isNullOrEmpty()
     }
 
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s<>"]+)""")
+    // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
+    // would end at a no-break space on a device and not in the tests. Listed, both end it there.
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s\u00A0\u2000-\u200B\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**`,
      *  `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), and plain web addresses linked. Line breaks are kept. */

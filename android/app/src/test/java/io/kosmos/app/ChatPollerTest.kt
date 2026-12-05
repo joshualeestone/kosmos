@@ -235,7 +235,7 @@ class ChatPollerTest {
         var n = 0
         val net: suspend (BoardRequest) -> BoardReply = { when (n++) { 0 -> thread("a", etag = "e1"); 1 -> thread("a", etag = "e1"); 2 -> slow.await(); else -> BoardReply(304, null) } }
         val p = ChatPoller(mac, "dana", net, { "tok" })
-        p.readOnce(); p.readOnce()                       // first page, then the whole window (e1)
+        p.readOnce(); p.readOnce()                       // the first page (olderCount 0, so already the whole window), then a read with e1
         val older = launch { p.readOnce() }              // starts first, answers last, with an older conversation
         kotlinx.coroutines.yield()
         p.readOnce()                                     // newer: 304, what is shown is current
@@ -298,6 +298,25 @@ class ChatPollerTest {
         assertTrue(m.asked.none { it.url.endsWith("/seen") })   // nothing new from the agent
         p.readOnce()
         assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun aReplyFollowedByAKosmosLineInTheSameReadIsStillMarkedSeen() = runBlocking {
+        val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"),
+            mapOf("at" to "2026-12-05T10:00:06Z", "text" to "Dana started", "kind" to "kosmos"))), contentType = json)
+        val m = Mac(thread("hi"), reply, seen)
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun aRefusalBeforeTheWholeWindowShowsTheReasonAlone() = runBlocking {
+        val m = Mac(thread("a", etag = "e1", older = 4), BoardReply(404, mapOf("error" to "No such agent"), contentType = json))
+        val p = poller(m)
+        p.readOnce(); p.readOnce()
+        assertEquals("No such agent", p.state.value.refused)
+        assertNull(p.state.value.thread)
+        assertNull(p.state.value.etag)
     }
 
     @Test fun tryAgainStopsWhenItsReadFindsTheSessionEnded() = runBlocking {
