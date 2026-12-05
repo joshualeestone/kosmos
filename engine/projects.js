@@ -4146,7 +4146,7 @@ function blockRules(sessionName, cliShown) {
       /* kosmos#10147: a task that turned out not to be needed was being marked built "with a note that it was withdrawn",
          because the two closing states for it (#6923, #8301) were never taught here. */
       `A task that turns out not to be needed is closed, never marked built: \`${cliShown} task close <project-id> <task-number> --replaced-by <other-number>\``,
-      'when another task, older or newer, already covers it, or `--not-run` when nothing does. The board shows it as replaced or not run, not as done.',
+      'when another task, older or newer, already covers it, or `--not-run` when nothing does.',
     ],
     /* #4771 (Josh's 0.7.15 report): a pause the person asked for in the room never reached the Prompter, so an agent
        held every task by hand. Taught to every member, not only those holding tasks (review 1: a coordinator with no
