@@ -119,3 +119,20 @@ test('kosmos#9942: the command exits 1 when not isolated and 0 when isolated, an
   assert.match(half.stdout, /NOT ISOLATED/);
   assert.deepEqual(fs.readdirSync(dir), [], 'the command wrote into the sandbox it was asked about');
 });
+
+test('kosmos#9942 review 2 (Windows): the agents\' own folders are listed, and a sandbox with no AGENT_WORKFORCE_DATA gives them the REAL ones', { skip: skipUnlessWin }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  // HOME moved, PROJECTS/LAUNCH set, but no DATA: no roots file, so the agents' tasks resolve from the account profile.
+  const e = { ...base, HOME: path.join(dir, 'h'), USERPROFILE: path.join(dir, 'h'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'p'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'l') };
+  const keys = roots.report(e, 'win32').flagged.map((x) => x.key);
+  for (const k of ['agent-data', 'agent-workers', 'agent-projects']) assert.ok(keys.includes(k), k + ' was not flagged: ' + JSON.stringify(keys));
+  // Control: with DATA (and so the roots file), the agents' folders follow the sandbox.
+  const full = roots.report(sandboxEnv(dir), 'win32').flagged.map((x) => x.key);
+  for (const k of ['agent-data', 'agent-workers', 'agent-projects']) assert.ok(!full.includes(k), k + ' flagged in a full sandbox: ' + JSON.stringify(full));
+});
+
+test('kosmos#9942 review 2 (Mac/Linux): the board\'s CLAUDE_CONFIG_DIR does not isolate the agents\' Claude folder', { skip: WIN ? 'the Mac/Linux agents\' HOME rule' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const e = { ...base, CLAUDE_CONFIG_DIR: path.join(dir, 'c'), AGENT_WORKFORCE_DATA: path.join(dir, 'd'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'p'), AGENT_WORKFORCE_WORKERS: path.join(dir, 'w'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'l') };
+  assert.ok(roots.report(e).flagged.map((x) => x.key).includes('claude'), 'a sandbox with only the board\'s CLAUDE_CONFIG_DIR moved passed as isolated');
+});
