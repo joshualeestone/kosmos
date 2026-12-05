@@ -104,6 +104,10 @@ Mac. The plan's device list below is what still needs a phone.
 - An earlier page dropped because the cursor moved meanwhile: the top's auto-load runs again only on the next scroll.
 - Same Mac, signed out and in as someone else: the unsent words stay (the iPhone resets on its chatEpoch; here only a
   change of computer resets them). Named, not ported in this piece.
+- A change of computer while the Projects tab is on screen: RoomsHost's SideEffect resets the room, drafts and board
+  page before the first frame for the new Mac (a state write during apply; the read loops also call macIs first).
+- A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
+  the grace ends and the room closes (the Agents tab's same grace; no message in between).
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

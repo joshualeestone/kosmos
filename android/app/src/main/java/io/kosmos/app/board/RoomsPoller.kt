@@ -53,7 +53,6 @@ class RoomsPoller(
     val returned: StateFlow<Map<String, String>> = _returned
     fun takeReturned(project: String) { _returned.value = _returned.value - project }
 
-    /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
     /**
      * Words of a not-confirmed post the room now shows (it went after all), by project, until the screen takes them
      * ([takeKept]): a box still holding exactly those words is cleared, so they are not posted twice (the iPhone's kept).
@@ -83,6 +82,7 @@ class RoomsPoller(
         _boxes.value[project]?.let { if (it.line == Rooms.unsureLine) setBox(project, it.copy(line = null)) }
     }
 
+    /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
     private val _boardOver = MutableStateFlow(false)
     val boardOver: StateFlow<Boolean> = _boardOver
 
