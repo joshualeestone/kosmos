@@ -8897,10 +8897,12 @@ async function switchSettled(watch, back) {
   try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
 }
 /* kosmos#9948: whether the switch watch applies to this agent's runner: Claude Code, or a job that names none. */
+/* Fails closed (review round 11): a job that cannot be read, or is absent, is not taken for Claude Code; the switch then
+   keeps the old words, as for any other runner. A job naming no runner is the historical Claude default. */
 function runsClaudeCode(name) {
   let job = null;
-  try { job = create.readJob(name); } catch { job = null; }
-  return !job || !job.runner || job.runner === 'claude';
+  try { job = create.readJob(name); } catch { return false; }
+  return !!job && (!job.runner || job.runner === 'claude');
 }
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
