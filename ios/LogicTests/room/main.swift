@@ -846,7 +846,8 @@ check(chatSource.contains("Button { infoOpen = true } label: { title"), "kosmos#
 let roomSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 // kosmos#8081: the room's shrinkable frame comes right before its keyboard rule (only comment lines between), so the room always
 // fits the space offered and the rule stretches it under the keyboard while the tray is open. Without it the box rose 38.7 pt
-// on an iPhone 17e as the keyboard came back over the tray, which the UI check's readings usually miss.
+// on an iPhone 17e as the keyboard came back over the tray, which the UI check's readings usually miss. Measured on iOS 26.5:
+// the pin holds the text, not the layout, so a new iOS is a reason to record the swap's frames again.
 do {
     // The last line of code above the keyboard rule, read backwards from the rule past comment lines.
     let ruleLine = "        .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])\n"

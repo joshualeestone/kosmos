@@ -229,12 +229,11 @@ struct RoomView: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        // kosmos#8081: in the sample room on an iPhone 17e (measured 12-05), as the keyboard came back over an open tray the
-        // room was offered the space above it (408 pt) while the box, tray and lines needed 446.7; it overflowed, was centred,
-        // never reached the keyboard's edge, and was not stretched by the rule below: the box rose 38.7 pt for a moment. With
-        // a top-aligned frame a scratch run laid the room out once, unmoved, on the 17e and the 16 Plus; alignment does not
-        // matter once the frame takes the space offered. Centred as before, so a room
-        // that genuinely cannot fit (landscape, a panel open) gives way as it did.
+        // kosmos#8081: lets the room take exactly the space offered, so the rule below stretches it under the keyboard while
+        // the tray is open. Without it (sample room, iPhone 17e, iOS 26.5, measured 12-05) the keyboard coming back over the
+        // tray offered 408 pt, the box, tray and lines needed 446.7, and the room overflowed, was centred, never reached the
+        // keyboard's edge and was not stretched: the box rose 38.7 pt for a moment. Centred (the default), so a room that
+        // genuinely cannot fit (landscape, a panel open) gives way as before.
         .frame(minHeight: 0, maxHeight: .infinity)
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
