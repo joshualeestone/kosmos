@@ -3147,13 +3147,35 @@ function claudePermissionPromptKind(text) {
   return null;
 }
 
+/* kosmos#10034: Claude Code's own safety check on a sensitive path (a write under .git or .claude, a shell profile) asks
+   EVERY time, whatever rule was saved: measured on 2.1.337 (three `mkdir -p .git/zz-*` in a row, each asked, after
+   "Yes, and always allow access to <folder>/.git from this project" was chosen, on the board and on the agent's own
+   screen alike, and no settings file written). Its reason is one of two sentences in Claude Code's own code (2.1.337):
+   "Claude requested permissions to edit <path> which is a sensitive file." and "Path '<path>' resolves near a sensitive
+   file under quote-stripping ...". Read from the whole box (command and description included), never the transcript
+   above it: the lines between its top rule (or the agent's last transcript line) and the question, each line's "│"
+   frame taken off, joined, so a sentence wrapped across two lines still matches. A false match only leaves an
+   always-allow button off a prompt; it never offers one. */
+const CLAUDE_SENSITIVE_REASON = /\bwhich is a sensitive file\b|\bresolves near a sensitive file\b/i;
+/* The one saved rule measured as ignored on this prompt: "Yes, and always allow access to <folder>". Every other option
+   ("don't ask again for <command>", "switch to auto mode", "accept edits") is left as it is: not measured here. */
+const CLAUDE_SAVED_RULE_OPTION = /^Yes, and always allow\b/;
+function claudeSensitiveFileBox(lines, q) {
+  const box = [];
+  for (let i = q - 1; i >= 0 && i >= q - 40; i -= 1) {
+    if (/^\s*─{8,}\s*$/.test(lines[i]) || /^\s*[⏺⎿✻]/.test(lines[i])) break;   // the box's top, as chat.permissionBox
+    box.unshift(lines[i].replace(/^\s*│\s?/, '').replace(/[\s│]+$/, '').trim());   // the box's "│" frame off
+  }
+  return CLAUDE_SENSITIVE_REASON.test(box.filter(Boolean).join(' ').replace(/\s+/g, ' '));
+}
 /* #6054: Claude Code's permission prompt, read into the same shape as claudeQuestionMenu, so the agent page can offer
    its options as buttons and answer it by key. Measured on 2.1.296 (2026-10-13, a Write that needed approval):
    "Do you want to create notes-a.txt?", then "❯ 1. Yes" / "  2. Yes, and switch to accept edits (...)" / "  3. No",
    over "Esc to cancel · Tab to amend". A bare digit answers at once: 1 approved the write, 3 rejected it ("User
    rejected write to ...") and the agent went back to its prompt. Only the `wording` kind (claudePermissionPromptKind):
    a highlighted option in other wording may be one of Claude Code's own pickers, which is not pressed on a guess.
-   Returns { at, question, options: [{ n, label, lasting? }], count, permission: true } or null. Refused (null): no footer within
+   Returns { at, question, options: [{ n, label, lasting?, asksAgain? }], count, permission: true } or null (asksAgain:
+   kosmos#10034, a saved rule Claude Code's safety check ignores). Refused (null): no footer within
    the last three non-blank lines, numbering that is not 1..count in order, not exactly one highlighted option, fewer than
    2 or more than 9 options (every answer is ONE key), or a control character in a label. A label wrapped onto
    indented next lines is joined into one whole option (the page shows and the key path checks the whole label). */
@@ -3201,7 +3223,9 @@ function claudePermissionPrompt(text) {
      or session (an allow rule, auto mode, accept edits), so they are marked `lasting`: the page asks once more before it
      sends one, and the POST refuses one sent without that confirmation (#6054 review 5's mis-tap guard, kept). */
   if (opts[0].label !== 'Yes' || opts.filter((o) => /^No\b/.test(o.label)).length !== 1) return null;
-  const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o : { ...o, lasting: true }));
+  const sensitive = claudeSensitiveFileBox(lines, q);
+  const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o
+    : { ...o, lasting: true, ...(sensitive && CLAUDE_SAVED_RULE_OPTION.test(o.label) ? { asksAgain: true } : {}) }));
   return { at: q, question: lines[q].trim(), options, count: opts.length, permission: true };
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a
