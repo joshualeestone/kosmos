@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    with AGENT_WORKFORCE_TASK_WAKE_MS). GitHub is a fake gh (AGENT_WORKFORCE_GH_BIN, the GitHub door's own switch) that
    answers each API path from a file this test writes, so a pull request can be open on one look and merged on the next.
    Setup as server.task-repeat-4787.test.js. */
-const SKIP_FAKE_GH = require('./test-support/skip-on-win32').skipOnWin32('it stands in gh with a shell script, which Windows cannot run by name, so the board answers that GitHub is not connected; what it covers exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
+const SKIP_FAKE_GH = require('./test-support/skip-on-win32').skipOnWin32('it stands in gh with a shell script, which Windows cannot run by name, so the board answers that the GitHub tool (gh) is not on this computer; what it covers exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -126,8 +126,7 @@ test('#8669: refusals: a merged PR, no gh, a bad target, a non-member, an uniden
   try {
     r = await post(`/api/project/${projectId}/task/${n}/wake`, { branch: 'octo/hello:main' }, screen);
     assert.equal(r.status, 400);
-    assert.match(r.json.error, /through the GitHub tool \(gh\), and gh is not on this computer/);
-    assert.doesNotMatch(r.json.error, /under Connections/);   // kosmos#8669: Connections is never the remedy
+    assert.match(r.json.error, /through the GitHub tool \(gh\), and it is not on this computer\. Install it \(Connections, GitHub has the link\)/);   // kosmos#8669
   } finally { process.env.AGENT_WORKFORCE_GH_BIN = FAKE_GH; }
   const zed = sendertoken.mint('zed');
   r = await post(`/api/project/${projectId}/task/${n}/wake`, { at: '2h' }, { 'x-kosmos-agent-token': zed.token });
