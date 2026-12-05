@@ -16,14 +16,12 @@ Content change only: the template gains Play's fingerprint, the README names it.
 template with the live file (network in a unit test). Nothing compares the template with the served file
 automatically; the site repo's check compares a pasted Play value with the login site.
 
-Weakest part: the per-address half (a person's own address, served by their Mac's connector) is evidenced by the
-10-13 device check, not by a statements:list read of an address (this computer has no Kosmos+ connection). That check
-is direct evidence, though: "Open my Kosmos" opens the person's own address, and a Play-signed copy can open it full
-screen only if that address lists Play's key.
+Weakest part: the per-address half is measured on ONE address (the review account's, named on #2854), not on every
+Mac: a person's address lists Play's key only once their Mac runs a release carrying it.
 
 Also updated: docs/phone-push-go-live.md, which still said the site served the upload key only.
 
 ## For whoever closes #4761
-Part (a) of the done line, full screen on a device, is the 2026-10-13 check on a Play-installed copy. Part (b),
-`statements:list` for a person's own address, was not read: it is inferred from (a), since Chrome opens a runtime-added
-origin full screen only when that origin's assetlinks verify.
+Part (a) of the done line, full screen on a device, is the 2026-10-13 check on a Play-installed copy. Part (b) was read
+on 2026-12-05 03:40Z: Google's public statements:list for the review account's address returns both fingerprints for
+io.kosmos.app, the upload key and Play's key (and its assetlinks.json answers 200, application/json).

@@ -294,8 +294,9 @@ with the URL bar.
 
 **Reported from a device on 2026-10-13** (a Play-installed copy, relayed on #4761):
 "Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
-`statements:list` for that person's own address, and which Mac release served it. An
-upload-key copy (sideloaded) showed the URL bar on an emulator on 2026-10-10 (#2854); the
+`statements:list` for that person's own address, and which Mac release served it. Google's
+`statements:list` for one person's address (the review account's, #2854) lists both keys
+(read 2026-12-05 UTC). An upload-key-signed copy showed the URL bar on an emulator on 2026-10-10 (#2854); the
 cause was not isolated, so a full-screen open is shown for a Play install only.
 
 **Not yet seen on a device:**

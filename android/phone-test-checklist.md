@@ -63,9 +63,9 @@ itself, with an address bar across the top. That is expected. (#718, #2854)
 Close Kosmos completely (swipe it away from the recent apps), open it from its icon, and tap
 **Open my Kosmos**.
 
-- **For now:** your board opens with a browser address bar across the top. That is expected.
+- **For now, with this test copy:** your board opens with a browser address bar across the top. That is expected.
   (#4090, #2854) A copy installed from Google Play has opened full screen (2026-10-13, #4761);
-  a sideloaded test copy showed the address bar on an emulator on 2026-10-10 (#2854), and the
+  an upload-key-signed copy showed the address bar on an emulator on 2026-10-10 (#2854), and the
   cause was not isolated.
 - **Wait for the server update and the Mac update:** your board opens full screen, with no address
   bar. Both are needed: the server hands your address to the app, and your Mac proves to the phone
