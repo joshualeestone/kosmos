@@ -31,8 +31,8 @@ instructions import, the org chart.
     board refuses such a file by type (the instructions import shows its text first); corrected in iter 3. Chat attach
     (no accept) therefore opens the document picker, whose photo roots still reach the person's pictures.
 - Weakest part: the board's picture inputs (several exact image types) let a person choose an image type the input does
-  not list. One the board can draw is re-encoded to PNG when cropped and accepted; one it cannot draw (HEIC)
-  reaches the save unconverted (iter 5). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
+  not list. One the board can draw is re-encoded to PNG when cropped and a GIF is kept as it is (the save takes
+  GIF); one it cannot draw (HEIC) reaches the save unconverted (iter 5, 7). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
   document picker filtered to the exact list, which takes a person choosing a photo away from their photos. What would
   change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often. Not built,
@@ -57,6 +57,10 @@ instructions import, the org chart.
   never left waiting (iter 4).
 - A folder or save chooser opens the single-file picker; the board has none (iter 6).
 - The wiring file is `shell/BoardChromeClient.kt`, named for what it installs (iter 6).
+- The document picker asks only for openable files (CATEGORY_OPENABLE), which androidx's OpenDocument does not add (read
+  from its 1.9.2 bytecode), so a virtual file such as a Google Doc in Drive is not offered to the page as a file it
+  cannot read; Chromium's own chooser does the same. Pinned by the Robolectric OpenableDocumentTest, with the stock
+  contract as its control (iter 7).
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView
@@ -68,7 +72,7 @@ instructions import, the org chart.
   the other picker, the one-answer contract, `show`'s true/false contract with an opener that throws, and which
   launcher and media type each picker reaches (`Launchers`, with recording functions); a guard that reads the board's
   file inputs (accept and multiple) from web/index.html and fails if they change (iter 3, 4); its control (one
-  accept changed) fails only that test.
+  accept changed) fails only that test. It reads `multiple` only as an attribute name, not inside a value (iter 7).
 - `./gradlew :app:testDebugUnitTest` through the heavy queue (compiles the wiring too).
 - A device check that each picker opens and returns files to the page is not run here: no emulator boot without
   Sub-Zero and Raiden, who have it tonight. Recorded as cannot-verify with that owner.

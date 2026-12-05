@@ -11,8 +11,9 @@ package io.kosmos.app.shell
  *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
  *    One exact image type (`image/png`) narrows it to that type; several exact image types open it for all images,
  *    since the photo picker takes one type or a whole kind, never a list. A picture the board can draw is re-encoded
- *    to PNG when cropped (cropFinish), so an unlisted but drawable type is fine; one it cannot draw (HEIC is the real
- *    case) reaches store.saveAvatar as it is, which reads the bytes and refuses it with a sentence (weakest part).
+ *    to PNG when cropped (cropFinish) and a GIF is saved as it is (the save takes GIF), so either is fine; one it
+ *    cannot draw (HEIC is the real case) reaches store.saveAvatar as it is, which reads the bytes and refuses it with a
+ *    sentence (weakest part).
  *  - Anything else opens the system document picker, with the accept's media types as its filter.
  *  - A file EXTENSION in the accept (`.md`, `.numbers`) opens the document picker unfiltered (all files): what type a
  *    phone's storage reports for such files varies by app and maker, and a filter that hides the right file is a dead
@@ -88,7 +89,8 @@ object FileChooserLogic {
      * The one page callback waiting on a picker. The WebView offers no further chooser until the last one is answered,
      * so every path answers exactly once: the picker's result, null on a cancel, null when a newer chooser replaces an
      * unanswered one, and null when no picker could open ([show]). A result that arrives with nothing waiting (the
-     * activity was recreated mid-pick) is dropped.
+     * activity was recreated mid-pick) is dropped. It assumes one picker open at a time, which holds because the picker
+     * covers the WebView: a second chooser begun while one picker is still open would take that picker's late result.
      */
     class OneAnswer<T> {
         private var waiting: ((T?) -> Unit)? = null

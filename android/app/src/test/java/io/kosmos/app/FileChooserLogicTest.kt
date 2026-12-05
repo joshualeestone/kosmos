@@ -49,7 +49,7 @@ class FileChooserLogicTest {
         val inputs = Regex("<input\\b[^>]*\\btype=\"file\"[^>]*>").findAll(html).map { it.value }.toList()
         val accepts = inputs.map {
             val accept = Regex("\\baccept=\"([^\"]*)\"").find(it)?.groupValues?.get(1) ?: ""
-            accept + if (Regex("\\smultiple\\b").containsMatchIn(it)) " multiple" else ""
+            accept + if (Regex("\\smultiple(?=[\\s/>=])").containsMatchIn(it)) " multiple" else ""
         }.sorted()
         assertEquals(
             "the board's file inputs changed: update theBoardsOwnInputs and this list together",

@@ -1,5 +1,7 @@
 package io.kosmos.app.shell
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.webkit.ValueCallback
@@ -42,8 +44,8 @@ fun rememberBoardChromeClient(): WebChromeClient {
     val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
-    val doc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val doc = rememberLauncherForActivityResult(OpenableDocument()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
+    val docs = rememberLauncherForActivityResult(OpenableDocuments()) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     // Leaving the composition unregisters the launchers, so a picker still open could never answer: answer the page
@@ -75,6 +77,23 @@ fun rememberBoardChromeClient(): WebChromeClient {
 }
 
 private const val TAG = "KosmosAttach"
+
+/**
+ * The document picker for files that can actually be read. androidx's OpenDocument adds no CATEGORY_OPENABLE (its
+ * bytecode in activity 1.9.2 sets only the action, the type list and every-file), so the picker would also list virtual
+ * files, such as a Google Doc in Drive, which no app can open as bytes: the page would get a file it cannot read.
+ * Chromium's own chooser adds the category for the same reason (iter 7; pinned by OpenableDocumentTest).
+ */
+internal class OpenableDocument : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).addCategory(Intent.CATEGORY_OPENABLE)
+}
+
+/** OpenableDocument's several-files form. */
+internal class OpenableDocuments : ActivityResultContracts.OpenMultipleDocuments() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).addCategory(Intent.CATEGORY_OPENABLE)
+}
 
 /** The four registered pickers, as the plain functions that open them (JVM-tested with recording functions). */
 internal class Launchers(
