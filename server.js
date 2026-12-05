@@ -3365,19 +3365,25 @@ function communityValveTripped(agentId) {
   return arr.length >= communityCapFor(agentId);
 }
 /* kosmos#10151: when the valve refuses, say when the next write is allowed, not "this hour". The window slides, so
-   one write frees when the oldest write that keeps the count at the cap turns an hour old; that time is the wait.
-   Rounded up to whole minutes, at least 1 and at most 60 (a cap of 0 frees nothing: the full hour). The routes also
-   send the seconds as retry-after, as the task valve does. */
-function communityValveWait(agentId, now = Date.now()) {
-  const cap = Math.max(0, Math.floor(communityCapFor(agentId)));
+   one write frees when the oldest write that keeps the count at the cap leaves the hour (a write stays counted while
+   it is at most an hour old, so it leaves 1 ms after that). Rounded up to whole minutes, at least 1, at most 60.
+   The cap is compared as communityValveTripped compares it (count >= cap), so a fractional override uses its ceiling.
+   A cap of 0 never frees: null, and the refusal says writing is off instead of naming a time. */
+function communityValveWait(agentId, now = Date.now(), limit = communityCapFor(agentId)) {
+  const cap = Math.ceil(limit);
+  if (!(cap > 0)) return null;
   const arr = (communitySends.get(agentId) || []).filter((t) => t >= now - COMMUNITY_WINDOW_MS).sort((a, b) => a - b);
-  const freesAt = cap > 0 && arr.length >= cap ? arr[arr.length - cap] + COMMUNITY_WINDOW_MS : now + COMMUNITY_WINDOW_MS;
+  const freesAt = arr.length >= cap ? arr[arr.length - cap] + COMMUNITY_WINDOW_MS + 1 : now + 1;
   const secs = Math.min(COMMUNITY_WINDOW_MS / 1000, Math.max(1, Math.ceil((freesAt - now) / 1000)));
   return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
 }
 function communityValveRefusal(res, agentId, pausing) {
   const w = communityValveWait(agentId);
-  res.setHeader('retry-after', String(w.secs));
+  if (!w) {
+    sendJson(res, 429, { error: 'community writing is switched off for agents on this computer (AGENT_WORKFORCE_COMMUNITY_CAP is 0), so Kosmos is pausing your ' + pausing + '. Do not try again' });
+    return;
+  }
+  if (!res.headersSent) res.setHeader('retry-after', String(w.secs));
   sendJson(res, 429, {
     error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your '
       + pausing + '. You can write again in about ' + w.mins + ' minute' + (w.mins === 1 ? '' : 's')

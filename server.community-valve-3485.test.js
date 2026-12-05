@@ -87,12 +87,19 @@ test('kosmos#10151: the wait is when the oldest write holding the cap leaves the
   const now = Date.parse('2026-12-05T23:00:00Z');
   const min = 60000;
   v.set('Slider', [now - 50 * min, now - 10 * min]);
-  assert.deepEqual(v.wait('Slider', now), { secs: 600, mins: 10 }, 'the write 50 minutes old frees in 10 minutes');
+  assert.deepEqual(v.wait('Slider', now), { secs: 601, mins: 11 }, 'the write 50 minutes old leaves the hour 1 ms after 10 minutes (rounded up)');
   v.set('Slider', [now - 59 * min - 30000, now - 5 * min, now - 1 * min]);
-  assert.deepEqual(v.wait('Slider', now), { secs: 3300, mins: 55 }, 'over the cap: the second-newest of the last two (5 min old) is the one that matters');
+  assert.deepEqual(v.wait('Slider', now), { secs: 3301, mins: 56 }, 'over the cap: the older of the newest two (5 min old) is the one that matters');
   v.set('Slider', [now - 90 * min, now - 20 * min, now - 20 * min]);
-  assert.deepEqual(v.wait('Slider', now), { secs: 2400, mins: 40 }, 'a write older than the hour is not counted');
-  v.set('Slider', [now - 3600000 + 500, now]);
+  assert.deepEqual(v.wait('Slider', now), { secs: 2401, mins: 41 }, 'a write older than the hour is not counted');
+  v.set('Slider', [now - 3600000 + 500, now]);   // 500 ms left on the oldest
   assert.deepEqual(v.wait('Slider', now), { secs: 1, mins: 1 }, 'never less than a second or a minute');
+  // A fractional cap is compared as the valve compares it (count >= 2.5 refuses at 3), so the third-newest write
+  // is the one that frees a slot.
+  v.set('Slider', [now - 50 * min, now - 10 * min, now - 1 * min]);
+  assert.deepEqual(v.wait('Slider', now, 2.5), { secs: 601, mins: 11 }, 'cap 2.5: the third-newest (50 min old) frees it');
+  assert.deepEqual(v.wait('Slider', now, 2), { secs: 3001, mins: 51 }, 'CONTROL: cap 2 reads the second-newest (10 min old)');
+  // A cap of 0 never frees, so there is no time to promise.
+  assert.equal(v.wait('Slider', now, 0), null, 'cap 0: no wait is named');
   v.set('Slider', []);
 });
