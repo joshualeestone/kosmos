@@ -53,6 +53,8 @@ final class PushNotificationManager: NSObject, ObservableObject {
     // kosmos#7222: what iOS says about notification permission, read (never asked) at launch and whenever the Agents tab
     // appears, so a change made in iOS Settings is seen. The ask itself is on the Agents tab (PushBridge.offersAsk).
     @Published private(set) var permission: PushBridge.Permission = .unknown
+    // kosmos#9745: notifications on but the icon number switched off in iOS (PushBridge.badgesOff), read with permission.
+    @Published private(set) var badgesOff = false
     // The person pressed "Not now" on the Agents tab's ask; kept across launches so it is offered once, not every visit.
     @Published private(set) var askDismissed = UserDefaults.standard.bool(forKey: PushNotificationManager.askDismissedKey)
     static let askDismissedKey = "kosmos.notifications.askDismissed"
@@ -68,8 +70,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
             case .authorized, .provisional, .ephemeral: now = .allowed
             @unknown default: now = .unknown
             }
+            let off = PushBridge.badgesOff(permission: now, badgeDisabled: settings.badgeSetting == .disabled)
             DispatchQueue.main.async {
                 self.permission = now
+                if self.badgesOff != off { self.badgesOff = off }
                 if registerIfAllowed && PushBridge.registersAtLaunch(now) {
                     UIApplication.shared.registerForRemoteNotifications()
                 }
