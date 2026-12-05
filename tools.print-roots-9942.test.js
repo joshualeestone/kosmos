@@ -38,6 +38,7 @@ function sandboxEnv(dir) {
     HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999', KOSMOS_HOME: path.join(home, 'kosmos-install'),
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
     AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: a stub, as a whole sandbox has
+    TMPDIR: path.join(dir, 'home', 'tmp'), TEMP: path.join(dir, 'home', 'tmp'), TMP: path.join(dir, 'home', 'tmp'),   // kosmos#10018: a temp folder of its own
     TMUX_TMPDIR: path.join(dir, 'data', 'tmux'),   // PigeonPete: and its own socket folder, the one thing that decides its server without running anything
     PORT: '17999', PATH: STUB_DIR + path.delimiter + '/usr/bin' + path.delimiter + '/bin',   // round 4: a port of its own, and the stub is the tmux on PATH
   };
@@ -909,4 +910,18 @@ test('kosmos#10018 review 6: a link to a folder not made yet is judged where it 
   let prev = own; for (let i = 0; i < 41; i++) prev = at('c' + i, prev);
   assert.equal(roots.trustedOwn(path.join(prev, 'not-made'), anchors, process.platform), false, 'a chain of 41 links was trusted');
   assert.equal(roots.trustedOwn(path.join(at('short', own), 'not-made'), anchors, process.platform), true, 'CONTROL: one link into its own folder refused');
+});
+
+test('kosmos#10018 review 6: a sandbox whose board writes in the account temp folder shares the real board\'s live folders there', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  for (const plat of ['linux', 'darwin', 'win32']) {
+    const v = plat === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR'];
+    const sb = sandboxEnv(dir);
+    const judge = (e) => roots.report(e, plat, { uid: 1000, accountHasInstall: false }).flagged.some((x) => x.key === 'tmpdir');
+    assert.equal(judge(sb), false, plat + ' CONTROL: a temp folder inside the sandbox flagged');
+    const none = { ...sb }; for (const k of v) delete none[k];
+    assert.equal(judge(none), true, plat + ': no temp folder set (the account default) passed');
+    const shared = { ...sb }; for (const k of v) shared[k] = plat === 'win32' ? 'C:\\Users\\t\\AppData\\Local\\Temp' : '/tmp';
+    assert.equal(judge(shared), true, plat + ': the account temp folder passed');
+  }
 });
