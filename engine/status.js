@@ -7265,10 +7265,10 @@ function readCodexSession(agentName) {
 /* kosmos#9496: whether a Codex agent took in the message holding `needle` and finished a turn after it, read from
    the same folder and Codex home as readCodexSession (codexsession.answerTo, which may read a few of its sessions). { found: false } for an agent that is not a
    Codex one, or whose file cannot be read. */
-function codexAnswerTo(agentName, needle) {
+function codexAnswerTo(agentName, needle, since) {
   const at = codexSessionPlace(agentName);
   if (!at) return { found: false };
-  try { return require('./codexsession').answerTo(at.dir, at.home, needle); }
+  try { return require('./codexsession').answerTo(at.dir, at.home, needle, undefined, since); }
   catch { return { found: false }; }
 }
 

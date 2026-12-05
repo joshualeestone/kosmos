@@ -23190,7 +23190,7 @@ const server = http.createServer(async (req, res) => {
       };
       const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }), runsNow,
         /* The next slice of #9496: a Codex agent's own session file says whether it took the message in and ended a turn. */
-        (session, needle) => require('./engine/status').codexAnswerTo(session, needle));
+        (session, needle, since) => require('./engine/status').codexAnswerTo(session, needle, since));
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));

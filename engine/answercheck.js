@@ -104,13 +104,13 @@ function fromSession(s, a) {
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
 /* In this order: an answer already read from the session file (kept), what the message's own record says, then the file. */
-function outcome(row, s, runsNow, sessionAnswer, id) {
+function outcome(row, s, runsNow, sessionAnswer, id, since) {
   if (row.answered) return row.answered;
   const old = fromRecord(row, s, runsNow);
   if (old.kind === 'answered' || row.turnReports !== false || !row.msg || row.refused || typeof sessionAnswer !== 'function') return old;
   if (s && s.found === true && (s.unsubmitted === true || s.waitStanding === true || s.status === 'not_delivered' || s.status === 'session_ended')) return old;
   let a = null;
-  try { a = sessionAnswer(row.session, 'Answer check ' + id + ','); } catch { a = null; }
+  try { a = sessionAnswer(row.session, 'Answer check ' + id + ',', since); } catch { a = null; }
   const read = fromSession(s, a);
   if (!read) return old;
   if (read.kind === 'answered') { row.answered = read; return read; }
@@ -173,7 +173,7 @@ function view(id, asker, statusOf, runsNow, sessionAnswer) {
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id, c.at) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
