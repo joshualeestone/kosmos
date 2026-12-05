@@ -1,6 +1,7 @@
 package io.kosmos.app
 
 import io.kosmos.app.shell.appDensity
+import io.kosmos.app.shell.boardSpOf
 import androidx.compose.ui.unit.Density
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.TextSizeLogic
@@ -255,7 +256,7 @@ class TextSizeLogicTest {
         for (f in listOf(0.875, 1.0, 1.125, 1.375, 1.6, 2.0)) {
             val app = appDensity(2.625f, f)
             val drawn = object : Density { override val density = 2.625f; override val fontScale = f.toFloat() }   // as a measure scope
-            val sp = with(app) { (TextSizeLogic.messageSize * fontScale).dp.toSp() }      // boardSp(messageSize)
+            val sp = app.boardSpOf(TextSizeLogic.messageSize)                            // what boardSp gives
             assertEquals("the message at $f draws at 13 times the factor", (13.0 * f).toFloat(), with(drawn) { sp.toDp().value }, 1e-3f)
             val fixed = with(app) { 24.dp.toSp() }                                       // exactSp(24.dp)
             assertEquals("a fixed glyph stays at 24 dp at $f", 24f, with(drawn) { fixed.toDp().value }, 1e-3f)

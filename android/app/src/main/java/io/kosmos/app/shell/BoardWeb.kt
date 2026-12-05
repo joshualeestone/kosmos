@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
@@ -106,10 +107,10 @@ class BoardWebViewClient(
 
 /**
  * kosmos#8046 text size (Liu Kang's review of #10041, item 2): reports the page's load progress. It is the WebView's
- * first chrome client, and a chrome client changes one thing besides: with none, a page's alert, confirm and prompt
- * are cancelled and a leave-page check lets the page go; with one that does not answer them, the WebView would show
- * its own dialogs. The board has shown none in the app so far, so they are answered here as before; showing them is
- * its own decision.
+ * first chrome client, and a chrome client changes more than the progress: with none, a page's alert, confirm and
+ * prompt are cancelled, a leave-page check lets the page go and a location request is refused; with one that does not
+ * answer them, the WebView would show its own dialogs and leave a location request waiting. The board has asked for
+ * none of these in the app so far, so they are answered here as before; changing that is its own decision.
  */
 class BoardChromeClient(private val onProgress: (Int) -> Unit) : WebChromeClient() {
     override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -120,6 +121,7 @@ class BoardChromeClient(private val onProgress: (Int) -> Unit) : WebChromeClient
     override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
     override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean { result.cancel(); return true }
     override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
+    override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
 }
 
 /**
@@ -218,20 +220,28 @@ class BoardTextSizeScript(
             return
         }
         // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it.
-        // Android does not promise progress is 100 when a finish arrives, so the skipped check waits for this load's
-        // progress to reach 100 ([progressed]) rather than for the next load (Liu Kang's review of #10041, item 2).
+        // Android does not promise progress is 100 when a finish arrives, so the skipped check waits for the page
+        // shown now to reach 100 ([progressed]) rather than for its next finish (Liu Kang's review of #10041, item 2).
         if (progress() < 100) { waiting = load; return }
+        probe(factor)
+    }
+
+    /** The WebView's progress for the page shown now (WebChromeClient.onProgressChanged): at 100, a check [afterLoad]
+     *  skipped since the current load started runs now, on the 100 it was given (not a second read of the progress,
+     *  which could lag the callback). A new load clears a waiting check. A finish for the previous load that arrives
+     *  after this one started is also counted as this load's, so this load may be probed twice, which is harmless: the
+     *  answer is idempotent. */
+    fun progressed(percent: Int, factor: Double) {
+        if (percent < 100 || waiting != load) return
+        probe(factor)
+    }
+
+    /** Asks the page shown now whether it is a rem board; the answer comes to [probeAnswered]. */
+    private fun probe(factor: Double) {
         waiting = null
         if (applied == null) applied = factor   // defensive: the WebView's factory arms it before the first load
         val asked = load
         webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }
-    }
-
-    /** The WebView's progress for the page shown now (WebChromeClient.onProgressChanged): at 100, a check [afterLoad]
-     *  skipped for this load runs now. A load started since has cleared it, so an older load's check never runs. */
-    fun progressed(percent: Int, factor: Double) {
-        if (percent < 100 || waiting != load) return
-        afterLoad(factor)
     }
 
     /** The probe's answer for load [asked]. Dropped when another load has started since; otherwise it uses the newest
@@ -242,8 +252,13 @@ class BoardTextSizeScript(
         if (asked != load) return
         val factor = applied ?: return
         remPage = TextSizeLogic.isRemPage(answer)
-        val kept = TextSizeLogic.rememberPx(pxPages, TextSizeLogic.pageKey(webView.url), !remPage)
-        if (kept != pxPages) { pxPages = kept; savePx(kept) }
+        // Only a clear answer is remembered: a probe that failed (null, an error) is px for this load, as before, but a
+        // rem board must not be saved as px by one bad answer and start its next load at the factor twice.
+        val clear = answer?.trim()
+        if (clear == "true" || clear == "false") {
+            val kept = TextSizeLogic.rememberPx(pxPages, TextSizeLogic.pageKey(webView.url), clear == "false")
+            if (kept != pxPages) { pxPages = kept; savePx(kept) }
+        }
         webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
         if (!remPage) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
         else webView.evaluateJavascript(TextSizeLogic.pageScript(factor, coordinatorOrigin), null)   // replaces its own element: idempotent

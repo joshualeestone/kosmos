@@ -155,7 +155,7 @@ class BoardTextSizeScriptTest {
         assertEquals(true, script.checkWaiting)
         script.progressed(90, 1.25)
         assertEquals("not yet", before, shadowOf(web).lastEvaluatedJavascript)
-        progress = 100
+        // The getter still reads 80 (it may lag the callback): the 100 the callback gave is what counts.
         script.progressed(100, 1.25)
         assertEquals("the probe is asked at 100", true, shadowOf(web).lastEvaluatedJavascript?.contains("s-sec-text") == true)
         assertEquals(false, script.checkWaiting)
@@ -232,5 +232,21 @@ class BoardTextSizeScriptTest {
         BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress },
             addStart = { js, _ -> off.add(js); androidx.webkit.ScriptHandler { } }).apply(1.25)
         assertEquals("a WebView without the feature adds none", emptyList<String>(), off)
+    }
+
+    /** Review of the follow-up: only a clear answer is remembered, so a failed probe on a rem board does not save it
+     *  as px (its next load would start at the factor under the board's own style). */
+    @Test fun aFailedProbeIsNotRemembered() {
+        var saved: List<String>? = null
+        val s = BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress }, savePx = { saved = it })
+        web.loadUrl("https://leo.kosmosplus.com/")
+        s.started(web.url, 1.25)
+        s.apply(1.25)
+        s.probeAnswered(null, s.currentLoad)
+        assertEquals("this load is treated as px", 125, web.settings.textZoom)
+        s.probeAnswered("null", s.currentLoad)
+        assertEquals("but nothing is saved", null, saved)
+        s.probeAnswered("false", s.currentLoad)
+        assertEquals("CONTROL: a clear px answer is saved", listOf("https://leo.kosmosplus.com/"), saved)
     }
 }

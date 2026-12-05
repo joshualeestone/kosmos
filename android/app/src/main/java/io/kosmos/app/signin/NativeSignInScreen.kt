@@ -1139,9 +1139,9 @@ private fun letBoardIn(macUrl: String, cookie: String) {
     }
 }
 
-/** Screen 10, as the iPhone's allowListSteps (SignInView.swift): the code, the computers one per row, and the way on. */
 /** The Allow step's list as the screen draws it (its theme, ground and padding), for the debug build's text size
- *  gallery: the list needs a signed-in account to reach on a phone. */
+ *  gallery: the list needs a signed-in account to reach on a phone. In main, not src/debug, because the theme and the
+ *  list are private to this file; it is a few lines of dead code in a release build. */
 @Composable
 internal fun AllowListPreview(state: AllowList.State) {
     SignInTheme {
@@ -1155,6 +1155,7 @@ internal fun AllowListPreview(state: AllowList.State) {
     }
 }
 
+/** Screen 10, as the iPhone's allowListSteps (SignInView.swift): the code, the computers one per row, and the way on. */
 @Composable
 private fun AllowListSteps(
     state: AllowList.State,

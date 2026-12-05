@@ -45,6 +45,16 @@ class TextSizeScopeGuardTest {
         assertTrue(scope, scope.contains("LocalDensity provides appDensity(density, factor)"))
     }
 
+    /** Review of the follow-up: the preview's message takes its size from boardSp (the board's linear size through
+     *  the font table); a plain sp would drift above 100%, and the size test cannot see which call the bubble makes. */
+    @Test fun thePreviewBubbleTakesTheBoardsSize() {
+        val panel = srcMain().walkTopDown().first { it.name == "TextSizePanel.kt" }.readText()
+        val bubble = panel.substringAfter("private fun Bubble(").substringBefore("\n}\n")
+        assertTrue(bubble, bubble.contains("fontSize = boardSp(TextSizeLogic.messageSize)"))
+        assertTrue(bubble, bubble.contains("lineHeight = boardSp(TextSizeLogic.messageLeading)"))
+        assertTrue("boardSp is the tested boardSpOf", panel.contains("internal fun boardSp(sp: Double): TextUnit = LocalDensity.current.boardSpOf(sp)"))
+    }
+
     @Test fun theGuardCanFail() {
         assertEquals(listOf("d.kt"), unwrapped(mapOf("d.kt" to "DatePickerDialog(onDismissRequest = {}) {}")))
         assertEquals(listOf("a.kt"), unwrapped(mapOf("a.kt" to "AlertDialog(onDismissRequest = {}) { Text(\"x\") }")))

@@ -181,8 +181,11 @@ object TextSizeLogic {
 
     /** Liu Kang's review of #10041, item 1: a page that answered px is remembered, so its next load starts with the
      *  zoom at the factor (as a px page needs) rather than at 100 until the after-load check, which made its text jump.
-     *  The key is the page's origin and path (an address's query and fragment do not change what the page is), or
-     *  null for an address that has no origin. */
+     *  The key is the page's origin and path (an address's query and fragment do not change what the page is, and are
+     *  never kept, so a pass in either is not written down), or null for an address that has no origin. It is taken
+     *  from the address when the probe answers; a page that changes its own address after it starts (history
+     *  pushState) is remembered under the new one, which its next load may not start with: it then changes once, as
+     *  an unknown page does. Kept in the app's own preferences (no backup), with the person's Macs' names. */
     fun pageKey(pageUrl: String?): String? {
         val origin = pageUrl?.let { SignIn.pageOrigin(it) } ?: return null
         val path = runCatching { java.net.URI(pageUrl).rawPath }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "/"

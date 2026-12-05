@@ -77,7 +77,8 @@ class TextSizeGalleryActivity : ComponentActivity() {
             androidx.compose.material3.Text("probe class=${d::class.java.simpleName} density=${d.density} fontScale=${d.fontScale} 20sp=${px}px measured=${measured}px",
                 style = androidx.compose.ui.text.TextStyle(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)))
             androidx.compose.material3.Text("Check your email", style = style, softWrap = false)
-            // As the preview asks for its size (boardSp): drawn, this should be as wide as the measured line above.
+            // As the preview asks for its size (boardSp): drawn, this is the linear width (20 sp times the factor at
+            // 1.0's width), wider than the lines above, which follow Android's font table above a scale of 1.03.
             androidx.compose.material3.Text("Check your email", style = style.copy(fontSize = io.kosmos.app.shell.boardSp(20.0), letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp)), softWrap = false)
         }
     }

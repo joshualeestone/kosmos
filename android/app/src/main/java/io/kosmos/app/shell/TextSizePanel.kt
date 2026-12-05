@@ -114,7 +114,10 @@ internal fun exactSp(dp: Dp): TextUnit = with(LocalDensity.current) { dp.toSp() 
 
 /** The sp that draws at exactly [sp] times the factor, as the board's rem text does: the preview's message size. */
 @Composable
-internal fun boardSp(sp: Double): TextUnit = with(LocalDensity.current) { exactSp((sp * fontScale).dp) }
+internal fun boardSp(sp: Double): TextUnit = LocalDensity.current.boardSpOf(sp)
+
+/** [boardSp] for a given density (the test calls this one). */
+internal fun Density.boardSpOf(sp: Double): TextUnit = (sp * fontScale).dp.toSp()
 
 /** The app's root: reads the phone's own scale, then draws everything under it at [TextSizeLogic.factor]. */
 @Composable
@@ -257,7 +260,7 @@ private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boo
     }
 }
 
-/** The board's chat bubble's shape and text (12 corner, 8 by 12 padding, 13 on 18 in sp so it follows the factor).
+/** The board's chat bubble's shape and text (12 corner, 8 by 12 padding, 13 on 18 times the factor, as [boardSp]).
  *  Its colours are the app's theme, not the board's, and its width is 85% of the panel, not of a conversation: the
  *  same text size as a direct message, not always the same line breaks (review 2). */
 @Composable
