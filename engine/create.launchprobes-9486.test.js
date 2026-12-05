@@ -118,3 +118,21 @@ test('kosmos#9486 slice 16 review 1: a fresh request never joins a read begun be
     assert.deepEqual([...(await later).running], ['ava']);
   });
 });
+
+test('kosmos#9486 slice 16: a question whose arguments cannot be built costs that probe only (no process.getuid, as on Windows)', () => {
+  const had = Object.getOwnPropertyDescriptor(process, 'getuid');
+  return withRunner((file, args) => {
+    if (args[0] === 'list') return { ok: true, stdout: LIST };
+    return { ok: true, stdout: DISABLED };
+  }, async () => {
+    Object.defineProperty(process, 'getuid', { value: undefined, configurable: true, writable: true });
+    try {
+      const got = await create.launchProbesForStatus(undefined, { fresh: true });
+      assert.deepEqual([...got.running], ['ava'], 'launchctl list was lost with print-disabled');
+      assert.deepEqual(got.disabled, { ok: false });
+      // CONTROL: the synchronous probes on the same machine answer the same way.
+      assert.deepEqual([...create.runningJobs()], ['ava']);
+      assert.deepEqual(create.disabledJobsResult(), { ok: false });
+    } finally { Object.defineProperty(process, 'getuid', had); }
+  });
+});
