@@ -21,9 +21,11 @@ Only CI's Xcode 26.6 can confirm it.
 ios/Kosmos) warns, and copy that names older versions stays ("Settings > Passwords before iOS 18", "needs iOS 17.4 or
 later"), now unreachable or moot. Warnings are not errors here; the copy goes with the code if the floor stays.
 
-**Margin on Xcode 26.6:** the 372 ms and "none at 300 ms" figures are Xcode 27's. Xcode 26.6 failed the old chain and
-the fix removes only two closures from it, so the margin there is unknown. Done means CI's 26.6 ui build and simulator
-build are green; if they are not, the next step is splitting body's chain into ViewModifiers.
+**Margin on Xcode 26.6:** moving two closures out was not enough: CI's 26.6 still timed out on body's chain (run
+47452958801, ContentView.swift:639). So body is now three computed views (bodyFirst, bodyMiddle, bodyLast), each
+holding its part of the chain in the original order, and the New Agent sheet's content is its own method. Measured
+here (Xcode 27, -warn-long-expression-type-checking=100): no part of the chain reaches 100 ms; the New Agent call
+alone takes about 200 ms, as it did inline. Done means CI's 26.6 ui build and simulator build are green.
 
 **Weakest premise:** that excluding phones which cannot run iOS 26 (iPhone XS and XR) costs nothing now. Nothing is on the App Store yet (#7352).
 
