@@ -68,7 +68,7 @@ test('kosmos#9950: once the second agent has written, its own next edit is quiet
   r.wrote('report.md', 'mona', T + 3 * MIN);
   assert.equal(r.ask('report.md', 'mona', T + 4 * MIN), null, 'the record is the second agent\'s now');
   const back = r.ask('report.md', 'kitty', T + 5 * MIN);
-  assert.equal(back && back.agent, 'mona', 'the first agent writing over the second one\'s work is not told');
+  assert.equal(back && back.agent, 'mona', 'the first agent going back over the second one\'s work was not told about it');
 });
 
 test('kosmos#9950: a write older than RECENT_OTHER_MS is not a few minutes ago', () => {

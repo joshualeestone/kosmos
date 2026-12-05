@@ -87,6 +87,35 @@ test('kosmos#9950: the second agent writing a project file the first wrote momen
   assert.match(back.hookSpecificOutput.additionalContext, /another agent, bob, wrote "summary\.md"/);
 });
 
+test('kosmos#9950: a call with no agent token (the session and folder lookup) is told too, and only another agent is named', async () => {
+  // As server.tokenwriter-8320.test.js does: a transcript under the agent's own folder lets agentFor name it by session.
+  const session = (name, id) => {
+    const flat = fs.realpathSync(path.join(process.env.AGENT_WORKFORCE_WORKERS, name)).replace(/[^A-Za-z0-9]/g, '-');
+    fs.mkdirSync(path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', flat), { recursive: true });
+    fs.writeFileSync(path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', flat, id + '.jsonl'), '{}\n');
+  };
+  session('amy', 'sess-amy-9950');
+  session('bob', 'sess-bob-9950');
+  require('./engine/undo').resetForTests();
+  const folder = project();
+  const file = path.join(folder, 'notes.md');
+  const keepNoToken = async (sess) => {
+    const res = await fetch(base + '/api/undo/keep?as=hook', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: file, cwd: folder, session: sess }) });
+    const text = await res.text();
+    await new Promise((done) => setImmediate(done));
+    return text;
+  };
+  assert.equal(await keepNoToken('sess-amy-9950'), '');
+  fs.writeFileSync(file, 'amy');
+  const got = await keepNoToken('sess-bob-9950');
+  assert.ok(got, 'the session lookup named no writer, or the notice did not fire');
+  assert.match(JSON.parse(got).hookSpecificOutput.additionalContext, /^Kosmos: another agent, amy, wrote "notes\.md"/);
+  // CONTROL: a session nobody owns names no writer, so nothing is said.
+  fs.writeFileSync(file, 'bob');
+  assert.equal(await keepNoToken('sess-nobody'), '');
+});
+
 test('kosmos#9950: without as=hook (the bridges, an older hook) the answer is the JSON it always was', async () => {
   const folder = project();
   const file = path.join(folder, 'plan.md');
