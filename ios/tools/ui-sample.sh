@@ -72,7 +72,7 @@ done
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
 #   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
-#   the first connect stays open (5 checks). The no-session one fails with the fix off by the chat closing (control
+#   the first connect stays open; and (review 2) one whose agent turns to an issue and moves in the list (6 checks). The no-session one fails with the fix off by the chat closing (control
 #   12-03). kosmos#9856: the plain, Kosmos+, brief-wait and first-connect ones read Debug marks for the page under the
 #   chat, and not only the chat staying open, since that does not depend on the fix here.
 # kosmos#8959: TextSetupUITests, "Use text messages instead" opening the number screen (no web page) and back, and the
