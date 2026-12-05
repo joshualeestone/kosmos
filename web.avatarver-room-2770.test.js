@@ -48,7 +48,9 @@ test('#2770: the room sender avatar URL carries the avatar version so a changed 
   const row = fnSrc('pjRoomRow');
   assert.match(
     row,
-    /\/avatar\?v='\s*\+\s*pjAvatarVer\(m\.from\)/,
+    /* kosmos#9672 slice 2: the address now comes from avatarSrc(name, version), which versions every route address it
+       returns (server.avatars-bundle-9672.test.js) and draws the bundle's picture only at this same version. */
+    /\/avatar\?v='\s*\+\s*pjAvatarVer\(m\.from\)|avatarSrc\(m\.from,\s*pjAvatarVer\(m\.from\)\)/,
     'the room sender avatar img must carry ?v=<version>; a bare URL never changes so setLive skips the repaint and the row keeps the old picture',
   );
   assert.doesNotMatch(

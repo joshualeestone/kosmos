@@ -77,6 +77,7 @@ function runPaintProjectTasks(project, showAll) {
   const doc = stubDoc();
   const src = [
     'let TK_SHOW_ALL = ' + (showAll ? 'true' : 'false') + ';',
+    'const AVATAR_BUNDLE = new Map();', fnSource('avatarFileKey'), fnSource('avatarSrc'),   // kosmos#9672: tkFace draws through avatarSrc
     fnSource('tkFace'), fnSource('tkSayPart'), fnSource('claimNotReported'), fnSource('taskClaimHtml'), fnSource('tkMemberName'),
     'let TK_LIST_HTML = null;',
     fnSource('taskNest'), fnSource('paintProjectTasks'),

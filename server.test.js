@@ -4196,7 +4196,11 @@ test('the board renderers hold the pack grammar: thresholds, states, parity, esc
        reads the CURRENT global -- declared far below this slice and so not
        captured. Inject CURRENT (null: no agent open in this isolated render) so
        a future card fixture with dmUnread > 0 does not throw ReferenceError. */
-    const api = new Function('CURRENT', script.slice(from, end) + '\n; return { card, lrow };')(null);
+    /* kosmos#9672: face() draws through avatarSrc, declared near the top of the page and so outside this slice. The
+       page's own avatarSrc goes in with an empty bundle, which draws the per-agent route exactly as before the bundle. */
+    const pg = require('./test-support/page');
+    const pics = pg.liftAll(script, ['avatarFileKey', 'avatarSrc']);
+    const api = new Function('CURRENT', 'AVATAR_BUNDLE', pics + '\n' + script.slice(from, end) + '\n; return { card, lrow };')(null, new Map());
     /**
      * A copy of a row with something changed, still strict.
      *
