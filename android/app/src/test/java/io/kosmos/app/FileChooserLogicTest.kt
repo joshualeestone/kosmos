@@ -87,6 +87,10 @@ class FileChooserLogicTest {
         // Its neighbours: a known photo type, and a wildcard, stay in the photo picker.
         assertEquals(Picker.Photos(Media.IMAGES, "image/heic", false), pick("image/heic"))
         assertEquals(Picker.Photos(Media.VIDEOS, null, false), pick("video/*"))
+        // A spelling Android never reports is mapped first: it narrows to the real type, not an empty filter.
+        assertEquals(Picker.Photos(Media.IMAGES, "image/jpeg", false), pick("image/jpg"))
+        assertEquals(Picker.Photos(Media.IMAGES, "image/png", false), pick("image/x-png, image/png"))
+        assertEquals(Picker.Photos(Media.VIDEOS, "video/quicktime", false), pick("video/mov"))
         // Every type the board's own picture inputs use is one the photo picker shows.
         listOf("image/png", "image/jpeg", "image/webp", "image/gif").forEach { assertTrue(it, it in FileChooserLogic.PHOTO_TYPES) }
     }

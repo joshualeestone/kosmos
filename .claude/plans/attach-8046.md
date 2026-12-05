@@ -60,14 +60,19 @@ instructions import, the org chart.
 - The document picker asks only for openable files (CATEGORY_OPENABLE), which androidx's OpenDocument does not add (read
   from its 1.9.2 bytecode), so a virtual file such as a Google Doc in Drive is not offered to the page as a file it
   cannot read; Chromium's own chooser does the same. Pinned by the Robolectric OpenableDocumentTest, with the stock
-  contract as its control (iter 7). The photo pickers get it too: on API 24 to 29 without a photo picker androidx falls
+  contract as its control (iter 7). The photo pickers get it too: on a phone with no photo picker (below API 30, or 30 to 32 without
+  the SDK extension, with no fallback picker) androidx falls
   back to the same plain ACTION_OPEN_DOCUMENT (read from its bytecode). One function adds the category to that intent
   only; the fallback branch itself is not driven in a test, since only SDK 35 and 36 Robolectric jars are on this Mac
   (iter 8).
 - An exact image or video type the photo picker does not index (an SVG) goes to the document picker filtered to the
   accept's types, since an empty photo picker is a dead end (PHOTO_TYPES, iter 9). The list is reasoned, not
   measured, and kept to types the picker plainly holds; a type left off only costs the filtered document picker (iter 10).
-  Challenge-loop round numbers live here, not in source comments (iter 10). Rejected: sending every exact list
+  Challenge-loop round numbers live here, not in source comments (iter 10).
+- Common spellings Android never reports (image/jpg, image/pjpeg, image/x-png, video/mov) are mapped to the reported
+  type first, so a filter on one is not an empty picker (ALIASES, iter 11).
+- The avatar input's list leaves out GIF but opens the photo picker for all images, so a GIF can be chosen there; the
+  board keeps it uncropped and the save takes GIF, so it works (iter 11). Rejected: sending every exact list
   there, which would take the board's own picture inputs away from the person's photos.
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.

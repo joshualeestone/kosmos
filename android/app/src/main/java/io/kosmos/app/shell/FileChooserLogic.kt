@@ -91,12 +91,22 @@ object FileChooserLogic {
         return Picker.Documents(if (ANY in tokens) listOf(ANY) else tokens, multiple)
     }
 
-    /** The accept list split, trimmed, lower-cased and de-duplicated, blanks dropped, in the order given. */
+    /**
+     * Spellings a page may write that Android never reports, mapped to the type it does report, so a filter on one is
+     * not a filter that matches nothing.
+     */
+    val ALIASES = mapOf(
+        "image/jpg" to "image/jpeg", "image/pjpeg" to "image/jpeg", "image/x-png" to "image/png",
+        "video/mov" to "video/quicktime",
+    )
+
+    /** The accept list split, trimmed, lower-cased, aliases mapped and de-duplicated, blanks dropped, in order given. */
     fun tokens(acceptTypes: List<String?>?): List<String> =
         (acceptTypes ?: emptyList())
             .flatMap { (it ?: "").split(',') }
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
+            .map { ALIASES[it] ?: it }
             .distinct()
 
     /**
@@ -109,7 +119,7 @@ object FileChooserLogic {
     class OneAnswer<T> {
         private var waiting: ((T?) -> Unit)? = null
 
-        val isWaiting: Boolean get() = waiting != null
+        internal val isWaiting: Boolean get() = waiting != null
 
         /** Holds [callback] as the one waiting, first answering an earlier unanswered one with null. */
         fun begin(callback: (T?) -> Unit) {
