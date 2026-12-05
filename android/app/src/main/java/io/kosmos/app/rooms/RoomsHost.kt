@@ -61,11 +61,12 @@ fun roomsPressReachesBoard(pressed: AppTabs.Tab, list: Rooms.ListState): Boolean
     !(pressed == AppTabs.Tab.PROJECTS && list.handBack)
 
 /**
- * The board page opened from Projects has just closed with the list covering again ([wasOver] to not [boardOver]): the
- * WebView is moved off it, so a room page left hidden under the list never marks posts seen, and its load state is not
- * the tab's.
+ * The board page opened from Projects has just closed ([wasOver] to not [boardOver]) with a native list covering the
+ * WebView ([covered]: the Projects list, or the Agents list when the press went there): the WebView is moved off it, so
+ * a room page left hidden under a list never marks posts seen, and its load state is not the tab's. Closed onto a tab
+ * where the WebView shows, it is left to that tab's press.
  */
-fun roomsReloadUnderList(wasOver: Boolean, boardOver: Boolean, listShown: Boolean): Boolean = wasOver && !boardOver && listShown
+fun roomsReloadUnderList(wasOver: Boolean, boardOver: Boolean, covered: Boolean): Boolean = wasOver && !boardOver && covered
 
 /**
  * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in

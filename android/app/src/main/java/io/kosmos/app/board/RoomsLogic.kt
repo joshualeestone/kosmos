@@ -253,8 +253,8 @@ object Rooms {
         fun shown(s: String) = names[s] ?: s
         fun silentFor(id: String): List<String> = (silentRaw?.get(id) as? List<*>).orEmpty().mapNotNull { (it as? String)?.let(::shown) }
         val rows = mutableListOf<Row>()
-        raw.forEachIndexed { i, r ->
-            val row = r as? Map<*, *> ?: return@forEachIndexed
+        raw.forEach { r ->
+            val row = r as? Map<*, *> ?: return@forEach
             val atRaw = row["at"] as? String
             val at = Agents.isoDate(atRaw)
             // A Kosmos line carries no id: the Mac's `key` (its place in the room) is its identity, so a re-read page
@@ -266,20 +266,20 @@ object Rooms {
                 ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${listOf("text", "from", "because").joinToString("\u0000") { (row[it] as? String).orEmpty() }}")
             when (row["kind"]) {
                 "post" -> {
-                    val id = row["id"] as? String ?: return@forEachIndexed
-                    val words = row["text"] as? String ?: return@forEachIndexed
+                    val id = row["id"] as? String ?: return@forEach
+                    val words = row["text"] as? String ?: return@forEach
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id))
                 }
                 "external" -> {
-                    val words = row["text"] as? String ?: return@forEachIndexed
+                    val words = row["text"] as? String ?: return@forEach
                     rows += Row(
                         row["id"] as? String ?: fallbackId, at, Kind.EXTERNAL, row["from"] as? String, false, words,
                         externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true,
                     )
                 }
                 "note" -> {
-                    val words = text(row["text"]) ?: return@forEachIndexed
+                    val words = text(row["text"]) ?: return@forEach
                     rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words)
                 }
                 "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback)

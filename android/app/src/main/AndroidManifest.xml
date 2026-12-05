@@ -29,7 +29,11 @@
         <activity
             android:name="io.kosmos.app.MainActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/KosmosLauncherTheme">
+            <!-- adjustResize (kosmos#8046): below Android 15 the window is not edge-to-edge, so Compose's imePadding
+                 sees no keyboard; the window resizing is what keeps the Projects room's box above the keyboard there
+                 (and its header on screen, where adjustPan would slide it off). -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

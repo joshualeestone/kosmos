@@ -114,6 +114,10 @@ Mac. The plan's device list below is what still needs a phone.
   hidden there never marks posts seen); check that the reload is not seen as a flash.
 - One not-confirmed post is remembered per room (the iPhone keeps a list): a second one replaces the first, whose words
   are then never cleared if it turns up later. Named, not ported in this piece.
+- The keyboard below Android 15 (not edge-to-edge): the manifest's adjustResize resizes the window, so the box stays
+  above the keyboard and the header on screen; on 15+ imePadding does it. Both paths need a look.
+- An earlier-page cursor that no longer names a row (an archive move, deferred above) answers 400: Try again keeps
+  failing until a newest read replaces the rows. Named with the archive-move deferral, not fixed here.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

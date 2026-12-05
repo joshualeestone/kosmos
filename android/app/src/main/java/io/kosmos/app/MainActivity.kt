@@ -128,13 +128,13 @@ private fun BoardHost(session: String?) {
     val roomsBoardOver by rooms.boardOver.collectAsState()
     val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver)
     val nativeShown = listShown || roomsShown
-    // The board page opened from Projects closed with the list covering again: the WebView is moved off that page to
+    // The board page opened from Projects closed with a native list covering the WebView: it is moved off that page to
     // the board's Projects page. A room's page left under the list could mark posts seen the person never saw (the
     // board marks a visible room seen, and whether a hidden WebView reports hidden is not certain), and its load (a
     // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
     var roomsWasOver by remember { mutableStateOf(false) }
-    LaunchedEffect(roomsBoardOver, roomsShown) {
-        if (roomsReloadUnderList(roomsWasOver, roomsBoardOver, roomsShown)) {
+    LaunchedEffect(roomsBoardOver, nativeShown) {
+        if (roomsReloadUnderList(roomsWasOver, roomsBoardOver, covered = nativeShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
             webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it) } }
         }

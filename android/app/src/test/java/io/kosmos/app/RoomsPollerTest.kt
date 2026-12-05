@@ -411,8 +411,8 @@ class RoomsPollerTest {
     }
 
     @Test fun theBoardPageUnderTheListIsReloadedOnlyOnTheCloseThatUncoversIt() {
-        assertTrue(io.kosmos.app.rooms.roomsReloadUnderList(wasOver = true, boardOver = false, listShown = true))
-        assertFalse("closed onto another tab (its own press script drives the page)", io.kosmos.app.rooms.roomsReloadUnderList(true, false, listShown = false))
+        assertTrue("the Projects list, or the Agents list a press went to, covers it", io.kosmos.app.rooms.roomsReloadUnderList(wasOver = true, boardOver = false, covered = true))
+        assertFalse("closed onto a tab where the WebView shows (its own press drives the page)", io.kosmos.app.rooms.roomsReloadUnderList(true, false, covered = false))
         assertFalse("still open", io.kosmos.app.rooms.roomsReloadUnderList(true, true, true))
         assertFalse("no page was open", io.kosmos.app.rooms.roomsReloadUnderList(false, false, true))
     }

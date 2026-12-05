@@ -215,7 +215,7 @@ class RoomsPoller(
     suspend fun loadOlder(mac: String) {
         val state = _room.value ?: return
         if (!Rooms.canLoadOlder(state)) return
-        val cursor = state.older!!.cursor!!
+        val cursor = state.older?.cursor ?: return
         val gen = macGen
         _room.value = state.copy(loadingOlder = true, olderFailed = false)
         var landed = false
