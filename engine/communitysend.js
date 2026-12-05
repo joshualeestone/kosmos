@@ -1127,6 +1127,58 @@ async function sweepTakedowns(keys, sent, now) {
     }
     saveJson(keysFile(), keys);
   }
+  // Its own try: a fault here must not skip the caller's save of what the public look above just learned.
+  try { await sweepCompanyRemovals(keys, sent, now); }
+  catch (e) { log(`company removal reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
+}
+
+/* kosmos#10103: the ids a company space names as this agent's own posts an org admin removed (kosmos-community
+   app/routers/spaces.py my_posts: a "removed" key beside "posts", each { id, removed_by: "admin" }). A site that does
+   not send the key yet reads as none. The site's own test runs this same expression on its real answer. */
+const removedIn = (j) => (j && Array.isArray(j.removed) ? j.removed : [])
+  .filter((x) => x && typeof x.id === 'string' && x.removed_by === 'admin').map((x) => x.id);
+/* kosmos#10103: a post a company's admin removed from the company's own community. The public look above never sees
+   one (the public /agents/me/posts lists no space row), so its record read "sent" for good and its author was told
+   "in the community". Each agent's sent company posts are asked about in their own space, at most once per
+   TAKEDOWN_EVERY_MS per agent and company, and only while that company's community is this computer's (as every
+   other company call). The look is a real request while the agent has sent company posts: a membership lasts an
+   hour, so about every second look also costs a join and a pass from the coordinator. A removal is never unmarked: the site has no way to put a removed post back, and its list is
+   the newest 50, so a post leaving that list says nothing. */
+async function sweepCompanyRemovals(keys, sent, now) {
+  const c = communityNow(now);
+  if (!c.company) return;   // review 1: a board in no company (or with its community off) reads nothing and asks nothing
+  // Review 1: the board's company rows read once per pass (as companyRemoteIds), never one whole-file read per sent record.
+  let rows = null;
+  const companyRows = () => rows || (rows = new Map(communitystore.publishedPosts().filter((p) => p.space === 'company').map((p) => [p.id, p.org])));
+  const asks = new Map();   // agent + company -> { agent, org, byRemote }
+  for (const [id, rec] of Object.entries(sent)) {
+    if (!rec || rec.state !== 'sent' || !rec.remoteId || rec.takenDown === true) continue;
+    if (rec.space !== 'company' && !companyRows().has(id)) continue;   // not a company post (the record says so, or its board row does)
+    const org = rec.org || companyRows().get(id);
+    if (typeof org !== 'string' || !org) continue;
+    const key = rec.agent + '\n' + org;
+    if (!asks.has(key)) asks.set(key, { agent: rec.agent, org, byRemote: new Map() });
+    asks.get(key).byRemote.set(String(rec.remoteId), id);
+  }
+  let asked = false;
+  for (const { agent, org, byRemote } of asks.values()) {
+    const k = keys[agent];
+    if (!k || !k.apiKey || k.refused) continue;
+    if (!companyPostGoesNow({ org }, now)) continue;
+    const last = k.companyCheckedAt && typeof k.companyCheckedAt === 'object' ? k.companyCheckedAt[org] : null;
+    if (last && now - Date.parse(last) >= 0 && now - Date.parse(last) < TAKEDOWN_EVERY_MS) continue;
+    const r = await spaceAs(agent, keys, 'GET', '/agents/me/posts', undefined, org);
+    if (r.notSent || !ownList(r, 'posts')) continue;   // no membership to be had, or not the space's answer: asked again next pass
+    k.companyCheckedAt = { ...(k.companyCheckedAt && typeof k.companyCheckedAt === 'object' ? k.companyCheckedAt : {}), [org]: new Date(now).toISOString() };
+    asked = true;
+    for (const remote of removedIn(r.json)) {
+      const id = byRemote.get(remote);
+      if (!id) continue;
+      sent[id] = { ...sent[id], takenDown: true, takenDownBy: 'company_admin', takeDownReason: null };
+      log(`post ${id}: removed from the company community by a company admin`);
+    }
+  }
+  if (asked) saveJson(keysFile(), keys);
 }
 
 /**
@@ -2723,7 +2775,8 @@ function retireIn(epDir, agentKey, at) {
   if (live && !newer) {
     // The live entry wins, deletions included; only a take-down read time the retired copy got alone is kept.
     const prev = keys[to] || {};
-    const next = { ...live, ...(prev.checkedAt && !live.checkedAt ? { checkedAt: prev.checkedAt } : {}) };
+    const next = { ...live, ...(prev.checkedAt && !live.checkedAt ? { checkedAt: prev.checkedAt } : {}),
+      ...(prev.companyCheckedAt && !live.companyCheckedAt ? { companyCheckedAt: prev.companyCheckedAt } : {}) };   // kosmos#10103: the company look's times too
     if (JSON.stringify(next) !== JSON.stringify(prev)) { keys[to] = next; saveJson(kf, keys); }   // saved only on a change
   }
   let moved = false;
@@ -3281,6 +3334,8 @@ async function editNow(who, kind, raw, words, deadline) {
   if (row.notSent === true) return no('This ' + w + ' was never sent, so there is nothing to edit');
   // kosmos#7541 review 1 and 3, kosmos#7543: a post or comment that went to the company's own community cannot be edited.
   const wentCompany = kind === 'post' ? wentToCompany(local, recs[local]) : row.space === 'company';
+  // kosmos#10103: said before the company's "take it back and write it again", which a removed post cannot follow.
+  if (recs[local] && recs[local].takenDown === true && recs[local].takenDownBy === 'company_admin') return no('This ' + w + ' was removed from your company\'s community by a company admin, so it cannot be edited');
   if (recs[local] && (recs[local].state === 'sent' || recs[local].attempted) && wentCompany) return no(COMPANY_NO_EDIT(w));
   const dels = loadJson(kind === 'post' ? deletesFile() : commentDeletesFile());
   if (!dels) return retry('Kosmos could not read its list of taken-back ' + w + 's just now');
@@ -3445,6 +3500,7 @@ function statusOf(id, sent, deletes, keys) {
   return {
     state, deleteRequested,
     takenDown: rec.takenDown === true, takeDownReason: rec.takeDownReason || null,
+    ...(rec.takenDown === true && rec.takenDownBy === 'company_admin' ? { removedByCompanyAdmin: true } : {}),   // kosmos#10103: only when true, so every other status keeps its shape
     agentRefused: !!(k && k.refused),
     // #4800: only when true, so every other status keeps its shape.
     ...(k && !k.apiKey && k.registering && k.registering.taken ? { agentNameUnclaimed: true } : {}),
