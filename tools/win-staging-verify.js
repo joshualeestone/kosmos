@@ -368,10 +368,13 @@ async function verifyStagedBuild({
 async function checkStagedSetup({ setupBase, version, fetchImpl, caps, log }) {
   const name = `setup-${version}.ps1`;
   const url = `${setupBase}/${name}`;
+  // A 401 or 403 says the host will not serve this key to us (a wrong KOSMOS_WIN_SETUP_BASE, a bucket rule), not that
+  // the build is wrong, so it is cannot tell, like a 5xx: a fail record would need --force-rewrite to undo.
+  const saysNothing = (got) => !got.ok && (got.transient || got.status === 401 || got.status === 403);
   const script = await fetchWithCaps(url, { fetchImpl, maxBytes: caps.setupBytes, timeoutMs: caps.smallTimeoutMs, log });
-  if (!script.ok && script.transient) return { transient: script.error };
+  if (saysNothing(script)) return { transient: script.error };
   const side = await fetchWithCaps(`${url}.sha256`, { fetchImpl, maxBytes: caps.sidecarBytes, timeoutMs: caps.smallTimeoutMs, log });
-  if (!side.ok && side.transient) return { transient: side.error };
+  if (saysNothing(side)) return { transient: side.error };
   if (!script.ok && script.status === 404 && !side.ok && side.status === 404) {
     return { result: 'pass', detail: `no ${name} was staged with this build (${url} and its .sha256 answer 404), so setup.ps1 stays as it is at promote`, setupSha: 'none' };
   }
