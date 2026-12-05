@@ -331,7 +331,8 @@ test('review 1 and 2: `kosmos project show` says when posts in the room leave th
 test('review 3: the look at the file is taken before the hook is answered, and the record is written from that look', () => {
   const SRC = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const at = SRC.indexOf("const seenBefore = require('./engine/filewriters').lookBefore(body.path);");
-  const answer = SRC.indexOf('sendJson(res, 200, undo.keep(body.path,', at);
+  // kosmos#9950 moved the copy into `kept`, answered a few lines down (as JSON, or as the hook's text); the look still comes first.
+  const answer = SRC.indexOf('const kept = undo.keep(body.path,', at);
   const later = SRC.indexOf('setImmediate(() => {', answer);
   const used = SRC.indexOf('seenBefore ? { statOf: () => seenBefore } : {}', later);
   assert.ok(at > 0 && answer > at && later > answer && used > later && used - later < 600, 'the look is not taken before the answer, or the record does not use it: ' + [at, answer, later, used].join(' '));
