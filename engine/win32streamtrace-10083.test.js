@@ -27,6 +27,8 @@ function setup() {
   return { dir, clock, file: path.join(dir, 'homer.jsonl'), flag: path.join(dir, 'homer.on') };
 }
 const LOST = { lost: ['k1'] };
+/** The recorded lines, without the trace-on line that opens each run of the flag. */
+function linesOf(file) { return fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call !== 'trace-on'); }
 const SECRET = 'the words a person wrote, never to be kept';
 const assistant = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: SECRET }, { type: 'text', text: SECRET }] }, session_id: 'abc' };
 
@@ -61,7 +63,9 @@ test('on: each call recorded in order with its time, shapes only, and never a wo
   const text = fs.readFileSync(s.file, 'utf8');
   assert.ok(!text.includes('never to be kept'), 'no words');
   assert.ok(!text.includes('sid-secret') && !text.includes('toolu_x'), 'no ids');
-  const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(JSON.parse(text.split('\n')[0]).call, 'trace-on', 'the record says where it begins');
+  assert.strictEqual((text.match(/trace-on/g) || []).length, 1);
+  const lines = linesOf(s.file);
   assert.deepStrictEqual(lines.map((l) => l.call), ['started', 'wrote', 'wroteUntracked', 'event', 'event', 'event', 'event', 'rekey', 'stopped']);
   assert.strictEqual(lines[0].pid, 4242);
   assert.strictEqual(lines[0].sid, true, 'only whether a session id came');
@@ -83,7 +87,7 @@ test('turned on while running: recorded from the next flag check, with no restar
   assert.strictEqual(fs.existsSync(s.file), false);
   s.clock.step(FLAG_CHECK_MS);
   p.wrote();
-  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+  assert.strictEqual(linesOf(s.file).length, 1);
 });
 
 test('a trace that cannot be written changes nothing else', () => {
@@ -103,19 +107,19 @@ test('shapeOf survives odd events', () => {
   assert.deepStrictEqual(shapeOf({ type: 'user', message: { content: SECRET } }), { type: 'user', blocks: ['string'] });
 });
 
-test('stops at its cap with one last line, and starts over when turned off and on', () => {
+test('stops at its cap with one last line; a deleted file starts over once the flag is back', () => {
   const s = setup();
   fs.writeFileSync(s.flag, '');
   const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 200 });
   for (let i = 0; i < 20; i += 1) p.wrote();
-  const lines = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const lines = linesOf(s.file);
   assert.strictEqual(lines[lines.length - 1].call, 'trace-full');
   assert.strictEqual(lines.filter((l) => l.call === 'trace-full').length, 1);
   const before = lines.length;
   fs.rmSync(s.flag); s.clock.step(FLAG_CHECK_MS); p.wrote();
   fs.rmSync(s.file); fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); p.wrote();
   assert.ok(before > 1);
-  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+  assert.strictEqual(linesOf(s.file).length, 1);
 });
 
 test('a full file deleted while the flag stays on starts over at the next check', () => {
@@ -129,7 +133,7 @@ test('a full file deleted while the flag stays on starts over at the next check'
   assert.strictEqual(fs.existsSync(s.file), false);
   s.clock.step(FLAG_CHECK_MS);
   p.wrote();
-  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+  assert.strictEqual(linesOf(s.file).length, 1);
 });
 
 test('flag off: an event is never shaped (no cost but the clock)', () => {
@@ -151,8 +155,8 @@ test('a tool call and its result pair up by a small number, never by the id', ()
   p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_AAA' }] } });
   const text = fs.readFileSync(s.file, 'utf8');
   assert.ok(!/toolu_|never to be kept/.test(text));
-  const b = text.trim().split('\n').map((l) => JSON.parse(l).blocks);
-  assert.deepStrictEqual(b, [['tool_use#1', 'tool_use#2'], ['tool_result>2'], ['tool_result>3'], ['tool_result>1']]);
+  const b = linesOf(s.file).map((l) => l.blocks);
+  assert.deepStrictEqual(b, [['tool_use#1:unnamed', 'tool_use#2:unnamed'], ['tool_result>2'], ['tool_result>3'], ['tool_result>1']]);
 });
 
 test('the refusal flags the publisher reads are kept as flags', () => {
@@ -161,7 +165,7 @@ test('the refusal flags the publisher reads are kept as flags', () => {
   const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
   p.event({ type: 'assistant', error: 'authentication_failed', message: { is_api_error_message: true, content: [] } });
   p.event({ type: 'result', is_error: true, api_error: { message: SECRET } });
-  const [a, r] = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const [a, r] = linesOf(s.file);
   assert.strictEqual(a.apiErrMsg, true); assert.strictEqual(a.authFailed, true);
   assert.strictEqual(r.apiError, true); assert.strictEqual(r.is_error, true);
   assert.ok(!JSON.stringify(r).includes('never to be kept'));
@@ -174,7 +178,7 @@ test('restarting keeps only whether earlier messages carry over', () => {
   const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
   p.restarting({ keepEarlier: true, why: SECRET });
   p.restarting();
-  const l = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+  const l = linesOf(s.file);
   assert.deepStrictEqual(l.map((x) => x.keepEarlier), [true, false]);
   assert.ok(!JSON.stringify(l).includes('never to be kept'));
   assert.strictEqual(calls[0][1].keepEarlier, true, 'the publisher still gets the argument');
@@ -194,7 +198,7 @@ test('full stays full: exactly one marker, never past the cap, however long it r
   const text = fs.readFileSync(s.file, 'utf8');
   assert.strictEqual((text.match(/trace-full/g) || []).length, 1);
   assert.ok(Buffer.byteLength(text) <= max, Buffer.byteLength(text) + ' bytes');
-  const p2 = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: Buffer.byteLength(text) });   // a restart on a full file
+  const p2 = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: max });   // a restart on a full file, same cap
   p2.wrote(); s.clock.step(FLAG_CHECK_MS); p2.wrote();
   assert.strictEqual(fs.readFileSync(s.file, 'utf8'), text);
 });
@@ -202,4 +206,58 @@ test('full stays full: exactly one marker, never past the cap, however long it r
 test('the supervisor wraps its one production publisher in the trace', () => {
   const src = fs.readFileSync(path.join(__dirname, 'win32supervisor.js'), 'utf8');
   assert.match(src, /stream:\s*require\('\.\/win32streamtrace'\)\.traced\(spec\.name,\s*require\('\.\/win32streamstate'\)\.publisher\(spec\.name,/);
+});
+
+test('the usage-limit reading is kept, and never its words', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 1796500000, rateLimitType: 'five_hour', note: SECRET } });
+  p.event({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: '2026-12-05T20:00:00Z' } });
+  const [a, b] = linesOf(s.file);
+  assert.deepStrictEqual(a.limit, { status: 'rejected', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 1796500000, rateLimitType: 'five_hour' });
+  assert.deepStrictEqual(b.limit, { status: 'allowed', resetsAt: Date.parse('2026-12-05T20:00:00Z') });
+  assert.ok(!fs.readFileSync(s.file, 'utf8').includes('never to be kept'));
+});
+
+test('a sign-in error result is told from an ordinary one, as a yes or no', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.event({ type: 'result', is_error: true, result: 'Invalid API key \u00b7 Please run /login', api_error_status: 401 });
+  p.event({ type: 'result', is_error: true, api_error: { status: 401 } });
+  p.event({ type: 'result', is_error: true, result: 'Something else went wrong ' + SECRET });
+  const [a, b, c] = linesOf(s.file);
+  assert.strictEqual(a.apiErrorStatus, 401); assert.strictEqual(a.signInText, true);
+  assert.strictEqual(b.status401, true);
+  assert.strictEqual(c.signInText, undefined); assert.strictEqual(c.status401, undefined);
+  const text = fs.readFileSync(s.file, 'utf8');
+  assert.ok(!/never to be kept|login/i.test(text));
+});
+
+test('every block is kept, past fifty, so each result closes its call', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  const uses = []; for (let i = 0; i < 60; i += 1) uses.push({ type: 'tool_use', id: 'toolu_' + i, name: 'Bash' });
+  p.event({ type: 'assistant', message: { content: uses } });
+  const [l] = linesOf(s.file);
+  assert.strictEqual(l.blocks.length, 60);
+  assert.strictEqual(l.blocks[59], 'tool_use#60');
+});
+
+test('a new process starts its tool-call numbers over; a rekey says whether the session changed', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.started(1, 'sid-one');
+  p.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_A', name: 'Bash' }] } });
+  p.rekey('sid-one');
+  p.rekey('sid-two');
+  p.started(2, 'sid-three');
+  p.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_B', name: 'Bash' }] } });
+  p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_A' }] } });   // the old process's call
+  const l = linesOf(s.file);
+  assert.deepStrictEqual(l.map((x) => x.blocks || x.same), [undefined, ['tool_use#1'], true, false, undefined, ['tool_use#2'], ['tool_result>3']]);
+  assert.ok(!/sid-|toolu_/.test(fs.readFileSync(s.file, 'utf8')));
 });

@@ -17,7 +17,12 @@
  *
  * The file stops growing at MAX_BYTES (one last line says so); delete it, or the flag, to start over.
  * Nothing here can stop the publisher: every trace failure is swallowed, and the call goes through.
- * With the flag off, a call costs one clock read (and a file check every FLAG_CHECK_MS) and nothing else.
+ * With the flag off, a call costs one clock read (and a file check every FLAG_CHECK_MS) and nothing else. With it on,
+ * each call is one synchronous append on the supervisor's own thread: fine for a capture of hours, not to leave on.
+ *
+ * Replaying: start from a `started` line (a `trace-on` line marks where the record begins; one turned on mid-process
+ * has calls already open that it never saw). Two supervisors overlapping on one agent (a moment during a restart)
+ * would interleave in the same file; the times still order them.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +37,6 @@ function traceDir() { return path.join(store.ROOT, 'win32-trace'); }
    '?', so "never words" holds by construction, whatever a runner puts there. */
 const WORD = /^[A-Za-z0-9_.-]{1,40}$/;
 function word(v) { return typeof v === 'string' && WORD.test(v) ? v : '?'; }
-const IDS_MAX = 10000;   // tool-call ordinals kept per tracer; past it the map starts over (ordinals keep counting)
 
 /**
  * The shape of one stream event, with nothing anyone wrote in it. `ordinal(id)`, when given, turns a tool call's id into
@@ -46,11 +50,13 @@ function shapeOf(e, ordinal) {
   const m = e.message && typeof e.message === 'object' ? e.message : null;
   if (m && typeof m.stop_reason === 'string') s.stop = word(m.stop_reason);
   if (m && Array.isArray(m.content)) {
-    s.blocks = m.content.slice(0, 50).map((c) => {
+    /* Every block (no cut), so each tool result in a replay closes its call. A tool_use keeps whether it had a name
+       (the publisher's step is null without one), never the name. */
+    s.blocks = m.content.map((c) => {
       const t = c && typeof c.type === 'string' ? word(c.type) : '?';
-      if (typeof ordinal !== 'function' || !c) return t;
-      if (t === 'tool_use' && typeof c.id === 'string') return t + '#' + ordinal(c.id);
-      if (t === 'tool_result' && typeof c.tool_use_id === 'string') return t + '>' + ordinal(c.tool_use_id);
+      if (!c) return t;
+      if (t === 'tool_use') return t + (typeof ordinal === 'function' && typeof c.id === 'string' ? '#' + ordinal(c.id) : '') + (typeof c.name === 'string' && c.name ? '' : ':unnamed');
+      if (t === 'tool_result' && typeof ordinal === 'function' && typeof c.tool_use_id === 'string') return t + '>' + ordinal(c.tool_use_id);
       return t;
     });
   } else if (m && typeof m.content === 'string') s.blocks = ['string'];
@@ -59,6 +65,33 @@ function shapeOf(e, ordinal) {
   if (e.is_api_error_message === true || e.isApiErrorMessage === true || (m && (m.is_api_error_message === true || m.isApiErrorMessage === true))) s.apiErrMsg = true;
   if (e.error === 'authentication_failed') s.authFailed = true;
   if (e.api_error) s.apiError = true;
+  /* The sign-in reading (signInAfterEvent): the status numbers, and whether the result's or api_error's text reads as a
+     sign-in error, worked out here as a yes or no; the text itself is never kept. */
+  if (e.type === 'result') {
+    if (Number.isInteger(e.api_error_status)) s.apiErrorStatus = e.api_error_status;
+    if (e.api_error && typeof e.api_error === 'object' && (e.api_error.status === 401 || e.api_error.statusCode === 401)) s.status401 = true;
+    if (e.is_error === true) {
+      try {
+        const { isStreamSignInError } = require('./claudesignintext');
+        let apiText = '';
+        try { apiText = e.api_error && typeof e.api_error === 'object' ? JSON.stringify(e.api_error) : (typeof e.api_error === 'string' ? e.api_error : ''); } catch { apiText = ''; }
+        if (isStreamSignInError(typeof e.result === 'string' ? e.result : '') || isStreamSignInError(apiText)) s.signInText = true;
+      } catch { /* not knowable: left out */ }
+    }
+  }
+  /* The usage-limit reading (limitAfterEvent): its status, the overage signs, the reset time and the limit's kind. */
+  if (e.type === 'rate_limit_event' && e.rate_limit_info && typeof e.rate_limit_info === 'object') {
+    const i = e.rate_limit_info;
+    const r = {};
+    if (typeof i.status === 'string') r.status = word(i.status);
+    if (i.isUsingOverage === true) r.isUsingOverage = true;
+    if (i.overageInUse === true) r.overageInUse = true;
+    if (typeof i.overageStatus === 'string') r.overageStatus = word(i.overageStatus);
+    if (typeof i.resetsAt === 'number' && Number.isFinite(i.resetsAt)) r.resetsAt = i.resetsAt;
+    else if (typeof i.resetsAt === 'string') r.resetsAt = Number.isFinite(Date.parse(i.resetsAt)) ? Date.parse(i.resetsAt) : '?';
+    if (typeof i.rateLimitType === 'string') r.rateLimitType = word(i.rateLimitType);
+    s.limit = r;
+  }
   return s;
 }
 
@@ -78,12 +111,15 @@ function traced(name, publisher, opts) {
   let size = 0;        // the trace file's size, read at each flag check and then kept here (no stat per call)
   let full = false;    // once the cap is reached: no more lines until the file is deleted or cut
   let fullAt = 0;      // the file's size when it filled
+  /* Tool-call ordinals for this process: cleared at each start (a new process has no calls open), never by count. */
   const ids = new Map();
   let nextId = 0;
   function ordinal(id) {
-    if (!ids.has(id)) { if (ids.size >= IDS_MAX) ids.clear(); nextId += 1; ids.set(id, nextId); }
+    if (!ids.has(id)) { nextId += 1; ids.set(id, nextId); }
     return ids.get(id);
   }
+  let lastKey = null;   // the session id last started or rekeyed with, kept here only to say whether a rekey changed it
+  let wasOn = false;
   function fileOf() { return path.join(dir(), key + '.jsonl'); }
   function enabled() {
     const t = now();
@@ -93,13 +129,32 @@ function traced(name, publisher, opts) {
       if (on) {
         let now_ = 0;
         try { now_ = fs.statSync(fileOf()).size; } catch { now_ = 0; }
-        /* A full file starts a new allowance only when it was deleted or cut; one already at the cap (a restart) stays full. */
+        /* A full file starts a new allowance only when it was deleted or cut. One a previous process filled (it ends with
+           the marker, usually a little under the cap) is full for this one too. */
         if (full && now_ < fullAt) full = false;
-        if (!full && now_ >= maxBytes) { full = true; fullAt = now_; }
+        if (!full && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
         size = now_;
+        /* Turned on (or this process started with it on): said once, so a replay knows where the record begins. */
+        if (!wasOn && !full) { wasOn = true; append(JSON.stringify({ t: new Date(t).toISOString(), call: 'trace-on' }) + '\n'); }
       }
+      if (!on) wasOn = false;
     }
     return on;
+  }
+  function endsFull() {
+    try {
+      const fd = fs.openSync(fileOf(), 'r');
+      try {
+        const st = fs.fstatSync(fd);
+        const n = Math.min(st.size, 200);
+        const b = Buffer.alloc(n);
+        fs.readSync(fd, b, 0, n, st.size - n);
+        return /"call":"trace-full"\}\s*$/.test(b.toString('utf8'));
+      } finally { fs.closeSync(fd); }
+    } catch { return false; }
+  }
+  function append(line) {
+    try { fs.appendFileSync(fileOf(), line); size += Buffer.byteLength(line); } catch { /* changes nothing else */ }
   }
   function record(call, extra) {
     try {
@@ -125,8 +180,12 @@ function traced(name, publisher, opts) {
     wrapped[k] = function tracedCall(...args) {
       if (k === 'event') record('event', () => shapeOf(args[0], ordinal));   // shaped only when it is written
       /* The publisher branches on whether a session id came, and on keepEarlier: kept as booleans, never the id. */
-      else if (k === 'started') record('started', { pid: Number.isInteger(args[0]) ? args[0] : null, sid: typeof args[1] === 'string' && args[1] !== '' });
-      else if (k === 'restarting') record('restarting', { keepEarlier: !!(args[0] && args[0].keepEarlier) });
+      else if (k === 'started') {
+        ids.clear();
+        lastKey = typeof args[1] === 'string' && args[1] !== '' ? args[1] : null;
+        record('started', { pid: Number.isInteger(args[0]) ? args[0] : null, sid: lastKey !== null });
+      } else if (k === 'restarting') record('restarting', { keepEarlier: !!(args[0] && args[0].keepEarlier === true) });
+      else if (k === 'rekey') { const same = args[0] === lastKey; if (typeof args[0] === 'string' && args[0]) lastKey = args[0]; record('rekey', { same }); }
       else record(k);
       return fn.apply(publisher, args);
     };
