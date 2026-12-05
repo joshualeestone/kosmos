@@ -10,6 +10,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,6 +40,9 @@ fun rememberBoardChromeClient(): WebChromeClient {
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
+    // Leaving the composition unregisters the launchers, so a picker still open could never answer: answer the page
+    // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser.
+    DisposableEffect(pending) { onDispose { pending.answer(null) } }
     val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
 
     return remember {
@@ -48,10 +52,7 @@ fun rememberBoardChromeClient(): WebChromeClient {
                 filePathCallback: ValueCallback<Array<Uri>>,
                 fileChooserParams: FileChooserParams,
             ): Boolean {
-                val picker = FileChooserLogic.picker(
-                    fileChooserParams.acceptTypes?.toList(),
-                    fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
-                )
+                val picker = FileChooserLogic.pickerFor(fileChooserParams.acceptTypes, fileChooserParams.mode)
                 return FileChooserLogic.show(pending, picker, { filePathCallback.onReceiveValue(it) }) { p ->
                     try {
                         launchers.open(p)

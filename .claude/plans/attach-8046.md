@@ -46,6 +46,10 @@ instructions import, the org chart.
   is dropped and the person picks again; carrying it across would need the page's state carried too (iter 2).
 - That the WebView settles the page's chooser itself when onShowFileChooser returns false is reasoned from its
   documented contract, not measured (iter 2).
+- `FileChooserLogic.pickerFor` takes the WebView's own values (accept array, mode), so the mode mapping is tested; the
+  modes are declared locally and pinned to android.webkit's constants (iter 4).
+- Leaving the composition answers a still-open chooser with null (DisposableEffect), so a WebView that outlives it is
+  never left waiting (iter 4).
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView
@@ -56,7 +60,8 @@ instructions import, the org chart.
 - `FileChooserLogicTest`: the board's own inputs as Chromium splits them, each rule with a neighbour that must land on
   the other picker, the one-answer contract, `show`'s true/false contract with an opener that throws, and which
   launcher and media type each picker reaches (`Launchers`, with recording functions); a guard that reads the board's
-  file inputs from web/index.html and fails if they change (iter 3).
+  file inputs (accept and multiple) from web/index.html and fails if they change (iter 3, 4); its control (one
+  accept changed) fails only that test.
 - `./gradlew :app:testDebugUnitTest` through the heavy queue (compiles the wiring too).
 - A device check that each picker opens and returns files to the page is not run here: no emulator boot without
   Sub-Zero and Raiden, who have it tonight. Recorded as cannot-verify with that owner.
@@ -64,5 +69,5 @@ instructions import, the org chart.
 ## Status
 
 - [x] logic, tests, wiring
-- [x] gradle unit tests green (219 tests, 0 failures, at 2e9a3ac207; rerun on each later head)
+- [x] gradle unit tests green on each head (latest figure in the PR body)
 - [ ] challenge-loop, PR into android-shell-8046, green head to Baron Draxum

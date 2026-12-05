@@ -47,6 +47,16 @@ object FileChooserLogic {
     const val ANY = "*/*"
 
     /**
+     * WebChromeClient.FileChooserParams' modes, declared here so this file stays Android-free (as ShellLoad does for
+     * WebViewClient's error codes); FileChooserLogicTest pins them to the platform's values.
+     */
+    const val MODE_OPEN = 0
+    const val MODE_OPEN_MULTIPLE = 1
+
+    /** The picker for the WebView's own FileChooserParams values: its accept types, and its mode. */
+    fun pickerFor(acceptTypes: Array<out String?>?, mode: Int): Picker = picker(acceptTypes?.toList(), mode == MODE_OPEN_MULTIPLE)
+
+    /**
      * The picker for an input with [acceptTypes] (FileChooserParams.acceptTypes: one entry per accept attribute, each
      * possibly a comma-separated list, possibly blank) that does or does not take [multiple] files.
      */

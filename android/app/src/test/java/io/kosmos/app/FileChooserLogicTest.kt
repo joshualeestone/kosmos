@@ -47,11 +47,14 @@ class FileChooserLogicTest {
         while (dir != null && !java.io.File(dir, "web/index.html").isFile) dir = dir.parentFile
         val html = java.io.File(requireNotNull(dir) { "web/index.html not found above the test's folder" }, "web/index.html").readText()
         val inputs = Regex("<input\\b[^>]*\\btype=\"file\"[^>]*>").findAll(html).map { it.value }.toList()
-        val accepts = inputs.map { Regex("\\baccept=\"([^\"]*)\"").find(it)?.groupValues?.get(1) ?: "" }.sorted()
+        val accepts = inputs.map {
+            val accept = Regex("\\baccept=\"([^\"]*)\"").find(it)?.groupValues?.get(1) ?: ""
+            accept + if (Regex("\\smultiple\\b").containsMatchIn(it)) " multiple" else ""
+        }.sorted()
         assertEquals(
             "the board's file inputs changed: update theBoardsOwnInputs and this list together",
             listOf(
-                "", "",
+                " multiple", " multiple",
                 ".csv,.tsv,.xlsx,.xls,.numbers,.png,.jpg,.jpeg,.webp,.gif,.pdf,.pptx,.key",
                 ".md,text/markdown,text/plain",
                 "image/png,image/jpeg,image/webp",
@@ -60,6 +63,20 @@ class FileChooserLogicTest {
             ),
             accepts,
         )
+    }
+
+    @Test fun theWebViewsOwnParams() {
+        // The modes are the platform's: pinned to android.webkit's compile-time constants.
+        assertEquals(android.webkit.WebChromeClient.FileChooserParams.MODE_OPEN, FileChooserLogic.MODE_OPEN)
+        assertEquals(android.webkit.WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE, FileChooserLogic.MODE_OPEN_MULTIPLE)
+        // Chat attach as the WebView hands it over: no accept (one blank entry), several files.
+        assertEquals(Picker.Documents(listOf(ANY), true), FileChooserLogic.pickerFor(arrayOf(""), FileChooserLogic.MODE_OPEN_MULTIPLE))
+        assertEquals(Picker.Documents(listOf(ANY), false), FileChooserLogic.pickerFor(arrayOf(""), FileChooserLogic.MODE_OPEN))
+        assertEquals(Picker.Photos(Media.IMAGES, null, false),
+            FileChooserLogic.pickerFor(arrayOf("image/png", "image/jpeg"), FileChooserLogic.MODE_OPEN))
+        assertEquals(Picker.Documents(listOf(ANY), false), FileChooserLogic.pickerFor(null, FileChooserLogic.MODE_OPEN))
+        // Any mode other than several files (a folder, a save) picks one.
+        assertFalse(FileChooserLogic.pickerFor(arrayOf(""), 2).multiple)
     }
 
     @Test fun noAcceptIsEveryFile() {
