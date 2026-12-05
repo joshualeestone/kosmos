@@ -49,5 +49,6 @@ test('#5080: on Windows the list is a sure read and comes before Node\'s locale 
 test('#5080: on a real Windows computer the registry answers with a well-formed tag', { skip: process.platform !== 'win32' && 'Windows only' }, () => {
   const tag = pl.winPreferred();
   console.log('MEASURED: #5080 this Windows computer\'s language list starts with ' + tag);
-  assert.ok(tag && /^[a-z]{2,3}(-|$)/i.test(tag), 'reg.exe read the language list: ' + tag);
+  assert.ok(tag && /^[a-z]{2,3}(-|$)/i.test(tag), 'reg.exe read the language list: ' + tag
+    + ' (if this is null on CI, the runner image has no Languages value: an image change, not this PR)');
 });

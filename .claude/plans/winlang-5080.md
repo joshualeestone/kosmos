@@ -22,7 +22,7 @@
 HKCU is the hive of the account the board runs as. On Windows the board's scheduled task runs as the person, with an InteractiveToken logon at their sign-in (engine/win32job.js), so it reads their own list, never SYSTEM's. A pseudo-locale (qps-ploc, or any private-use language qaa to qtz) is not a sure read.
 
 ## Weakest premise
-The runner is a service account. The Settings app's "Windows display language" picker might write only the UI language override without reordering the list. If a real box shows that, prefer `UILanguageOverride` when it is set.
+Measured only as the GitHub runner's account, not in a person's interactive sign-in. The Settings app's "Windows display language" picker might write only the UI language override without reordering the list. If a real box shows that, prefer `UILanguageOverride` when it is set.
 
 ## Effect on a running board (review 1)
 Windows now behaves as a Mac does, with Automatic chosen:

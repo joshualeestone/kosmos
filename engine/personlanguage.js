@@ -13,8 +13,8 @@
  *
  * The language comes from this computer's setting: on a Mac the first preferred language (`defaults read -g
  * AppleLanguages`), on Windows the first language in the person's language list (#5080 item 2, `reg query` of
- * HKCU\Control Panel\International\User Profile, value Languages), the person's choice in Settings (#5080, agent-language.json, which comes before the Mac's setting
- * on every platform), or the AGENT_WORKFORCE_PERSON_LOCALE override (the test runners set it to en). A sure read (any of
+ * HKCU\Control Panel\International\User Profile, value Languages), the person's choice in Settings (#5080,
+ * agent-language.json, which comes before this computer's setting on every platform), or the AGENT_WORKFORCE_PERSON_LOCALE override (the test runners set it to en). A sure read (any of
  * those) is kept for the process until the choice changes; a failed one is retried after FALLBACK_MS (5 minutes).
  * Only those act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
  * Windows, LANG on Linux), not the display language, so it neither adds a block nor removes one the computer's setting
