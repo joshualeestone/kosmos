@@ -2,13 +2,16 @@
 
 One build, one set of logic suites and one simulator batch for four reviewed pieces, so the Macs run the iPhone suites once.
 
-| Card | What | Plan | Commits |
+| Card | What | Plan | Commits (named, or counted where the count is closed) |
 |---|---|---|---|
 | kosmos#9644 step 2 | go to one message, centred | gotoid-9644.md | 6 |
 | kosmos#9889 B | the earlier-pages checks start 200 rows up | earliertop-9889.md | 3 |
 | kosmos#9811 | back on the newest, remembered until the list has settled | a11yback-9811.md | 5 |
 | kosmos#8055 | a staged return on which the open chat's agent turns to Issue, and its test | this file | 2 |
-| train | where the cards met (review 1), the plan, review 2 | this file | 3 |
+| train | where the cards met, the plan, and one commit for each later review | this file | by subject: "train 3 review 1", "train 3: the plan", then "Review 2", "Review 3", "Review 4" and any later "Review N" |
+
+The four card rows are closed and sum to 16 commits. The train row is named by subject, not counted, so a later
+review commit does not make this table untrue. The whole list: `git log --oneline origin/main..HEAD`.
 
 ## What finished looks like
 - The app and the UI tests build in Debug, and the Release arm compiles.
@@ -16,7 +19,8 @@ One build, one set of logic suites and one simulator batch for four reviewed pie
 - On one simulator: A11yFocusUITests 16 of 16 with the control reading "agrees false"; GoToRowUITests 6 of 6;
   the four Earlier classes 10 of 10; A11yScrollUITests 12 of 12; WarmReturnChatUITests 6 of 6 with the issue
   case's mark reading "moved".
-- What could not be measured is written on each card.
+- What could not be measured is written on each of the four cards (kosmos#9811, kosmos#9889, kosmos#9644,
+  kosmos#8055). Review 4 found this untrue of the first three; they were corrected on 12-04, after that review.
 
 ## Measured on head 0369cb1fb1 (before review 2's commit)
 - Built, and the 30 logic suites green.
@@ -68,8 +72,36 @@ One build, one set of logic suites and one simulator batch for four reviewed pie
 - The other classes were not run again on this head; it differs from 0369cb1fb1 only in the staged issue return,
   one comment and this plan.
 
+## After 0fb4901e77: nothing measured, and nothing that needs it
+- No build, suite or simulator run was made on any later head. The commits after 0fb4901e77 (Review 3, Review 4)
+  change only plan files and comment lines (in ios/tools/ui-sample.sh, ios/Kosmos/ChatList.swift and
+  ios/KosmosUITests/WarmReturnChatUITests.swift); no executable line differs. Check it with
+  `git diff 0fb4901e77 HEAD --stat` and by reading the changed lines.
+- Review 3's commit subject says the plan records what was measured "on this head". It does not: the two Measured
+  sections are for 0369cb1fb1 and 0fb4901e77.
+
+## Blind review 4 (on 3d3047ebd8): 0 blockers, 1 warning, 8 nits
+- Warning 1, no code: three of the four cards did not carry what could not be measured. Corrected on the cards.
+- Nits taken (comments and plans only): 4 (the table above), 5 (the section above), 6 (the plain-return comment in
+  WarmReturnChatUITests.swift is back above testAReturnKeepsTheOpenChat), 7 (ChatList.swift's comment names
+  ChatView.sampleGoToId, which exists), 8 (earliertop-9889.md no longer reads as a before-and-after timing).
+- Nits left in code, recorded under Residuals below: 2 and 3.
+
 ## Not measured
 - The Release arm compiling.
 - Go-to with VoiceOver on has never been tried.
 - The start place asserted by a red: one launch with EarlierStart.set left out, expected to fail at "the start
   place was never taken", has not been recorded.
+- The time saving of kosmos#9889 B (see review 2's warning 2).
+- Whether a real read on a return moves the open agent's row. The staged issue return re-sorts with
+  `Board.agentOrder` always (ios/Kosmos/BoardClient.swift, about line 608). A real read uses `Board.keepingOrder`
+  unless a re-sort is wanted (about line 2840). So the test shows that a row moving under the open chat does not
+  close it; it does not show that a real read moves the row. Reasoned from the call sites, not run.
+
+## Residuals left on purpose
+- The one-second guard on a focus on the newest message (ios/Kosmos/ChatList.swift, about line 909) reads
+  `toNewestAt`, which a jump to the newest sets too, so it also applies in Release, not only after a go-to. A
+  VoiceOver focus on the newest inside one second of a jump to the newest is ignored: no read, no timed reads,
+  nothing remembered. Reaching it needs three events inside one second (a jump to the newest, a scroll up without
+  a finger, then the focus landing on the newest). Left on purpose. A separate stamp for the go-to, tested at that
+  line in place of `toNewestAt`, would remove it. Reasoned from source, not run.

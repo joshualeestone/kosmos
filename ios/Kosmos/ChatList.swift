@@ -834,7 +834,7 @@ struct ChatList: UIViewRepresentable {
             return true
         }
         #if DEBUG
-        // KOSMOS_SAMPLE_GOTO (see ChatView.sampleGoTo): what the list did, 2.2 s after the move and after one more layout pass
+        // KOSMOS_SAMPLE_GOTO (see ChatView.sampleGoToId): what the list did, 2.2 s after the move and after one more layout pass
         // (a list that would put the reader back at the end does it there), through sampleA11y, starting "goto".
         var sampleGoToTold: ((String) -> Void)?
         var sampleGoToFrom: CGFloat?

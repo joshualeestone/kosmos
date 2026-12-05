@@ -3,9 +3,16 @@
 Picked by Baron on the card (comment 7420515863): "One test keeps the real long drag ... built on top of train 1 (#9845)
 once that has merged, not beside it."
 
+> Corrected after train 3's reviews 2 and 4 (see train3-ml.md, review 2's warning 2). The time saving is unmeasured.
+> The run on train 1's build was not a before-control: part B changes no app code, so that run had the same start
+> place, the same assertions and the same app code, and could not have failed. What is shown is ten checks passing
+> from the new start place, of which four are in-class controls that pass only when the defect shows. The lines below
+> that speak of a time "before and after" are the plan as first written, not something that was done.
+
 ## Finished looks like
 The ten earlier-pages checks on the UIKit list (EarlierPages 2, EarlierDropped 4, EarlierDeleteShift 2, EarlierDoubleAsk 2)
-pass, nine of them without the long climb, and their time on one simulator is measured before and after.
+pass, nine of them without the long climb. (As first written this also asked for their time on one simulator before
+and after. That timing was not taken: the time saving is unmeasured.)
 
 ## Why
 Measured from three green hosted runs (card comment 7420500465): those ten checks take 156 to 200 s each, 28.7 Mac
@@ -48,5 +55,8 @@ once on "the start place is not in the sixties", which is one cause and says so.
 `debug scroll-up` trace lines and which message is at the top before anything else is concluded.
 
 ## Tests
-One simulator, both builds: the ten checks on train 1's final build (before) and on this branch (after), times side by
-side. Then the full UIKit arm once before the pull request.
+As first written: one simulator, both builds, the ten checks on train 1's final build (before) and on this branch
+(after), times side by side. Not done as a comparison: the run on train 1's build is not a before-control (same app
+code, part B changes none), and no times were set side by side. What ran is in train3-ml.md's Measured sections: the
+ten checks pass (10 of 10) on this branch, four of them in-class controls. A real before needs main's test sources
+(the climb by hand) run beside this branch's on the same simulator.
