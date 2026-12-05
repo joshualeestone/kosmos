@@ -48,8 +48,8 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
 
 ## Tests
 
-- `engine/grokplugins.test.js`: 43 (names, the merge on each file shape, refusals, the write, and one for each
-  finding of reviews 1 to 4).
+- `engine/grokplugins.test.js`: 44 (names, the merge on each file shape, refusals, the write, and one for each
+  finding of reviews 1 to 4 and 7).
 - `supervisor.grokplugins-9897.test.js`: 10, running the shipped launcher with a fake tmux and a fake grok. With the
   launcher's call removed, 6 of the first 8 failed when I removed it (the two that passed are the controls for another
   runner and for no engine); not measured again with the two tests added in review 1.
@@ -146,4 +146,15 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
   is the one that holds `groksettings.js`; no other hand list needs the new files; no convention guard trips
   (raw writes, comment deferral, "this Mac", `sessionName:`); nothing in the new tests is macOS-only.
 - Not checked by anyone: the unskipped unit tests on a real Windows runner. CI's Windows job is the first to say.
+
+## Review round 7 (blind): converged
+
+- **No blocker, no major, no minor.** Two nits, fixed: `ensureDisabled` counted the names it was given, not the
+  ones it takes, and threw on names that are not a list (the CLI never passes that); a header comment said the
+  supervisor passes every path.
+- That round ran the reachability guard's own functions on a copy: no export is an orphan, and with the removed
+  wrapper put back the guard names it. 2,000 more generated documents (a new seed): 0 wrong, 27 refused, all stated
+  forms. The CLI on two scratch homes: the first run writes the list, the second changes no byte and no mtime, a
+  name added to a home appears on the third.
+- Over the seven rounds: 13,000 generated documents and about 300 hand-made ones against Python's TOML parser.
 
