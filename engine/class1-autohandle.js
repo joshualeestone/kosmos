@@ -421,6 +421,8 @@ function pruneAttempts(attempts, now, opts) {
  *     scrape trigger, the ONLY class-1 trigger (#4169). Absent -> nothing is handled.
  *   - log(record): optional, called once per NON-none agent with {name, session, act, handled, because, arm, prompt}
  *     (#4169: `arm` is which trigger fired, 'trust-dialog' today; `prompt` is the screen line or report behind it).
+ *   - confirm(sessionName): optional (kosmos#9486), the agent's card read afresh, or null. With it, a restart or an
+ *     escalation stands only if the plan says the same on that card, and the log reads arm/prompt from it.
  * @returns {{results: Array, attempts: Map}}
  */
 function sweepOnce(o) {
@@ -440,7 +442,9 @@ function sweepOnce(o) {
   const planAgain = (session) => {
     try {
       const live = o.confirm(session);
-      return live ? planClass1Handle(standingFromAgent(live, isTrustDialogEvidence), book.get(session) || [], now, opts) : null;
+      if (!live) return null;
+      const standing = standingFromAgent(live, isTrustDialogEvidence);
+      return { ...planClass1Handle(standing, book.get(session) || [], now, opts), standing };
     } catch { return null; }
   };
   const results = [];
@@ -458,6 +462,7 @@ function sweepOnce(o) {
         results.push({ session, name: display, act: 'wait', because: 'no longer stuck on the folder-trust dialog when read again' });
         continue;
       }
+      standing = again.standing;   // the log reads the card that confirmed it
     }
     if (plan.act !== 'trust-and-restart') {
       results.push({ session, name: display, act: plan.act, because: plan.because });
@@ -479,6 +484,7 @@ function sweepOnce(o) {
         results.push({ session, name: display, act: 'wait', because: 'no longer on the folder-trust dialog when read again just before acting' });
         continue;
       }
+      standing = again.standing;   // the log reads the card that confirmed it
     }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being

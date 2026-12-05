@@ -32666,8 +32666,9 @@ function start(port = PORT) {
         if (class1Busy) return;
         class1Busy = true;
         try {
-          /* kosmos#9486: plan on the shared reading (no blocking snapshot most minutes); an agent planned for a restart
-             is read again (one fresh read per tick, only then) and acted on only if the plan holds on that card. */
+          /* kosmos#9486: plan on the shared reading (no blocking snapshot most minutes); an agent planned for a restart or
+             an escalation is read again (one fresh read per tick, only then), and stands only if the plan holds on that
+             card. */
           const roster = await sweepRosterWait();
           if (!Array.isArray(roster)) return;
           if (!liveExecution.liveExecutionAllowed()) return;   // re-asked after the wait: the gate above stays the gate
