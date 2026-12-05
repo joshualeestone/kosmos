@@ -85,6 +85,13 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
 - The two routes arrange the watch differently (an `if` in the model route, a ternary in the provider route) because
   the provider route's watch must sit above its forgetAgent block (lastworked-5959 pins that block within 600 chars
   of the restart). Same decision, same helper.
+- A switch on a STOPPED agent is not watched: with no window before the restart there is no target to read. It keeps
+  the old words and the page's hello; the typing refusal still keeps that hello out of any startup dialog. What would
+  change it: the target a restart creates being derivable before the restart without the card.
+- The generic rule runs in `classify` before the numbered-menu and question-menu readings, so a future Claude Code
+  menu drawn un-numbered over "Enter to confirm" would get the generic sentence rather than a more specific one. No
+  current fixture has that shape (permission and question menus are numbered or end in other footers); needs_you and
+  no typing either way.
 - A dialog drawn inside a box border (`│ ❯ ... │`) does not meet the generic rule; the watch then says 'unsure'.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 - After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written

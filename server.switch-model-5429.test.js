@@ -280,7 +280,9 @@ test('#7467: a switch to Claude whose picked account was refused, restarted, say
   assert.match(r.body.because, /^srv-sm-7467 is switched to Claude, on your main Claude account: it could not be moved to b@example\.com \(test\)\. /, r.body.because);
   assert.match(r.body.because, /It keeps its name, its instructions and its files, but its conversation does not come across: Claude cannot read what it said on Gemini\./, r.body.because);
   assert.match(r.body.because, /Anything it only remembered from talking is lost\./, r.body.because);
-  assert.match(r.body.because, /\. It is starting again now\.$/, 'the conversation words come before the restart sentence');
+  /* kosmos#9948: the start sentence is now the switch watch's; under the tests' zero watch budget (tmpscope) the fake
+     pane is never seen at its prompt, so either ending is this route's honest answer. The order is what is pinned. */
+  assert.match(r.body.because, /\. (?:It is starting again now\.|It is starting again, but Kosmos did not see it reach its prompt within 0 seconds, so look at it before you send it anything\.)$/, 'the conversation words come before the restart sentence');
   assert.doesNotMatch(r.body.because, /Claude it is\./, 'the partial keeps its own first sentence');
 });
 
@@ -293,7 +295,8 @@ test('#7467 CONTROL: a partial whose switch keeps its conversation (carried null
   try { r = await switchTo(name, { provider: 'anthropic' }); } finally { create.setProvider = real; }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.outcome, 'partial');
-  assert.equal(r.body.because, 'srv-sm-7467c is switched to Claude, on your main Claude account: it could not be moved to b@example.com (test). It is starting again now.');
+  // kosmos#9948: either start sentence, as above.
+  assert.match(r.body.because, /^srv-sm-7467c is switched to Claude, on your main Claude account: it could not be moved to b@example\.com \(test\)\. (?:It is starting again now\.|It is starting again, but Kosmos did not see it reach its prompt within 0 seconds, so look at it before you send it anything\.)$/);
 });
 
 /* kosmos#8618 (feedback: the switch refused a model's full id, and its refusal did not say what it accepts). */

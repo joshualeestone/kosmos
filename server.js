@@ -13405,10 +13405,11 @@ const server = http.createServer(async (req, res) => {
             provider: wrote.provider,
             restarted: ok,   // #5091: the page repaints Runs on from this, not from a sentence
             ...(pickedModel ? { model: pickedModel } : {}),   // #5429 review 2: the model was still written; say so
+            ...(settled ? { reached: settled.at } : {}),   // kosmos#9948 round 8: the watch ran, so its answer is sent here too
             because: wrote.because + (pickedModel && pickedModel.label ? ' It runs on ' + pickedModel.label + '.' : '') + modelMissWords + ' '
               /* #7467: when it did restart, the same conversation and notes sentences as the ordinary result (a Codex,
                  Gemini or Grok agent switched to Claude this way starts a new conversation); none when it keeps its own. */
-              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + 'It is starting again now.' : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
+              + (ok ? create.switchCarryDetail(label, wrote.carried || null, carriedFrom(wrote.carried)) + (settled && settled.at !== 'prompt' ? switchsettle.startWords(settled) : 'It is starting again now.') : `It could not start again yet: ${switchRestartWhy(back)}${switchNextStep(back, 'Start or restart it from its card to put the switch into effect.')}` + (switchCanStart(back) ? create.switchLaterWords(wrote.losesConversation) : '')),   // #7455, #7470
             steps: back.steps || [],
           });
           return;

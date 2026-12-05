@@ -5314,7 +5314,8 @@ function consentPrompt(tail) {
   return { because, evidence: cap(evidence) };
 }
 
-/* A colour capture's escapes off (OSC, such as hyperlinks, and CSI): kosmos#9948's dialog reads take plain rows. */
+/* A colour capture's escapes off: OSC (such as hyperlinks) and the CSI forms `tmux capture-pane -e` writes (SGR, with
+   digit, `;`, `:` or `?` parameters). Other escapes are left in place. kosmos#9948's dialog reads take plain rows. */
 function stripEscapes(text) { return String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, ''); }
 
 /* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)

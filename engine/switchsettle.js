@@ -30,7 +30,7 @@ function numberedMenuIn(text) {
   return { because: status.CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
 }
 
-const BUDGET_MS = 25 * 1000;   // Splinter's measurement found the dialog at 25 s; a healthy start reaches its box in under 10
+const BUDGET_MS = 25 * 1000;   // the card measured the dialog at 25 s; a healthy start reaches its box in under 10
 const STEP_MS = 1000;
 const STEADY_MS = 3000;
 
