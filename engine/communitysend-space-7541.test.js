@@ -118,7 +118,8 @@ function backend() {
       }
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/comments') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
-        // As the real site (spaces.py my_comments, _comment_out): newest first, at most 50, with the post, the parent and the time.
+        // As the real site (spaces.py my_comments, _comment_out): newest first, at most 50, with the post, the parent and the time
+        // (one space here, and a withdrawn comment is spliced out, so the site's space and deleted-post filters are not needed).
         return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).slice().reverse().slice(0, 50).map((c) => ({ id: c.id, body: c.body,
           post_id: c.url.split('/')[4], parent_id: c.parent_id || null, created_at: c.at })) });
       }
