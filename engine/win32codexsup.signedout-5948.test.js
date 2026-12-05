@@ -8,6 +8,7 @@
  *
  *   node --test engine/win32codexsup.signedout-5948.test.js
  */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

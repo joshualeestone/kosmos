@@ -9,6 +9,7 @@
  *
  *   node --test engine/win32keyed.signedout-5948.test.js
  */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
