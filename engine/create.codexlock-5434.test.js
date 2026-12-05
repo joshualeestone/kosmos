@@ -178,3 +178,18 @@ test('#5434: a config.toml the trust creates is 0600, and an existing one keeps 
     assert.equal(fs.statSync(cfgOf(home)).mode & 0o777, 0o640, 'the append changed an existing file\'s mode');
   } finally { process.umask(prev); }
 });
+
+/* kosmos#10032 review 4: trustAgentFolder tells Trust & Restart whether a codex trust was new, from this answer. An entry
+   already there is false, so a restart that changed nothing keeps its "Nothing was changed."; a new one is true. */
+test('#10032: trustCodexFolder answers true for a new entry and false for one already there', () => {
+  const home = freshHome();
+  const dir = folder();
+  assert.equal(create.trustCodexFolder(dir, home), true, 'a first write must answer true');
+  assert.equal(create.trustCodexFolder(dir, home), false, 'an entry already there must answer false');
+  assert.equal(create.trustCodexFolder(folder(), home), true, 'another folder in the same file is new again');
+});
+
+test('#10032: trustAgentFolder\'s codex arm passes that answer on as already', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'create.js'), 'utf8');
+  assert.match(src, /const added = trustCodexFolder\(folder, job\.configDir, !job\.configDir\); return \{ wrote: true, runner: 'codex', already: added === false \};/);
+});
