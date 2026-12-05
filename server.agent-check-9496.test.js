@@ -354,7 +354,7 @@ test('#9496 a Codex agent is read from its own session file: answered, or has th
     by = await read();
     assert.deepEqual([by.mara.kind, by.mara.words], ['answered', 'answered'], JSON.stringify(by));
     assert.deepEqual([by.kai.kind, by.kai.unsure, by.kai.words], ['waiting', undefined, 'has the message and has not finished its turn'], JSON.stringify(by));
-    // Each from its own home: mara's finished session is not kai's answer.
+    // Another check's message in kai's session is not this check's; mara's answer, once read, is kept.
     rollout('kai', [given('[message from your colleague writer] Answer check c00000000, another check'), said, ended]);
     by = await read();
     assert.equal(by.kai.words, 'no answer: the message has not reached its session', JSON.stringify(by));
