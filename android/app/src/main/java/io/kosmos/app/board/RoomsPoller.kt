@@ -205,7 +205,10 @@ class RoomsPoller(
     /** Only for a direct caller of [post]: the screen disables Post for blank words and [submit] returns first. */
     private val nothingToPost = "There is nothing to post."
 
-    /** Ask the room's loop to read now (after a post), instead of reading beside it. */
+    /**
+     * Ask the room's loop to read now (after a post), instead of reading beside it. The channel is conflated: a wake
+     * while a read is on its way cuts the next wait short, one extra read at most, by design.
+     */
     fun wake() { wakeUp.trySend(Unit) }
 
     /** The page before the oldest one shown, by the Mac's own cursor. Nothing when there is none or one is loading. */

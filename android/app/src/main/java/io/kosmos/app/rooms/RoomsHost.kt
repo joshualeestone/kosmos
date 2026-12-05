@@ -22,6 +22,7 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,6 +43,29 @@ fun rememberRoomsPoller(): RoomsPoller = remember {
  */
 fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean): Boolean =
     projectsTab && !boardOver && mac != null && list.mac == mac && Rooms.listShown(list)
+
+/**
+ * A tab press, for the Projects tab's part: Projects pressed while on it closes the room back to the list (the
+ * iPhone's tab press pops to its root), unless a board page is over the room (that press closes the page, back to the
+ * room, as Close and Back do).
+ */
+fun roomsPressClosesRoom(pressed: AppTabs.Tab, selected: AppTabs.Tab, boardOver: Boolean): Boolean =
+    pressed == AppTabs.Tab.PROJECTS && selected == AppTabs.Tab.PROJECTS && !boardOver
+
+/**
+ * Whether a tab press may run the board's section script: never Projects into the gate's sign-in page the list's
+ * hand-back put there (no board tabs to press). Only Projects: the list's hand-back is cleared by its own next read,
+ * which runs only on that tab, so after a sign-in another tab's press must still reach the board.
+ */
+fun roomsPressReachesBoard(pressed: AppTabs.Tab, list: Rooms.ListState): Boolean =
+    !(pressed == AppTabs.Tab.PROJECTS && list.handBack)
+
+/**
+ * The board page opened from Projects has just closed with the list covering again ([wasOver] to not [boardOver]): the
+ * WebView is moved off it, so a room page left hidden under the list never marks posts seen, and its load state is not
+ * the tab's.
+ */
+fun roomsReloadUnderList(wasOver: Boolean, boardOver: Boolean, listShown: Boolean): Boolean = wasOver && !boardOver && listShown
 
 /**
  * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in

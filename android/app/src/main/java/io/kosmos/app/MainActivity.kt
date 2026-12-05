@@ -43,6 +43,9 @@ import io.kosmos.app.board.Rooms
 import io.kosmos.app.rooms.RoomsHost
 import io.kosmos.app.rooms.rememberRoomsPoller
 import io.kosmos.app.rooms.roomsListShown
+import io.kosmos.app.rooms.roomsPressClosesRoom
+import io.kosmos.app.rooms.roomsPressReachesBoard
+import io.kosmos.app.rooms.roomsReloadUnderList
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -131,7 +134,7 @@ private fun BoardHost(session: String?) {
     // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
     var roomsWasOver by remember { mutableStateOf(false) }
     LaunchedEffect(roomsBoardOver, roomsShown) {
-        if (roomsWasOver && !roomsBoardOver && roomsShown) {
+        if (roomsReloadUnderList(roomsWasOver, roomsBoardOver, roomsShown)) {
             val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
             webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it) } }
         }
@@ -149,7 +152,7 @@ private fun BoardHost(session: String?) {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
                 // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
-                if (tab == AppTabs.Tab.PROJECTS && selected == AppTabs.Tab.PROJECTS && !roomsBoardOver) rooms.close()
+                if (roomsPressClosesRoom(tab, selected, roomsBoardOver)) rooms.close()
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
@@ -158,11 +161,8 @@ private fun BoardHost(session: String?) {
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                // Not into the gate's sign-in page the Projects hand-back put there either (no board tabs to press). Only
-                // for Projects: the list's ended is cleared by its own next read, which runs only on that tab, so after a
-                // sign-in another tab's press must still reach the board.
-                val onSignIn = tab == AppTabs.Tab.PROJECTS && roomsList.handBack   // only a hand-back put the sign-in there
-                if (reachesBoard && !onSignIn) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
+                if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
             }
         },
     ) { innerPadding ->

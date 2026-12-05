@@ -394,6 +394,29 @@ class RoomsPollerTest {
         assertNull("the could-not-tell line goes", p.boxes.value["spring"]?.line)
     }
 
+    @Test fun aTabPressClosesTheRoomOnlyFromProjectsAndNeverPastABoardPage() {
+        val P = io.kosmos.app.shell.AppTabs.Tab.PROJECTS; val T = io.kosmos.app.shell.AppTabs.Tab.TODAY
+        assertTrue(io.kosmos.app.rooms.roomsPressClosesRoom(P, P, boardOver = false))
+        assertFalse("a board page over the room: that press closes the page only", io.kosmos.app.rooms.roomsPressClosesRoom(P, P, boardOver = true))
+        assertFalse("arriving on Projects from another tab keeps the room", io.kosmos.app.rooms.roomsPressClosesRoom(P, T, boardOver = false))
+        assertFalse("another tab pressed", io.kosmos.app.rooms.roomsPressClosesRoom(T, P, boardOver = false))
+    }
+
+    @Test fun aProjectsPressNeverRunsTheBoardScriptIntoTheHandedBackSignIn() {
+        val P = io.kosmos.app.shell.AppTabs.Tab.PROJECTS; val T = io.kosmos.app.shell.AppTabs.Tab.TODAY
+        val handedBack = Rooms.ListState(handBack = true)
+        assertFalse(io.kosmos.app.rooms.roomsPressReachesBoard(P, handedBack))
+        assertTrue("another tab still reaches the board after a sign-in", io.kosmos.app.rooms.roomsPressReachesBoard(T, handedBack))
+        assertTrue("control: no hand-back", io.kosmos.app.rooms.roomsPressReachesBoard(P, Rooms.ListState()))
+    }
+
+    @Test fun theBoardPageUnderTheListIsReloadedOnlyOnTheCloseThatUncoversIt() {
+        assertTrue(io.kosmos.app.rooms.roomsReloadUnderList(wasOver = true, boardOver = false, listShown = true))
+        assertFalse("closed onto another tab (its own press script drives the page)", io.kosmos.app.rooms.roomsReloadUnderList(true, false, listShown = false))
+        assertFalse("still open", io.kosmos.app.rooms.roomsReloadUnderList(true, true, true))
+        assertFalse("no page was open", io.kosmos.app.rooms.roomsReloadUnderList(false, false, true))
+    }
+
     @Test fun aRoomNotReadIsNeverMarkedSeen() {
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
         assertTrue(Rooms.shouldMarkSeen(read, null, false))
