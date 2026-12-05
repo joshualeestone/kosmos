@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: walkskip-10018
-diff_hash: d1b906c824e12d6e3e5541c2b5e37d625405f5bde6915cdccc6b2983a9874e66
-validation: passed
+diff_hash: 5f288c6589db071231b8cb58c17bce880d0bc62f3e9384461bbe70fe209a4ab5
+validation: passed (05:11 CST); re-run after replaying the 11 own commits onto origin/main once roots-9942 merged as #9990 (2026-12-05, no conflict, no code change): pre-pr PASSED on c96a764f04, 65 test files and the gates. The diff is now this branch's own 4 files, so diff_hash was recomputed.
 subdir_audit: passed
 timestamp: 2026-12-05T11:11:42Z
 iterations: 9
