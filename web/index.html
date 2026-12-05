@@ -26984,9 +26984,10 @@ if (typeof document !== 'undefined' && document.addEventListener) {
    answered) no longer holds the restart. */
 const RESTART_WN_HOLD_MS = 65 * 60 * 1000;
 /* kosmos#10116 review 4: a message being read aloud (SPEAK.btn) or conversation mode reading a reply (CONV.key): nothing would
-   be lost, but not now. Both are cleared when the reading ends. Written out in both functions (not a helper): tests lift each alone. */
+   be lost, but not now. Both are cleared when the reading ends; review 5: and only while the browser is still speaking or has
+   speech queued, so a reading whose end never fired cannot hold every restart. Written out in both functions: tests lift each alone. */
 function restartHold() {
-  if ((typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn) || (typeof CONV !== 'undefined' && !!CONV && !!CONV.key)) return true;
+  if (((typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn) || (typeof CONV !== 'undefined' && !!CONV && !!CONV.key)) && (typeof speechSynthesis === 'undefined' || !!speechSynthesis.speaking || !!speechSynthesis.pending)) return true;
   if (window.kosmosWhatsNewPending === true && Date.now() - (window.kosmosWhatsNewSince || 0) < RESTART_WN_HOLD_MS) return true;
   if (document.getElementById('whatsnew')) return true;   // removed on close, so present means open
   return Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS;
@@ -26998,7 +26999,7 @@ if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
    Tested in native-app.whatsnew-hold-9901.test.js. */
 function restartHoldWhy() {
   // review 4: reading aloud is never the What's New hand-over, which restarts when unattended.
-  if ((typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn) || (typeof CONV !== 'undefined' && !!CONV && !!CONV.key)) return 'other';
+  if (((typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn) || (typeof CONV !== 'undefined' && !!CONV && !!CONV.key)) && (typeof speechSynthesis === 'undefined' || !!speechSynthesis.speaking || !!speechSynthesis.pending)) return 'other';
   if (window.kosmosWhatsNewPending === true && Date.now() - (window.kosmosWhatsNewSince || 0) < RESTART_WN_HOLD_MS) return 'other';
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
   if (!document.getElementById('whatsnew')) return 'other';

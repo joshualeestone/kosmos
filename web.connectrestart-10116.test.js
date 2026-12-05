@@ -43,14 +43,14 @@ test('#10116: the flags read are the ones dictation sets and clears', () => {
   assert.match(SCRIPT, /\n  VOICE\.btn = null; VOICE\.box = null; VOICE\.where = ''; VOICE\.id = '';\n/);
 });
 
-function hold(speak, conv, whatsNewOpen) {
+function hold(speak, conv, whatsNewOpen, synth) {
   const win = { kosmosLastActivity: 0, kosmosWhatsNewPending: false };
   const doc = { getElementById: (id) => (id === 'whatsnew' && whatsNewOpen ? {} : null) };
   // eslint-disable-next-line no-new-func
-  return new Function('window', 'document', 'SPEAK', 'CONV', 'VOICE', 'UPDATE_TYPED', 'RESTART_QUIET_MS', 'RESTART_WN_HOLD_MS',
+  return new Function('window', 'document', 'SPEAK', 'CONV', 'VOICE', 'UPDATE_TYPED', 'RESTART_QUIET_MS', 'RESTART_WN_HOLD_MS', 'speechSynthesis',
     page.liftAll(SCRIPT, ['restartHold', 'restartHoldWhy', 'updateNothingToLose'])
     + '\nreturn { hold: restartHold(), why: restartHoldWhy(), lose: !updateNothingToLose() };')(
-    win, doc, speak, conv, undefined, new Set(), 30000, 3900000);
+    win, doc, speak, conv, undefined, new Set(), 30000, 3900000, synth || { speaking: true, pending: false });
 }
 
 test('#10116 review 4: reading aloud says hold (not now), never "would lose words"', () => {
@@ -74,4 +74,10 @@ test('#10116: every way a reading ends clears what holds it', () => {
   assert.match(SCRIPT, /const done = \(\) => \{ if \(SPEAK\.seq === mine && SPEAK\.btn\) speakStop\(\); \};/);
   assert.match(SCRIPT, /const done = \(\) => \{ if \(CONV\.seq === mine\) \{ CONV\.key = ''; CONV\.where = ''; \} \};\n      u\.onend = done; u\.onerror = done;/);
   assert.match(SCRIPT, /function convStop\(\) \{\n  CONV\.seq\+\+;\n  if \(!CONV\.key\) return;\n  CONV\.key = '';/);
+});
+
+test('#10116 review 5: a reading whose end never fired holds nothing once the browser has stopped speaking', () => {
+  assert.equal(hold({ btn: {} }, { key: '' }, false, { speaking: false, pending: false }).hold, false, 'a stuck flag with nothing spoken');
+  assert.equal(hold({ btn: null }, { key: 'a|1' }, false, { speaking: false, pending: false }).hold, false);
+  assert.equal(hold({ btn: {} }, { key: '' }, false, { speaking: false, pending: true }).hold, true, 'CONTROL: speech queued still holds');
 });
