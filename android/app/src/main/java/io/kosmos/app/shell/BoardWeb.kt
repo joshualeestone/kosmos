@@ -119,3 +119,26 @@ class BoardSessionScripts(
         return true
     }
 }
+
+/**
+ * kosmos#8046 text size: the app's text size on board pages (TextSizeLogic.pageScript), at document start on the
+ * board's origin and, on a step, on the page shown now. Holds its one ScriptHandler, so a step replaces it. Kept apart
+ * from [BoardSessionScripts] so a session change and a size change never remove each other's scripts.
+ */
+class BoardTextSizeScript(
+    private val webView: WebView,
+    private val coordinatorOrigin: String,
+) {
+    private var handler: ScriptHandler? = null
+
+    /** Arms the size for every later load, and puts it on the page shown now when that page is the board's. */
+    fun apply(factor: Double) {
+        val script = TextSizeLogic.pageScript(factor)
+        val origin = SignIn.pageOrigin(coordinatorOrigin)
+        if (origin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            handler?.remove()
+            handler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
+        }
+        if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
+    }
+}

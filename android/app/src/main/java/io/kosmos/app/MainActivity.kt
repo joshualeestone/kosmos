@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -23,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +35,10 @@ import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
+import io.kosmos.app.shell.AppTextSize
+import io.kosmos.app.shell.BoardTextSizeScript
+import io.kosmos.app.shell.LocalAppTextSize
+import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
@@ -65,10 +71,12 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString(KEY_TAP_URL)?.let { pushTap = PushTap(it, savedInstanceState.getInt(KEY_TAP_SEQ)) }
         }
         setContent {
+            AppTextSize { // kosmos#8046 text size: every native text at the app's own size (TextSizeLogic)
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     BoardApp(pushTap)
                 }
+            }
             }
         }
     }
@@ -159,8 +167,13 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
+    val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
+    var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
+    val currentTextSize by rememberUpdatedState(textSize) // the WebView's client is made once; it reads the newest
+    LaunchedEffect(textSize) { textSizeScript?.apply(textSize) }
 
     Scaffold(
+        topBar = { if (selected == AppTabs.Tab.SETTINGS) TextSizePanel(Modifier.statusBarsPadding()) }, // kosmos#8046 text size
         bottomBar = {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
@@ -179,15 +192,17 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                         webView = this
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true // the board keeps its session in localStorage (kosmos#7042)
+                        settings.textZoom = 100 // kosmos#8046 text size: the phone's scale is counted once, in the factor
                         webViewClient = BoardWebViewClient(
                             context = ctx,
                             coordinatorOrigin = coordinatorOrigin,
                             isOnline = { isOnline(ctx) },
                             onLoadFailure = { f, _ -> failure = f; loading = false },
-                            onMainFrameFinished = { loading = false },
+                            onMainFrameFinished = { loading = false; textSizeScript?.apply(currentTextSize) },
                         )
                         // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                         BoardSessionScripts(this, coordinatorOrigin).apply(session)
+                        textSizeScript = BoardTextSizeScript(this, coordinatorOrigin).also { it.apply(textSize) }
                         loadUrl(boardUrl)
                     }
                 },

@@ -1,0 +1,130 @@
+package io.kosmos.app
+
+import io.kosmos.app.shell.TextSizeLogic
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.Locale
+
+/**
+ * kosmos#8046 text size (the Android half of #9832): the five steps, the factor both native text and board pages
+ * draw at, the 2.0 cap, which buttons are on, the reset, and the style board pages get. Pure JVM.
+ */
+class TextSizeLogicTest {
+
+    private fun near(want: Double, got: Double, what: String) = assertEquals(what, want, got, 1e-9)
+
+    @Test fun theStepsAreTheBoardsAndExactAtThePhonesDefault() {
+        val want = listOf(0.875, 1.0, 1.125, 1.25, 1.375)
+        for (i in 0..4) near(want[i], TextSizeLogic.factor(1f, i), "step $i at a phone scale of 1")
+        assertEquals(listOf("87.5%", "100% (default)", "112.5%", "125%", "137.5%"), TextSizeLogic.labels)
+        assertEquals("100% is the default", 1, TextSizeLogic.defaultStep)
+        assertEquals("the iPhone's key and meaning", "kosmos.textSizeStep", TextSizeLogic.storeKey)
+    }
+
+    @Test fun itStartsFromThePhonesOwnScale() {
+        near(1.3, TextSizeLogic.factor(1.3f, 1), "100% is what the phone gives")
+        near(1.3 * 1.125, TextSizeLogic.factor(1.3f, 2), "112.5% of the phone's own")
+        near(0.85 * 0.875, TextSizeLogic.factor(0.85f, 0), "smaller is never capped")
+    }
+
+    @Test fun aStoredOrUnreadableValueFallsBackSafely() {
+        assertEquals(1, TextSizeLogic.step(null))
+        assertEquals(1, TextSizeLogic.step(-1))
+        assertEquals(1, TextSizeLogic.step(5))
+        assertEquals(4, TextSizeLogic.step(4))
+        near(1.0, TextSizeLogic.factor(Float.NaN, 1), "an unreadable phone scale is 1")
+        near(1.0, TextSizeLogic.factor(0f, 1), "a zero phone scale is 1")
+        near(1.0, TextSizeLogic.factor(1f, 9), "a step out of range is the default")
+    }
+
+    @Test fun theTotalIsCappedAtTwoButNeverBelowThePhonesOwn() {
+        near(2.0, TextSizeLogic.factor(1.6f, 4), "1.6 x 1.375 = 2.2 is held at 2.0")
+        near(2.0, TextSizeLogic.factor(1.6f, 3), "1.6 x 1.25 = 2.0")
+        near(2.2, TextSizeLogic.factor(2.2f, 4).let { Math.round(it * 1e6) / 1e6 }, "a phone above the cap keeps its own")
+        near(2.2 * 0.875, TextSizeLogic.factor(2.2f, 0).let { Math.round(it * 1e6) / 1e6 }, "and can still go smaller")
+    }
+
+    @Test fun aButtonIsOffOnlyWhenNoStepThatWayChangesTheSize() {
+        assertNull("at the smallest", TextSizeLogic.smallerStep(1f, 0))
+        assertNull("at the largest", TextSizeLogic.largerStep(1f, 4))
+        assertEquals(2, TextSizeLogic.largerStep(1f, 1))
+        assertEquals(0, TextSizeLogic.smallerStep(1f, 1))
+        // At a phone scale of 1.6, steps 3 and 4 both draw 2.0: the plus is off at 3 (a dead tap), and from 4 the minus
+        // skips 3 to reach a size that differs.
+        assertNull("step 4 draws what step 3 draws", TextSizeLogic.largerStep(1.6f, 3))
+        assertEquals("the minus skips the equal step", 2, TextSizeLogic.smallerStep(1.6f, 4))
+        // A phone above the cap: every larger step draws the phone's own, so the plus is off from 100%.
+        assertNull(TextSizeLogic.largerStep(2.2f, 1))
+        assertEquals(0, TextSizeLogic.smallerStep(2.2f, 1))
+    }
+
+    @Test fun theCapNoteShowsWhenTheCapNotTheEndKeepsThePlusOff() {
+        assertFalse("the plus is on", TextSizeLogic.showsCapNote(1f, 2))
+        assertFalse("the last position, not the cap", TextSizeLogic.showsCapNote(1f, 4))
+        assertTrue("the cap", TextSizeLogic.showsCapNote(1.6f, 3))
+        assertTrue("a phone already above the cap", TextSizeLogic.showsCapNote(2.2f, 4))
+        assertTrue(TextSizeLogic.showsCapNote(2.2f, 0))
+    }
+
+    @Test fun resetShowsAwayFromTheDefaultAndTalkBackSaysTheValue() {
+        assertFalse(TextSizeLogic.showsReset(1))
+        for (s in listOf(0, 2, 3, 4)) assertTrue("step $s", TextSizeLogic.showsReset(s))
+        assertEquals("Text size, 112.5 percent", TextSizeLogic.spoken(2))
+        assertEquals("Text size, 100 percent", TextSizeLogic.spoken(1))
+    }
+
+    @Test fun theCssNumberIsAPlainDecimalInAnyLocale() {
+        val was = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("1.125", TextSizeLogic.cssNumber(1.125))
+            assertEquals("1", TextSizeLogic.cssNumber(1.0))
+            assertEquals("2", TextSizeLogic.cssNumber(2.0))
+            assertEquals("0.875", TextSizeLogic.cssNumber(0.875))
+        } finally {
+            Locale.setDefault(was)
+        }
+    }
+
+    @Test fun boardPagesGetTheFactorAsTheRootSizeAndLoseTheBoardsOwnControl() {
+        val css = TextSizeLogic.pageCss(1.25)
+        assertTrue(css, css.contains("html { font-size: calc(100% * 1.25) !important; }"))
+        assertFalse("the Mac's --text-scale does not multiply in", css.contains("--text-scale"))
+        assertTrue("the board's own section and its button are hidden", css.contains("#s-sec-text, [data-go=\"text\"] { display: none !important; }"))
+        val js = TextSizeLogic.pageScript(1.25)
+        assertTrue("one style element, replaced on each step", js.contains("getElementById('kapp-textsize')"))
+        assertTrue(js.contains("s.textContent = 'html { font-size: calc(100% * 1.25) !important; }"))
+    }
+
+    @Test fun onlyTheBoardsOriginIsReachedOnAStep() {
+        val o = "https://login.kosmosplus.com"
+        assertTrue(TextSizeLogic.appliesTo("https://login.kosmosplus.com/?tab=settings", o))
+        assertTrue(TextSizeLogic.appliesTo("https://LOGIN.kosmosplus.com:443/x", o))
+        assertFalse(TextSizeLogic.appliesTo("https://evil.example/", o))
+        assertFalse(TextSizeLogic.appliesTo("http://login.kosmosplus.com/", o))
+        assertFalse(TextSizeLogic.appliesTo(null, o))
+        assertFalse(TextSizeLogic.appliesTo("https://login.kosmosplus.com/", "not a url"))
+    }
+
+    /** The words and names the app hides or copies are the board's: if the board renames them, this goes red. */
+    @Test fun theBoardStillHasWhatTheAppCopiesAndHides() {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null && !File(dir, "web/index.html").isFile) dir = dir.parentFile
+        val page = File(dir ?: error("no web/index.html above ${System.getProperty("user.dir")}"), "web/index.html").readText()
+        assertTrue("the board's Text Size section id", page.contains("id=\"s-sec-text\""))
+        assertTrue("its Settings button", page.contains("data-go=\"text\""))
+        assertTrue("the steps", page.contains("const TSZ_STEPS = [87.5, 100, 112.5, 125, 137.5];"))
+        assertTrue("the default's label", page.contains("'100% (default)'"))
+        assertTrue("the preview, mine", page.contains(">" + TextSizeLogic.previewMine + "<"))
+        assertTrue("the preview, the agent's", page.contains(">" + TextSizeLogic.previewAgent + "<"))
+        // #9831 moved a message's size into two properties; before it, the 18 line height sat on the message itself.
+        val since9831 = page.contains("--msg-text-size: .8125rem; --msg-text-leading: 1.125rem;")
+        val before9831 = page.lines().any { it.startsWith("#d-dmthread .msg-bd {") && it.contains("line-height: 1.125rem;") }
+        assertTrue("a message is 13 on 18 at the default", since9831 || before9831)
+        assertTrue("the root rule the app's style overrides", page.contains("html { font-size: calc(100% * var(--text-scale, 1)); }"))
+    }
+}

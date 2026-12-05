@@ -1,0 +1,122 @@
+package io.kosmos.app.shell
+
+import java.util.Locale
+
+/**
+ * kosmos#8046 (the Android half of #9832): the app's own text size control, at the top of the Settings tab.
+ * Pure Kotlin, so TextSizeLogicTest proves it on a plain JVM; TextSizePanel and the Compose root are the thin wiring.
+ *
+ * The calls are the iPhone's (Angel and Mona Lisa on #9832): five positions with the board's labels, relative to the
+ * phone's own text size, saved on this phone only, applied at once, with a reset. Android's font scale is a plain
+ * multiplier, so here the labels are exact ratios (the iPhone's are places on iOS's ladder).
+ *
+ * One number drives everything, [factor]: the phone's font scale times the step, capped at [largestTotal]. Compose
+ * text gets it as LocalDensity's fontScale; board pages get it as the root font size ([pageScript]), which is the
+ * board's own #9468 rule (every size in rem follows; the px it kept for badges and avatars stays fixed). So the
+ * preview and a real message are the same size by construction (the #9831 lesson).
+ */
+object TextSizeLogic {
+    /** The five positions, as on the board: one smaller, the default, three larger. */
+    val steps = listOf(0.875, 1.0, 1.125, 1.25, 1.375)
+
+    /** The board's labels for the same five positions, word for word (web/index.html drawTextSize). */
+    val labels = listOf("87.5%", "100% (default)", "112.5%", "125%", "137.5%")
+
+    const val defaultStep = 1
+
+    /** Angel's Android cap (#9832): the total never goes past 2.0 until an Android #8200 is measured. A phone already
+     *  above it is left as the phone set it. */
+    const val largestTotal = 2.0
+
+    /** The same key and meaning as the iPhone (kosmos.textSizeStep, a position 0 to 4), in the app's preferences. */
+    const val storeKey = "kosmos.textSizeStep"
+
+    /** The board's preview sentences, word for word: mine first, then the agent's. */
+    const val previewMine = "Can you send me the notes from this morning?"
+    const val previewAgent = "Yes. They are in your Files, with the three decisions at the top."
+
+    /** A real message's size and line height on the board at 100% (--msg-text-size .8125rem, --msg-text-leading
+     *  1.125rem, at the WebView's 16px root): the preview draws these times [factor], as the page does. */
+    const val messageSize = 13.0
+    const val messageLeading = 18.0
+
+    /** A stored step, read safely: anything that is not one of the five positions is the default. */
+    fun step(stored: Int?): Int = if (stored != null && stored in steps.indices) stored else defaultStep
+
+    /** The phone's own scale, read safely: an unreadable one is 1. */
+    fun phone(fontScale: Float): Double =
+        fontScale.toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+
+    /** The scale to draw at, from the phone's own font scale and the chosen step. */
+    fun factor(phoneScale: Float, step: Int): Double {
+        val p = phone(phoneScale)
+        val moved = p * steps[step(step)]
+        if (moved <= p) return moved                       // smaller, or the phone's own: never capped
+        return maxOf(p, minOf(moved, largestTotal))        // larger: up to the cap, never below the phone's own
+    }
+
+    /** The step a tap moves to: the nearest step that way that draws a different size, or null when none does (the
+     *  iPhone's review 1 and 3: a tap that changes only the label is a dead tap, and a step past an equal one counts). */
+    fun smallerStep(phoneScale: Float, step: Int): Int? {
+        val s = step(step)
+        val now = factor(phoneScale, s)
+        return (s - 1 downTo 0).firstOrNull { factor(phoneScale, it) != now }
+    }
+
+    fun largerStep(phoneScale: Float, step: Int): Int? {
+        val s = step(step)
+        val now = factor(phoneScale, s)
+        return (s + 1 until steps.size).firstOrNull { factor(phoneScale, it) != now }
+    }
+
+    fun showsReset(step: Int): Boolean = step(step) != defaultStep
+
+    /** Mona Lisa's second footer sentence: shown when the cap, not the last position, keeps the plus off, and on a
+     *  phone already above the cap. */
+    fun showsCapNote(phoneScale: Float, step: Int): Boolean =
+        phone(phoneScale) > largestTotal || (largerStep(phoneScale, step) == null && step(step) < steps.lastIndex)
+
+    const val footer = "Makes the text larger or smaller everywhere in Kosmos on this phone. It starts from your phone's own text size."
+    const val capNote = "This is the largest size Kosmos can show for now."
+
+    fun label(step: Int): String = labels[step(step)]
+
+    /** What TalkBack says after a step: "Text size, 112.5 percent". */
+    fun spoken(step: Int): String = "Text size, " + labels[step(step)].substringBefore("%") + " percent"
+
+    /** The factor as CSS reads it: a plain decimal, never a locale's comma. */
+    fun cssNumber(factor: Double): String = String.format(Locale.ROOT, "%.4f", factor).trimEnd('0').trimEnd('.')
+
+    /** The style board pages get. The root font size is the app's factor alone: the Mac's own Text Size (the board's
+     *  --text-scale) does not reach pages in the app, so "100%" here means what the phone gives. The board's own Text
+     *  Size section and its button are hidden in the app, so there are not two controls called Text Size. */
+    fun pageCss(factor: Double): String =
+        "html { font-size: calc(100% * " + cssNumber(factor) + ") !important; } " +
+            "#s-sec-text, [data-go=\"text\"] { display: none !important; }"
+
+    /** Whether a page shown now gets the style on a step: only the board's own origin, the one the document-start
+     *  script is allowed on (BoardSessionScripts allows no other). A Mac-hosted page is not reached, as markScript is not. */
+    fun appliesTo(pageUrl: String?, coordinatorOrigin: String): Boolean {
+        val want = io.kosmos.app.signin.SignIn.pageOrigin(coordinatorOrigin) ?: return false
+        return pageUrl != null && io.kosmos.app.signin.SignIn.pageOrigin(pageUrl) == want
+    }
+
+    /** The script that puts [pageCss] on the page: at document start (before the first paint) and again on each
+     *  step, replacing its own style element. Waits for the root element when it is not there yet. */
+    fun pageScript(factor: Double): String {
+        val css = pageCss(factor).replace("\\", "\\\\").replace("'", "\\'")
+        return """
+        (function () {
+          function put() {
+            var s = document.getElementById('kapp-textsize');
+            if (!s) { s = document.createElement('style'); s.id = 'kapp-textsize'; (document.head || document.documentElement).appendChild(s); }
+            s.textContent = '$css';
+          }
+          if (document.documentElement) { put(); return; }
+          new MutationObserver(function (m, o) {
+            if (document.documentElement) { o.disconnect(); put(); }
+          }).observe(document, { childList: true });
+        })();
+        """.trimIndent()
+    }
+}

@@ -1,0 +1,184 @@
+package io.kosmos.app.shell
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * kosmos#8046 text size: the Compose wiring over [TextSizeLogic]. [AppTextSize] wraps the app's root, so every native
+ * text follows the one factor; [TextSizePanel] is the control at the top of the Settings tab (Mona Lisa's order on
+ * #9832: the control row, the preview, the reset, the footer).
+ */
+
+/** The chosen step and the phone's own scale, for the panel and the board's page script. */
+class AppTextSizeState(val step: Int, val phoneScale: Float, val set: (Int) -> Unit) {
+    val factor: Double get() = TextSizeLogic.factor(phoneScale, step)
+}
+
+val LocalAppTextSize = staticCompositionLocalOf { AppTextSizeState(TextSizeLogic.defaultStep, 1f) {} }
+
+/** The app's own preferences, on this phone only. */
+private const val PREFS = "io.kosmos.app.settings"
+
+private fun loadStep(context: Context): Int {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    return TextSizeLogic.step(if (p.contains(TextSizeLogic.storeKey)) p.getInt(TextSizeLogic.storeKey, -1) else null)
+}
+
+private fun saveStep(context: Context, step: Int) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(TextSizeLogic.storeKey, step).apply()
+}
+
+/** The app's root: reads the phone's own scale, then draws everything under it at [TextSizeLogic.factor]. */
+@Composable
+fun AppTextSize(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val phoneScale = LocalConfiguration.current.fontScale
+    var step by remember { mutableIntStateOf(loadStep(context)) }
+    val state = AppTextSizeState(step, phoneScale) { s -> step = TextSizeLogic.step(s); saveStep(context, step) }
+    val density = LocalDensity.current.density
+    CompositionLocalProvider(
+        LocalDensity provides Density(density, state.factor.toFloat()),
+        LocalAppTextSize provides state,
+    ) { content() }
+}
+
+/** A size in sp that stays at [dp] whatever the factor: the row's glyphs and label do not grow (Mona Lisa). */
+@Composable
+private fun fixedSp(dp: Dp) = with(LocalDensity.current) { dp.toSp() }
+
+@Composable
+fun TextSizePanel(modifier: Modifier = Modifier) {
+    val ts = LocalAppTextSize.current
+    val haptics = LocalHapticFeedback.current
+    val smaller = TextSizeLogic.smallerStep(ts.phoneScale, ts.step)
+    val larger = TextSizeLogic.largerStep(ts.phoneScale, ts.step)
+    val colors = MaterialTheme.colorScheme
+    fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+
+    Column(modifier = modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Text size", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+
+        // 1. The control row: a fixed height, the two buttons pinned to its ends.
+        Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepButton(glyph = "A−", label = "Smaller text", glyphSize = 16.dp, enabled = smaller != null) { go(smaller) }
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    TextSizeLogic.label(ts.step),
+                    fontSize = fixedSp(17.dp),
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.semantics {
+                        contentDescription = TextSizeLogic.spoken(ts.step)
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
+            StepButton(glyph = "A+", label = "Larger text", glyphSize = 22.dp, enabled = larger != null) { go(larger) }
+        }
+
+        // 2. The preview: the board's two sentences at a real message's size times the same factor.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                .clearAndSetSemantics {
+                    contentDescription = "Preview"
+                    stateDescription = TextSizeLogic.previewMine + " " + TextSizeLogic.previewAgent
+                },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Bubble(TextSizeLogic.previewMine, mine = true)
+            }
+            Row(modifier = Modifier.fillMaxWidth()) { Bubble(TextSizeLogic.previewAgent, mine = false) }
+        }
+
+        // 3. Reset, only while not at 100%, below the preview so its coming and going moves nothing under the thumb.
+        if (TextSizeLogic.showsReset(ts.step)) {
+            Box(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { go(TextSizeLogic.defaultStep) },
+                contentAlignment = Alignment.CenterStart,
+            ) { Text("Reset to default", color = colors.primary, style = MaterialTheme.typography.bodyMedium) }
+        }
+
+        val footer = TextSizeLogic.footer +
+            (if (TextSizeLogic.showsCapNote(ts.phoneScale, ts.step)) " " + TextSizeLogic.capNote else "")
+        Text(footer, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(48.dp)
+            .alpha(if (enabled) 1f else 0.35f)   // at an end it stays in place, dimmed: never hidden
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(glyph, fontSize = fixedSp(glyphSize), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** The board's chat bubble (12 corner, 8 by 12 padding, 85% wide at most), in sp so it follows the factor. */
+@Composable
+private fun Bubble(text: String, mine: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val base = Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.85f).dp).padding(0.dp)
+    val drawn = if (mine) base.border(1.dp, colors.outlineVariant, shape).background(colors.surface, shape)
+    else base.background(colors.surfaceVariant, shape)
+    Text(
+        text,
+        fontSize = TextSizeLogic.messageSize.sp,
+        lineHeight = TextSizeLogic.messageLeading.sp,
+        color = colors.onSurface,
+        modifier = drawn.padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
