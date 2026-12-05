@@ -41,7 +41,6 @@ import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
-import io.kosmos.app.shell.BoardChromeClient
 import io.kosmos.app.shell.loadPxPages
 import io.kosmos.app.shell.savePxPages
 import io.kosmos.app.shell.LocalAppTextSize
@@ -172,13 +171,15 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
-    val chromeClient = rememberBoardChromeClient() // kosmos#8046 attach: a board <input type=file> opens a picker
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
     val currentTextSize by rememberUpdatedState(textSize) // the WebView's client is made once; it reads the newest
+    // kosmos#8046: the WebView's one chrome client. Attach: a board <input type=file> opens a picker. Text size (Liu
+    // Kang's review of #10041 item 2): the after-load check a finish skipped (progress under 100) runs at 100.
+    val chromeClient = rememberBoardChromeClient { p -> textSizeScript?.progressed(p, currentTextSize) }
     LaunchedEffect(textSize) { textSizeScript?.apply(textSize) }
 
     Scaffold(
@@ -217,9 +218,6 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                             this, coordinatorOrigin,
                             rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
                         ).also { it.apply(textSize) }
-                        // kosmos#8046 text size, Liu Kang's review of #10041 item 2: the after-load check a finish
-                        // skipped (progress under 100) runs when this load's progress reaches 100.
-                        webChromeClient = BoardChromeClient { p -> textSizeScript?.progressed(p, currentTextSize) }
                         loadUrl(boardUrl)
                     }
                 },

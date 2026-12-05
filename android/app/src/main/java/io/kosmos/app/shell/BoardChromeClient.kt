@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -18,6 +21,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 
 private const val TAG = "KosmosAttach"
+
+/**
+ * The one WebChromeClient the board's WebView has (kosmos#8046; Liu Kang's review of #10041 and #10090): it reports the
+ * page's load progress (text size: a check skipped under 100 runs at 100), and the attach slice's remembered client
+ * below extends it with the file chooser. A WebView keeps one chrome client, so a second assignment would silently
+ * replace the first (ChromeClientGuardTest pins one).
+ *
+ * Its dialog policy, agreed with the attach slice: answer as no client did. Alert, confirm and prompt are cancelled, a
+ * leave-page check lets the page go, and a location request is refused. With a client that does not answer them, the
+ * WebView would show its own dialogs and leave a location request waiting. The board uses none of them in the app;
+ * showing them is its own decision.
+ */
+open class BoardChromeClient(private val onProgress: (Int) -> Unit = {}) : WebChromeClient() {
+    override fun onProgressChanged(view: WebView, newProgress: Int) {
+        super.onProgressChanged(view, newProgress)
+        onProgress(newProgress)
+    }
+    override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
+    override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
+    override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean { result.cancel(); return true }
+    override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
+    override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
+}
 
 /**
  * kosmos#8046 slice 3 (attach): the thin wiring that makes a board `<input type=file>` work inside the app. Without a
@@ -37,11 +63,13 @@ private const val TAG = "KosmosAttach"
  *    it as a follow-up). The board has no capture input today.
  *  - A folder or save chooser (MODE_OPEN_FOLDER, MODE_SAVE) opens the single-file picker. The board has none today.
  *
- * Side effect of installing any WebChromeClient: the WebView now shows native dialogs for the page's alert, confirm and
- * prompt, which it cancelled silently with none. The board calls none of them today.
+ * Page dialogs and location requests are answered as with no client ([BoardChromeClient], which this extends): agreed
+ * with the text size slice, since the board calls no alert, confirm or prompt today. [onProgress] gets the page's load
+ * progress (text size), read through rememberUpdatedState so the remembered client calls the newest one.
  */
 @Composable
-fun rememberBoardChromeClient(): WebChromeClient {
+fun rememberBoardChromeClient(onProgress: (Int) -> Unit = {}): WebChromeClient {
+    val progress by rememberUpdatedState(onProgress)
     val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>> { e -> Log.w(TAG, "a page's chooser refused its answer", e) } }
     // One contract object each for the composition, not a new one on every recomposition of BoardHost.
     val one = rememberLauncherForActivityResult(remember { OpenablePhoto() }) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
@@ -59,7 +87,7 @@ fun rememberBoardChromeClient(): WebChromeClient {
     val launchers by rememberUpdatedState(remember(one, several, doc, docs) { Launchers(one::launch, several::launch, doc::launch, docs::launch) })
 
     return remember {
-        object : WebChromeClient() {
+        object : BoardChromeClient({ p -> progress(p) }) {
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,

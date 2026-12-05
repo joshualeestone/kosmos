@@ -4,10 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.GeolocationPermissions
-import android.webkit.JsPromptResult
-import android.webkit.JsResult
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -113,25 +109,6 @@ class BoardWebViewClient(
         }
         // No app to open it: nothing happens, which is the same "swallowed" outcome as BLOCK.
     }
-}
-
-/**
- * kosmos#8046 text size (Liu Kang's review of #10041, item 2): reports the page's load progress. It is the WebView's
- * first chrome client, and a chrome client changes more than the progress: with none, a page's alert, confirm and
- * prompt are cancelled, a leave-page check lets the page go and a location request is refused; with one that does not
- * answer them, the WebView would show its own dialogs and leave a location request waiting. The board has asked for
- * none of these in the app so far, so they are answered here as before; changing that is its own decision.
- */
-class BoardChromeClient(private val onProgress: (Int) -> Unit) : WebChromeClient() {
-    override fun onProgressChanged(view: WebView, newProgress: Int) {
-        super.onProgressChanged(view, newProgress)
-        onProgress(newProgress)
-    }
-    override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
-    override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
-    override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean { result.cancel(); return true }
-    override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
-    override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
 }
 
 /**
