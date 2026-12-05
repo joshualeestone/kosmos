@@ -5713,6 +5713,19 @@ function swarmSweepDeps(roster) {
   };
 }
 
+/* kosmos#9486 slice 6: the first-reply nudge's send. ONE fresh read per tick however many reminders are due (each tick
+   hands every send the same decision reading object, review 2), and a reminder is held, no try spent, unless the agent
+   is still idle from a live look (stillIdleIn), or 'unread' when the fresh read failed (review 3). `read` is a seam. */
+function makeFirstreplyDeliver(read = safeRoster) {
+  let freshFor = null;
+  let fresh = null;
+  return (session, text, decided) => {
+    if (freshFor !== decided) { freshFor = decided; try { fresh = read(); } catch { fresh = null; } }
+    if (!Array.isArray(fresh)) return { held: true, heldBy: 'unread' };
+    if (!stillIdleIn(fresh, session)) return { held: true, heldBy: 'busy' };
+    return chat.deliverAutomatic(session, text, fresh, undefined, undefined);
+  };
+}
 /* kosmos#9486 slice 6: is `session` still idle in a fresh reading, from a live look (not a remembered idle, #5949)? A
    sweep that decided on the shared 20 s reading asks this at the send. No reading, or no card, is not idle. */
 function stillIdleIn(roster, session) {
@@ -32704,14 +32717,15 @@ function start(port = PORT) {
       // under the data root (owed-reply-book.json), so an update does not remind every waiting agent again.
       const OWED_REPLY_BOOK = firstreplyNudge.loadLaterBook();
       const persistOwedReplyBook = () => firstreplyNudge.saveLaterBook(OWED_REPLY_BOOK);
-      let firstreplyFreshFor = null;   // kosmos#9486: the decision reading the fresh one below was read for
-      let firstreplyFresh = null;
+      const firstreplyDeliver = makeFirstreplyDeliver();
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
         /* kosmos#9486 slice 6 (12-05 02:00 to 04:00 CST, this Mac's 0.8.47 board: 14.6 s held over 7 [loop-held] lines):
            it decides on the shared reading, awaited as the other minute sweeps, and a reminder it sends reads fresh
            (a sweep that types reads fresh; chat reads the screen only for a working or needs-you card). */
-        roster: () => sweepRosterWait(),
+        /* Review 3: a copy per tick, so each tick's decision reading is its own object (the fresh-read cache is keyed on it;
+           two ticks inside one 20 s reading would otherwise share a fresh read). */
+        roster: async () => { const r = await sweepRosterWait(); return Array.isArray(r) ? r.slice() : r; },
         book: FIRSTREPLY_BOOK,
         /* kosmos#9810: the same reminder for a LATER message (an agent that has answered before), with the waiting
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
@@ -32719,14 +32733,7 @@ function start(port = PORT) {
         persistLater: persistOwedReplyBook,
         /* kosmos#9486: fresh at the send. The decision's idle came from a reading up to 20 s old, so the fresh card must
            still read idle from a live look (plan's own rule, #5949), or it is held: nothing typed, no try spent. */
-        /* Review 2: ONE fresh read per tick, however many reminders are due (each tick hands every send the same decision
-           reading, so a new one means a new tick). */
-        deliver: (session, text, decided) => {
-          if (firstreplyFreshFor !== decided) { firstreplyFreshFor = decided; firstreplyFresh = safeRoster(); }
-          const fresh = firstreplyFresh;
-          if (!stillIdleIn(fresh, session)) return { held: true, heldBy: 'busy' };
-          return chat.deliverAutomatic(session, text, fresh, undefined, undefined);
-        },
+        deliver: firstreplyDeliver,   // kosmos#9486: fresh at the send (one read per tick), still idle
         DELIVERY: chat.DELIVERY,
         log: (r) => {
           process.stdout.write(`firstreply-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`);
@@ -34570,6 +34577,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   federateOut, // #3311: what leaves this computer for a federated room, exported so the agent arm is tested
   swarmSweepDeps, // #3564: the limit sweep's wiring, exported so it is tested
   _stillIdleInForTest: stillIdleIn,   // kosmos#9486 slice 6
+  _makeFirstreplyDeliverForTest: makeFirstreplyDeliver,   // kosmos#9486 slice 6
   HOOK_RATE, // #1307: the webhook limits, so a test reads the number it asserts
   markGuide, // #3739: the guide row's mark and title, for its tests
   withCardWords, // #7004: the card word and tone on the finished rows, for its tests

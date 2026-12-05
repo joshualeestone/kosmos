@@ -260,7 +260,7 @@ function windowAfter(anchor) {
 
 const AUTOMATIC = [
   ['autohandoff', 'lastBand: autohandoffBands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{\s*try\s*\{\s*return chat\.deliverAutomatic\(session, textToSend, roster,/],
-  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text, decided\)\s*=>\s*\{[\s\S]*?firstreplyFresh = safeRoster\(\);[\s\S]*?return chat\.deliverAutomatic\(session, text, fresh,/],   // kosmos#9486: fresh at the send, still idle
+  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*firstreplyDeliver,/],   // kosmos#9486: its body is pinned below
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
   ['assigner ask', 'give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),', /ask:\s*\(session, text, roster\)\s*=>\s*chat\.deliverAutomatic\(session, text, sendRoster\(\) \|\| roster\)/],
@@ -390,4 +390,29 @@ test('kosmos#9486: stillIdleIn is true only for an idle card read from a live lo
   assert.equal(stillIdleIn([{ ...idle, screenRead: 'remembered' }], 'a'), false, 'a remembered idle (#5949)');
   assert.equal(stillIdleIn([idle], 'b'), false, 'no card for it');
   assert.equal(stillIdleIn(null, 'a'), false, 'no reading');
+});
+
+test('kosmos#9486: the first-reply send (makeFirstreplyDeliver) delivers through chat.deliverAutomatic, never chat.deliver', () => {
+  const at = CODE.indexOf('function makeFirstreplyDeliver(');
+  assert.notEqual(at, -1);
+  const body = CODE.slice(at, CODE.indexOf('\n}\n', at));
+  assert.match(body, /return chat\.deliverAutomatic\(session, text, fresh,/);
+  assert.equal(/chat\.deliver\(/.test(body), false);
+});
+
+test('kosmos#9486: the first-reply send reads fresh once per tick, again on the next, and holds when it cannot read', () => {
+  const { _makeFirstreplyDeliverForTest: make } = require('./server');
+  let reads = 0;
+  const busy = [{ sessionName: 'a', state: 'working' }, { sessionName: 'b', state: 'working' }];
+  const deliver = make(() => { reads += 1; return busy; });
+  const tick1 = [];   // one tick's decision reading (an object of its own)
+  assert.deepEqual(deliver('a', 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.deepEqual(deliver('b', 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.equal(reads, 1, 'two sends in one tick read fresh twice');
+  deliver('a', 'x', []);   // the next tick
+  assert.equal(reads, 2, 'the next tick did not read fresh');
+  const unread = make(() => null);
+  assert.deepEqual(unread('a', 'x', []), { held: true, heldBy: 'unread' });
+  const threw = make(() => { throw new Error('tmux'); });
+  assert.deepEqual(threw('a', 'x', []), { held: true, heldBy: 'unread' });
 });
