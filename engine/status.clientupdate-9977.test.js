@@ -78,6 +78,11 @@ test('a reading is read again after the TTL, and the real liveness check reads t
   st.setClientUpdateSeamsForTests({ platform: 'darwin', pidOf: (t) => (t.startsWith('me') ? String(process.pid) : '99999999'), read: async (p) => { seen.push(p); return null; } });
   try { st.computeClientUpdates([pane('me'), pane('gone')], 3e12, {}); await tick(); } finally { st.setClientUpdateSeamsForTests(null); }
   assert.deepEqual(seen, [String(process.pid)], 'this process read as gone, or a free pid read as alive');
+  // A process this user may not signal (EPERM: pid 1, launchd) is alive too.
+  const seen1 = [];
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', pidOf: () => '1', read: async (p) => { seen1.push(p); return null; } });
+  try { st.computeClientUpdates([pane('initp')], 4e12, {}); await tick(); } finally { st.setClientUpdateSeamsForTests(null); }
+  if (process.getuid && process.getuid() !== 0) assert.deepEqual(seen1, ['1'], 'an EPERM pid read as gone');
 });
 
 test('on the held snapshot path (a board nobody has open in a browser), the login read\'s pid reaches the update read', { skip: require('../test-support/skip-on-win32').skipOnWin32('a #!/bin/sh fake tmux; nothing is read off macOS anyway') }, async () => {
@@ -123,4 +128,26 @@ exit 0
     if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('at most four reads run at once, the rest start on later snapshots; a read that could not run is asked again after a minute', async () => {
+  const release = []; const reads = [];
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: () => true, pidOf: (t) => String(1000 + Number(t.split(':')[0].slice(1))),
+    read: (p) => { reads.push(p); return new Promise((r) => release.push(() => r(p === '1001' ? undefined : U))); } });
+  try {
+    const panes = [1, 2, 3, 4, 5, 6].map((i) => pane('a' + i));
+    let t = 5e12;
+    st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 4, 'more than four reads started at once');
+    release.splice(0).forEach((f) => f()); await tick();
+    t += 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 6, 'CONTROL: the rest did not start on the next snapshot');
+    release.splice(0).forEach((f) => f()); await tick();
+    t += 30 * 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 6, 'a read was asked again before a minute');
+    t += 31 * 1000; const out = st.computeClientUpdates(panes, t, {}); await tick();
+    assert.deepEqual(reads.slice(6), ['1001'], 'the unread one was not asked again after a minute, or an answered one was');
+    assert.ok(out.length === 1 && !out[0].agents.includes('a1'), 'an unread agent got a line: ' + JSON.stringify(out));
+    release.splice(0).forEach((f) => f()); await tick();
+  } finally { st.setClientUpdateSeamsForTests(null); }
 });

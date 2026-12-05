@@ -44,19 +44,21 @@ function pendingUpdate(running, installed) {
 }
 
 /* Reads one process. `run(cmd, args)` resolves to { ran, status, out } (status.js's shDetailAsync); `realpath` is
-   fs.realpathSync, injectable for tests. Resolves to pendingUpdate's answer, or null when anything is unread. */
+   fs.realpathSync, injectable for tests. Resolves to pendingUpdate's answer; null when the process was read and has
+   nothing waiting (or is not a native-installer Claude); undefined when ps or lsof could not be read, so the caller
+   can ask again sooner. */
 async function readProcess(pid, run, realpath = fs.realpathSync) {
   if (!/^\d+$/.test(String(pid))) return null;
   const ok = (d) => d && d.ran && d.status === 0;
   const comm = await run('/bin/ps', ['-o', 'comm=', '-p', String(pid)]);
-  if (!ok(comm)) return null;
+  if (!ok(comm)) return undefined;
   const launcher = String(comm.out).trim();
   if (!launcher.startsWith('/')) return null;   // a bare name cannot be resolved to the file it was started from
   let installed;
-  try { installed = versionFromPath(realpath(launcher)); } catch { return null; }
+  try { installed = versionFromPath(realpath(launcher)); } catch { return undefined; }
   if (!installed) return null;
   const txt = await run('/usr/sbin/lsof', ['-p', String(pid), '-a', '-d', 'txt', '-Fn']);
-  if (!ok(txt)) return null;
+  if (!ok(txt)) return undefined;
   return pendingUpdate(runningFromLsof(txt.out), installed);
 }
 
