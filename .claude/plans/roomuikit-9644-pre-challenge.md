@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 5670809abd5b1c01531bfc328669152c74c48a3de8f5b7298bd027471cdaf852
+diff_hash: af462b75b8d35e5c8f331d91aad4e187c42d1951c848af4b76b212ed3698793b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T13:56:12Z
-iterations: 12
+timestamp: 2026-12-05T14:16:35Z
+iterations: 17
 converged: true
 ---
 
@@ -18,10 +18,10 @@ R1 to R12). Rounds 1 to 5 ran in the 05:xx session (details in the plan's "Round
 07:21) and, at Splinter's 07:19 ruling, the new list turned on for rooms in Release with a way back under Settings >
 Diagnostics. Both went through the remaining rounds.
 
-**Iterations:** 12
-**Converged:** Yes (round 12: no new findings)
-**Total findings:** 30 (7 BLOCKERs, 12 WARNINGs, 2 CONVENTIONs, 9 NITs)
-**Fixed:** 22 | **Deferred:** 8 | **Asked (awaiting user):** 0
+**Iterations:** 17 (13 to 17 after the 08:01 rebase onto roomback-9644, kosmos#10071, build 85)
+**Converged:** Yes (round 17: nits only, none a behaviour bug)
+**Total findings:** 45 (7 BLOCKERs, 17 WARNINGs, 2 CONVENTIONs, 19 NITs)
+**Fixed:** 31 | **Deferred:** 14 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -115,6 +115,42 @@ No new findings on the room change. Then Josh's build 84 reports arrived and a c
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
 **Self-generated:** 0 of the above
+**Converged** -- no new actionable findings.
+
+#### Iteration 13 (after the rebase onto roomback-9644)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
+- [WARNING] ChatList.swift -- the new list set .interactive unconditionally, bringing back build 84's drag that build 85 removed --> FIXED (4316606585)
+- [WARNING] RoomQuickSendsUITests, ui-sample.sh, RoomView.swift -- comments call the old list the room a person's build has --> FIXED (4316606585)
+- [NIT] ProjectsView.swift -- which sample switch wins unstated --> FIXED (4316606585)
+
+#### Iteration 14
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+- [WARNING] ChatList.swift -- .none is stricter than build 83/85's .automatic, which dismisses as a drag starts --> FIXED (.onDrag, 4316606585)
+- [NIT] ChatList.swift comment -- "off since build 85" outside a Debug sample run --> FIXED (4316606585)
+
+#### Iteration 15
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [NIT] RoomView.swift comment -- the old list is also drawn for search and the archive --> FIXED (4316606585)
+- [NIT] commit subject contradicted the shipped behaviour --> FIXED (squashed into 4316606585)
+Then Splinter (08:09) asked for the drag-wait-type step from Mona's finding; added in b29f1ab47c.
+
+#### Iteration 16
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
+- [WARNING] RoomListUITests -- the old-list control could stop at the keyboard assert before the box --> FIXED (6e600970b7: printed on the control)
+- [WARNING] RoomListUITests -- Loading read once after the wait --> FIXED (6e600970b7: watched through it)
+- [NIT] ChatList.swift comment "the mark above" --> FIXED (6e600970b7)
+
+#### Iteration 17
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [NIT] made counter is app-wide --> DEFERRED: another list's make cannot change the room list's value; a replaced room list always gets a new one
+- [NIT] a collection view's accessibilityValue may not surface in XCUI --> DEFERRED: fails loudly (hasPrefix), never a false pass; first CI run settles it
+- [NIT] drag end lands on the keyboard --> DEFERRED: harmless, the scroll view owns the touch
+- [NIT] loading.exists read twice in the watch --> DEFERRED: no correctness effect
 **Converged** -- no new actionable findings.
 
 ### Final Ledger
