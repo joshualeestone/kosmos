@@ -1,0 +1,133 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10149: an agent can ask what a room post would do before sending it. `check: true` answers who the post would
+ * wake and the sentence it would be given back, and sends nothing: no row, nothing typed, nothing charged.
+ *
+ * Every root is sandboxed, as in messages.unmatched-8566.test.js, whose harness this mirrors.
+ *
+ *   node --test engine/messages.check-10149.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-check-10149-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const messages = require('./messages');
+const fleet = require('../test-support/fleet');
+const roomloop = require('./roomloop');
+
+const PROJECT = 'henderson-lease';
+const MEMBERS = ['leo', 'kano', 'subzero', 'mara'];
+const FLEET = () => [
+  fleet.agent('leo', { state: 'idle' }),
+  fleet.agent('kano', { state: 'idle' }),
+  fleet.agent('subzero', { state: 'idle', displayName: 'Sub-Zero' }),
+  fleet.agent('mara', { state: 'idle' }),
+];
+
+let typed = 0;   // every tmux call that is not the pane probe: a check must make none
+function arm() {
+  chat.setRunner((args) => {
+    if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' };
+    typed += 1;
+    return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+  });
+  chat.setDryRun(false);
+}
+function post(input) {
+  const board = fleet.install(FLEET());
+  try {
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    arm();
+    return messages.sendPost({ fromPane: '%7', project: PROJECT, ...input }, board.agents, MEMBERS);
+  } finally { board.restore(); }
+}
+const logBytes = () => { try { return fs.readFileSync(messages.LOG, 'utf8'); } catch { return ''; } };
+
+test.beforeEach(() => { typed = 0; chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
+test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+test('a check says who the post would wake, and sends nothing', () => {
+  const c = post({ text: 'Leo -> Kano: the lease is signed', check: true });
+  assert.equal(c.state, 'checked');
+  assert.deepEqual(c.wouldWake, ['kano']);
+  assert.equal(c.others, 3);
+  assert.equal(c.id, null);
+  assert.equal(c.ambiguousNote, undefined, 'nothing to say about a post that reaches the one it names');
+  assert.equal(typed, 0, 'nothing was typed into any pane');
+  assert.equal(logBytes(), '', 'no row was written');
+});
+
+test('CONTROL: the same post without check is sent, typed and recorded', () => {
+  const sent = post({ text: 'Leo -> Kano: the lease is signed' });
+  assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because || '');
+  assert.ok(typed > 0, 'the send types');
+  assert.match(logBytes(), /the lease is signed/);
+});
+
+test('a check carries the very sentence the send would give, as its last key', () => {
+  const text = 'Leo -> Josh: done, ready for you';
+  const c = post({ text, check: true });
+  assert.equal(c.state, 'checked');
+  assert.deepEqual(c.wouldWake, []);
+  assert.equal(typeof c.ambiguousNote, 'string');
+  assert.equal(Object.keys(c).pop(), 'ambiguousNote', 'the CLIs read the note anchored on the end of the answer');
+  assert.equal(logBytes(), '');
+  const sent = post({ text });
+  assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because || '');
+  assert.equal(c.ambiguousNote, sent.ambiguousNote, 'one sentence, said before or after');
+  assert.match(sent.ambiguousNote, /Josh/);
+});
+
+test('a check of a post that addresses no one wakes no one and has no sentence', () => {
+  const c = post({ text: 'the lease is signed', check: true });
+  assert.equal(c.state, 'checked');
+  assert.deepEqual(c.wouldWake, []);
+  assert.equal(c.ambiguousNote, undefined);
+});
+
+test('a check is never answered as a repeat of the post that went, and does not make the post a repeat', () => {
+  const text = 'Leo -> Kano: the lease is signed';
+  const first = post({ text });
+  assert.equal(first.state, chat.DELIVERY.PLACED);
+  const c = post({ text, check: true });
+  assert.equal(c.state, 'checked', 'not the first post\'s receipt');
+  assert.equal(c.duplicate, undefined);
+  const before = logBytes();
+  post({ text: 'Leo -> Mara: a second thing', check: true });
+  const sent = post({ text: 'Leo -> Mara: a second thing' });
+  assert.equal(sent.state, chat.DELIVERY.PLACED);
+  assert.equal(sent.duplicate, undefined, 'the check before it left nothing for the fold to find');
+  assert.notEqual(logBytes(), before);
+});
+
+test('a check spends nothing from the room: many checks, then the post still goes', () => {
+  for (let i = 0; i < 60; i += 1) assert.equal(post({ text: 'Leo -> Kano: note ' + i, check: true }).state, 'checked');
+  assert.equal(typed, 0);
+  assert.equal(logBytes(), '');
+  assert.equal(post({ text: 'Leo -> Kano: the real one' }).state, chat.DELIVERY.PLACED);
+});
+
+test('a check is refused as the post would be: an empty message', () => {
+  const c = post({ text: '   ', check: true });
+  assert.notEqual(c.state, 'checked');
+  assert.equal(c.state, chat.DELIVERY.COULD_NOT);
+});
+
+test('check must be exactly true: any other value sends, as before', () => {
+  for (const v of ['true', 1, {}, false, null]) {
+    try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ }
+    chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests();
+    const r = post({ text: 'Leo -> Kano: value ' + JSON.stringify(v), check: v });
+    assert.equal(r.state, chat.DELIVERY.PLACED, JSON.stringify(v));
+  }
+});
