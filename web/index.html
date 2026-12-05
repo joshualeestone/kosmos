@@ -74086,7 +74086,7 @@ function pjNeedsNotice(roster, redHere) {
   const all = (roster || []).filter(Boolean).map((m) => (typeof memberWithOneState === 'function' ? memberWithOneState(m) : m));
   const rows = all.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
   // #6341: a member the engine marked quiet (paused project, out of usage, an idle room, dismissed) is not listed again here.
-  const also = typeof redHere === 'function' ? all.filter((m) => !m.needsYouHere && !m.needsYouQuiet && (typeof memberPresent === 'function' ? memberPresent(m) : m.present === true) && redHere(m)) : [];   // kosmos#10009: the row's presence rule
+  const also = typeof redHere === 'function' ? all.filter((m) => !m.needsYouHere && !m.needsYouQuiet && m.pjPending !== true && (typeof memberPresent === 'function' ? memberPresent(m) : m.present === true) && redHere(m)) : [];   // kosmos#10009: the row's presence rule
   if (!rows.length && !also.length) return '';
   const nameOf = (m) => String(m.name || m.sessionName || 'An agent');
   // #6341: Dismiss carries the reason the row shows, so the board keeps it only while that reason stands.
@@ -74198,6 +74198,18 @@ const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 's
 function memberInStep(m, one) {
   const looping = (x) => !!(x && x.crashLoop && x.crashLoop.looping === true);
   const phase = (x) => (x && x.reconnect && x.reconnect.phase) || '';
+  /* Review 7: a counted reason the card still shows is in step whatever the state word does (a crash loop reads working,
+     then idle, between runs): its notice line and its Dismiss key stand. The engine's order (projects.needsYouReason). */
+  const why = m.needsYouHere;
+  if (why && why !== 'question') {
+    const still = why === 'trust' ? one.state === 'needs_trust'
+      : why === 'crash_loop' ? looping(one)
+        : why === 'stuck_auth' ? !!(one.stuckError && one.stuckError.stuck === true && one.stuckError.state === 'auth_failed')
+          : why === 'gave_up' ? one.state === 'connection_lost' && phase(one) === 'gave_up'
+            : why === 'own_bound' ? !!(one.ownBound && one.ownBound.raised === true)
+              : why === 'delivery_stall' ? !!one.deliveryStall : false;
+    if (still) return true;
+  }
   return m.state === one.state && !!m.deliveryStall === !!one.deliveryStall && looping(m) === looping(one)
     && phase(m) === phase(one) && (m.needsYouHere !== 'question' || String(m.because || '') === String(one.because || ''));
 }
@@ -74238,6 +74250,9 @@ function memberWithOneState(m) {
     /* Seen by both, read differently: the project's counted flag and its dismiss key wait for the next projects poll; the
        card's own red shows as on its page (review 6), and the engine's #6341 quiet is kept as sent. */
     over.needsYouHere = null; over.needsYouKey = null;
+    /* Review 7: and the needs-you notice leaves it out until the projects poll agrees (within five seconds): its words
+       and its Dismiss key come from the engine's reason, which this reading does not have yet. */
+    over.pjPending = true;
   }
   /* Review 4/5: a member the projects roster does not carry at all (a stopped agent, waiting on trust or looping between
      runs, is on the board poll only) never comes in step: its card's own read stands, red included, and the engine's

@@ -157,3 +157,19 @@ test('kosmos#10009 review 6: a board reading well behind the projects one is not
   const fresh = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 2000, pjAt: now });
   assert.equal(fresh.memberWithOneState(m).state, 'idle', 'CONTROL: a board reading one poll behind is laid over');
 });
+
+test('kosmos#10009 review 7: a counted reason the card still shows stays in step though its state word flips', () => {
+  const { memberWithOneState } = overlay([card('a', { state: 'working', crashLoop: { looping: true, count: 4 } })]);
+  const r = memberWithOneState(member('a', { state: 'idle', crashLoop: { looping: true, count: 4 }, needsYouHere: 'crash_loop', needsYouKey: 'crash_loop' }));
+  assert.equal(r.needsYouHere, 'crash_loop', 'a looping agent between runs dropped its counted reason');
+  assert.equal(r.needsYouKey, 'crash_loop', 'its Dismiss key would no longer match the engine\'s');
+  assert.notEqual(r.pjPending, true);
+});
+
+test('kosmos#10009 review 7: out of step, the member is marked pending, so the notice waits for the projects poll', () => {
+  const { memberWithOneState } = overlay([card('a', { state: 'needs_you', stateReportedBy: 'agent', because: 'New?', stateProject: 'p1' })]);
+  const r = memberWithOneState(member('a', { state: 'idle', needsYouHere: null }));
+  assert.equal(r.pjPending, true, 'an out-of-step member would be listed with words and a Dismiss key the engine has not given');
+  const inStep = overlay([card('a', { state: 'idle' })]).memberWithOneState(member('a', { state: 'idle' }));
+  assert.notEqual(inStep.pjPending, true, 'CONTROL: in step, nothing is pending');
+});
