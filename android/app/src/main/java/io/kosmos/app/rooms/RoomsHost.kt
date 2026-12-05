@@ -83,6 +83,7 @@ fun RoomsHost(
     val drafts by poller.drafts.collectAsState()
     val boxes by poller.boxes.collectAsState()
     val returned by poller.returned.collectAsState()
+    val kept by poller.kept.collectAsState()
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
@@ -140,6 +141,8 @@ fun RoomsHost(
             draft = drafts[project.id].orEmpty(),
             returned = returned[project.id],
             onReturnedTaken = { poller.takeReturned(project.id) },
+            kept = kept[project.id],
+            onKeptTaken = { poller.takeKept(project.id) },
             onDraft = { poller.setDraft(project.id, it) },
             box = boxes[project.id] ?: RoomsPoller.Box(),
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },

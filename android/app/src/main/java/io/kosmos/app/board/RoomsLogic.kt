@@ -258,11 +258,12 @@ object Rooms {
             val atRaw = row["at"] as? String
             val at = Agents.isoDate(atRaw)
             // A Kosmos line carries no id: the Mac's `key` (its place in the room) is its identity, so a re-read page
-            // merges onto it. An older Mac with no keys falls back to the line's own time, kind and words, which stay
+            // merges onto it. An older Mac with no keys falls back to the line's own time, kind and words (a refusal's
+            // agent and reason, so two refused at one instant stay two), which stay
             // the same from one read to the next (the iPhone's fallback is its place on the page, which shifts with
             // every new post and shows the line twice).
             val fallbackId = "k|" + ((row["key"] as? String)
-                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${((row["text"] as? String) ?: "").hashCode().toUInt().toString(16)}")
+                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${listOf("text", "from", "because").joinToString("\u0000") { (row[it] as? String).orEmpty() }.hashCode().toUInt().toString(16)}")
             when (row["kind"]) {
                 "post" -> {
                     val id = row["id"] as? String ?: return@forEachIndexed
@@ -569,6 +570,19 @@ object Rooms {
 
     const val tooLong = "That is longer than a post can be (10,000 characters). Shorten it and post again."
     const val unsureLine = "We could not tell whether that was posted. Check the room before posting it again."
+
+    /** Words compared as the board compares them: runs of whitespace as one space, trimmed (the iPhone's flatText). */
+    fun flat(s: String): String = s.trim().replace(Regex("\\s+"), " ")
+
+    /**
+     * A post that could not be told, found in the room after all (the iPhone's settledPosts, for one post): the person's
+     * own post with the same words, not among the ones they had before it ([before]), and not older than the newest row
+     * then ([after]).
+     */
+    fun settled(words: String, before: Set<String>, after: Long?, rows: List<Row>): Boolean = rows.any {
+        it.byPerson && it.kind == Kind.POST && flat(it.text) == flat(words) && it.id !in before &&
+            (after == null || it.at == null || it.at > after)
+    }
 
     /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
     fun postResult(status: Int, body: Map<String, Any?>?): PostResult {

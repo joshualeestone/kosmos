@@ -248,6 +248,9 @@ fun RoomScreen(
     /** Words given back after a post that did not go, until taken ([onReturnedTaken]). */
     returned: String?,
     onReturnedTaken: () -> Unit,
+    /** Words of a not-confirmed post the room now shows: a box holding exactly them is cleared (taken by [onKeptTaken]). */
+    kept: String? = null,
+    onKeptTaken: () -> Unit = {},
     onDraft: (String) -> Unit,
     /** A post on its way, and what the last one came to, for this room (the poller's Box). */
     box: RoomsPoller.Box,
@@ -271,6 +274,12 @@ fun RoomScreen(
         if (returned != null) {
             if (text.isEmpty()) text = returned
             onReturnedTaken()
+        }
+    }
+    LaunchedEffect(kept) {
+        if (kept != null) {
+            if (Rooms.flat(text) == Rooms.flat(kept)) { text = ""; onDraft("") }   // it went: never posted twice
+            onKeptTaken()
         }
     }
     val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }

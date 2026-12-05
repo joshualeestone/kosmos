@@ -99,6 +99,11 @@ Mac. The plan's device list below is what still needs a phone.
 - Pressing Agents after a board page was opened from Projects: the Agents press runs no board script (the base
   branch's rule, unchanged here), so where the Agents list is not drawn the board page stays on that project. Raised
   with Sub-Zero; a neutral page on that press belongs with the Agents tab's own board handling.
+- The seen POST has no body: UrlBoardNet sets POST without doOutput, which should send Content-Length: 0; no other
+  caller had used that path before.
+- An earlier page dropped because the cursor moved meanwhile: the top's auto-load runs again only on the next scroll.
+- Same Mac, signed out and in as someone else: the unsent words stay (the iPhone resets on its chatEpoch; here only a
+  change of computer resets them). Named, not ported in this piece.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

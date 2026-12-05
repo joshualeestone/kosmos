@@ -378,6 +378,22 @@ class RoomsPollerTest {
         assertEquals("control: a page with rows and no overlap still replaces", listOf("m9"), gap.rows!!.map { it.id })
     }
 
+    @Test fun anUnsurePostFoundInTheRoomClearsTheBoxSoItIsNotPostedTwice() = runBlocking {
+        val mine = mapOf("kind" to "post", "id" to "m5", "operator" to true, "text" to "hello", "at" to "2026-10-22T15:05:00.000Z")
+        val (send, _) = scripted(BoardReply(0, null), room(mine))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap())
+        p.submit(mac, "spring", "hello")
+        assertEquals("unsure: the words come back", "hello", p.drafts.value["spring"])
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.kept.value["spring"] == null) yield() }
+        job.cancel()
+        assertEquals("the room shows it: the box is told it went", "hello", p.kept.value["spring"])
+        assertEquals("and the kept words leave the draft", "", p.drafts.value["spring"])
+        assertNull("the could-not-tell line goes", p.boxes.value["spring"]?.line)
+    }
+
     @Test fun aRoomNotReadIsNeverMarkedSeen() {
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
         assertTrue(Rooms.shouldMarkSeen(read, null, false))

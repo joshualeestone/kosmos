@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,13 @@ private fun BoardHost(session: String?) {
     val roomsBoardOver by rooms.boardOver.collectAsState()
     val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver)
     val nativeShown = listShown || roomsShown
+    // The board page opened from Projects closed with the list covering again: its load (a spinner, or a failure for
+    // that page) is not the tab's, so it is cleared, as the Agents tab's own closeBoard does when its list covers.
+    var roomsWasOver by remember { mutableStateOf(false) }
+    LaunchedEffect(roomsBoardOver, roomsShown) {
+        if (roomsWasOver && !roomsBoardOver && roomsShown) { poller.loadStarted(); poller.loadFinished() }
+        roomsWasOver = roomsBoardOver
+    }
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {

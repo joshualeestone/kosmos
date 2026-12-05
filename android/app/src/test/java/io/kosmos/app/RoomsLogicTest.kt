@@ -305,6 +305,15 @@ class RoomsLogicTest {
         assertFalse("control: another note at the same time is another row", first.id == other.id)
     }
 
+    @Test fun aPostThatCouldNotBeToldIsFoundByItsOwnWordsOnly() {
+        val mine = Row("m7", 2_000L, Kind.POST, null, true, "  see   you\nthere ")
+        assertTrue("the same words, spaced otherwise", Rooms.settled("see you there", emptySet(), 1_000L, listOf(mine)))
+        assertFalse("a post of theirs from before", Rooms.settled("see you there", setOf("m7"), 1_000L, listOf(mine)))
+        assertFalse("older than the room was when it left", Rooms.settled("see you there", emptySet(), 3_000L, listOf(mine)))
+        assertFalse("an agent's post with the same words", Rooms.settled("see you there", emptySet(), 1_000L, listOf(mine.copy(byPerson = false, from = "eli"))))
+        assertFalse("other words", Rooms.settled("see you later", emptySet(), 1_000L, listOf(mine)))
+    }
+
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)

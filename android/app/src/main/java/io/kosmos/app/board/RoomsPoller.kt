@@ -1,6 +1,7 @@
 package io.kosmos.app.board
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -54,6 +54,35 @@ class RoomsPoller(
     fun takeReturned(project: String) { _returned.value = _returned.value - project }
 
     /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
+    /**
+     * Words of a not-confirmed post the room now shows (it went after all), by project, until the screen takes them
+     * ([takeKept]): a box still holding exactly those words is cleared, so they are not posted twice (the iPhone's kept).
+     */
+    private val _kept = MutableStateFlow<Map<String, String>>(emptyMap())
+    val kept: StateFlow<Map<String, String>> = _kept
+    fun takeKept(project: String) { _kept.value = _kept.value - project }
+
+    /** A post that could not be told, per project, waiting to be found in the room ([Rooms.settled]). */
+    private class Unsure(val words: String, val before: Set<String>, val after: Long?)
+    private val unsure = mutableMapOf<String, Unsure>()
+
+    /** The room as it was when the post left: the person's own rows then, and the newest row's time. */
+    private fun unsureFrom(project: String, words: String): Unsure {
+        val rows = _room.value?.takeIf { it.project == project }?.rows.orEmpty()
+        return Unsure(words, rows.filter { it.byPerson }.map { it.id }.toSet(), rows.lastOrNull()?.at)
+    }
+
+    /** After a read: a not-confirmed post now in the room was kept, so its line goes and its words are not given back. */
+    private fun settle(project: String, rows: List<Rooms.Row>?) {
+        val u = unsure[project] ?: return
+        if (rows == null || !Rooms.settled(u.words, u.before, u.after, rows)) return
+        unsure.remove(project)
+        _returned.value[project]?.let { if (Rooms.flat(it) == Rooms.flat(u.words)) takeReturned(project) }
+        if (Rooms.flat(_drafts.value[project].orEmpty()) == Rooms.flat(u.words)) _drafts.value = _drafts.value + (project to "")
+        _kept.value = _kept.value + (project to u.words)
+        _boxes.value[project]?.let { if (it.line == Rooms.unsureLine) setBox(project, it.copy(line = null)) }
+    }
+
     private val _boardOver = MutableStateFlow(false)
     val boardOver: StateFlow<Boolean> = _boardOver
 
@@ -89,6 +118,8 @@ class RoomsPoller(
             _drafts.value = emptyMap()
             _boxes.value = emptyMap()
             _returned.value = emptyMap()
+            _kept.value = emptyMap()
+            unsure.clear()
             _boardOver.value = false   // a board page opened for the computer before
         }
         forMac = mac
@@ -117,30 +148,34 @@ class RoomsPoller(
     fun closeBoard() { _boardOver.value = false }
 
     /** Reads the open room's newest page now, then every [Rooms.pollEveryMs] (or sooner when [wake]d), until cancelled. */
-    suspend fun runRoom(mac: String) {
+    suspend fun runRoom(mac: String) = coroutineScope {
         macIs(mac)
         var seenOnce = false
         var lastSeen: String? = null
+        var seenJob: Job? = null
         wakeUp.tryReceive()   // a wake from a post landed while no loop ran: this loop reads at once anyway
-        while (coroutineContext.isActive) {
-            val project = _room.value?.project ?: return
+        while (isActive) {
+            val project = _room.value?.project ?: break
             val read = ++reads
             val reply = guarded { Rooms.roomRequest(mac, project, cookie(mac))?.let { send(it) } }
-            coroutineContext.ensureActive()
+            ensureActive()
             val current = _room.value
             // Another room opened meanwhile: its own loop (the host starts one per room) reads it; never two at once.
-            if (current == null || current.project != project) return
+            if (current == null || current.project != project) break
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
             _room.value = next
-            if (next.landed == read && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
+            if (next.landed == read) settle(project, next.rows)
+            if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
-                // Its answer changes nothing shown; a miss is put right by the next newest post, or the next visit.
-                // Bounded: its answer changes nothing shown, so a slow one never holds up the next read or a post's wake.
-                withTimeoutOrNull(Rooms.pollEveryMs) { guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } } }
+                // Beside the loop, never awaited by it: the app's send is a blocking connection a timeout cannot cut
+                // short, and its answer changes nothing shown (a miss is put right by the next newest post, or the
+                // next visit). One at a time.
+                seenJob = launch { guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } } }
             }
             waitOrWake()
         }
+        seenJob?.cancel()
     }
 
     /**
@@ -205,6 +240,7 @@ class RoomsPoller(
         // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
         if (_boxes.value[project]?.sending == true) { giveBack(project, words); return }
         val gen = macGen
+        val leaving = unsureFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
         setBox(project, Box(sending = true))
         val result = try {
@@ -213,6 +249,7 @@ class RoomsPoller(
             // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back.
             if (gen == macGen) {
                 giveBack(project, words)
+                unsure[project] = leaving
                 setBox(project, Box(line = Rooms.unsureLine))
             }
             throw e
@@ -228,7 +265,9 @@ class RoomsPoller(
             Rooms.PostResult.Unsure -> Rooms.unsureLine
         }
         if (result !is Rooms.PostResult.Posted) giveBack(project, words)
+        if (result == Rooms.PostResult.Unsure) unsure[project] = leaving else unsure.remove(project)
         setBox(project, Box(line = line))
+        if (result == Rooms.PostResult.Unsure) wake()   // read now: it may be in the room already
     }
 
     private fun giveBack(project: String, words: String) {
