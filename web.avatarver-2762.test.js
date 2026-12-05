@@ -120,6 +120,12 @@ function fnSource(name) {
 function boundedMatcher(token) {
   return new RegExp('\\b' + token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
 }
+/* kosmos#9672 slice 2: the renderers draw through avatarSrc(name, version), which returns the board route with
+   `?v=<version>` (or the same picture, at that version, from the page's one-request bundle). A renderer is versioned
+   when it hands avatarSrc ITS avatar version: `from` as the second argument, word-bounded the same way. */
+function viaHelperMatcher(token) {
+  return new RegExp('avatarSrc\\([^,()]+,\\s*' + token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\)');
+}
 
 /* Renderers painted through an identical-HTML skip, so a bare URL goes stale.
    `from` is the expression the version must come from: asserting only `?v=` would
@@ -152,7 +158,8 @@ function runRenderAvatar() {
   const doc = { getElementById(id) { return id === 'd-img' ? img : id === 'd-initials' ? ini : null; } };
   const ctx = { document: doc, discTint: () => '#000', discInk: () => '#fff', Date };
   vm.createContext(ctx);
-  vm.runInContext(fnSource('avatarKey') + '\n' + fnSource('renderAvatar') + '\nthis.avatarKey = avatarKey; this.renderAvatar = renderAvatar;', ctx);
+  ctx.AVATAR_BUNDLE = new Map();   // kosmos#9672 slice 2: no bundle, so the route address, as before
+  vm.runInContext(fnSource('avatarFileKey') + '\n' + fnSource('avatarSrc') + '\n' + fnSource('avatarKey') + '\n' + fnSource('renderAvatar') + '\nthis.avatarKey = avatarKey; this.renderAvatar = renderAvatar;', ctx);
   return { ctx, img, writes };
 }
 
@@ -220,8 +227,8 @@ test('kosmos#9672 review 1: the poll redraws the agent page picture when its key
 for (const [name, from, why] of MUST_VERSION) {
   test('#2762: ' + name + ' versions its avatar URL from avatarVer (' + why + ')', () => {
     const src = fnSource(name);
-    assert.ok(src.includes('/avatar'), 'PRE-CONTROL: ' + name + ' emits no avatar URL, so this arm is vacuous');
-    assert.ok(src.includes('/avatar?v='),
+    assert.ok(src.includes('/avatar') || src.includes('avatarSrc('), 'PRE-CONTROL: ' + name + ' emits no avatar URL, so this arm is vacuous');
+    assert.ok(src.includes('/avatar?v=') || viaHelperMatcher(from).test(src),
       name + ' emits an avatar URL with no version. It is painted through an identical-HTML '
       + 'repaint skip (' + why + '), so the <img> is never recreated and the face keeps the OLD '
       + 'picture after a profile-image update (#2698, #2762).');
@@ -237,6 +244,13 @@ for (const [name, from, why] of MUST_VERSION) {
       + 'which is byte-identical on every render and stale exactly as before.');
   });
 }
+
+test('kosmos#9672 slice 2: avatarSrc, which the renderers above draw through, versions every address it returns', () => {
+  const src = fnSource('avatarSrc');
+  assert.match(src, /'\/avatar\?v=' \+ \(ver \|\| 0\)/, 'avatarSrc no longer puts the version on the route address');
+  assert.match(src, /b\.v === Number\(ver\)/,
+    'avatarSrc no longer checks that the bundle holds THIS version: a bundle picture would stand in for a newer one');
+});
 
 test('#2762: the operator own picture is versioned too, and it is rendered behind the same skip', () => {
   /* youPicUrl() is rendered inside pjRoomRow (web/index.html), which is painted through
@@ -271,8 +285,10 @@ test('#2762: the number of avatar URLs on the page is PINNED', () => {
   // kosmos#8990: the failed-avatar retry listener matches agent avatar URLs with a regex literal that contains
   // '/avatar'; a matcher, no render. The grid, list and working-line pictures were versioned in the same change (the
   // grid and list now skip identical markup); the grid, list and My Agents ones are the ones it retries. 25 -> 26.
-  assert.equal(count, 26,
-    'the page now has ' + count + ' avatar URLs, not 26. NOTE: this counts every occurrence, '
+  // kosmos#9672 slice 2: every render now draws through avatarSrc(name, version), which holds the one versioned route
+  // address (its own arm above), and the page asks /api/avatars once; 17 render addresses became calls; 26 -> 14.
+  assert.equal(count, 14,
+    'the page now has ' + count + ' avatar URLs, not 14. NOTE: this counts every occurrence, '
     + 'including 9 fetch() calls and 4 /api/you/avatar lines, so an unrelated fetch moves it too; '
     + 'that is deliberate fail-closed noise rather than a hole. If you ADDED a RENDER: is it painted through '
     + 'setLive / setIfChanged / paintThreadInto? Then it needs `?v=` the avatar version, or it will '
@@ -288,15 +304,15 @@ test('#2762 CONTROL: each assertion above can actually fail', () => {
      same helper the real arms do rather than a parallel one. Every previous control in
      this file tested a classifier the shipped path did not use. */
   const real = fnSource('tkFace');
-  assert.ok(real.includes('/avatar?v='), 'PRE-CONTROL: tkFace is not versioned, so the mutants below prove nothing');
+  assert.ok(viaHelperMatcher('m.avatarVer').test(real), 'PRE-CONTROL: tkFace is not versioned, so the mutants below prove nothing');
 
-  const deVersioned = real.split('/avatar?v=').join('/avatar');
-  assert.ok(!deVersioned.includes('/avatar?v='), 'the de-version mutant did not change anything');
+  const deVersioned = real.split(', m.avatarVer)').join(', 0)');
+  assert.ok(!deVersioned.includes('/avatar?v=') && !viaHelperMatcher('m.avatarVer').test(deVersioned), 'the de-version mutant did not change anything');
 
   /* The typo direction, which a plain `includes` silently passes: `m.avatarVersion`
      CONTAINS `m.avatarVer`. Assert the BOUNDED matcher rejects it, which is the whole
      reason the assertion above is a regex and not a substring test. */
-  const wrongSource = real.split('m.avatarVer ').join('m.avatarVersion ');
+  const wrongSource = real.split('m.avatarVer)').join('m.avatarVersion)');
   /* Built the way the ARM builds it, not re-derived: a control that constructs its own
      matcher is testing a parallel implementation, which is how four "escape is CAUGHT"
      controls in the file this replaced ended up certifying a path that did not ship. */
@@ -304,9 +320,11 @@ test('#2762 CONTROL: each assertion above can actually fail', () => {
   assert.ok(boundedVer.test(real), 'PRE-CONTROL: the bounded matcher does not match the real source');
   assert.ok(!boundedVer.test(wrongSource),
     'the bounded matcher still accepts `m.avatarVersion`, so a typo would ship as ?v=undefined');
+  assert.ok(!viaHelperMatcher('m.avatarVer').test(wrongSource),
+    'the avatarSrc matcher still accepts `m.avatarVersion` as the version argument (kosmos#9672 slice 2)');
   assert.ok(wrongSource.includes('m.avatarVer'),
     'PRE-CONTROL: the typo mutant no longer contains the substring, so it would not test the boundary');
 
   const fewer = CODE.replace('/avatar', 'XavatarX');
-  assert.notEqual(fewer.split('/avatar').length - 1, 23, 'the count is insensitive to an avatar URL being removed');   // the pin above
+  assert.notEqual(fewer.split('/avatar').length - 1, 14, 'the count is insensitive to an avatar URL being removed');   // the pin above
 });

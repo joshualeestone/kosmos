@@ -10409,6 +10409,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#9672 slice 2: every agent's picture in one answer (engine/avatarbundle.js says why: through Kosmos+ each
+     request is a tunnel round trip, and 22 of them queued behind the start-up reads). The page asks for it with its
+     first status poll. Revalidated, never stale: `no-cache` with an etag from names, versions and sizes only, so a
+     reload that changed nothing is a 304 and no picture is read. Same auth as every board GET, as the single route. */
+  if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
+    let p;
+    try { p = require('./engine/avatarbundle').plan(); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+    const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
+    const asked = String(req.headers['if-none-match'] || '').split(',').map((s) => s.trim().replace(/^W\//, ''));
+    if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
+    let body;
+    try { body = strictStringify(require('./engine/avatarbundle').read(p.list)); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+    res.writeHead(200, head);
+    res.end(req.method === 'HEAD' ? undefined : body);
+    return;
+  }
   const avatarGet = pathname.match(/^\/api\/agent\/([^/]+)\/avatar$/);
   if (avatarGet && (req.method === 'GET' || req.method === 'HEAD')) {
     const name = decodeSegment(avatarGet[1]);
