@@ -886,13 +886,17 @@ function status(opts) {
     if (left < MIN_SCHTASKS_QUERY_MS) return { ok: false, out: NO_TIME_LEFT };
     return run(args, left);
   };
-  const read = win32job.taskEnabledFromQuery(ask(['/Query', '/TN', TASK_NAME, '/XML']));
+  /* kosmos#9985: the same one read also gives the task's command line (`line`), so a refresh can see which anchor the
+     task runs from without another schtasks call. */
+  const xmlRead = win32job.taskXmlFromQuery(ask(['/Query', '/TN', TASK_NAME, '/XML']));
+  const read = win32job.enabledFromTaskXml(xmlRead);
   if (!read.known) {
     if (provenAbsentFromTaskList(ask)) return { known: true, registered: false, running: false };
     return { known: false, registered: false, because: read.because || 'schtasks would not answer' };
   }
   if (!read.registered) return { known: true, registered: false, running: false };
-  return { known: true, registered: true, enabled: read.enabled, running: taskRunning(ask) };
+  const line = xmlRead.xml ? win32job.taskLineFromXml(xmlRead.xml) : null;
+  return { known: true, registered: true, enabled: read.enabled, running: taskRunning(ask), ...(line ? { line } : {}) };
 }
 
 function disable() {
@@ -1144,6 +1148,42 @@ function withWatchdog(o, task) {
   return { ...rest, watchdog: w.ok ? { ok: true, task: w.task } : { ok: false, because: w.because } };
 }
 
+/* 🛑 kosmos#9985: A REFRESH NEVER MOVES THE BOARD'S TASK TO ANOTHER ANCHOR THAT IS NOT ITS OWN. The anchor comes from the
+   environment this board was started with (LOCALAPPDATA, or the account's AppData\Local), and `/Create /F` rewrites the
+   person's one machine-wide `Kosmos\board` from it. A launch with a changed LOCALAPPDATA and no AGENT_WORKFORCE_* (so the
+   #9557 sandbox guard does not apply) rewrote the person's board and watchdog tasks to run a test folder's engine,
+   measured on the Windows box 12-05 (#4382's window test: a second Kosmos.exe handed off to the installed one, which
+   inherited that environment). So: a registered task whose line runs ANOTHER anchor's board-boot.js that is still on
+   disk is the person's board starting from there; it is left as it is, and this launch serves from where it is (the
+   hand-off needs a task just registered or refreshed, win32handoff.skipReason). A task whose other anchor is gone is
+   repointed here as before (that board can no longer start), and so is a task that runs no anchored board-boot.js (an
+   older layout); the same anchor is the ordinary refresh after an update.
+   ⚠️ Accepted: a person whose LOCALAPPDATA really moved keeps their task on the old anchor while that folder still holds
+   board-boot.js. It still starts the board: the old anchor's pointer names the install's engine. Returns null when the
+   refresh may go on. `o.exists` is the test seam for the disk check. */
+const ANCHORED_BOOT_IN_LINE = /"([^"]*[\\/]board-boot\.js)"/i;
+function anchorMoveRefusal(o, st) {
+  if (!st || !st.registered || typeof st.line !== 'string') return null;
+  /* A sandboxed board (AGENT_WORKFORCE_DATA or another AGENT_WORKFORCE_HOME) is #9557's guard's, in install(), with its
+     own sentence: this rule is for the product's environment, which that guard does not read. */
+  if (boardGuardActive() && win32job.sandboxAnchoredPath(BOOT_NAME) !== null) return null;
+  const ours = anchorDirFor(o);
+  if (!ours) return null;
+  const oursBoot = path.win32.join(ours, BOOT_NAME);
+  if (win32job.lineRunsBoot(st.line, oursBoot)) return null;
+  const m = ANCHORED_BOOT_IN_LINE.exec(st.line);
+  if (!m) return null;
+  const theirs = path.win32.normalize(m[1]);
+  if (theirs.toLowerCase() === path.win32.normalize(oursBoot).toLowerCase()) return null;
+  const exists = typeof o.exists === 'function' ? o.exists : fs.existsSync;
+  let there = false;
+  try { there = Boolean(exists(theirs)); } catch { there = false; }
+  if (!there) return null;
+  return { ok: true, action: 'left-elsewhere', task: TASK_NAME, removeHint: REMOVE_HINT,
+    because: 'the job that starts the board at logon runs Kosmos from ' + path.win32.dirname(theirs) + ', not from ' + ours
+      + ' (the folder this launch was given), so Kosmos left it as it is and serves from here' };
+}
+
 /* The task half of ensureInstalled, for a Windows bundle (the five states above). */
 function registerOrLeaveBoardTask(o) {
   const started = (o.now || Date.now)();
@@ -1163,6 +1203,9 @@ function registerOrLeaveBoardTask(o) {
     return { ok: false, action: 'left-removed', task: TASK_NAME,
       because: 'the job that started the board at logon was removed, so Kosmos will not come back on its own after a restart' };
   }
+  /* kosmos#9985: a task that starts ANOTHER anchor's board, one still on disk, is left as it is. */
+  const elsewhere = anchorMoveRefusal(o, st);
+  if (elsewhere) return elsewhere;
   /* The switch the task has, carried into its new definition (see taskXml). Here it is
      always on or absent; passing the read keeps that true by construction. */
   const r = install({ ...o, workingDir: o.workingDir || bundleRoot(o), enabled: st.registered ? st.enabled : undefined });
