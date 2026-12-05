@@ -1446,6 +1446,15 @@ function rolledBackTo(version) {
   if (updatePlatform() !== 'win32' || typeof version !== 'string') return false;
   const anchor = windowsAnchorDir();
   if (!anchor) return false;
+  /* Review 1: the journal first. The page can ask before the helper writes update-status.json (it writes it after it has
+     proved the new board, and the page reloads the moment the version changes), and the journal is written before the
+     swap and kept after it: the newest attempt's. One that names this version as its `to` decides. */
+  try {
+    const apply = require('./win32apply');
+    const read = apply.readJournal(apply.journalPathFor(anchor));
+    const j = read && read.journal;
+    if (j && j.to && sameVersion(j.to.version, version)) return j.rollback === true;
+  } catch { /* the record below */ }
   let status = null;
   try { status = JSON.parse(fs.readFileSync(require('./win32apply').statusPathFor(anchor), 'utf8')); } catch { return false; }
   if (!status || typeof status !== 'object' || status.outcome !== 'updated') return false;

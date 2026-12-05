@@ -100,6 +100,45 @@ test('kosmos#9980 (controls): a forward update, a rollback that did not take, a 
   } finally { update.setPlatform(null); fs.rmSync(STATUS, { force: true }); }
 });
 
+/* Review 1: the helper writes update-status.json only after it has proved the new board, and the page reloads the moment
+   the version changes, so the journal (written before the swap, kept after) decides when it names this version. */
+const JOURNAL = win32apply.journalPathFor(ANCHOR);
+function rollbackJournal(toVersion, rollback) {
+  const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-whatsnew-9980-root-'));
+  fs.mkdirSync(ANCHOR, { recursive: true });
+  fs.writeFileSync(nodePath.join(ANCHOR, win32anchor.POINTER_NAME), nodePath.join(root, 'app', 'engine'));
+  win32apply.writeRollbackJournal(JOURNAL, {
+    root, anchor: ANCHOR, fromVersion: '0.8.47', fromIdentity: 'kosmos:default',
+    to: { version: toVersion, identity: 'kosmos:default' }, runtimeChanged: false, board: { pid: 1, port: 16180 }, now: Date.now(),
+  });
+  if (!rollback) { const j = JSON.parse(fs.readFileSync(JOURNAL, 'utf8')); delete j.rollback; fs.writeFileSync(JOURNAL, JSON.stringify(j)); }
+  assert.equal(win32apply.readJournal(JOURNAL).state, 'unfinished', 'control: the planted journal is not a valid one');
+}
+function clearJournal() { for (const f of [JOURNAL, nodePath.join(ANCHOR, win32anchor.POINTER_NAME)]) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } } }
+
+test('kosmos#9980 review 1: a rollback the helper has not recorded yet is read from its journal', WIN_ONLY, () => {
+  try {
+    asWindows(() => {
+      rollbackJournal('0.8.46', true);
+      assert.equal(update.rolledBackTo('0.8.46'), true, 'a rollback with no update-status.json yet read as an update');
+      assert.equal(update.rolledBackTo('0.8.47'), false);
+    });
+  } finally { clearJournal(); }
+});
+
+test('kosmos#9980 review 1 (controls): a forward journal for this version beats an older rollback record; a journal for another version leaves it to the record', WIN_ONLY, () => {
+  try {
+    asWindows(() => {
+      rollbackJournal('0.8.46', false);   // the newest attempt went forward to 0.8.46
+      record({ outcome: 'updated', from: '0.8.47', to: '0.8.46' });   // an older rollback record
+      assert.equal(update.rolledBackTo('0.8.46'), false, 'an older rollback record hid a forward update to the same version');
+      rollbackJournal('0.8.45', true);   // the newest journal names another version
+      record({ outcome: 'updated', from: '0.8.47', to: '0.8.46' });
+      assert.equal(update.rolledBackTo('0.8.46'), true, 'a journal for another version hid the record');
+    });
+  } finally { clearJournal(); }
+});
+
 test('kosmos#9980: /api/whats-new carries rolledBack only when the engine says so', () => {
   const server = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const at = server.indexOf("if (pathname === '/api/whats-new' && (req.method === 'GET' || req.method === 'HEAD'))");
