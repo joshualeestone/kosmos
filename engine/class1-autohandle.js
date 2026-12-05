@@ -454,6 +454,20 @@ function sweepOnce(o) {
       results.push({ session, name: display, act: 'wait', because: 'an account move will restart it' });
       continue;
     }
+    /* kosmos#9486: the plan may come from a reading up to 20 s old. A restart throws the agent's context away, so when
+       the caller can read the agent afresh (`confirm(session)` -> its card now, or null), the plan must hold on that
+       card too. No attempt is counted when it does not: the dialog was answered, or the agent went, since. */
+    if (o && typeof o.confirm === 'function') {
+      let again = null;
+      try {
+        const live = o.confirm(session);
+        if (live) again = planClass1Handle(standingFromAgent(live, isTrustDialogEvidence), book.get(session) || [], now, opts);
+      } catch { again = null; }
+      if (!again || again.act !== 'trust-and-restart') {
+        results.push({ session, name: display, act: 'wait', because: 'no longer on the folder-trust dialog when read again just before acting' });
+        continue;
+      }
+    }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being
     // restarted every tick forever.

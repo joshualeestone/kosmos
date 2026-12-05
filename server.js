@@ -32656,15 +32656,29 @@ function start(port = PORT) {
       const runnerRestartSweep = setInterval(() => { runnerRestartTick(); }, 60 * 1000);
       if (runnerRestartSweep && typeof runnerRestartSweep.unref === 'function') runnerRestartSweep.unref();
       const class1Attempts = new Map();
-      const class1Sweep = setInterval(() => {
+      let class1Busy = false;   // kosmos#9486: a tick still waiting on the reading is not joined
+      const class1Sweep = setInterval(async () => {
         // 🛑 LOAD-BEARING, DO NOT REMOVE: this is the ONLY gate on create.trustAgentFolder's
         // real config write (it does not self-gate the way remove.restart does). It makes the
         // whole sweep inert under `node --test` and before the board's live-execution opt-in.
         if (!liveExecution.liveExecutionAllowed()) return; // inert under test / before opt-in
         if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return; // operator brake
+        if (class1Busy) return;
+        class1Busy = true;
         try {
+          /* kosmos#9486: plan on the shared reading (no blocking snapshot most minutes); an agent planned for a restart
+             is read again (one fresh read per tick, only then) and acted on only if the plan holds on that card. */
+          const roster = await sweepRosterWait();
+          if (!Array.isArray(roster)) return;
+          if (!liveExecution.liveExecutionAllowed()) return;   // re-asked after the wait: the gate above stays the gate
+          let freshDone = false;
+          let fresh = null;
           class1autohandle.sweepOnce({
-            roster: safeRoster(),
+            roster,
+            confirm: (session) => {
+              if (!freshDone) { freshDone = true; try { fresh = safeRoster(); } catch { fresh = null; } }
+              return Array.isArray(fresh) ? fresh.find((c) => c && c.sessionName === session) || null : null;
+            },
             attempts: class1Attempts,
             now: Date.now(),
             trustAgentFolder: create.trustAgentFolder,
@@ -32675,7 +32689,7 @@ function start(port = PORT) {
             /* #4169: the line names the arm that fired and the prompt behind it, so a restart can be told from a mistake. */
             log: (r) => process.stdout.write(class1autohandle.formatLogLine(r)),
           });
-        } catch { /* best-effort, like the sweeps above */ }
+        } catch { /* best-effort, like the sweeps above */ } finally { class1Busy = false; }
       }, Number(process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_MS) : 60 * 1000); // the env is the test seam only
       if (class1Sweep && typeof class1Sweep.unref === 'function') class1Sweep.unref();
       /* kosmos#8952 slice (d): while a Claude agent's permission box is too tall for its window (its top cut, so it may
