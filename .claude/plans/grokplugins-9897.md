@@ -124,3 +124,15 @@ the home's `config.toml` or in the work folder's `.grok/config.toml` alike.
   only grow the list; modes kept; no temporary file left; 25 to 31 ms a run; 2,000 more generated documents, 0
   wrong. A read-only config file in a writable folder is still replaced (its mode kept): the rename does not need
   the file's own write bit.
+
+## Review round 5 (blind): the product clean; one fault in how the tests are wired, fixed
+
+- **The launcher test would have reddened the Windows test job**: all ten of its tests skip there, and
+  `tools/windows-tests.js` fails a file like that unless it is listed with why. Listed, beside its sibling.
+- "What the agent already has in that file is kept" compared the whole file, so a name from the machine's own
+  settings would have reddened it. It now checks the bytes that were there and the list.
+- A settings file reached by two routes (a home that is also above the work folder) is said once.
+- Not changed: an empty settings.local.json is said as "could not be read"; true, and the list is still written.
+- Measured by that round: nine kinds of thing that are not a plain file (links to a pipe, a loop, a device, a
+  socket) are each reported and none holds the call; 148 hand-written real-world config files (MCP tables, hooks
+  with scripts holding `[plugins]` text, Cargo, Windows paths), all correct under Python's parser, none refused.
