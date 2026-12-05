@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * kosmos#9942: print every folder a board started with THIS environment would read and write, and where each comes
+ * from, so a tester can see that a throwaway board is truly separate (or where it is not) BEFORE starting anything.
+ *
+ *   node tools/print-roots.js            (run it with exactly the environment the board will get)
+ *   node tools/print-roots.js --json
+ *
+ * Read-only: it asks the engine's own pure resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
+ * win32job.taskFilePath, the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
+ * no task, so it is safe to run beside a live board.
+ *
+ * Each folder is also resolved with every AGENT_WORKFORCE_* variable removed (the product's own folders). A folder that
+ * comes out the same both ways while this environment sets any of them is the real install's, and is flagged: that is
+ * the half-sandboxed state engine/sandbox.js refuses for the four directories it knows, extended here to the folders it
+ * does not check (the Windows update anchor, the agents' task files, the Claude account folder).
+ *
+ * Two Windows facts it states rather than guesses, because both have produced wrong test results:
+ *   - agents' scheduled tasks always live in the ONE real Task Scheduler (\Kosmos\agent-<name>); a sandbox board's agents
+ *     get real tasks too. Only where the board READS each task's file moves with AGENT_WORKFORCE_LAUNCH, to a folder
+ *     nothing writes, so anything keyed on that file reads "no job" there (kosmos#9891);
+ *   - with no AGENT_WORKFORCE_DATA, the update anchor follows LOCALAPPDATA. A Kosmos.exe started with a redirected
+ *     LOCALAPPDATA hands off to the INSTALLED copy, which re-registers the real board tasks against that anchor
+ *     (kosmos#9985), so never launch Kosmos.exe with a changed LOCALAPPDATA to test.
+ */
+const os = require('node:os');
+const path = require('node:path');
+
+const ENGINE = path.join(__dirname, '..', 'engine');
+const store = require(path.join(ENGINE, 'store'));
+
+const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
+
+/* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
+   point elsewhere; win32job.accountHome reads it the same way, #9557). */
+function accountProfile() {
+  try { const h = os.userInfo().homedir; if (h) return h; } catch { /* below */ }
+  return os.homedir();
+}
+
+/* The product's own environment for this account: no AGENT_WORKFORCE_* variable, and the folder variables a sandbox
+   may move (HOME, USERPROFILE, LOCALAPPDATA, APPDATA, CLAUDE_CONFIG_DIR) back at the account's defaults. */
+function withoutSandbox(env) {
+  const e = { ...env };
+  for (const k of Object.keys(e)) if (/^AGENT_WORKFORCE_/.test(k)) delete e[k];
+  delete e.CLAUDE_CONFIG_DIR;
+  const profile = accountProfile();
+  e.HOME = profile;
+  e.USERPROFILE = profile;
+  e.LOCALAPPDATA = path.win32.join(profile, 'AppData', 'Local');
+  e.APPDATA = path.win32.join(profile, 'AppData', 'Roaming');
+  return e;
+}
+
+/* The folders for one environment. Pure: reads only `env`, `platform` and `accountHome` (the home the board's own
+   os.homedir() would answer under this environment; the product's profile for the real baseline). */
+function rootsFor(env, platform = process.platform, accountHome = os.homedir()) {
+  const home = env.AGENT_WORKFORCE_HOME || accountHome;
+  const j = platform === 'win32' ? path.win32 : path.posix;
+  const out = [];
+  const add = (key, label, value, source) => out.push({ key, label, value, source });
+  add('data', 'data store', store.dataRootFor(platform, home, env), env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : 'the default');
+  add('workers', "agents' folders", store.workersRootFor(env, home, platform), env.AGENT_WORKFORCE_WORKERS ? 'AGENT_WORKFORCE_WORKERS' : 'the default');
+  add('projects', 'projects', env.AGENT_WORKFORCE_PROJECTS || j.join(home, 'Kosmos', 'Projects'), env.AGENT_WORKFORCE_PROJECTS ? 'AGENT_WORKFORCE_PROJECTS' : 'the default');
+  if (platform === 'win32') {
+    let anchor = null;
+    try { anchor = require(path.join(ENGINE, 'win32anchor')).anchorDir('win32', home, env); } catch (e) { anchor = 'unresolved (' + (e && e.message) + ')'; }
+    add('anchor', 'update anchor (node copy, engine pointer, boot shims)', anchor,
+      env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : env.LOCALAPPDATA ? 'LOCALAPPDATA' : 'the default');
+    const taskRoot = env.AGENT_WORKFORCE_LAUNCH
+      ? j.join(env.AGENT_WORKFORCE_LAUNCH, 'win32-tasks')
+      : j.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'Tasks');
+    add('taskfiles', "where the board READS each agent's task file", taskRoot,
+      env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH (a folder nothing writes: job-file reads say "no job", kosmos#9891)' : 'the default');
+  } else if (platform === 'darwin') {
+    add('launch', 'launch agents (each agent\'s plist)', env.AGENT_WORKFORCE_LAUNCH || j.join(home, 'Library', 'LaunchAgents'),
+      env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH' : 'the default');
+  } else {
+    add('launch', 'systemd user units', env.AGENT_WORKFORCE_LAUNCH || j.join(home, '.config', 'systemd', 'user'),
+      env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH' : 'the default');
+  }
+  add('claude', "the default Claude account's folder (agents with no account of their own)", env.CLAUDE_CONFIG_DIR || j.join(accountHome, '.claude'),
+    env.CLAUDE_CONFIG_DIR ? 'CLAUDE_CONFIG_DIR' : 'the home (' + (platform === 'win32' ? 'USERPROFILE' : 'HOME') + '); no AGENT_WORKFORCE_* variable moves it');
+  return out;
+}
+
+function report(env = process.env, platform = process.platform) {
+  const sandboxed = SANDBOX_VARS.some((k) => env[k]);
+  /* What the board's os.homedir() answers under `env` (USERPROFILE on Windows, HOME elsewhere), and the account's own
+     profile for the product's baseline. */
+  const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
+  const mine = rootsFor(env, platform, homeUnder);
+  const real = rootsFor(withoutSandbox(env), platform, accountProfile());
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const rows = mine.map((r) => {
+    const productValue = (real.find((x) => x.key === r.key) || {}).value;
+    return { ...r, realInstall: same(r.value, productValue) };
+  });
+  const notes = [];
+  if (platform === 'win32') {
+    notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them.');
+    if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
+  }
+  let sandboxVerdict = null;
+  try { const a = require(path.join(ENGINE, 'sandbox')).audit(env); sandboxVerdict = a; } catch { sandboxVerdict = null; }
+  const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
+  return { platform, sandboxed, rows, flagged, notes, sandboxAudit: sandboxVerdict };
+}
+
+function print(r, write = (s) => process.stdout.write(s + '\n')) {
+  write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
+  for (const row of r.rows) {
+    const flag = r.sandboxed && row.realInstall ? '   <-- the REAL install\'s' : '';
+    write('  ' + row.label + ': ' + row.value + '  [' + row.source + ']' + flag);
+  }
+  for (const n of r.notes) write('  note: ' + n);
+  if (r.sandboxed) {
+    const n = r.flagged.length;
+    write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these folders is' : ' of these folders are') + ' the real install\'s (marked above).' : 'Isolated: none of these folders is the real install\'s.');
+  }
+}
+
+if (require.main === module) {
+  const r = report();
+  if (process.argv.includes('--json')) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else print(r);
+  process.exitCode = r.sandboxed && r.flagged.length ? 1 : 0;
+}
+
+module.exports = { rootsFor, report, print, withoutSandbox, SANDBOX_VARS };
