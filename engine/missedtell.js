@@ -123,8 +123,9 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
      a night asleep or a computer off for the afternoon still counts, measured whole across a brief wake (joinedDowns). */
   const long = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
   // Review 1 (cost): no such down time answers at once; a slot inside one is checked before the full missed-run walk.
-  if (long.length === 0 || taskrepeat.missedWhileDown(t, now, long).count < 1) return false;
-  return !!taskrepeat.missedRuns(t, now);
+  // A slot inside one counts from the first unanswered slot with its grace passed, as missedRuns does (review 5: so no
+  // second walk). A closed task is left to the callers, which both skip it first.
+  return long.length > 0 && taskrepeat.missedWhileDown(t, now, long).count >= 1;
 }
 
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
