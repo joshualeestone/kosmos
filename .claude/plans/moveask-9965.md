@@ -100,3 +100,7 @@ the idle gate covers it (a card with a request in hand is working, not idle).
 | 7 | Sonnet | NIT: the test header described the old no-reply arm | FIXED. The file name is kept (renaming it is churn) |
 | 7 | Sonnet | NIT: the production re-read path is untested | NO CHANGE: every failure there gives an empty roster, no card, and an ask |
 | 7 | Sonnet | NIT: startedAt is read before a skip; a relative config path | NO CHANGE: harmless; a relative path finds no record and asks |
+| 8 | Opus (final, whole branch, no plan) | WARNING: an in-session /branch could fork with no flag | MEASURED, no change: on 2.1.337 /branch writes the new conversation's transcript at once with the parent's replies, so it reads true and is asked |
+| 8 | Opus | WARNING (low): "the folder keeps transcripts" is judged across the account | NO CHANGE: --no-session-persistence is print only (excluded by kind), and cleanupPeriodDays cannot be 0; narrowing to the record's cwd folder brings back the folder-spelling problem (#2406) |
+| 8 | Opus | NIT: the pane reads spend the ask's time budget | NO CHANGE: bounded by the 5 s per-call limit and run only for idle Claude cards |
+| 8 | Opus | NIT: the default folder is the board's ~/.claude | NO CHANGE: the supervisor runs agents as the board's own user; a mismatch finds no record and asks |
