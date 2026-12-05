@@ -2571,7 +2571,7 @@ const importsSentence = (card, sessionName) => CLAUDE_IMPORTS_SENTENCE
   + (pageDrawsButtons(card, sessionName) && boardCanAnswerImports(sessionName) ? 'answer it with Continue without them on its page in Kosmos, or in its terminal' : 'answer it in its terminal on the computer it runs on');
 /* kosmos#9948: any other dialog of the startup family (a provider's first-run notice, such as the auto-compact question)
    standing where the input box should be. Its Enter takes the highlighted option, so a typed line would answer it. */
-const startupDialogSentence = (dialog) => `${dialog.because}, and a message typed now would answer it, so we did not type `
+const startupDialogSentence = (dialog) => `${dialog.because}; a message typed now would answer it, so we did not type `
   + 'anything; answer it in its terminal on the computer it runs on';
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
@@ -2586,7 +2586,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
     if (status.importsDialogIn(fresh.text)) return importsSentence(card, sessionName);
     /* kosmos#9948: and any other startup dialog, read in the same capture: a switched or restarted agent stopped at a
        provider's first-run notice reads idle and never-turned exactly like this. */
-    const dialog = status.startupDialogIn(fresh.text);
+    const dialog = status.startupMenuIn(fresh.text);   // review round 10: a numbered startup menu too, as the switch's watch reads
     return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still

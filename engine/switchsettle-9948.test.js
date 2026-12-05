@@ -147,11 +147,20 @@ test('a just-started idle card behind the notice: refused, nothing typed', async
   });
 });
 
+test('round 10: a just-started idle card behind a NUMBERED startup menu is refused too (as the watch reads it)', async () => {
+  const numbered = AUTOCOMPACT.replace('  \u276f Use 400K', '  \u276f 1. Use 400K').replace('    Keep 1M', '    2. Keep 1M');
+  await card(numbered, { neverTurned: true }, async (board, calls) => {
+    const v = await chat.deliverAsync('casey', 'hello', board.agents);
+    assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
+    assert.deepEqual(calls.typed(), [], 'the hello was typed into a numbered menu');
+  });
+});
+
 test('a needs_you card behind an unknown notice: refused, nothing typed', async () => {
   await card(UNKNOWN_NOTICE, { state: 'needs_you', neverTurned: false }, async (board, calls) => {
     const v = await chat.deliverAsync('casey', 'hello', board.agents);
     assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
-    assert.match(v.because, /waiting for you to answer a prompt, and a message typed now would answer it/);
+    assert.match(v.because, /waiting for you to answer a prompt; a message typed now would answer it/);
     assert.deepEqual(calls.typed(), []);
   });
 });

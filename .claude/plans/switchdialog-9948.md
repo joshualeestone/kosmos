@@ -92,6 +92,11 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   menu drawn un-numbered over "Enter to confirm" would get the generic sentence rather than a more specific one. No
   current fixture has that shape (permission and question menus are numbered or end in other footers); needs_you and
   no typing either way.
+- One reading of a startup screen (status.startupMenuIn: the consent family, or a numbered menu with no input box) is
+  shared by the watch and the typing refusal on a just-started card, so they never disagree. A numbered menu is
+  worded with the generic sentence in the switch, where the card may name it more exactly (an approval, a question):
+  the switch's job is only to say "it stopped at a question, answer it first".
+- The model route's watch is pinned by source and by the shared helpers; the provider route is driven end to end.
 - A dialog drawn inside a box border (`│ ❯ ... │`) does not meet the generic rule; the watch then says 'unsure'.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 - After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written

@@ -5326,6 +5326,18 @@ function startupDialogIn(text) {
   return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
 }
 
+/* kosmos#9948 (review round 10): startupDialogIn, or a numbered menu (`❯ 1. ...`) on a screen with no input box (the
+   consent rule leaves numbered rows to drawsOptionMenu). ONE reading shared by the switch's watch and the typing
+   refusal on a just-started card, so the two never disagree about a screen. { because, evidence } or null. */
+function startupMenuIn(text) {
+  const dialog = startupDialogIn(text);
+  if (dialog) return dialog;
+  if (composerText(text).ok) return null;
+  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25);
+  if (!drawsOptionMenu(tail.join('\n'))) return null;
+  return { because: CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
+}
+
 /* kosmos#8039: whether the live dialog on this screen is Claude Code's external imports question. A live consent dialog
    (consentPrompt) whose LAST "Yes" row is this question's, with its "No" row beside it. Keyed on the two answer rows, not
    the heading: twelve or more imported files, or a narrow pane, push the heading out of the 25-row tail while the answer
@@ -11350,7 +11362,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, startupMenuIn, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,
