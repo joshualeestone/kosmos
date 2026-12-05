@@ -972,24 +972,24 @@ struct RoomView: View {
     // repairs: the old list's rebuild is the blank Josh sees, and nothing in this list lands by an estimate. Once per showing
     // (roomDiagDone, shared with the old list's report), after the looks (Board.diagCheckWaits) and ChatView.blankConfirm again,
     // so a list empty for an instant (a page landing, cells reconfigured) is never reported. Needs a post drawn in this showing,
-    // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search (each keystroke takes cells away) or the
+    // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search that filters (each keystroke takes cells away) or the
     // archive (the old list draws it), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
     // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
     private func roomDiagCheckUIKit() {
         let posts = items.count
         let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
         let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
-        if roomDrawn.isEmpty, visible, uikitShowing, !searchMode, !roomDiagDone, roomScrolling {
+        if roomDrawn.isEmpty, visible, uikitShowing, !searching, !roomDiagDone, roomScrolling {
             guard !roomDiagRetrying else { return }
             roomDiagRetrying = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { roomDiagRetrying = false; roomDiagTick &+= 1 }
             return
         }
-        guard visible, uikitShowing, !searchMode, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
+        guard visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
               roomEverDrew || settled else { return }
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm) {
-            guard at == roomListEpoch, visible, uikitShowing, !searchMode, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
+            guard at == roomListEpoch, visible, uikitShowing, !searching, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
                   !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomScrolling else { return }
             roomDiagDone = true
             ChatView.trace("room: no post drawn (uikit), reported, not repaired")   // before the report, so it carries it
@@ -1171,7 +1171,7 @@ struct RoomView: View {
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
             // Slice 2: a search that matches nothing says so (or, after a partial read, that matches may be in the part missed).
-            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : [])   // the words in its id, so each new query is a new cell (its sayOnce speaks it)
+            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : [])   // the words in its id, so the line is redrawn with them (spoken once a search, as the old list)
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()

@@ -265,3 +265,6 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   only by the list made for the current epoch (the body's listAt), so the list being replaced cannot take it first. W3
   fixed, no blank check while searching (each keystroke takes cells away). NITs: the no-match id uses the trimmed words;
   the one-post search asserts its neighbours are gone too.
+- Round 3 (blind, 04:29): no behaviour bug in the flows. W fixed: the blank check skips only a search that filters
+  (searching), not the open magnifier. NITs fixed: the no-match id comment; the one-post check keeps only posts 6 and 8
+  (cells off screen are not in the tree, so the others could not fail).
