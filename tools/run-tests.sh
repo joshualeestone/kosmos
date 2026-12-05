@@ -253,6 +253,22 @@ if [ -n "$_RT_FAILURES_REPORT" ] && [ "$_RT_WIN" != 1 ]; then
   _rt_report_args=(--test-reporter=spec --test-reporter-destination=stdout
     "--test-reporter=$REPO/test-support/failing-files-reporter.js" "--test-reporter-destination=$_RT_FAILURES_REPORT")
 fi
+# kosmos#10135: KOSMOS_TEST_FILE_SUMMARY=<path> also writes, per test file, its passed, failed and skipped counts and its
+# time (test-support/file-summary-reporter.js), for comparing a Linux run with a Mac one. Same placement rule as above,
+# spec stays the stdout reporter, and not on Windows for the same reason (chunks would each rewrite the file).
+_RT_FILE_SUMMARY="${KOSMOS_TEST_FILE_SUMMARY:-}"
+# Its own array, set once: the failing-files array above is pinned to one assignment (kosmos#9703), so nothing is
+# appended to it. Spec is named here only when that array did not already name it (node would print the suite twice).
+_rt_summary_args=()
+if [ -n "$_RT_FILE_SUMMARY" ] && [ "$_RT_WIN" != 1 ]; then
+  rm -f "${_RT_FILE_SUMMARY:?}"
+  if [ "${#_rt_report_args[@]}" -gt 0 ]; then
+    _rt_summary_args=("--test-reporter=$REPO/test-support/file-summary-reporter.js" "--test-reporter-destination=$_RT_FILE_SUMMARY")
+  else
+    _rt_summary_args=(--test-reporter=spec --test-reporter-destination=stdout
+      "--test-reporter=$REPO/test-support/file-summary-reporter.js" "--test-reporter-destination=$_RT_FILE_SUMMARY")
+  fi
+fi
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
 # A test blocked in a sync call (spawnSync, execSync, execFileSync with no timeout) blocks its own event loop, so
@@ -1274,7 +1290,7 @@ _rt_wd_found=0
 _rt_wd_blind=0
 rt_file_watchdog_start   # not for a shell-only run
 if [ "$KOSMOS_TEST_PART" != shell ]; then
-node --test --require "$REPO/test-support/launch-guard.js" --require "$REPO/test-support/tool-guard.js" --require "$REPO/test-support/fresh-connections.js" ${_rt_report_args[@]+"${_rt_report_args[@]}"} --test-timeout="$RT_TEST_TIMEOUT_MS" "${KOSMOS_TEST_FILES[@]}" "$@"
+node --test --require "$REPO/test-support/launch-guard.js" --require "$REPO/test-support/tool-guard.js" --require "$REPO/test-support/fresh-connections.js" ${_rt_summary_args[@]+"${_rt_summary_args[@]}"} ${_rt_report_args[@]+"${_rt_report_args[@]}"} --test-timeout="$RT_TEST_TIMEOUT_MS" "${KOSMOS_TEST_FILES[@]}" "$@"
 NODE_STATUS=$?
 fi
 rt_file_watchdog_stop
