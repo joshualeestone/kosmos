@@ -139,6 +139,8 @@ class BoardTextSizeScript(
     private var applied: Double? = null
     /** Whether the page shown now sizes its text in rem (the probe after load); assumed until it answers. */
     private var remPage = true
+    /** Counts main-frame loads, so a probe answer that arrives after the next load has started is dropped (review 6). */
+    private var load = 0
 
     /** Arms the size for every later load, and puts it on the page shown now (the style on a rem board page, the zoom
      *  on any other). The same factor twice does nothing (the launch arms it, then the first effect run repeats it).
@@ -158,6 +160,7 @@ class BoardTextSizeScript(
 
     /** A main-frame load starts: its zoom follows its origin (review 3), as a rem page until the probe says otherwise. */
     fun started(url: String?, factor: Double) {
+        load++
         remPage = true
         webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor)
     }
@@ -167,14 +170,23 @@ class BoardTextSizeScript(
      *  the WebView has no document-start feature, put the style on now (review 1). */
     fun afterLoad(factor: Double) {
         if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) return
-        webView.evaluateJavascript(TextSizeLogic.remProbe) { answer ->
-            remPage = TextSizeLogic.isRemPage(answer)
-            if (!remPage) {
-                webView.evaluateJavascript(TextSizeLogic.removeScript, null)
-                webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage = false)
-            } else if (handler == null) {
-                webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)
-            }
-        }
+        if (applied == null) applied = factor
+        val asked = load
+        webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }
     }
+
+    /** The probe's answer for load [asked]. Dropped when another load has started since; otherwise it uses the newest
+     *  factor (a step may have come while it was asked, review 6) and sets both the style and the zoom for what the
+     *  page is, so neither is left from an earlier answer. Internal so the test can answer it by hand. */
+    internal fun probeAnswered(answer: String?, asked: Int) {
+        if (asked != load) return
+        val factor = applied ?: return
+        remPage = TextSizeLogic.isRemPage(answer)
+        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
+        if (!remPage) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
+        else if (handler == null) webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)
+    }
+
+    /** The load the next probe belongs to (for the test). */
+    internal val currentLoad: Int get() = load
 }

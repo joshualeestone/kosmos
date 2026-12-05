@@ -158,6 +158,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
                 Text(
                     TextSizeLogic.shown(ts.phoneScale, ts.step),
                     fontSize = fixedSp(17.dp * grow),
+                    lineHeight = fixedSp(24.dp * grow), // fits the fixed 52 dp row at every step
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                     color = colors.onSurface,

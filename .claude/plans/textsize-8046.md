@@ -32,6 +32,9 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   onMainFrameStarted and onMainFrameFinished calling it.
 - Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest and BoardTextSizeScriptTest
   (Robolectric: the saved step, the zoom lifecycle).
+- The probe's answer is dropped if another load has started since, and uses the newest factor (review 6).
+- The 13-on-18 message and the #9468 rem rule are origin/main's; this branch's older web/index.html has the 18 line
+  height only (the guard test accepts both).
 - After Reset, keyboard focus moves to the plus (or the minus); TalkBack hears the value from the live region.
 
 ## Weakest part

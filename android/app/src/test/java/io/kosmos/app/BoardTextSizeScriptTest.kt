@@ -44,4 +44,37 @@ class BoardTextSizeScriptTest {
         assertEquals("the board page's style was put on", true,
             shadowOf(web).lastEvaluatedJavascript?.contains("calc(100% * 1.375)") == true)
     }
+
+    @Test fun aPxBoardPageGetsTheFactorAsItsZoomAndLosesTheStyle() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        script.probeAnswered("false", script.currentLoad)
+        assertEquals("an older Mac's px board: the zoom carries it", 125, web.settings.textZoom)
+        assertEquals("and the style comes off", true, shadowOf(web).lastEvaluatedJavascript?.contains("kapp-textsize") == true &&
+            shadowOf(web).lastEvaluatedJavascript?.contains(".remove()") == true)
+        script.probeAnswered("true", script.currentLoad)
+        assertEquals("a rem page is set back to 100, not left at an earlier answer's zoom", 100, web.settings.textZoom)
+    }
+
+    @Test fun anAnswerForAnEarlierLoadIsDropped() {
+        web.loadUrl("https://login.kosmosplus.com/a")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        val first = script.currentLoad
+        web.loadUrl("https://login.kosmosplus.com/b")
+        script.started(web.url, 1.25)
+        script.probeAnswered("false", first)
+        assertEquals("page a's late answer does not touch page b", 100, web.settings.textZoom)
+    }
+
+    @Test fun anAnswerUsesTheNewestStepNotTheOneAtLoad() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.0)
+        script.apply(1.0)
+        val asked = script.currentLoad
+        script.apply(1.375)                               // a step while the probe is out
+        script.probeAnswered("false", asked)
+        assertEquals("the newest factor, not the one at load", 138, web.settings.textZoom)
+    }
 }
