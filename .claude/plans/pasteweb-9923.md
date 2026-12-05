@@ -20,7 +20,8 @@ piece 2 (an iOS 26.x simulator run).
   path as iOS writes it; no lookbehind, because iOS 16.0 to 16.3 cannot parse one and the whole script would stop) and
   `phoneFileHold(key, text, el, line)`. The first press shows the line; a second press on the same words within two
   minutes (`PHONE_FILE_ARM_MS`), for the same box and recipient, sends them; a send or an edit re-arms it. The same line
-  shown again is cleared first so a screen reader speaks it again.
+  shown again is not re-announced by every box (a timer that re-wrote it could land after the send); the room and
+  the thread announce through their own helpers.
 - Six boxes, each held after its own refusals and before its first state change:
   - `sendTalk` (`talk:<agent>`) and `pjPostSend` (`room:<project>`): these have the + button, so the line says "+ button";
   - `pjSend` (`thread:<project>:<picked agent>`), `sendTerm` (`term:<agent>`), `tkSayPost` (`task:<project>#<n>`) and

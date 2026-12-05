@@ -48461,7 +48461,7 @@ function dmNotSentWhere(unsure, files) {
    forms written on purpose, not a message pasted into a box. */
 const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
 // For the boxes with no + button (a project's thread, the Terminal tab, a task's messages, the setup assistant).
-const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with the agent, or in the project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
+const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with the agent, or in a project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
 const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> { words the line was last shown for, when }
 const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these words" for two minutes, then asks again
 /* No lookbehind: the page must still parse on iOS 16.0 to 16.3 (the app's floor), whose WebKit has none, and one
@@ -48474,11 +48474,7 @@ function phoneFileHold(key, text, el, line) {
   const w = PHONE_FILE_WARNED[key];
   if (!holdsPhoneFileAddress(t) || (w && w.t === t && Date.now() - w.at < PHONE_FILE_ARM_MS)) { PHONE_FILE_WARNED[key] = null; return false; }
   PHONE_FILE_WARNED[key] = { t, at: Date.now() };
-  const said = line || PHONE_FILE_LINE;
-  if (el) {
-    if (el.textContent === said) { el.textContent = ''; setTimeout(() => { el.textContent = said; }, 50); }   // the same line again is read out again, not a dead press
-    else el.textContent = said;
-  }
+  if (el) el.textContent = line || PHONE_FILE_LINE;
   return true;
 }
 async function sendTalk(text, attachment) {

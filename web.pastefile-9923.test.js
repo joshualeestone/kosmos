@@ -112,17 +112,14 @@ test('kosmos#9923: the page holds no lookbehind, which iOS 16.0 to 16.3 cannot p
   assert.ok(/\(\?<[!=]/.test('/(?<!x)y/'), 'CONTROL: the probe finds one');
 });
 
-test('kosmos#9923: boxes with no + button say where to add the file; the same line again is read out again', async () => {
+test('kosmos#9923: boxes with no + button say where to add the file', () => {
   const api = load();
   assert.match(api.PHONE_FILE_LINE, /the \+ button instead/);
-  assert.match(api.PHONE_FILE_LINE_ELSEWHERE, /in your chat with the agent, or in the project's room/);
+  assert.match(api.PHONE_FILE_LINE_ELSEWHERE, /in your chat with the agent, or in a project's room/);
   const el = { textContent: '' };
   const words = 'file:///var/mobile/Library/SMS/a.pdf';
   api.phoneFileHold('term:april', words, el, api.PHONE_FILE_LINE_ELSEWHERE);
   assert.equal(el.textContent, api.PHONE_FILE_LINE_ELSEWHERE);
-  api.PHONE_FILE_WARNED['term:april'].at -= 121000;
-  assert.equal(api.phoneFileHold('term:april', words, el, api.PHONE_FILE_LINE_ELSEWHERE), true);
-  assert.equal(el.textContent, '', 'cleared first, so the live region speaks it again');
-  await new Promise((r) => setTimeout(r, 120));
-  assert.equal(el.textContent, api.PHONE_FILE_LINE_ELSEWHERE, 'then written back');
+  assert.equal(api.phoneFileHold('room:p1', words, el), true);
+  assert.equal(el.textContent, api.PHONE_FILE_LINE, 'CONTROL: a box with the + button names it');
 });
