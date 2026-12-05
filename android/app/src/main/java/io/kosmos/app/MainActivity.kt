@@ -133,7 +133,8 @@ private fun BoardHost(session: String?) {
         bottomBar = {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
-                if (tab == AppTabs.Tab.PROJECTS && selected == AppTabs.Tab.PROJECTS) rooms.close()
+                // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
+                if (tab == AppTabs.Tab.PROJECTS && selected == AppTabs.Tab.PROJECTS && !roomsBoardOver) rooms.close()
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)

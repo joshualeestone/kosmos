@@ -292,6 +292,7 @@ fun RoomScreen(
     // Brought into view when the person was at the newest post, or when it is their own.
     val newest = rows.lastOrNull()
     LaunchedEffect(newest?.id) {
+        // <= 1, not 0: the list is keyed, so the post that was newest has already moved to index 1 when this runs.
         if (newest != null && (newest.byPerson || listState.firstVisibleItemIndex <= 1)) listState.scrollToItem(0)
     }
 
@@ -356,6 +357,7 @@ fun RoomScreen(
                     if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
                     val words = text
                     text = ""
+                    onDraft("")   // at once: back in this room before the post starts, the box is not refilled with it
                     onPost(words)
                 },
                 enabled = canPost,

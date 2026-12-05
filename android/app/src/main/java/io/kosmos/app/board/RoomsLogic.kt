@@ -461,7 +461,15 @@ object Rooms {
         val handBack: Boolean = false,
         /** When 401s began under a shown list: a gap shorter than [Agents.unauthorizedGraceMs] is not the session's end. */
         val unauthorizedSince: Long? = null,
+        /** A list was read in this run (Agents' listedThisRun): only such a list has the 401 grace. */
+        val listedThisRun: Boolean = false,
     )
+
+    /**
+     * A run of the list's read loop begins (the tab up, the app back in front): a list read before it, perhaps before
+     * the app went away long enough for the session to lapse, earns no grace (Agents' Feed.start).
+     */
+    fun listRunStarts(state: ListState): ListState = state.copy(listedThisRun = false, unauthorizedSince = null)
 
     /** One /api/projects answer for [mac] ([reply] null: no session to send, read as a 401). Another Mac starts fresh. */
     fun listAfterRead(state: ListState, mac: String, reply: BoardReply?, now: Long): ListState {
@@ -470,7 +478,7 @@ object Rooms {
         if (Agents.sessionEnded(status, reply?.contentType)) {
             // The Agents list's rule (Agents.read): 401s under a list already read end the session only after 15 s of
             // them; the gate's sign-in page, or a 401 before any list, ends it at once.
-            if (status == 401 && base.list != null && !base.ended) {
+            if (status == 401 && base.list != null && !base.ended && base.listedThisRun) {
                 val since = base.unauthorizedSince ?: now
                 if (now - since < Agents.unauthorizedGraceMs) return base.copy(unauthorizedSince = since)
             }
@@ -478,7 +486,7 @@ object Rooms {
                 handBack = base.handBack || (base.list != null && !base.ended))
         }
         val parsed = if (status in 200..299) parseProjects(reply?.body) else null
-        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false, unauthorizedSince = null)
+        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false, unauthorizedSince = null, listedThisRun = true)
         else base.copy(failures = base.failures + 1)
     }
 
@@ -518,7 +526,7 @@ object Rooms {
             }
             return state.copy(ended = true, landed = read, unauthorizedSince = null)
         }
-        val page = if (status == 200) parseRoom(reply?.body, names) else null
+        val page = if (status in 200..299) parseRoom(reply?.body, names) else null
         page ?: return state.copy(failed = true, landed = read)
         val (rows, older) = refresh(state.rows, state.older, page)
         // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
@@ -533,7 +541,7 @@ object Rooms {
     /** The earlier page read with [cursor], answered. Dropped when a re-read replaced the room meanwhile (its cursor moved). */
     fun olderAfterRead(state: RoomState, cursor: String, reply: BoardReply?, names: Map<String, String>): RoomState {
         if (state.older?.cursor != cursor || state.rows == null) return state.copy(loadingOlder = false)
-        val page = if (reply?.status == 200) parseRoom(reply.body, names) else null
+        val page = if (reply != null && reply.status in 200..299) parseRoom(reply.body, names) else null
         page ?: return state.copy(loadingOlder = false, olderFailed = true)
         val (rows, older) = addOlder(state.rows, page)
         return state.copy(rows = rows, older = older, loadingOlder = false, olderFailed = false)

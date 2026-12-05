@@ -63,6 +63,7 @@ class RoomsPoller(
     /** Reads [mac]'s projects every [Rooms.pollEveryMs] until cancelled (the tab hidden, the board page over it, the app away). */
     suspend fun runList(mac: String) {
         macIs(mac)
+        _list.value = Rooms.listRunStarts(_list.value)
         while (coroutineContext.isActive) {
             val reply = guarded { Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
@@ -126,7 +127,8 @@ class RoomsPoller(
             val reply = guarded { Rooms.roomRequest(mac, project, cookie(mac))?.let { send(it) } }
             coroutineContext.ensureActive()
             val current = _room.value
-            if (current == null || current.project != project) continue   // another room opened meanwhile: read that one
+            // Another room opened meanwhile: its own loop (the host starts one per room) reads it; never two at once.
+            if (current == null || current.project != project) return
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
             _room.value = next
             if (seenFor != project) { seenFor = project; seenOnce = false; lastSeen = null }

@@ -54,6 +54,15 @@ class RoomsPollerTest {
         assertTrue("and, a list having been shown, the page under it is reloaded fresh (Agents' hand-back)", s.handBack)
     }
 
+    @Test fun aListFromAnEarlierRunHasNoGrace() {
+        val before = Rooms.listAfterRead(Rooms.ListState(), mac, projects("a"), 0L)
+        val back = Rooms.listRunStarts(before)   // the app back in front after a long while
+        assertTrue("still drawn while the first read is on its way", Rooms.listShown(back))
+        val s = Rooms.listAfterRead(back, mac, BoardReply(401, null, contentType = json), 1_000L)
+        assertTrue("a 401 before any list in this run ends it at once, as the Agents list does", s.ended)
+        assertTrue("and hands back to the board page", s.handBack)
+    }
+
     @Test fun anEndedSessionBeforeAnyListHandsNothingBack() {
         val cold = Rooms.listAfterRead(Rooms.ListState(), mac, BoardReply(401, null, contentType = json), 0L)
         assertTrue(cold.ended)
