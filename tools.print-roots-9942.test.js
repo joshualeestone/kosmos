@@ -764,7 +764,7 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   const pkR = lin(sb);
   assert.ok(!pkR.unknown.some((x) => x.key === 'link-depth'), 'a deep package tree still read cannot tell: ' + JSON.stringify(pkR.unknown.map((x) => x.key)));
   assert.equal(found(pkR), 'nothing found');
-  assert.ok(pkR.notes.some((n) => /1 package folder \(node_modules\) read at their top level only/.test(n)), 'the cut-short package tree was not named: ' + JSON.stringify(pkR.notes));
+  assert.ok(pkR.notes.some((n) => /^Links: 1 package folder \(node_modules\) was checked only at the top level/.test(n)), 'the cut-short package tree was not named: ' + JSON.stringify(pkR.notes));
   fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(path.dirname(pkTop), 'auth.json'));
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(path.dirname(pkTop), 'auth.json')), 'CONTROL: a link out beside the package tree passed');
@@ -777,9 +777,27 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(pkTop, 'p0', 'auth.json'));
   assert.equal(found(lin(sb)), 'nothing found', 'the levels below a package folder\'s top were read after all (update the note)');
   fs.unlinkSync(path.join(pkTop, 'p0', 'auth.json'));
+  // Review round 2, W1: a scoped package linked out (npm link to a real global install) is judged.
+  fs.mkdirSync(path.join(pkTop, '@scope'));
+  fs.symlinkSync(outside, path.join(pkTop, '@scope', 'pkg'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(pkTop, '@scope', 'pkg')), 'a scoped package linked out of the sandbox passed');
+  fs.rmSync(path.join(pkTop, '@scope'), { recursive: true });
+  // Review round 2, W2: a workspace link from a package folder into the sandbox is followed, and a link out there flags.
+  const ws = path.join(sb.HOME, 'src', 'kosmos'); fs.mkdirSync(ws, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(ws, 'auth.json'));
+  fs.symlinkSync(ws, path.join(pkTop, 'kosmos-cli'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(fs.realpathSync(ws), 'auth.json')), 'a link out reached through a workspace link passed: ' + JSON.stringify(lin(sb).flagged.map((x) => x.key)));
+  fs.unlinkSync(path.join(pkTop, 'kosmos-cli'));
+  // ...while a link into another package folder (the pnpm store shape) is not followed into its depths.
+  const store = path.join(pkTop, '.pnpm', 'pkg@1', 'node_modules', 'pkg'); let sd = store; for (let i = 0; i < 9; i++) sd = path.join(sd, 's' + i);
+  fs.mkdirSync(sd, { recursive: true });
+  fs.symlinkSync(store, path.join(pkTop, 'pkg'));
+  assert.ok(!lin(sb).unknown.some((x) => x.key === 'link-depth'), 'a pnpm store link was followed into its depths');
+  fs.unlinkSync(path.join(pkTop, 'pkg')); fs.rmSync(path.join(pkTop, '.pnpm'), { recursive: true });
+  fs.rmSync(path.join(sb.HOME, 'src'), { recursive: true });
   // Two package folders count as two, and one reached by two starts (.local and .local/share) counts once.
   const pk2 = path.join(sb.HOME, '.config', 'tool', 'node_modules'); fs.mkdirSync(pk2, { recursive: true });
-  assert.ok(lin(sb).notes.some((n) => /^Links in sign-in places: 2 package folders /.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
+  assert.ok(lin(sb).notes.some((n) => /^Links: 2 package folders \(node_modules\) were checked/.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
   fs.rmSync(path.join(sb.HOME, '.config', 'tool'), { recursive: true });
   // Review round 1, W2: a folder the person chose is walked whole even when it is named node_modules.
   const chosen = path.join(sb.HOME, 'node_modules'); let cd = chosen; for (let i = 0; i < 9; i++) cd = path.join(cd, 'c' + i);
