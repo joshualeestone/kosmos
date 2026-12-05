@@ -16,10 +16,23 @@ data class BoardRequest(
     val bearer: String? = null,
     val userAgent: String? = null,
     val timeoutMs: Int = 15_000,
+    /** Extra headers, set after the defaults so they win (kosmos#8046 agents: the Mac's Cookie, Sec-Fetch-Site, Accept). */
+    val headers: Map<String, String> = emptyMap(),
 )
 
-/** [status] 0 when no answer came. [setCookies] are the answer's Set-Cookie lines (the gate's session). */
-data class BoardReply(val status: Int, val body: Map<String, Any?>?, val setCookies: List<String> = emptyList())
+/**
+ * [status] 0 when no answer came. [setCookies] are the answer's Set-Cookie lines (the gate's session). [contentType] is
+ * the answer's Content-Type, which tells the gate's HTML sign-in page from the board's JSON (Agents.sessionEnded).
+ */
+data class BoardReply(
+    val status: Int,
+    val body: Map<String, Any?>?,
+    val setCookies: List<String> = emptyList(),
+    val contentType: String? = null,
+)
+
+/** kosmos#8046 agents: an answer read as bytes (an agent's picture). [status] 0 when no answer came. */
+class BoardBytes(val status: Int, val contentType: String?, val bytes: ByteArray?)
 
 fun interface BoardNet {
     /** Blocking: call it from Dispatchers.IO. */
@@ -67,6 +80,7 @@ class UrlBoardNet : BoardNet {
                 setRequestProperty("Accept", "application/json")
                 request.bearer?.let { setRequestProperty("Authorization", "Bearer $it") }
                 request.userAgent?.let { setRequestProperty("User-Agent", it) }
+                request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 if (bytes != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
@@ -81,7 +95,7 @@ class UrlBoardNet : BoardNet {
                 val cookies = c.headerFields.entries
                     .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
                     .flatMap { it.value }
-                BoardReply(status, parse(text), cookies)
+                BoardReply(status, parse(text), cookies, c.contentType)
             } finally {
                 c.disconnect()
             }
@@ -99,7 +113,49 @@ class UrlBoardNet : BoardNet {
         }
     }
 
-    private fun parse(text: String): Map<String, Any?>? {
+    /**
+     * kosmos#8046 agents: a GET whose answer is kept as bytes (an agent's picture, at most [maxBytes]), never following a
+     * redirect. Device-only, as [send].
+     */
+    fun fetchBytes(request: BoardRequest, maxBytes: Int = 5 * 1024 * 1024): BoardBytes = try {
+        val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = request.timeoutMs
+            readTimeout = request.timeoutMs
+            useCaches = false
+            request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        try {
+            val status = c.responseCode
+            val data = if (status in 200..299) c.inputStream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) return@use null
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            } else null
+            BoardBytes(status, c.contentType, data)
+        } finally {
+            c.disconnect()
+        }
+    } catch (_: Exception) {
+        BoardBytes(0, null, null)
+    }
+
+    private fun parse(text: String): Map<String, Any?>? = BoardJson.parse(text)
+}
+
+/** A JSON object's text as the map the board logic reads (nested objects as maps, arrays as lists, null as null); null
+ *  when it is not a JSON object. Shared with the tests, so they read bodies as the app does (org.json's number types). */
+object BoardJson {
+    fun parse(text: String): Map<String, Any?>? {
         if (text.isBlank()) return null
         return try {
             toMap(JSONObject(text))
