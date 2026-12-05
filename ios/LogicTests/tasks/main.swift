@@ -393,8 +393,11 @@ check(readInput?.tasks[1].builtInputAt == nil && readInput?.tasks[2].builtInputA
 check(readInput.map { Tasks.newInputLine($0.tasks[0], now: now) } == "New input 10 minutes ago." && readInput.map { Tasks.newInputLine($0.tasks[1], now: now) } == "", "from the read to the line: lit and idle differ")
 let tasksView = repoText("ios/Kosmos/TasksView.swift")
 check(tasksView.contains("Tasks.newInputLine(t, now: Date())") && tasksView.contains("Text(newInput).font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)"), "the row draws it, in the title's ink and weight")
-check(tasksView.contains("[line, whoLeft, newInput].filter { !$0.isEmpty }.joined(separator: \"\\n\")") && tasksView.contains("Tasks.spoken(t, line: said, projectShown: projectShown)"), "and VoiceOver reads it after the row's other lines")
-check(Tasks.spoken(inputRow, line: [Tasks.rowLine(inputRow, now: now, name: nm), Tasks.newInputLine(inputRow, now: now)].joined(separator: "\n"), projectShown: false) == "Task 11. Marked built by Rex 2 hours ago: the list is in the project folder New input 10 minutes ago.", "what is spoken for the lit row")
+check(tasksView.contains("Tasks.spokenLines([line, whoLeft, newInput])") && tasksView.contains("Tasks.spoken(t, line: said, projectShown: projectShown)"), "and VoiceOver reads it after the row's other lines")
+let saidLit = Tasks.spokenLines([Tasks.rowLine(inputRow, now: now, name: nm), "", Tasks.newInputLine(inputRow, now: now)])
+check(Tasks.spoken(inputRow, line: saidLit, projectShown: false) == "Task 11. Marked built by Rex 2 hours ago: the list is in the project folder. New input 10 minutes ago.", "spoken: the note ends its sentence before New input (review 1)")
+check(Tasks.spokenLines(["Done.", "Still to finish: Amy.", "New input."]) == "Done.\nStill to finish: Amy.\nNew input.", "a line that ends its own sentence gets no second stop")
+check(Tasks.spokenLines(["a note", ""]) == "a note" && Tasks.spokenLines(["", ""]) == "", "control: one line alone is as it was, and none is none")
 check(page.contains("<span class=\"tsk-newinput\">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + '.</span>"), "the words are the board's (tskRow's builtLine)")
 
 print("")

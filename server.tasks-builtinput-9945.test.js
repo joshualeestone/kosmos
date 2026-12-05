@@ -296,25 +296,31 @@ async function listRow(at, q) {
   return { body, row: body.tasks.find((t) => t.number === at.n && t.projectId === at.id) };
 }
 
-test('slice 2: the built list (state=built) carries the field on a row with new input, and on no other', async () => {
+test('slice 2: the built list (order=state, state=built) carries the field on a row with new input, and on no other', async () => {
   const at = await fresh();
-  const idle = await listRow(at, '&state=built');
+  const idle = await listRow(at, '&order=state&state=built');
   assert.equal(idle.body.listState, 'built');
   assert.ok(idle.row, 'CONTROL: the built task is in the built list');
   assert.equal('builtInputAt' in idle.row, false, 'a fresh mark already carries the field');
   await message(at, asAgent('rex'), 'the file is in the folder');
-  assert.equal('builtInputAt' in (await listRow(at, '&state=built')).row, false, 'the builder\'s own note read as new input');
+  assert.equal('builtInputAt' in (await listRow(at, '&order=state&state=built')).row, false, 'the builder\'s own note read as new input');
   await message(at, SCREEN, 'please also cover the phone');
   const said = lastSaid(at);
-  const lit = await listRow(at, '&state=built');
+  const lit = await listRow(at, '&order=state&state=built');
   assert.equal(lit.row.builtInputAt, said.at);
   assert.equal(lit.row.builtInputAt, (await rowOf(at)).builtInputAt, 'the list and the Tasks view disagree');
-  // The same list in the long list's order (kosmos task list <project> --state built).
-  assert.equal((await listRow(at, '&order=state&state=built')).row.builtInputAt, said.at);
+  // review 1: `kosmos task files` asks for state=built with no order, prints none of it, and so pays nothing.
+  const files = await listRow(at, '&state=built');
+  assert.ok(files.row, 'CONTROL: the task is in the files list');
+  assert.equal('builtInputAt' in files.row, false, 'task files paid for a transcript read');
+  // review 1: --mine --built, with the holder's own token.
+  const mine = await (await fetch(`${base}/api/tasks?project=${encodeURIComponent(at.id)}&mine=1&order=state&state=built`, { headers: asAgent('rex') })).json();
+  assert.equal(mine.mine, true, JSON.stringify(mine).slice(0, 300));
+  assert.equal(mine.tasks.find((t) => t.number === at.n).builtInputAt, said.at);
   // The next mark clears it here as on the Tasks view.
   await tick();
   assert.equal(tasks.setBuilt(at.id, at.n, { by: 'rex', note: 'second cut' }).ok, true);
-  assert.equal('builtInputAt' in (await listRow(at, '&state=built')).row, false, 'a new mark did not clear it on the list');
+  assert.equal('builtInputAt' in (await listRow(at, '&order=state&state=built')).row, false, 'a new mark did not clear it on the list');
 });
 
 test('slice 2: the across list (all=1, order=state) carries it on a built row, with the last activity from the same read', async () => {
@@ -337,13 +343,33 @@ test('slice 2: the across list (all=1, order=state) carries it on a built row, w
   assert.equal(every.tasks.find((t) => t.projectId === at.id && t.number === at.n).builtInputAt, said.at, 'the marked row lost it in the every-group across list');
 });
 
+test('slice 2 review 1: a task both held and marked built carries it on the held list; an across row\'s transcript is read once', async () => {
+  const at = await fresh();
+  tasks.setOnHold(at.id, at.n, true, { viaScreen: true });
+  await message(at, SCREEN, 'the paper size changed');
+  const said = lastSaid(at);
+  const held = await listRow(at, '&order=state&state=held');
+  assert.equal(held.body.listState, 'held');
+  assert.equal(held.row.builtInputAt, said.at);
+  const real = taskchat.read;
+  let reads = 0;
+  taskchat.read = (pid, n) => { if (pid === at.id && n === at.n) reads++; return real(pid, n); };
+  try {
+    const across = await (await fetch(`${base}/api/tasks?all=1&order=state&state=held`)).json();
+    const row = across.tasks.find((t) => t.projectId === at.id && t.number === at.n);
+    assert.equal(row.builtInputAt, said.at);
+    assert.equal(row.lastActivityAt, said.at);
+    assert.equal(reads, 1, 'the marked row\'s transcript was read ' + reads + ' times for one answer');
+  } finally { taskchat.read = real; }
+});
+
 test('slice 2: a closed task that still carries a mark has no field on the built or the done list', async () => {
   const done = await fresh();
   await message(done, SCREEN, 'the price on the last page is wrong');
-  assert.ok((await listRow(done, '&state=built')).row.builtInputAt, 'CONTROL: it was set before the close');
+  assert.ok((await listRow(done, '&order=state&state=built')).row.builtInputAt, 'CONTROL: it was set before the close');
   tasks.close(done.id, done.n);
-  assert.equal((await listRow(done, '&state=built')).row, undefined, 'CONTROL: it left the built list');
-  const closed = (await listRow(done, '&state=done')).row;
+  assert.equal((await listRow(done, '&order=state&state=built')).row, undefined, 'CONTROL: it left the built list');
+  const closed = (await listRow(done, '&order=state&state=done')).row;
   assert.ok(closed, 'CONTROL: it is in the done list');
   assert.equal('builtInputAt' in closed, false);
 });

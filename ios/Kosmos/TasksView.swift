@@ -367,7 +367,7 @@ struct TasksView: View {
         let line = Tasks.rowLine(t, now: Date(), name: agentName)
         let whoLeft = Tasks.whoLeftLine(t, name: agentName)   // kosmos#8137
         let newInput = Tasks.newInputLine(t, now: Date())     // kosmos#9945
-        let said = [line, whoLeft, newInput].filter { !$0.isEmpty }.joined(separator: "\n")
+        let said = Tasks.spokenLines([line, whoLeft, newInput])
         let large = typeSize >= .accessibility1
         let decision = t.state == "decision" && !t.waitingOn.isEmpty
         return VStack(alignment: .leading, spacing: 6) {

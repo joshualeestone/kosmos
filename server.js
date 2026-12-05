@@ -26180,14 +26180,17 @@ const server = http.createServer(async (req, res) => {
       } : (t) => t;
       /* kosmos#9945 slice 2: on the lists that already pay a read per row, when new input last arrived on a row since
          its latest built mark (tasks.builtInputSinceOf, the Tasks view's own rule), so the list can print "new input
-         since built": the built list (state=built: --built and --state built, which read a seen file per row) and the
-         across lists (--all, --mine and one project's own, which read each open row's transcript for its last
-         activity). One transcript read per row that carries a mark and is not closed; on an across row the same read
-         serves its last activity, so that row is still read once. The plain long list and the View-all door still read
-         no transcript and carry no such field (slice 1's rule, pinned in server.tasks-builtinput-9945.test.js). The
-         field is left out when there is none, and anything the read throws says nothing. */
+         since built": the built and held groups asked for in the list's order (order=state with state=built or
+         state=held: --built, --blocked, --state built, --state held; a task both held and marked built is in the held
+         group, review 1) and the across lists (--all, --mine and one project's own, which read each open row's
+         transcript for its last activity). One transcript read per row that carries a mark and is not closed; on an
+         across row the same read serves its last activity, so that row is still read once. `kosmos task files` asks for
+         state=built with no order and prints none of it, so it still pays nothing (review 1). The plain long list and
+         the View-all door still read no transcript and carry no such field (slice 1's rule, pinned in
+         server.tasks-builtinput-9945.test.js). The field is left out when there is none, and anything the read throws
+         says nothing. */
       const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
-      const inputOn = listOnly === 'built' || listing;
+      const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputOf = (t) => {
         if (!inputOn || !t || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
         let events = null;
