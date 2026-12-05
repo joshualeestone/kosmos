@@ -296,12 +296,21 @@ function realAnchors(env, platform) {
   const profile = accountProfile();
   const tops = [...new Set(['Library', 'AppData', ...SIGNIN_PLACES.map((r) => r.split('/')[0])])];   // every sign-in place's top folder
   const trees = tops.map((t) => j.join(profile, t));
-  return { profile, real: [...real, ...trees] };
+  /* kosmos#10018: Windows keeps the account's temp folder inside AppData (AppData\Local\Temp), where os.tmpdir() and
+     every throwaway folder land, the CI runner's included. A folder INSIDE it is the sandbox's own; the temp folder
+     itself, and everything else in AppData, stays an account tree. Mac and Linux keep temp outside these trees. */
+  const temp = platform === 'win32' ? j.join(profile, 'AppData', 'Local', 'Temp') : null;
+  return { profile, real, trees, temp };
 }
 function trustedOwn(d, anchors, platform) {
   const p = relation(d, anchors.profile, platform);
   if (p === 'same' || p === 'around') return false;
-  return !anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)));
+  if (anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)))) return false;
+  const inTemp = anchors.temp != null && relation(d, anchors.temp, platform) === 'inside';
+  return !(anchors.trees || []).some((t) => {
+    const r = relation(d, t, platform);
+    return r === 'same' || r === 'around' || (r === 'inside' && !inTemp);
+  });
 }
 function ownFolders(env, before = env, platform = process.platform) {
   const anchors = realAnchors(env, platform);
