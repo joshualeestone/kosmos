@@ -27364,6 +27364,11 @@ const server = http.createServer(async (req, res) => {
         const size = roomRecord ? messages.roomRecipientsOf(roomRecord.agents) : undefined;
         held = messages.roomHeld(id, Date.now(), size);
       } catch { held = null; }
+      /* kosmos#9951: whether agents waking each other is paused here (engine/roomloop.js), for the page's strip: the
+         answer to a post and `kosmos room` already said so, and the room page showed it only as one note in the
+         scrollback, an hour up by the end. Read only; unreadable reads as not paused. */
+      let wakePaused = null;
+      try { wakePaused = require('./engine/roomloop').pauseState(id); } catch { wakePaused = null; }
       if (asText) {
         /* #1895: the operator's own zone, read ONCE for the whole render rather
            than per line. Same best-effort contract as `silent` above -- a store
@@ -27877,14 +27882,14 @@ const server = http.createServer(async (req, res) => {
         // The next older page's cursor: the first row's time and how many rows of that time sit ahead of it.
         const olderCursor = olderCount > 0 && page[0] && typeof page[0].key === 'string' ? page[0].key : null;
         sendJson(res, 200, Object.assign({ ok: rec.ok, rows: withPreviews(page), unanswered: silent, olderCount, olderCursor,
-          archivedCount, archiveMarker }, held ? { held } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
+          archivedCount, archiveMarker }, held ? { held } : {}, wakePaused ? { wakePaused } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
         return;
       }
       /* #185: which addressed agents have not answered which posts, from
          the record alone; the page renders the small line from this and
          never re-derives it. Best-effort like the room itself. */
       sendJson(res, 200, Object.assign({ ok: rec.ok, rows: withPreviews(rows), unanswered: silent, archivedCount, archiveMarker },
-        held ? { held } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
+        held ? { held } : {}, wakePaused ? { wakePaused } : {}, hiddenBlocked ? { hiddenBlocked } : {}));
     } catch (err) {
       sendJson(res, 500, { error: String((err && err.message) || 'we could not read the room') });
     }
