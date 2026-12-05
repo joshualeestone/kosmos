@@ -28,7 +28,7 @@ function sandboxEnv(dir) {
     ...base,
     HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home,
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
-    AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'),
+    AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: path.join(dir, 'stub', 'tmux'),   // review 3: an inert tmux, as a whole sandbox has
   };
 }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
@@ -135,4 +135,21 @@ test('kosmos#9942 review 2 (Mac/Linux): the board\'s CLAUDE_CONFIG_DIR does not 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const e = { ...base, CLAUDE_CONFIG_DIR: path.join(dir, 'c'), AGENT_WORKFORCE_DATA: path.join(dir, 'd'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'p'), AGENT_WORKFORCE_WORKERS: path.join(dir, 'w'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'l') };
   assert.ok(roots.report(e).flagged.map((x) => x.key).includes('claude'), 'a sandbox with only the board\'s CLAUDE_CONFIG_DIR moved passed as isolated');
+});
+
+test('kosmos#9942 review 3: a sandbox that moves only the profile folders (no AGENT_WORKFORCE_*) is still a sandbox, and not isolated', { skip: skipUnlessWin }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const e = { ...base, USERPROFILE: path.join(dir, 'p'), HOME: path.join(dir, 'p'), APPDATA: path.join(dir, 'r'), LOCALAPPDATA: path.join(dir, 'l') };
+  const r = roots.report(e, 'win32');
+  assert.equal(r.sandboxed, true, 'moved profile folders read as the product\'s own');
+  const keys = r.flagged.map((x) => x.key);
+  for (const k of ['agent-data', 'agent-workers', 'agent-projects']) assert.ok(keys.includes(k), k + ' not flagged: ' + JSON.stringify(keys));
+});
+
+test('kosmos#9942 review 3 (Mac/Linux): a sandbox on the real tmux server is not isolated', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const e = { ...sandboxEnv(dir) };
+  delete e.AGENT_WORKFORCE_TMUX_BIN;
+  const r = roots.report(e);
+  assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a sandbox on the real tmux server passed as isolated');
 });
