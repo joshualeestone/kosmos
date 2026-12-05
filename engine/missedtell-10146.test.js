@@ -21,7 +21,7 @@ const D = 24 * H;
 const NOW = new Date(2026, 11, 1, 12, 0).getTime();   // noon, so the 9am slots are plainly before it
 const iso = (ms) => new Date(ms).toISOString();
 const daily = (o) => ({ repeat: { every: 'day', at: '09:00' }, createdAt: iso(NOW - 60 * D), repeatSetAt: iso(NOW - 60 * D),
-  lastRunAt: iso(NOW - 3 * D), ...o });
+  lastRunAt: iso(NOW - 3 * D), parts: [{ id: 1, who: 'ada-1' }], ...o });   // someone is on it, as a real repeating task
 const ASLEEP = [{ from: NOW - 2.5 * D, to: NOW - H }];   // the computer asleep over the last two 9am slots
 const AWAKE_ONLY = [{ from: NOW - 40 * D, to: NOW - 39 * D }];   // a down time long before the missed slots
 
@@ -49,6 +49,23 @@ test('#10146: the icon count: one per task, the person-reviewed ones too, never 
   ];
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP), 2);
   assert.equal(mt.missedForPersonCount(list, NOW, []), 1, 'without a down time only the person-reviewed one');
+});
+
+test('#10146 review 1: nobody on it (the page reads it scheduled, never decision), or its holder already asks the person: not on the icon', () => {
+  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, parts: [] })] }], NOW, ASLEEP), 0, 'a task nobody is on was counted');
+  const list = [{ id: 'a', tasks: [daily({ number: 1 })] }];
+  assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', 'a']])), 0, 'counted twice: its holder asks about this project');
+  assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', '*']])), 0, 'counted twice: its holder needs the person for itself');
+  assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', 'elsewhere']])), 1, 'CONTROL: a question about another project');
+  assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map()), 1, 'CONTROL: nobody asking');
+});
+
+test('#10146 review 1: a task every few minutes is not put on the person for a short sleep', () => {
+  const quarter = daily({ repeat: { every: 'minutes', n: 15 }, lastRunAt: iso(NOW - 40 * 60 * 1000) });
+  const nap = [{ from: NOW - 30 * 60 * 1000, to: NOW - 2 * 60 * 1000 }];
+  assert.equal(taskrepeat.repeatProblem(quarter.repeat), null, 'CONTROL: a real every-15-minutes rule');
+  assert.ok(taskrepeat.missedWhileDown(quarter, NOW, nap).count >= 1, 'CONTROL: it did miss runs while asleep');
+  assert.equal(mt.unreviewedMissedDown(quarter, NOW, nap), false);
 });
 
 test('#10146: the app icon adds it to what waits on the person', () => {
