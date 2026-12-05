@@ -2,31 +2,35 @@
 pre_challenge: true
 method: challenge-loop
 branch: textsize-8046
-diff_hash: 090af8b3db9dd4ee82b0cf170aade8deebe484e2d3dbaa874ab880851f183e85
+diff_hash: d07020acc1d16d019f9dde1f2f30017514b05ece561179a437274eeb47c0b1ea
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T10:03:30Z
-iterations: 12
-converged: true
+timestamp: 2026-12-05T19:42:07Z
+iterations: 14
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 12 (reviewer models alternating: opus on odd iterations, sonnet on even)
-**Converged:** Yes (iteration 12, sonnet: NITs only)
-**Total findings:** 35 actionable (3 BLOCKERs, 28 WARNINGs, 4 CONVENTIONs), plus 41 NITs
-**Fixed:** 29 | **Deferred (decided, recorded in the plan):** 6 | **Asked (awaiting user):** 0
+**Iterations:** 14 (reviewer models alternating: opus on odd iterations, sonnet on even, through 12; 13 and 14 opus)
+**Converged:** No, stopped at the 8-round cap (Splinter's ruling of 10-22, restated 10-26: past round 8 only an open
+BLOCKER continues) with no BLOCKER open. Iterations 1 to 12 converged on the first version (iteration 12: NITs only).
+Iteration 13 reviewed the Mac-host fix (Raiden's WARNING on #10041) and iteration 14 the follow-up for Liu Kang's
+review of #10041 (textsize2-8046); each raised WARNINGs, all fixed, none a BLOCKER, and nothing is deferred from them.
+**Total findings:** 42 actionable (3 BLOCKERs, 35 WARNINGs, 4 CONVENTIONs), plus 51 NITs
+**Fixed:** 36 | **Deferred (decided, recorded in the plan):** 6 | **Asked (awaiting user):** 0
 
 Diff hash base: origin/main (the gate's default-branch base; the PR's base is android-shell-8046, which this branch
 is 15 commits ahead of and 0 behind).
 
-Final validation (6j), on 5925dbe7c4:
-- `yarn test:pre-pr` through validation_log_run_or_skip (one queue turn, 04:02 CST): 485 tests, 484 pass, 0 fail,
-  64 test files and the gates; "validation PASSED for stack=typescript hash=090af8b3db9d".
+Final validation, on 3230db7c8d (the follow-up head; this proof commit sits on top of it):
+- `yarn test:pre-pr` through validation_log_run_or_skip (one queue turn, 13:3x CST): 497 tests, 496 pass, 0 fail,
+  65 test files and the gates; "validation PASSED for stack=typescript hash=bf8f1c9940d8".
 - audit_subdir_claudemd_changed_paths: rc 0.
-- Android, `./gradlew :app:testDebugUnitTest :app:assembleDebug` (JDK 21, one heavy turn, 04:00 CST): BUILD
-  SUCCESSFUL; 29 suites, 240 tests, 0 failures, 0 errors, including TextSizeLogicTest (16), BoardTextSizeScriptTest
-  (9), TextSizeScopeGuardTest (3), TextSizeStoreTest (3); result XML timestamps from that run.
+- Android, `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` (JDK 21, one heavy turn, on the
+  code of 3d5ebf2d1b; 3230db7c8d changes only the plan): BUILD SUCCESSFUL, 291 tests, 0 failures, 0 errors; the
+  release merged manifest has no debug gallery activity.
+- Emulator (own read-only boot, no sign-in, one heavy turn): the debug gallery at phone text sizes 1.0 and 2.0.
 
 ### Per-Iteration Breakdown
 
@@ -103,14 +107,31 @@ where it is clear from the finding; it was not tallied separately during the loo
 
 #### Iteration 12 (sonnet): 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 - NITs: label colour onSurface (kept, recorded), plan test list, progress<100 never re-asks (recorded, to confirm on device) --> 5925dbe7c4
-**Converged** — no new actionable findings.
+**Converged** on the first version: no new actionable findings.
+
+#### Iteration 13 (opus): 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 2 NITs (on the Mac-host fix, cc3d48e8f3)
+- [WARNING] TextSizeLogic.kt — appliesTo and scriptOrigins took the relay domain two ways --> FIXED 5516c90093 (one coordinatorHost)
+- [WARNING] TextSizeLogic.kt / BoardWeb.kt — a non-board host the rule reaches got the style until its load --> FIXED 5516c90093 (the script checks where it runs)
+- [WARNING] TextSizeLogic.kt — comments said the community host is not a Mac host; the shell's rule accepts it --> FIXED 5516c90093 (comment, probe decides)
+- [WARNING] TextSizeLogic.kt — bare relay domain against the "*." rule unconfirmed --> FIXED 5516c90093 (inScriptRule needs a label; tested)
+- NITs: host handling consistent; afterLoad leaves remPage for non-board pages (fine) --> no change
+
+#### Iteration 14 (opus): 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 8 NITs (on the follow-up, 115ae087b2 and 8ad2139d2e)
+The follow-up answered Liu Kang's review of #10041 (px page jump, a check skipped under 100, native text at 2.0). It
+also found, measured on an emulator, that iteration 1's fix for ledger row 2 (LinearDensity) never reached drawn text:
+Compose 1.7's text node measures with its own scope. Rows 2 and 19 are superseded by 8ad2139d2e.
+- [WARNING] BoardWeb.kt — progressed(100) re-read the progress getter, which may lag the callback --> FIXED 3d5ebf2d1b
+- [WARNING] TextSizeLogicTest.kt — the size test copied boardSp instead of calling it --> FIXED 3d5ebf2d1b (boardSpOf, source guard)
+- [WARNING] BoardWeb.kt — a failed probe was saved as a px page --> FIXED 3d5ebf2d1b (only a clear answer is saved)
+- NITs: duplicate probe after a late finish (comment), pushState key (KDoc), location requests (handled), orphaned
+  KDoc, gallery probe comment, bubble KDoc, AllowListPreview in main (kept, recorded), what a key holds (KDoc) --> 3d5ebf2d1b
 
 ### Final Ledger
 
 | # | Iter | Category | File | Description | Status | Resolution |
 |---|------|----------|------|-------------|--------|------------|
 | 1 | 1 | BLOCKER | TextSizeLogicTest.kt | Float tolerance | FIXED | 89bc4f0424 |
-| 2 | 1 | BLOCKER | TextSizePanel.kt | Non-linear Compose density | FIXED | 89bc4f0424 |
+| 2 | 1 | BLOCKER | TextSizePanel.kt | Non-linear Compose density | FIXED, superseded | 89bc4f0424; 8ad2139d2e (did not reach drawn text) |
 | 3 | 1 | WARNING | TextSizeLogic.kt | Blank board section | FIXED | 89bc4f0424 |
 | 4 | 1 | WARNING | TextSizePanel.kt | Heading moved the row | FIXED | 89bc4f0424 |
 | 5 | 1 | WARNING | TextSizeLogicTest.kt | Board guard base | FIXED | 89bc4f0424 |
@@ -127,7 +148,7 @@ where it is clear from the finding; it was not tallied separately during the loo
 | 16 | 3 | CONVENTION | plan | Section hidden claim | FIXED | f3402363db |
 | 17 | 3 | CONVENTION | plan | Glyph spelling | FIXED | f3402363db |
 | 18 | 4 | WARNING | TextSizePanel.kt | Reset focus timing | FIXED | 7cc1f658bb |
-| 19 | 4 | WARNING | TextSizePanel.kt | LinearDensity at 100% | DEFERRED | plan Deliberate |
+| 19 | 4 | WARNING | TextSizePanel.kt | LinearDensity at 100% | SUPERSEDED | 8ad2139d2e (system curve; plan Deliberate) |
 | 20 | 4 | WARNING | TextSizeLogic.kt | Capped label | FIXED | 7cc1f658bb |
 | 21 | 4 | WARNING | TextSizeLogic.kt | Mac Text Size on Mac-hosted | DEFERRED | plan Deliberate |
 | 22 | 4 | WARNING | tests | Lifecycle test | FIXED | 7cc1f658bb |
@@ -144,7 +165,14 @@ where it is clear from the finding; it was not tallied separately during the loo
 | 33 | 9 | WARNING | TextSizePanel.kt | Dialog/Popup scope | FIXED | a49cd14322 |
 | 34 | 10 | WARNING | BoardWeb.kt | Late finish probe | FIXED | c1171324eb |
 | 35 | 11 | WARNING | BoardWeb.kt | afterLoad test | FIXED | 73f967e480 |
+| 36 | 13 | WARNING | TextSizeLogic.kt | Two relay-domain rules | FIXED | 5516c90093 |
+| 37 | 13 | WARNING | TextSizeLogic.kt | Style on non-board hosts | FIXED | 5516c90093 |
+| 38 | 13 | WARNING | TextSizeLogic.kt | Community host comment | FIXED | 5516c90093 |
+| 39 | 13 | WARNING | TextSizeLogic.kt | Bare relay domain | FIXED | 5516c90093 |
+| 40 | 14 | WARNING | BoardWeb.kt | Progress re-read | FIXED | 3d5ebf2d1b |
+| 41 | 14 | WARNING | TextSizeLogicTest.kt | Size test copied boardSp | FIXED | 3d5ebf2d1b |
+| 42 | 14 | WARNING | BoardWeb.kt | Failed probe saved | FIXED | 3d5ebf2d1b |
 
 ### NITs (non-blocking, across all iterations)
-41 NITs, listed per iteration above; each is fixed or recorded in .claude/plans/textsize-8046.md ("Built", "Not
+51 NITs, listed per iteration above; each is fixed or recorded in .claude/plans/textsize-8046.md ("Built", "Not
 covered", "Deliberate, after review 4").
