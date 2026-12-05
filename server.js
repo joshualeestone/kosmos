@@ -6973,8 +6973,9 @@ const SESSION_DIRS_TTL_MS = 30 * 1000;
 /* Review 1: two callers ask for different sessions (every card for GET /api/status, one project's members for its
    overview), so each read is MERGED name by name, each name with its own read time, never put in place of the whole
    reading: a replace let each caller wipe the other's answers to unknown. A name not read for SESSION_DIRS_FORGET_MS
-   is dropped, so a removed agent does not stay kept: one still asked about is read again each SESSION_DIRS_TTL_MS, and
-   only reads that keep failing let it go, back to unknown, which is what they mean. */
+   is dropped, so a removed agent does not stay kept: one still asked about is read again at least each
+   SESSION_DIRS_TTL_MS, which dates it again. A name asked while another read is in flight waits for its caller's next
+   call (review 2 NIT, kept: at most one poll). */
 const SESSION_DIRS_FORGET_MS = 4 * SESSION_DIRS_TTL_MS;
 let sessionDirsKept = new Map();   // session name -> { value: '' | folder | null, at: when its read began }
 let sessionDirsRound = null;       // the read in flight
@@ -6993,9 +6994,13 @@ function sessionDirsCached(names, now = Date.now(), read = null) {
       .then(() => reader(need))
       .then((got) => {
         if (!(got instanceof Map)) return;
-        for (const n of need) if (got.has(n)) sessionDirsKept.set(n, { value: got.get(n), at: now });
+        /* Review 2: an unknown (null: tmux could not be asked or read, the session is gone, or it may have inherited a
+           server value) is kept as unknown but not dated, so the next call reads it again: one tmux hiccup blanks the
+           notice for one poll, as the read on every poll did, not for SESSION_DIRS_TTL_MS. A kept folder is never held
+           over a fresh unknown, which is the fail-safe direction (unknown renders nothing). */
+        for (const n of need) if (got.has(n)) { const v = got.get(n); sessionDirsKept.set(n, { value: v, at: v === null ? now - SESSION_DIRS_TTL_MS : now }); }
       })
-      .catch(() => { /* kept as it was; asked again on the next call */ })
+      .catch(() => { /* a read that rejects (only a test's reader can) leaves the kept answers; asked again next call */ })
       .finally(() => { sessionDirsRound = null; });
   }
   return new Map(list.map((n) => { const e = sessionDirsKept.get(n); return [n, e ? e.value : null]; }));
