@@ -203,7 +203,15 @@ struct UpdatesView: View {
     @MainActor private func load() async {
         await Task.yield()
         if sample {
-            if state == nil { state = Updates.state(status: 200, data: Data(Updates.sampleStatus.utf8)) }
+            if state == nil {
+                // kosmos#9577: the UI test's held offer. Debug builds only.
+                #if DEBUG
+                let held = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "held"
+                #else
+                let held = false
+                #endif
+                state = Updates.state(status: 200, data: Data(Updates.sampleStatus(held: held).utf8))
+            }
             if auto == nil { auto = Updates.auto(status: 200, data: Data(Updates.sampleAuto.utf8), cloud: false) }
             return
         }
