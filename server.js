@@ -9043,6 +9043,13 @@ const server = http.createServer(async (req, res) => {
   // reveals only which routes are gated, which the docs already say.
   const stepUp = remoteStepUpRefusal(req, pathname, Math.floor(Date.now() / 1000));
   if (stepUp) {
+    /* kosmos#10088 review 1: the export is the one GET download behind this gate. Its navigation (or keyed download)
+       gets refuseDownload's empty 204, never a JSON body WebKit could save as the file; the page's look beside the
+       click carries the sentence, with its sign-in button. */
+    if (pathname === '/api/export/download' && req.method === 'GET' && !isDownloadCheck(req)
+      && (req.headers['sec-fetch-mode'] === 'navigate' || DL_KEY_REQS.has(req) || keyedDownloadAttempt(req))) {
+      res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return;
+    }
     sendJson(res, 403, stepUp);
     return;
   }
@@ -9245,8 +9252,14 @@ const server = http.createServer(async (req, res) => {
      content-length (a masked file changes size; a cut zip has no central directory and does not open). Both are the
      person's (isViaScreen, as every person-only route: refused to an agent token and to a request with no browser's
      headers), and refused cross-site (crossSiteRead). One download at a time; summaries asked at once share one walk. */
+  /* kosmos#10088 review 1: the page's own reads of the export (the summary, and the look beside the click) are marked
+     with x-kosmos-page: export, because Safari before 16.4 sends neither Sec-Fetch-Site nor Origin on a same-origin
+     fetch and isViaScreen alone refused them there, so the page said "only you can download" under a download that
+     worked. A custom header cannot come from another website without a preflight the board never answers, and an
+     agent's token still refuses. Like Sec-Fetch-Site it is advisory against a local process, as isViaScreen is. */
+  const exportPageAsk = () => isViaScreen(req) || (req.headers['x-kosmos-page'] === 'export' && !presentedAgentToken(req, {}));
   if (pathname === '/api/export/summary' && req.method === 'GET') {
-    if (!isViaScreen(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
+    if (!exportPageAsk()) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
     let input;
@@ -9261,7 +9274,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
     // A download-key route (DL_KEY_ROUTES): a keyed navigation (old Safari over Kosmos+) carries neither Sec-Fetch-Site nor
     // Origin, so isViaScreen alone refuses it; the key, which only the page's own marked fetch can mint, stands for it.
-    if (!DL_KEY_REQS.has(req) && !isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    if (!DL_KEY_REQS.has(req) && !(isDownloadCheck(req) ? exportPageAsk() : isViaScreen(req))) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     const look = isDownloadCheck(req) || req.method === 'HEAD';
