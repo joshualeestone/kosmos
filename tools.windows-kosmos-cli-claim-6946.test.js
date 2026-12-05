@@ -206,7 +206,7 @@ test('kosmos#9937 round 1: a post refused after the claim was won says the claim
   const r = await run(['claim', 'p', 'm3', '--say'], refused, undefined, stdinOf(SAID));
   assert.notEqual(r.code, 0);
   assert.deepEqual(r.calls.map((c) => c.route), ['/api/react', '/api/post']);
-  assert.match(r.err, /The claim is still yours: .*kosmos claim p m3 --release to give it back\./);
+  assert.match(r.err, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim p m3 --release gives the claim back\)\./);
   const ok = await run(['claim', 'p', 'm3', '--say'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(SAID));
   assert.equal(ok.code, 0);
   assert.doesNotMatch(ok.err + ok.out, /still yours/);
@@ -223,8 +223,8 @@ test('kosmos#9937 round 2: a post that may have arrived (exit 3) says to look fi
   const unc = (route) => (route === '/api/react' ? { body: { ok: true, op: 'add' } } : { body: { delivery: { state: 'unconfirmed', because: null, id: 'm1', outcomes: { ann: 'unconfirmed' } } } });
   const r = await run(['claim', 'p', 'm3', '--say'], unc, undefined, stdinOf(SAID));
   assert.equal(r.code, 3, r.err);
-  assert.match(r.err, /The claim is yours, and that post may already be in the room: run kosmos room before saying anything again\./);
-  assert.doesNotMatch(r.err + r.out, /say in the room what you are doing/);
+  assert.match(r.err, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim p m3 --release gives the claim back\)\./);
+  assert.doesNotMatch(r.err + r.out, /say in the room what you are doing|say it again/);
 });
 
 test('kosmos#9937 round 2: words before --say past the post id are refused, as for a plain claim', async () => {

@@ -163,7 +163,7 @@ test('kosmos#9937 round 1: a post refused after the claim was won says the claim
     const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
     assert.notEqual(out.code, 0, out.stdout + out.stderr);
     assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/post']);
-    assert.match(out.stdout + out.stderr, /The claim is still yours: .*kosmos claim payroll m3 --release to give it back\./);
+    assert.match(out.stdout + out.stderr, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim payroll m3 --release gives the claim back\)\./);
   }, () => [400, { error: 'that room is closed' }]));
 
 test('kosmos#9937 round 1 CONTROL: a post that went through says nothing about the claim being held', { skip: SKIP_POSIX_SHELL }, () =>
@@ -186,8 +186,8 @@ test('kosmos#9937 round 2: a post that may have arrived (exit 3) says to look fi
     const out = await claim(port, ['payroll', 'm3', '--say'], SAID);
     assert.equal(out.code, 3, out.stdout + out.stderr);
     assert.equal(seen.length, 2);
-    assert.match(out.stdout + out.stderr, /The claim is yours, and that post may already be in the room: run kosmos room before saying anything again\./);
-    assert.doesNotMatch(out.stdout + out.stderr, /say in the room what you are doing/);
+    assert.match(out.stdout + out.stderr, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim payroll m3 --release gives the claim back\)\./);
+    assert.doesNotMatch(out.stdout + out.stderr, /say in the room what you are doing|say it again/);
   }, () => [200, { delivery: { state: 'unconfirmed', because: null, id: 'm1', outcomes: { ann: 'unconfirmed' } } }]));
 
 test('kosmos#9937 round 2: words before --say past the post id are refused, as for a plain claim', { skip: SKIP_POSIX_SHELL }, () =>

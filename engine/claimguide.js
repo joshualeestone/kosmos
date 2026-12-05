@@ -36,7 +36,8 @@ function guideText() {
     'To claim a post and say you are taking it in one step, so nothing is posted unless the',
     'claim is yours: `kosmos claim <project> <postId> --say`, with what you will say on',
     'stdin (or as the words after --say: every word after it is said, even one that looks like a flag).',
-    'If the post is refused after the claim is won, the claim is still yours: say so another way, or give it back.',
+    'If the post fails after the claim is won, the claim is still yours and the post may still have arrived:',
+    'run `kosmos room` before saying anything again.',
   ].join('\n');
 }
 

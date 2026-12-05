@@ -16,9 +16,9 @@ or already the caller's, is the text posted, through the ordinary `kosmos post -
   a cut pipe are refused there), and the words form drops control characters the same way.
 - Refused, timed out, unreachable, unreadable, wrong Kosmos, or any answer that is not won or already-held: nothing
   is posted, and the reply says "Nothing was posted."
-- A post refused AFTER the claim was won (exit 1 or 2: the room's own text limit, a closed room): the reply says the
-  claim is still the caller's and how to give it back. A post that may have arrived (exit 3: unconfirmed, or slow)
-  says to run kosmos room before saying anything again, never to say it again.
+- A post that fails AFTER the claim was won, by any exit: the claim is held and the post may still have arrived (3:
+  unconfirmed or slow; 1: a reply cut after the retry), so one line for all of them: the claim is still yours, run
+  kosmos room before saying anything again, and how to give the claim back. Never "say it again".
 - Only the project and the post id come before --say; anything more there is refused, as for a plain claim.
 - Nothing to say (empty or blank): refused before any claim, exit 2.
 - With --release or --status: a usage error, nothing sent.
@@ -64,3 +64,6 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 2 | Opus | NIT: the stdin refusal names --stdin | DUPLICATE of round 1 |
 | 2 | Opus | NIT: two BOMs, U+00A0 parity | NOT HERE: kosmos post's readers, unchanged |
 | 2 | Opus | NIT: the helper split cmd_claim's header comment; reader globals | FIXED (comment): the helper sits above the header now |
+| 3 | Sonnet | WARNING: on the Mac, exit 1 includes a reply cut after the retry (the post may be in the room), and its arm said to say it again | FIXED: one look-first line for any failed post after a won claim, both CLIs and the guide; tests and mutants red |
+| 3 | Sonnet | NIT: --say on an already-held claim posts again | NO CHANGE: the agent asked to say it; the guide says rerun only after a timeout |
+| 3 | Sonnet | NIT: --say "" is a word, not stdin | NO CHANGE: refused before the claim, as intended |

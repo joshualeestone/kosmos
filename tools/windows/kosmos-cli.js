@@ -5049,9 +5049,8 @@ async function verbClaim(ctx, args) {
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
     /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
     return verbPost(c, ['--stdin', project]).then((code) => {
-      /* 3: the post may have arrived (unconfirmed, or slow), so look before saying it again, as install/kosmos. */
-      if (code === 3) ctx.err('The claim is yours, and that post may already be in the room: run kosmos room before saying anything again.');
-      else if (code) ctx.err('The claim is still yours: say in the room what you are doing with it, or kosmos claim ' + project + ' ' + of + ' --release to give it back.');
+      /* As install/kosmos: any failure leaves the claim held and the post may still have arrived, so look first. */
+      if (code) ctx.err('The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim ' + project + ' ' + of + ' --release gives the claim back).');
       return code;
     });
   };
