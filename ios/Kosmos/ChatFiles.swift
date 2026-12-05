@@ -283,8 +283,6 @@ struct FileCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
-        // kosmos#9644 (Josh 12-05 07:21, a room's small picture that never came): which the card holds, for UI checks.
-        .accessibilityIdentifier(thumbnail == nil ? "file-card" : "file-card-picture")
         .accessibilityValue(state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
         .accessibilityHint(state == .failed ? "Tries again." : "Opens the file.")
         .onChange(of: state) { now in
