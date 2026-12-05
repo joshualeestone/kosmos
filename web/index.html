@@ -48448,6 +48448,24 @@ function dmNotSentWhere(unsure, files) {
  * and cleared April's draft. `paintTalk` already guards its own paint this way;
  * this path was the hole.
  */
+/* kosmos#9923: a file's address on a phone, sent as words. A paste on an iPhone can put the address of a file in the
+   box and drop the file (measured on an iOS 27 simulator; the reported address was under /var/mobile/Library/SMS), and
+   the agent cannot open it. The iPhone app holds such a message on the first Send (ios/Kosmos/BoardLogic.swift,
+   holdsPhoneFileAddress); this page does the same for the board page opened in a phone's browser. The scheme in any
+   case, the path as iOS writes it. A second press on the same words sends them, for words that only quote such an
+   address (a crash report); any edit, or a send, re-arms it. */
+const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the attach button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
+const PHONE_FILE_WARNED = { talk: null, room: null };
+function holdsPhoneFileAddress(s) {
+  return /(?<![A-Za-z0-9+.-])[Ff][Ii][Ll][Ee]:\/\/(\/private)?\/var\/(mobile|containers)\//.test(String(s || ''));
+}
+function phoneFileHold(key, text, el) {
+  const t = String(text || '');
+  if (!holdsPhoneFileAddress(t) || PHONE_FILE_WARNED[key] === t) { PHONE_FILE_WARNED[key] = null; return false; }
+  PHONE_FILE_WARNED[key] = t;
+  if (el) el.textContent = PHONE_FILE_LINE;
+  return true;
+}
 async function sendTalk(text, attachment) {
   /* The pending files ride with the words, and clear only once the send is
      answered, so a failed send keeps them attached for a retry. */
@@ -48480,6 +48498,7 @@ async function sendTalk(text, attachment) {
   /* #5406: one thing in the air per agent. A typed send arriving while a choice's key is settling could close the menu
      or land on whatever the screen is then. */
   if (dmChoiceBlocksSend(CURRENT.sessionName)) return;
+  if (phoneFileHold('talk', text, document.getElementById('d-say-msg'))) return;   // kosmos#9923
   // The agent this send TOOK OFF from. Everything afterwards is about this
   // name, never about whichever agent happens to be open when the verdict
   // lands.
@@ -87897,6 +87916,7 @@ async function pjPostSend(attachment) {
      capture (the room reads its text after the names are substituted in). */
   if (pendingIds.length) pjGrowComposer(input);
   if (!text.trim() || (onlyMention && !pendingIds.length)) { msg.textContent = 'Say something first.'; pjRoomAnnounce('Say something first.'); return; }
+  if (phoneFileHold('room', text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }   // kosmos#9923
   /* The flight can outlive the page state (a fan-out is seconds of tmux
      per recipient), so the sibling composer's discipline applies whole:
      the TAKEOFF project is captured, verdicts land only if the person is
