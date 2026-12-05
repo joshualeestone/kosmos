@@ -6215,7 +6215,6 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     ...(check === true ? { check: true } : {}),   // kosmos#10149: say what the post would do, send nothing
   }, roster, members);
   const finish = (result) => {
-    if (result && result.state === 'checked') return result;   // kosmos#10149: nothing was posted, so nothing leaves
     federateOut(found.id, result, false);
     return result;
   };
