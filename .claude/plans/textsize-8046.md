@@ -33,8 +33,15 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
 - Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest and BoardTextSizeScriptTest
   (Robolectric: the saved step, the zoom lifecycle).
 - The probe's answer is dropped if another load has started since, and uses the newest factor (review 6).
-- The 13-on-18 message and the #9468 rem rule are origin/main's; this branch's older web/index.html has the 18 line
-  height only (the guard test accepts both).
+- This branch's web/index.html already has the #9468 rem rule and the s-sec-text section (both came in c787078332);
+  only #9831's --msg-text-size / --msg-text-leading are origin/main's, so here a message has the 18 line height only
+  (the guard test accepts both).
+- The document-start style reaches every frame on the board's origin, same-origin iframes (file previews) included.
+- Not done (review 8 NIT): skipping the probe when onPageFinished's url differs from the WebView's. The board rewrites
+  its own address within a section (AppTabs.follow), so the two often differ on the same page, and the skip would lose
+  the px fallback there; the load counter already drops answers from an earlier load.
+- A keyboard or D-pad user who presses a button to its last step loses focus there (the button turns off); only
+  Reset moves focus.
 - After Reset, keyboard focus moves to the plus (or the minus); TalkBack hears the value from the live region.
 
 ## Weakest part
