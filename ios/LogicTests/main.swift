@@ -4376,6 +4376,8 @@ section("native board loop: connecting")
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
         check(BoardClient.thumbnailTries >= 2, "a passing failure gets at least one more try")
         // A row scrolled away (its task cancelled, the download with it: no answer) is not a failure: it uses up no try.
+        // The fake send ignores cancellation, so "no answer" here is set by the test (attachmentAnswer nil), with the task
+        // cancelled before it starts; a cancellation arriving mid-download is not modelled.
         let scrolled = Board.Attachment(id: "999999999999999999999a11", name: "c.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                         url: "/api/attachment/999999999999999999999a11", preview: "/api/attachment/999999999999999999999a11/preview")
         w.attachmentAnswer = nil
@@ -4388,14 +4390,15 @@ section("native board loop: connecting")
         await c.loadThumbnail(scrolled)
         check(w.attachmentAsks.count - beforeScrolled == BoardClient.thumbnailTries + 2 && c.thumbnails[scrolled.id] != nil,
               "cancelled loads ask again and count no try (the load after them still downloads, and draws)")
-        // A download that finished as its row scrolled away is kept, not fetched again.
-        let late = Board.Attachment(id: "999999999999999999999a22", name: "l.pdf", type: "application/pdf", size: 1, kind: "pdf",
+        // A download that finished as its row scrolled away is kept, not fetched again (the fake send answers despite the
+        // cancel: this guards the cancel branch from being widened to answers that arrived).
+        let lateDone = Board.Attachment(id: "999999999999999999999a22", name: "l.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/999999999999999999999a22", preview: "/api/attachment/999999999999999999999a22/preview")
-        let tLate = Task { @MainActor in await c.loadThumbnail(late) }
+        let tLate = Task { @MainActor in await c.loadThumbnail(lateDone) }
         tLate.cancel(); await tLate.value
         let afterLate = w.attachmentAsks.count
-        await c.loadThumbnail(late)
-        check(c.thumbnails[late.id] != nil && w.attachmentAsks.count == afterLate, "a finished download is kept even when its row has scrolled away")
+        await c.loadThumbnail(lateDone)
+        check(c.thumbnails[lateDone.id] != nil && w.attachmentAsks.count == afterLate, "a finished download is kept even when its row has scrolled away")
         // No answer at all counts the same way.
         let silentPic = Board.Attachment(id: "9999999999999999999999ff", name: "n.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                          url: "/api/attachment/9999999999999999999999ff", preview: "/api/attachment/9999999999999999999999ff/preview")
