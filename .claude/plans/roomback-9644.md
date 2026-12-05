@@ -29,6 +29,11 @@ rebuilt", seconds before he found the box dead. Not reproduced before this was w
 - RoomKeyboardUITests' drag check asks for "looks,drag", the pair main tested, not "drag" alone.
 - Accepted, not changed: the side lock is the one new mechanism a person's build gets, unrun in a room on a device. It is the chat's lock, shipped there since build 16, and only on iOS 26 and later.
 
+## Changed after review round 3 (final, whole branch; nothing on the product side)
+- The UI class's 14 s watch is an expected-failure block: it asserts nothing itself, and a row leaving the list between two reads is not a fault.
+- Only the probes ask the box whether it has the keyboard.
+- Accepted: the tall-room check fails if the room shows its loading words. With the looks off that would be the old blank showing on the simulator, which is worth a red.
+
 ## The calls
 - All three off, not only the keyboard-down look. That look is the likeliest single cause, but the drag is what takes a
   room's keyboard down at all, and the pull adds moves to a list that was jumping. None is shown harmless.
