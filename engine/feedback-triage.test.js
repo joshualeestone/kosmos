@@ -241,6 +241,10 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Upload broken: nothing in the logs.', 'Export crashes: nothing in the console.',
     'Agent stuck: nothing on screen for ten minutes.', 'Export still failing: no.',
     'Why does export crash? No idea, it just does.',
+    // A sentence BEFORE the question, in words the tool does not know.
+    'How are tasks going? Slowly, the board takes a minute to load. Is anything broken? No.',
+    'The board is sluggish after an hour. Is anything broken? No.', 'Would be nice to have dark mode. Is anything broken? No.',
+    'Tasks are going well, though the sync is flaky on the phone. Is anything broken? No.',
     // A short gap, or a gap after a clean phrase with no contrast word.
     'Is anything broken? No, but laggy.', 'Is anything broken? No. Sync lags.', 'Any errors? None. Login sluggish.',
     'Is anything broken? No. Everything I touched worked, the colors are ugly and hard to read.',
@@ -268,13 +272,18 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   assert.match(day.candidates[0].text, /slow to open/);
 });
 
-/* #9949: a run of spaces after each full stop once made the answered-label pattern backtrack (40 KB: about 5 s). Compared
+/* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: seconds). Compared
    with the same length of letters in CPU time, least of five, as engine/instructionadds does (#9527). */
-test('#9949: a long run of spaces costs about what the same length of letters does', () => {
+test('#9949: a long run of spaces or newlines costs about what the same length of letters does', () => {
   const t = require('./feedback-triage');
-  const letters = Math.max(16, leastCpuMs(() => t.classify(('.' + 'y'.repeat(200)).repeat(200))));
-  const spaces = leastCpuMs(() => t.classify(('.' + ' '.repeat(200)).repeat(200)));
-  assert.ok(spaces < 4 * letters, 'spaces cost ' + spaces.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+  // Many short runs, and one long one: each shape has broken a version of the pattern.
+  for (const shape of [(c) => ('.' + c.repeat(200)).repeat(200), (c) => '.' + c.repeat(40000)]) {
+    const letters = Math.max(16, leastCpuMs(() => t.classify(shape('y'))));
+    for (const [what, run] of [['spaces', ' '], ['newlines', '\n']]) {
+      const cost = leastCpuMs(() => t.classify(shape(run)));
+      assert.ok(cost < 4 * letters, what + ' cost ' + cost.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+    }
+  }
 });
 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
