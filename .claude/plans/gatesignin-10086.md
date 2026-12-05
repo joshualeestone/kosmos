@@ -49,6 +49,21 @@ read from the board's row order and the 70 earlier runs on Mortals, not from a c
 `CLAUDE_CONFIG_DIR` the default row is read from that folder (PigeonPete, #9977 review 2); the board's own row
 still carries `isDefault`, which is all this change reads.
 
+## Review round 1 (opus)
+- WARNING: the hold is triggered by what the board under test says about the usual account. Kept, and now said in
+  the code beside the hold: a build that wrongly reads the usual account as not signed in AND brings in a new
+  first-run question is held where it was refused. Before this change that same build, without the question, already
+  passed on the other account; the hold adds one forceable case, it does not open a pass.
+- WARNING: with the default out and every other Claude account skipped, the first skipped one is tested anyway and
+  no fallback was reported, so the sign-in was never named. Fixed: the parser counts that row as the one the agent
+  is made on (rows compared by position, not by folder text). Decided: a first-run question there holds like any
+  other fallback; a create the board refuses there for sign-in stays a refusal (the #9079 rule), now with the
+  SIGN-IN sentence beside it. Three cases added.
+- WARNING: the header's exit list, the comment above the hold and the CANNOT-TELL sentence did not know the new
+  case. Fixed.
+- NITs: a missing badge now reads "not given", not "none" (fixed). Not changed: when a signed-in account is listed
+  before a signed-in default the check uses the first, as it always has, and does not say the default is another.
+
 ## Tests (tools/test-staging-agent-online-check.sh)
 A new account fixture `claude-default-out` (the default row at state none, badge signed_out; a signed-in
 secondary; OpenAI), and nine cases:
@@ -61,6 +76,6 @@ secondary; OpenAI), and nine cases:
   on the usual account stays exit 1 with no fallback words; with the usual account in use the check names it and
   says no SIGN-IN line.
 
-Whole file: 110 pass, 0 fail (101 before, 9 new). Mutants, each run against the nine cases: the fallback hold
+Whole file before review: 110 pass, 0 fail (101 before, 9 new); 12 new cases after round 1. Mutants, each run against the nine cases: the fallback hold
 removed (4 red), the parser never reporting a fallback (5 red), the hold widened to every account (1 red, the
 usual-account control), the account sentence not said (3 red). The unchanged script as control: 9 pass.
