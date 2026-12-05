@@ -8355,7 +8355,17 @@ function nameHeld(name, platform) {
   const job = plat === 'linux' ? require('./linuxjob').unitPath(name)
     : plat === 'win32' ? require('./win32job').taskFilePath(name)
       : plistPath(name);
-  return { folder: fs.existsSync(workerDir(name)), job: fs.existsSync(job) };
+  return { folder: fs.existsSync(workerDir(name)) || folderOtherCase(name), job: fs.existsSync(job) };
+}
+
+/* kosmos#10141: is there a worker folder whose name differs from this one only by capitals? A Mac's and Windows' disks
+   answer existsSync without case already; Linux's does not, so there "leo" could be made beside an adopted "Leo" and
+   every lookup by name would then be ambiguous. Read once from the workers folder; a folder that cannot be read is
+   no answer (false), as existsSync's own failure is. */
+function folderOtherCase(name) {
+  const want = String(name == null ? '' : name).toLowerCase();
+  if (!want) return false;
+  try { return fs.readdirSync(workersDir()).some((n) => n !== name && n.toLowerCase() === want); } catch { return false; }
 }
 
 /* kosmos#8466: what create says on Windows for a name whose Scheduled Task is still registered with no folder found. The
@@ -8422,6 +8432,7 @@ module.exports = {
   DEFAULT_BOARD_PORT,
   linuxRun,   // #4918 review 10: worldstarts' Linux arm runs through create's seam too
   nameHeld,
+  folderOtherCase /* kosmos#10141 */,
   win32HeldTaskWords,   // kosmos#8466: the team step says the same for a seat a leftover Windows task holds
   MODELS,
   /* #4479: the name the person sees, for machine.js's login-job row (one derivation with the board's). */

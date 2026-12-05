@@ -12987,7 +12987,7 @@ const server = http.createServer(async (req, res) => {
       const onACard = cards.some((c) => c && (String(c.name).toLowerCase() === lower || (c.shown != null && String(c.shown).trim().toLowerCase() === lower)));
       let removedAs = null;
       if (!card && !r.exact && !onACard) {
-        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { const caseless = process.platform === 'darwin' || process.platform === 'win32'; removedAs = rn.names.find((n) => (caseless ? String(n).toLowerCase() === lower : String(n) === String(asked).trim())) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
+        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { /* kosmos#10141: without case on every platform, as live agents already are (engine/remove.js). */ const caseless = true; removedAs = rn.names.find((n) => (caseless ? String(n).toLowerCase() === lower : String(n) === String(asked).trim())) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
       }
       if (removedAs) { sendJson(res, 200, { ok: true, name: String(removedAs) }); return; }
       if (!card && !r.exact && !onACard) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
@@ -13019,13 +13019,13 @@ const server = http.createServer(async (req, res) => {
            that acts (the earlier array read threw, and the catch below hid it). */
         /* Review 7 (over review 6): a removed list that cannot be read is treated as the board's own listing treats it
            (readRemoved: empty), so the page's Restart and Start keep working; only an agent the list names is refused.
-           The match ignores case only where the disk does (Mac, Windows): on Linux `leo` and a removed `Leo` are two
-           agents. The refusal returns outside any try, so no catch can let a removed agent through to startIfDead. */
+           The match ignores case on every platform (kosmos#10141, Splinter 12-05: "Leo" on Linux gets the answer a Mac
+           gives; creation refuses a name that differs from another only by capitals, so two agents never differ only so).
+           The refusal returns outside any try, so no catch can let a removed agent through to startIfDead. */
         let removedNow = false;
         try {
           const r = removal.removedNames();
-          const caseless = process.platform === 'darwin' || process.platform === 'win32';
-          removedNow = removal.isRemoved(name) || !!(r && r.ok === true && caseless && Array.isArray(r.names)
+          removedNow = removal.isRemoved(name) || !!(r && r.ok === true && Array.isArray(r.names)
             && r.names.some((n) => String(n).toLowerCase() === String(name).trim().toLowerCase()));
         } catch { removedNow = false; }
         if (removedNow) { sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `${name} was removed, so it is not restarted; put it back from the board first` }); return; }
