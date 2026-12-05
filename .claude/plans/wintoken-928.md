@@ -12,6 +12,10 @@ Card: private tracker 928 (claimed:pigeonpete). This PR says only "the token che
   steps that belong to a real board (removal reapply, owner-only root, the Windows folder ACL) key on
   `realBoard = enforced(...)`, so a Windows throwaway that now checks the token does not also take a real board's steps.
 
+- tools/windows-tests.js lets a value already set win, on purpose: `=0` runs the whole Windows suite with the token
+  check on (loud 401/403s), the one way to find tests that rely on it. Only "1" turns it off. The CI workflows set
+  "1" themselves, so an inherited value never reaches CI.
+
 ## Rejected
 - Requiring HOME/USERPROFILE moved plus a Task Scheduler stub before turning the token off on Windows: a second
   set-therefore-safe test, keyed on variables that can point anywhere.
@@ -52,3 +56,16 @@ Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoar
 - [NIT] A missing semicolon in the 1760 pin. Fixed.
 - [NIT] The throwaway's folder ACL: recorded under Rejected.
 - [NIT] The Windows arms rely on a readable roster for 404: a 409 there fails loudly in both arms, not falsely green. Accepted.
+#### Iteration 3: Round 3 (Sonnet, blind, whole branch)
+- No BLOCKER, no WARNING.
+- [NIT] The guard's ">= 2" floor read as a scanner fault on a legitimate refactor. Fixed: it names the two files it must see.
+- [NIT] The guard accepted any mention of the sentence. Fixed: it requires the key set to '1'. Its other blind spots (fork, exec, a server path held in a variable, a file-wide spread) are not hit today (measured by the reviewer) and are left as stated.
+- [NIT] windows-tests.js lets an inherited value win: kept, now stated in the Decision section.
+- Out of scope, stated: the render-* browser checks build their own env and run only on Mac and Linux (tools/browser-checks.sh); one run by hand on Windows would meet the token.
+
+### Final Ledger
+| round | model | BLOCKER | WARNING | NIT | result |
+|---|---|---|---|---|---|
+| 1 | Sonnet | 0 | 2 | 4 | fixed or stated |
+| 2 | Opus | 1 | 2 | 5 | fixed or stated |
+| 3 | Sonnet, whole branch | 0 | 0 | 3 | converged |
