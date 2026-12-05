@@ -8,20 +8,27 @@ and nothing else. The board's own login notice (#3532, status `loginAdvisories`)
 "expires in 5 days" on 11-29 and steps down to "expires today" on 12-04 11:47Z. So the gap is the list, not the board.
 
 ## Decision
-The `/api/agents/list` route reads `loginAdvisories` from the status body it already parsed, maps each named agent
-(pane name = card sessionName) to its advisory, and `clilists.rosterRow` copies three fields: `signinEndsAt` (ISO),
-`signinEnded` (true when expired), `signinAccount` (the advisory's email, which `kosmos accounts` already shows any
-agent). `stateLines` prints one indented line: "its sign-in (<account>) ends at <local time>: the person can renew it by
-signing in again in Settings, AI Models", or "ended at ...: it stops when its current access runs out, until the person
-signs in again ...". Only our own cards (isNamedOurs) get it, as the advisory names panes and a stranger can share a
-name. No second keychain read: the same cached reading the page shows.
+The `/api/agents/list` route reads `loginAdvisories` from the status body it already parsed and maps each card by its
+sessionName (the pane name the advisory holds). `clilists.rosterRow`, for our own cards only, copies `signinEndsAt`,
+`signinEnded` (expired, or its end already past by the clock), `signinWorksUntil` (when an ended sign-in's agents stop)
+and `signinAccount` (the email `kosmos accounts` already shows any agent). `stateLines` prints one indented line: the
+end and that the person can sign in again in Settings, AI Models; or, once ended, when it stops, or that it cannot work.
+No second keychain read: the same cached reading the page shows.
 
 Rejected: reading the keychain again in the route (a second reader of a secret, and it could disagree with the page);
 a phone notice in this PR (a new push kind needs the relay coordinator's wording, push.rs: its own slice).
 
 ## Weakest premise
 That an advisory's `agents` holds the same string as the card's `sessionName`. Both come from the pane name
-(status.js computeLoginAdvisories maps `p.name`; cards set `sessionName: pane.name`). The route also tries `a.name`.
+(status.js computeLoginAdvisories maps `p.name`; cards set `sessionName: pane.name`). The test pins it: a card whose display name differs
+from its pane name still matches, and a card whose display name equals another agent's pane name does not.
+
+## Review round 1 (Opus), applied
+- WARNING: the `a.name` fallback could only match the wrong agent (a display name equal to another's pane name). Dropped.
+- WARNING: an ended sign-in now says when it stops (`worksUntil`, as the page does, #5164), or that it cannot work.
+- NIT: an end already past by the clock reads as ended even while the cached notice says not expired.
+- NIT: the isNamedOurs check moved into rosterRow; NIT: the stranger arm asserts the row is present; NIT: one oneLine, at print.
+- Mutants red: the name fallback restored, worksUntil dropped, the clock check dropped, the ours check dropped.
 
 ## Out of scope (later slices of #9977)
 - a phone notice ahead of the end (relay coordinator push kind)
