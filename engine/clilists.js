@@ -82,6 +82,7 @@ function rosterRow(a, lastReport, signin, now = Date.now()) {
     if (signin.expired === true || ends.getTime() <= now) {
       row.signinEnded = true;
       if (Number.isFinite(signin.worksUntil) && signin.worksUntil > now) row.signinWorksUntil = new Date(signin.worksUntil).toISOString();
+      else if (signin.expired !== true) row.signinStopUnknown = true;   // ended by the clock before the notice was re-read
     }
     if (typeof signin.email === 'string' && signin.email) row.signinAccount = signin.email;
   }
@@ -148,8 +149,10 @@ function stateLines(a) {
   if (typeof a.signinEndsAt === 'string') {   // kosmos#9977
     const acct = typeof a.signinAccount === 'string' && a.signinAccount ? ' (' + oneLine(a.signinAccount) + ')' : '';
     const again = 'the person signs in again in Settings, AI Models';
-    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + '; after that it stops unless ' + again);
+    const runsOut = 'it stops when its current access runs out, unless ' + again;
+    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + '; after that ' + runsOut);
     else if (typeof a.signinWorksUntil === 'string') lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it stops at ' + when(a.signinWorksUntil) + ' unless ' + again);
+    else if (a.signinStopUnknown === true) lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; ' + runsOut);
     else lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it cannot work until ' + again);
   }
   return lines;

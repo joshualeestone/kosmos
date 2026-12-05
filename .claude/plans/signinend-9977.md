@@ -37,6 +37,14 @@ from its pane name still matches, and a card whose display name equals another a
   two ended forms the same way). NIT: the try/catch around the map fill could not throw; removed.
 - Deferred NITs: the comment on what travels, and a ternary that could be an early return (readability only).
 
+## Review round 3 (Opus), applied
+- WARNING: an end passed by the clock before the notice was re-read has no stop time (worksUntil is set only once the
+  notice says expired), and the line said "cannot work". It now says it stops when its current access runs out
+  (`signinStopUnknown`); the test reads the line and refuses "cannot work". Mutant red.
+- WARNING: the not-yet-ended line said it stops at the end; the agent stops when its access runs out after that. Reworded.
+- The email WARNING repeats round 2's, deferred there. NITs taken: the stranger fixture says it is forced on purpose; the
+  stale arm reads its line. NIT deferred: the account prints on each agent's line (noisy, correct).
+
 ## Out of scope (later slices of #9977)
 - a phone notice ahead of the end (relay coordinator push kind)
 - a client update waiting for a restart
