@@ -49,3 +49,16 @@ shell said nothing.
 - NIT: a new pid's read waited for the old pid's read still out. It now starts at once. Mutant red.
 - NIT: the comment's "minutes, never longer" replaced with the measured bound.
 - NIT deferred: every agent's read in the same 10-minute tick (2N small processes; lsof about 40 ms).
+
+## Review round 3 (Sonnet, blind), applied
+- WARNING (recycled pid within the stale window): accepted and now stated in the comment. Tying a pid to its pane
+  needs a tmux call per agent, which this design avoids. A wrong line needs a pid to wrap to another native Claude
+  process within about 5 to 10 minutes.
+- WARNING (a same-pid reading held for the TTL; a failed read is silent for the TTL): accepted. Restarts change the
+  pid, and a missed read errs silent.
+- WARNING (test gaps): added the TTL re-read test, the real liveness check (this process alive, a free pid gone), and
+  the exact ps and lsof arguments. Mutants red: no TTL re-read, liveness always true.
+- CONVENTION: the "Review N" notes moved out of this slice's code and tests (they are recorded here).
+- NIT: the comment now says why a fresh board is silent at first (two rounds of reads), and "signal 0".
+- NIT: pid 0 is refused (it would signal the process group).
+- NIT left: named-world pane names follow slice 1's keying, so they are silent, never false.
