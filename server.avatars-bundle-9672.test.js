@@ -144,6 +144,51 @@ test('the single route\'s gate: a borrowed name, or any name while the running a
   }
 });
 
+test('one answer reads the running agents once, however many pictures it holds', async () => {
+  let reads = 0;
+  try {
+    status.setPaneSource(() => { reads += 1; return fleet.line({ session: 'someone-else-discord' }); });
+    status.setPaneCapture(() => 'Worked for 1m\n> \n');
+    const r = await fetch(base + '/api/avatars');
+    const j = await r.json();
+    assert.ok(Object.keys(j.pictures).length >= 2, 'PRE-CONTROL: two or more pictures, or one read per picture looks the same');
+    assert.equal(reads, 1, 'the running agents were read ' + reads + ' times for one answer (it blocks the board\'s thread)');
+  } finally {
+    status.setPaneSource(null);
+    status.setPaneCapture(null);
+  }
+});
+
+test('a removed agent leaves the answer, matched as the store keys it; a removed list that cannot be read is no pictures', async () => {
+  const file = path.join(store.ROOT, 'removed.json');
+  const keys = async () => { const r = await fetch(base + '/api/avatars'); return { etag: r.headers.get('etag'), keys: Object.keys((await r.json()).pictures).sort() }; };
+  const before = await keys();
+  assert.ok(before.keys.includes('beta'), 'CONTROL: beta is there before it is removed');
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify([{ name: 'Be.Ta' }]));   // a name whose key is beta, not the key itself
+    const after = await keys();
+    assert.ok(!after.keys.includes('beta'), 'a removed agent\'s picture is still served');
+    assert.ok(after.keys.includes('alpha'));
+    assert.notEqual(after.etag, before.etag, 'a removal must change the validator, or a reload is answered 304 with it');
+    fs.writeFileSync(file, '{ not a list');
+    assert.deepEqual((await keys()).keys, [], 'a removed list that cannot be read must not serve every picture');
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
+
+test('the same guard as the board\'s other whole-board reads: no cross-site and no sibling read', async () => {
+  for (const site of ['cross-site', 'same-site']) {
+    const r = await fetch(base + '/api/avatars', { headers: { 'sec-fetch-site': site } });
+    await r.arrayBuffer();
+    assert.equal(r.status, 403, site);
+  }
+  const own = await fetch(base + '/api/avatars', { headers: { 'sec-fetch-site': 'same-origin' } });
+  await own.arrayBuffer();
+  assert.equal(own.status, 200, 'CONTROL: the page\'s own same-origin read is answered');
+});
+
 test('skip and refuse leave a key out, and change the validator', () => {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'avskip-'));
   for (const k of ['one', 'two', 'three']) { const f = path.join(dir, k + '.png'); fs.writeFileSync(f, PNG); fs.utimesSync(f, 1700000000.5, 1700000000.5); }

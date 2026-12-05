@@ -5004,8 +5004,15 @@ function ourCardByName(roster, name) {
  * as an empty roster and serve the record.
  */
 function nameRefusal(name) {
+  let roster;
+  try { roster = paneRoster(); } catch { return 'unreadable'; }
+  return nameRefusalIn(roster, name);
+}
+/* kosmos#9672 review 2: the same rule against a roster already read, so a caller deciding many names (GET /api/avatars)
+   reads the running agents ONCE, as sendGate and remove.js do; one read a name blocked the board's thread. */
+function nameRefusalIn(roster, name) {
   try {
-    const card = claimantFor(name);
+    const card = claimantFrom(roster, name);
     return (Boolean(card) && card.isNamedOurs !== true) ? 'borrowed' : null;
   } catch {
     return 'unreadable';
@@ -10417,13 +10424,20 @@ const server = http.createServer(async (req, res) => {
      agents cannot be read). A list that cannot be read is no pictures: the page then draws each from the route, which
      answers for itself. */
   if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
+    /* Review 2: the board's own page asks for this same-origin, so the guard its other whole-board reads carry costs it
+       nothing: not cross-site, and not another computer's page on the same account. */
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read every picture at once' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
     let p;
     try {
       const r = require('./engine/remove').removedNames();
       const skip = new Set();
       for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
-      /* A removed list that cannot be read is no pictures (the page draws each from the route). */
-      p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || nameRefusal(k) !== null });
+      /* The running agents are read ONCE for every key (review 2); a read that throws refuses every key, as nameRefusal's
+         'unreadable' does. A removed list that cannot be read is no pictures (the page draws each from the route). */
+      let roster = null;
+      try { roster = paneRoster(); } catch { roster = null; }
+      p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || roster === null || nameRefusalIn(roster, k) !== null });
     } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
     const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
     const asked = String(req.headers['if-none-match'] || '').split(',').map((s) => s.trim().replace(/^W\//, ''));
