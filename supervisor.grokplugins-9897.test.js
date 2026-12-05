@@ -56,7 +56,7 @@ function launch(p, { runner = 'grok', model = 'grok-4.6', sup = SUP, claudeConfi
 }
 /* Review 4: the launcher's call also reads the computer's managed Claude settings and any .claude settings above the
    temporary folder. Those belong to the machine the tests run on; what is found there is taken out before comparing. */
-const AMBIENT = new Set(require('./engine/grokplugins').claudePluginNames([], SANDBOX));
+const AMBIENT = new Set(require('./engine/grokplugins').claudePlugins([], SANDBOX).names);
 const disabledIn = (file) => {
   const m = /^disabled = \[(.*)\]$/m.exec(fs.readFileSync(file, 'utf8'));
   return m ? JSON.parse('[' + m[1] + ']').filter((x) => !AMBIENT.has(x)) : null;
