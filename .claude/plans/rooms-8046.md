@@ -96,6 +96,9 @@ Mac. The plan's device list below is what still needs a phone.
 - Reaching the top reads exactly the pages the screen needs (one frame's wait, then the layout checked again).
 - Only the room's route answering 401 past the grace (the list still reading fine): the room closes to the list and can
   be opened again into the same answer, until the list's own read ends the session. Self-healing; worth one look.
+- Pressing Agents after a board page was opened from Projects: the Agents press runs no board script (the base
+  branch's rule, unchanged here), so where the Agents list is not drawn the board page stays on that project. Raised
+  with Sub-Zero; a neutral page on that press belongs with the Agents tab's own board handling.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

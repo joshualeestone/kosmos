@@ -79,7 +79,7 @@ fun ProjectsScreen(
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
-    val shown = Rooms.shown(list)
+    val shown = remember(list) { Rooms.shown(list) }   // not sorted again on every recomposition
     var showArchived by rememberSaveable { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize().background(p.ground)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(p.card)) {

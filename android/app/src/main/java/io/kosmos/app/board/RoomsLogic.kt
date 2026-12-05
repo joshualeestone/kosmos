@@ -130,6 +130,7 @@ object Rooms {
                 quiet = notify == "mentions" || notify == "muted", members = members,
             )
         }
+        // An id given twice is one row: its last reading, at the first one's place.
         return ProjectList(rows.associateBy { it.id }.values.toList(), body["agentsUnreadable"] == true)
     }
 
@@ -307,7 +308,7 @@ object Rooms {
     }
 
     /**
-     * One row per id, in the page's order, each taking its last reading. The lists key their rows by id, so an id given
+     * One row per id, in the page's order: at its first place, taking its last reading. The lists key their rows by id, so an id given
      * twice on one page would crash the list.
      */
     fun distinctById(rows: List<Row>): List<Row> = rows.associateBy { it.id }.values.toList()

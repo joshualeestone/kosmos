@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -135,7 +136,8 @@ class RoomsPoller(
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
                 // Its answer changes nothing shown; a miss is put right by the next newest post, or the next visit.
-                guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } }
+                // Bounded: its answer changes nothing shown, so a slow one never holds up the next read or a post's wake.
+                withTimeoutOrNull(Rooms.pollEveryMs) { guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } } }
             }
             waitOrWake()
         }
