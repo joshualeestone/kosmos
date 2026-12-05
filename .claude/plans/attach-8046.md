@@ -34,7 +34,8 @@ instructions import, the org chart.
   not list. One the board can draw is re-encoded to PNG when cropped and a GIF is kept as it is (the save takes
   GIF); one it cannot draw (HEIC) reaches the save unconverted (iter 5, 7). On the create-agent form the person learns it in other
   words and later: the preview shows the generated mark, and after creation the board says the picture did not load
-  (iter 15). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
+  (iter 15). A GIF skips the crop, so one over the save's 5MB cap (engine/store.js) is refused at save;
+  a desktop browser offers the same GIF to these inputs, so this is the board's behaviour, not this piece's (iter 16). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
   document picker filtered to the exact list, which takes a person choosing a photo away from their photos. What would
   change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often. Not built,
@@ -91,7 +92,7 @@ instructions import, the org chart.
 - `FileChooserLogicTest`: the board's own inputs as Chromium splits them, each rule with a neighbour that must land on
   the other picker, the one-answer contract, `show`'s true/false contract with an opener that throws, and which
   launcher and media type each picker reaches (`Launchers`, with recording functions); a guard that reads the board's
-  file inputs (accept and multiple) from web/index.html and fails if they change (iter 3, 4); its control (one
+  file inputs (accept and multiple, `type=file` quoted either way or bare) from web/index.html and fails if they change (iter 3, 4); its control (one
   accept changed) fails only that test. It reads `multiple` only as an attribute name, not inside a value (iter 7).
 - `./gradlew :app:testDebugUnitTest` through the heavy queue (compiles the wiring too).
 - A device check that each picker opens and returns files to the page is not run here: no emulator boot without

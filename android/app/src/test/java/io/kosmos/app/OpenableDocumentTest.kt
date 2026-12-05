@@ -4,14 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.shell.OpenableDocument
 import io.kosmos.app.shell.OpenableDocuments
 import io.kosmos.app.shell.OpenablePhoto
 import io.kosmos.app.shell.OpenablePhotos
 import io.kosmos.app.shell.openable
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

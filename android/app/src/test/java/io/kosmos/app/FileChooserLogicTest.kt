@@ -46,7 +46,7 @@ class FileChooserLogicTest {
         var dir: java.io.File? = java.io.File("").absoluteFile
         while (dir != null && !java.io.File(dir, "web/index.html").isFile) dir = dir.parentFile
         val html = java.io.File(requireNotNull(dir) { "web/index.html not found above the test's folder" }, "web/index.html").readText()
-        val inputs = Regex("<input\\b[^>]*\\btype=\"file\"[^>]*>").findAll(html).map { it.value }.toList()
+        val inputs = Regex("<input\\b[^>]*\\btype\\s*=\\s*[\"']?file\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(html).map { it.value }.toList()
         val accepts = inputs.map {
             val accept = Regex("\\baccept=\"([^\"]*)\"").find(it)?.groupValues?.get(1) ?: ""
             accept + if (Regex("\\smultiple(?=[\\s/>=])").containsMatchIn(it)) " multiple" else ""
@@ -247,7 +247,7 @@ class FileChooserLogicTest {
             PickVisualMedia.VideoOnly -> "videos"
             PickVisualMedia.ImageAndVideo -> "both"
             is PickVisualMedia.SingleMimeType -> "exact " + t.mimeType
-            else -> "other"
+            else -> error("an unexpected VisualMediaType: $t")
         }
 
     @Test fun whatCountsAsAMediaType() {

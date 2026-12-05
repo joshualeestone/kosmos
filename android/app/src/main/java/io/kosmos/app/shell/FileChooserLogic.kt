@@ -7,7 +7,7 @@ package io.kosmos.app.shell
  * (WebChromeClient.onShowFileChooser); this object turns those into one [Picker], with no Android types so it is
  * unit-tested on the JVM. BoardChromeClient.kt is the thin wiring that runs the picker and answers the page.
  *
- * Rules, each pinned in FileChooserLogicTest:
+ * Rules, each pinned in FileChooserLogicTest (what the board then does with a file, below, is read from its code):
  *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
  *    One exact image type (`image/png`) narrows it to that type; several exact image types open it for all images,
  *    since the photo picker takes one type or a whole kind, never a list. A picture the board can draw is re-encoded

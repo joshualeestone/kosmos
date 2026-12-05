@@ -56,7 +56,7 @@ fun rememberBoardChromeClient(): WebChromeClient {
     // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser. A WebView already torn
     // down may refuse it; OneAnswer logs that refusal and goes on. Keyed on Unit: a dispose hook, nothing to restart on.
     DisposableEffect(Unit) { onDispose { pending.answer(null) } }
-    val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
+    val launchers by rememberUpdatedState(remember(one, several, doc, docs) { Launchers(one::launch, several::launch, doc::launch, docs::launch) })
 
     return remember {
         object : WebChromeClient() {
