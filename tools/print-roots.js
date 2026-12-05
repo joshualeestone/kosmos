@@ -311,11 +311,22 @@ function realAnchors(env, platform) {
    own, on every platform. Matched by the prefix, so a name added later is refused too. */
 function inProductTemp(d, anchors, platform) {
   const j = platform === 'win32' ? path.win32 : path.posix;
-  const temps = anchors.temps || (anchors.temp != null ? [anchors.temp] : []);
+  const temps = [...(anchors.temps || (anchors.temp != null ? [anchors.temp] : []))];
+  if (platform !== 'win32') {
+    /* A Mac's real temp folder is the account's /var/folders/<a>/<b>/T, whatever TMPDIR the caller has (os.tmpdir()
+       follows TMPDIR); the board started by launchd uses that one. Read it from the path itself, so no process runs.
+       A folder at or around /var/folders/<a>/<b> is around one. */
+    const s = String(d).replace(/\/+$/, '');
+    if (/^(\/private)?\/var\/folders(\/[^/]+){0,2}$/.test(s)) return true;
+    const m = s.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T(?=\/|$)/);
+    if (m) temps.push(m[0]);
+    temps.push('/tmp', '/private/tmp', '/var/tmp');
+  }
+  /* kosmos-* is the board's; tmux-* is the default tmux socket folder (tmux-<uid>), where the real server lives. */
   return temps.some((t) => {
     const r = relation(d, t, platform);
     if (r === 'same' || r === 'around') return true;
-    return r === 'inside' && /^kosmos-/i.test(j.relative(t, d).split(/[\\/]/)[0]);
+    return r === 'inside' && /^(kosmos-|tmux-)/i.test(j.relative(t, d).split(/[\\/]/)[0]);
   });
 }
 function trustedOwn(d, anchors, platform) {
@@ -612,7 +623,11 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const own = ownFolders(env, base, platform).map(realFromNearest);
     const stays = (f) => own.some((d) => ['same', 'inside'].includes(relation(f, d, platform)));
     const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME, platform === 'win32' ? env.USERPROFILE : null].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
-    const starts = [...homes.flatMap((h) => SIGNIN_PLACES.map((rel) => path.join(h, rel))),
+    /* Windows tools keep sign-ins under AppData too (gh in AppData\Roaming\GitHub CLI): walk the sandbox homes'
+       AppData, and APPDATA / LOCALAPPDATA when they point inside the sandbox's own folders. */
+    const winData = platform !== 'win32' ? [] : [...homes.flatMap((h) => [path.join(h, 'AppData', 'Roaming'), path.join(h, 'AppData', 'Local')]),
+      ...[env.APPDATA, env.LOCALAPPDATA].filter((v) => v && insideOwn(v, env, base, platform))];
+    const starts = [...homes.flatMap((h) => SIGNIN_PLACES.map((rel) => path.join(h, rel))), ...winData,
       ...rows.filter((r) => r.key.startsWith('set:') && !r.realInstall && path.isAbsolute(String(r.value))).map((r) => String(r.value)),
       ...(env.TMUX_TMPDIR && ownSocketDir(env, base) ? [env.TMUX_TMPDIR] : [])];   // a link to the real socket in its own socket folder
     /* A link that lands inside the sandbox is followed from where it lands (it may hold a link out). A folder is read
