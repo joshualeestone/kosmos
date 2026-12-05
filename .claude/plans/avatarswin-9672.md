@@ -11,12 +11,16 @@ cannot run, so on Windows the roster is unreadable and the answer is empty. The 
 that need a readable roster; the other eleven passed there.
 
 ## Change
-The three are skipped on Windows with skipOnWin32 and a reason, as status.replied-since-9965.test.js does for its tmux
-pane tests. No product change: on Windows the board has no tmux, and Kosmos never serves the board there today.
+The file gives the route its roster (status.setPaneSource and setPaneCapture: nobody borrowing a name) for every test,
+as its own gate and read-once tests already did, instead of reading it through the tmux stand-in. The two tests that
+set other rosters put this one back. Review 1 rejected my first version, which skipped the three on Windows: the
+injection keeps the 304/etag and removed-agent arms running there, and the code they test runs there.
 
 ## Tests
-The file on macOS: 14 of 14, none skipped. On Windows the next unselected-files run is the check.
+- The file on macOS: 14 of 14, none skipped.
+- With the tmux stand-in pointed at a file that does not exist (what Windows sees): 14 of 14.
+- CONTROL: main's file with the same missing stand-in: 11 pass, 3 fail, the same three as the Windows run.
 
 ## Weakest premise
-That the empty roster is the only cause. If the next Windows run is still red on these three after the skip, it is
-not, and the card reopens with that reading.
+That the missing roster is the only Windows difference. The control above reproduces exactly the three Windows failures
+on this Mac, so the next unselected-files run is the confirmation.

@@ -38,10 +38,6 @@ require('./test-support/data-root-sandbox').assertSandboxedDataRoot(SANDBOX, [st
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5d5b1b40000000049454e44ae426082', 'hex');
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 7)]);
 let base;
-/* Windows (kosmos#9689): the route reads the running agents through tmux, which these tests stand in for with a shell
-   script that cannot run there, so the roster is unreadable and every key is refused, as designed (the gate test below
-   pins that). The three that need a readable roster are skipped there; the rest run everywhere. */
-const ROSTER = require('./test-support/skip-on-win32').skipOnWin32('it needs the running agents, read through a shell-script stand-in for tmux; Windows has no tmux, and with no roster the route refuses every picture, as designed');
 
 /* A picture saved at a time with milliseconds (a whole-second time is left out of the bundle, as the single route never
    keeps one), returned as its version. */
@@ -51,18 +47,27 @@ function saveAt(name, type, bytes, ms) {
   return store.avatarVersion(name);
 }
 
+/* The running agents, given to the route rather than read through tmux (kosmos#9689): the tmux stand-in is a shell script
+   Windows cannot run, and with no roster the route refuses every picture, by design, so the tests that expect pictures
+   got none there. Nobody is borrowing a name; the gate's own tests below set other rosters and put this one back. */
+const NOBODY = () => fleet.line({ session: 'someone-else-discord' });
+const IDLE = () => 'Worked for 1m\n> \n';
+function nobodyBorrowing() { status.setPaneSource(NOBODY); status.setPaneCapture(IDLE); }
 test.before(async () => {
+  nobodyBorrowing();
   saveAt('alpha', 'image/png', PNG, 1700000000111);
   saveAt('beta', 'image/jpeg', JPG, 1700000000222);
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(() => {
+  status.setPaneSource(null);
+  status.setPaneCapture(null);
   try { server.closeAllConnections(); server.close(); } catch { /* going away */ }
   try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
-test('one answer carries every picture, at the version status reports, typed by its bytes', { skip: ROSTER }, async () => {
+test('one answer carries every picture, at the version status reports, typed by its bytes', async () => {
   const res = await fetch(base + '/api/avatars');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'private, no-cache', 'revalidated every load, never served stale');
@@ -76,7 +81,7 @@ test('one answer carries every picture, at the version status reports, typed by 
   assert.deepEqual(Buffer.from(j.pictures.alpha.data, 'base64'), PNG, 'the bytes are the stored picture');
 });
 
-test('a reload that changed nothing is a 304 with no body; a new picture is a new etag', { skip: ROSTER }, async () => {
+test('a reload that changed nothing is a 304 with no body; a new picture is a new etag', async () => {
   const first = await fetch(base + '/api/avatars');
   const etag = first.headers.get('etag');
   await first.arrayBuffer();
@@ -155,8 +160,7 @@ test('the single route\'s gate: a borrowed name, or any name while the running a
     status.setPaneSource(() => { throw new Error('tmux is not answering'); });
     assert.deepEqual(await keys(), [], 'while the running agents cannot be read, no picture at all');
   } finally {
-    status.setPaneSource(null);
-    status.setPaneCapture(null);
+    nobodyBorrowing();
   }
 });
 
@@ -170,12 +174,11 @@ test('one answer reads the running agents once, however many pictures it holds',
     assert.ok(Object.keys(j.pictures).length >= 2, 'PRE-CONTROL: two or more pictures, or one read per picture looks the same');
     assert.equal(reads, 1, 'the running agents were read ' + reads + ' times for one answer (it blocks the board\'s thread)');
   } finally {
-    status.setPaneSource(null);
-    status.setPaneCapture(null);
+    nobodyBorrowing();
   }
 });
 
-test('a removed agent leaves the answer, matched as the store keys it; a removed list that cannot be read is no pictures', { skip: ROSTER }, async () => {
+test('a removed agent leaves the answer, matched as the store keys it; a removed list that cannot be read is no pictures', async () => {
   const file = path.join(store.ROOT, 'removed.json');
   const keys = async () => { const r = await fetch(base + '/api/avatars'); return { etag: r.headers.get('etag'), keys: Object.keys((await r.json()).pictures).sort() }; };
   const before = await keys();
