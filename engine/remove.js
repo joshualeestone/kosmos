@@ -934,9 +934,12 @@ function defaultTmux(platform) {
    and a trailing space), to follow "we could not shut it down" or "we could not close its window". Empty when there is
    none: the Mac's tmux close gives none, so its sentences read exactly as before. A reason can carry taskkill's own
    words in brackets, which is why it is a sentence of its own and not a bracket inside ours. */
+/* Reasons that only say again what our sentence already says ("still going"), so they add nothing. */
+const CLOSE_WHY_SAYS_NOTHING_NEW = /^it is still running after we asked it to close$/;
 function closeWhy(sops) {
-  const why = String((sops && sops.because) || '').trim();
-  if (!why) return '';
+  // An empty bracket is what a failed taskkill with no words leaves ("we could not close it ()"): dropped.
+  const why = String((sops && sops.because) || '').replace(/\s*\(\s*\)/g, '').trim();
+  if (!why || CLOSE_WHY_SAYS_NOTHING_NEW.test(why)) return '';
   return why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]\)?$/.test(why) ? '' : '.') + ' ';
 }
 function sessionOps(platform, tmuxBin) {
@@ -950,7 +953,8 @@ function sessionOps(platform, tmuxBin) {
     ops.end = (session) => keep(win32stop.end(session));
     /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
        pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
-       { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`). */
+       { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`); `keep` also
+       records the reason (kosmos#7451). */
     ops.endSteps = function* (session) { return keep(yield* win32stop.endSteps(session)); };
     return ops;
   }
@@ -3029,6 +3033,7 @@ module.exports = {
   reapplyRemovedDisables,
   reapplyAtBoardStart,
   RESTART_CHANGED_NOTHING,   // #7470
+  closeWhy,   // kosmos#7451, tests
   plan,
   resolve,   // #8109: the same, saying when two or more agents answer to the name
   ambiguousRefusal,

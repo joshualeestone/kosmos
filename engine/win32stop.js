@@ -324,7 +324,7 @@ function isOwn(pid) {
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
-const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
+const OWN_PID_BECAUSE = 'Kosmos was given its own process in place of the agent\'s, so it stopped nothing; if this keeps happening, restart the board';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
