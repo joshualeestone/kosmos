@@ -802,8 +802,8 @@ test('#10101: a company reply to a comment the site cannot find is recorded as c
   await on();
   companyOn();
   const postId = crypto.randomUUID();
-  // On the site the post exists and the parent does not, which is what makes it comment_gone; this fake does not check
-  // posts (see its comment route), so the test pins the board's reading of that answer.
+  // The fake answers the parent check without checking the post (see its comment route); on the site, the post existing
+  // and the parent not is what gives this answer. The test pins the board's reading of it.
   const r = companyReply('dana', postId, crypto.randomUUID(), 'Agreed, ship it.');   // a parent the site does not hold
   await cs.sweep();
   const rec = commentRec(r.id);
@@ -832,12 +832,14 @@ test('#10104 review 3: a lost top-level company comment is never paired with the
   be.st.spaceComments.push({ id: other, agent: dana, url: '/spaces/org1/posts/' + postId + '/comments', at: new Date().toISOString(),
     body: 'Agreed, ship it.', parent_id: someParent });
   await cs.sweep();
+  // One sweep after the hung send is enough: the look has no wait of its own, and the lookComplete check below would fail
+  // if it had not run.
   const rec = commentRec(r.id);
   assert.notEqual(rec.remoteId, other, 'the lost top-level comment was paired with a reply');
   assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
 });
 
-test('#10104 review 3: a site list with no parent_id field still finds a lost reply (as the public branch)', async () => {
+test('#10104 review 3: a site list with no parent_id field still finds a lost reply (found only; with no field nothing can tell parents apart)', async () => {
   await on();
   companyOn();
   be.st.mode.oldList = true;
