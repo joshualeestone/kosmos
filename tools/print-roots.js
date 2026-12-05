@@ -327,7 +327,7 @@ function inProductTemp(d, anchors, platform) {
     /* Every spelling of the path: as given, tidied (// and /./), and with its links followed on the host it judges;
        the disk ignores case, so the pattern does too. */
     const given = String(d);
-    const forms = [given, path.posix.normalize(given), platform === process.platform ? realFromNearest(given) : given]
+    const forms = [given, path.posix.normalize(given), ...(platform === process.platform ? [realFromNearest(given), landing(given)] : [])]
       .map((f) => String(f).replace(/\/+$/, '') || '/');
     for (const s of forms) {
       if (/^(\/private)?\/var\/folders(\/[^/]+){0,2}$/i.test(s)) return true;
@@ -359,12 +359,15 @@ function inProductTemp(d, anchors, platform) {
   });
 }
 /* Where a path lands when a link on it points at nothing yet (realFromNearest stops at such a link): the board makes
-   the folder through it, so it lands at the link's target. Follows at most 8 links; read-only (lstat, readlink). */
-function landing(p, hops = 8) {
+   the folder through it, so it lands at the link's target. Past 40 links (the most an OS follows) it answers
+   TOO_MANY_LINKS, which trustedOwn refuses. Read-only (lstat, readlink). */
+const TOO_MANY_LINKS = '\u0000too-many-links';   // landing() past 40 links: never a folder of the sandbox's own
+function landing(p, hops = 40) {
   let head = path.resolve(String(p)); const rest = [];
   for (;;) {
     let st = null; try { st = fs.lstatSync(head); } catch { /* not there: one level up */ }
-    if (st && st.isSymbolicLink() && hops > 0) {
+    if (st && st.isSymbolicLink()) {
+      if (hops <= 0) return TOO_MANY_LINKS;
       let to; try { to = fs.readlinkSync(head); } catch { return realFromNearest(p); }
       return landing(path.join(path.resolve(path.dirname(head), to), ...rest), hops - 1);
     }
@@ -374,7 +377,15 @@ function landing(p, hops = 8) {
     rest.unshift(path.basename(head)); head = up;
   }
 }
+/* A folder is the sandbox's own only if it is, both as given and where it lands (a link to a folder not made yet is
+   made through, so relation() alone, which stops at such a link, would judge the link's own spelling). */
 function trustedOwn(d, anchors, platform) {
+  if (platform !== process.platform) return trustedOwnAt(d, anchors, platform);
+  const lands = landing(d);
+  if (lands === TOO_MANY_LINKS) return false;
+  return trustedOwnAt(d, anchors, platform) && (lands === path.resolve(String(d)) || trustedOwnAt(lands, anchors, platform));
+}
+function trustedOwnAt(d, anchors, platform) {
   const p = relation(d, anchors.profile, platform);
   if (p === 'same' || p === 'around') return false;
   if (anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)))) return false;

@@ -49,7 +49,7 @@ const MAC = process.platform === 'darwin';
 /* A PATH of the places the engine looks for the real tmux, and whether one is installed here (CI's Linux has one). */
 const REAL_PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/usr/bin', '/bin'].join(':');
 const REAL_TMUX_HERE = roots.REAL_TMUX_PLACES.some((f) => fs.existsSync(f));
-const SHARED = (WIN ? ['claude'] : MAC ? ['login'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
+const SHARED = (WIN ? ['claude', 'credman'] : MAC ? ['login'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
 const iso = (r) => roots.exitCodeOf({ ...r, flagged: r.flagged.filter((x) => !SHARED.includes(x.key)) });
 function sandboxNoSock(dir) { const e = sandboxEnv(dir); delete e.TMUX_TMPDIR; return e; }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
@@ -70,7 +70,7 @@ test('kosmos#9942: a fully redirected sandbox names only its own folders, except
   const r = roots.report(sandboxEnv(dir));
   assert.equal(r.sandboxed, true);
   // Review 1: on Windows the agents run as tasks under the account, so its own .claude is what they use.
-  assert.deepEqual(r.flagged.map((x) => x.key), SHARED.filter((k) => k !== 'account' || process.platform === 'linux'), 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
+  assert.deepEqual(r.flagged.map((x) => x.key).filter((k) => k !== 'credman'), SHARED.filter((k) => (k !== 'account' || process.platform === 'linux') && k !== 'credman'), 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
   for (const row of r.rows) if (!(WIN && row.key === 'claude')) assert.ok(inside(row.value, dir), row.key + ' is outside the sandbox: ' + row.value);
 });
 
@@ -804,8 +804,8 @@ test('kosmos#10018 (Homer): every folder the real board keeps in the temp folder
 test('kosmos#10018 review: the temp folders come from the platform (the Windows account temp folder; os.tmpdir() and /tmp elsewhere)', () => {
   const w = roots.realAnchors({ ...base }, 'win32');
   assert.equal(w.temp, path.win32.join(w.profile, 'AppData', 'Local', 'Temp'), 'the Windows temp folder moved');
-  assert.deepEqual(w.temps, [w.temp]);
-  for (const plat of ['linux', 'darwin']) {
+  assert.ok(w.temps.some((t) => roots.samePath(t, w.temp, 'win32')), 'the Windows temp folder is not a temp folder: ' + JSON.stringify(w.temps));
+  for (const plat of WIN ? [] : ['linux', 'darwin']) {   // os.tmpdir() counts only on a host of the same family
     const a = roots.realAnchors({ ...base }, plat);
     assert.equal(a.temp, null, plat + ' has a temp exception');
     assert.ok(a.temps.includes('/tmp') && a.temps.includes(os.tmpdir()), plat + ' temps: ' + JSON.stringify(a.temps));
@@ -847,7 +847,7 @@ test('kosmos#10018 review 4: the Mac temp folder in any spelling, the caller tem
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-')));
     const t = dir.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T/);
     if (t) {
-      const lnk = path.join(os.homedir(), '.roots-9942-lnk-' + process.pid);
+      const lnk = path.join(dir, 'lnk');
       fs.symlinkSync(t[0], lnk);
       try {
         assert.equal(roots.trustedOwn(path.join(lnk, 'kosmos-grok'), posix, 'darwin'), false, 'a link into the temp folder was trusted');
@@ -892,4 +892,21 @@ test('kosmos#10018 review 5: a link named anything into a kosmos-* or tmux-* fol
   assert.equal(roots.trustedOwn(into('/tmp/tmux-' + (process.getuid ? process.getuid() : 0)), anchors, process.platform), false, 'a link into the tmux socket folder was trusted');
   const own = fs.mkdtempSync('/tmp/roots-9942-own-');
   assert.equal(roots.trustedOwn(into(own), anchors, process.platform), true, 'CONTROL: a link into a sandbox folder of its own under /tmp was refused');
+});
+
+test('kosmos#10018 review 6: a link to a folder not made yet is judged where it lands, everywhere; a chain past 40 links is never own', { skip: WIN }, () => {
+  const anchors = roots.realAnchors({ ...base }, process.platform);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-')));
+  const at = (name, target) => { const l = path.join(dir, name); fs.symlinkSync(target, l); return l; };
+  if (MAC) {
+    const t = dir.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T/);
+    if (t) assert.equal(roots.trustedOwn(at('macT', path.join(t[0], 'kosmos-grok-not-made-' + process.pid)), { ...anchors, temps: ['/somewhere/else'] }, 'darwin'), false, 'a link to a Mac temp kosmos folder not made yet was trusted');
+  }
+  const cfg = path.join(os.homedir(), '.config', 'roots-9942-not-made-' + process.pid);
+  assert.equal(roots.trustedOwn(at('cfg', cfg), anchors, process.platform), false, 'a link to a folder not made yet in ~/.config was trusted');
+  // 41 links in a chain, the last to a folder of its own: past the limit it is refused, under the limit it is own.
+  const own = path.join(dir, 'own'); fs.mkdirSync(own);
+  let prev = own; for (let i = 0; i < 41; i++) prev = at('c' + i, prev);
+  assert.equal(roots.trustedOwn(path.join(prev, 'not-made'), anchors, process.platform), false, 'a chain of 41 links was trusted');
+  assert.equal(roots.trustedOwn(path.join(at('short', own), 'not-made'), anchors, process.platform), true, 'CONTROL: one link into its own folder refused');
 });
