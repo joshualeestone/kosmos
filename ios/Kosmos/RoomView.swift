@@ -1077,6 +1077,8 @@ struct RoomView: View {
             .kosmosTopFade(ground: Palette.chatGround)   // kosmos#7346: rows fade under the solid top bar; the lines above the room stay clear
             .modifier(PositionById(on: RoomView.idAnchor, id: $roomPosition))   // kosmos#7654 part 2
             .id(roomListEpoch)   // kosmos#7957: a new epoch is a new list (roomBlankLook)
+            // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent
+            .scrollDismissesKeyboard(.interactively)
             #if DEBUG
             // kosmos#7690: which row the id anchor holds, so a jump can be read against it. Sample rows only.
             .onChange(of: roomPosition) { now in if RoomStore.sample { ChatView.trace("room anchor \(now ?? "none")") } }
