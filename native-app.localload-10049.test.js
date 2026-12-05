@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#10049: in the macOS app, a board page's loads to other ports on this computer are refused, as the Windows
