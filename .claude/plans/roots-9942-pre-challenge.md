@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: a0f8e44f8e246635de0a65c7c26bf36428ce5d6690bcb8823df21d537a48d264
+diff_hash: aa3ee8794ce8acaa13c111228936e9b45fbae16860ae4846761ba84d52d68bce
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T07:41:05Z
@@ -19,7 +19,7 @@ converged: false
 
 **Branch note:** the PR's branch is roots-9942 (PR #9990). Rounds after the PR opened were pushed to roots-9942-pp, the local branch name, so they started no CI. This proof is named for the PR's branch, and its hash is the same diff either way.
 
-**After round 15:** one commit, ec069fca7a. The first final validation was red on the #5548 orphan test (engine.reachable.test.js). A comment in tools/print-roots.js named LAUNCH_VARS, and that test counts a mention in tools/ as a caller. The commit rewords only that comment, with no code change. The test file fails alone before the commit and passes alone after it (8 of 8). The second full validation, on this hash, PASSED: 2094 tests, 2074 pass, 0 fail, 20 skipped.
+**After round 15:** one commit, ec069fca7a. The first final validation was red on the #5548 orphan test (engine.reachable.test.js). A comment in tools/print-roots.js named LAUNCH_VARS, and that test counts a mention in tools/ as a caller. The commit rewords only that comment, with no code change. The test file fails alone before the commit and passes alone after it (8 of 8). The second full validation PASSED (its own log hash a0f8e44f8e24 counts the old proof file this commit replaces, so it differs from diff_hash; no code differs): 2094 tests, 2074 pass, 0 fail, 20 skipped.
 
 ### Per-Iteration Breakdown
 
