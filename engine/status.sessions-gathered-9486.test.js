@@ -266,10 +266,53 @@ test('kosmos#9486 slice 14: the status route refills the session list after its 
   const at = src.indexOf('async function buildStatusBody(');
   assert.ok(at > 0, 'CONTROL: buildStatusBody not found');
   const gather = src.indexOf('await snapshotUnheld(', at);
-  const refill = src.indexOf("await require('./engine/status').sessionsForGather();", at);
+  const refill = src.indexOf('await st.sessionsForGather(Date.now(), { within: st.SESSION_REFILL_WITHIN_MS });', at);
   const cards = src.indexOf('const agents = snap.agents.filter(', at);
   assert.ok(gather > at && cards > gather, 'CONTROL: the gather or the card build moved');
   assert.ok(refill > gather && refill < cards, 'the session list is not refilled between the gather and the cards');
+  // Review 1: right after the gather, before anything else the build reads (the removal records too).
+  assert.doesNotMatch(src.slice(gather, refill).split('\n').slice(1).join('\n'), /^\s*(const|let|if|for)\b/m, 'the build reads something between the gather and the refill');
   const staleness = src.indexOf('instructions.staleness(a.sessionName', cards);
   assert.ok(staleness > cards && staleness - cards < 8000, 'CONTROL: the staleness read is not in the card build');
+});
+
+test('kosmos#9486 slice 14 review 1: the route refills a list that is fresh but within a second of aging, and stamps a read when it returns', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-margin-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; sleep 0.6; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  let offset = 20 * 60 * 1000;   // past anything an earlier test kept
+  Date.now = () => realNow() + offset;
+  try {
+    await st.sessionsForGather();
+    const first = spawned();
+    // Stamped on return: the 0.6 s read is not counted against the list's age, so 1.9 s after the read RETURNED a
+    // plain reader still has it (a start stamp would make it 2.5 s old).
+    offset += 1900;
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), first, 'the list was stamped when the read began, so it aged during the read');
+    // 1.5 s old: fresh for a plain reader, but within a second of aging, so the route's margin refills it.
+    offset -= 400;
+    await st.sessionsForGather(Date.now(), { within: st.SESSION_REFILL_WITHIN_MS });
+    assert.equal(spawned(), first + 1, 'a list within a second of aging was not refilled by the route');
+    // CONTROL: without the margin the same age is served as is.
+    offset += 1500;
+    await st.sessionsForGather();
+    assert.equal(spawned(), first + 1, 'CONTROL: a list 1.5 s old was refilled without the margin');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
