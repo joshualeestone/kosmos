@@ -64,11 +64,11 @@ open may show an address bar; the full-screen open is **Open my Kosmos**, in the
 Close Kosmos completely (swipe it away from the recent apps), open it from its icon, and tap
 **Open my Kosmos**.
 
-- **Expected now:** your board opens full screen, with no address bar (seen on a Play-installed
-  copy on 2026-10-13, #4761). If it shows an address bar, tell us, and which Kosmos version your
-  Mac runs. The full screen needs two things, both in place:
-  the server hands your address to the app, and your Mac proves to the phone that the app may
-  show it. (#2854; relay #171 and relay #161)
+- **Expected:** your board opens full screen, with no address bar (seen on one Play-installed
+  copy on 2026-10-13, #4761). It needs two things: the server hands your address to the app
+  (in place), and your Mac proves to the phone that the app may show it, which needs a Mac
+  release recent enough to carry it. If it shows an address bar, tell us which Kosmos version
+  your Mac runs. (#2854; relay #171 and relay #161)
   - If instead nothing happens for a couple of seconds and then the page says **"Your Kosmos did not
     open in the app. Tap Open my Kosmos again to open it here."**, tap it again: your board opens
     with an address bar, and nothing is stuck. Please screenshot that sentence for us. (#4090)
@@ -189,7 +189,7 @@ android README):
 
 | What you will notice | Step | Needs |
 |---|---|---|
-| Your board opens full screen, not with an address bar | 4 | in place: seen on a Play-installed copy on 2026-10-13 (relay #171, #161; #4761) |
+| Your board opens full screen, not with an address bar | 4 | the server part (in place) and a recent enough Mac release; seen on one Play-installed copy on 2026-10-13 (relay #171, #161; #4761) |
 | Notifications reach the phone at all | 7 | the Mac release that turns phone notifications on (not made yet), then switching them on in the Mac's Settings (#718) |
 | A notification tap opens the agent inside the app | 8 | the server update, and the Mac release carrying the part that keeps the agent (relay #174, #4140) |
 | The sign-in page loads a little faster than it already does | 9 | the server update (relay #169) |
@@ -217,7 +217,7 @@ options and USB debugging, and connect it with a cable.
   file you give it. It looks for a crop of the emulator's sign-in frame; on the real phone the fonts
   may differ enough that it never matches, and then it needs a reference frame taken on the phone.
   It also needs the phone signed out, since it looks for the "Sign in to Kosmos+" heading. (#4109)
-- **If step 4 shows an address bar with no message after both updates:** first check that the Mac
+- **If step 4 shows an address bar with no message:** first check that the Mac
   runs the update carrying relay #161. Then, with the phone connected, open `chrome://inspect` in
   Chrome on the Mac and look at the sign-in page's console for the line "an app launch nonce arrived
   without the app's referrer". (#4090, #2854)
