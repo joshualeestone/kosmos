@@ -384,6 +384,33 @@ test('slice 2 review 3: a mark that does not cover the caller sends no field on 
   assert.equal(rexs.builtInputAt, lastSaid(at).at, 'CONTROL: the marker\'s own row carries it');
 });
 
+test('slice 2 review 4: on its own list a caller is not told of its own message, though a later marker\'s mark covers it', async () => {
+  const p = projects.create({ name: 'Built Input Route ' + (++seq) });
+  projects.addAgent(p.id, 'rex', board.agents);
+  projects.addAgent(p.id, 'april', board.agents);
+  const t = tasks.create(p.id, { sentence: 'Two halves again' }, board.agents);
+  tasks.addPart(p.id, t.number, { sentence: 'the front', who: 'rex' });
+  tasks.addPart(p.id, t.number, { sentence: 'the back', who: 'april' });
+  assert.equal(tasks.setBuilt(p.id, t.number, { by: 'april', note: 'the back' }).ok, true);
+  await tick();
+  assert.equal(tasks.setBuilt(p.id, t.number, { by: 'rex', note: 'the front' }).ok, true);
+  await tick();
+  const at = { id: p.id, n: t.number };
+  await message(at, asAgent('april'), 'pushed the fix to the back');
+  const said = lastSaid(at);
+  assert.equal(said.by, 'april');
+  const q = `${base}/api/tasks?project=${encodeURIComponent(p.id)}&mine=1&order=state&state=built`;
+  const row = async (who) => (await (await fetch(q, { headers: asAgent(who) })).json()).tasks.find((x) => x.number === t.number);
+  const aprils = await row('april');
+  assert.ok(aprils, 'CONTROL: the task is on april\'s built list');
+  assert.notEqual(aprils.builtForCaller, false, 'CONTROL: the mark covers april');
+  assert.equal('builtInputAt' in aprils, false, 'april was told of her own message');
+  assert.equal((await row('rex')).builtInputAt, said.at, 'CONTROL: the other holder is told of it');
+  assert.equal((await rowOf(at)).builtInputAt, said.at, 'CONTROL: the person\'s Tasks view still shows it');
+  await message(at, SCREEN, 'and the spine, please');
+  assert.equal((await row('april')).builtInputAt, lastSaid(at).at, 'the person\'s later message did not reach april\'s list');
+});
+
 test('slice 2: a closed task that still carries a mark has no field on the built or the done list', async () => {
   const done = await fresh();
   await message(done, SCREEN, 'the price on the last page is wrong');
