@@ -414,6 +414,8 @@ function pruneAttempts(attempts, now, opts) {
  * @param {object} o
  *   - roster: reconciled agent cards (safeRoster()); each needs `sessionName`, `state`,
  *     `stateReportedBy`, `stateEvidence` (and `name` for logs).
+ *   - fresh(): optional; the cards read NOW (kosmos#9486 slice 4). When given, an agent is handled only if its fresh
+ *     card still plans trust-and-restart; read at most once a sweep, and only when an agent would be handled.
  *   - attempts: Map<sessionName, number[]> carried across ticks.
  *   - now, opts: forwarded to the planner / recordAttempt / pruneAttempts.
  *   - trustAgentFolder(sessionName), restart(sessionName, cause), RESTARTED: executor deps.
@@ -432,6 +434,12 @@ function sweepOnce(o) {
   const deps = { trustAgentFolder: o && o.trustAgentFolder, restart: o && o.restart, RESTARTED: o && o.RESTARTED };
   const log = (o && typeof o.log === 'function') ? o.log : null;
   const heldByMove = o && o.heldByMove;   // #6173: remove.heldByMove
+  /* kosmos#9486 slice 4: the board decides on the sweeps' shared reading, which can be up to its TTL old. Before an
+     agent is handled, fresh() reads the cards NOW (at most once a sweep, only when something would be handled) and the
+     agent is planned again from its fresh card: handled only if that plan is still trust-and-restart. A fresh read
+     that fails holds it (no attempt counted). Absent, the roster is acted on as before. */
+  const freshOf = (o && typeof o.fresh === 'function') ? o.fresh : null;
+  let freshRows;   // undefined: not read yet this sweep
   const results = [];
   for (const agent of roster) {
     const session = agent && agent.sessionName;   // the KEY the executor + loop-guard use
@@ -453,6 +461,16 @@ function sweepOnce(o) {
     if (typeof heldByMove === 'function' && heldByMove(session)) {
       results.push({ session, name: display, act: 'wait', because: 'an account move will restart it' });
       continue;
+    }
+    if (freshOf) {
+      if (freshRows === undefined) { try { freshRows = freshOf(); } catch { freshRows = null; } }
+      const now2 = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
+      let again = null;
+      try { again = now2 ? planClass1Handle(standingFromAgent(now2, isTrustDialogEvidence), book.get(session) || [], now, opts) : null; } catch { again = null; }
+      if (!again || again.act !== 'trust-and-restart') {
+        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : 'the cards could not be read again before acting' });
+        continue;
+      }
     }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being

@@ -32553,15 +32553,25 @@ function start(port = PORT) {
       const runnerRestartSweep = setInterval(() => { runnerRestartTick(); }, 60 * 1000);
       if (runnerRestartSweep && typeof runnerRestartSweep.unref === 'function') runnerRestartSweep.unref();
       const class1Attempts = new Map();
-      const class1Sweep = setInterval(() => {
+      const class1Sweep = setInterval(async () => {
         // 🛑 LOAD-BEARING, DO NOT REMOVE: this is the ONLY gate on create.trustAgentFolder's
         // real config write (it does not self-gate the way remove.restart does). It makes the
         // whole sweep inert under `node --test` and before the board's live-execution opt-in.
         if (!liveExecution.liveExecutionAllowed()) return; // inert under test / before opt-in
         if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return; // operator brake
+        /* kosmos#9486 slice 4: the sweeps' shared reading, awaited (it was a blocking roster read every minute, the
+           largest caller on the [loop-held] lines of 12-04). It can be up to its TTL old, so sweepOnce reads the cards
+           again (fresh, below) before it handles anyone, and handles only an agent still at the dialog. */
+        let rows = null;
+        try { rows = await sweepRosterWait(); } catch { rows = null; }
+        if (!Array.isArray(rows)) return;   // could not read: skip this minute, never "no agents"
+        // The same two gates again: either can change while the reading was awaited.
+        if (!liveExecution.liveExecutionAllowed()) return;
+        if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return;
         try {
           class1autohandle.sweepOnce({
-            roster: safeRoster(),
+            roster: rows,
+            fresh: () => safeRoster(),   // only when someone would be handled, at most once a sweep
             attempts: class1Attempts,
             now: Date.now(),
             trustAgentFolder: create.trustAgentFolder,

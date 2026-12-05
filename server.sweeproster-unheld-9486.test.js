@@ -595,3 +595,18 @@ test('#9486 slice 4: the connection-lost sweep decides on the shared reading and
   assert.match(block, /deliver: \(session, text\) => chat\.deliver\(session, text, safeRoster\(\),/, 'the connection-lost send is addressed from the shared reading');
   assert.equal((block.match(/safeRoster\(\)/g) || []).length, 1, 'a blocking roster read other than the send');
 });
+
+test('#9486 slice 4: the class-1 sweep decides on the shared reading, re-reads before it acts, and keeps its gate after the wait', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('const class1Sweep = setInterval(async () => {');
+  assert.ok(at > 0, 'the class-1 sweep is not where this test looks (or its callback is not async)');
+  const block = src.slice(at, src.indexOf('class1Sweep.unref', at));
+  const wait = block.indexOf('await sweepRosterWait()');
+  assert.ok(wait > 0, 'the class-1 sweep does not await the shared reading');
+  assert.match(block, /roster: rows,/);
+  assert.match(block, /fresh: \(\) => safeRoster\(\),/, 'the class-1 sweep does not read the cards again before it acts');
+  assert.equal((block.match(/safeRoster\(\)/g) || []).length, 1, 'a blocking roster read other than the fresh one');
+  // The load-bearing live-execution gate holds on both sides of the wait.
+  assert.ok(block.slice(0, wait).includes('if (!liveExecution.liveExecutionAllowed()) return;'), 'no gate before the wait');
+  assert.ok(block.slice(wait).includes('if (!liveExecution.liveExecutionAllowed()) return;'), 'no gate after the wait');
+});
