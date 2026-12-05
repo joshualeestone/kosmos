@@ -3638,8 +3638,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     private func loadConnect() {
         lastLoadFailed = false
-        logLine("LOADING \(kosmosPlusSignIn.absoluteString) (#4356 connect)")
-        boardLoadNavigation = webView.load(URLRequest(url: kosmosPlusSignIn))
+        // kosmos#10116: after a restart onto an update made while the person was away, open the page they had open.
+        let kept = UserDefaults.standard.object(forKey: Self.connectReturnKey)
+        UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)
+        let start = Self.connectReturnStart(record: kept, now: Date().timeIntervalSince1970,
+                                            myPid: Int(ProcessInfo.processInfo.processIdentifier)) ?? kosmosPlusSignIn
+        logLine("LOADING \(start == kosmosPlusSignIn ? kosmosPlusSignIn.absoluteString : "the page open before an update restart") (#4356 connect)")
+        boardLoadNavigation = webView.load(URLRequest(url: start))
     }
 
     /// The first screen's button. Heard while no choice is saved (unset or unreadable), and for the rest of a
@@ -4164,8 +4169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             showInstalledOffer(v)
             relaunchAfterUpdate(to: v)
         case .updated(let v):
-            // Installed because updates are on, or a dialog of ours is open: never restart unasked.
+            /* Installed because updates are on, or a dialog of ours is open. The Restart offer stays; kosmos#10116: the app
+               also restarts onto it by itself, but only once the person is away (connectRestartStep). This overturns
+               "never restart unasked" (#4382), which assumed a restart here would cut a person off: on a connect computer
+               nothing runs here, and the page says whether anything would be lost. */
             showInstalledOffer(v)
+            startConnectRestart(to: v)
         case .unknown where asked:
             // The person pressed Update and the release host could not be reached: say so, keep the offer.
             showUpdateOffer(offeredUpdate, note: "Kosmos could not reach its update server. Check your internet connection and try again.")
@@ -4181,6 +4190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             // What is on disk is newer than what is running, and an app carrying it is there: an install this app
             // did not see finish (another run of it started it, or a relaunch failed). Offer the Restart.
             showInstalledOffer(v)
+            startConnectRestart(to: v)   // kosmos#10116: and restart onto it once the person is away
         case .current, .board, .refused:
             // A later look finds the installed version current; an installed update still waits for Restart.
             if let v = installedUpdate { showInstalledOffer(v) } else { showUpdateOffer(nil) }
@@ -4191,6 +4201,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
         showUpdateOffer(v, note: "Kosmos \(v) is installed. Restart Kosmos to start using it.", installed: true)
+    }
+
+    /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
+    private var connectRestartFor: String?
+
+    private func startConnectRestart(to v: String) {
+        guard computerMode == .connect, connectRestartFor != v else { return }
+        connectRestartFor = v
+        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s and the page says nothing would be lost")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
+    }
+
+    private func stepConnectRestart(to v: String) {
+        /* Stops for good when this computer leaves connect, when a newer install replaced v (its own loop takes over), or when
+           the offer is gone (a Restart the person pressed is already under way). */
+        guard computerMode == .connect, connectRestartFor == v, installedUpdate == v else {
+            if connectRestartFor == v { connectRestartFor = nil }
+            return
+        }
+        let again = {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
+        }
+        let idle = Self.systemIdleSeconds()
+        // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
+        if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen) == .wait { again(); return }
+        guard let web = webView else { again(); return }
+        var decided = false
+        let decide = { [weak self] (page: PageSays) in
+            guard !decided, let self else { return }
+            decided = true
+            guard self.connectRestartFor == v, self.installedUpdate == v, self.computerMode == .connect else { return }
+            let target = Self.freshAppURL(theirs: v)
+            let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: Self.systemIdleSeconds(),
+                                               dialogOpen: self.ownDialogOpen)
+            guard step == .relaunchNow, let target else { again(); return }
+            if let back = Self.connectReturnURL(web.url) {
+                UserDefaults.standard.set(["url": back, "at": Date().timeIntervalSince1970,
+                                           "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
+            } else { UserDefaults.standard.removeObject(forKey: Self.connectReturnKey) }
+            logLine("#10116: nobody has used this Mac for \(Int(Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
+            logToSystem("#10116: restarting onto an installed update while idle")
+            self.connectRestartFor = nil
+            self.relaunch(mine: self.runningAppVersion() ?? "unknown", theirs: v, target: target, waited: 0, asked: false, askedBefore: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPageReplyLimit) { decide(.noReply) }
+        web.evaluateJavaScript(Self.relaunchPageQuestion) { result, error in
+            if error != nil { decide(.noReply) }
+            else if let b = result as? Bool { decide(b ? .safe : .wouldLose) }
+            else { decide(.cannotTell) }   // "hold", "unknown", "loading", or a page that is not a board: wait
+        }
     }
 
     /// Relaunch approved for #4382 (Liu Kang): the installer opens the app only when the board is
@@ -6596,6 +6656,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case .cannotTell: return askedBefore ? .wait : .askPerson
         case .wouldLose, .noReply: return (!askedBefore && freshFor >= relaunchAskAfter) ? .askPerson : .wait
         }
+    }
+
+    /* kosmos#10116: a connect computer restarts onto an update it has installed only when the person is away from it. The
+       #4347 rule above, stricter in three ways: it never asks (the Restart bar is already the question), the whole Mac must
+       have had no input for connectRestartIdle whether or not Kosmos is in front (a laptop in use often has another app in
+       front), and anything but a page that says "safe" waits: a Kosmos+ page that is not a board (sign-in, the list of
+       computers) cannot say, so it waits too. PURE, for the self-test. */
+    static let connectRestartIdle: TimeInterval = 120
+    static let connectRestartPoll: TimeInterval = 30
+    static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool) -> RelaunchStep {
+        guard freshFound, !dialogOpen, idleSeconds >= connectRestartIdle else { return .wait }
+        return page == .safe ? .relaunchNow : .wait
+    }
+    /* kosmos#10116: where the new window opens after such a restart, so the person comes back to the conversation they had
+       open. Kept only for one of the person's computers (never the sign-in host), with no query (a sign-in hands over a short
+       token there, #3837), read by another process within ten minutes of being written, and used once. */
+    static let connectReturnKey = "kosmos10116ConnectReturn"
+    static func connectReturnURL(_ url: URL?) -> String? {
+        guard let url, isKosmosPlusURL(url), url.host?.lowercased() != kosmosPlusSignIn.host,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.query = nil
+        guard let kept = parts.url, isKosmosPlusURL(kept) else { return nil }
+        return kept.absoluteString
+    }
+    static func connectReturnStart(record: Any?, now: TimeInterval, myPid: Int) -> URL? {
+        guard let rec = record as? [String: Any], let text = rec["url"] as? String, let at = rec["at"] as? Double,
+              let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 10 * 60,
+              let url = URL(string: text), connectReturnURL(url) == text else { return nil }
+        return url
     }
 
     private func offerRelaunch(mine: String, theirs: String) {
@@ -10612,7 +10701,44 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     want(nil, "0.7.19", false, "no running version: offer nothing")
     want("0.7.18-dev", "0.7.19", false, "a version that cannot be read offers nothing")
     row("Kosmos is starting\r\nnewer 0.7.19\r\n", .newer("0.7.19"), "CRLF lines split too (Swift reads CRLF as one Character)")
-    let expected = 26
+    // kosmos#10116: a connect computer restarts onto an installed update only when the person is away and the page says safe.
+    func idle(_ fresh: Bool, _ page: AppDelegate.PageSays, _ idleS: TimeInterval, _ dialog: Bool, _ expect: AppDelegate.RelaunchStep, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectRestartStep(freshFound: fresh, page: page, idleSeconds: idleS, dialogOpen: dialog)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    idle(true, .safe, 120, false, .relaunchNow, "#10116: away 2 min, page safe, new app on disk: restart")
+    idle(true, .safe, 119, false, .wait, "#10116: CONTROL: used 119 s ago: wait")
+    idle(true, .safe, 9999, true, .wait, "#10116: a dialog of the app's own is open: wait")
+    idle(false, .safe, 9999, false, .wait, "#10116: no app on disk carries it: wait")
+    for (pg, name) in [(AppDelegate.PageSays.wouldLose, "would lose"), (.cannotTell, "cannot tell"), (.noReply, "no reply"),
+                       (.hold, "hold"), (.holdWhatsNew, "What's New")] {
+        idle(true, pg, 9999, false, .wait, "#10116: page says \(name): wait, and never ask")
+    }
+    func back(_ url: String, _ expect: String?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectReturnURL(URL(string: url))
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "return=\(got != nil)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    back("https://mini.kosmosplus.com/#/chat/angel", "https://mini.kosmosplus.com/#/chat/angel", "#10116: a computer's page is kept, with its place")
+    back("https://mini.kosmosplus.com/?token=abc#/chat/angel", "https://mini.kosmosplus.com/#/chat/angel", "#10116: the query (a sign-in token) is dropped")
+    back("https://login.kosmosplus.com/computers", nil, "#10116: the sign-in host is not kept (it is where a launch goes anyway)")
+    back("https://evil.example.com/", nil, "#10116: a page that is not Kosmos+ is never kept")
+    back("http://mini.kosmosplus.com/", nil, "#10116: not https: never kept")
+    func start(_ rec: Any?, _ now: TimeInterval, _ pid: Int, _ expect: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectReturnStart(record: rec, now: now, myPid: pid) != nil
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "start=\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    let kept: [String: Any] = ["url": "https://mini.kosmosplus.com/#/chat/angel", "at": 1000.0, "pid": 7]
+    start(kept, 1300, 8, true, "#10116: another process, 5 min later: opens it")
+    start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
+    start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
+    start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
+    let expected = 44
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")

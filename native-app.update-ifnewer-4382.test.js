@@ -86,7 +86,12 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
     'the person is not told the app restarts when their update is done');
   const unasked = done.slice(done.indexOf('case .updated(let v):\n'));
   assert.ok(done.indexOf('case .updated(let v):\n') !== -1, 'no branch for an install nobody asked for');
-  assert.match(unasked, /^case \.updated\(let v\):\n(\s+\/\/.*\n)*\s+showInstalledOffer\(v\)\n\s+case /, 'an install nobody asked for does something other than offer the restart');
+  /* kosmos#10116 overturns "never restart unasked" for a connect computer: the offer is shown, and the app restarts onto it
+     by itself only once the person is away and the page says nothing would be lost (connectRestartStep, in the update
+     selftest). Never at once: no relaunch in this branch. */
+  assert.match(unasked, /^case \.updated\(let v\):\n(\s+(\/\/|\/\*|\*|[A-Za-z"(]).*\n)*?\s+showInstalledOffer\(v\)\n\s+startConnectRestart\(to: v\)\n\s+case /,
+    'an install nobody asked for must offer the restart and leave the restart to the idle rule');
+  assert.doesNotMatch(unasked.slice(0, unasked.indexOf('\n        case ', 5)), /relaunch\(/, 'an install nobody asked for restarts at once');
   assert.equal((done.match(/relaunchAfterUpdate\(/g) || []).length, 1, 'a second path restarts the app from a look');
   assert.match(done, /case \.current, \.board, \.refused:\n(\s+\/\/.*\n)*\s+if let v = installedUpdate \{ showInstalledOffer\(v\) \} else \{ showUpdateOffer\(nil\) \}/,
     'a later look hides the restart an installed update is waiting for');
