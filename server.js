@@ -9199,7 +9199,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    if (!isViaScreen(req) && !DL_KEY_REQS.has(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     // The page's look beside the click is answered before the one-at-a-time check: that click's own download may
