@@ -204,7 +204,7 @@ struct UpdatesView: View {
         await Task.yield()
         if sample {
             if state == nil {
-                // kosmos#9577: the UI test's held offer. Debug builds only, like every sample switch a test reads.
+                // kosmos#9577: the UI test's held offer. Debug builds only.
                 #if DEBUG
                 let held = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "held"
                 #else
