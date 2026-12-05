@@ -224,8 +224,10 @@ Which fingerprints go in that list:
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
   ours; without that fingerprint in the list every Play install shows a URL bar.
   Read it from Play Console, App integrity, App signing key certificate. After each
-  Play upload, check it in full against what the login site serves: the Android release
-  runbook's `--check-signing-key` step does this. A mismatch means Play rotated the key
+  Play upload, check it in full against what the login site serves: the login site's
+  own repo has a `tools/android-publish.sh --check-signing-key <SHA-256>` step in its
+  Android release runbook (recorded on #4761), and `docs/phone-push-go-live.md`
+  "Artifact checks" shows the same file by hand. A mismatch means Play rotated the key
   or the wrong certificate was copied; stop the rollout either way.
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
