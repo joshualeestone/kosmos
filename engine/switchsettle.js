@@ -48,7 +48,7 @@ async function settle(target, pidBefore, opts = {}) {
   let boxSince = null;
   let dialogRun = 0;
   let lastDialog = null;
-  let pidSeen = null;   // the first new pid; a second change (a crash-relaunch, a second switch) starts the watch over
+  let pidSeen = null;   // the first new pid; a second change (a second restart that respawns the pane, such as a second switch) starts the watch over; a relaunch inside the same pane keeps its pid and is not seen
   try {
     for (;;) {
       const p = pid(target);
