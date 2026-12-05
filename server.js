@@ -1317,6 +1317,7 @@ const DL_KEY_ROUTES = [
   /^\/api\/agent\/[^/]+\/export$/,
   /^\/api\/attachment\/[0-9a-f]{24}$/,
   /^\/api\/diagnostics$/,
+  /^\/api\/export\/download$/,   // kosmos#10088
 ];
 const DL_KEY_PARAM = 'bdl';
 /* The address a key is minted for and checked against: the path as the board routes it, and the query without bdl,
@@ -9235,9 +9236,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    // Not a download-key route yet (DL_KEY_ROUTES): the page's button adds it, and with it a DL_KEY_REQS pass here, since a
-    // keyed navigation carries neither Sec-Fetch-Site nor Origin and isViaScreen alone refuses it.
-    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    // A download-key route (DL_KEY_ROUTES): a keyed navigation (old Safari over Kosmos+) carries neither Sec-Fetch-Site nor
+    // Origin, so isViaScreen alone refuses it; the key, which only the page's own marked fetch can mint, stands for it.
+    if (!DL_KEY_REQS.has(req) && !isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     const look = isDownloadCheck(req) || req.method === 'HEAD';
