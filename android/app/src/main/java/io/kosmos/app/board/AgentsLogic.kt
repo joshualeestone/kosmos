@@ -120,7 +120,7 @@ object Agents {
                 // As BoardLogic.swift's parseAgents (its deliveryStall line).
                 deliveryStall = row["deliveryStall"] is Map<*, *> || row["deliveryStall"] == true,
             )
-        }
+        }.distinctBy { it.session }   // one row per session, the first (review 7: the list is keyed by session)
     }
 
     private val isoPattern = Regex("""^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$""")
@@ -713,6 +713,12 @@ object Agents {
      */
     fun backClosesBoard(agentsTab: Boolean, state: TabState): Boolean = agentsTab && state.boardOver
 
+    /** The list's row key for an agent, in a space the banner's key ([bannerKey]) is not in (review 7). */
+    fun rowKey(session: String): String = "agent:$session"
+
+    /** The list's key for the not-updating banner. */
+    const val bannerKey = "banner:not-updating"
+
     /**
      * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the
      * press: not when the page it closes is the hand-back, which is the gate's sign-in page with no board tabs to press.
@@ -732,6 +738,8 @@ object Agents {
      */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
+        // A read in the air when the person opened a chat: it changes nothing and ends the run (review 7).
+        if (state.boardOver && !state.handBack) return Step(state, stop = true)
         val read = if (reply == null) read(state.feed, 401, null, null, now)
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
         if (!read.ended) {

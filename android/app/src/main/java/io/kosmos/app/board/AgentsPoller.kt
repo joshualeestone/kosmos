@@ -20,7 +20,7 @@ class AgentsPoller(
     private val coordinatorHost: String,
     private val status: suspend (BoardRequest) -> BoardReply,
     private val picture: suspend (BoardRequest) -> BoardBytes,
-    private val cookie: (mac: String) -> String?,
+    private val cookie: suspend (mac: String) -> String?,
     private val now: () -> Long = { System.currentTimeMillis() },
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {

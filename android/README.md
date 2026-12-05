@@ -85,6 +85,8 @@ The Agents tab draws the agent list natively, over the board WebView, ported fro
 
 Not yet verified on a device: the cookie read, the chat link opening the right agent, the lifecycle stop, Back, picture decoding, and the picture fetch's size cap (both the Content-Length check and the cut-off part way through the download). The full list and the reasoning are in `.claude/plans/agents-8046.md`.
 
+The 5 MB cap on an answer's body (`UrlBoardNet.send`) applies to every `send` caller, sign-in and the Macs list included, not only `/api/status`.
+
 ## Browser warmup
 
 Before Android Browser Helper launches the TWA, `KosmosLauncherActivity` binds to the browser's Custom Tabs service and calls `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.

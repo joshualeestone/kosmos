@@ -298,4 +298,25 @@ class AgentsTabTest {
         val handed = Agents.afterRead(s, mac, gatePage, 2).state
         assertFalse("the hand-back is the gate's page: it does not", Agents.tabPressReachesBoard(handed))
     }
+
+    // review 7, finding 27: an ended session landing over a chat the person just opened changes nothing.
+    @Test fun anEndedReadLandingOverAChatChangesNothing() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 0).state
+        val chat = Agents.openChat(s, "dana", host).state
+        for ((what, step) in listOf(
+            "the gate's page at 200" to Agents.afterRead(chat, mac, gatePage, 1),
+            "a 401 past the grace" to Agents.afterRead(chat.copy(feed = chat.feed.copy(unauthorizedSince = 1)), mac,
+                unauthorized, 1 + Agents.unauthorizedGraceMs),
+            "no cookie" to Agents.afterRead(chat, mac, null, 1),
+        )) {
+            assertNull("$what: nothing loaded", step.effect)
+            assertFalse("$what: no hand-back", step.state.handBack)
+            assertTrue("$what: the chat stays", step.state.boardOver)
+            assertEquals("$what: the list's Mac is kept", mac, step.state.listMac)
+        }
+        // CONTROL: the same 401 past the grace with no chat open does hand back.
+        val graced = Agents.afterRead(s, mac, unauthorized, 1).state
+        assertEquals(Effect.LoadBoard(mac), Agents.afterRead(graced, mac, unauthorized, 1 + Agents.unauthorizedGraceMs).effect)
+    }
 }

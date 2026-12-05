@@ -34,7 +34,7 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
         coordinatorHost = coordinatorHost,
         status = { r -> withContext(Dispatchers.IO) { net.send(r) } },
         picture = { r -> withContext(Dispatchers.IO) { net.fetchBytes(r) } },
-        cookie = { m -> Agents.macCookie(CookieManager.getInstance().getCookie(m)) },
+        cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
     )
 }
 

@@ -114,11 +114,7 @@ class UrlBoardNet : BoardNet {
         }
     }
 
-    /**
-     * A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges found"): still a
-     * 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer" (0). Shared by [send] and [fetchBytes].
-     */
-    /** The cap on a JSON answer's body ([send]), as [fetchBytes] caps a picture. */
+    /** The cap on a JSON answer's body ([send], for every caller), as [fetchBytes] caps a picture. */
     internal val maxBodyBytes = 5 * 1024 * 1024
 
     /** [input] read whole, or null once it runs past [maxBytes] (the rest is not read). */
@@ -136,6 +132,10 @@ class UrlBoardNet : BoardNet {
         return out.toByteArray()
     }
 
+    /**
+     * A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges found"): still a
+     * 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer" (0). Shared by [send] and [fetchBytes].
+     */
     internal fun thrownStatus(e: java.io.IOException): Int =
         if (e.message?.contains("authentication challenge", ignoreCase = true) == true) 401 else 0
 

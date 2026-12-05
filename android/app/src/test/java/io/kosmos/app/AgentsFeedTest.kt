@@ -5,6 +5,7 @@ import io.kosmos.app.board.Agents.Feed
 import io.kosmos.app.board.Agents.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,5 +97,25 @@ class AgentsFeedTest {
         // A good read in between starts the grace afresh.
         val cleared = Agents.read(Agents.read(feed, 200, list(row("a")), json, 2_000).feed, 401, null, json, 40_000)
         assertFalse(cleared.ended)
+    }
+
+    // review 7, finding 26: one row per session, the first, so the list's keys are unique.
+    @Test fun aSessionListedTwiceIsOneRow() {
+        val first = Agents.read(Feed().start(now = 100_000), 200,
+            list(row("a", name = "First"), row("b"), row("a", name = "Second")), json, 1).feed
+        assertEquals("a first read with a duplicate", listOf("a", "b"), first.agents.map { it.session }.sorted())
+        assertEquals("the first row is kept", "First", first.agents.first { it.session == "a" }.name)
+        val later = Agents.read(first, 200, list(row("a"), row("b"), row("c", name = "New"), row("c", name = "Copy")), json, 2).feed
+        assertEquals("a newcomer listed twice joins once", 3, later.agents.size)
+        assertEquals("c", later.agents.last().session)
+        assertEquals("New", later.agents.last().name)
+        assertEquals(later.agents.size, later.agents.map { Agents.rowKey(it.session) }.toSet().size)
+    }
+
+    // review 7, finding 28: no session's row key is the banner's.
+    @Test fun noSessionCanTakeTheBannersKey() {
+        for (s in listOf("not-updating", "banner:not-updating", Agents.bannerKey, "", "agent:x")) {
+            assertNotEquals(s, Agents.bannerKey, Agents.rowKey(s))
+        }
     }
 }

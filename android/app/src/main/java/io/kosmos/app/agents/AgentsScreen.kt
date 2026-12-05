@@ -175,7 +175,7 @@ private fun AgentList(feed: Agents.Feed, images: Map<String, ImageBitmap>, p: Ag
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         if (stale) {
-            item(key = "not-updating") {
+            item(key = Agents.bannerKey) {
                 // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
                 val checked = feed.updatedAt?.let {
                     " Last checked " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) + "."
@@ -188,7 +188,7 @@ private fun AgentList(feed: Agents.Feed, images: Map<String, ImageBitmap>, p: Ag
                 )
             }
         }
-        itemsIndexed(feed.agents, key = { _, a -> a.session }) { i, agent ->
+        itemsIndexed(feed.agents, key = { _, a -> Agents.rowKey(a.session) }) { i, agent ->
             val first = i == 0
             val last = i == feed.agents.lastIndex
             val shape = RoundedCornerShape(

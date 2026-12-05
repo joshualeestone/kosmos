@@ -148,6 +148,20 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
 - Deferred by the reviewer: a text/html picture answer counting as a miss (iPhone parity) and the avatar letter's
   upper-casing (iPhone parity).
 
+## Decisions (review round 7)
+- Finding 26 (blocker): `parseAgents` keeps one row per session, the first, so every later step sees unique sessions
+  and the list's keys cannot repeat (`AgentsFeedTest.aSessionListedTwiceIsOneRow`; `keepingOrderHoldsRowsStill`
+  still passes).
+- Finding 27: with a chat the person opened over the tabs, `afterRead` returns the state unchanged and stops the run,
+  whatever the answer (`AgentsTabTest.anEndedReadLandingOverAChatChangesNothing`: the gate page at 200, a 401 past
+  the grace, no cookie). An answer landing while another tab is selected cannot be told apart in `afterRead`, which
+  does not know the tab; that run is cancelled by the tab change, and the race is not covered.
+- Finding 28: row keys are `Agents.rowKey` ("agent:" + session) and the banner's is `Agents.bannerKey`
+  (`AgentsFeedTest.noSessionCanTakeTheBannersKey`).
+- Finding 29: `thrownStatus`'s KDoc sits above `thrownStatus`.
+- Nits: the poller's `cookie` is a suspend function and the app reads CookieManager inside `Dispatchers.IO`. The
+  5 MB body cap in `send` applies to every `send` caller (sign-in and the Macs list as well as `/api/status`).
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -177,4 +191,9 @@ present; app-debug.apk built.
 ## Verified after review round 6 (2026-12-05 04:03, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 285 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (27), AgentsFeedTest (7), AgentsTabTest (18), AgentsPollerTest (6) and BoardHttpThrownStatusTest (3)
+present; app-debug.apk built.
+
+## Verified after review round 7 (2026-12-05 04:12, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 288 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (27), AgentsFeedTest (9), AgentsTabTest (19), AgentsPollerTest (6) and BoardHttpThrownStatusTest (3)
 present; app-debug.apk built.
