@@ -40,7 +40,7 @@ const fleet = require('./test-support/fleet');
 
 /* nova: started, never took a turn. tess: started and took a turn. rex: a Codex agent, started, no turn reported.
    quin: never reported anything (no hooks), so its record cannot say. */
-const NAMES = ['nova', 'tess', 'rex', 'quin', 'late', 'old1'];
+const NAMES = ['nova', 'tess', 'rex', 'quin', 'late', 'old1', 'twice'];
 let base;
 const OLD = 5 * 60 * 1000;
 const said = (ms, extra = {}) => ({ at: new Date(Date.now() - ms).toISOString(), text: 'Please draft the welcome note', delivery: { state: 'placed', because: null }, ...extra });
@@ -131,10 +131,28 @@ test('#9398 a message from before the agent\'s latest launch gets no line; the l
   put('old1', said(60 * 60 * 1000));
   hook('old1', 'started', 'session started');
   assert.equal(selfreport.turnTakenOf('old1'), false, 'the staging is wrong: old1 should read as started with no turn');
-  const launched = selfreport.launchedAtOf('old1');
-  assert.ok(Number.isFinite(launched) && Math.abs(Date.now() - launched) < 60 * 1000, 'launchedAtOf did not give the start just recorded: ' + launched);
+  const launchMs = selfreport.launchedAtOf('old1');
+  assert.ok(Number.isFinite(launchMs) && Math.abs(Date.now() - launchMs) < 60 * 1000, 'launchedAtOf did not give the start just recorded: ' + launchMs);
   assert.equal(firstLines(await thread('old1')).length, 0, 'a message an hour older than the launch got the line');
   assert.equal(selfreport.launchedAtOf('quin'), null, 'no record: no launch time');
+});
+
+test('#9398 the launch is the NEWEST start the agent itself reported: a second launch moves it, a person\'s clear does not', async () => {
+  // Launched six minutes ago, written to five minutes ago: the line shows (the control for what follows).
+  launched('twice', LAUNCHED);
+  put('twice', said(OLD));
+  assert.equal(firstLines(await thread('twice')).length, 1, 'the control: one launch, a message after it');
+  const first = selfreport.launchedAtOf('twice');
+  // A row marked as the person's (a clear from the screen), dated later: not a launch.
+  const file = selfreport.fileFor('twice');
+  fs.appendFileSync(file, JSON.stringify({ state: 'started', at: new Date(Date.now() - 60 * 1000).toISOString(), by: 'operator', because: 'cleared' }) + '\n');
+  assert.equal(selfreport.launchedAtOf('twice'), first, 'a row by the operator moved the launch');
+  // It launches again now, still with no turn: the newest start is the launch, and the old message is before it.
+  hook('twice', 'started', 'session started');
+  const second = selfreport.launchedAtOf('twice');
+  assert.ok(second > first + 60 * 1000, 'the second start did not move the launch: ' + first + ' then ' + second);
+  assert.equal(selfreport.turnTakenOf('twice'), false);
+  assert.equal(firstLines(await thread('twice')).length, 0, 'a message from before the latest launch kept the line');
 });
 
 test('#9398 an agent at a question and a stopped agent get no line (their cards are not idle; the route\'s own asking and presence gates are tested on the function)', async () => {

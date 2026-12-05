@@ -4701,13 +4701,16 @@ function withAccountRow(messages, agentName, problem) {
  *     the line then comes later, never sooner): a row can be typed into the agent long after the person wrote it;
  *   - it went AFTER the agent's latest launch (`launchedMs`, selfreport.launchedAtOf): the line is about a message
  *     to this launch. An older message under a card that reads never turned (a record that lost its turns, a name
- *     used before, a launch row that came late) gets no line. No launch time is doubt: no line.
+ *     used before, a launch row that came late) gets no line. No launch time is doubt: no line. A message may be
+ *     up to FIRST_LINE_LAUNCH_SLACK_MS before the launch row: the pane can be typed to a second or two before the
+ *     start report is recorded (measured here: 1.2 to 2.3 s), and that message is this launch's too.
  * It says what the board's record shows (no turn since the launch, so not picked up; the card says "Not started yet"
  * of the same agent) and a remedy that fits it. A second send goes; or, while the box still holds the first, it is
  * refused or kept to send later, each with its own sentence (and a row that is not placed takes this line away).
  * The record can be wrong one way, as it can for the card: a turn whose reports never reached the board (it was
  * restarting, say) leaves no row, so the line could stand under a message that was taken, until the agent answers
- * here. A second send then reaches the agent twice.
+ * here. A second send then reaches the agent twice. The same if a start takes more than the wait before the agent
+ * reads its first prompt (none seen): the first is still waiting in it, and the second arrives as well.
  *
  * What it does NOT cover, on purpose (each is a miss, never a false line):
  *   - an agent restarted, or removed and made again under a name that has worked before: its record already holds a
@@ -4720,6 +4723,7 @@ function withAccountRow(messages, agentName, problem) {
  */
 const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
 const FIRST_LINE_WAIT_MS = 120 * 1000;
+const FIRST_LINE_LAUNCH_SLACK_MS = 5 * 1000;
 const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent has not started working yet, and a first message sometimes does not get through. Send it again.';
 /* Whether the caller may pass `neverTurned: true`, from the agent's card and what the conversation route already knows:
    - `card.neverTurned` (engine/status.js neverTurnedOf): an IDLE card of ours whose record holds a launch and no turn,
@@ -4763,7 +4767,7 @@ function withFirstLineRow(messages, agentName, opts) {
       if (!Number.isFinite(t)) return list;
       if (t > wentMs) wentMs = t;
     }
-    if (!Number.isFinite(o.launchedMs) || wentMs < o.launchedMs) return list;
+    if (!Number.isFinite(o.launchedMs) || wentMs < o.launchedMs - FIRST_LINE_LAUNCH_SLACK_MS) return list;
     const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
     if (nowMs - wentMs < FIRST_LINE_WAIT_MS) return list;
     return list.concat([{
@@ -5964,7 +5968,7 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
-  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
+  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,

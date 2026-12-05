@@ -125,7 +125,11 @@ test('#9398 only a message that went AFTER the agent\'s latest launch: an older 
   const hour = 60 * 60 * 1000;
   // Went before the launch (a record that lost its turns, a name used before): no line.
   assert.equal(lines(add([mine(2 * hour)])).length, 0);
-  assert.equal(lines(add([mine(hour + 1)])).length, 0, 'a millisecond before the launch');
+  assert.equal(lines(add([mine(hour + chat.FIRST_LINE_LAUNCH_SLACK_MS + 1)])).length, 0, 'a millisecond more than the slack before the launch');
+  // Within the slack before the launch row: the pane takes typing a second or two before its start report lands.
+  assert.equal(lines(add([mine(hour + chat.FIRST_LINE_LAUNCH_SLACK_MS)])).length, 1);
+  assert.equal(lines(add([mine(hour + 2000)])).length, 1);
+  assert.ok(chat.FIRST_LINE_LAUNCH_SLACK_MS > 0 && chat.FIRST_LINE_LAUNCH_SLACK_MS <= 10 * 1000, 'the slack is seconds, never minutes');
   // CONTROL: the same row five minutes after the launch, and at the launch itself.
   assert.equal(lines(add([mine(hour - 5 * 60 * 1000)])).length, 1);
   assert.equal(lines(add([mine(hour)])).length, 1);
