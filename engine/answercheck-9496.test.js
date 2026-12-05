@@ -354,6 +354,13 @@ test('the session file never overrules the message\'s own record, and an answer 
   asked = 0;
   const no = ac.view(refused.id, 'writer', () => null, undefined, () => { asked += 1; return answered; }).agents[0];
   assert.deepEqual([no.kind, no.words, asked], ['no', 'not reached: its window is busy', 0]);
+  // The reader is given when the check began, so it can pass over sessions not written since (review 7).
+  ac.resetForTests();
+  const timed = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'delivered', id: 'm1' }), targets: [{ session: 'cx', name: 'cx', turnReports: false }] });
+  for (let i = 0; i < 50; i += 1) await null;
+  let given = null;
+  ac.view(timed.id, 'writer', () => null, undefined, (session, needle, since) => { given = [session, needle, since]; return { found: false }; });
+  assert.deepEqual(given, ['cx', 'Answer check ' + timed.id + ',', T0]);
   // Kept: read as answered once, a later read that no longer finds it (or throws, or says it is gone) changes nothing.
   const id = await fresh();
   let a = answered;

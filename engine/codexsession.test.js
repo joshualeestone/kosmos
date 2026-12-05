@@ -230,7 +230,8 @@ const ANS_T = (s) => new Date(Date.parse('2026-12-05T13:11:00.000Z') + s * 1000)
 const ansEv = (s, type) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type } });
 const ansUser = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
 const ansSaid = (s, text) => ({ timestamp: ANS_T(s), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
-const ansCount = (s) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5 } } } });
+// The shape all 106 real count rows have: what the last reply used, and the running total.
+const ansCount = (s, total) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5, output_tokens: 7 }, total_token_usage: { input_tokens: 50, output_tokens: total === undefined ? Math.round(s * 1000) : total } } } });
 const NEED = 'Answer check c0123abcd,';
 let ansFiles = 0;
 function ansFolder() { return fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-codex-ans-')); }
@@ -328,7 +329,7 @@ test('answerTo: a new turn over an open one means the reader is blind only when 
 // Review 6: the check tells the agent there is nothing to reply. A count of what its model sent back stands in for words.
 test('answerTo: a turn that ended with no words but a count of what the model sent back is an answer', () => {
   const t = ANS_T;
-  const count = (s, info) => ({ timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info: info === undefined ? { last_token_usage: { output_tokens: 12 } } : info } });
+  const count = (s, info) => (info === undefined ? ansCount(s) : { timestamp: t(s), type: 'event_msg', payload: { type: 'token_count', info } });
   const end = (rows) => { const a = ansRead(rows); return [a.completeAt, a.failedAt, a.quietAt]; };
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'task_complete')]), [t(3), null, null]);
   // The control: no count, no words.
@@ -336,15 +337,64 @@ test('answerTo: a turn that ended with no words but a count of what the model se
   // A count that names nothing sent back is not one.
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, null), ansEv(3, 'task_complete')]), [null, null, t(3)]);
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { total_token_usage: { output_tokens: 9 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
-  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 0 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 0 }, total_token_usage: { output_tokens: 9 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
   // A count from before the message, or from a turn that was interrupted or died, is not this turn's.
   assert.deepEqual(end([ansEv(0, 'task_started'), count(0.5), ansUser(1, NEED), ansEv(3, 'task_complete')]), [null, null, t(3)]);
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansEv(4, 'task_started'), ansEv(5, 'task_complete')]), [null, null, t(5)]);
   // A count, then the turn fails: not an answer.
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2), ansFailed(3)]), [null, t(3), null]);
+  // Review 7: Codex writes the last count again with no new reply (9 of 106 real rows). A repeat is not the model coming back.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(0.2, 'a job'), ansSaid(0.5, 'on it'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // The control: the same rows with a count that moved.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(0.2, 'a job'), ansSaid(0.5, 'on it'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 41), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // A repeat, then one that moved.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansCount(2, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // One that moved, then repeats of it: still the model's reply.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansCount(2.5, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
+  // The shape of 9 real interrupted turns: a count that moved, the turn interrupted, then the same count written again.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansEv(2.5, 'turn_aborted'), ansEv(2.6, 'task_started'), ansCount(2.7, 44), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A count with no running total cannot be told from a repeat: not taken.
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 12 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  // A read that does not start at the file's start, with no count before the message in it: the first one may be a repeat.
+  {
+    const wd = ansFolder();
+    const file = ansWrite(wd, [ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansEv(3, 'task_complete')]);
+    const text = fs.readFileSync(file, 'utf8');
+    const fromUser = Buffer.byteLength(text) - Buffer.byteLength(text.slice(0, text.indexOf('{"timestamp":"' + t(1))));
+    const cut = codex.answerTo(wd, undefined, NEED, fromUser);
+    assert.deepEqual([cut.receivedAt, cut.completeAt, cut.quietAt], [t(1), null, t(3)]);
+    const whole = codex.answerTo(wd, undefined, NEED);
+    assert.deepEqual([whole.receivedAt, whole.completeAt, whole.quietAt], [t(1), null, t(3)], 'read whole, it is seen to be a repeat');
+    const wd2 = ansFolder();
+    const file2 = ansWrite(wd2, [ansEv(0, 'task_started'), ansUser(1, NEED), ansCount(1.5, 40), ansEv(3, 'task_complete')]);
+    const text2 = fs.readFileSync(file2, 'utf8');
+    const fromUser2 = Buffer.byteLength(text2) - Buffer.byteLength(text2.slice(0, text2.indexOf('{"timestamp":"' + t(1))));
+    assert.equal(codex.answerTo(wd2, undefined, NEED, fromUser2).completeAt, null, 'cut: the first count is not taken');
+    assert.equal(codex.answerTo(wd2, undefined, NEED).completeAt, t(3), 'control: whole, the first count of the file is the reply');
+  }
   // A response_item that merely holds the word is not a count.
-  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), { timestamp: t(2), type: 'response_item', payload: { type: 'token_count', info: { last_token_usage: { output_tokens: 5 } } } }, ansEv(3, 'task_complete')]), [null, null, t(3)]);
+  assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), { ...ansCount(2), type: 'response_item' }, ansEv(3, 'task_complete')]), [null, null, t(3)]);
+});
+
+// Review 7: a session not written since the message was sent cannot hold it, and does not use up the five.
+test('answerTo: sessions not written since the send are passed over and not counted', () => {
+  const t = ANS_T;
+  const wd = ansFolder();
+  const mine = ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]);
+  const old = [];
+  for (let i = 0; i < 5; i += 1) old.push(ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, 'a finished run'), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]));
+  const sent = Date.now();
+  for (const f of old) fs.utimesSync(f, new Date(sent - 60000), new Date(sent - 60000));
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null }, 'control: with no send time the five newer ones are all that is read');
+  assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
+  // The agent's own session not written since the send either: the message cannot be in it, so it is "not there"
+  // (an agent the message never reached), not "cannot tell".
+  fs.utimesSync(mine, new Date(sent - 60000), new Date(sent - 60000));
+  assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  // Within the two seconds allowed for clocks, a file is still read.
+  fs.utimesSync(mine, new Date(sent - 1000), new Date(sent - 1000));
+  assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
 });
 
 // Review 3 and 4: which end it was, and the guards no wider than they say.
