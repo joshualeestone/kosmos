@@ -1309,7 +1309,9 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
        #10020 judges a set value. With neither present, the bash comes from the agent's PATH, which takes in folders the agent
        can write (a per-user Git, ~\.local\bin, WindowsApps) and which it can change before its next start: reported,
        whatever it is called and wherever it is now (fail closed). The value the agent gets is its settings env's when any
-       tier sets the key (Claude Code applies that over its environment), else the registry's (its logon environment). */
+       tier sets the key (Claude Code applies that over its environment), else the registry's (its logon environment).
+       Stated limit (review 3): the legacy env block in ~/.claude.json, which Claude Code also applies, is not read here
+       (this file reads only its servers and helpers; the guard denies the agent that file). */
     const usable = (v) => typeof v === 'string' && /^[A-Za-z]:[\\/]/.test(v) && BASH_FILE.test(path.win32.basename(v.replace(/[\\/]+$/, '')))
       && (() => { try { return fs.statSync(v).isFile(); } catch { return false; } })();
     // Review 2: this agent's own settings tiers only; another account's home is not what this agent starts with.

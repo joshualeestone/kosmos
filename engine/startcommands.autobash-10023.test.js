@@ -85,7 +85,9 @@ test('kosmos#10023 review 2: an existing bash Claude Code would use means it doe
   } finally { f.done(); }
 });
 
-test('kosmos#10023 review 2: existing files Claude Code would still ignore (not a shell, a folder named bash.exe, no drive) leave the judgment on', WIN_ONLY, () => {
+// (A folder named bash.exe Claude Code would in fact pick, as it checks only that the path exists; the stricter check here
+// counts it as not used, which only adds a report. A non-shell and a driveless value are ones it does ignore.)
+test('kosmos#10023 review 2: existing paths the check does not count as used (not a shell, a folder named bash.exe, no drive) leave the judgment on', WIN_ONLY, () => {
   const notShell = withFile('Tools\\git.exe');
   const folder = withFile('PG\\bin\\bash.exe', true);
   const forDriveless = withFile('PG2\\bin\\bash.exe');
@@ -96,6 +98,35 @@ test('kosmos#10023 review 2: existing files Claude Code would still ignore (not 
       assert.equal(finds(r).length, 1, v + ' read as a value Claude Code uses: ' + JSON.stringify(r.unsafe));
     }
   } finally { notShell.done(); folder.done(); forDriveless.done(); }
+});
+
+test('kosmos#10023 review 3: the settings value wins over the registry\'s (an unusable settings value means Claude Code searches, whatever the registry holds)', WIN_ONLY, () => {
+  const f = withFile('PG\\bin\\bash.exe');
+  try {
+    const r = scan({ env: () => ({ CLAUDE_CODE_GIT_BASH_PATH: '' }), hidePF: true, reg: { values: [f.at], programFiles: PF, failed: false } });
+    assert.equal(finds(r).length, 1, 'a usable registry value hid an unusable settings value: ' + JSON.stringify(r.unsafe));
+  } finally { f.done(); }
+});
+
+test('kosmos#10023 review 3: every one of this agent\'s tiers must hold a value Claude Code would use (one usable, one not: judged)', WIN_ONLY, () => {
+  const f = withFile('PG\\bin\\bash.exe');
+  const agent = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-agent3-'));
+  const home = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10023-home3-'));
+  const realExists = fs.existsSync, realStat = fs.statSync;
+  const hidden = (p) => /[\\/]program files/i.test(String(p));
+  try {
+    fs.mkdirSync(nodePath.join(agent, '.claude'), { recursive: true });
+    fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_GIT_BASH_PATH: f.at } }));
+    fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.local.json'), JSON.stringify({ env: { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Gone\\bin\\bash.exe' } }));
+    fs.existsSync = (p) => (hidden(p) ? false : realExists(p));
+    fs.statSync = (p, o) => { if (hidden(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return realStat(p, o); };
+    sc.setGitBashRegistryReaderForTests(() => ({ values: [], programFiles: PF, failed: false }));
+    const r = sc.startCommandScripts(agent, { homes: [home], home, platform: 'win32' });
+    assert.equal(finds(r).length, 1, 'one usable tier hid an unusable one: ' + JSON.stringify(r.unsafe));
+  } finally {
+    fs.existsSync = realExists; fs.statSync = realStat; sc.setGitBashRegistryReaderForTests(null);
+    f.done(); fs.rmSync(agent, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('kosmos#10023 review 2: another account\'s settings do not stand for this agent\'s', WIN_ONLY, () => {
