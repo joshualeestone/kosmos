@@ -80,7 +80,10 @@ fun ChatHost(
     LaunchedEffect(state.signedOut) { if (state.signedOut) onOpenBoard() }
     // A clock that ticks each minute, so day lines roll over at midnight without reworking the layout on every keystroke.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L - now % 60_000L); now = System.currentTimeMillis() } }
+    LaunchedEffect(foreground) {
+        now = System.currentTimeMillis()
+        while (foreground) { kotlinx.coroutines.delay(60_000L - now % 60_000L); now = System.currentTimeMillis() }
+    }
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it) },

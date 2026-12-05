@@ -129,7 +129,9 @@ class ChatPoller(
 
     /**
      * Tap to try again on a phone-sent message that failed. One that got no answer may have arrived: read first, and
-     * send only if the conversation does not hold it. A second tap while this one runs does nothing.
+     * send only if the conversation does not hold it. A read that gets no answer either settles nothing, and the message
+     * is sent anyway, as the iPhone's BoardClient.retry does (so a flaky connection can still duplicate it). A second
+     * tap while this one runs does nothing.
      */
     suspend fun retryPending(id: String) {
         val s0 = _state.value

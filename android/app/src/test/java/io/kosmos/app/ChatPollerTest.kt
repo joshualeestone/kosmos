@@ -182,6 +182,18 @@ class ChatPollerTest {
         assertEquals(1, m.asked.count { it.method == "POST" })
     }
 
+    @Test fun tryAgainWhoseReadGetsNoAnswerSendsAnywayAsTheIphoneDoes() = runBlocking {
+        val m = Mac(thread(), BoardReply(0, null), BoardReply(0, null),
+            BoardReply(200, mapOf("delivery" to mapOf("state" to "placed"), "recorded" to false), contentType = json))
+        val p = poller(m)
+        p.readOnce()
+        p.send("hi")
+        p.retryPending(p.state.value.pending.single().id)
+        // BoardClient.retry: the read settled nothing, and the message was sent again.
+        assertEquals(2, m.asked.count { it.method == "POST" })
+        assertEquals(Chat.PendingState.Taken, p.state.value.pending.single().state)
+    }
+
     @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {
         val m = Mac(BoardReply(409, mapOf("error" to "busy"), contentType = json))
         val p = poller(m)

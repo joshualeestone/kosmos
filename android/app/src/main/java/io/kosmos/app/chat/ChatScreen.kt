@@ -232,14 +232,19 @@ private fun Conversation(
     }
     val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
     val list = rememberLazyListState()
-    // Follow a new message down only when the reader is already at the end; otherwise offer the capsule.
+    // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
+    // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
     var unseen by remember { mutableStateOf(false) }
     val follow = Chat.followKey(thread) + "|" + state.pending.size
     var opened by remember { mutableStateOf(false) }
+    var shownCount by remember { mutableStateOf(0) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
-        if (!opened || atEnd) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
+        val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val wasAtEnd = lastSeen >= shownCount - 2
+        shownCount = lines.size
+        if (!opened || wasAtEnd) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
