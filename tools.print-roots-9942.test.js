@@ -198,15 +198,26 @@ test('kosmos#9942 (PigeonPete): a tmux program cannot be judged by reading it; a
   }
   assert.equal(roots.exitCodeOf(roots.report(sandboxEnv(dir))), 0, 'CONTROL: the same sandbox with its own socket folder is isolated');
   // --probe-tmux, with the two list-sessions answers stood in: shared names are the real server, none shared is its own.
-  const answers = (mine, real) => (bin) => ({ status: 0, stdout: (bin === 'tmux' ? real : mine).join('\n') });
-  const probe = (mine, real) => (env) => roots.probeTmux(env, answers(mine, real));
+  const REAL = '/nowhere/real-tmux';   // stands in for the real tmux's place; never run
+  const answers = (mine, real) => (bin) => (mine === 'fail' && bin !== REAL ? { status: 1, stdout: '' } : { status: 0, stdout: (bin === REAL ? real : mine).join('\n') });
+  const probe = (mine, real) => (env) => roots.probeTmux(env, answers(mine, real), [REAL], () => true);
   const asked = (mine, real) => roots.report(noSock, process.platform, { probeTmux: true, probe: probe(mine, real) });
   assert.ok(asked(['claudebot-discord', 'x'], ['claudebot-discord', 'mikey']).flagged.some((x) => x.key === 'tmux'), 'a wrapper listing the real sessions passed');
   assert.equal(roots.exitCodeOf(asked([], ['claudebot-discord'])), 0, 'a stub listing nothing, beside a real server with sessions, is its own');
   assert.equal(roots.exitCodeOf(asked(['a'], [])), 2, 'with no real session to compare, it cannot tell');
+  assert.equal(roots.exitCodeOf(asked('fail', ['claudebot-discord'])), 2, 'round 1: a probe that failed was read as finding nothing');
+  // Round 1: the real tmux is found by its own places, never through the sandbox's PATH, and a stub that IS that file is real.
+  const realHere = path.join(dir, 'placed-tmux'); fs.writeFileSync(realHere, '#!/bin/sh\nexit 0\n');
+  const same = roots.probeTmux({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: realHere }, () => { throw new Error('ran a program to compare a file with itself'); }, [realHere]);
+  assert.equal(same.verdict, 'real');
+  assert.equal(roots.probeTmux(noSock, () => ({ status: 0, stdout: '' }), [path.join(dir, 'none-here')]).verdict, 'unknown', 'no real tmux to compare with');
   // Without the flag nothing is run (the stand-in would throw if called).
-  const quiet = roots.report(noSock, process.platform, { probe: () => { throw new Error('ran without --probe-tmux'); } });
+  let ran = 0;
+  const quiet = roots.report(noSock, process.platform, { probe: () => { ran += 1; return { verdict: 'isolated', why: 'x' }; } });
+  assert.equal(ran, 0, 'the probe ran without --probe-tmux');
   assert.equal(quiet.tmux.verdict, 'unknown');
+  assert.equal(roots.report(noSock, process.platform, { probeTmux: true, probe: () => { ran += 1; return { verdict: 'isolated', why: 'x' }; } }).tmux.verdict, 'isolated');
+  assert.equal(ran, 1, 'CONTROL: with the flag the probe runs');
 });
 
 test('kosmos#9942 review 6: the Mac case fold, and a bare tmux name, and the real Mac board (its CLI exports the real tmux) is the product', () => {
@@ -303,4 +314,12 @@ test('kosmos#9942 round 9 blocker 2 (Linux rule): AGENT_WORKFORCE_SYSTEMD_DIR tu
   assert.ok(roots.report(withDir, 'linux').flagged.some((x) => x.key === 'systemd'), 'a sandbox that re-enables real systemctl passed');
   assert.ok(!roots.report(sb, 'linux').flagged.some((x) => x.key === 'systemd'), 'CONTROL: LAUNCH alone keeps the board off real units');
   assert.ok(!roots.report(withDir, 'darwin').flagged.some((x) => x.key === 'systemd'), 'CONTROL: no systemd row off Linux');
+});
+
+test('kosmos#9942 (PigeonPete round 1): a relative folder is unresolved, never isolated', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const r = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: 'work/workers', AGENT_WORKFORCE_PROJECTS: 'Kosmos/Projects' });
+  for (const k of ['workers', 'projects']) assert.ok(r.flagged.some((x) => x.key === k && /relative/.test(x.value)), k + ': ' + JSON.stringify(r.flagged));
+  assert.equal(roots.exitCodeOf(r), 1);
+  assert.ok(!roots.report(sandboxEnv(dir)).flagged.some((x) => x.key === 'workers'), 'CONTROL: an absolute sandbox folder flagged');
 });
