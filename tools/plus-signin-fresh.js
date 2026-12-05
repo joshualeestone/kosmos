@@ -164,7 +164,10 @@ async function boardFor(a, ptr) {
    run of the same build within a day was refused "409: that name is taken" (measured 12-04: two seeds two hours
    apart). Six hex characters of the seed's own hash make the name per build and per seed: two seeds never
    meet, and one seed rerunning a build takes its own retired name back. Lowercase hex and a hyphen, 21 characters,
-   inside the coordinator's 3 to 32 name rule. Case and spaces in the seed do not change it. */
+   inside the coordinator's 3 to 32 name rule. Case and spaces in the seed do not change it. The sha is lowercase hex
+   already (pointerFields refuses anything else). The day-long hold and the owner's at-once return are the
+   coordinator's (kosmos-relay coordinator/src/signin.rs: free = mine || now - at >= RETIRED_NAME_GRACE_SECS). The name
+   is public (a hostname, in certificate logs), so it must not be a secret: 6 hex of a hash names no address. */
 function throwawayName(sha256, seed) {
   const who = crypto.createHash('sha256').update(String(seed).trim().toLowerCase()).digest('hex').slice(0, 6);
   return 'kseed-' + String(sha256).slice(0, 8) + '-' + who;
