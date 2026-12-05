@@ -107,3 +107,24 @@ test('kosmos#9915 (Windows): an automatic update that landed does not hold the n
     assert.equal(next.begins.length, 1, 'an update that landed held the next newer one back');
   } finally { clear(); }
 });
+
+test('kosmos#9915 (Windows) review 1: the record names the version begin() STAGED, not a newer offer on screen', async () => {
+  try {
+    const b = boardLife(undefined, { ok: true, helperPid: 4242, version: '98.0.0' });   // the offer says 99.0.0
+    await update.refresh(); await settle();
+    assert.equal(b.begins.length, 1, 'control: the attempt did not start');
+    assert.equal(JSON.parse(fs.readFileSync(b.record, 'utf8')).to, '98.0.0', 'the record names the offer, not what begin() staged');
+  } finally { clear(); }
+});
+
+test('kosmos#9915 (Windows) review 1: an Update the person presses leaves no automatic record', async () => {
+  try {
+    const b = boardLife();
+    update.setAutoPref(() => ({ on: false, ok: true }));   // automatic updates off, so the look below starts nothing itself
+    await update.checkNow().catch(() => {});   // a look, so an update is offered
+    update.beginInstall({});   // the press (not { auto: true })
+    await settle();
+    assert.equal(b.begins.length, 1, 'control: the press did not reach begin()');
+    assert.equal(fs.existsSync(b.record), false, 'a pressed update was recorded as an automatic attempt');
+  } finally { clear(); }
+});

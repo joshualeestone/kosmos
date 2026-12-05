@@ -913,13 +913,18 @@ function noteAutoStart(o) {
      board's first look, measured on the served 0.8.47 (#9915 harness). */
   const windows = updatePlatform() === 'win32';
   if (windows && !(o && o.windowsBegun === true)) return;
-  const to = cache && cache.latest && cache.latest.version ? String(cache.latest.version) : 'a newer version';
+  /* Review 1 (#9915 Windows): on Windows the version begin() STAGED (its answer's `version`), not the offer on screen:
+     begin() reads the pointer itself and downloads for minutes, and a look in that time can move the cache to a newer
+     release, which would make a landed update read as "did not land" and hold the next one. */
+  const staged = o && typeof o.to === 'string' && o.to ? o.to : null;
+  const to = staged || (cache && cache.latest && cache.latest.version ? String(cache.latest.version) : 'a newer version');
+  const startedAt = (o && o.startedAt) || (lastAttempt && lastAttempt.startedAt);
   const channel = installPointer();
   const file = autoRecordFile();
   if (file) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify({ from: RUNNING, to, channel, startedAt: lastAttempt && lastAttempt.startedAt }) + '\n');
+      fs.writeFileSync(file, JSON.stringify({ from: RUNNING, to, channel, startedAt }) + '\n');
     } catch { /* the line below still says it */ }
   }
   if (windows) autoLog(`Kosmos is updating itself to ${to} from the ${channel} channel (an automatic update, from ${RUNNING}). The board stops while the update helper swaps it in and starts again on the new version; the helper's own record is in ${windowsApplyLog()}.`);
@@ -1704,7 +1709,7 @@ function beginWindowsInstall(opts) {
         armWindowsHelperWitness(owner, opts);
         // kosmos#9915: an automatic attempt leaves its record now (noteAutoStart), so a swap that fails and is rolled
         // back holds the restarted board for the hour instead of starting again at its first look. Best effort.
-        if (opts && opts.auto) { try { noteAutoStart({ windowsBegun: true }); } catch { /* the in-memory hold still applies */ } }
+        if (opts && opts.auto) { try { noteAutoStart({ windowsBegun: true, to: r.version, startedAt: owner && owner.startedAt }); } catch { /* the in-memory hold still applies */ } }
         return;
       }
       installStarted = false;

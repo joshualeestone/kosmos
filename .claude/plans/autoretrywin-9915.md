@@ -20,3 +20,10 @@ What would change my mind: a Windows case where begin() answers ok for something
 - engine/update-autoretry-win32-9915.test.js (4): the rolled-back swap holds the next life; the boot line names update-apply.log; nothing recorded before begin() answers or when it refuses; a landed update holds nothing. Against origin/main: the first two fail, the two guards pass.
 - Harness (work\t9915, the served engine vs this branch's engine, separate processes on throwaway roots): open case 1 -> 0 attempts; control A 1 and 1; control B 0 and 0; control C (landed) 1 and 1.
 - All 21 update*.test.js files + policy tests: 294, 290 pass, 2 skipped; engine/update-pause-6620.test.js fails 3 tests identically on origin/main on this box (run alone, both), pre-existing.
+
+## Review round 1 (blind)
+- WARNING (fixed): the record named the offer on screen (cache.latest), not what begin() staged; begin() reads the pointer itself and downloads for minutes, so a newer release in that time made a landed update read as "did not land" and hold the next one. Now noteAutoStart takes begin()'s answer `version`, falling back to the cache only without it. Test (98.0.0 staged while 99.0.0 is offered); fails with the version not passed.
+- NIT (fixed): the stamp comes from the attempt's own `owner.startedAt`, not the shared lastAttempt.
+- NIT (test added): a pressed Update (not automatic) leaves no record; fails with the `opts.auto` guard removed.
+- NIT (accepted, named in the weakest part): a helper that dies before stopping the board leaves the record; the next boot reads it, with a possibly wrong "after its automatic update" line if the person later updated to the same version by hand.
+Tests: the file 6/6; update + policy 296, 291 pass, 2 skipped, 3 failing = update-pause-6620's three, identical on origin/main here. Harness: 0 / 1 / 0 / 1.
