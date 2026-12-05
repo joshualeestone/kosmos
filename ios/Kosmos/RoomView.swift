@@ -1008,7 +1008,7 @@ struct RoomView: View {
     // The handlers below sit on the choice, not inside either list: opening the archive or a search swaps the UIKit list for
     // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
     // The UIKit list draws the live room and a search box with nothing typed yet; a search that filters and the archive draw
-    // the old list (slice 2). Opening the magnifier alone keeps the reader's place (review 2).
+    // the old list (until slice 2). Opening the magnifier alone keeps the reader's place (review 2).
     private var uikitShowing: Bool { roomUIKit && archiveShown == nil && !searching }
 
     // In a Release build of slice 1 roomUIKit is false, so the room never swaps lists and the handlers below stand down.
