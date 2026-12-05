@@ -28,7 +28,7 @@
 #   issues at most 5 certificates for one name a week, so one seed runs the gate about five times a week. The run uses
 #   the seed used least in the last week (tools/lib/plus-seed-ledger.js, a ledger beside the records), and with every
 #   seed used up it says so before any download (exit 2, with when the next frees). Every seed given passes the guard.
-#   Give only seeds that OWN a Kosmos+ address: one with none registers under a per-build name every such seed shares.
+#   Prefer seeds that OWN a Kosmos+ address: one with none registers under a new name per build and seed (kosmos#9993).
 #   With KOSMOS_SEED_TOTP unset, the seed's meta names its secret and `secrets-map.sh value <target>` reads it.
 #
 # Exit: plus-signin-fresh.js's contract. 0 = the record says pass; 1 = it says fail (the gate refuses);
