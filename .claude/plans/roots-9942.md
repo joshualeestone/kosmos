@@ -141,3 +141,28 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
 - NIT: a test for a named world the real install does not have (own labels), and one pinning that an own socket folder
   decides before a launcher re-pick.
 - Live: the product run still exits 0.
+
+### PigeonPete's loop, round 4 (Opus, blind): two BLOCKERs, three WARNINGs, two NITs, all fixed
+- BLOCKER (measured): a folder not made yet under a link into the real tree read as Isolated (links were resolved only
+  for a whole existing path). Paths now resolve through the nearest existing parent, the engine's rule (store.realish,
+  create.js canonicalDir). Test with a plain-folder control; mutant red.
+- BLOCKER (measured): folder settings the board honours were never looked at. Each one set (AGENT_WORKFORCE_CLAUDE_CONFIG,
+  _CLAUDE_CONFIG_DIR, _SKILLS_DIR, CODEX_HOME, GEMINI_CLI_HOME, GROK_HOME, _TRASH, _RUNNERS_DIR, _SCAN_ROOTS each entry,
+  _TUNNEL_STATE; each confirmed in the engine) is a row, real unless inside the sandbox's own folders. Tests; mutant red.
+- WARNING: on a Mac, default-account agents share the person's Keychain sign-in (named by CLAUDE_CONFIG_DIR alone,
+  engine/loginexpiry.js serviceNameFor; the plist passes none). Now a flagged row, as Windows already flags the account's
+  Claude folder: so a full Mac sandbox reads NOT ISOLATED, by that one row. The tests treat it as Windows' shared row.
+  Weakest premise: that a tester wants this counted as "real" rather than noted; it is the person's live login, and a
+  sandbox agent's refresh rotates its token, so I counted it. Overturn in one line if the walk boards should exit 0.
+- WARNING: engine/runningas.js lists panes with a bare tmux from PATH. tmux is now judged by the FILE the board runs (a
+  bare name found on PATH; real when its real path is one of the engine's tmux places), and a real tmux on PATH beside a
+  stub is the real server; another program there is cannot tell, even after the probe. An own socket folder decides
+  first (NIT 6). Tests; mutants red. An unfound name is real (agent-supervisor.sh falls back to the known places).
+- WARNING: the port (server.js: PORT, else 16180) is a flagged row when unset or 16180; the installed-app runners folder
+  is a note (which copy runs cannot be read). Tests; mutant red.
+- NIT: a Mac and Linux link test exists now (it is the BLOCKER's test). The "real install has that world" label case is
+  left untested: it needs a world folder in the real install, which a test must not make.
+- Got wrong in flight: a scripted edit with a guessed end marker deleted 181 lines of the tool; caught by the line
+  count, restored from the round 3 commit, and re-applied with exact anchors only.
+- Live: product exit 0; a half sandbox exit 1 with 4 flagged; no process or write without --probe-tmux (logger, control
+  as before).
