@@ -16,7 +16,7 @@ import XCTest
 // keyboard went down. With the drag off nothing in this staging takes the keyboard down, so the tap lands on a box that
 // still has it; each check prints whether the keyboard went down, and a "down" there would be news.
 // One more CHECK: a sideways shift given to the room's list (KOSMOS_SAMPLE_SIDEWAYS, the chat's own staging) is put back.
-// Two PROBES, the same staging with build 84's changes on (KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report): they print what
+// Three PROBES, the same staging with build 84's changes on (KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report; the third without the looks): they print what
 // that room does and do not fail on the product (a box that will not take typing is printed, not failed). Whether the
 // simulator shows his dead box at all is not known; a probe that prints a working box does not show his phone was fine.
 // What none of this shows: a phone. His room held an agent's very tall posts on iOS 26.7; this is a simulator's guess at it.
@@ -46,8 +46,15 @@ final class RoomQuickSendsUITests: XCTestCase {
     // Probes: build 84's room, printed only.
     func testProbeBuild84ShortRoom() throws { try stage("probe84-short", long: nil, tall: false, build84: true) }
     func testProbeBuild84RoomWithATallPost() throws { try stage("probe84-tall", long: "9", tall: true, build84: true) }
+    // The split (kosmos#9644): the drag with every added look off (the looks asked when posts arrive and when the room
+    // opens, and the one asked when the keyboard goes down). A rebuild can still come from the keyboard hold's own look
+    // once the tap brings the keyboard back, as in build 83; the sample marker line says whether one did. The other half
+    // (the looks with the drag off) is not here: with the drag off this test's drag only scrolls and the keyboard stays
+    // up, so the arrival looks would run but the keyboard-down sequence would not be reached. It needs another way to
+    // take the keyboard down that leaves the room's layout alone, which this test does not have.
+    func testProbeBuild84DragOnly() throws { try stage("probe84-dragonly", long: "9", tall: true, build84: true, parts: "drag,pull,report") }
 
-    private func stage(_ name: String, long: String?, tall: Bool, build84: Bool) throws {
+    private func stage(_ name: String, long: String?, tall: Bool, build84: Bool, parts: String = "looks,drag,pull,report") throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         // A check fails; a probe prints what a check would have failed on.
         func expect(_ ok: Bool, _ what: String) {
@@ -60,7 +67,7 @@ final class RoomQuickSendsUITests: XCTestCase {
                                  "KOSMOS_SAMPLE_ROOM_SEND": "1.2", "KOSMOS_SAMPLE_ROOM_ANSWER": "3", "KOSMOS_SAMPLE_TRACE": "1"]
         if let long { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_LONG"] = long }
         if tall { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_TALL"] = "1" }
-        if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = "looks,drag,pull,report" }
+        if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = parts }
         app.launch()
         let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch   // by label: the placeholder goes once the box holds words (ComposerSendUITests)
         guard box.waitForExistence(timeout: 30) else { XCTFail("no message box"); return }
@@ -145,8 +152,13 @@ final class RoomQuickSendsUITests: XCTestCase {
         let downAfterDrag = !app.keyboards.firstMatch.exists
         if rebuilt.exists { sawRebuilt = true }
         shot(app, "\(name)-4-after-drag")
-        if box.exists && box.isHittable { box.tap() }
+        // kosmos#9644: what separates "the tap never reached the box" from "the box was tapped and no keyboard came".
+        let tappable = box.exists && box.isHittable
+        print("UI-NOTE \(name): before the tap the box was \(f(box)), tappable \(tappable)\(tappable ? "" : " (THE TAP WAS SKIPPED)")")
+        if tappable { box.tap() }
         let up = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        // The same private reading typeIn uses, a probe only: a keyboard up for something other than the box reads false here.
+        if build84, box.exists { print("UI-NOTE \(name): after the tap the box says it has the keyboard: \((box.value(forKey: "hasKeyboardFocus") as? Bool).map { "\($0)" } ?? "unknown"), box \(f(box))") }
         let typed2 = up && typeIn(" again")
         let v2 = (box.value as? String) ?? ""
         Thread.sleep(forTimeInterval: 3)
