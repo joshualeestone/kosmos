@@ -389,3 +389,11 @@ Round 14 is a whole-branch read of these fixes.
   on an account with an install and 0 on one without (a CI runner). Mutants: account row off, account row always,
   inside links not followed, depth silent, bundled tmux dropped, socket folder not walked, all red. 38 pass.
 - Live: product exit 1, no spawn, no write.
+
+### PigeonPete's loop, round 15 (Sonnet, blind, whole branch): no BLOCKER; four WARNINGs, two NITs. CONVERGED.
+No BLOCKER past round 8, so the loop stops here (review-usage rule 1), and this round was itself the whole-branch read
+(rule 4). Every finding errs on the safe side (a false cannot-tell or a false flag, never a false Isolated), so all six
+go to the follow-up card kosmos#10018 rather than another round: a used sandbox (a runner install deeper than the walk
+depth, or more than 20000 folders) reads cannot tell; a Windows sandbox under the default %TEMP% is flagged because all
+of AppData is an account tree; more sign-in places (.gnupg and others); case-insensitive names on Windows; the Linux
+CLI test's arm depends on the runner having an install.
