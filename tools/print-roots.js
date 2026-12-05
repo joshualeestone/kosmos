@@ -618,6 +618,17 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const real = rootsFor(withoutSandbox(env), platform, accountProfile()).find((x) => x.key === 'data');
     try { return Boolean(real) && fs.statSync(real.value).isDirectory(); } catch { return false; }
   })();
+  /* kosmos#10018: the temp folder the sandbox's board and agents write in (os.tmpdir(): TEMP or TMP on Windows, TMPDIR
+     elsewhere) holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser,
+     kosmos-agy-throttle, kosmos-grok, kosmos-orgchart-read). Unless it is inside the sandbox's own folders, the sandbox
+     shares them with the real board. With none set, the default is the account's own temp folder. */
+  if (sandboxed) {
+    const tmp = platform === 'win32' ? (env.TEMP || env.TMP) : env.TMPDIR;
+    if (!tmp || !insideOwn(tmp, env, base, platform)) {
+      flagged.push({ key: 'tmpdir', label: 'the temp folder its board and agents write in (' + (platform === 'win32' ? 'TEMP' : 'TMPDIR') + ')', value: tmp || 'the account\'s default',
+        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside the sandbox' });
+    }
+  }
   /* Windows: gh and Git Credential Manager keep sign-ins in the account's Credential Manager, which no folder moves. The
      counterpart of the Mac Keychain and Linux keyring rows: a sandbox under the same account uses the person's. */
   if (sandboxed && platform === 'win32' && accountHasInstall) {
