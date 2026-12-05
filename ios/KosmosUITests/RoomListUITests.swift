@@ -67,7 +67,7 @@ final class RoomListUITests: XCTestCase {
         // Away from the newest post, and still drawing posts: a blank list would also read "not on screen" (review 1).
         XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest post")
         let some = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' of 150.'")).firstMatch
-        XCTAssertTrue(some.exists, "after the swipes the room shows no post at all")
+        XCTAssertTrue(some.waitForExistence(timeout: 5), "after the swipes the room shows no post at all")
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         let words = "From higher up here"

@@ -1023,7 +1023,9 @@ struct RoomView: View {
     private var roomList: some View {
         Group { if uikitShowing { threadUIKit } else { thread } }
             // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
-            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = [] }
+            // rowsPart is the old list's note of which rows it last drew (live or archive); it is flipped only while that list
+            // is alive, so it is set again here for the list that is coming (review 7).
+            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil }
             .onChange(of: archiveShown != nil) { shown in
                 guard roomUIKit else { return }
                 if shown {

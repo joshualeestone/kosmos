@@ -169,3 +169,8 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R6 WARNING fixed: the landing hold ends a second after each landing (keyed to that landing), the backstop's own ask included, so a landing that changes no ids never holds the top.
 - R6 WARNING fixed: the "could not load" line and the archive boundary are hidden under the magnifier, as the old list did.
 - R6 NIT accepted: the new list's top inset is ChatList's 12 pt (the old list's 8).
+- R7 WARNING fixed: rowsPart (the old list's note of which rows it last drew) is set again on every swap, so a filtered search then the archive then back does not double the archive's scroll to its end.
+- R7 WARNING deferred (same as R2 C2): earlier pages on the room list have no running check; correct while RoomStore stays on the main actor (it is @MainActor), which is what makes the landing count and the rows one update.
+- R7 CONVENTION accepted: @State roomUIKit's initial read runs on each init (one UserDefaults read; @State keeps the first).
+- R7 NIT fixed: the far-up check waits for a drawn post instead of reading once.
+- R7 NITs accepted: goToCount used on a refused jump (as R4/R5); heldByFocus cleared by the next at-end; a post in the same transaction as a swap; idempotent handlers on both sides.
