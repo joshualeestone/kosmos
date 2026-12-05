@@ -216,3 +216,60 @@ exit 0
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* kosmos#9486 slice 14: GET /api/status refills the session list off the thread (sessionsForGather) once its gather is
+   done, so the cards built after it (instructions.staleness -> sessionStartedAtFromTmux) read it kept rather than
+   refilling it with a blocking list-sessions when a slow gather let it age. */
+test('kosmos#9486 slice 14: a refill off the thread serves the next synchronous read; without it, that read spawns tmux', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-refill-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  let clock = realNow() + 10 * 60 * 1000;   // past anything an earlier test kept
+  Date.now = () => clock;
+  try {
+    await st.sessionsForGather();
+    const first = spawned();
+    assert.equal(st.sessionStartedAtFromTmux('one-discord'), 1700000000 * 1000, 'premise: the session start reads from the list');
+    assert.equal(spawned(), first, 'a read right after the refill spawned tmux');
+    // The list ages (a slow gather), then the route refills it off the thread before the cards read.
+    clock += 5000;
+    await st.sessionsForGather();
+    const afterRefill = spawned();
+    assert.equal(afterRefill, first + 1, 'an aged list was not refilled');
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), afterRefill, 'the card read spawned tmux after the refill');
+    // CONTROL: aged and NOT refilled, the same synchronous read spawns tmux, so the count above can tell.
+    clock += 5000;
+    st.sessionStartedAtFromTmux('one-discord');
+    assert.equal(spawned(), afterRefill + 1, 'CONTROL: an aged list was served without a read, so this test measures nothing');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kosmos#9486 slice 14: the status route refills the session list after its gather and before it builds the cards', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf('async function buildStatusBody(');
+  assert.ok(at > 0, 'CONTROL: buildStatusBody not found');
+  const gather = src.indexOf('await snapshotUnheld(', at);
+  const refill = src.indexOf("await require('./engine/status').sessionsForGather();", at);
+  const cards = src.indexOf('const agents = snap.agents.filter(', at);
+  assert.ok(gather > at && cards > gather, 'CONTROL: the gather or the card build moved');
+  assert.ok(refill > gather && refill < cards, 'the session list is not refilled between the gather and the cards');
+  const staleness = src.indexOf('instructions.staleness(a.sessionName', cards);
+  assert.ok(staleness > cards && staleness - cards < 8000, 'CONTROL: the staleness read is not in the card build');
+});
