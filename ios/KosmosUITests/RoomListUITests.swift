@@ -64,7 +64,10 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
         for _ in 0..<4 { list.swipeDown(velocity: .fast) }
         Thread.sleep(forTimeInterval: 1.5)   // the fling has come to rest
+        // Away from the newest post, and still drawing posts: a blank list would also read "not on screen" (review 1).
         XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest post")
+        let some = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' of 150.'")).firstMatch
+        XCTAssertTrue(some.exists, "after the swipes the room shows no post at all")
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         let words = "From higher up here"

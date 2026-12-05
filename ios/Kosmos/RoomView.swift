@@ -1013,8 +1013,24 @@ struct RoomView: View {
     }
 
     // kosmos#9644: which list draws the room: the UIKit list for the live room, the old one for search and the archive.
-    @ViewBuilder private var roomList: some View {
-        if roomUIKit && archiveShown == nil && !searchMode { threadUIKit } else { thread }
+    // The handlers below sit on the choice, not inside either list: opening the archive or a search swaps the UIKit list for
+    // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
+    private var roomList: some View {
+        Group { if roomUIKit && archiveShown == nil && !searchMode { threadUIKit } else { thread } }
+            .onChange(of: archiveShown != nil) { shown in
+                guard roomUIKit else { return }
+                if shown {
+                    // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
+                    // settled (the old list's end marker, or a second).
+                    archiveWasShown = true
+                    settledAtBottom = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if archiveShown != nil && !settledAtBottom { settledAtBottom = true } }
+                    archiveBackFocused = true
+                } else {
+                    archiveWasShown = false   // back on the UIKit list, at the newest post (slice 2: the boundary row)
+                }
+            }
+            .onChange(of: searchMode) { now in if roomUIKit && !now { filteredInMode = false } }
     }
 
     // kosmos#9644: the room's switch, as the chat's (ChatView.uikitListChosen): on unless turned off in Settings. Debug:
@@ -1074,7 +1090,8 @@ struct RoomView: View {
             if now && !rows.isEmpty { settledAtBottom = true }
         }, atTop: { now in
             olderShowing = now
-            if now && settledAtBottom { loadOlderUIKit() }
+            // Not over the "could not load" line: that is the person's button to press (review 1).
+            if now && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
         }, topRead: { now, seen in
             // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
             guard seen >= roomLandings, now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
@@ -1100,7 +1117,15 @@ struct RoomView: View {
             jumpTo = nil
             replyJump(id) { roomGoTo = id; roomGoToCount &+= 1 }
         }
-        .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty) } }   // a slow load is not a blank
+        .onChange(of: rows.isEmpty) { empty in
+            guard !empty else { return }
+            openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty)   // a slow load is not a blank
+            // The list told "at the end" when it was built, before the posts were read, and tells again only on a change: the
+            // first read settles here, or the top would never ask for earlier pages (review 1).
+            if atBottom { settledAtBottom = true }
+        }
+        .onChange(of: settledAtBottom) { now in if now && olderShowing { loadOlderUIKit() } }   // a short room: its top already shows
+        .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
         #if DEBUG
         .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
         #endif
