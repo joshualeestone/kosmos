@@ -7051,15 +7051,15 @@ function withUnread(list) {
 const SESSION_DIRS_TTL_MS = 30 * 1000;
 /* Review 1: two callers ask for different sessions (every card for GET /api/status, one project's members for its
    overview), so each read is MERGED name by name, each name with its own read time, never put in place of the whole
-   reading: a replace let each caller wipe the other's answers to unknown. A name nobody asked about for
-   SESSION_DIRS_FORGET_MS is dropped, so a removed agent does not stay kept. */
+   reading: a replace let each caller wipe the other's answers to unknown. A name not read for SESSION_DIRS_FORGET_MS
+   is dropped, so a removed agent does not stay kept: one still asked about is read again each SESSION_DIRS_TTL_MS, and
+   only reads that keep failing let it go, back to unknown, which is what they mean. */
 const SESSION_DIRS_FORGET_MS = 4 * SESSION_DIRS_TTL_MS;
-let sessionDirsKept = new Map();   // session name -> { value: '' | folder | null, at: when its read began, asked: last asked }
+let sessionDirsKept = new Map();   // session name -> { value: '' | folder | null, at: when its read began }
 let sessionDirsRound = null;       // the read in flight
 function sessionDirsCached(names, now = Date.now(), read = null) {
   const list = Array.isArray(names) ? [...new Set(names.filter((n) => typeof n === 'string' && n))] : [];
-  for (const [n, e] of sessionDirsKept) if (!(now - e.asked >= 0 && now - e.asked < SESSION_DIRS_FORGET_MS)) sessionDirsKept.delete(n);
-  for (const n of list) { const e = sessionDirsKept.get(n); if (e) e.asked = now; }
+  for (const [n, e] of sessionDirsKept) if (!(now - e.at >= 0 && now - e.at < SESSION_DIRS_FORGET_MS)) sessionDirsKept.delete(n);
   // A name not read yet, read SESSION_DIRS_TTL_MS ago or more, or dated after now (a clock moved back) is read again.
   const need = list.filter((n) => { const e = sessionDirsKept.get(n); return !e || !(now - e.at >= 0 && now - e.at < SESSION_DIRS_TTL_MS); });
   if (need.length && !sessionDirsRound) {
@@ -7072,7 +7072,7 @@ function sessionDirsCached(names, now = Date.now(), read = null) {
       .then(() => reader(need))
       .then((got) => {
         if (!(got instanceof Map)) return;
-        for (const n of need) if (got.has(n)) sessionDirsKept.set(n, { value: got.get(n), at: now, asked: now });
+        for (const n of need) if (got.has(n)) sessionDirsKept.set(n, { value: got.get(n), at: now });
       })
       .catch(() => { /* kept as it was; asked again on the next call */ })
       .finally(() => { sessionDirsRound = null; });
