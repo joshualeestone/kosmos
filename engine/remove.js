@@ -2499,6 +2499,12 @@ function* restartSteps(name, cause, platform, startIfDead) {
   const unsafe = unsafeToActOn(clean);
   if (unsafe) return { outcome: OUTCOME.REFUSED, because: unsafe, steps: [] };
 
+  /* kosmos#9403 review 4: the task's definition read off the board's thread first. An account move has just re-registered
+     the task (forgetting it), and the readers below (readIdentity, and the community line's instructions read, through
+     create.recordedRunner) would each find it gone and ask schtasks synchronously. The sync driver reads as before. */
+  if ((platform || process.platform) === 'win32') {
+    yield { call: { sync: () => null, async: () => win32job.cachedTaskSpecAsync(clean).catch(() => null) } };
+  }
   const shown = status.readIdentity(clean).displayName || clean;
   const ops = jobOps(platform);
   /* kosmos#9403: on Windows the lookup is a schtasks /Query: yielded as a call, so the async driver does not hold the
