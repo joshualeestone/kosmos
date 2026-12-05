@@ -53697,6 +53697,13 @@ const EXPORT_BUSY_MS = 60000;   // the board says nothing when a navigated downl
 let EXPORT_LATEST = null;   // the last click's ticket: an older look's answer never lands on a newer click
 let EXPORT_SUMMARY_LATEST = null;
 let EXPORT_BUSY_TIMER = null;
+let EXPORT_WATCH = null;   // the Mac app's watch of this click's save (dlWatch, #8120), when the app tells
+/* One ticket per click, on its look and on its download, so the board can tell this click's own download from any
+   other (button review 3). */
+function exportTicket() {
+  try { const a = new Uint32Array(2); crypto.getRandomValues(a); return Array.from(a, (n) => n.toString(36)).join(''); }
+  catch { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+}
 function exportSizeWords(bytes) {
   if (!(bytes >= 0)) return '';
   if (bytes < 1024 * 1024) return 'less than 1 MB';
@@ -53733,6 +53740,9 @@ function exportHideButton(link, note) {
   if (had && note && typeof note.focus === 'function') note.focus();
 }
 async function paintExportSummary() {
+  const busyLink = document.getElementById('export-save');
+  // While a zip is being made, a second walk of every folder would only slow it; the row is painted again next visit.
+  if (busyLink && busyLink.getAttribute('aria-disabled') === 'true') return;
   const ticket = {};
   EXPORT_SUMMARY_LATEST = ticket;
   const size = document.getElementById('export-size');
@@ -53770,16 +53780,29 @@ document.addEventListener('click', (e) => {
   if (link.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }   // one zip at a time
   const ticket = {};
   EXPORT_LATEST = ticket;
+  const t = exportTicket();
   const note = document.getElementById('export-note');
   if (note) note.classList.remove('refused');
-  if (note) note.textContent = EXPORT_WAIT_LINE;
-  exportBusy(true);
-  fetch('/api/export/download?check=1', { cache: 'no-store', headers: EXPORT_PAGE_HEADERS }).then(async (res) => {
+  /* In the Mac app the app says when the zip has saved (dlWatch, #8120): the button shows Saving, then Saved, and the
+     wait is the app's, not a minute. In a browser the browser shows its own download, and the wait is the minute. */
+  const w = typeof dlWatch === 'function' ? dlWatch('/api/export/download', link, null, 'your Kosmos') : null;
+  EXPORT_WATCH = w;
+  const addr = '/api/export/download?t=' + t;
+  link.setAttribute('href', w && typeof dlKeyed === 'function' ? dlKeyed(addr, w) : addr);   // read by the navigation after this listener
+  if (!w) { if (note) note.textContent = EXPORT_WAIT_LINE; exportBusy(true); }
+  else if (note) note.textContent = '';
+  const ended = () => { if (w && typeof dlEnd === 'function') dlEnd(w); else exportBusy(false); };
+  fetch('/api/export/download?check=1&t=' + t, { cache: 'no-store', headers: EXPORT_PAGE_HEADERS }).then(async (res) => {
     if (res.ok || EXPORT_LATEST !== ticket) return;
-    let said = '';
-    try { const b = await res.json(); said = (b && (b.because || b.error)) || ''; } catch { said = ''; }
+    let b = null;
+    try { b = await res.json(); } catch { b = null; }
     if (EXPORT_LATEST !== ticket) return;
-    exportBusy(false);
+    /* A 403 with no code is the board not recognising the page's own look (the mark lost on the way, Safari before 16.4):
+       the download beside it is opened by its key, not by the mark, so the look says nothing rather than a wrong
+       refusal under a download that works (button review 3). A sign-in refusal carries its code and is said. */
+    if (res.status === 403 && !(b && b.code)) return;
+    const said = (b && (b.because || b.error)) || '';
+    ended();
     if (note) { note.textContent = exportRefusalLine(res.status, said); note.classList.add('refused'); }
   }).catch(() => { /* the download itself is already under way; a failed look is not a failed download */ });
 });

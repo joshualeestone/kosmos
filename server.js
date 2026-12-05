@@ -7580,8 +7580,7 @@ const ZIP_CHUNK = 1024 * 1024;
 /* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
    backup's own (backuptick.inputsHere), a seam for the route's test. */
 let EXPORT_IN_FLIGHT = false;
-let EXPORT_IN_FLIGHT_AT = 0;   // when it began: a look this much later is not its own click's (EXPORT_OWN_CLICK_MS)
-const EXPORT_OWN_CLICK_MS = 3000;
+let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
@@ -9026,7 +9025,7 @@ const server = http.createServer(async (req, res) => {
        gets refuseDownload's empty 204, never a JSON body WebKit could save as the file; the page's look beside the
        click carries the sentence, with its sign-in button. */
     if (pathname === '/api/export/download' && req.method === 'GET' && !isDownloadCheck(req)
-      && (req.headers['sec-fetch-mode'] === 'navigate' || DL_KEY_REQS.has(req) || keyedDownloadAttempt(req))) {
+      && (req.headers['sec-fetch-mode'] === 'navigate' || keyedDownloadAttempt(req))) {   // keys are redeemed after this gate
       res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return;
     }
     sendJson(res, 403, stepUp);
@@ -9270,10 +9269,12 @@ const server = http.createServer(async (req, res) => {
       'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
     };
     /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
-       (the summary's walk, shared with any summary under way). It says busy only for a download begun more than
-       EXPORT_OWN_CLICK_MS before it (button review 2): the click's own download arrives with its look and may already hold
-       the place, but an older one (another tab, a zip that outlasted the page's wait) means this click saves nothing. */
-    if (look && isDownloadCheck(req) && EXPORT_IN_FLIGHT && Date.now() - EXPORT_IN_FLIGHT_AT > EXPORT_OWN_CLICK_MS) {
+       (the summary's walk, shared with any summary under way). It says busy for a download that is not its own click's
+       (button review 3): the page puts one ticket, ?t=, on the click's look and on its download, so another tab's
+       download or one that outlasted the page's wait reads busy, and the click's own never does, however late either
+       arrives. A look with no ticket cannot be told from another click, so any download under way is busy for it. */
+    const ticket = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
+    if (look && isDownloadCheck(req) && EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) {
       refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return;
     }
     if (look) {
@@ -9287,7 +9288,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     EXPORT_IN_FLIGHT = true;
-    EXPORT_IN_FLIGHT_AT = Date.now();
+    EXPORT_IN_FLIGHT_T = ticket;
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
     // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
