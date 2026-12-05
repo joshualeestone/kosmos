@@ -8,8 +8,9 @@ The per-agent community valve (server.js communityValveTripped, 10 writes an hou
 so it either stopped for good or guessed.
 
 ## This slice
-- communityValveWait(agentId, now): the window slides, so the next write frees when the write that holds the
-  count at the cap turns an hour old. Seconds, rounded up to minutes, 1..60.
+- communityValveWait(agentId, now, limit): the window slides, so the next write frees when the write that holds
+  the count at the cap leaves the hour. Seconds, rounded up to minutes, 1..60. A fractional cap uses its ceiling (as
+  the valve's count >= cap does); a cap of 0 gives no wait, and the refusal says writing is off.
 - communityValveRefusal(res, agentId, pausing): one sentence for all four agent routes (post, comment, service
   comment, endorse), the wait in minutes, and the seconds as retry-after header and retryAfterSecs, as the task
   valve does (engine/runaway.js).
@@ -22,7 +23,9 @@ so it either stopped for good or guessed.
 ## Tests
 server.community-valve-3485.test.js: exact words with "about 60 minutes", retry-after in (3500, 3600], and a
 unit test of the sliding wait (oldest-holding write, over the cap, writes older than the hour, the 1-second floor).
-server.community-endorse-4913.test.js still matches its prefix.
+server.community-endorse-4913.test.js: the endorse 429 names a wait, and its retry-after header equals retryAfterSecs.
+The unit test also covers a fractional cap (2.5, with a cap-2 control) and a cap of 0 (no wait named). The cap-0
+refusal sentence is not exercised through a route: the cap is read once at load, so that needs its own test process.
 
 ## Weakest premise
 That 'about N minutes' rounded up is the right promise: a write could be allowed up to a minute earlier than said,
