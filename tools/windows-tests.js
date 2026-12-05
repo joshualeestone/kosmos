@@ -213,6 +213,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
 const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-1765.test.js', 'tools.plus-signin-2036.test.js', 'test-support.tool-guard-4326.test.js',   // kosmos#8378 cluster 3, measured green on Windows
+  'server.agent-restart-removed-8071.test.js',   // kosmos#10141: its win32 branch went (one rule everywhere now); the restart guard's case fold still runs on Windows
   'tools.browser-checks-home-3675.test.js',   // kosmos#8378: its planted home is USERPROFILE too, which Windows reads
   'engine.runnable-not-directory.test.js',   // kosmos#8378: its .exe stand-in and the tmux-less installedCheck keys, on a real Windows runner
   'test-support.fds-on-9276.test.js',   // kosmos#9276: the descriptor counter the attachment tests use, its probe path where /dev/fd is absent
