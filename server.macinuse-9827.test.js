@@ -69,12 +69,14 @@ test.after(() => {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const replied = (who) => phonenotify.happened({ kind: 'replied', id: 'reply:' + Date.now() + ':' + who, agent: who, session: who, project: null });
-async function poll(query = '', headers = {}) {
+/* The page's own fetch, as the Mac app's web view sends it (review: only that may mark a Mac in use or say "shown"). */
+const PAGE = { 'sec-fetch-site': 'same-origin' };
+async function poll(query = '', headers = PAGE) {
   const r = await fetch(base + '/api/status' + query, { headers });
   await r.arrayBuffer();
   assert.equal(r.status, 200, 'CONTROL: the status poll answered');
 }
-async function shown(session, headers = {}) {
+async function shown(session, headers = PAGE) {
   const r = await fetch(base + '/api/mac-notice/shown', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ session }) });
   await r.arrayBuffer();
   return r.status;
@@ -136,20 +138,20 @@ test('only a reply waits: needs_you goes at once even while a Mac is in use', as
 });
 
 test('an agent cannot quiet the phone: its token marks no Mac in use and its "shown" is refused', async () => {
-  await poll('?macuse=1', { 'x-kosmos-agent-token': 'a'.repeat(64) });
+  await poll('?macuse=1', { ...PAGE, 'x-kosmos-agent-token': 'a'.repeat(64) });
   replied('bo');
   assert.deepEqual(sent.map((m) => m.session), ['bo'], 'an agent\'s ?macuse=1 is ignored: sent at once');
   sent.length = 0;
   await poll('?macuse=1');
   replied('mara');
-  assert.equal(await shown('mara', { 'x-kosmos-agent-token': 'a'.repeat(64) }), 403);
+  assert.equal(await shown('mara', { ...PAGE, 'x-kosmos-agent-token': 'a'.repeat(64) }), 403);
   await wait(HOLD_MS + 200);
   assert.deepEqual(sent.map((m) => m.session), ['mara'], 'the refused "shown" dropped nothing');
 });
 
 test('a "shown" with no session, or a body that is not JSON, is refused', async () => {
   assert.equal(await shown(''), 400);
-  const r = await fetch(base + '/api/mac-notice/shown', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'nope' });
+  const r = await fetch(base + '/api/mac-notice/shown', { method: 'POST', headers: { ...PAGE, 'content-type': 'application/json' }, body: 'nope' });
   await r.arrayBuffer();
   assert.equal(r.status, 400);
 });
@@ -167,10 +169,10 @@ async function saidLines(fn) {
 test('the board logs a Mac\'s notice state once per change, and says whether it came through Kosmos+', async () => {
   phonenotify.resetMacNoticeSaidForTests();
   const lines = await saidLines(async () => {
-    await poll('?macnotice=old', { 'x-forwarded-for': '203.0.113.9' });
-    await poll('?macnotice=old', { 'x-forwarded-for': '203.0.113.9' });
+    await poll('?macnotice=old', { ...PAGE, 'x-forwarded-for': '203.0.113.9' });
+    await poll('?macnotice=old', { ...PAGE, 'x-forwarded-for': '203.0.113.9' });
     await poll('?macuse=1&macnotice=ask');
-    await poll('?macnotice=allowed', { 'x-forwarded-for': '203.0.113.9' });
+    await poll('?macnotice=allowed', { ...PAGE, 'x-forwarded-for': '203.0.113.9' });
   });
   assert.deepEqual(lines.map((l) => l.replace(/^.*phonenotify: /, '')), [
     'a Kosmos app viewing this board through Kosmos+ says its own notices are too old to show notices (a restart of Kosmos there would bring them) (old)',
@@ -184,10 +186,39 @@ test('CONTROL: junk, an unknown word, or an agent\'s poll logs nothing', async (
   const lines = await saidLines(async () => {
     await poll('?macnotice=hacked');
     await poll('?macnotice=ALLOWED');
-    await poll('?macnotice=old', { 'x-kosmos-agent-token': 'a'.repeat(64) });
+    await poll('?macnotice=old', { ...PAGE, 'x-kosmos-agent-token': 'a'.repeat(64) });
+    await poll('?macnotice=ask', {});                                       // curl or an agent's script: no Sec-Fetch-Site
+    await poll('?macnotice=quiet', { 'sec-fetch-site': 'cross-site' });   // another site's page
     await poll('');
   });
   assert.deepEqual(lines, []);
   const control = await saidLines(async () => { await poll('?macnotice=denied'); });
   assert.equal(control.length, 1, 'CONTROL: the same harness sees a real state');
+});
+
+test('a request that is not the page\'s own fetch can neither hold a push nor drop one', async () => {
+  await poll('?macuse=1', {});                                   // the board token alone, as an agent's script sends it
+  replied('bo');
+  assert.deepEqual(sent.map((m) => m.session), ['bo'], 'no Sec-Fetch-Site: not a Mac in use, sent at once');
+  sent.length = 0;
+  await poll('?macuse=1', { 'sec-fetch-site': 'same-site' });   // a sibling computer's page
+  replied('bo');
+  assert.deepEqual(sent.map((m) => m.session), ['bo'], 'a sibling read: sent at once');
+  sent.length = 0;
+  await poll('?macuse=1');
+  replied('mara');
+  assert.equal(await shown('mara', {}), 403, 'a "shown" with no Sec-Fetch-Site is refused');
+  await wait(HOLD_MS + 200);
+  assert.deepEqual(sent.map((m) => m.session), ['mara'], 'CONTROL: the page\'s own poll held it, and the refused "shown" dropped nothing');
+});
+
+test('two Macs in different states on one board log each state once, not on every poll', async () => {
+  phonenotify.resetMacNoticeSaidForTests();
+  const lines = await saidLines(async () => {
+    for (let i = 0; i < 4; i++) {
+      await poll('?macnotice=allowed', { ...PAGE, 'x-forwarded-for': '203.0.113.9' });
+      await poll('?macnotice=ask', { ...PAGE, 'x-forwarded-for': '203.0.113.10' });
+    }
+  });
+  assert.equal(lines.length, 2, 'one line for allowed, one for ask: ' + lines.join(' | '));
 });

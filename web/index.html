@@ -30971,10 +30971,13 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
     const refused = document.getElementById('mn-refused');
     if (refused) refused.hidden = !(on === true && e.detail.refused === true);   // only a real "macOS said no" shows it
-    // kosmos#9827: an app from before the state was sent says only on and refused.
-    const said = typeof e.detail.state === 'string' ? e.detail.state : (e.detail.refused === true ? 'denied' : 'unknown');
+    /* kosmos#9827: an app from before the state was sent says only on and refused. The board's log hears denied from
+       it; the box paints no buttons for it, since that app has none of their handlers (review: Open System Settings
+       would do nothing there). Its refusal line (mn-refused, above) still shows. */
+    const own = typeof e.detail.state === 'string' ? e.detail.state : null;
+    const said = own || (e.detail.refused === true ? 'denied' : 'unknown');
     if (typeof MAC_NOTICE_STATE === 'object') MAC_NOTICE_STATE.state = on === false ? 'off' : said;
-    if (typeof macNoticeStatePaint === 'function') macNoticeStatePaint(said, typeof on === 'boolean' ? on : null);
+    if (typeof macNoticeStatePaint === 'function') macNoticeStatePaint(own || 'unknown', typeof on === 'boolean' ? on : null);
   });
 }
 for (const [id, msg] of [['mn-ask', { ask: 'permission' }], ['mn-open', { open: 'settings' }], ['mn-test', { test: true }]]) {
