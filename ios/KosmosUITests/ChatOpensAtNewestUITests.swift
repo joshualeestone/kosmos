@@ -111,7 +111,8 @@ final class ChatOpensAtNewestUITests: XCTestCase {
     // chat went blank (content 27302 estimated against 23470 measured). The varied long chat with the small first page is
     // the sample whose estimate is inflated (measured on the simulator 11-03), so this is the case the uniform chat above
     // cannot reach. Asks what Josh lost: the newest message on screen, above the box, after the box grows two lines; and
-    // (kosmos#7817) on the UIKit arm, the newest held at one distance above the box at every read as it grows.
+    // (kosmos#7817) on the UIKit arm, the newest at one distance above the box once each wrap has settled (a jump that
+    // settles back between reads is seen only by recorded frames).
     // Here, not in KeyboardSlideUITests: the 260-message chat is too big for a CI runner to query (see ui-sample.sh), so it
     // runs on a Mac with this class. The simulator has never shown Josh's blank; it can show the newest left under the box.
     func testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen() throws {
@@ -181,11 +182,18 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         // between the bar and the box, so its top is under the bar by design (the screenshot shows the chat at its newest).
         // Asked instead: its bottom on screen just above the box. Measured 12-05 on the UIKit arm: 62 pt, the same as before
         // the send, so the list keeps its usual space under the newest; 90 allows a line's change in that space, not a line
-        // of the message slid behind the box. The working row's frame is printed beside it.
+        // of the message slid behind the box. A working row drawn between them adds its own height. The 90 is asked on the
+        // UIKit arm only, where it was measured; both arms ask that the end is on screen above the box.
         let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
         let working = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dana is working'")).firstMatch
-        print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY)), working row \(working.exists ? "\(Int(working.frame.minY))-\(Int(working.frame.maxY))" : "not drawn")")
-        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40 && boxTop - g.maxY <= 90,
-                      "the sent message's end is not on screen just above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
+        let w = working.exists ? working.frame : nil
+        let rowBetween = w.map { $0.minY >= g.maxY - 1 && $0.maxY <= boxTop + 1 ? $0.height : 0 } ?? 0
+        print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY)), working row \(w.map { "\(Int($0.minY))-\(Int($0.maxY))" } ?? "not drawn")")
+        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40,
+                      "the sent message's end is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
+        if UIKitListArm.on {
+            XCTAssertLessThanOrEqual(boxTop - g.maxY, 90 + rowBetween,
+                                     "the sent message's end is not just above the box: end gap \(Int(boxTop - g.maxY)), working row between \(Int(rowBetween))")
+        }
     }
 }
