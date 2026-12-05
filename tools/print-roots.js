@@ -775,36 +775,43 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* A link that lands inside the sandbox is followed from where it lands (it may hold a link out). A folder is read
        once at the most depth it is reached with; a folder left unread at the depth limit, or past the folder budget,
        makes the answer cannot tell. Files are only lstat'ed, so a large sandbox home costs one call per entry. */
-    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Set();
+    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Set(); const cutShort = new Set();
     const isPackageName = (b) => PACKAGE_TREES.some((n) => platform === 'win32' ? b.toLowerCase() === n : b === n);
     const isPackageTree = (at) => isPackageName(path.basename(at));
-    const inPackageTree = (p) => String(p).split(/[\\/]/).some(isPackageName);
+    /* Judged only below the sandbox's own folder that holds it, so a sandbox that itself sits under a node_modules path
+       (a repo's node_modules/.cache) still has its workspace links followed. */
+    const inPackageTree = (p) => {
+      const home = own.filter((d) => ['same', 'inside'].includes(relation(p, d, platform))).sort((a, b) => b.length - a.length)[0];
+      return path.relative(home || path.parse(String(p)).root, String(p)).split(/[\\/]/).some(isPackageName);
+    };
     const startReals = new Set(starts.map((s) => { try { return fs.realpathSync.native(s); } catch { return null; } }).filter(Boolean));
     /* kosmos#10018: a package folder (not a start place or a chosen folder) is read at its top level, and one level
        further inside an @scope folder, so a link put there is still judged. A link from there that lands in the sandbox
-       outside every package folder (a workspace link) is followed as usual; one that lands in a package folder (the
-       pnpm store) is not. Folders below that are not read, and the note says so. shallow is 'top' or 'scope'. */
-    const walk = (at, depth, start = false, shallow = false) => {
+       outside every package folder (a workspace link) is followed in full; one that lands in a package folder (the pnpm
+       store) is not. A folder below that is not read: its package folder is counted in the note. shallow is 'top' or
+       'scope'; pkg is the package folder a shallow read belongs to. */
+    const walk = (at, depth, start = false, shallow = false, pkg = null) => {
       let st; try { st = fs.lstatSync(at); } catch { return; }
       if (st.isSymbolicLink()) {
         let lands = null; try { lands = fs.realpathSync.native(at); } catch { /* a link to nothing */ }
         if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
         else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
         else if (!shallow || !inPackageTree(lands)) walk(lands, depth, start);
+        else cutShort.add(pkg);
         return;
       }
       if (!st.isDirectory()) return;
       if (shallow) {
         if (shallow === 'top' && path.basename(at).startsWith('@')) {
-          let inner = []; try { inner = fs.readdirSync(at); } catch { return; }
-          for (const n of inner) walk(path.join(at, n), depth - 1, false, 'scope');
-        }
+          let inner = []; try { inner = fs.readdirSync(at); } catch { cutShort.add(pkg); return; }
+          for (const n of inner) walk(path.join(at, n), depth - 1, false, 'scope', pkg);
+        } else cutShort.add(pkg);
         return;
       }
       if (!start && isPackageTree(at) && !startReals.has(realFromNearest(at))) {
-        const pkg = realFromNearest(at); if (packages.has(pkg)) return; packages.add(pkg);
-        let top = []; try { top = fs.readdirSync(at); } catch { return; }
-        for (const n of top) walk(path.join(at, n), depth - 1, false, 'top');
+        const p = realFromNearest(at); if (packages.has(p)) return; packages.add(p);
+        let top = []; try { top = fs.readdirSync(at); } catch { cutShort.add(p); return; }
+        for (const n of top) walk(path.join(at, n), depth - 1, false, 'top', p);
         return;
       }
       const real = realFromNearest(at);
@@ -818,7 +825,11 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     for (const at of starts) walk(at, LINK_WALK_DEPTH, true);
     if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });
-    if (packages.size) notes.push('Links: ' + packages.size + ' package folder' + (packages.size === 1 ? ' (node_modules) was' : 's (node_modules) were') + ' checked only at the top level and one level into @scope folders; links deeper inside ' + (packages.size === 1 ? 'it' : 'them') + ' were not checked.');
+    if (cutShort.size) {
+      const one = cutShort.size === 1;
+      notes.push('Links: ' + cutShort.size + ' package folder' + (one ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') ' + (one ? 'was' : 'were')
+        + ' checked only at the top level and one level into @scope folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
+    }
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
