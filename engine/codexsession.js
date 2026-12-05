@@ -360,7 +360,8 @@ function read(dir, home) {
    clears the words: no such row was seen in those files, it is kept only as a guard.
    `failedAt`: the turn end after the message that carried an error, while nothing has happened since (no good end,
    no interruption, no new turn). `quietAt` (review 4): the same for a turn that ended with no error and no words from
-   the agent. Neither is an answer; each is there so the caller's words are true (the turn did end).
+   the agent, and `abortedAt` (review 5) for a turn that was interrupted (10 of the 36 real turn ends). None is an
+   answer; each is there so the caller's words are true (the turn did end).
    Review 2 and 3: if a NEW turn starts after the message while one is still open, and the part of the file that is
    read holds no turn end this reader knows (no task_complete, no turn_aborted, before the message or after), this
    reader is not seeing turn ends in this file (a Codex that names them otherwise), so it says it found nothing to
@@ -371,7 +372,7 @@ function read(dir, home) {
    showed a start over an open turn (0 of 36), so both sides of this rule are rare; "cannot tell" is the side that
    claims nothing.
    `needle` is words only that message holds (the check's own id). Returns { found: false } when no session file
-   can be read for the folder; else { found: true, receivedAt, completeAt, failedAt, quietAt }, each an ISO time or null.
+   can be read for the folder; else { found: true, receivedAt, completeAt, failedAt, quietAt, abortedAt }, each an ISO time or null.
    Which file (review 1): the newest session for the folder first, as read() takes; when it does not hold the message,
    the next few for the same folder (a run the agent started in its own folder writes a newer one), ANSWER_FILES at most.
    Only each file's last ANSWER_TAIL bytes are read. An agent that wrote more than that since the message reads as
@@ -388,6 +389,7 @@ function answerIn(file, want, tail) {
   let completeAt = null;
   let failedAt = null;
   let quietAt = null;
+  let abortedAt = null;
   let said = false;      // the agent's words in the turn now open, since the message
   let open = false;      // since the message, or the last turn start, no turn end has been seen
   let overOpen = false;  // a turn started while one was still open
@@ -412,15 +414,16 @@ function answerIn(file, want, tail) {
     else if (row.type !== 'event_msg' || typeof p.type !== 'string') { continue; }
     else if (p.type === 'task_complete') {
       knownEnd = true;
-      if (said && p.error == null) { completeAt = row.timestamp; failedAt = null; quietAt = null; break; }
+      if (said && p.error == null) { completeAt = row.timestamp; failedAt = null; quietAt = null; abortedAt = null; break; }
       failedAt = p.error == null ? null : row.timestamp;
       quietAt = p.error == null ? row.timestamp : null;
+      abortedAt = null;
       said = false; open = false;
-    } else if (p.type === 'turn_aborted') { knownEnd = true; failedAt = null; quietAt = null; said = false; open = false; }
-    else if (p.type === 'task_started') { if (open) overOpen = true; failedAt = null; quietAt = null; said = false; open = true; }
+    } else if (p.type === 'turn_aborted') { knownEnd = true; failedAt = null; quietAt = null; abortedAt = row.timestamp; said = false; open = false; }
+    else if (p.type === 'task_started') { if (open) overOpen = true; failedAt = null; quietAt = null; abortedAt = null; said = false; open = true; }
     else if (p.type === 'error' || p.type === 'stream_error') { said = false; }
   }
-  return { receivedAt, completeAt, failedAt, quietAt, blind: overOpen && !knownEnd };   // a good end is a known end, so blind is never set beside one
+  return { receivedAt, completeAt, failedAt, quietAt, abortedAt, blind: overOpen && !knownEnd };   // a good end is a known end, so blind is never set beside one
 }
 function answerTo(dir, home, needle, tail) {
   const want = String(needle || '');
@@ -430,15 +433,18 @@ function answerTo(dir, home, needle, tail) {
   let unreadable = false;
   for (const file of rollouts(home)) {
     const meta = metaOf(file);
-    if (!meta || !meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
+    // Review 5: a session whose head could not be opened or read (not kept in the cache, unlike a clean read) may be
+    // the one that holds the message, so it counts as unreadable too.
+    if (!meta) { if (!META_CACHE.has(file)) unreadable = true; continue; }
+    if (!meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
     let a;
     // Review 4: a session that cannot be read is passed over, and then nothing is claimed about a message not found.
     try { a = answerIn(file, want, tail > 0 ? tail : ANSWER_TAIL); } catch { unreadable = true; read += 1; if (read >= ANSWER_FILES) break; continue; }
     read += 1;
-    if (a.receivedAt) return a.blind ? { found: false } : { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt, failedAt: a.failedAt, quietAt: a.quietAt };
+    if (a.receivedAt) return a.blind ? { found: false } : { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt, failedAt: a.failedAt, quietAt: a.quietAt, abortedAt: a.abortedAt };
     if (read >= ANSWER_FILES) break;
   }
-  return read && !unreadable ? { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null } : { found: false };
+  return read && !unreadable ? { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null } : { found: false };
 }
 
 /* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */

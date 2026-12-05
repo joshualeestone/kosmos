@@ -108,6 +108,7 @@ function fromSession(s, a) {
   if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
   if (a.receivedAt && a.failedAt) return { kind: 'waiting', words: 'no answer: its turn ended with an error' };   // review 3: it did finish, by failing
   if (a.receivedAt && a.quietAt) return { kind: 'waiting', words: 'no answer: its turn ended with nothing said' };   // review 4: it ended; no real healthy end was wordless
+  if (a.receivedAt && a.abortedAt) return { kind: 'waiting', words: 'no answer: its turn was interrupted' };   // review 5: it ended, and the agent may be idle
   if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
