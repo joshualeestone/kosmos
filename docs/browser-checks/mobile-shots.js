@@ -1375,6 +1375,10 @@ const plusDraftAt = async (page, pathName) => {
     return route.fulfill({ status: 200, contentType: types[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
   });
   await page.goto('http://kosmosplus.test' + pathName, { waitUntil: 'load' });
+  /* The page's dark body gradient is background-attachment:fixed, which a full-page capture paints only over the first
+     viewport (the rest came out white, hiding the new light-on-dark blocks). Scrolled, it stays behind everything in a
+     real browser, so for the shot it is laid over the whole page instead. */
+  await page.addStyleTag({ content: 'body{background-attachment:scroll !important}' });
 };
 const plusDraftVerify = (want) => async (page) => {
   const host = new URL(page.url()).hostname;
