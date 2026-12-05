@@ -110,7 +110,12 @@ const SCHTASKS = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'Syste
 /* Real scheduled tasks, so /Query answers from the real Task Scheduler. Their action does nothing; /Run is faked anyway. */
 function registerTasks() {
   for (const name of ALL) {
-    const r = cp.spawnSync(SCHTASKS, ['/Create', '/TN', job.taskName(name), '/TR', 'cmd.exe /c exit 0', '/SC', 'ONCE', '/ST', '23:59', '/F'],
+    /* An argument line a real agent's task has the shape of (win32argv: two leading quoted words, then <name> <cwd>),
+       so win32job.taskSpec reads it as known and remembers it. The first run (47476410357) used a bare
+       `cmd.exe /c exit 0`: taskSpec answered known:false, which is never remembered, so every create.recordedRunner
+       during the move asked schtasks /Query /XML again, synchronously (6 for 3 agents). A real task parses. */
+    const tr = 'cmd.exe /c exit 0 "boot" "shim" "' + name + '" "' + os.tmpdir() + '"';
+    const r = cp.spawnSync(SCHTASKS, ['/Create', '/TN', job.taskName(name), '/TR', tr, '/SC', 'ONCE', '/ST', '23:59', '/F'],
       { encoding: 'utf8', windowsHide: true });
     if (r.status !== 0) throw new Error('schtasks /Create ' + name + ': ' + r.stdout + r.stderr);
   }
@@ -162,6 +167,13 @@ async function main() {
 
   /* ---- Arm A: the async restart, three agents in a row, as an account move runs them ---- */
   seed(ASYNC_NAMES);
+  /* The task definitions read once, outside the probe, as a board's status reads already have by the time a person moves
+     an account (create.readJob on the status path goes through the same cache). Asserted known, or the cache stays empty
+     and arm A measures a board that never read its own tasks. */
+  const specs = ASYNC_NAMES.map((n) => job.cachedTaskSpec(n));
+  say('setup: each task definition reads as a known agent task (so it is remembered, as on a real board)',
+    specs.every((r) => r && r.known === true && r.registered === true && r.spec && r.spec.name),
+    specs.map((r, i) => ASYNC_NAMES[i] + '=' + (r && r.known ? 'known ' + (r.spec && r.spec.name) : 'unknown (' + (r && r.because) + ')')).join(', '));
   const fromA = calls.length, stubA = stubRuns();
   let last = Date.now(), maxGap = 0;
   const probe = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; }, 5);
