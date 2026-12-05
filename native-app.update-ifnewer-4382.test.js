@@ -131,7 +131,7 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   assert.match(start, /Date\(\)\.timeIntervalSince\(last\) < Self\.updateLookInterval \{ return \}/, 'every wake looks, not only an overdue one');
   const installed = body('private func showInstalledOffer(_ v: String)');
   // kosmos#10116: the words follow whether the self-restart loop runs (both pinned in native-app.connectrestart-10116.test.js).
-  assert.match(installed, /installedUpdate = v\n[\s\S]*?let note = connectRestartFor == v\n[\s\S]*?: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."\n\s+showUpdateOffer\(v, note: note, installed: true\)/);
+  assert.match(installed, /installedUpdate = v\n[\s\S]*?let note = connectRestartFor == v && !connectPromiseDropped\n[\s\S]*?: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."\n\s+showUpdateOffer\(v, note: note, installed: true\)/);
   const relaunch = body('private func relaunchAfterUpdate(to v: String)');
   assert.match(relaunch, /guard let target = Self\.freshAppURL\(theirs: v\) else \{/, 'the relaunch is not aimed at the copy that carries the new version');
   assert.match(relaunch, /relaunch\(mine: runningAppVersion\(\) \?\? "unknown", theirs: v, target: target, waited: 0, asked: true, askedBefore: true\)/);

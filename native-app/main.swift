@@ -2983,6 +2983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         connectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.lastWakeUptime = ProcessInfo.processInfo.systemUptime
+            self?.connectBusySince = nil   // review 7: a wake starts the busy clock over
         }
         let other = otherRunningInstance()
         if shouldDeferToExistingInstance(handoff: handoff, otherRunning: other != nil) {
@@ -3344,7 +3345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
         // kosmos#10116 review 4: a restart made while the window was put away opens it put away (the Dock icon brings it back).
         switch startPutAway {
-        case "hidden": logLine("#10116: opened with the window closed, as it was before the restart")
+        case "hidden": logLine("#10116: opened with the window closed, as it was before the restart"); windowClosedByPerson = true   // review 7
         case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)   // shown, then to the Dock (it is seen briefly)
         case "apphidden": window.orderBack(nil); NSApp.hide(nil)   // review 5: Cmd-H, so Cmd-Tab brings it back; behind, so no flash
         default: window.makeKeyAndOrderFront(nil)
@@ -4236,7 +4237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
         // review 3: the self-restart is promised only while its loop runs for this version.
-        let note = connectRestartFor == v
+        let note = connectRestartFor == v && !connectPromiseDropped
             ? "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or you can press Restart now."
             : "Kosmos \(v) is installed. Restart Kosmos to start using it."
         showUpdateOffer(v, note: note, installed: true)
@@ -4250,11 +4251,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// review 4: the #1182 marker as it stood at launch. The live value is written by any restart this process tries.
     private var cameBackAtLaunch: String?
     private var cameBackFor: String?
-    /// review 6: since when the Mac has been idle but held busy (display or microphone) for this loop.
-    private var connectBusySince: Date?
-    /// review 6: a Mac held busy without input this long (a keep-awake app, a virtual microphone) stops the self-restart and
-    /// the bar says plainly to restart, rather than promise a restart that may never come.
+    /// review 6/7: since when (systemUptime) nobody has used the Mac while only the display or a microphone held it busy.
+    private var connectBusySince: TimeInterval?
+    /// review 7: set once the ceiling passed for this loop; the bar then says plainly to restart. The loop keeps going.
+    private var connectPromiseDropped = false
+    /// review 6: held busy without use this long (a keep-awake app, a virtual microphone), the bar stops promising a restart.
     static let connectBusyCeiling: TimeInterval = 24 * 3600
+    /// review 7: the clock: starts when only the display or a microphone holds an unused Mac, keeps its start while that
+    /// lasts, and is cleared by anything else (a person, a dialog, a download, dictation, or a poll that reached the page).
+    static func connectBusyClock(since: TimeInterval?, now: TimeInterval, heldBusyOnly: Bool) -> TimeInterval? {
+        heldBusyOnly ? (since ?? now) : nil
+    }
+    /// review 7: a typed answer, not a log string: nobody used the Mac for the wait, and only the display or a microphone holds it.
+    private func connectHeldBusyOnly(idle: TimeInterval) -> Bool {
+        let quiet = NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle
+        return !ownDialogOpen && downloadsInFlight.isEmpty && !VoiceBridge.anyListening && idle >= quiet
+            && (Self.displayHeldAwake() || Self.microphoneInUseSomewhere())
+    }
     /// review 6: refuse only the version the restart came back from; a later one gets its own try. A marker from before the
     /// target was stored (cameFor nil) refuses as before.
     static func cameBackRefuses(came: String?, cameFor: String?, running: String?, v: String) -> Bool {
@@ -4373,6 +4386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         connectRestartFor = v
         connectLastWhy = nil
         connectBusySince = nil
+        connectPromiseDropped = false
         logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
     }
@@ -4394,17 +4408,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                    downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
                                    busy: Self.macBusyWithoutInput()) == .wait {
             let why = connectWaitWhy(idle: idle)
-            if why.hasPrefix("the display is held awake") || why == "a microphone is in use" {
-                let since = connectBusySince ?? Date(); connectBusySince = since
-                if Date().timeIntervalSince(since) >= Self.connectBusyCeiling {
-                    logLine("#10116: \(why), with no input, for 24 hours; not restarting onto \(v) by itself, the bar asks")
-                    connectRestartFor = nil
-                    if installedUpdate == v { showInstalledOffer(v) }
-                    return
-                }
-            } else { connectBusySince = nil }
+            // review 7: the clock runs only while nobody uses the Mac and only the display or a microphone holds it, on uptime
+            // (sleep stops it; a wake resets it). At the ceiling only the bar's words change: the loop keeps going.
+            connectBusySince = Self.connectBusyClock(since: connectBusySince, now: ProcessInfo.processInfo.systemUptime,
+                                                     heldBusyOnly: connectHeldBusyOnly(idle: idle))
+            if let since = connectBusySince, !connectPromiseDropped,
+               ProcessInfo.processInfo.systemUptime - since >= Self.connectBusyCeiling {
+                connectPromiseDropped = true
+                logLine("#10116: nobody has used this Mac for 24 hours of uptime, but \(why); the bar now says to restart, and the restart still waits")
+                if installedUpdate == v { showInstalledOffer(v) }
+            }
             noteConnectWait(why); again(); return
         }
+        connectBusySince = nil   // review 7: the first check passed, so nothing held it busy
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -6299,7 +6315,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private static let relaunchedTargetKey = "kosmos.relaunchedTargetVersion"
     private var relaunchedAtVersion: String? {
         get { UserDefaults.standard.string(forKey: Self.relaunchedAtKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.relaunchedAtKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.relaunchedAtKey)
+            if newValue == nil { UserDefaults.standard.removeObject(forKey: Self.relaunchedTargetKey) }   // kosmos#10116 review 7
+        }
     }
     /// The app-AHEAD-of-board case says nothing to the person, so nothing
     /// latches -- and the request repeats on every navigation, so without this
@@ -10995,7 +11014,17 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     came("1.0", nil, "1.0", "1.2", true, "#10116 review 6: a marker from before the target was kept refuses as before")
     came("1.0", "1.1", "1.1", "1.2", false, "#10116: the restart worked (running is not the marker): no refusal")
     came(nil, nil, "1.0", "1.1", false, "#10116 review 5: a launch the person made (no came-back): no refusal")
-    let expected = 58
+    func clock(_ since: TimeInterval?, _ now: TimeInterval, _ held: Bool, _ expect: TimeInterval?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectBusyClock(since: since, now: now, heldBusyOnly: held)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "since=\(got.map { String(Int($0)) } ?? "nil")".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    clock(nil, 500, true, 500, "#10116 review 7: held busy, nobody using it: the clock starts now")
+    clock(500, 9000, true, 500, "#10116 review 7: still held: it keeps its start")
+    clock(500, 9000, false, nil, "#10116 review 7: a person, a dialog, or a poll that reached the page: cleared")
+    clock(nil, 9000, false, nil, "#10116 review 7: CONTROL: not held, no clock")
+    let expected = 62
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
