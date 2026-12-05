@@ -9411,6 +9411,10 @@ const server = http.createServer(async (req, res) => {
   async function buildStatusBody({ after = false } = {}) {
       const began = phonenotify.now();   // kosmos#9773: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
+      /* kosmos#9486 slice 16: the offline rows' two launchd fleet probes, asked here off the board's thread (Mac only;
+         null = not read here, and the rows below ask the synchronous probes as before). */
+      let launchProbes = null;
+      try { launchProbes = await create.launchProbesForStatus(); } catch { launchProbes = null; }
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
       // separate record that the agent wrote about itself.
@@ -9775,7 +9779,7 @@ const server = http.createServer(async (req, res) => {
           /* One fleet probe per poll, for #310's sentence below (launchd, systemd, or on
              Windows Task Scheduler, #8417). Empty on any failure: could-not-look must
              never read as switched-off. */
-          const switchedOff = create.disabledJobs();
+          const switchedOff = launchProbes ? (launchProbes.disabled.ok ? launchProbes.disabled.jobs : new Set()) : create.disabledJobs();   // kosmos#9486 slice 16
           /* And one for #668's sentence: the jobs launchd says are RUNNING.
              An offline row whose job holds a live process is not a stopped
              agent -- it is an agent running somewhere this board cannot see
@@ -9783,7 +9787,7 @@ const server = http.createServer(async (req, res) => {
              and publishing "not running" about it is the confident negative
              this roster already refuses elsewhere. Empty on any failure:
              could-not-look must never dress a stopped agent in running. */
-          const runningNow = create.runningJobs();
+          const runningNow = launchProbes ? launchProbes.running : create.runningJobs();   // kosmos#9486 slice 16
           /* #3013: the workspace-trust diagnosis for a Windows agent that spawned,
              wrote its early session .key, and never registered because its folder is
              not trusted in the config it reads. It reuses the #2281 detector
