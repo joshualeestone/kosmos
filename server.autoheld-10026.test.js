@@ -166,11 +166,28 @@ test('page control: an answer with no heldHere keeps the usual caption, and a la
   assert.equal(els['auto-held'].textContent, '');
 });
 
-test('page: an unread setting, or a heldHere that is not a sentence, shows the usual caption', () => {
+test('page: an unread setting on a fresh page, or a heldHere that is not a sentence, shows the usual caption', () => {
   for (const r of [null, { ok: true, on: true, heldHere: true }, { ok: true, on: true, heldHere: '' }, { ok: true, on: true, heldHere: { a: 1 } }]) {
     const { els, autoPaint } = page();
     autoPaint(r);
     assert.equal(els['auto-hint'].hidden, false, JSON.stringify(r));
     assert.equal(els['auto-held'].hidden, true, JSON.stringify(r));
   }
+});
+
+/* Review 2: a read that fails says nothing about the hold, so it must not put "install themselves" back on a held
+   board, nor the held line on an owning one. */
+test('page: an unread setting leaves the caption as the last answer left it', () => {
+  const held = page();
+  held.autoPaint({ ok: true, on: true, heldHere: SENTENCE });
+  held.autoPaint(null);
+  assert.equal(held.els['auto-hint'].hidden, true, 'the false caption does not come back');
+  assert.equal(held.els['auto-held'].hidden, false);
+  assert.equal(held.els['auto-held'].textContent, SENTENCE);
+  assert.equal(held.els['auto-toggle'].hidden, true, 'and the switch is unread, as before');
+  const mine = page();
+  mine.autoPaint({ ok: true, on: true });
+  mine.autoPaint(null);
+  assert.equal(mine.els['auto-hint'].hidden, false);
+  assert.equal(mine.els['auto-held'].hidden, true);
 });

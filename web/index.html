@@ -40661,10 +40661,12 @@ function autoPaint(r) {
   const unread = !r;
   paintSwitch('auto-toggle', unread ? null : r.on === true);
   /* kosmos#10026: a board that does not update its install says so (heldHere, the board's own sentence) in place of
-     "New versions install themselves". The switch stays, shown as saved. An unread setting keeps the usual caption. */
+     "New versions install themselves". The switch stays, shown as saved. An unread setting says nothing about the
+     hold either way, so the caption stays as the last answer left it (review 2: a failed read on a held board must not
+     put the false caption back). */
   const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';
   const autoHint = document.getElementById('auto-hint'), autoHeld = document.getElementById('auto-held');
-  if (autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }
+  if (!unread && autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }
   document.getElementById('auto-msg').textContent = unread
     ? 'We could not read this setting just now.'
     : (r.ok === false
