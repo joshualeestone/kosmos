@@ -240,6 +240,7 @@ struct ContentView: View {
 
     // kosmos#9932: two .onAppear bodies, kept out of body's modifier chain so Xcode 26.6 can type-check that chain at an
     // iOS 26.0 target. Called in the same places, so they run when they always did.
+    // kosmos#8791/#8795: the fresh sign-in's sessions go to the app, or are signed out, as the main sign-in's are.
     private func wireFreshSignIn() {
         fresh.onIssued = { token in pushManager.signedInNatively(token); web.signedInNatively() }
         fresh.onAbandoned = { token in pushManager.signedOutNatively(); if let token { web.forget(token) } }
@@ -248,6 +249,7 @@ struct ContentView: View {
         #endif
     }
 
+    // kosmos#9028: which links stay in the app is judged against the account's own computers.
     private func wireOwnComputers() {
         web.ownComputers = { [weak board] in (board?.macs.map(\.address) ?? [], board?.macURL) }
         web.rereadComputers = { [weak board] in await board?.rereadMacs() }
