@@ -91,8 +91,27 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
    by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
 const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
-function outcome(row, s, runsNow) {
+/* kosmos#9496, the next slice: for an agent whose turn ends are not reported, the caller may be able to read its own
+   session file (`sessionAnswer(session, needle)`, today a Codex agent's: engine/codexsession.js answerTo). Measured on
+   five real Codex agents (12-05): the file holds the check's message as the agent received it and a turn-complete
+   entry when that turn ends. So: both there, answered; the message there and no turn end after it, a missing answer
+   (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
+   the input box moved nothing in it for 50 s). No file to read: as before, not known. */
+function fromSession(row, s, a) {
+  if (!a || a.found !== true) return null;
+  if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(s && s.found === true && s.at ? s.at : a.receivedAt, a.completeAt), words: 'answered' };
+  if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
+  return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
+}
+function outcome(row, s, runsNow, sessionAnswer, id) {
   const blind = row.turnReports === false;   // nothing reports this agent's turn ends
+  if (blind && row.msg && !row.refused && typeof sessionAnswer === 'function' && !(s && s.found === true && (s.status === 'not_delivered' || s.status === 'session_ended'))) {
+    let a = null;
+    try { a = sessionAnswer(row.session, 'Answer check ' + id + ','); } catch { a = null; }
+    const read = fromSession(row, s, a);
+    // A window that is no longer a running agent is a missing answer whatever its file holds, unless it had answered.
+    if (read && (read.kind === 'answered' || !(typeof runsNow === 'function' && runsNow(row.session) === false))) return read;
+  }
   /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
      no session end either), which is a missing answer. */
   const notKnown = (words) => (typeof runsNow === 'function' && runsNow(row.session) === false
@@ -126,17 +145,18 @@ function outcome(row, s, runsNow) {
 }
 
 /**
- * view(id, asker, statusOf, runsNow) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
+ * view(id, asker, statusOf, runsNow, sessionAnswer) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
  * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
  * given, says whether that agent is a running agent window right now (false: it is not).
+ * `sessionAnswer(session, needle)`, when given, reads that agent's own session file for the check's message (fromSession).
  */
-function view(id, asker, statusOf, runsNow) {
+function view(id, asker, statusOf, runsNow, sessionAnswer) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
   if (!c || c.asker !== asker) return { ok: false, status: 404, because: 'there is no answer check ' + (ID_RE.test(String(id || '')) ? id + ' ' : '') + 'started by you (a restart of the board forgets them)' };
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s, runsNow) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
