@@ -144,8 +144,8 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.equal(ac.lines([], 60).code, 1);
 });
 
-// The real reader's every "cannot say", through outcome(): which are unknown, and the one that is a missing answer.
-test('each reason the status reader cannot say is unknown, except a provider stop still standing', async () => {
+// The real reader's every "cannot say", through outcome(): which are unknown, and the one that stays a missing answer.
+test('each reason the status reader cannot say is unknown, except a question or a block standing', async () => {
   const { status } = require('./msgstatus');
   const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
   const ms = (s) => T0 + s * 1000;
@@ -155,19 +155,21 @@ test('each reason the status reader cannot say is unknown, except a provider sto
   const read = (hist) => row(id, status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }));
   const cut = (rows) => Object.assign(rows, { truncated: true });
   const unknown = [null /* no history at all: a provider with no report hook */, [] /* no turn marks */,
-    [{ state: 'working', at: ms(-5), by: 'auto' }] /* heartbeats only */, cut([end(5)]) /* does not reach back */,
-    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }] /* its own question standing */,
-    [end(-60), start(-30), { state: 'blocked', at: ms(2), by: 'auto' }, end(5)] /* a stop a turn's end cleared */];
+    [{ state: 'working', at: ms(-5), by: 'auto' }] /* heartbeats only */, cut([end(5)]) /* does not reach back */];
   for (const hist of unknown) {
     const r = read(hist);
     assert.equal(r.unsure, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
     assert.match(r.words, /^cannot tell: /);
+    assert.equal(ac.lines([r], 30).code, 4);
   }
-  for (const hist of [[end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }], [end(-60), start(1), { state: 'blocked', at: ms(2), by: 'auto' }]]) {
+  // A wait standing (a provider stop, or the agent's own question): on main this was "No answer", exit 1, and it stays
+  // one. Kosmos cannot say a turn did not end, and the words do not; an agent stopped or waiting is one to look at.
+  for (const hist of [[end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }], [end(-60), start(1), { state: 'blocked', at: ms(2), by: 'auto' }],
+    [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]]) {
     const r = read(hist);
-    assert.equal(r.unsure, undefined, 'a stopped agent is hidden as unknown: ' + JSON.stringify(r));
+    assert.equal(r.unsure, undefined, 'a stopped or waiting agent is hidden as unknown: ' + JSON.stringify(r));
     assert.equal(r.kind, 'waiting');
-    assert.match(r.words, /^no answer: a provider failure stopped it/);
+    assert.match(r.words, /^no answer seen: it had a question or a block standing/);
     assert.equal(ac.lines([r], 30).code, 1);
   }
   // The control: the same reader on an ordinary missing answer and an ordinary answer.
