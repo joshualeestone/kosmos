@@ -966,3 +966,25 @@ test('kosmos#10029: a running agent with no usable pid says it is running, not t
     reset(name);
   }
 });
+
+test('kosmos#10029: an async restart where only part of its tree was refused does not say "Nothing was changed"', async () => {
+  const name = 'winrschild';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 77) has been terminated.', stderr: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /Windows would not let us close part of it\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
