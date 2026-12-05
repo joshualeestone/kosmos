@@ -102,7 +102,7 @@ test('kosmos#7246 slice 2: install/kosmos says when a post left members quiet, a
   assert.doesNotMatch(nested.stdout, /fake reason/, 'round 3: a nested because was printed as the board\'s');
 });
 
-test('kosmos#7246 round 5: a post that woke no one says so, and a folded retry of a quiet post never says everyone has it', { skip: SKIP_POSIX_SHELL }, async () => {
+test('kosmos#7246 round 5: a post that woke no agent says so (kosmos#9938: and that the person can still read it), and a folded retry of a quiet post never says everyone has it', { skip: SKIP_POSIX_SHELL }, async () => {
   const none = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'quiet', april: 'quiet' } });
   assert.match(none.stdout, /Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To reach someone/);
   const dup = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
