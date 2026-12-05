@@ -738,7 +738,8 @@ test('kosmos#7451: a close whose process is still there after the kill says "sti
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /so it is still going\. You can put it back/, 'nothing between "still going" and the way back');
+    // kosmos#10029: one look straight after a kill that said it worked is not proof it survived: "may".
+    assert.match(out.because, /so it may still be going\. You can put it back/, 'nothing between "still going" and the way back');
     assert.doesNotMatch(out.because, /still running after we asked/);
   } finally {
     stop.setOwnPids(null);
@@ -958,7 +959,7 @@ test('kosmos#10029: a running agent with no usable pid says it is running, not t
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /we could not shut it down, so it is still going\. It is running, but we could not find which program it is\. /);
+    assert.match(out.because, /we could not shut it down, so it is still going\. We could not find which program on this computer it is\. /);
     assert.doesNotMatch(out.because, /could not check/);
   } finally {
     stop.setOwnPids(null);
@@ -1001,7 +1002,7 @@ test('kosmos#10029: an async restart where the kill said it worked but one look 
   try {
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /is still running the older instructions\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+    assert.match(out.because, /may still be running the older instructions\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
@@ -1020,7 +1021,7 @@ test('kosmos#10029: an async restart of a running agent with no usable pid says 
   try {
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /so it is still running the older instructions\. It is running, but we could not find which program it is\. Nothing was changed\.$/);
+    assert.match(out.because, /so it is still running the older instructions\. We could not find which program on this computer it is\. Nothing was changed\.$/);
   } finally {
     stop.setOwnPids(null);
     reset(name);

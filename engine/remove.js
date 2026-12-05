@@ -950,12 +950,14 @@ function sessionOps(platform, tmuxBin) {
        A caller that reuses one sessionOps (worldstarts.js) therefore never reads an earlier agent's reason. */
     /* kosmos#10029: `unread`: the list of running agents could not be read, so no close was even tried. */
     /* `mayHaveClosed`: taskkill may have landed (no clear answer, or only part of its tree refused), so a restart
-       cannot say "Nothing was changed". True from `begin` until `keep` reads a result, so a close that throws says so. */
+       cannot say "Nothing was changed". */
     const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
-    const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = true; };
+    /* `mayHaveClosed` starts false: a close that throws (the live read rejecting, in practice; the taskkill runner
+       answers rather than throws) tried nothing, so "Nothing was changed" stays true. */
+    const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
-      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true);
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true || r.stillRunning === true);
       ops.unread = failed && r.unknown === true;
       /* stillRunning too: taskkill said it ended the tree and one look straight after still saw the pid (a codex
          agent's pid is its supervisor, which nothing restarts), so the close may well have landed. */
@@ -2678,7 +2680,8 @@ function* restartSteps(name, cause, platform, startIfDead) {
       because: (sops.unread ? `we could not check what is running on this computer, so ${shown} may still be running the older instructions. `
         : `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`)   // kosmos#7451
         /* kosmos#10029: when the close may have landed, "Nothing was changed" could be false: the agent may be stopped
-           (and not restarted, for a codex agent) or resumed on its old command line. switchRestartWhy keeps this tail. */
+           (and not restarted, for a codex agent) or resumed on its old command line. switchRestartWhy drops it for a
+           switch, which gives its own next step, and keeps it for the plain restart route. */
         + (sops.mayHaveClosed ? RESTART_MAY_HAVE_CLOSED : RESTART_CHANGED_NOTHING),
     };
   }
