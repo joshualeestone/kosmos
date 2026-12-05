@@ -33,9 +33,19 @@ object ChatDrafts {
 /** kosmos#8046 slice 3: the chat's poller, wired to the network and to the WebView's cookie jar (the Mac's gate session,
  *  put there by the sign-in's letBoardIn), as rememberAgentsPoller. */
 @Composable
-fun rememberChatPoller(mac: String, session: String): ChatPoller = remember(mac, session) {
+fun rememberChatPoller(mac: String, session: String): ChatPoller = remember(mac, session) { ChatPollers.get(mac, session) }
+
+/** One poller per Mac and agent for the app's process, so a rotation (the activity rebuilt) keeps the conversation and
+ *  the phone-sent messages, a failed one included, as BoardClient keeps them on the iPhone. [clear] goes with drafts. */
+object ChatPollers {
+    private val pollers = HashMap<String, ChatPoller>()
+    fun get(mac: String, session: String): ChatPoller = pollers.getOrPut("$mac|$session") { make(mac, session) }
+    fun clear() = pollers.clear()
+}
+
+private fun make(mac: String, session: String): ChatPoller {
     val net = UrlBoardNet()
-    ChatPoller(
+    return ChatPoller(
         mac = mac, session = session,
         net = { r -> withContext(Dispatchers.IO) { net.send(r) } },
         cookie = { withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) } },
@@ -86,7 +96,7 @@ fun ChatHost(
     }
     ChatScreen(
         name = name, state = state, draft = draft,
-        onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it) },
+        onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
         onSend = { poller.send(it) },
         onRetryPending = { poller.retryPending(it) },
         onRetryRow = { poller.retryRow(it) },

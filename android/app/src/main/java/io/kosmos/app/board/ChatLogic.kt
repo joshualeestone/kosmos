@@ -510,6 +510,6 @@ object Chat {
         return out
     }
 
-    /** The links a message shows, in order (for TalkBack's actions). */
+    /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
 }

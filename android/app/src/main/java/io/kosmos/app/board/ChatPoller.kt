@@ -50,6 +50,10 @@ class ChatPoller(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
     private var nextId = 0
+    /** Reads are numbered as they start; an answer is applied only if no later-started read has been applied already,
+     *  so the loop's read and a Try again's read can overlap without an older answer putting back an older conversation. */
+    private var readsStarted = 0
+    private var readApplied = 0
 
     /** Reads until cancelled (the chat closed, the app in the background) or the session ends. */
     suspend fun run() {
@@ -67,11 +71,14 @@ class ChatPoller(
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. */
     suspend fun readOnce(): Boolean {
+        val n = ++readsStarted
         val s = _state.value
         val (tail, tag) = Chat.threadAsk(s.fullRead, s.thread != null, s.etag)
         val request = Chat.threadRequest(mac, session, cookie(), tail, tag)
         val read = if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(net(request))
         coroutineContext.ensureActive()
+        if (n < readApplied) return false
+        readApplied = n
         apply(read, wholeWindow = tail == null)
         return tail != null && read is Chat.ThreadRead.Got
     }
@@ -113,8 +120,12 @@ class ChatPoller(
     private suspend fun deliver(id: String, text: String) {
         try {
             val request = Chat.sendRequest(mac, session, cookie(), text)
-            val result = if (request == null) Chat.SendResult.NoAnswer else Chat.sendResult(net(request))
+            val reply = request?.let { net(it) }
+            val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
             settleSend(id, Chat.pendingState(result))
+            // An ended session on a send hands back to the board as a read's does, rather than inviting Try again against
+            // it (the iPhone reads it as a refusal; here the board page signs in again).
+            if (reply != null && Agents.sessionEnded(reply.status, reply.contentType)) _state.value = _state.value.copy(signedOut = true)
         } catch (e: kotlinx.coroutines.CancellationException) {
             settleSend(id, Chat.PendingState.Failed(null))
             throw e
@@ -150,6 +161,9 @@ class ChatPoller(
         }
     }
 
+    /** The line above the box goes once the person types again. */
+    fun clearNote() { if (_state.value.note != null) _state.value = _state.value.copy(note = null) }
+
     /** Delete a phone-sent message that failed, or one taken that no read has matched. */
     fun delete(id: String) {
         val s = _state.value
@@ -162,7 +176,12 @@ class ChatPoller(
         val at = row.atRaw ?: return
         // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
         // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
-        val request = Chat.retryRequest(mac, session, cookie(), row.text, at) ?: return
+        val request = Chat.retryRequest(mac, session, cookie(), row.text, at)
+        if (request == null) {
+            // No gate session to send it with: said, as the iPhone's refused Try again says it.
+            _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))
+            return
+        }
         val s = _state.value
         val line = Chat.failedLine(row, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return

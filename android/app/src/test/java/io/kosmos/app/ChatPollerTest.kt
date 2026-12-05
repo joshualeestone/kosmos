@@ -194,6 +194,42 @@ class ChatPollerTest {
         assertEquals(Chat.PendingState.Taken, p.state.value.pending.single().state)
     }
 
+    @Test fun anOlderReadLandingAfterANewerOneChangesNothing() = runBlocking {
+        val slow = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+        var first = true
+        val net: suspend (BoardRequest) -> BoardReply = { if (first) { first = false; slow.await() } else thread("a", "b", etag = "new") }
+        val p = ChatPoller(mac, "dana", net, { "tok" })
+        val older = launch { p.readOnce() }   // starts first, answers last
+        kotlinx.coroutines.yield()
+        p.readOnce()                          // starts second, answers first
+        slow.complete(thread("a", etag = "old")); older.join()
+        assertEquals("new", p.state.value.etag)
+        assertEquals(listOf("a", "b"), p.state.value.thread!!.rows.map { it.text })
+    }
+
+    @Test fun anEndedSessionOnASendHandsBack() = runBlocking {
+        val m = Mac(BoardReply(200, null, contentType = "text/html"))
+        val p = poller(m)
+        p.send("hi")
+        assertTrue(p.state.value.signedOut)
+        assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
+    }
+
+    @Test fun tryAgainOnARowWithNoSessionSaysSo() = runBlocking {
+        val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
+        var cookie: String? = "tok"
+        val m = Mac(failed)
+        val p = ChatPoller(mac, "dana", m.net, { cookie })
+        p.readOnce()
+        cookie = null
+        p.retryRow(p.state.value.thread!!.rows.single())
+        assertEquals("We could not send it again.", p.state.value.note)
+        assertTrue(m.asked.none { it.method == "POST" })
+        p.clearNote()
+        assertNull(p.state.value.note)
+    }
+
     @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {
         val m = Mac(BoardReply(409, mapOf("error" to "busy"), contentType = json))
         val p = poller(m)

@@ -143,8 +143,8 @@ fun ChatScreen(
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (state.refused != null || state.notAnswering) Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
-                        else Loading(p)
+                        if (state.loading) Loading(p)
+                        else Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
                     for (pending in state.pending) SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,
