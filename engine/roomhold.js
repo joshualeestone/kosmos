@@ -749,18 +749,13 @@ async function flushDigests(roster, { readReport, now, decayMs, deliver, shownOf
   return out;
 }
 
-/* #4588 PR B: the retry for posts held while an Antigravity agent was paused on the shared Google quota. Its idle
-   report can come while its own timers are still held (the pool refills one agent at a time), and then the idle flush
-   is held too and its ids are put back, with no further idle report until the agent's next turn. So once a minute,
-   each of our antigravity agents that still holds posts and is not in a fresh `working` turn is flushed through the
-   same gated path (a held verdict puts the ids back again). `isAgy` picks those cards; #5805 adds a Claude member
-   holding an ask a usage limit kept (see the loop), and #6256 a project holding a post that text in a Claude member's
-   input box held, once the box reads empty (see the loop). Every other #4624 hold is exactly as before. Never throws. */
 /* kosmos#9486: does any member hold a post at all? flushReleased tells nothing unless one does (every path starts from
    heldIn), so the board's minute sweep asks this first and takes its whole-board snapshot only then. A held file is
    `<safeKey>.json`, and safeKey strips dots, so the `.told.json` files are never counted. Read the same way
    heldProjects reads them. A directory that cannot be listed (other than missing) answers true: the sweep then reads,
-   as it always did. */
+   as it always did. While nothing is held, the tidying flushReleased does on the way (stale .cap / .paused notes, the
+   in-memory input notes) waits until something is held again; those notes name posts that are gone, so they tell
+   nothing either way. */
 function anyHeld() {
   let names;
   try { names = fs.readdirSync(dir()); }
@@ -771,6 +766,13 @@ function anyHeld() {
   }
   return false;
 }
+/* #4588 PR B: the retry for posts held while an Antigravity agent was paused on the shared Google quota. Its idle
+   report can come while its own timers are still held (the pool refills one agent at a time), and then the idle flush
+   is held too and its ids are put back, with no further idle report until the agent's next turn. So once a minute,
+   each of our antigravity agents that still holds posts and is not in a fresh `working` turn is flushed through the
+   same gated path (a held verdict puts the ids back again). `isAgy` picks those cards; #5805 adds a Claude member
+   holding an ask a usage limit kept (see the loop), and #6256 a project holding a post that text in a Claude member's
+   input box held, once the box reads empty (see the loop). Every other #4624 hold is exactly as before. Never throws. */
 async function flushReleased(roster, { isAgy, isLimitable, readReport, now, decayMs, deliver, shownOf, DELIVERY, env, stale, afterOf, boxEmpty, modeOf }) {
   const out = [];
   if (off(env)) return out;

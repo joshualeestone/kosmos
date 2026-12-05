@@ -32458,8 +32458,9 @@ function start(port = PORT) {
         /* #4588 PR B: room posts held for an Antigravity agent while the shared Google quota was out are told once
            its timers are released (engine/roomhold.js flushReleased), when no idle report arrives to flush them. */
         /* kosmos#9486: only when a member holds a post (roomhold.anyHeld); otherwise it tells nothing and the snapshot
-           is wasted. */
-        if (roomhold.anyHeld()) try {
+           is wasted. Inside the try, so even a throwing check leaves the rest of this timer running. */
+        try {
+          if (!roomhold.anyHeld()) throw null;   // nothing held: no snapshot (the catch below is the skip)
           const r = safeRoster();
           roomhold.flushReleased(r, {
             isAgy: (c) => c.runner === 'antigravity' && c.isNamedOurs !== false,
