@@ -41,7 +41,7 @@ test('the default sign-in is read even when AI Models does not list it; dropped 
   assert.deepStrictEqual(sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }], { realHome: '/h' }).map((r) => r.account), ['default', 'x']);
   // unlisted and unreadable: no default sign-in on this machine, so no row (review 2: not cannot-tell forever)
   const kc = fakeKeychain({ '/h/.claude-x': cred(NOW + 30 * 24 * H) });
-  const none = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }], { realHome: '/h' }), now: NOW, readCred: kc.readCred });
+  const none = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }], { realHome: '/h' }), now: NOW, readCred: kc.readCred, entryExists: () => false });
   assert.deepStrictEqual([none.accounts.map((a) => a.account), none.worst], [['x'], 'ok']);
   // unlisted but readable (the 12-05 case: an ended default with no account record): read and told
   const kc2 = fakeKeychain({ DEFAULT: cred(NOW - H) });
@@ -153,7 +153,7 @@ test('arguments: --warn-days takes a whole number; anything unknown is refused w
 
 test('main: prints the report and returns the exit code; the accounts list and output are seams', () => {
   const said = [];
-  const code = sd.main(['--json', '--warn-days', '0'], { out: (t) => said.push(t), err: () => {}, list: () => [], pinned: () => '', readCred: () => null });
+  const code = sd.main(['--json', '--warn-days', '0'], { out: (t) => said.push(t), err: () => {}, list: () => [], pinned: () => '', readCred: () => null, entryExists: () => false });
   assert.strictEqual(code, 2);   // no default sign-in and nothing listed: no accounts, so cannot tell
   const r = JSON.parse(said[0]);
   assert.deepStrictEqual([r.schema, r.warnDays, r.worst, r.accounts.length], [1, 0, 'unreadable', 0]);
@@ -186,14 +186,17 @@ test('a failure inside the read is exit 2 with one line, and no message text (it
 /* Privacy (Splinter 12-05): the reader runs only when a person or our own job calls it, so nothing else may mention it.
  * Review 2: every file of every type in the repository is read (the extensionless `kosmos` command, shell, HTML, the
  * Windows and Linux builders' inputs), for either spelling, so a require, a spawn by path or a CLI verb all show.
- * Only the reader, its tools/ wrapper, tests and the .claude/ plan notes may name it. Not covered: a name built at run
+ * Only the reader, its tools/ wrapper, tests and the .claude/plans/ notes may name it (review 7: not hooks, skills or
+ * settings under .claude/, which can run commands). Not covered: a name built at run
  * time from pieces ('signin' + 'dates'); a reviewer reads for that. */
-const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/');
+const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/plans/');
 function filesNaming(root, pattern) {
   const fs = require('fs');
   const found = [];
   (function walk(dir, rel) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }   // review 7: another test's temp dir, gone mid-walk
+    for (const e of entries) {
       const r = rel ? rel + '/' + e.name : e.name;
       if (e.name === 'node_modules' || e.name === '.git' || e.isSymbolicLink()) continue;   // .git: a worktree's is a file naming its branch
       if (e.isDirectory()) { walk(path.join(dir, e.name), r); continue; }
@@ -234,7 +237,7 @@ test('pinnedDefault asks tmux quietly: a pin is read, none is empty, and tmux\'s
     assert.strictEqual(sd.pinnedDefault(), '');
     // the stderr line: run the same ask in a child and read what it printed
     const r = spawnSync(process.execPath, ['-e', "require(" + JSON.stringify(path.join(__dirname, 'engine', 'signindates.js')) + ").pinnedDefault()"],
-      { encoding: 'utf8', env: { ...process.env, AGENT_WORKFORCE_TMUX_BIN: noneBin } });
+      { encoding: 'utf8', env: (({ NODE_OPTIONS, ...rest }) => ({ ...rest, AGENT_WORKFORCE_TMUX_BIN: noneBin }))(process.env) });   // review 7: no NODE_OPTIONS warnings on stderr
     assert.strictEqual(r.stderr, '');
     // control: the stub really does print it, so an empty stderr above is the reader keeping it out
     assert.match(spawnSync(noneBin, [], { encoding: 'utf8' }).stderr, /unknown variable/);
@@ -306,7 +309,7 @@ test('review 4: a pin naming a LISTED account whose entry cannot be read keeps t
     [[['b', 'ok'], ['default', 'unreadable']], 'unreadable', 2]);
   // control: a pin naming an UNLISTED folder that cannot be read is still dropped (no such sign-in here)
   const r2 = sd.readSigninDates({ rows: sd.rowsToRead(list, { pinned: '/h/.claude-gone', realHome: '/h' }), now: NOW,
-    readCred: fakeKeychain({ '/h/.claude-work1': cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(NOW + 30 * 24 * H) }).readCred });
+    readCred: fakeKeychain({ '/h/.claude-work1': cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(NOW + 30 * 24 * H) }).readCred, entryExists: () => false });
   assert.deepStrictEqual(r2.accounts.map((a) => a.account), ['work1', 'b']);
 });
 
@@ -369,4 +372,33 @@ test('review 6: the real-home check holds with a drive letter (Windows path.reso
   const rows = sd.rowsToRead([{ dir: path.resolve('/h/.claude'), isDefault: true }], { pinned: '/h/.claude-work1', realHome });
   assert.strictEqual(rows[0].ccd, '/h/.claude-work1');
   assert.strictEqual(sd.rowsToRead([{ dir: '/h/.claude', isDefault: true }], { pinned: '', realHome: '/h' })[0].ccd, undefined);
+});
+
+test('review 7: an unlisted default whose read FAILED (a dialog timed out, a denied read) is cannot-tell, never dropped into a false ok', () => {
+  const list = [{ dir: '/h/.claude-work1', label: 'work1' }];   // the 12-05 shape: the default is not listed
+  const kc = fakeKeychain({ '/h/.claude-work1': cred(NOW + 30 * 24 * H) });   // the default's read returns nothing
+  const asked = [];
+  const run = (answer) => sd.readSigninDates({ rows: sd.rowsToRead(list, { realHome: '/h' }), now: NOW, readCred: kc.readCred,
+    entryExists: (ccd) => { asked.push(ccd); return answer; } });
+  for (const answer of [true, null]) {   // the entry is there but unreadable, or its existence cannot be told
+    const r = run(answer);
+    assert.deepStrictEqual([r.accounts.map((a) => [a.account, a.state]), sd.exitCodeFor(r.worst)], [[['work1', 'ok'], ['default', 'unreadable']], 2], String(answer));
+  }
+  const gone = run(false);   // proven absent: no default sign-in on this machine
+  assert.deepStrictEqual([gone.accounts.map((a) => a.account), sd.exitCodeFor(gone.worst)], [['work1'], 0]);
+  assert.deepStrictEqual(asked, [undefined, undefined, undefined]);   // asked about the bare entry, the one the default reads
+  // a caller with a stand-in readCred and no entryExists can never prove absence: the row is kept
+  const kept = sd.readSigninDates({ rows: sd.rowsToRead(list, { realHome: '/h' }), now: NOW, readCred: kc.readCred });
+  assert.strictEqual(kept.accounts.length, 2);
+});
+
+test('review 7: entryExistsDefault off macOS: a missing credentials file is absent, a present one exists', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-exists-'));
+  try {
+    assert.strictEqual(sd.entryExistsDefault(dir, { platform: 'linux' }), false);
+    fs.writeFileSync(path.join(dir, '.credentials.json'), '{}');
+    assert.strictEqual(sd.entryExistsDefault(dir, { platform: 'linux' }), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

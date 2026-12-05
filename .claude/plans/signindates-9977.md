@@ -34,9 +34,14 @@ sentence.
 - Weakest premise: that a launchd job in the logged-in session reads the keychain with no dialog on every gate
   machine. Measured on the fleet Mac (8 accounts, 11 to 14 ms each, no dialog). If a dialog does come, the 5 s cap
   turns it into "unreadable". That was measured with a stand-in that never answers: 5002 to 5004 ms, exit 2.
+- Second keychain call (review 7), Splinter's condition 2: to tell "no default sign-in" from "the read failed", an
+  unlisted default that reads nothing is checked with `security find-generic-password -s <service>` WITHOUT -w: the
+  item's attributes only, no secret, so no ACL prompt. Measured on this Mac 12-05: present 25 ms exit 0, absent 29 ms
+  exit 44, no SecurityAgent. Same 5 s cap; its output is discarded. Only exit 44 drops the row; anything else keeps it
+  as cannot-tell.
 
 ## Proof so far
-- tools.signin-dates-9977.test.js: 23 tests (33 with engine.reachable and tmpscope-first), all green after review round 5.
+- tools.signin-dates-9977.test.js: 27 tests (37 with engine.reachable and tmpscope-first), all green after review round 7.
 - pre-pr on 87332fe504: one red (tmpscope-first, the new test file), fixed in e3f431746d.
 
 ## Review rounds
