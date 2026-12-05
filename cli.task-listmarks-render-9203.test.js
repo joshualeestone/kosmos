@@ -95,7 +95,7 @@ const FIXTURES = [
   { onHold: true, onHoldUntil: { at: '2000-01-01 09:00' }, holdUntilMet: true, onHoldByPerson: true, onHoldForPerson: true },
   { builtAt: BUILT },
   { builtAt: BUILT, builtWaitingOn: 'person', projectPaused: true, seenByPerson: '2026-11-21T10:00:00.000Z' },
-  { builtAt: BUILT, builtWaitingOn: 'review', seenByPerson: null },
+  { builtAt: BUILT, builtWaitingOn: 'review', seenByPerson: null, builtInputAt: '2026-11-22T10:00:00.000Z' },   // kosmos#9945: new input since built
   { builtAt: BUILT, builtWaitingOn: 'release', builtByPerson: true, seenByPerson: null },
   { builtAt: BUILT, builtForCaller: false, projectPaused: true },
   { builtAt: BUILT, builtFingerprint: FP, builtFingerprintBy: 'otto', builtFiles: [{ fingerprint: FP }, { fingerprint: FP }], builtFilesAt: BUILT },

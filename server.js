@@ -26301,7 +26301,7 @@ const server = http.createServer(async (req, res) => {
         return twice; })() : null;
       const activityOf = listing ? (t) => {
         if (!t) return t;
-        const extra = { lastActivityAt: tasks.lastActivityOf(t.projectId, t) || null };
+        const extra = { lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtRead.get(String(t.projectId) + '\u0000' + String(t.number))) || null };   // kosmos#9945: a marked row's transcript is read once
         if (t.onHold === true && t.onHoldUntil) {
           // No project found, or one id stored twice (#8577): no answer at all, never a guess, which could read a hold on
           // a task as met because the task is not in the record it was checked against.
@@ -26310,7 +26310,27 @@ const server = http.createServer(async (req, res) => {
         }
         return Object.assign({}, t, extra);
       } : (t) => t;
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
+      /* kosmos#9945 slice 2: on the lists that already pay a read per row, when new input last arrived on a row since
+         its latest built mark (tasks.builtInputSinceOf, the Tasks view's own rule), so the list can print "new input
+         since built": the built list (state=built: --built and --state built, which read a seen file per row) and the
+         across lists (--all, --mine and one project's own, which read each open row's transcript for its last
+         activity). One transcript read per row that carries a mark and is not closed; on an across row the same read
+         serves its last activity, so that row is still read once. The plain long list and the View-all door still read
+         no transcript and carry no such field (slice 1's rule, pinned in server.tasks-builtinput-9945.test.js). The
+         field is left out when there is none, and anything the read throws says nothing. */
+      const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
+      const inputOn = listOnly === 'built' || listing;
+      const inputOf = (t) => {
+        if (!inputOn || !t || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
+        let events = null;
+        try { events = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { events = null; }
+        if (!events) return t;
+        builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
+        let at = null;
+        try { at = tasks.builtInputSinceOf(t, events); } catch { at = null; }
+        return at ? Object.assign({}, t, { builtInputAt: at }) : t;
+      };
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(inputOf).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives
