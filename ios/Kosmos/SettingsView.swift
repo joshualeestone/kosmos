@@ -38,6 +38,7 @@ struct SettingsView: View {
     }
 
     @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833
+    @AppStorage(RoomView.earlierListKey) private var roomsEarlier = false   // kosmos#9644: rooms back on the old list
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
@@ -371,6 +372,15 @@ struct SettingsView: View {
         Section {
             Toggle(Board.diagnosticsSwitchWord, isOn: $showDiagnostics).foregroundColor(Palette.primary)
                 .accessibilityIdentifier("settings-show-diagnostics")
+            // kosmos#9644: shown only while diagnostics are, so it never reads as a list switch to everyone (kosmos#9857).
+            // Left on when diagnostics are turned off again, it still holds: the row shows again to turn it off.
+            if showDiagnostics {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(Board.roomsEarlierWord, isOn: $roomsEarlier).foregroundColor(Palette.primary)
+                        .accessibilityIdentifier("settings-rooms-earlier")
+                    Text(Board.roomsEarlierFooter).font(.footnote).foregroundColor(Palette.secondary)
+                }
+            }
         } header: {
             Text("Diagnostics")
         } footer: {
