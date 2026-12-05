@@ -2640,6 +2640,12 @@ do {
     // scroll view in the file that names the rule is the mention list, which never does.
     check(room.contains("            .scrollDismissesKeyboard(.interactively)\n"), "kosmos#9964: a drag on a room's posts takes the keyboard down")
     check(room.components(separatedBy: ".scrollDismissesKeyboard(.interactively)").count == 2, "kosmos#9964: on the posts' list only")
+    // kosmos#9644, the stopgap after the person's own post (Board.ownSendPullsToEnd, checked in the main suite): the send
+    // is remembered with the scroll count, two later looks and a new newest post go back to the newest while it is fresh.
+    check(room.contains("ownSend = (Date(), personScrolls)"), "kosmos#9644: a send remembers when, and the person's scrolls so far")
+    check(room.contains("if ownSendFresh && !atBottom { ChatView.trace(\"room: own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a send's move that landed short is made again")
+    check(room.contains("else if ownSendFresh { ChatView.trace(\"room: own send confirmed, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: the confirmed post is gone to when the end was not showing")
+    check(room.contains(".onChange(of: roomScrolling) { s in if s { endJumps &+= 1; personScrolls &+= 1 } }"), "kosmos#9644: the person's scroll ends the pull")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }

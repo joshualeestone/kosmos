@@ -865,6 +865,13 @@ enum Board {
     // kosmos#9644 review 1: the look after a room's posts first arrive waits past the opening retries (they run to 2.3 s,
     // RoomView.endRetries), so an open still settling is not rebuilt; well before the 10 s give-up (blankRingGivesUp).
     static let roomArrivalLook: Double = 2.5
+    // kosmos#9644 (a bounded stopgap, the cause is not established): after the person's own post the room keeps to the
+    // newest until they scroll, for at most this long, and never off screen, in a search or in the archive.
+    static let ownSendWindow: Double = 20
+    static func ownSendPullsToEnd(sinceSend: Double?, scrolledSince: Bool, visible: Bool, searching: Bool, archive: Bool) -> Bool {
+        guard let s = sinceSend else { return false }
+        return s >= 0 && s < ownSendWindow && !scrolledSince && visible && !searching && !archive
+    }
     static func roomBlankRebuilds(visible: Bool, searching: Bool, scrolling: Bool, drawn: Int, posts: Int, rebuilds: Int) -> Bool {
         visible && !searching && !scrolling && drawn == 0 && posts > 0 && rebuilds < 2
     }
