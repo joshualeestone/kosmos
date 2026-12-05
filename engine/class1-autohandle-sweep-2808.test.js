@@ -321,12 +321,15 @@ test('kosmos#9486: confirm -- acted on only while the fresh card still shows the
   } finally { b.restore(); }
 });
 
-test('kosmos#9486: confirm is never asked for an agent with nothing to act on', () => {
-  const b = installBoard([{ name: 'busy', paneState: 'working', report: { state: 'working', because: 'building', auto: true } }]);
+test('kosmos#9486: confirm is asked only for an agent planned for a restart', () => {
+  const b = installBoard([
+    { name: 'busy', paneState: 'working', report: { state: 'working', because: 'building', auto: true } },
+    { name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+  ]);
   try {
-    let asked = 0;
-    class1.sweepOnce({ roster: b.agents, attempts: new Map(), now: 1e6, confirm: () => { asked += 1; return null; }, ...fakeDeps() });
-    assert.equal(asked, 0);
+    const asked = [];
+    class1.sweepOnce({ roster: b.agents, attempts: new Map(), now: 1e6, confirm: (s) => { asked.push(s); return null; }, ...fakeDeps() });
+    assert.deepEqual(asked, [b.keyOf.trustdlg], 'confirm was asked for the wrong agents');
   } finally { b.restore(); }
 });
 
@@ -340,4 +343,24 @@ test('kosmos#9486: the board\'s class-1 timer keeps its gates first, plans on th
   assert.ok(gate > 0 && wait > gate, 'the live-execution gate no longer comes before the reading');
   assert.equal(/safeRoster\(\)/.test(body.slice(0, body.indexOf('confirm:'))), false, 'a blocking read before the plan');
   assert.match(body, /class1autohandle\.sweepOnce\(\{\s*roster,\s*confirm:/);
+});
+
+test('kosmos#9486: confirm -- an escalation is logged only while the fresh card still shows the dialog', () => {
+  const b = installBoard([{ name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const k = b.keyOf.trustdlg;
+    const card = b.agents.find((c) => c.sessionName === k);
+    const spent = () => new Map([[k, [1e6 - 1000, 1e6 - 2000, 1e6 - 3000, 1e6 - 4000, 1e6 - 5000]]]);   // past the loop-guard
+    const logged = [];
+    const plain = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act), ...fakeDeps() });
+    assert.equal(plain.results[0].act, 'escalate', 'CONTROL: these attempts escalate without confirm');
+    logged.length = 0;
+    const answered = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act),
+      confirm: () => ({ ...card, state: 'idle', stateEvidence: null }), ...fakeDeps() });
+    assert.equal(answered.results[0].act, 'wait');
+    assert.deepEqual(logged, [], 'an answered dialog was logged as escalated');
+    const still = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act), confirm: () => card, ...fakeDeps() });
+    assert.equal(still.results[0].act, 'escalate');
+    assert.deepEqual(logged, ['escalate']);
+  } finally { b.restore(); }
 });

@@ -32671,6 +32671,7 @@ function start(port = PORT) {
           const roster = await sweepRosterWait();
           if (!Array.isArray(roster)) return;
           if (!liveExecution.liveExecutionAllowed()) return;   // re-asked after the wait: the gate above stays the gate
+          if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return;   // the brake too (review 1)
           let freshDone = false;
           let fresh = null;
           class1autohandle.sweepOnce({
