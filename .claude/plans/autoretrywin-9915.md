@@ -27,3 +27,8 @@ What would change my mind: a Windows case where begin() answers ok for something
 - NIT (test added): a pressed Update (not automatic) leaves no record; fails with the `opts.auto` guard removed.
 - NIT (accepted, named in the weakest part): a helper that dies before stopping the board leaves the record; the next boot reads it, with a possibly wrong "after its automatic update" line if the person later updated to the same version by hand.
 Tests: the file 6/6; update + policy 296, 291 pass, 2 skipped, 3 failing = update-pause-6620's three, identical on origin/main here. Harness: 0 / 1 / 0 / 1.
+
+## Review round 2 (blind): converged, nothing above NIT
+- NIT (noted): the record is written just after the helper is spawned, before it can stop the board; the gap is nil in practice.
+- NIT (noted): the "pending" half of the guard test also passes on origin/main; it still fails if the windowsBegun guard is removed.
+- NIT (noted): the "landed" test writes its record by hand; the staged-version test covers the writer's half.
