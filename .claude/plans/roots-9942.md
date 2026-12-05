@@ -130,3 +130,14 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
   board started without the CLI; the note says so and it errs toward caution.
 - Live: the tool spawns nothing and writes nothing on a product run and a sandbox run (a logger whose control, the
   --probe-tmux run, logs 2 spawns).
+
+### PigeonPete's loop, round 3 (Sonnet, blind): one BLOCKER, one WARNING, two NITs, all fixed
+- BLOCKER (measured): the Claude folder the BOARD itself reads (engine/status.js configRoots: AGENT_WORKFORCE_CONFIG_ROOT
+  outright, else CLAUDE_CONFIG_DIR) had no row, so a sandbox with this fleet's normal CLAUDE_CONFIG_DIR printed
+  Isolated. It is now a row, real unless it sits in the sandbox's own folders (insideOwn, the rule the socket folder
+  already used). Tests for both variables, their precedence, an own folder (control) and the product. Mutants red.
+- WARNING (measured): any bare AGENT_WORKFORCE_TMUX_BIN name was called the real tmux. Only the name tmux is; another is a
+  program on PATH (agent-supervisor.sh: command -v), so cannot tell, or the probe asks it. Test with a control; mutant red.
+- NIT: a test for a named world the real install does not have (own labels), and one pinning that an own socket folder
+  decides before a launcher re-pick.
+- Live: the product run still exits 0.

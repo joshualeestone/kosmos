@@ -106,6 +106,13 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     add('claude', "the default Claude account's folder the agents use", j.join(kosmosHome, '.claude'),
       'the agents\' HOME (AGENT_WORKFORCE_HOME, else HOME); the board\'s CLAUDE_CONFIG_DIR is not passed to them');
   }
+  /* Round 3 (PigeonPete's loop): the Claude folder the BOARD itself reads and scans for agents (engine/status.js
+     configRoots: AGENT_WORKFORCE_CONFIG_ROOT outright, else CLAUDE_CONFIG_DIR beside the home scan), which is not what
+     the agents get (above). Judged in report(): real unless it sits in the sandbox's own folders. */
+  if (env.AGENT_WORKFORCE_CONFIG_ROOT || env.CLAUDE_CONFIG_DIR) {
+    add('board-claude', "the Claude folder the board itself reads for agents", env.AGENT_WORKFORCE_CONFIG_ROOT || env.CLAUDE_CONFIG_DIR,
+      env.AGENT_WORKFORCE_CONFIG_ROOT ? 'AGENT_WORKFORCE_CONFIG_ROOT' : 'CLAUDE_CONFIG_DIR (scanned when it holds a projects folder)');
+  }
   /* Review 4: the board's OWN home (os.homedir(): USERPROFILE on Windows, HOME elsewhere), which it reads whatever
      AGENT_WORKFORCE_HOME says: the import scan (discover.defaultScanRoots) walks it, and the agents' Claude-folder
      fallback (create.agentClaudeRoot) can read ~/.claude under it. A sandbox that moves AGENT_WORKFORCE_HOME but leaves
@@ -169,14 +176,14 @@ function relation(a, b, platform = process.platform) {
    stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
 /* Review 7: a TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own
    folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
-function ownSocketDir(env, before = env) {
-  const t = env.TMUX_TMPDIR;
-  if (!t) return false;
-  // PigeonPete: the sandbox's folders as set, and as they were before a named Kosmos moved them (worlds.preWorldEnv).
+/* Whether a folder sits in one of the sandbox's own folders: as set, and as they were before a named Kosmos moved them
+   (worlds.preWorldEnv), compared as relation() reads folders (links resolved, case folded on a Mac). */
+function insideOwn(dir, env, before = env) {
+  if (!dir) return false;
   const own = SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean);
-  // Round 1 (PigeonPete's loop): compared as relation() reads folders (links resolved, case folded on a Mac).
-  return own.some((d) => { const r = relation(t, d); return r === 'same' || r === 'inside'; });
+  return own.some((d) => { const r = relation(dir, d); return r === 'same' || r === 'inside'; });
 }
+function ownSocketDir(env, before = env) { return insideOwn(env.TMUX_TMPDIR, env, before); }
 /* Review 8: the Mac/Linux launcher marks a tmux it picked itself (KOSMOS_TMUX_BIN_PICKED=1, and PICKED_AS names the
    value it picked): the engine/status.js rule, and install/kosmos re-picks the REAL tmux whenever the marker is set. */
 function cliRepicks(env) { return env.KOSMOS_TMUX_BIN_PICKED === '1'; }
@@ -197,7 +204,9 @@ function tmuxVerdict(env, probe = null, before = env) {
   if (ownSocketDir(env, before)) return { verdict: 'isolated', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
   if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
   const bin = env.AGENT_WORKFORCE_TMUX_BIN;
-  if (!/[\\/]/.test(bin)) return { verdict: 'real', why: 'a bare name runs the tmux on PATH' };
+  if (bin === 'tmux') return { verdict: 'real', why: 'the bare name tmux runs the tmux on PATH' };
+  /* Another bare name is a program found on PATH (bin/agent-supervisor.sh: command -v), which reading cannot judge. */
+  if (!/[\\/]/.test(bin)) return probe ? probe(env) : { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN names a program on PATH (' + bin + '); reading it cannot say whether it runs the real tmux (run again with --probe-tmux to ask it)' };
   let file = false;
   try { file = fs.statSync(bin).isFile(); } catch { file = false; }
   if (!file) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN names no file, so the tmux on PATH runs' };
@@ -272,6 +281,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform)
       : r.key === 'board-home' ? (() => { const x = relation(r.value, productValue, platform); return x === 'inside' ? null : x; })()
       : (samePath(r.value, productValue, platform) ? 'same' : null);
+    if (r.key === 'board-claude') { const real = !insideOwn(r.value, env, base); return { ...r, realInstall: real, relation: real ? 'outside the sandbox' : null }; }
     return { ...r, realInstall: Boolean(rel), relation: rel };
   });
   const baseRows = inherited ? rootsFor(base, platform, homeUnder) : null;

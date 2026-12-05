@@ -369,3 +369,37 @@ test('kosmos#9942 (PigeonPete round 2): the probe lists the real server on the p
   roots.probeTmux(own, (bin, args, o) => { seen2.push(o.env.TMUX_TMPDIR); return { status: 0, stdout: 'x' }; }, ['/nowhere/real-tmux'], () => true);
   assert.equal(seen2[1], undefined, 'CONTROL: the sandbox\'s own socket folder was used for the real server');
 });
+
+test('kosmos#9942 (PigeonPete round 3): the Claude folder the board itself reads is real unless it sits in the sandbox', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const realish = path.join(roots.accountProfile(), '.claude-some-account');
+  for (const k of ['CLAUDE_CONFIG_DIR', 'AGENT_WORKFORCE_CONFIG_ROOT']) {
+    const r = roots.report({ ...sb, [k]: realish });
+    assert.ok(r.flagged.some((x) => x.key === 'board-claude' && x.value === realish), k + ': ' + JSON.stringify(r.flagged));
+    assert.equal(roots.exitCodeOf(r), 1, k);
+  }
+  // AGENT_WORKFORCE_CONFIG_ROOT wins over CLAUDE_CONFIG_DIR, as engine/status.js configRoots reads them.
+  const both = roots.report({ ...sb, CLAUDE_CONFIG_DIR: realish, AGENT_WORKFORCE_CONFIG_ROOT: path.join(dir, 'home', '.claude') });
+  assert.ok(!both.flagged.some((x) => x.key === 'board-claude'), JSON.stringify(both.flagged));
+  const own = roots.report({ ...sb, CLAUDE_CONFIG_DIR: path.join(dir, 'home', '.claude') });
+  assert.ok(!own.flagged.some((x) => x.key === 'board-claude'), 'CONTROL: a Claude folder inside the sandbox flagged');
+  assert.equal(roots.exitCodeOf(own), 0);
+  assert.ok(!roots.report(roots.withoutSandbox({ ...base, CLAUDE_CONFIG_DIR: realish })).flagged.length, 'the product flagged its own Claude folder');
+});
+
+test('kosmos#9942 (PigeonPete round 3): a bare program name other than tmux cannot be told; tmux itself is real', { skip: WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const noSock = sandboxNoSock(dir);
+  assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'fake-tmux' }).tmux.verdict, 'unknown');
+  assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'tmux' }).tmux.verdict, 'real', 'CONTROL');
+  assert.equal(roots.report({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: 'fake-tmux' }, process.platform, { probeTmux: true, probe: () => ({ verdict: 'isolated', why: 'x' }) }).tmux.verdict, 'isolated', 'the probe was not asked about a bare name');
+  // Its own socket folder decides before a launcher re-pick: a re-picked real tmux on the sandbox's socket is its own server.
+  assert.equal(roots.report({ ...sandboxEnv(dir), KOSMOS_TMUX_BIN_PICKED: '1' }).tmux.verdict, 'isolated');
+});
+
+test('kosmos#9942 (PigeonPete round 3): on a Mac, a sandbox in a named world the real install does not have keeps its own labels', { skip: process.platform !== 'darwin' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const r = roots.report({ ...sandboxEnv(dir), KOSMOS_WORLD: 'zz9942none' });
+  assert.ok(!r.flagged.some((x) => x.key === 'labels') && !r.unknown.some((x) => x.key === 'labels'), JSON.stringify([r.flagged, r.unknown]));
+});
