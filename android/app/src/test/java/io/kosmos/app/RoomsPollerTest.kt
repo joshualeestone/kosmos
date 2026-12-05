@@ -101,6 +101,26 @@ class RoomsPollerTest {
         assertTrue("the list stays up", Rooms.listShown(s))
     }
 
+    @Test fun anEarlierPageThatThrowsShowsTryAgain() = runBlocking {
+        val p = RoomsPoller({ error("the cookie jar is updating") }, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap())
+        setRoom(p, Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap(), 0L))
+        p.loadOlder(mac)   // never throws out to the screen's scope
+        assertTrue("Try again", p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.loadingOlder)
+    }
+
+    @Test fun wordsPostedWhileAnotherIsOnItsWayComeBack() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        val job = launch { p.submit(mac, "spring", "first") }
+        withTimeout(5_000) { while (p.boxes.value["spring"]?.sending != true) yield() }
+        p.submit(mac, "spring", "second")
+        assertEquals("not dropped: back in the box", "second", p.drafts.value["spring"])
+        gate.complete(reply(mapOf("delivery" to mapOf("state" to "placed"))))
+        job.join()
+    }
+
     @Test fun aPostThatThrowsNeverLeavesTheBoxSending() = runBlocking {
         val p = RoomsPoller({ error("the cookie jar is updating") }, { "tok" }, sleep = { yield() })
         p.submit(mac, "spring", "hello")

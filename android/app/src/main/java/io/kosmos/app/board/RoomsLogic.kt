@@ -437,6 +437,8 @@ object Rooms {
     const val listUnreadable = "We cannot read your projects right now."
     const val listUnreadableWhy = "This is not saying you have none, it is saying we cannot see them."
     const val roomUnreadable = "We cannot read this room right now. What is shown may be behind."
+    /** A room never read, whose first read failed: nothing is shown, so nothing is "behind"; the next read tries again. */
+    const val roomFirstUnreadable = "We cannot read this room right now. Trying again."
     const val olderFailed = "We could not load earlier messages. Try again"
 
     /** The iPhone's heldNotice (the board's own words), with when the hold lifts on its own when the Mac said. */

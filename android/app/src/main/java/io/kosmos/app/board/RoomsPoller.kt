@@ -134,7 +134,7 @@ class RoomsPoller(
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
                 // Its answer changes nothing shown; a miss is put right by the next newest post, or the next visit.
-                Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) }   // send answers, never throws
+                guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } }
             }
             waitOrWake()
         }
@@ -178,7 +178,8 @@ class RoomsPoller(
         _room.value = state.copy(loadingOlder = true, olderFailed = false)
         var landed = false
         try {
-            val reply = Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) }
+            // Thrown on the way: status 0, which olderAfterRead shows as Try again.
+            val reply = guarded { Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) } }
             if (gen != macGen) return   // another computer meanwhile: this page is not its room's
             val current = _room.value ?: return
             if (current.project != state.project) return
@@ -196,7 +197,9 @@ class RoomsPoller(
      * never loses the answer.
      */
     suspend fun submit(mac: String, project: String, words: String) {
-        if (_boxes.value[project]?.sending == true || words.isBlank()) return
+        if (words.isBlank()) return
+        // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
+        if (_boxes.value[project]?.sending == true) { giveBack(project, words); return }
         val gen = macGen
         setDraft(project, "")
         setBox(project, Box(sending = true))

@@ -250,7 +250,7 @@ fun RoomScreen(
 ) {
     val p = agentsPalette()
     val context = LocalContext.current
-    val rows = Rooms.drawn(state)
+    val rows = remember(state.rows) { Rooms.drawn(state) }   // not folded again on every key press
     val sending = box.sending
     val line = box.line
     var tooLong by remember(project.id) { mutableStateOf(false) }
@@ -304,6 +304,9 @@ fun RoomScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.rows == null && !state.failed -> AndroidView(modifier = Modifier.align(Alignment.Center), factory = { SweepDots(it) })
+                // Nothing read yet and the first read failed: said in the middle (nothing shown, so nothing "behind").
+                state.rows == null -> Text(Rooms.roomFirstUnreadable, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 rows.isEmpty() && state.rows != null && state.older?.cursor == null -> Text(Rooms.emptyRoom, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(),
@@ -325,8 +328,8 @@ fun RoomScreen(
             }
         }
 
-        if (state.held) Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) })
-        if (state.failed) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (state.held) Box(Modifier.padding(horizontal = 12.dp)) { Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) }) }
+        if (state.failed && state.rows != null) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().background(p.card).padding(8.dp)) {
