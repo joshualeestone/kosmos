@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,7 +52,6 @@ import io.kosmos.app.agents.agentsPalette
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
-import androidx.compose.foundation.layout.PaddingValues
 import io.kosmos.app.sweep.SweepDots
 
 /**
@@ -267,13 +267,18 @@ fun RoomScreen(
     val listState = rememberLazyListState()
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
-    // An empty list is at its top too (a newest page with nothing drawable, and earlier pages to read).
+    // At the top once laid out with the oldest item in view (never before the first layout, which would read an
+    // earlier page on opening).
     val atTop by remember { derivedStateOf {
         val info = listState.layoutInfo
-        info.totalItemsCount == 0 || info.visibleItemsInfo.lastOrNull()?.index == info.totalItemsCount - 1
+        info.visibleItemsInfo.isNotEmpty() && info.visibleItemsInfo.last().index == info.totalItemsCount - 1
     } }
-    // At the top, the earlier page reads by itself; after a failure only Try again reads it.
-    LaunchedEffect(atTop, state.older?.cursor) { if (atTop && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder() }
+    // At the top, the earlier page reads by itself; so does a read room with nothing drawable but earlier pages (no item
+    // to scroll to). After a failure only Try again reads it.
+    val nothingDrawn = state.rows != null && rows.isEmpty()
+    LaunchedEffect(atTop, nothingDrawn, state.older?.cursor) {
+        if ((atTop || nothingDrawn) && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder()
+    }
 
     // A newer post arrived: a list keyed by id stays on the row it showed, so the new one would land out of sight.
     // Brought into view when the person was at the newest post, or when it is their own.

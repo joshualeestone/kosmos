@@ -283,6 +283,11 @@ class RoomsLogicTest {
         assertEquals("You. @cleo kick it off please. Dana has not answered here yet.", Rooms.spoken(waiting, "You", null))
     }
 
+    @Test fun aBlankPostReadAloudSaysNothingRatherThanThrowing() {
+        val blank = rows[1].copy(text = "", unanswered = emptyList())
+        assertEquals("", Rooms.spoken(blank, "", null))
+    }
+
     @Test fun aCountOutOfRangeIsNotRead() {
         val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
         assertEquals("never wrapped round into a wrong count", 0, page.olderCount)

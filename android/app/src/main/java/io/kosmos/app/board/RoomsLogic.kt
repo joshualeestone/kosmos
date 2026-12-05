@@ -396,7 +396,8 @@ object Rooms {
         unverifiedLine.takeIf { r.unverified },
         silenceLine(r),
         time,
-    ).filter { it.isNotBlank() }.reduce { said, next -> said + (if (said.trimEnd().last() in ".!?") " " else ". ") + next }
+    ).filter { it.isNotBlank() }.reduceOrNull { said, next -> said + (if (said.trimEnd().last() in ".!?") " " else ". ") + next }
+        .orEmpty()   // a blank row from the Mac says nothing rather than throwing in composition
 
     /** The iPhone's line under a post (RoomBubble): one sentence per name, as given. */
     fun silenceLine(r: Row): String? =

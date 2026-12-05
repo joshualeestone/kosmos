@@ -94,7 +94,7 @@ fun RoomsHost(
 
     // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
     // Agents tab's hand-back), where the person can sign in again.
-    LaunchedEffect(list.handBack) {
+    LaunchedEffect(list.handBack, projectsTab) {
         if (list.handBack && projectsTab) list.mac?.let { m -> Rooms.boardPage(m, coordinatorHost)?.let(onLoadBoard) }
     }
 

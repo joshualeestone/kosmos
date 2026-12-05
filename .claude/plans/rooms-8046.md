@@ -22,7 +22,8 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
    whether that was posted.", never called a failure).
 4. Back closes the room to the list, and the list to wherever Back went before. Light and dark.
 5. A Board button on the list and in a room opens the board's own Projects page over the tab (in a room, that room:
-   `?tab=projects&project=<id>`, the iPhone's openBoardPage), with Close, Back or a tab press back to the list. This
+   `?tab=projects&project=<id>`, the iPhone's openBoardPage), with Close, Back or a tab press back to where it was
+   opened from (the list, or the open room). This
    is how everything below that this piece does not draw stays reachable, making a project first of all: before this
    piece the Projects tab WAS the board page.
 6. Unit tests on all the pure logic (parsing, merging pages, folding, the post answer, the read loop's steps), a debug
@@ -58,6 +59,11 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   is opened again. It belongs with the archive view, which is not in this piece either.
 - Day lines: a post's time is the clock time only, so a run from another day does not say which day.
 - The iPhone's one automatic retry of a failed earlier page: here the first failure shows Try again.
+- Surviving an Activity recreation (rotation, a dark-mode or locale switch): the poller is held by `remember`, as the
+  Agents tab's is, so the open room and unsent words go with the recreation (a post on its way is given back). Keeping
+  them needs a ViewModel, a new dependency for this app; it belongs with the Agents tab's holder, not one tab alone.
+- `Rooms.macRequest` repeats `Agents.macRequest`, which is private on agents-8046; a test pins the two to the same
+  headers. Follow-up once agents-8046 lands: make the Agents one internal and drop the copy.
 - The project folder's state line (the iPhone's folderState / folderProblem, the board's pjFolderLine): a project whose
   folder is missing or unreadable is listed like any other; the board page says what is wrong with it.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
