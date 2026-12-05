@@ -400,8 +400,11 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
    folder that is a whole drive (a ProgramFiles of C:\) counts as none; and only a value Claude Code would use (bash.exe,
    sh.exe, bash or sh by name) is judged. */
 const BASH_FILE = /^(?:bash|sh)(?:\.exe)?$/i;
-/* kosmos#10020 review 4/5: CLAUDE_CODE_GIT_BASH_PATH as a scheduled-task agent gets it, read NOW, at every scan (a cached
-   logon environment is cold most of the time, and an agent can set its own user values): the registry's system value
+/* kosmos#10020 review 4/5: CLAUDE_CODE_GIT_BASH_PATH as a scheduled-task agent gets it, read at each scan (a cached logon
+   environment is cold most of the time). On Windows a scan runs at board start and when an agent is made, so a value an
+   agent sets in between is seen at the next of those (review 6: the Windows guard already names the agent's shell as not
+   sandboxed, so this is no new gap). Under Constrained Language Mode the read fails and is reported (fail closed, as
+   childenv.js's read does there). The values read: the registry's system value
    (Session Manager\Environment), user value (HKCU\Environment) and per-logon values (HKCU\Volatile Environment and its
    session subkeys, the last and winning layer), each RAW (not expanded). Read through PowerShell as UTF-8 JSON, as
    childenv.js reads the person's environment, because reg.exe prints in the console code page (a non-ASCII path comes

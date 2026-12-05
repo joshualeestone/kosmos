@@ -8,8 +8,8 @@ require('../test-support/tmpscope');
  * Measured on the Windows box (12-05, review 1 of the fix): a bash install runs much more than its own file, all from its
  * own folder: the launcher's usr\bin\bash.exe, msys-2.0.dll, a non-KnownDLL Windows DLL (CRYPTBASE.DLL) placed beside it,
  * the login shell's etc\profile and profile.d, mingw64\bin first on PATH, Cygwin's cyg*.dll. So an install outside the
- * folders a standard account cannot write is reported (the guard then says it is not whole); one under Program Files or
- * Windows needs nothing. Any spelling of the key counts (Windows environment names are case-blind).
+ * folders a standard account cannot write is reported (the guard then says it is not whole); one under the Program Files
+ * folders Windows names needs nothing (nothing under Windows counts). Any spelling of the key counts (case-blind).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
