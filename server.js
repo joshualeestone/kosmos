@@ -26334,7 +26334,10 @@ const server = http.createServer(async (req, res) => {
         if (!events) return t;
         if (listing) builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
         let at = null;
-        try { at = tasks.builtInputSinceOf(t, events); } catch { at = null; }
+        /* Review 4: on the caller's own list (mine=1) its own message or edit is not new input to it, even when a later
+           marker's mark covers it (builtInputSinceOf leaves out only the latest marker's own). Names as mine=1 matches them. */
+        const others = mineCaller ? events.filter((e) => !(e && typeof e.by === 'string' && e.by && heldByCaller(e.by, mineCaller))) : events;
+        try { at = tasks.builtInputSinceOf(t, others); } catch { at = null; }
         return at ? Object.assign({}, t, { builtInputAt: at }) : t;
       };
       sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
