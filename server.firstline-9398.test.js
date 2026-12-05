@@ -113,7 +113,7 @@ test('#9398 CONTROLS: an agent that has taken a turn, a fresh message, another p
   assert.equal(firstLines(await thread('quin')).length, 0, 'an agent with no start report got the line');
 });
 
-test('#9398 not beside a question, and not for an agent that has stopped: "send it again" could not be done', async () => {
+test('#9398 an agent at a question and a stopped agent get no line (their cards are not idle; the route\'s own asking and presence gates are tested on the function)', async () => {
   // LAST in this file: fleet.install replaces the pane source the tests above read.
   const board = fleet.install([
     fleet.agent('ask', { state: 'needs_you' }),
@@ -129,7 +129,7 @@ test('#9398 not beside a question, and not for an agent that has stopped: "send 
     }
     // CONTROL first, same harness and staging: the idle one does get it, so the two below are told apart by state.
     assert.equal(firstLines(await thread('ida')).length, 1, 'the control agent got no line, so the checks below prove nothing');
-    assert.equal(firstLines(await thread('ask')).length, 0, 'the line stood beside a question on the agent\'s screen');
+    assert.equal(firstLines(await thread('ask')).length, 0, 'an agent at a question got the line');
     assert.equal(firstLines(await thread('gone')).length, 0, 'a stopped agent got "send it again"');
   } finally {
     fleet.restore();
