@@ -229,12 +229,13 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
-  # kosmos#9644 slice 1: RoomListUITests (5), a project room on the UIKit list: its newest post stays on screen while
+  # kosmos#9644 slices 1 and 2: RoomListUITests (7), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
   #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
   #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
-  classes="$classes RoomListUITests:5"
+  #   Slice 2: earlier pages land above the reader without moving them, and a reply jumps to the post it answers.
+  classes="$classes RoomListUITests:7"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are
