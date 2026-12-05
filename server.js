@@ -9417,7 +9417,7 @@ const server = http.createServer(async (req, res) => {
          and the first card then refilled it with a blocking list-sessions. Refilled here off the thread once it is over
          SESSION_REFILL_WITHIN_MS old (review 1: a margin, so a card a moment later does not find it aged), and here,
          right after the gather, so everything read below (the removal records too, review 1) is read after the wait. */
-      try { const st = require('./engine/status'); await st.sessionsForGather(Date.now(), { within: st.SESSION_REFILL_WITHIN_MS }); } catch { /* the cards read it as before */ }
+      try { await require('./engine/status').sessionsRefill(); } catch { /* the cards read it as before */ }
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
       // separate record that the agent wrote about itself.

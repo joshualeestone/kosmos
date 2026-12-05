@@ -11210,11 +11210,19 @@ function tmuxSessions() {
  * ⚠️ CACHED FOR A MOMENT, because staleness is computed once per agent and the
  * board polls every five seconds: without this, a fourteen-agent fleet would
  * ask the same question fourteen times a tick. Two seconds is shorter than the
- * poll, so no reading is ever carried across one.
+ * poll, so no reading is ever carried across one. (kosmos#9486 slice 14: a list
+ * read off the thread is stamped when its read returns, so its content can be
+ * that read's time older again; under load that can approach a poll.)
  */
 let SESSION_CACHE = { at: 0, text: null };
 const SESSION_CACHE_MS = 2000;
 const SESSION_REFILL_WITHIN_MS = SESSION_CACHE_MS - 1000;   // kosmos#9486 slice 14: the margin GET /api/status refills with
+/* kosmos#9486 slice 14: GET /api/status's refill. Review 2: behind the same test seam the gather uses, so a test that
+   sets the session source never spawns a list-sessions here (sessionText reads the source first anyway). */
+async function sessionsRefill() {
+  if (sessionSource) return null;
+  return sessionsForGather(Date.now(), { within: SESSION_REFILL_WITHIN_MS });
+}
 
 function sessionText(now) {
   /* 🛑 THE SEAM IS NEVER CACHED. A test that swaps the source and asks again
@@ -11325,7 +11333,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, sessionsForGather /* kosmos#9486 slice 14 */, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

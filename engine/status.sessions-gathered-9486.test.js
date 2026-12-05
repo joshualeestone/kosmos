@@ -266,7 +266,7 @@ test('kosmos#9486 slice 14: the status route refills the session list after its 
   const at = src.indexOf('async function buildStatusBody(');
   assert.ok(at > 0, 'CONTROL: buildStatusBody not found');
   const gather = src.indexOf('await snapshotUnheld(', at);
-  const refill = src.indexOf('await st.sessionsForGather(Date.now(), { within: st.SESSION_REFILL_WITHIN_MS });', at);
+  const refill = src.indexOf("await require('./engine/status').sessionsRefill();", at);
   const cards = src.indexOf('const agents = snap.agents.filter(', at);
   assert.ok(gather > at && cards > gather, 'CONTROL: the gather or the card build moved');
   assert.ok(refill > gather && refill < cards, 'the session list is not refilled between the gather and the cards');
@@ -297,14 +297,13 @@ exit 0
   try {
     await st.sessionsForGather();
     const first = spawned();
-    // Stamped on return: the 0.6 s read is not counted against the list's age, so 1.9 s after the read RETURNED a
-    // plain reader still has it (a start stamp would make it 2.5 s old).
-    offset += 1900;
+    // Stamped on return: the 0.6 s read is not counted against the list's age, so 1.5 s after the read RETURNED a
+    // plain reader still has it (a start stamp would make it 2.1 s old). Review 2: 500 ms of slack for real time.
+    offset += 1500;
     st.sessionStartedAtFromTmux('one-discord');
     assert.equal(spawned(), first, 'the list was stamped when the read began, so it aged during the read');
-    // 1.5 s old: fresh for a plain reader, but within a second of aging, so the route's margin refills it.
-    offset -= 400;
-    await st.sessionsForGather(Date.now(), { within: st.SESSION_REFILL_WITHIN_MS });
+    // About 1.5 s old: fresh for a plain reader, but within a second of aging, so the route's margin refills it.
+    await st.sessionsRefill();
     assert.equal(spawned(), first + 1, 'a list within a second of aging was not refilled by the route');
     // CONTROL: without the margin the same age is served as is.
     offset += 1500;
@@ -315,4 +314,13 @@ exit 0
     if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('kosmos#9486 slice 14 review 2: the route refill honours the session test seam and spawns nothing', async () => {
+  let asked = 0;
+  st.setSessionSource(() => { asked += 1; return SESSIONS; });
+  try {
+    assert.equal(await st.sessionsRefill(), null, 'the refill ran under the test seam');
+    assert.equal(asked, 0, 'the refill read the seam itself: it has nothing to refill there');
+  } finally { st.setSessionSource(null); }
 });
