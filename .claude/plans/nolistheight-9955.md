@@ -46,3 +46,7 @@ conversation body picks one).
    counting a squeeze, which is the defect this card fixes.
    Verified by: the logic tests (the rules, with controls) and a compile; the call sites are SwiftUI views with no unit
    test here, and the simulator is not run on this Mac. The iPhone UI jobs in CI run the chat and room with the keyboard.
+8. A squeeze also ends on a will-show whose frame covers nothing (a hardware keyboard taking over), in the chat and the
+   room. The room's look after a squeeze waits for an active app and uses its own 1 s wait before a rebuild. The chat's
+   "keyboard N" in the diagnostic and the shift report's keyboard flag now read the cover (0 for a frame below the
+   screen), not the raw frame height.

@@ -926,20 +926,20 @@ struct RoomView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // kosmos#7957 (CI, twice on one PR): the hold placed the list by id and the room stayed blank; a second scroll does not help a
-    // list that draws nothing (kosmos#7420), a new one opened at the newest does. A blank screen keeps no place worth holding.
-    // In the chat's order (recoverEmpty): a new list with no anchor, its end asked for once it exists, then one look more, since
-    // a new list that draws nothing never has a row leave. Created already anchored, a long list stayed empty there.
     // kosmos#9955: as the chat's lookAfterSqueeze: up to three looks (1.8 s) for a list still laying out after the keyboard.
     private func roomLookAfterSqueeze(_ proxy: ScrollViewProxy, tries: Int) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard at == roomListEpoch, roomDrawn.isEmpty else { return }
+            guard at == roomListEpoch, roomDrawn.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
             if threadHeight < 1, tries < 2 { roomLookAfterSqueeze(proxy, tries: tries + 1); return }
-            roomBlankLook(proxy, after: 0)
+            roomBlankLook(proxy)   // its own wait (Board.roomBlankLook), so rows drawing late are not rebuilt
         }
     }
 
+    // kosmos#7957 (CI, twice on one PR): the hold placed the list by id and the room stayed blank; a second scroll does not help a
+    // list that draws nothing (kosmos#7420), a new one opened at the newest does. A blank screen keeps no place worth holding.
+    // In the chat's order (recoverEmpty): a new list with no anchor, its end asked for once it exists, then one look more, since
+    // a new list that draws nothing never has a row leave. Created already anchored, a long list stayed empty there.
     private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
@@ -1181,7 +1181,8 @@ struct RoomView: View {
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
                 keepNewestOnKeyboard = visible && holdAtEnd && !searchMode
-                roomKeyboardUp = ChatView.keyboardCover(n) > 0   // kosmos#9955, as the chat reads it
+                let before = roomSqueezed; roomKeyboardUp = ChatView.keyboardCover(n) > 0   // kosmos#9955, as the chat reads it
+                if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }   // a frame that now covers nothing ends it too
                 #if DEBUG
                 // kosmos#7645 review 4: what decided it, so a lost newest post can be read from the trace (the Debug file only:
                 // ring false keeps it out of the shareable diagnostic, where it would push a scroll event out, review 5).
@@ -1841,7 +1842,7 @@ struct RoomView: View {
     @State private var threadHeight: CGFloat = 0
     @State private var roomSqueezeEnded = 0   // kosmos#9955: bumped when a squeeze ends, by the keyboard or the list's height
     private var roomSqueezed: Bool { Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) }
-    @State private var roomKeyboardUp = false   // kosmos#9955: the ring and the keyboard hold's blank look skip a list it leaves no height; will-hide looks again
+    @State private var roomKeyboardUp = false   // kosmos#9955: the ring and every roomBlankLook skip a list it leaves no height; a squeeze ending looks again
     // The rows' own height, measured, so the list is exactly as tall as its rows up to the cap (review 2: a maximum
     // under fixedSize is never offered more than the content, so it capped nothing).
     @State private var mentionRowsHeight: CGFloat = 0

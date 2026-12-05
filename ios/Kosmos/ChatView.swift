@@ -799,7 +799,8 @@ struct ChatView: View {
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
             // kosmos#9955: kept on screen or not, so a keyboard that rose while this chat was kept alive off screen counts.
-            diagKeyboard = Self.keyboardCover(n)
+            let before = squeezed; diagKeyboard = Self.keyboardCover(n)
+            if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }   // a frame that now covers nothing ends it too
             guard visible else { return }
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
@@ -1171,7 +1172,8 @@ struct ChatView: View {
                     kbSettleTick &+= 1
                     // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
                     // say "keep" for the chat on screen, as the handler below that acts on it requires.
-                    diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
+                    let before = squeezed; diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
+                    if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }   // a frame that now covers nothing ends it too
                     guard visible else { keepNewestInView = false; return }
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
