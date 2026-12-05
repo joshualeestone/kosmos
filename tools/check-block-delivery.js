@@ -189,8 +189,8 @@ function entitled(name, agents, text) {
      seats included, is written the stopped lines, so all are entitled. Connected agents (their own folder outside the
      workers folder) are only refreshed, never added to, but they are not in this folder, so this tool never sees them. */
   if (name === 'community') {
-    /* A file holding two community sections is one the refresh refuses to touch (tellAgent: COULD_NOT), so it is
-       named CANNOT TELL rather than counted either way. */
+    /* A file holding two community sections is one the refresh refuses to touch (tellAgent: COULD_NOT). While on or
+       stopped it is named CANNOT TELL; with the switch off the row reads every carrier STALE and does not ask. */
     let ent = agents;
     if (communityMode() === 'on') {
       try {
@@ -290,13 +290,14 @@ for (const name of names) {
   const content = hasContent(name);
   const ent = entitled(name, agents, text);
   /* #9975: the community markers hold either the rules or the stopped lines. While on, an entitled agent counts when its
-     section is not the stopped lines; the wording of the rules is not compared. While stopped, it counts when its section
+     section starts with the rules' own first line and is not the stopped lines; the rest is not compared. While stopped, it counts when its section
      is the stopped lines in the form in force. A carrier that is not entitled stays counted, so it reads STALE. A file
      with two sections is not counted. Switch off, this is skipped and any carrier is STALE. */
   const cmode = name === 'community' ? communityMode() : null;
   if (ent && (cmode === 'on' || cmode === 'stopped-policy' || cmode === 'stopped-family')) {
     const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
     const want = cmode === 'on' ? null : cb.stoppedBody(cmode === 'stopped-family').trim();
+    const head = String(cb.blockBody() || '').split('\n')[0].trim();
     const inner = (t) => {
       const f = projects.findBlock(t, projects.COMMUNITY_START, projects.COMMUNITY_END);
       return f && !f.ambiguous ? t.slice(f.start + projects.COMMUNITY_START.length, f.end - projects.COMMUNITY_END.length).trim() : null;
@@ -304,7 +305,7 @@ for (const name of names) {
     const right = (a) => {
       const got = inner(text[a]);
       if (got === null) return false;
-      return want === null ? !cb.isStoppedSection(text[a]) : got === want;
+      return want === null ? head.length > 0 && got.startsWith(head) && !cb.isStoppedSection(text[a]) : got === want;
     };
     const unsureSet = new Set(ent.unsure || []);
     have = have.filter((a) => !unsureSet.has(a) && (!ent.includes(a) || right(a)));

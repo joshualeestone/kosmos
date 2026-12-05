@@ -26,11 +26,14 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
 - One memoised read (`communityMode`) so `hasContent` and `entitled` cannot disagree.
 - A carrier counts only when its section holds the kind the mode writes (`communityblock.isStoppedSection`):
   the rules while ON, the stopped lines while STOPPED. The wrong kind is UNDELIVERED (challenge-loop iter 1).
-- A file with two community sections is CANNOT TELL, since the refresh refuses to touch it (iter 2).
+- A file with two community sections is CANNOT TELL while on or stopped, since the refresh refuses to touch it
+  (iter 2); with the switch off every carrier reads STALE.
 - The kind check applies to entitled agents only; a carrier that is not entitled (a test seat while ON) is STALE
   whatever its section holds (iter 3). While stopped, the stopped lines must be in the form in force (policy or
   family), since the refresh rewrites the other form.
-- While ON the check is of the KIND of section, not its wording: an agent holding older rules counts as
+- While ON a section counts when it starts with the rules' own first line (from `blockBody()`) and is not the
+  stopped lines, so an empty or placeholder section is UNDELIVERED (iter 5). Beyond that first line it is the
+  KIND of section that is checked, not its wording: an agent holding older rules counts as
   delivered until its next board start. Comparing wording was rejected on #1071 (09-27): every boot-synced
   block is rewritten from source at each board start, so drift is bounded by that.
 - Not covered by an arm: a family's Kosmos itself (orgenroll kind = family); the family FORM is covered.
