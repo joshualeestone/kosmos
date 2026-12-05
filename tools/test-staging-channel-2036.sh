@@ -49,6 +49,10 @@ export AGENT_RC_WANT=0
 # PASS; it prints the snapshot it was handed so a case can check it is a copy of the pointer.
 PLUS_STUB="$T/stub-plus-gate.sh"; printf '#!/usr/bin/env bash\nprintf "plus-gate-arg1:%%s\\n" "${1:-}"\n[ -f "${1:-}" ] && printf "plus-gate-version:%%s\\n" "$(sed -n "s/.*\\"version\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" "$1" | head -1)"\nexit "${PLUS_RC_WANT:-0}"\n' > "$PLUS_STUB"; chmod +x "$PLUS_STUB"
 export KOSMOS_PROMOTE_PLUS_GATE_CMD="bash $PLUS_STUB"
+# #9929: the board-renders record gate. Stubbed too, defaulting to PASS; it prints the snapshot's version.
+RENDER_STUB="$T/stub-render-gate.sh"; printf '#!/usr/bin/env bash\n[ -f "${1:-}" ] && printf "render-gate-version:%%s\\n" "$(sed -n "s/.*\\"version\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" "$1" | head -1)"\nexit "${RENDER_RC_WANT:-0}"\n' > "$RENDER_STUB"; chmod +x "$RENDER_STUB"
+export KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $RENDER_STUB"
+export RENDER_RC_WANT=0
 # #4270: a FOURTH gate, the tunnel handshake with the staged connector. Stubbed too, defaulting to
 # PASS; it prints what it was handed so a case can check it is the staged tarball.
 TUNNEL_STUB="$T/stub-tunnel-gate.sh"; printf '#!/usr/bin/env bash\nprintf "tunnel-gate-args:%%s\\n" "$*"\nexit "${TUNNEL_RC_WANT:-0}"\n' > "$TUNNEL_STUB"; chmod +x "$TUNNEL_STUB"
@@ -501,6 +505,33 @@ out="$(KOSMOS_PLUS_VERIFY_DIR="$LOGD_N" KOSMOS_PROMOTE_PLUS_GATE_CMD="bash $NOIS
 Sp0="$(make_site)"; bash "$PUBLISH" "$Sp0" >/dev/null 2>&1
 out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 PLUS_RC_WANT=0 bash "$PROMOTE" "$Sp0" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && has "$out" "first Kosmos+ sign-in gate PASSED" && has "$out" "plus-gate-version:9.9.9" && [ -f "$Sp0/dist/latest.json" ] && pass "promote: plus gate passes on the snapshot -> promote" || bad "promote plus-gate-0 (rc=$rc, out=$out)"
+
+# ---- the board-renders gate, #9929 ----
+# fail (1) -> refuse, never forceable.
+Sb1="$(make_site)"; bash "$PUBLISH" "$Sb1" >/dev/null 2>&1
+out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=1 bash "$PROMOTE" "$Sb1" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$out" "board-renders gate FAILED" && [ ! -f "$Sb1/dist/latest.json" ] && pass "promote: render gate 1 -> refuse, no promote" || bad "promote render-gate-1 (rc=$rc, out=$out)"
+out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=1 bash "$PROMOTE" "$Sb1" --force --hand-check "$HC8960" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$out" "board-renders gate FAILED (exit 1)" && [ ! -f "$Sb1/dist/latest.json" ] && pass "promote: render gate 1 is NOT forceable" || bad "promote render-gate-1-force (rc=$rc, out=$out)"
+# no record (2) -> WARN and promote, and one line in promote-render-unverified.log naming the build and the reason.
+Sb2="$(make_site)"; bash "$PUBLISH" "$Sb2" >/dev/null 2>&1
+LOGD_B="$T/render-verify-log"; rm -rf "$LOGD_B"
+out="$(KOSMOS_PLUS_VERIFY_DIR="$LOGD_B" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sb2" 2>&1)"; rc=$?
+RLOG="$LOGD_B/promote-render-unverified.log"
+SHA_B="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$Sb2/dist/latest-staging.json")"
+[ "$rc" = 0 ] && has "$out" "WARNING board-renders gate could not confirm" && [ -f "$Sb2/dist/latest.json" ] \
+  && [ "$(grep -c 'version=9.9.9' "$RLOG" 2>/dev/null)" = 1 ] && [ -n "$SHA_B" ] && grep -q "sha256=$SHA_B" "$RLOG" \
+  && grep -q 'reason=render-gate-version:9.9.9' "$RLOG" && has "$out" "NOTE no real browser was shown to run 9.9.9" \
+  && [ ! -f "$LOGD_B/promote-plus-unverified.log" ] \
+  && pass "promote: render gate 2 (no record) -> WARN, promote, one log line of its own" || bad "promote render-gate-2 (rc=$rc, log=$(cat "$RLOG" 2>/dev/null), out=$out)"
+# an unexpected code -> refuse.
+Sb9="$(make_site)"; bash "$PUBLISH" "$Sb9" >/dev/null 2>&1
+out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=127 bash "$PROMOTE" "$Sb9" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$out" "board-renders gate returned an unexpected code (127)" && [ ! -f "$Sb9/dist/latest.json" ] && pass "promote: render gate unexpected code -> refuse" || bad "promote render-gate-127 (rc=$rc, out=$out)"
+# pass (0) -> promote, and the gate was handed the SNAPSHOT.
+Sb0="$(make_site)"; bash "$PUBLISH" "$Sb0" >/dev/null 2>&1
+out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=0 bash "$PROMOTE" "$Sb0" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && has "$out" "board-renders gate PASSED" && has "$out" "render-gate-version:9.9.9" && [ -f "$Sb0/dist/latest.json" ] && pass "promote: render gate passes on the snapshot -> promote" || bad "promote render-gate-0 (rc=$rc, out=$out)"
 
 # THE RACE: the staging pointer changes while a gate runs (a new staging publish lands mid-promote).
 # promote-channel.sh reads every field from ONE snapshot and refuses when the live pointer no longer

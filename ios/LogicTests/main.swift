@@ -5957,6 +5957,13 @@ check(SignIn.Fresh.landing(refusedOn: nil, admittedOn: "mac-b", unchangedForm: t
 check(SignIn.Fresh.landing(refusedOn: "mac-a", admittedOn: "mac-a", unchangedForm: false) == .edited, "fresh landing: the form changed: said, not sent")
 
 section("sign-in: the steps")
+// kosmos#9731: one tap only after a texted second step on an account already on texts.
+check(SignIn.oneTapAllow(secondKind: "sms", setUpNow: false), "a texted second step: press Allow on the computer")
+check(!SignIn.oneTapAllow(secondKind: "sms", setUpNow: true), "texts set up during this sign-in: match the code as before")
+check(!SignIn.oneTapAllow(secondKind: "totp", setUpNow: false), "an authenticator's second step: match the code as before")
+check(!SignIn.oneTapAllow(secondKind: "", setUpNow: false), "no kind: match the code as before")
+check(SignIn.allowCodeAside("K7-3M") == "If your computer shows a code, it is K7-3M.", "the code, small, for a computer that still shows one")
+check(!SignIn.allowOneTap.contains("\u{2014}") && !SignIn.allowCodeAside("1").contains("\u{2014}"), "no em dash")
 let s1 = SignIn.Session(token: "t", deviceStatus: .pending, matchCode: "AB12", hasComputer: true)
 check(SignIn.next(after: .signedIn(s1), email: "e").step == .allow(matchCode: "AB12", hasComputer: true) && SignIn.next(after: .signedIn(s1), email: "e").session == s1, "pending: the session is handed over, and the Allow is waited for")
 check(SignIn.next(after: .signedIn(.init(token: "t", deviceStatus: .denied, matchCode: nil, hasComputer: true)), email: "e").step == .denied(asking: true), "denied at sign-in: the Mac is asked again, so the screen still waits")
@@ -6597,67 +6604,7 @@ do {
     check(lazyReq?.url?.path == "/api/phone/chat-open", "kosmos#8221 CONTROL: a lazy-list showing goes where it always did")
     let sent = uikitReq?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     check(sent?.count == 3 && sent?["list"] == nil, "kosmos#8221: the UIKit body is the same three fields, no list word")
-    // kosmos#9697: whether the New chat list switch came through an update, as the phone works it out and reports it.
-    do {
-        let d = UserDefaults(suiteName: "kosmos-logic-9697")!
-        d.removePersistentDomain(forName: "kosmos-logic-9697")
-        let key = "kosmos.chat.uikitlist"
-        check(Board.listSwitchValue(d, key: key) == "unset", "kosmos#9697: a switch never touched reads unset, not off")
-        d.set(true, forKey: key)
-        check(Board.listSwitchValue(d, key: key) == "on", "kosmos#9697: a stored on reads on")
-        d.set(false, forKey: key)
-        check(Board.listSwitchValue(d, key: key) == "off", "kosmos#9697: a stored off reads off")
-        d.removePersistentDomain(forName: "kosmos-logic-9697")
-        // Josh's case: on during 78 (turned on in Settings mid-run), off at 79's first launch.
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (78)") == ["app": "1.0 (78)", "value": "unset", "prev": "none"],
-              "kosmos#9697: the first build with a note reports prev none")
-        Board.listSwitchDelivered(d, report: ["app": "1.0 (78)", "value": "unset", "prev": "none"])
-        d.set(true, forKey: key); Board.listSwitchChanged(d, on: true, app: "1.0 (78)")
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (78)") == nil, "kosmos#9697: a later run of the same build has nothing to report")
-        d.set(false, forKey: key)
-        let lost = Board.listSwitchLaunch(d, key: key, app: "1.0 (79)")
-        check(lost == ["app": "1.0 (79)", "value": "off", "prev": "on"], "kosmos#9697: an update that lost a stored on reports prev on, value off")
-        // Undelivered (no chat that run), the same report goes at the next run of that build, after a change in Settings.
-        d.set(true, forKey: key); Board.listSwitchChanged(d, on: true, app: "1.0 (79)")
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (79)") == lost, "kosmos#9697: an undelivered report is kept, not replaced by a later run")
-        Board.listSwitchDelivered(d, report: ["app": "1.0 (78)", "value": "unset", "prev": "none"])
-        check(d.dictionary(forKey: Board.listSwitchPendingKey) != nil, "kosmos#9697: a delivered older report does not clear a newer one")
-        Board.listSwitchDelivered(d, report: lost!)
-        check(d.dictionary(forKey: Board.listSwitchPendingKey) == nil, "kosmos#9697: a delivered report is forgotten")
-        // A change in Settings in a run that began before the first unlock (no comparison made for 81 yet) leaves the note
-        // to 81's first readable launch, which still reports.
-        Board.listSwitchChanged(d, on: false, app: "1.0 (81)")
-        check(d.string(forKey: Board.listSwitchSeenKey) == "1.0 (79)|on", "kosmos#9697: a change before the build's comparison leaves the note")
-        d.set(false, forKey: key)
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (81)") == ["app": "1.0 (81)", "value": "off", "prev": "on"],
-              "kosmos#9697: that build still reports its comparison")
-        d.removeObject(forKey: Board.listSwitchPendingKey); d.set(true, forKey: key); Board.listSwitchChanged(d, on: true, app: "1.0 (81)")
-        check(d.string(forKey: Board.listSwitchSeenKey) == "1.0 (81)|on", "kosmos#9697: a change after the comparison moves the note")
-        d.set("1.0 (79)|on", forKey: Board.listSwitchSeenKey)
-        // Control: an update that kept the value says so.
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (80)") == ["app": "1.0 (80)", "value": "on", "prev": "on"],
-              "kosmos#9697 CONTROL: an update that kept a stored on reports prev on, value on")
-        d.removePersistentDomain(forName: "kosmos-logic-9697")
-        let report = ["app": "1.0 (80)", "value": "on", "prev": "off"]
-        let req = Board.listSwitchRequest(mac: mac, report: report)
-        let got = req?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
-        check(req?.url?.path == "/api/phone/list-switch" && req?.httpMethod == "POST", "kosmos#9697: the report goes to its own path")
-        check(got == report, "kosmos#9697: the body is the version, the value and prev, nothing else")
-        check(Board.appVersion(["CFBundleShortVersionString": "1.0", "CFBundleVersion": "80"]) == "1.0 (80)", "kosmos#9697: the version as the board reads it")
-        let json = "application/json; charset=utf-8"
-        check([nil, 401, 408, 429, 500, 503].allSatisfy { Board.listSwitchOutcome(status: $0, contentType: json) == .nextChat },
-              "kosmos#9697: no answer, a 401 while the Mac starts, a timeout, too many requests or a board failure: tried at the next chat")
-        check(Board.listSwitchOutcome(status: 404, contentType: json) == .laterRun && Board.listSwitchOutcome(status: 403, contentType: json) == .laterRun,
-              "kosmos#9697: an older board's 404 stops for the run but keeps the report for a later run")
-        check(Board.listSwitchOutcome(status: 200, contentType: json) == .delivered, "kosmos#9697: a 2xx JSON answer is delivered")
-        check(Board.listSwitchOutcome(status: 200, contentType: "text/html; charset=utf-8") == .nextChat
-              && Board.listSwitchOutcome(status: 200, contentType: nil) == .nextChat,
-              "kosmos#9697: a 2xx sign-in page (or no type) in place of the board is not delivered")
-        check(Board.listSwitchOutcome(status: 400, contentType: json) == .dropped, "kosmos#9697: a report the board will never take is dropped")
-        d.set("1.0 (79)|maybe", forKey: Board.listSwitchSeenKey); d.set(true, forKey: key)
-        check(Board.listSwitchLaunch(d, key: key, app: "1.0 (82)")?["prev"] == "none", "kosmos#9697: a note value the board would refuse reads as no note")
-        d.removePersistentDomain(forName: "kosmos-logic-9697")
-    }
+    // kosmos#9857: the #9697 switch report is gone with the switch (build 84); its tests went with it.
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rebuilt(now: t0 + 20); plain.rows(empty: false, now: t0 + 20.2)
     let rebuiltBack = plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)
     check((rebuiltBack?["closedBlank"] as? Bool) == false && (rebuiltBack?["rebuilds"] as? Int) == 1, "a rebuild that drew rows is counted, not blank at close")
@@ -7648,31 +7595,7 @@ do {
     check(Board.iconBadge(fromStatus: Data("{}".utf8)) == nil && Board.iconBadge(fromStatus: Data("x".utf8)) == nil, "no counts, or not JSON: nil")
     check(Board.iconBadge(fromStatus: status(#"{"waiting":-1}"#)) == nil, "a negative count: nil")
 }
-// kosmos#9698: every phone is put on the New chat list once, whatever its switch says; a later off is kept.
-do {
-    let suite = "kosmos-logic-9698"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    let key = "kosmos.chat.uikitlist"
-    d.set(false, forKey: key)
-    check(Board.newListOnce(d, key: key) && Board.uikitListChosen(d, key: key) && d.bool(forKey: Board.newListOnceKey),
-          "kosmos#9698: a stored off with no marker reads on and sets the marker (Josh's phone after 79)")
-    d.set(false, forKey: key)
-    check(!Board.newListOnce(d, key: key) && !Board.uikitListChosen(d, key: key),
-          "kosmos#9698: a person who turns it off after the once keeps off")
-    d.removePersistentDomain(forName: suite)
-    check(Board.newListOnce(d, key: key) && d.object(forKey: key) as? Bool == true && d.bool(forKey: Board.newListOnceKey),
-          "kosmos#9698: never set is stored on, and the marker is set")
-    check(!Board.newListOnce(d, key: key), "kosmos#9698 CONTROL: a second launch does nothing")
-    // With kosmos#9697, as KosmosApp.init runs them: the capture first (it reports the off that came through the update),
-    // then the once, then the note moves to on, so the next build compares against on, not the off.
-    d.removePersistentDomain(forName: suite)
-    d.set("1.0 (80)|off", forKey: Board.listSwitchSeenKey); d.set(false, forKey: key)
-    let report = Board.listSwitchLaunch(d, key: key, app: "1.0 (81)")
-    if Board.newListOnce(d, key: key) { Board.listSwitchChanged(d, on: true, app: "1.0 (81)") }
-    check(report == ["app": "1.0 (81)", "value": "off", "prev": "off"] && d.string(forKey: Board.listSwitchSeenKey) == "1.0 (81)|on",
-          "kosmos#9698: the report says what came through the update, and the note then says on")
-    check(Board.listSwitchLaunch(d, key: key, app: "1.0 (82)")?["prev"] == "on", "kosmos#9698: the next build compares against the on, not a gained on")
-    d.removePersistentDomain(forName: suite)
-}
+// kosmos#9857: the #9698 once-only move to the New chat list is gone with the switch (build 84); its tests went with it.
 
 // kosmos#9634: the blank chat's "Send what happened": the body, the route, and when the check mark may show.
 do {

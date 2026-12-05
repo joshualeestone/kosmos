@@ -12,12 +12,18 @@
  * Kosmos instructions stay in English.
  *
  * The language comes from this computer's setting: on a Mac the first preferred language (`defaults read -g
- * AppleLanguages`), the person's choice in Settings (#5080, agent-language.json, which comes before the Mac's setting
- * on every platform), or the AGENT_WORKFORCE_PERSON_LOCALE override (the test runners set it to en). A sure read (any of
- * those three) is kept for the process until the choice changes; a failed one is retried after FALLBACK_MS (5 minutes).
- * Only those three act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
+ * AppleLanguages`), on Windows the first language in the person's language list (#5080 item 2, `reg query` of
+ * HKCU\Control Panel\International\User Profile, value Languages), the person's choice in Settings (#5080,
+ * agent-language.json, which comes before this computer's setting on every platform), or the AGENT_WORKFORCE_PERSON_LOCALE override (the test runners set it to en). A sure read (any of
+ * those) is kept for the process until the choice changes; a failed one is retried after FALLBACK_MS (5 minutes).
+ * Only those act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
  * Windows, LANG on Linux), not the display language, so it neither adds a block nor removes one the computer's setting
- * wrote: off a Mac, and on a Mac whose read failed, such a file is left exactly as it is. A sure English read writes no
+ * wrote: on Linux, and on a Mac or Windows computer whose read failed, such a file is left exactly as it is.
+ * The Windows source was measured on GitHub's Windows runner (#5080, 2026-12-04, run 47463747569): the registry
+ * list followed Set-WinUserLanguageList at once and ignored Set-Culture; Node's Intl followed the region;
+ * GetUserPreferredUILanguages and the UI culture did not move inside the running sign-in; Get-WinUserLanguageList
+ * read empty under pwsh 7. HKCU is the person's own: the board's task runs as them, at their sign-in
+ * (engine/win32job.js, InteractiveToken). A sure English read writes no
  * block and removes one an agent already has. The one exception (#5080): with Automatic chosen and no sure read, a block
  * that names Settings as its source is out of date, and is removed.
  *
@@ -45,7 +51,7 @@ const STALE_SETTINGS_LINE = new RegExp('^The person who runs this computer reads
    data-root derivation, so a test data root isolates it. No file is Automatic (the computer's setting, as before). */
 const CHOICE_FILE = path.join(store.ROOT, 'agent-language.json');
 /* The fixed list the picker offers. Only Spanish and Portuguese were measured (#5050), in the variants #5050 named;
-   Automatic still covers any other language a Mac is set to, exactly as before the picker. */
+   Automatic still covers any other language a Mac or Windows computer is set to, exactly as before the picker. */
 const CHOICES = [
   { tag: 'en', name: 'English' },
   { tag: 'es-419', name: 'Spanish (Latin America)' },
@@ -60,7 +66,7 @@ function readChoice() {
   let raw;
   try { raw = fs.readFileSync(CHOICE_FILE, 'utf8'); }
   // `none`: no choice was ever saved, so no block in any file can be one a choice wrote (review 6: the boot sweep then
-  // reads no files off a Mac, as before the picker).
+  // reads no files where the computer's read is not sure, as before the picker).
   catch (err) { return err && err.code === 'ENOENT' ? { choice: AUTO, ok: true, none: true } : { choice: null, ok: false }; }
   let parsed;
   try { parsed = JSON.parse(raw); } catch { return { choice: null, ok: false }; }
@@ -100,10 +106,33 @@ function macPreferred(run) {
   } catch { return null; }
 }
 
+/* Windows: the first language in the person's language list, or null. `reg query` prints the REG_MULTI_SZ value on one
+   line with its entries joined by a literal \0:  "    Languages    REG_MULTI_SZ    es-MX\0en-US". The first entry only,
+   as on the Mac: an entry that does not parse is not sure, never the second one. */
+const WIN_LANG_KEY = 'HKCU\\Control Panel\\International\\User Profile';
+function winPreferred(run, env, key = WIN_LANG_KEY) {   // `key`: a test seam (the Windows CI arm reads a scratch key it wrote)
+  try {
+    const e = env || process.env;
+    const root = e.SystemRoot || e.SYSTEMROOT || 'C:\\Windows';
+    const reg = root.replace(/[\\/]+$/, '') + '\\System32\\reg.exe';   // absolute, as macPreferred is: never whatever is first on PATH
+    const out = (run || ((cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })))(
+      reg, ['query', key, '/v', 'Languages']);
+    const m = /^[ \t]*Languages[ \t]+REG_MULTI_SZ[ \t]+(\S.*?)[ \t\r]*$/m.exec(String(out));   // one line, never the next
+    if (!m) return null;
+    const first = m[1].split('\\0')[0].trim();
+    // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) or a special code (und, zxx, mul,
+    // mis) is no language a person reads.
+    // `[-_]` as on the Mac: Windows spells a sort order with an underscore (es-ES_tradnl), which normalise reads.
+    if (!/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$/.test(first)) return null;
+    const tag = normalise(first);   // the exclusion reads the normalised tag, so an underscore spelling cannot slip past it
+    return tag && !/^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(tag) ? tag : null;
+  } catch { return null; }
+}
+
 /**
- * The person's locale and how it was read: `{ tag, sure }`. The override and a Mac's `defaults` answer are sure;
- * Node's Intl locale is a fallback (the region setting on Windows, LANG elsewhere, or a Mac whose `defaults` read failed
- * or timed out), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
+ * The person's locale and how it was read: `{ tag, sure }`. The override, a Mac's `defaults` answer and Windows's
+ * language list are sure; Node's Intl locale is a fallback (LANG on Linux, or a Mac or Windows computer whose read failed or timed out; on
+ * Windows it is the region setting), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
  * region setting must not put agents into a language the person does not read. `o` is a test seam
  * ({ env, platform, run, intl }); production passes nothing.
  */
@@ -144,6 +173,10 @@ function read(o) {
   if ((opts.platform || process.platform) === 'darwin') {
     const mac = macPreferred(opts.run);
     if (mac) return { tag: mac, sure: true, from: 'computer' };
+  }
+  if ((opts.platform || process.platform) === 'win32') {
+    const win = winPreferred(opts.run, env);
+    if (win) return { tag: win, sure: true, from: 'computer' };
   }
   let tag = null;
   try { tag = normalise(opts.intl !== undefined ? opts.intl : Intl.DateTimeFormat().resolvedOptions().locale); } catch { tag = null; }
@@ -273,7 +306,7 @@ function tellAgent(sessionName, roster, opts) {
     if (!current.exists && !somethingAt(current.path)) return { state: projects.TOLD.TOLD, because: null, changed: false };
     // #5080: Automatic with no sure read only ever takes out a block an earlier choice in Settings wrote. A file it cannot
     // read, or one with two blocks, is left exactly as it is and reported as nothing to do, as before the picker (no boot
-    // noise on every Windows and Linux start).
+    // noise on every Linux start, or on a Mac or Windows computer whose read failed).
     if (!got.sure && !(current.exists && hasStaleSettingsBlock(current.text || ''))) {
       return { state: projects.TOLD.TOLD, because: null, changed: false };
     }
@@ -316,4 +349,4 @@ function syncEveryone(roster, opts) {
   return told;
 }
 
-module.exports = { _resetForTests: (src) => { cached = undefined; cachedChoice = undefined; fallbackAt = 0; autoCached = undefined; autoAt = 0; source = src || null; }, _ageFallbackForTests: () => { fallbackAt -= FALLBACK_MS; autoAt -= FALLBACK_MS; }, START, END, SETTINGS_SOURCE, CHOICE_FILE, CHOICES, AUTO, readChoice, setChoice, automatic, hasStaleSettingsBlock, normalise, macPreferred, read, detect, isEnglish, languageName, blockBody, applyTo, tellAgent, syncEveryone };
+module.exports = { _resetForTests: (src) => { cached = undefined; cachedChoice = undefined; fallbackAt = 0; autoCached = undefined; autoAt = 0; source = src || null; }, _ageFallbackForTests: () => { fallbackAt -= FALLBACK_MS; autoAt -= FALLBACK_MS; }, START, END, SETTINGS_SOURCE, CHOICE_FILE, CHOICES, AUTO, readChoice, setChoice, automatic, hasStaleSettingsBlock, normalise, macPreferred, winPreferred, read, detect, isEnglish, languageName, blockBody, applyTo, tellAgent, syncEveryone };

@@ -142,3 +142,128 @@ test('kosmos#8721: --status sends status and says who holds the post, whether yo
   assert.equal(both.code, 2);
   assert.equal(both.calls.length, 0);
 });
+
+/* kosmos#9937, as cli.claimsay-9937.test.js: claim --say posts what will be said only once the claim is won. */
+const SAID = 'Taking this one: the invoice export, by tonight.';
+const stdinOf = (text) => async () => ({ text, ended: true });
+const claimThen = (claimBody) => (route) => (route === '/api/react' ? { body: claimBody } : { body: { delivery: { state: 'placed', outcomes: { ann: 'woken' } } } });
+
+test('kosmos#9937: claim --say, won: claimed first, then posted word for word', async () => {
+  const r = await run(['claim', 'proj-1', 'm3', '--say'], claimThen({ ok: true, op: 'add', emoji: '\u{1F64B}' }), undefined, stdinOf(SAID + '\n'));
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react', '/api/post']);
+  assert.equal(r.calls[1].body.project, 'proj-1');
+  assert.equal(r.calls[1].body.text, SAID);
+  assert.match(r.out, /^Claimed: that post is yours, and the room shows it\.\nPosted to proj-1\./);
+});
+
+test('kosmos#9937: claim --say, refused: nothing posted, said so, exit 1', async () => {
+  const r = await run(['claim', 'proj-1', 'm3', '--say'], claimThen({ ok: false, claimedBy: 'ann', because: 'ann claimed that post 3 minutes ago' }), undefined, stdinOf(SAID));
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react']);
+  assert.equal(r.err, 'Not claimed: ann claimed that post 3 minutes ago. Nothing was posted.');
+});
+
+test('kosmos#9937: claim --say, already yours: posts the words after the post id (the PowerShell form)', async () => {
+  const r = await run(['claim', 'proj-1', 'm3', '--say', 'still', 'on', 'it'], claimThen({ ok: true, op: 'already' }), undefined, stdinOf('never read'));
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react', '/api/post']);
+  assert.equal(r.calls[1].body.text, 'still on it');
+});
+
+test('kosmos#9937: claim --say with nothing to say, or --release or --status before --say, sends nothing', async () => {
+  for (const [argv, input, code] of [[['claim', 'p', 'm3', '--say'], '', 2], [['claim', 'p', 'm3', '--say'], ' \n', 2], [['claim', 'p', 'm3', '--say', ''], 'never read', 2], [['claim', 'p', 'm3', '--say', ' ', ' '], 'never read', 2], [['claim', 'p', 'm3', '--release', '--say'], SAID, 2], [['claim', 'p', 'm3', '--status', '--say'], SAID, 2]]) {
+    const r = await run(argv, claimThen({ ok: true, op: 'add' }), undefined, stdinOf(input));
+    assert.equal(r.code, code, argv.join(' ') + ' ' + JSON.stringify(input));
+    assert.equal(r.calls.length, 0, argv.join(' '));
+  }
+});
+
+test('kosmos#9937 CONTROL: a plain claim posts nothing and reads no stdin', async () => {
+  let read = 0;
+  const r = await run(['claim', 'proj-1', 'm3'], claimThen({ ok: true, op: 'add', emoji: '\u{1F64B}' }), undefined, async () => { read += 1; return { text: SAID, ended: true }; });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react']);
+  assert.equal(read, 0);
+});
+
+test('kosmos#9937 round 1: words that are only control characters are refused before the claim', async () => {
+  const r = await run(['claim', 'p', 'm3', '--say', '\x01\x7f'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf('never read'));
+  assert.equal(r.code, 2);
+  assert.equal(r.calls.length, 0);
+});
+
+test('kosmos#9937 round 1: every word after --say is the message, flags included', async () => {
+  const r = await run(['claim', 'p', 'm3', '--say', '--release', 'is', 'not', 'it;', '--status', 'neither', '--say'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf('never read'));
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react', '/api/post']);
+  assert.equal(r.calls[0].body.claim, 'claim');
+  assert.equal(r.calls[1].body.text, '--release is not it; --status neither --say');
+});
+
+test('kosmos#9937 round 1: a post refused after the claim was won says the claim is still held (CONTROL: a post that went through does not)', async () => {
+  const refused = (route) => (route === '/api/react' ? { body: { ok: true, op: 'add' } } : { status: 400, body: { error: 'that room is closed' } });
+  const r = await run(['claim', 'p', 'm3', '--say'], refused, undefined, stdinOf(SAID));
+  assert.notEqual(r.code, 0);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react', '/api/post']);
+  assert.match(r.err, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim p m3 --release gives the claim back\)\./);
+  const ok = await run(['claim', 'p', 'm3', '--say'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(SAID));
+  assert.equal(ok.code, 0);
+  assert.doesNotMatch(ok.err + ok.out, /still yours/);
+});
+
+test('kosmos#9937 round 1: an answer that is not a claim answer posts nothing under --say', async () => {
+  const r = await run(['claim', 'p', 'm3', '--say'], claimThen({ ok: true, op: 'remove' }), undefined, stdinOf(SAID));
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Nothing was posted\./);
+  assert.deepEqual(r.calls.map((c) => c.route), ['/api/react']);
+});
+
+test('kosmos#9937 round 2: a post that may have arrived (exit 3) says to look first, never to say it again', async () => {
+  const unc = (route) => (route === '/api/react' ? { body: { ok: true, op: 'add' } } : { body: { delivery: { state: 'unconfirmed', because: null, id: 'm1', outcomes: { ann: 'unconfirmed' } } } });
+  const r = await run(['claim', 'p', 'm3', '--say'], unc, undefined, stdinOf(SAID));
+  assert.equal(r.code, 3, r.err);
+  assert.match(r.err, /The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again \(kosmos claim p m3 --release gives the claim back\)\./);
+  assert.doesNotMatch(r.err + r.out, /say in the room what you are doing|say it again/);
+});
+
+test('kosmos#9937 round 2: words before --say past the post id are refused, as for a plain claim', async () => {
+  for (const argv of [['claim', 'p', 'm3', '--no-reply', '--say', 'taking it'], ['claim', 'p', 'm3', 'extra', '--say', 'taking it'], ['claim', 'p', '--say', 'm3', 'taking it']]) {
+    const r = await run(argv, claimThen({ ok: true, op: 'add' }), undefined, stdinOf('never read'));
+    assert.equal(r.code, 2, argv.join(' '));
+    assert.equal(r.calls.length, 0, argv.join(' '));
+  }
+});
+
+test('kosmos#9937 round 4: nothing on stdin, or a PowerShell pipe, is refused in the claim\'s own words (no --stdin flag named)', async () => {
+  const blank = await run(['claim', 'p', 'm3', '--say'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(' \n'));
+  assert.equal(blank.code, 2);
+  assert.match(blank.err, /none was given, so nothing was claimed: .*\(or as the words after --say\)\./);
+  assert.doesNotMatch(blank.err, /--stdin/);
+  // a PowerShell pipe, the way the wrapper marks it (its arguments in a file, the pipe flag after)
+  const err = []; const calls = [];
+  const code = await cli.main([cli.ARGV_FILE_FLAG, 'x', '--kosmos-ps-pipeline'], { env: { KOSMOS_AGENT_TOKEN: AGENT }, hook: hookStub, out: () => {}, err: (s) => err.push(s),
+    readFile: () => JSON.stringify(['claim', 'p', 'm3', '--say']), readStdin: stdinOf(SAID), fetch: async (u) => { calls.push(u); return { status: 200, text: async () => '{}' }; } });
+  assert.equal(code, 2, err.join('\n'));
+  assert.equal(calls.length, 0);
+  assert.equal(err.join('\n'), 'Nothing was claimed: text piped into kosmos in PowerShell does not reach it. Give what you will say as the words after --say instead (one quoted string, or a here-string).');
+  assert.doesNotMatch(err.join('\n'), /--stdin/);
+});
+
+test('kosmos#9937 round 5: the shared reader still refuses blank input to kosmos post in its own words', async () => {
+  const r = await run(['post', '--stdin', 'p'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(' \n'));
+  assert.equal(r.code, 2);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /^--stdin reads the message from a pipe or file, and nothing was piped in: kosmos post /, r.err);
+  assert.doesNotMatch(r.err, /--say|nothing was claimed/);
+});
+
+test('kosmos#9937 round 6: an error, an unreadable answer or an unreachable board posts nothing and says so', async () => {
+  for (const [label, answer] of [['error', claimThen({ error: 'that project is archived' })], ['unreadable', claimThen({ weird: 1 })],
+    ['unreachable', () => { throw new Error('connect ECONNREFUSED'); }]]) {
+    const r = await run(['claim', 'p', 'm3', '--say', 'taking', 'it'], answer, undefined, stdinOf('never read'));
+    assert.notEqual(r.code, 0, label);
+    assert.deepEqual(r.calls.map((c) => c.route).filter((x) => x === '/api/post'), [], label + ': posted');
+    assert.match(r.err, /Nothing was posted\./, label + ': ' + r.err);
+  }
+});

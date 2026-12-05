@@ -134,6 +134,56 @@ function unknown(because) {
  */
 const FUTURE_TOLERANCE_MS = 60 * 1000;
 
+/* kosmos#9450: the record's lstat and read, each retried briefly on win32 only. A writer replaces the record by rename
+   (writeRecord), and on Windows a stat or an open that lands at that instant is refused (EPERM, EBUSY or EACCES: a
+   sharing violation, or the old file pending delete; a scanner holding the fresh file is the same refusal), though the
+   file is whole before and after. Seen on the hosted Windows runner as "its record exists but could not be opened" on a
+   file that stat and a later open both found fine (1 in 73085 reads, 12-02). Done once, that made a holding agent read
+   unknown for one poll. One record's lstat and read share two retries, 5 then 10 ms apart (15 ms at most per record);
+   a call still refused when they are spent is thrown, to be reported as before. The pause blocks the request handler,
+   and readAll reads every agent, so records refused on every read (a real access denial) pay up to 15 ms each on every
+   poll. Other platforms try once. */
+const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
+// The size and file checks again on the file actually opened (a writer can rename a new one in after the lstat), so an
+// oversized replacement, a folder or a pipe is refused before it is read, and a symlink is not followed (not on Windows,
+// where O_NOFOLLOW does not exist).
+const TOO_LARGE = Symbol('too large');
+const NOT_FILE = Symbol('not a file');
+const READ_DEFAULT = (file) => {
+  // A FIFO renamed in cannot block the open, nor a symlink renamed in point it outside the store (ELOOP: could not be opened).
+  // Both flags are undefined on Windows, so 0 there.
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0) | (fs.constants.O_NOFOLLOW || 0));
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return NOT_FILE;
+    if (st.size > MAX_RECORD_BYTES) return TOO_LARGE;
+    return fs.readFileSync(fd, 'utf8');
+  } finally { fs.closeSync(fd); }
+};
+const LSTAT_DEFAULT = (file) => fs.lstatSync(file);
+const PAUSE_DEFAULT = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no pause */ } };   // as win32presence.js
+let platformNow = process.platform;
+let readNow = READ_DEFAULT;
+let lstatNow = LSTAT_DEFAULT;
+let pauseNow = PAUSE_DEFAULT;
+function retryBudget() { return { used: 0, left: platformNow === 'win32' ? 2 : 0 }; }
+function retrying(call, budget) {
+  for (;;) {
+    try { return call(); } catch (err) {
+      if (budget.left <= 0 || !WIN_REFUSALS.has(err && err.code)) throw err;
+      budget.left--; budget.used++;
+      pauseNow(5 * budget.used);
+    }
+  }
+}
+/* Tests only: the platform, read, lstat and pause the record read uses; one left out is restored. */
+function setReadForTests({ platform, read: r, lstat, pause } = {}) {
+  platformNow = platform || process.platform;
+  readNow = r || READ_DEFAULT;
+  lstatNow = lstat || LSTAT_DEFAULT;
+  pauseNow = pause || PAUSE_DEFAULT;
+}
+
 /**
  * Read and validate one record, separating "could not read it" from "read it
  * fine, but it is old".
@@ -157,6 +207,7 @@ function parseRecord(agent) {
   }
 
   const file = recordPath(agent);
+  const budget = retryBudget();   // kosmos#9450: shared by the lstat and the read
 
   // Must be a regular file before we open it. `readFileSync` on a FIFO blocks
   // FOREVER, and read() runs synchronously per agent inside the request
@@ -166,7 +217,7 @@ function parseRecord(agent) {
   // so a symlink cannot point the read outside the store.
   let stat;
   try {
-    stat = fs.lstatSync(file);
+    stat = retrying(() => lstatNow(file), budget);
   } catch (err) {
     const absent = err && err.code === 'ENOENT';
     return {
@@ -192,7 +243,7 @@ function parseRecord(agent) {
 
   let raw;
   try {
-    raw = fs.readFileSync(file, 'utf8');
+    raw = retrying(() => readNow(file), budget);
   } catch (err) {
     // ENOENT is the only read failure that means "there is nothing here". Every
     // other one -- EACCES, EISDIR, EMFILE, ENAMETOOLONG -- means a record may
@@ -211,6 +262,11 @@ function parseRecord(agent) {
         ? 'this agent has never reported what it is holding'
         : 'its record exists but could not be opened',
     };
+  }
+
+  if (raw === NOT_FILE) return { ok: false, absent: false, because: 'its record is not a file we can read' };
+  if (raw === TOO_LARGE) {
+    return { ok: false, absent: false, because: 'its record is far larger than we can read' };
   }
 
   let parsed;
@@ -615,4 +671,4 @@ function readAll() {
   return out;
 }
 
-module.exports = { DIR, STATE, STALE_AFTER_MS, FUTURE_TOLERANCE_MS, MAX_COMMITMENTS, MAX_RECORD_BYTES, read, report, add, resolve, readAll, recordPath };
+module.exports = { DIR, STATE, STALE_AFTER_MS, FUTURE_TOLERANCE_MS, MAX_COMMITMENTS, MAX_RECORD_BYTES, read, report, add, resolve, readAll, recordPath, setReadForTests };

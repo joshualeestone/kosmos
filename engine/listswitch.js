@@ -1,6 +1,8 @@
 'use strict';
 /**
- * kosmos#9697: whether the iPhone's New chat list switch (Settings) came through an update. After updating to TestFlight
+ * kosmos#9697: whether the iPhone's New chat list switch (Settings) came through an update.
+ * Builds 79 to 83 only: the switch and this report are gone from build 84 (kosmos#9857), so a build with no entry
+ * here is not a lost report. After updating to TestFlight
  * 79 Josh's switch read off although he had turned it on in build 78, and no record could say whether the update lost
  * the stored value. The phone keeps its own note of the last value it saw (written at each launch it can read storage
  * and at each change in Settings). At the first launch of a new build it compares that note with what is stored now and

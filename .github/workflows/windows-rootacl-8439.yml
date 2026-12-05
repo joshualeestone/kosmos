@@ -35,6 +35,8 @@ concurrency:
 # kosmos#6742: a board started here must never record a real install.
 env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  # #5080: the board here reads the person's language from the registry; pin English, as windows.yml does.
+  AGENT_WORKFORCE_PERSON_LOCALE: en
 
 jobs:
   liveboard:

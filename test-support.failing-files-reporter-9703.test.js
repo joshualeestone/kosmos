@@ -12,6 +12,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,6 +20,11 @@ const assert = require('node:assert/strict');
 const ROOT = __dirname;
 const REPORTER = path.join(ROOT, 'test-support', 'failing-files-reporter.js');
 const READER = path.join(ROOT, 'tools', 'lib', 'failures-report-read.js');
+// How the reporter is named on the command line. node import()s that value, and on Windows an absolute path
+// (D:\...) is read as a URL with the scheme "d:" and refused (ERR_UNSUPPORTED_ESM_URL_SCHEME, exit 7, no report
+// written), so there it is given as a file:// URL. Everywhere else it stays the plain path run-tests.sh passes.
+const WIN = process.platform === 'win32';
+const REPORTER_ARG = WIN ? pathToFileURL(REPORTER).href : REPORTER;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-ffr-9703-'));
 const write = (name, body) => fs.writeFileSync(path.join(dir, name), body);
@@ -39,7 +45,7 @@ function suite(files, report) {
   const args = ['--test'];
   if (report) {
     args.push('--test-reporter=spec', '--test-reporter-destination=stdout',
-      `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`);
+      `--test-reporter=${REPORTER_ARG}`, `--test-reporter-destination=${report}`);
   }
   // Without NODE_TEST_CONTEXT, which node sets in this file's process and which makes a nested node --test run nothing.
   const env = { ...process.env };
@@ -109,8 +115,10 @@ test('#9703 hooks, a late error, a late rejection, process.exit and SIGKILL mid-
 });
 
 // A run stopped by a signal before node finished (run-tests.sh's own stop, kosmos#9159, sends TERM) must not leave a
-// report the guard accepts. Measured on node 26: the file exists and is empty.
-test('#9703 a run stopped with SIGTERM or SIGINT leaves a report the reader refuses', async () => {
+// report the guard accepts. Measured on node 26: the file exists and is empty. Not on Windows: it has no signals
+// (child.kill() ends the process at once whatever the name, and leaves the test file's own process running), and
+// run-tests.sh never asks for the report there.
+test('#9703 a run stopped with SIGTERM or SIGINT leaves a report the reader refuses', { skip: WIN && 'Windows has no SIGTERM or SIGINT to stop a run with' }, async () => {
   write('hang.test.js', `${T}test('quick', () => {});\ntest('hang', () => new Promise((r) => setTimeout(r, 30000)));\n`);
   const { spawn } = require('node:child_process');
   const env = { ...process.env };
@@ -118,10 +126,10 @@ test('#9703 a run stopped with SIGTERM or SIGINT leaves a report the reader refu
   for (const sig of ['SIGTERM', 'SIGINT']) {
     const report = path.join(dir, `stopped-${sig}.json`);
     const child = spawn(process.execPath, ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout',
-      `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, 'pass.test.js', 'hang.test.js'],
+      `--test-reporter=${REPORTER_ARG}`, `--test-reporter-destination=${report}`, 'pass.test.js', 'hang.test.js'],
     { cwd: dir, env, stdio: 'ignore' });
+    const done = new Promise((r) => child.on('exit', r));   // before the wait: a child that ends early must not hang this
     await new Promise((r) => setTimeout(r, 1500));
-    const done = new Promise((r) => child.on('exit', r));
     child.kill(sig);   // this test's own child, by its handle
     await done;
     const v = spawnSync(process.execPath, [READER, report, dir], { encoding: 'utf8' });

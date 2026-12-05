@@ -1,7 +1,8 @@
 # Releasing Kosmos for Windows from the Windows PC
 
-Josh ruled on 2026-09-25 that Homer releases Windows builds on his own, with no Mac step (#3725).
-This page covers the whole path. Every step runs on the Windows PC. Prod still moves only on Josh's go.
+Josh ruled on 2026-09-25 that Homer releases Windows builds on his own (#3725). This page covers the
+whole path. Every step runs on the Windows PC but one: the release manifest is signed on the release
+Mac, by any agent there, with one command (step 3 of the order below). Prod still moves only on Josh's go.
 
 ## Where users are served from
 
@@ -55,9 +56,11 @@ gates. `publish-r2.ps1` produces the same files with the same gates, directly in
      A promote reads them back again before prod moves. `tools/deploy-site.sh`'s served-redirect
      checks do not cover these two names yet, so a site deploy that drops the redirect is caught only
      at the next stage or promote (installs fail closed meanwhile: they refuse updates, nothing breaks).
-   - **Baron signs, on a fleet Mac.** The private key (secrets map target `kosmos-manifest-signing`)
-     never comes to the Windows PC (decided 2026-10-19). Baron signs each Windows manifest after
-     `-ForSigning` has put it up (the per-release order below).
+   - **The manifest is signed on the release Mac.** The private key (secrets map target
+     `kosmos-manifest-signing`) never comes to the Windows PC (decided 2026-10-19). Any agent on that
+     Mac signs each Windows manifest with `node tools/win-manifest-sign.js` after `-ForSigning` has
+     put it up (the per-release order below). Signing by hand with `manifest-sign.js sign` skips
+     every check and leaves no line in the signing log: do not.
 
 ## Each release, in order (#6466)
 
@@ -69,32 +72,50 @@ gates. `publish-r2.ps1` produces the same files with the same gates, directly in
    uploads only the versioned zip, its `.sha256` and the manifest, reads them back (the manifest from
    `dl.chaoskosmos.com` while installkosmos.com does not redirect it yet, and it says so), and
    prints the version and the manifest's sha256.
-3. **Send Baron the version and the manifest sha256** (via Splinter, or kosmos #1050). He fetches
-   `kosmos-<v>-win-x64.manifest.json` from `dl.chaoskosmos.com`, checks its sha256 and version
-   against what you sent, checks that the zip sha256 it names equals the SERVED zip's, signs it with
-   `tools/lib/manifest-sign.js sign`, and uploads `kosmos-<v>-win-x64.manifest.json.sig` beside it,
-   or sends you the file.
+3. **Send the version, the manifest sha256 and the zip sha256** to whoever is signing on the release
+   Mac (kosmos #1050, or Splinter). Any agent on that Mac can sign; the key never leaves it. They run
+   `node tools/win-manifest-sign.js <version> <manifest sha256> <zip sha256>` (kosmos#3725), which
+   fetches the two files itself and signs only when the package is exactly what the commit's own
+   build makes: every file from the repository byte for byte, node.exe and the WebView2 loader from
+   the downloads the build script pins, the commit being the one the Mac release of the same version
+   was cut from. So the Mac release of a version must be published before its Windows manifest can
+   be signed, and the build must be made from that same commit (step 1). A refusal prints the files
+   it objects to. The command uploads nothing: it prints where it wrote
+   `kosmos-<v>-win-x64.manifest.json.sig`, and the signer sends you that file (you stage it with
+   `-Sig <file>`) or puts it beside the zip in the bucket. The signer also passes on what the
+   signature does not cover: the connector and the read-me are checked against the manifest only,
+   and nothing was run on Windows.
 4. **Wait for the .sig.** Then **stage** (step 2 below): the stage takes the `.sig` from `-Sig <file>`
-   when Baron sent a file, else from beside the zip, else from the bucket, and refuses if it does not
+   when the signer sent a file, else from beside the zip, else from the bucket, and refuses if it does not
    verify against this zip and manifest.
 5. **Verify** on this PC (step 3), **ask Josh** (step 4), and **promote** only on his go (step 5).
 
 A rebuild after step 2 makes a new zip and a new manifest: put it up for signing again, and have it
-signed again (an old `.sig` no longer verifies, and the stage refuses it).
+signed again (an old `.sig` no longer verifies, and the stage refuses it). If the
+earlier manifest had already been SIGNED, send its sha256 as well: the signing command refuses a
+second manifest for a version unless it is told which one it replaces (`--replaces <old manifest
+sha256>`). If it was only put up and never signed, send nothing extra.
 
 ## Each release, step by step
 
-1. **Build** from a clean checkout of `main`. A dirty tree is flagged in the zip's manifest, and
-   `win-staging-verify.js` refuses to verify it.
+1. **Build** from a clean checkout of the commit the Mac release of this version was cut from:
+   exactly the commit `app.commit` names in the Mac release's manifest,
+   `kosmos-<v>-arm64.manifest.json`. That is usually the `v<ver> -- version` commit, but not always
+   (0.8.23's Mac was frozen 80 commits after it), so read the manifest and do not guess. Not main's
+   tip a merge later, and not a commit of your own: the
+   signing command signs only a package built from exactly that commit, and a dirty tree is flagged
+   in the zip's manifest, which `win-staging-verify.js` and the signing command both refuse. A
+   Windows-only version, with no Mac release of that number, cannot be signed by the command today
+   (kosmos#3725 names this limit); say so on the release thread before building one.
 
    **What's new (#4928).** `web/whats-new.json` is built on main from `release/whats-new-pool.json`
    (#5711, see docs/releasing.md); the `"also"` edit below is the only change made to it by hand.
    The build checks that `web/whats-new.json` is for the version it builds
-   (`package.json`), as the Mac cut does, and stops otherwise. When this Windows number is the same
-   release as the Mac's, add it to the file's `"also"` list (`{"version":"0.7.16","also":["0.7.13"],...}`)
-   and COMMIT that on the release branch, beside the version bump, before building (an uncommitted edit
-   makes the tree dirty). Add it even when an earlier Windows number already shows these highlights: the
-   board does not open the same words twice, and the check stays on. A hotfix with nothing
+   (`package.json`), as the Mac cut does, and stops otherwise. A build of the Mac's own version
+   commit already has a file for its number, so there is nothing to edit. The `"also"` list
+   (`{"version":"0.7.16","also":["0.7.13"],...}`) is for a Windows number the file does not name,
+   which means a commit of your own: see the Windows-only limit in step 1 before making one (an
+   uncommitted edit also makes the tree dirty). A hotfix with nothing
    to announce: `KOSMOS_CUT_NO_WHATS_NEW=1 bash tools/build-kosmos-windows.sh`. A highlight tagged
    `"platforms": ["mac"]` is not shown on Windows (#5224); if every highlight is Mac-only, this
    build stops: tag one for Windows, or set `KOSMOS_CUT_NO_WHATS_NEW=1`.
@@ -133,9 +154,9 @@ signed again (an old `.sig` no longer verifies, and the stage refuses it).
 
 1b. **The release manifest (#6466).** The build also writes
    `dist/kosmos-<v>-win-x64.manifest.json` (every file in the zip with its sha256, the zip's sha256,
-   the version; the Mac manifest's format plus `"platform": "win32"`). Baron signs it on a fleet Mac
-   with the Mac's own step and key, unchanged (`node tools/lib/manifest-sign.js sign <key> <manifest>
-   <manifest>.sig`), after `-ForSigning` has put it up: see the order above. The build's
+   the version; the Mac manifest's format plus `"platform": "win32"`). It is signed on the release Mac
+   with `node tools/win-manifest-sign.js` (the Mac's key, unchanged), after `-ForSigning` has put it
+   up: see the order above. The build's
    `KOSMOS_MANIFEST_KEY` switch (sign during the build) is for a computer that holds the key; it is
    not used on the Windows PC. The manifest must be the one written by the same build as the zip.
 
@@ -201,7 +222,7 @@ signed again (an old `.sig` no longer verifies, and the stage refuses it).
    `node tools/whats-new-pool.js build <the next cut's version>`, merged to main. Until then the next
    Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod), unless that Windows build
    showed no What's New and is the very next version after `lastProdWin` (kosmos#9779). Say on the release
-   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. Push the commit this build was made from (the version bump and any `"also"` edit) to origin BEFORE promoting: the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
+   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. The commit this build was made from is the one the Mac release's manifest names, which must be on origin's main BEFORE promoting (the signing command refuses it otherwise): the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
 
 ## A check that "decided nothing" (#7951)
 

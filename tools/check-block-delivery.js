@@ -94,8 +94,8 @@ function hasContent(name) {
        entitled is decided below (an agent whose folder holds the notes). */
     case 'carried-notes': return true;
     /* #5050/#5080: written on a sure read that is not English: the person's choice in Settings (any platform) or a Mac's
-       own language; an English read writes none. */
-    /* An unsure read (Automatic on a failed Mac read or off a Mac) is CANNOT TELL (null), never "nothing to deliver":
+       or Windows computer's own language; an English read writes none. */
+    /* An unsure read (Automatic on Linux, or a failed Mac or Windows read) is CANNOT TELL (null), never "nothing to deliver":
        it leaves blocks alone, except one an earlier choice in Settings wrote, which it takes out. */
     case 'language': return safe(() => { const pl = require(path.join(REPO, 'engine', 'personlanguage.js')); const got = pl.read(); return got.sure ? !!pl.blockBody(got.tag) : null; });
     default: return null;

@@ -3205,9 +3205,10 @@ function policySummaries(r) {
    looping agent cannot spam a task's people. This is a rate limit, so an in-memory
    rolling window is sufficient (a restart resets it, which only ever frees a caller,
    never wrongly blocks one) -- unlike the task-CREATION valve, which counts persisted
-   tasks because those must survive a restart. CAP process task-messages per hour,
-   fleet-wide, matching the task-creation valve's spirit. */
-/* #3959: the default was 30 an hour; it is now the shared runaway breaker (engine/runaway.js).
+   tasks because those must survive a restart. CAP process task-messages per hour, for each
+   agent (kosmos#9936; it was fleet-wide, and a busy hour of many agents spent it for everyone). */
+/* #3959: the default was 30 an hour; it is now the runaway breaker's number (engine/runaway.js), counted for each agent
+   (kosmos#9936).
    An operator's AGENT_WORKFORCE_TASK_MSG_CAP still wins. Read by taskMsgCapFrom:
      - a whole number of 0 or more is the cap, and 0 means agent task messages are switched off
        (so `>= 0`, never `|| default`, which would turn a deliberate 0 into the default);
@@ -3229,13 +3230,21 @@ function setTaskMsgCapForTests(n) {
   TASK_MSG_CAP_PER_HOUR = taskMsgCapFrom(n === undefined ? process.env.AGENT_WORKFORCE_TASK_MSG_CAP : n);
 }
 const TASK_MSG_WINDOW_MS = AGENT_RUNAWAY_WINDOW_MS; // the breaker's own window
+/* kosmos#9936: counted for each agent, not for all agents together. The breaker stops a loop, and a loop is one
+   agent; a shared count let a busy hour of many agents spend it and refuse everyone's task replies. Each entry is
+   { at, who }: `who` is the sender's name folded to lower case, or '' for a sender Kosmos could not name (those count
+   together, as one unnamed agent, so a tokenless loop is still stopped). */
 let taskMessageSends = [];
 let taskMessageOnly = [];   // #7408 review 7: one per message (taskMessageSends also holds one per agent `to` added), for the words
-/* null to allow, or { because, retryAfterSecs }. The sentence names the limit, that it is shared
-   by all agents, and when it lifts; a cap of 0 says the messages are switched off instead. */
-function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
-  taskMessageSends = taskMessageSends.filter((t) => t >= now - TASK_MSG_WINDOW_MS);
-  taskMessageOnly = taskMessageOnly.filter((t) => t >= now - TASK_MSG_WINDOW_MS);
+const taskMsgWho = (who) => String(who || '').trim().toLowerCase();
+/* null to allow, or { because, retryAfterSecs }. The sentence names the limit, that it is each agent's own,
+   and when it lifts; a cap of 0 says the messages are switched off instead. */
+function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who = '') {
+  taskMessageSends = taskMessageSends.filter((e) => e.at >= now - TASK_MSG_WINDOW_MS);
+  taskMessageOnly = taskMessageOnly.filter((e) => e.at >= now - TASK_MSG_WINDOW_MS);
+  const key = taskMsgWho(who);
+  const mine = taskMessageSends.filter((e) => e.who === key).map((e) => e.at);
+  const mineOnly = taskMessageOnly.filter((e) => e.who === key).length;
   if (TASK_MSG_CAP_PER_HOUR === 0) {
     // No retry time: waiting does not help while the cap is 0, so none is offered. It stays a 429,
     // not a 403, on purpose: both kosmos CLIs print the error text either way, and a 403 reads as
@@ -3246,36 +3255,39 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
       : 'agent task messages are switched off on this computer (AGENT_WORKFORCE_TASK_MSG_CAP is 0); the person can still send from the screen', retryAfterSecs: null };
   }
   const cap = TASK_MSG_CAP_PER_HOUR;
-  const sent = taskMessageSends.length;
+  const sent = mine.length;
   /* #7408 review 7: what the count holds, said truly: messages alone when no message named agents, otherwise both. */
-  const counted = sent === taskMessageOnly.length ? null
-    : sent + ' counted in the last hour (' + taskMessageOnly.length + (taskMessageOnly.length === 1 ? ' message' : ' messages') + ', and ' + (sent - taskMessageOnly.length) + ' for the agents they named)';
+  /* Review 2: whose count it is, said on every path; '' is the senders Kosmos could not name, who share one. */
+  const byWhom = key ? 'by this agent' : 'by senders Kosmos could not name';
+  const counted = sent === mineOnly ? null
+    : sent + ' counted ' + byWhom + ' in the last hour (' + mineOnly + (mineOnly === 1 ? ' message' : ' messages') + ', and ' + (sent - mineOnly) + ' for the agents they named)';
   /* #7408 review 4-7: a message that adds agents with `to` costs 1 + extra, all counted before it is sent, so one
      message cannot pass the limit by its own list. Said in its own words, whether or not the limit is already reached,
      so a wait it is given is the wait for ITS cost (never one slot's, then a second refusal), and a list bigger than the
      whole limit is told it can never fit rather than to wait. Rounded as runawayRefusal rounds: up, at most the hour.
-     The limit is shared by all agents, and it says so, as every runaway refusal must (engine/runaway.js). */
+     The limit is each agent's own (kosmos#9936), and it says so, as every runaway refusal must (engine/runaway.js). */
   if (extra > 0) {
     const cost = 1 + extra;
     const costs = 'that message and the ' + extra + (extra === 1 ? ' agent' : ' agents') + ' it adds to tell count ' + cost
-      + ' toward the limit of ' + cap + ' task messages an hour, shared by all agents together (one per message, and one per agent a message names)';
+      + ' toward the limit of ' + cap + (key ? ' task messages an hour for each agent' : ' task messages an hour shared by senders Kosmos could not name')
+      + ' (one per message, and one per agent a message names)';
     if (cost > cap) {
       return { because: costs + ', so it can never fit; ' + (cap - 1 > 0 ? 'name at most ' + (cap - 1) + (cap - 1 === 1 ? ' agent' : ' agents') : 'send it without --to'), retryAfterSecs: null };
     }
     if (sent + cost <= cap) return null;
-    const oldest = taskMessageSends.slice().sort((a, b) => a - b);
+    const oldest = mine.slice().sort((a, b) => a - b);
     const freeAt = oldest[sent + cost - cap - 1] + TASK_MSG_WINDOW_MS;
     const secs = Math.min(TASK_MSG_WINDOW_MS / 1000, Math.max(1, Math.ceil((freeAt - now) / 1000)));
     const mins = Math.max(1, Math.ceil(secs / 60));
-    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent in the last hour'))
+    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent ' + byWhom + ' in the last hour'))
       // Review 8: naming fewer helps only while the message itself still fits; at the limit only waiting does.
       + ', so it would pass the limit; ' + (sent < cap ? (cap - sent - 1 > 0 ? 'name at most ' + (cap - sent - 1) + (cap - sent - 1 === 1 ? ' agent' : ' agents') : 'send it without --to') + ', or send it again' : 'send it again')
       + ' in about ' + mins + (mins === 1 ? ' minute' : ' minutes'), retryAfterSecs: secs };
   }
-  const plain = runawayRefusal(taskMessageSends, counted
+  const plain = runawayRefusal(mine, counted
     ? { noun: 'of the hourly task-message count (one per message, and one per agent a message named with --to)', did: 'used',
-      pausing: 'agent task messages', again: 'send task messages', screen: 'send them' }
-    : { noun: 'task messages', did: 'sent', pausing: 'agent task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap });
+      pausing: 'task messages', again: 'send task messages', screen: 'send them' }
+    : { noun: 'task messages', did: 'sent', pausing: 'task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap, perAgent: key ? true : 'unnamed' });
   if (!plain) return null;
   // Review 7: a message that names agents was not sent from the screen, and the screen names nobody: no screen tail.
   const because = hasTo ? plain.because.replace(/; the person can still send them from the screen$/, '') : plain.because;
@@ -3284,10 +3296,11 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0) {
 /* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
    agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
    limit allows). Checked before sending with every name in `to` counted (taskMessageRefusal's `extra`, review 4). */
-function taskMessageValveRecord(count = 1) {
-  const now = Date.now();
-  taskMessageOnly.push(now);
-  for (let i = 0; i < count; i += 1) taskMessageSends.push(now);
+function taskMessageValveRecord(count = 1, who = '') {
+  const at = Date.now();
+  const key = taskMsgWho(who);   // kosmos#9936: each agent's own count
+  taskMessageOnly.push({ at, who: key });
+  for (let i = 0; i < count; i += 1) taskMessageSends.push({ at, who: key });
 }
 
 /* #3951 (review round 5): the built route's own breaker, the same runaway breaker as task messages and parts (#4019,
@@ -3981,6 +3994,7 @@ function accountMoveDeps() {
 function moveHandoffDeps(o = {}) {
   const startedAt = o.startedAt || ((n) => sessionStartForAsync(n));
   const rosterNow = o.roster || (() => safeRoster());
+  const rosterAfter = o.roster ? async () => o.roster() : async () => { try { return (await safeRosterUnheld({ after: true })) || []; } catch { return []; } };
   const before = new Map();   // name -> { start: its session's start when it was asked, at: when it was asked }
   const clean = (n) => create.cleanName(n) || n;
   /* Review 5: a pickup that did not land is said where the person reads this agent (its chat, as the automatic mover's
@@ -3995,6 +4009,29 @@ function moveHandoffDeps(o = {}) {
      with a usage-limit report is asked: that report stays on the card for hours after the reset, and a wrong ask costs
      at most the 2-minute wait, where a wrong skip loses a handoff it could have written. */
   const cannotTurn = (card) => !!card && (card.state === 'rate_limited' || card.state === 'auth_failed');
+  /* kosmos#9965: a session that has answered nothing since it started has nothing to hand over: asked, it rebuilds a
+     handoff from notes and git, and the next session acts on that as if it were the agent's own (PigeonPete's switch,
+     12-04). Judged only for a Claude agent on a Mac or Linux pane (Windows has no tmux pane to read; its supervisor
+     resumes the same conversation anyway). Only a measured "the conversation it holds has no reply" skips the ask:
+     anything that cannot be read asks, as before. Review 1: only an IDLE card is skipped; a fresh session busy on its
+     first turn has a request in hand and no reply row yet, and is asked. */
+  const paneSession = o.paneSession || ((target) => require('./engine/status').paneSessionReadAsync(target));
+  const replied = o.conversationReplied || ((root, id, opts) => require('./engine/status').conversationReplied(root, id, opts));
+  const platform = o.platform || process.platform;
+  /* Review 4: read from Claude Code's own record of the pane's process, which follows the conversation it holds
+     (a resume by flag, by /resume, or by /recover-sessions' shell): only a conversation with no reply at all skips. */
+  const freshAndEmpty = async (card) => {
+    if (platform === 'win32' || !card || card.state !== 'idle' || String(card.runner || 'claude') !== 'claude' || !card.target) return false;
+    let sess = null;
+    try { sess = await paneSession(card.target); } catch { sess = null; }
+    if (!sess || !sess.root || !sess.sessionId) return false;
+    /* Review 7: a fork holds its parent's context under a new id with no transcript yet (measured): asked. So is a
+       process whose command line cannot be read. */
+    if (typeof sess.cmd !== 'string' || /(^|\s)--fork-session(?=\s|=|$)/.test(sess.cmd)) return false;
+    let r = null;
+    try { r = replied(sess.root, sess.sessionId, { procStartMs: sess.procStartMs }); } catch { r = null; }
+    return r === false;
+  };
   return {
     ask: async (rawName) => {
       const name = clean(rawName);
@@ -4007,9 +4044,15 @@ function moveHandoffDeps(o = {}) {
       if (cannotTurn(card)) {
         return { asked: false, why: card.state === 'auth_failed' ? 'it was signed out, so it could not write one.' : 'it was out of usage, so it could not write one.' };
       }
-      const snap = handoffFileSnap(session);
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
+      /* Review 5: the card is read again after the awaited reads, so a message that arrived meanwhile is asked. Review
+         6: from a fresh capture (safeRosterUnheld after), not the gather the first read used. */
+      if (await freshAndEmpty(card) && (chat.resolveCard(await rosterAfter(), name) || {}).state === 'idle') {
+        // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
+        return { asked: false, why: 'its current conversation had not started yet, so it had nothing to hand over.' };
+      }
+      const snap = handoffFileSnap(session);
       before.set(name, { start, at: Date.now() });
       let delivery;
       try { delivery = await chat.deliverAsync(name, handoffRestart.handoffForRestartPrompt(snap.path), roster, undefined, undefined, { movedNote: false }); }
@@ -5555,6 +5598,7 @@ function refuseUpload(req, res, error) {
    Kosmos (engine/outbox.js); and whichever board serves that Kosmos drains it. */
 const launchidentity = require('./engine/launchidentity');
 const outbox = require('./engine/outbox');
+const persondigest = require('./engine/persondigest');   // kosmos#9944: Your day
 
 /* The agent routes a world mismatch is refused on. Only these: install/kosmos
    sends the header on EVERY call, including person-side ones such as `kosmos
@@ -6442,6 +6486,8 @@ let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
+  // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
+  'POST /api/org/adminkey',
   // kosmos#7248: putting a kept copy back over one of Kosmos's own stores, from a remote session, asks for sign-in again.
   'POST /api/board/damaged-files/restore',
   // Updating, and anything that downloads and runs software here. PUT /api/autoupdate is gated whole, off as well as
@@ -6566,6 +6612,14 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
   code: 'remote_step_up',
   error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
   stepUpHere: true,
+});
+/* kosmos#9507: a window opened by a ticket (from another of the person's computers) on a time-bounded route, which the code
+   above never opens. Signing out of anything does not help it: it has no sign-in of its own, and a new window from the same
+   place has none either. So it says what does. No button: nothing on the page does either of the two. A browser this
+   computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". */
+const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
+  code: 'remote_step_up',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer this window shows. Or use a web browser that computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open that computer, and do it within 10 minutes.',
 });
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
@@ -6703,6 +6757,12 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
+  // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time
+  // (a sign-in with none of the three, an odd device id on an old one, reads as a ticket: the first way, at the computer,
+  // works for it too). `recentOnly !== undefined` is a belt: a route with no bound was already answered just above.
+  const ticketWindow = iat === null && !second && req.headers['x-kosmos-session-device'] === undefined
+    && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers);
+  if (recentOnly !== undefined && ticketWindow && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the
      person put in front of the board, which never serves /_kosmos/signin (review iteration 3). A gate session from
@@ -13733,8 +13793,9 @@ const server = http.createServer(async (req, res) => {
   }
   // #8221 slice 6: the New chat list's showings come to their own path, counted apart; an older board answers it 404.
   // #9644 slice 1: a project room's showings come to their own path and are counted in the room block.
-  if ((pathname === '/api/phone/chat-open' || pathname === '/api/phone/chat-open-uikit' || pathname === '/api/phone/room-open') && req.method === 'POST') {
-    const list = pathname === '/api/phone/chat-open-uikit' ? 'uikit' : pathname === '/api/phone/room-open' ? 'room' : undefined;
+  // #9644 slice 2: a room drawn by the new list comes to room-open-uikit and is counted in the roomuikit block.
+  if ((pathname === '/api/phone/chat-open' || pathname === '/api/phone/chat-open-uikit' || pathname === '/api/phone/room-open' || pathname === '/api/phone/room-open-uikit') && req.method === 'POST') {
+    const list = pathname === '/api/phone/chat-open-uikit' ? 'uikit' : pathname === '/api/phone/room-open' ? 'room' : pathname === '/api/phone/room-open-uikit' ? 'roomuikit' : undefined;
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
     readBody(req, 4096)
       .then((buf) => {
@@ -15265,6 +15326,63 @@ const server = http.createServer(async (req, res) => {
          ...(rec.recoveriesMore === true ? { recoveriesMore: true } : {}) } : {}),
        stoppedFor: stopped, ...(stopped ? { stoppedKind } : {}), leaveRefused: refused, leaveRefusedUndo: refusedUndo, org: rec && rec.org ? { name: rec.org.name, slug: rec.org.slug, kind: rec.org.kind === 'family' ? 'family' : 'company' } : null, role: rec ? rec.role : null, enrolledAt: rec ? rec.enrolledAt : null });
     } catch { sendJson(res, 200, { enrolled: false, org: null, role: null, enrolledAt: null }); }
+    return;
+  }
+  /* kosmos#7892 slice 1: this Mac's Secure Enclave admin key for the company it is in (engine/adminkey.js). The screen
+     only: the GET names the company and the person's email, and the POST makes a key that later signs for the company.
+     GET answers { offer, key }: offer is true when this computer is in a company (not a family), this app ships
+     kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
+     POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
+     making it shows a prompt is not measured (#7892 gate 6). */
+  if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
+    const adminKeyHere = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      // The record's coordinator role is not consulted: the admin list escrowd keeps is seeded apart from it.
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      // Review 2: the settings email is written at the email step, before its code is checked, so it names the
+      // account only once this computer has finished signing in (remote.enrolled).
+      return { org, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
+    };
+    const ak = require('./engine/adminkey');
+    const said = (err) => {
+      const m = String(err && err.message || '');
+      // Review 1: only adminkey's own sentences reach the screen (its SAY, and helperSaid's, which holds only phrases
+      // seadmin is known to write). Anything else, whose message could carry a path, is the generic sentence.
+      return Object.values(ak.SAY).includes(m) || m.startsWith('No admin key was made: ') ? m : 'No admin key was made: the admin key helper failed.';
+    };
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
+      try {
+        const { org, email } = adminKeyHere();
+        let kept = null, unreadable = null;
+        try { kept = ak.read(); } catch (err) { unreadable = said(err); }
+        // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
+        const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
+        const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
+        const helper = !!require('./engine/enrolsign').helperPath();
+        const offer = !!org && !kept && !unreadable && helper && !!email;
+        // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
+        // or a sign-in not finished (only where a key could otherwise be made).
+        const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
+          : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
+        sendJson(res, 200, { offer, key, ...(error ? { error } : {}) });
+      } catch { sendJson(res, 200, { offer: false, key: null }); }
+      return;
+    }
+    readBody(req, 1024)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can make this computer\'s admin key, from Settings' }); return; }
+        let here;
+        try { here = adminKeyHere(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so no admin key was made.' }); return; }   // review 5
+        const { org, email } = here;
+        if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
+        try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
+        catch (err) { sendJson(res, 200, { ok: false, because: said(err) }); }
+      })
+      .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
   }
   /* kosmos#6817 item 1: the board's reviewer notice reads the recent grants here, not from /api/org, because a GET there
@@ -19411,6 +19529,21 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#9944: "Your day" for the person: what finished today, from the task store (engine/persondigest.js). What
+     waits on them is the Tasks screen's own Needs Your Decision set, which the page already holds. Off when the person
+     turned it off in Settings: then { on: false } and no list. A store that cannot be read answers ok: false, never an
+     empty list, so the page never says "nothing" when it could not look. */
+  if (pathname === '/api/your-day' && (req.method === 'GET' || req.method === 'HEAD')) {
+    let s;
+    try { s = store.readSettings(); } catch { s = {}; }
+    if (!persondigest.yourDayOn(s)) { sendJson(res, 200, { ok: true, on: false }); return; }
+    let projectList;
+    try { projectList = projects.readAll(); } catch { projectList = null; }
+    if (!Array.isArray(projectList)) { sendJson(res, 200, { ok: false, on: true }); return; }
+    const inZone = persondigest.dayKeyIn(s && s.timezone);   // the person's own day when they set a timezone (#1668)
+    sendJson(res, 200, { ok: true, on: true, ...persondigest.digest(inZone ? { projects: projectList, dateKey: inZone, date: inZone(new Date()) } : { projects: projectList }) });
+    return;
+  }
   /**
    * What this computer will and will not do — the "Checking your computer" step.
    *
@@ -19434,7 +19567,7 @@ const server = http.createServer(async (req, res) => {
     /* timezone is null until the operator sets one; the UI then defaults its
        dropdown to the browser's own machine timezone (detected client-side,
        the authoritative source for the operator's machine). */
-    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
+    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), yourDay: persondigest.yourDayOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
     return;
   }
   if (pathname === '/api/settings' && req.method === 'POST') {
@@ -19474,6 +19607,11 @@ const server = http.createServer(async (req, res) => {
           if (typeof body.waitingBadge !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid app icon setting' }); return; }
           patch.waitingBadge = body.waitingBadge;
         }
+        /* kosmos#9944: the "Your day" band on the Tasks screen, a plain on/off, on unless set off. */
+        if ('yourDay' in body) {
+          if (typeof body.yourDay !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid Your day setting' }); return; }
+          patch.yourDay = body.yourDay;
+        }
         /* kosmos#9468: the app's text size, one of the steps. */
         if ('textSize' in body) {
           if (!textsize.valid(body.textSize)) { sendJson(res, 400, { ok: false, because: 'that is not a text size we offer' }); return; }
@@ -19490,7 +19628,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const saved = store.writeSettings(patch);
-        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
+        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
            now, and say what happened so the page can say it plainly (e.g. no model connected yet). */
@@ -30227,8 +30365,8 @@ const server = http.createServer(async (req, res) => {
         try {
           // One mark is one task message on the valve (as #768 spends one per message, whatever its audience), spent as it is admitted.
           told = await tellBuiltMark(id, out.task, by, panelessCaller(tokenSender), roster, () => {
-            const no = taskMessageRefusal();
-            if (!no) taskMessageValveRecord();
+            const no = taskMessageRefusal(Date.now(), 0, false, by);   // kosmos#9936: the marker's own count
+            if (!no) taskMessageValveRecord(1, by);
             return no;
           }, out.replacedFiles || out.replaced || null, out.sentPrints || out.sentFiles || []);   // kosmos#8307; kosmos#9105: every file it replaced, and the files it sent
         } catch (err) {
@@ -30448,7 +30586,7 @@ const server = http.createServer(async (req, res) => {
         catch { preAssignees = []; }   // unknown: every name counts, the safe direction
         const toExtra = toNames.filter((n) => !(senderCard && sameAgentName(n, senderCard.sessionName, byKey))
           && !preAssignees.some((a) => sameAgentName(a, n, false))).length;
-        const msgRefusal = viaScreen && body.to === undefined ? null : taskMessageRefusal(Date.now(), toExtra, body.to !== undefined);
+        const msgRefusal = viaScreen && body.to === undefined ? null : taskMessageRefusal(Date.now(), toExtra, body.to !== undefined, senderCard ? senderCard.sessionName : '');
         if (msgRefusal) {
           if (msgRefusal.retryAfterSecs !== null) {
             res.setHeader('retry-after', String(msgRefusal.retryAfterSecs));
@@ -30473,7 +30611,7 @@ const server = http.createServer(async (req, res) => {
         else if (senderCard && senderCard.sessionName) holdtold.noteTold(senderCard.sessionName, { via: 'task', projectId: id, task: t.number });
         /* #7408 review 5: counted as soon as it is recorded, before any delivery is awaited, so sends that arrive
            together cannot all pass the check before any of them is counted: one, plus each agent `to` adds. */
-        if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra);
+        if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra, senderCard ? senderCard.sessionName : '');   // kosmos#9936
         /* Deliver to the agents ASSIGNED to the task (Josh, 2026-09-12: "only to
            the agents assigned to the task"), never the whole project. The full
            message lives in the task record (say, above); what an assignee receives
@@ -33615,7 +33753,9 @@ function start(port = PORT) {
             tell: (key, r, shown) => {
               process.stdout.write(`stuck-terminal: ${shown} (${key}) stuck on ${r.state} for ${Math.round(r.forMs / 60000)} min; told the person\n`);
               const stuckId = 'stuckterminal:' + key + ':' + r.sinceAt;
-              if (phonenotify.happened({ kind: 'needs_you', id: stuckId, agent: shown, session: key, project: null })) require('./engine/needsyouack').remember(key, stuckId);   // kosmos#8024
+              const sent = phonenotify.happened({ kind: 'needs_you', id: stuckId, agent: shown, session: key, project: null });
+              if (sent) require('./engine/needsyouack').remember(key, stuckId);   // kosmos#8024
+              return sent;   // kosmos#7446: a refused push is not recorded as told, so a restart tries it again
             },
           });
           /* #5154 slice B: the own-bounds sweep, over the SAME roster read. sweepRoster owns the null-skip
@@ -33989,6 +34129,11 @@ if (require.main === module) {
         /* #3016: an older Kosmos.exe was opened. The fleet was NOT re-pointed to it;
            the hand-off below sends the person to the newer copy that keeps running. */
         process.stdout.write('You opened an older copy of Kosmos. It did not take over -- the newer one already installed keeps running.\n');
+      } else if (r.action === 'left-elsewhere') {
+        /* kosmos#9985: this board's startup files are not in the account's own folder (a launch with a changed
+           LOCALAPPDATA or USERPROFILE): the person's startup jobs were left as they are, and this launch serves from
+           here. Said, so a person who meant to move Kosmos is not left guessing. */
+        process.stdout.write(`${r.because}.\n`);
       } else if (r.action === 'unknown') {
         /* #2973: could not read the job, so nothing was changed. Not "will not start". */
         process.stderr.write(`Kosmos could not check whether it starts when you log in: ${r.because}\n`);
@@ -34217,17 +34362,17 @@ if (require.main === module) {
     if (again && typeof again.unref === 'function') again.unref();
   }
   /* #5050: the person's language block, refreshed at boot (an agent made before it existed, or the computer's language
-     setting changed): written when the Mac's setting is not English, removed when it is; off a Mac, or when the read
-     failed, nothing changes. Last of the boot sweeps, so an agent made before the block existed gets it appended
+     setting changed): written when the Mac's or Windows's setting is not English, removed when it is (#5080 item 2: Windows
+     reads the person's language list); on Linux, or when the read failed, nothing changes. Last of the boot sweeps, so an agent made before the block existed gets it appended
      after the blocks the sweeps above may add. */
   try {
-    /* Review 17: a Mac whose language could not be read changes nothing (see personlanguage.read), which would otherwise
+    /* Review 17: a Mac (and since #5080, a Windows computer) whose language could not be read changes nothing (see personlanguage.read), which would otherwise
        look exactly like an English Mac. Say it once. */
     const langRead = personlanguage.read();
     if (!langRead.sure && langRead.from === 'settings') {
       // #5080: the choice file is there but cannot be read; the Mac's setting is not the cause.
       process.stderr.write('Kosmos could not read the language chosen in Settings; agents\' language blocks were left as they are (choose it again in Settings to fix it)\n');
-    } else if (process.platform === 'darwin' && !langRead.sure) {
+    } else if ((process.platform === 'darwin' || process.platform === 'win32') && !langRead.sure) {
       process.stderr.write('Kosmos could not read this computer\'s language setting; agents\' language blocks were left as they are (it is read again at the next start)\n');
     }
     const told = personlanguage.syncEveryone(safeRoster());
@@ -34359,7 +34504,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test
@@ -34381,19 +34526,21 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   enumerateAgentsOnAccount, claudeAgentsByAccount, restartForMove, restartForMoveAsync, // #6108 (+ #6174's note): the shared walk's two readings (guards count the guide, lists do not), for their tests
   HEARD_PER_AGENT_MAX, HEARD_RUNAWAY_MAX, spendHeardBudgetForTests, // #3961: the per-assignee paging allowance, for its tests
   AGENT_RUNAWAY_PER_HOUR, agentRunawayRefusal, setAgentRunawayLimitForTests, // #3959: the agent task/project breaker, for its tests
-  get TASK_MSG_CAP_PER_HOUR() { return TASK_MSG_CAP_PER_HOUR; }, // #3959: the task-message limit (default: the shared breaker); read it when needed, a destructured copy goes stale after setTaskMsgCapForTests
+  get TASK_MSG_CAP_PER_HOUR() { return TASK_MSG_CAP_PER_HOUR; }, // #3959: the task-message limit for each agent (kosmos#9936; default: the breaker's number); read it when needed, a destructured copy goes stale after setTaskMsgCapForTests
   taskMsgCapFrom, setTaskMsgCapForTests, // #3959: how the operator's value is read, and the test seam
-  taskMessageSendCountForTests: () => taskMessageSends.filter((t) => t >= Date.now() - TASK_MSG_WINDOW_MS).length,   // #7408 review 3
+  // #7408 review 3: the counted entries in the hour; kosmos#9936: one agent's when `who` is given, every agent's when not
+  taskMessageSendCountForTests: (who) => /* one agent's count, or every sender's with no name (kosmos#9936) */ taskMessageSends.filter((e) => e.at >= Date.now() - TASK_MSG_WINDOW_MS && (who === undefined || e.who === taskMsgWho(who))).length,
   taskMessageRefusal,   // #7408 review 5: so a test can reach the never-fits words (a list bigger than the limit)
   /* #7408 review 7: replace the counted times (entries, and one per message) for a test that pins the wait; returns a
-     function that puts the real ones back. */
-  seedTaskMessageSendsForTests: (entries, messages) => {
+     function that puts the real ones back. kosmos#9936: the times are counted for `who` (the unnamed sender by default). */
+  seedTaskMessageSendsForTests: (entries, messages, who = '') => {
     const was = [taskMessageSends, taskMessageOnly];
-    taskMessageSends = entries.slice(); taskMessageOnly = messages.slice();
+    const as = (t) => ({ at: t, who: taskMsgWho(who) });
+    taskMessageSends = entries.map(as); taskMessageOnly = messages.map(as);
     return () => { [taskMessageSends, taskMessageOnly] = was; };
   },
   setBuiltTellWaitForTests, // #6330: how long one built line may hold the answer (test seam)
-  get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve (tests read the change)
+  get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve, every sender together (tests read the change)
   resetRetellForTests: () => { RETELL_RECENT.length = 0; }, // #3923: the agent-made retry bound, emptied between tests
   autoretellTick, // #3932: one pass of the re-tell-after-a-fix sweep
   CONNLOST_BOOK, connlostHealEnabled, // #3410: exported so a test can pin the route's reconnect field to the sweep's own book

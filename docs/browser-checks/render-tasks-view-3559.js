@@ -134,7 +134,9 @@ function chk(ok, label, extra) {
       waitLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting')].map((el) => el.textContent),
       /* #6157: the decision row's line naming who put it there and why. */
       whoLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting-who')].map((el) => el.textContent),
-      textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove()); return c.textContent; })(),
+      textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove());
+        // #9944: the Your day band above the tiles names "Waiting on you" in its own words; it is not a group of this list
+        c.querySelectorAll('#tsk-day').forEach((el) => el.remove()); return c.textContent; })(),
       tiles,
       rows,
       fold: !!document.querySelector('#tsk-groups .tsk-fold'),
@@ -1064,7 +1066,9 @@ function chk(ok, label, extra) {
         /* A short window makes the list longer than it whatever the fixture's size, so this cannot quietly skip. */
         // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse pass of the loop above; the touch phone is a separate arm.
         await page.setViewportSize({ width, height: 520 });
-        const stick = await page.evaluate(() => { scrollTo(0, 0); const b = document.getElementById('tsk-bulk').getBoundingClientRect();
+        /* #9944: measured with the list at the window's top, where the person ticking rows is: the Your day band can put the
+           list's start below a 520 px window at scroll 0, where no row can be ticked and the bar is not yet in its box. */
+        const stick = await page.evaluate(() => { document.getElementById('tsk-groups').scrollIntoView({ block: 'start' }); const b = document.getElementById('tsk-bulk').getBoundingClientRect();
           return { tall: document.getElementById('tsk-groups').getBoundingClientRect().bottom > innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight }; });
         await page.setViewportSize({ width, height: width < 500 ? 1200 : 1000 });   // back to this loop's window
         chk(stick.tall && stick.top >= 0 && stick.bottom <= stick.h, `${tag} with a list longer than the window the Close bar stays on screen at the bottom (sticky)`, JSON.stringify(stick));
@@ -1076,16 +1080,22 @@ function chk(ok, label, extra) {
         await page.check('#tsk-groups input[data-key="' + launch.id + '#1"]');
         await page.fill('#tsk-bnote', 'not doing these this season');
         const groupsTopBefore = await page.evaluate(() => Math.round(document.getElementById('tsk-groups').getBoundingClientRect().top + window.scrollY));
+        const dayReadBefore = await page.evaluate(() => (typeof TSK_DAY === 'object' ? TSK_DAY.gen : null));
         await page.click('#tsk-bclose');
         await page.waitForFunction(() => /Closed 2 tasks/.test(document.getElementById('tsk-msg').textContent), null, { timeout: 8000 }).catch(() => {});
         const msg = await page.evaluate(() => document.getElementById('tsk-msg').textContent);
         chk(/Closed 2 tasks/.test(msg), `${tag} Close them closes both and says so`, msg);
         /* The status line keeps its reserved line (Mona's gap fix must not bring back a jump): the
            list does not move down under the pointer when the message appears. */
+        const landed = await page.evaluate(() => document.activeElement && document.activeElement.id);   // read before the settle below
+        // #9944: measured once the reload after Close has painted (the Your day band repaints in it too), not before.
+        await page.evaluate(async () => { while (TSK.busy) await new Promise((r) => setTimeout(r, 50)); await tskLoad(); await new Promise((r) => setTimeout(r, 300)); });   // settled: one more load (not an arrival), and time for any band read to land
+        const dayReadAfter = await page.evaluate(() => (typeof TSK_DAY === 'object' ? TSK_DAY.gen : null));
+        chk(typeof dayReadBefore === 'number' && dayReadAfter === dayReadBefore, `${tag} Close them does not re-read Your day (its answer would move the list)`, JSON.stringify({ dayReadBefore, dayReadAfter }));
         const groupsTopAfter = await page.evaluate(() => Math.round(document.getElementById('tsk-groups').getBoundingClientRect().top + window.scrollY));
         chk(groupsTopAfter === groupsTopBefore, `${tag} the message appearing does not shift the list`, JSON.stringify({ groupsTopBefore, groupsTopAfter }));
-        const landed = await page.evaluate(() => document.activeElement && document.activeElement.id);
-        chk(landed === 'tsk-msg', `${tag} after Close them, focus lands on what happened (not the page body)`, landed);
+        const landedAfter = await page.evaluate(() => document.activeElement && document.activeElement.id);
+        chk(landed === 'tsk-msg' && landedAfter === 'tsk-msg', `${tag} after Close them, focus lands on what happened (not the page body), and the reload keeps it there`, JSON.stringify({ landed, landedAfter }));
         const stored = projects.readAll();
         const closedBoth = stored.find((p) => p.id === news.id).tasks.find((t) => t.number === 2).closedAt
           && stored.find((p) => p.id === launch.id).tasks.find((t) => t.number === 1).closedAt;

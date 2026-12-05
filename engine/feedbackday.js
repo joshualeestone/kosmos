@@ -5,13 +5,15 @@
  *
  * The once-a-day feedback ask (engine/feedbacknudge.js) can reach a session that started after the day's work, so its
  * report came out thin. This prints, on this computer only, what the agent and the person said to each other today
- * (the direct thread) and which tasks the agent changed today (each task's transcript, engine/taskchat.js). Nothing
- * here is sent anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
+ * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), and, since
+ * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts). Nothing here is sent
+ * anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
  *
  * Task titles and contents are left out: the report's own rules (feedbacknudge.nudgeText, question 4) forbid them, so
  * the digest gives the number and the project, and the agent can look a task up itself.
  *
- * The readers are injected (`o.readThread`, `o.listTaskFiles`, `o.readTask`) so tests drive it with fixtures.
+ * The readers are injected (`o.readThread`, `o.listTaskFiles`, `o.readTask`, `o.readNotesFile`, `o.readLog`) so tests drive
+ * it with fixtures.
  */
 
 const fs = require('node:fs');
@@ -61,6 +63,53 @@ function byAgent(r, name) {
   if (r.kind === 'created') return r.addedVia === 'process' && r.addedBy === name;   // as tasks.js AGENT_ROW.created
   return r.by === name && r.person !== true;   // as AGENT_ROW: a mark the person made is not the agent's
 }
+/*
+ * kosmos#9943: this agent's room posts and its messages with other agents on `date`, from the message log
+ * (engine/messages.js record()), as counts only: { posts: [{ project, count }] by project, sent, received }. No text and
+ * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent.
+ * One kept on a usage limit counts as sent on the day it was written, unless a `held-dropped` row says it never arrived;
+ * its recipient receives it on the day it was typed into its pane (its `held-delivered` row), and not before. A post
+ * the person deleted is not counted, since record() leaves it out of `rows` (kosmos#7614). A row is counted once by its
+ * kind and id; the person's own posts (operator) never count. null when the log cannot be read.
+ * Known cost, shared with the thread (recordWho): rows are matched on the names given. A paneless token agent's posts are
+ * written under its session name, which may not be among them, so its day can read as none here.
+ */
+function roomActivity(log, givenNames, date, dateKey) {
+  if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
+  const names = (Array.isArray(givenNames) ? givenNames : []).filter((n) => typeof n === 'string' && n);
+  const seen = new Set();
+  const dropped = new Set(log.rows.filter((r) => r && r.kind === 'held-dropped' && r.of != null).map((r) => String(r.of)));
+  /* A kept message reaches its recipient only when typed: a held-delivered row whose state is placed or unconfirmed, the
+     same test as engine/messages.js uses for "reached". That row's day is the day it is received. */
+  const { PLACED, UNCONFIRMED } = require('./chat').DELIVERY;
+  const typedAt = new Map(log.rows.filter((r) => r && r.kind === 'held-delivered' && r.of != null && (r.state === PLACED || r.state === UNCONFIRMED))
+    .map((r) => [String(r.of), r.at]));
+  const posts = new Map();
+  let sent = 0;
+  let received = 0;
+  const toIt = (to) => (Array.isArray(to) ? to : [to]).some((t) => names.includes(t));
+  for (const r of log.rows) {
+    if (!r || (r.kind !== 'post' && r.kind !== 'message')) continue;
+    const kept = r.kind === 'message' && r.state === 'held' && !names.includes(r.from);
+    const when = kept ? typedAt.get(String(r.id)) : r.at;   // a kept message not typed yet has not been received
+    if (when == null || !onDay(when, date, dateKey)) continue;
+    if (r.operator === true) continue;   // the person's own posts are not this agent's (a message row never carries it)
+    const key = r.kind + ':' + (r.id == null ? r.at + ':' + r.from : r.id);   // record() always gives an id; hadDay's callers may not
+    if (seen.has(key)) continue;
+    const mine = names.includes(r.from);
+    if (r.kind === 'post') {
+      if (!mine) continue;
+      seen.add(key);
+      const project = String(r.project == null ? '' : r.project) || '(no room)';
+      posts.set(project, (posts.get(project) || 0) + 1);
+    } else {
+      if (r.id != null && dropped.has(String(r.id))) continue;
+      if (mine) { seen.add(key); sent += 1; } else if (toIt(r.to)) { seen.add(key); received += 1; }
+    }
+  }
+  return { posts: [...posts].sort((a, b) => a[0].localeCompare(b[0])).map(([project, count]) => ({ project, count })), sent, received };
+}
+
 /* The tasks this agent changed on `date`: [{ project, number, kinds }], by project then number. */
 function taskChanges(files, readTask, names, date, dateKey) {
   const out = [];
@@ -239,6 +288,7 @@ function digest(o) {
   const readThread = o.readThread || ((n) => { const chat = require('./chat'); return chat.readThread(chat.DIRECT, n).messages; });
   const listTaskFiles = o.listTaskFiles || (() => listTaskFilesIn(require('./taskchat').taskChatsDir(), date, dateKey));
   const readTask = o.readTask || ((p, n) => require('./taskchat').read(p, n));
+  const readLog = o.readLog || (() => require('./messages').record());
   // The setup guide's thread holds what the person pasted to it, keys included, which the board never shows back
   // (server.js guideMaskedRows): its conversation is not printed here. A check that cannot tell counts as the guide.
   const isGuide = o.isGuide || ((n) => require('./setup-assistant').isGuideFolderStrict(n));
@@ -286,6 +336,19 @@ function digest(o) {
     lines.push('Tasks you changed ' + when + ' (read one with kosmos task activity <project> <number>):');
     for (const c of changes) lines.push('  ' + c.project + ' #' + c.number + ': ' + c.kinds.join(', '));
   }
+  /* kosmos#9943: a day spent in rooms and messages, which the task list above cannot show. */
+  lines.push('');
+  let rooms;
+  try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { rooms = null; }
+  if (rooms == null) lines.push('Rooms and other agents ' + when + ': Kosmos could not read them on this computer.');
+  else if (rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0) {
+    lines.push('Rooms and other agents ' + when + ': no room posts and no messages with other agents.');
+  } else {
+    const total = rooms.posts.reduce((n, p) => n + p.count, 0);
+    lines.push('Rooms and other agents ' + when + ' (counts only; read a room with kosmos room <project>):');
+    lines.push('  Room posts: ' + (total === 0 ? 'none' : total + ' (' + rooms.posts.map((p) => p.project + ' ' + p.count).join(', ') + ')'));
+    lines.push('  Messages with other agents: ' + rooms.sent + ' sent, ' + rooms.received + ' received');
+  }
   /* kosmos#9552: work the agent noted itself, outside Kosmos. */
   lines.push('');
   let noted;
@@ -299,8 +362,9 @@ function digest(o) {
     for (const n of noted) lines.push('  ' + hhmm(n.d) + ' ' + n.text);
   }
   /* kosmos#8948 part 3: a session resumed across days (an account switch) has its work on an earlier day, so an empty
-     today points there instead of standing as the whole answer. Only when all three were read and are empty. */
-  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(noted) && noted.length === 0) {
+     today points there instead of standing as the whole answer. Only when all four were read and are empty. */
+  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(noted) && noted.length === 0
+    && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0) {
     const before = dayBefore(date, dateKey);
     if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
   }
@@ -312,8 +376,8 @@ function digest(o) {
  * a task it changed (taskChanges), or a room post or agent message it sent or an agent message it received (the message
  * log), on `date`.
  * The daily feedback ask (engine/feedbacknudge.js) skips an agent whose day is empty, so a brand-new or idle agent is not
- * spent a turn writing a report about nothing (feedback 11-24). The same readers as `kosmos feedback day`, plus the room
- * posts that digest does not list (an agent working in rooms all day has a day).
+ * spent a turn writing a report about nothing (feedback 11-24). The same readers as `kosmos feedback day`, whose room
+ * and agent-message counts (roomActivity, kosmos#9943) come from the same message log read here.
  * Fails OPEN: anything it cannot read, or an agent that answers its person on another channel (#8141, where Kosmos sees
  * nothing), counts as a day, so it is asked as before. o = { names (the card's session name first, then its name), date,
  * dateKey, readThread, listTaskFiles, readTask, readLog, replyChannel } (readers injected for tests).
@@ -332,13 +396,12 @@ function hadDay(o) {
   try { if (conversation(readThread(names[0]), names, date, dateKey).length) return true; } catch { return true; }
   try { if (taskChanges(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }
   try { if (notesBy(names, date, dateKey, o).length) return true; } catch { return true; }   // kosmos#9552
-  let log;
-  try { log = readLog(); } catch { return true; }
-  if (!log || log.ok !== true || !Array.isArray(log.rows)) return true;
-  /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it). */
-  const toIt = (to) => (Array.isArray(to) ? to : [to]).some((t) => names.includes(t));
-  return log.rows.some((r) => r && Boolean(onDay(r.at, date, dateKey))
-    && (((r.kind === 'post' || r.kind === 'message') && names.includes(r.from)) || (r.kind === 'message' && toIt(r.to))));
+  /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it).
+     Counted by roomActivity (kosmos#9943), so this answer and the digest's room section never disagree about a day. */
+  let rooms;
+  try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { return true; }
+  if (rooms == null) return true;
+  return rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0;
 }
 
-module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, MAX_MESSAGES, LINE_MAX };
+module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };

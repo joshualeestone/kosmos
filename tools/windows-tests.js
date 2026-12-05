@@ -91,6 +91,8 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
   'hookscripts-5774.test.js', 'startupfiles-5774.test.js', 'startplugins-5774.test.js', 'launchpath-5516.test.js',
   'configstart-5516.test.js', 'launchprune-5663.test.js', 'boardkeychain-4491.test.js', 'startimports-5774.test.js',
   'feedbackday-7875.test.js',   // #7875: kosmos feedback day, run through the Windows CLI's own handler
+  'feedbackday-rooms-9943.test.js',   // #9943: its room and agent-message counts (readers injected)
+  'feedbackday-rooms-record-9943.test.js',   // #9943: the same through the real message-log reader, in a sandbox
   'howhint.test.js', 'howhint-cli-8935.test.js',   // kosmos#8935: the first-use pointer through the Windows CLI (a launch-token agent); its bash half skips there with a reason
   'communityguide.test.js', 'taskguide.test.js', 'claimguide.test.js', 'postguide.test.js', 'agentguide.test.js',   // kosmos#8735: kosmos community --how, kosmos task --how, kosmos claim --how, kosmos post --how and kosmos agent --how through the Windows CLI; their bash halves skip there with a reason
   'agentpermission-5406.test.js', 'backupdevicekey-5535.test.js', 'platform.test.js', 'store.test.js', 'windows-coupling-audit-1732.test.js', 'runners.win-runnable-2270.test.js',
@@ -205,6 +207,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
   'machine.agentautostart-4479.test.js',   // kosmos#8378: the Windows autostart row runs there (through platform win32); the arms that drive the macOS arm through launchctl skip
   'disconnect-agent.test.js',   // kosmos#9271: undoing an add against the stand-in Task Scheduler (test-support/jobfixture.js): the Scheduled Task goes too, so the agent can be added again
   'musefront.test.js',   // kosmos#9270: the Muse front on Windows, its turn log rotation included; only its file-mode checks skip there (POSIX modes)
+  'musefront.failing-9817.test.js',   // kosmos#9941: the Muse front's failing and refused reports; its one file-mode check runs only off Windows, its link arms use a junction there. Named so it stays selected even if its text loses the Windows signal
   'feedback-note-8896.test.js'];   // kosmos#9286: fixed for Windows in #8378 with no Windows branch or fixture left, so only this line runs it there
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
@@ -275,6 +278,8 @@ const ALL_SKIP_OK = {
   'cli.agents-setE-2321.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.away-8548.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do; the Windows CLI twin is tools.windows-kosmos-cli-away-8548.test.js',
   'cli.claim-6946.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
+  // kosmos#9937: every test skips on the Windows runner (run 47459532550); the Windows arms are in tools.windows-kosmos-cli-claim-6946.test.js.
+  'cli.claimsay-9937.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.community-comment-4373.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do; and it runs install/kosmos through /bin/bash by an absolute POSIX path, which Windows cannot run',
   'cli.community-edit-5574.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.community-endorse-4913.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
@@ -654,6 +659,9 @@ function main() {
   const notTimed = shard ? untimed(files) : [];
   if (notTimed.length) console.log(`windows-tests: ${notTimed.length} file(s) not in tools/windows-test-times.json, placed by a guess at the table's mean time (rebuild it with tools/windows-test-times.js): ${notTimed.join(' ')}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
+  /* #5080: Windows reads the person's language from the registry as a sure read, so a run on a person's own Windows
+     computer pins English as every other runner does (run-tests.sh, windows-rest.js, windows.yml); a value already set wins. */
+  if (!process.env.AGENT_WORKFORCE_PERSON_LOCALE) process.env.AGENT_WORKFORCE_PERSON_LOCALE = 'en';
   const env = childEnv();
   const line = schedulerLine();
   if (line) console.log('windows-tests: ' + line);

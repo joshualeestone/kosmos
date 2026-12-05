@@ -985,6 +985,11 @@ function holdForYou7788(where) {
       await page.waitForSelector('#panel-tasks', { state: 'visible', timeout: 5000 });
       await page.waitForSelector('#tsk-groups .tsk-for-you', { state: 'attached', timeout: 8000 });
       await page.evaluate(() => document.querySelector('#tsk-groups .tsk-for-you').closest('.tsk-row').scrollIntoView({ block: 'center' }));
+    } else if (where === 'yourday') {
+      // kosmos#9944: the Tasks screen's Your day band, with this held task listed under Waiting on you.
+      await at(page, '?tab=tasks');
+      await page.waitForSelector('#tsk-day:not([hidden]) .tsk-day-why', { state: 'visible', timeout: 8000 });
+      await page.evaluate(() => document.getElementById('tsk-day').scrollIntoView({ block: 'center' }));
     } else if (where === 'card') {
       // kosmos#7797 item 2: the project's own page, where the task card says it waits on the person's answer.
       await openTab(page, 'projects');
@@ -1012,6 +1017,11 @@ function holdForYou7788(where) {
     if (where === 'pill') {   // final review: the shot can fail when the project's card wears no Question pill
       const pill = await page.evaluate((id) => ((document.querySelector(`#pj-list .pj-row[data-project="${id}"]`) || {}).textContent || ''), data.projectId);
       if (!/Question/.test(pill)) throw new Error('holdforyou-7797: the project card says ' + JSON.stringify(pill.slice(0, 120)));
+      return;
+    }
+    if (where === 'yourday') {   // kosmos#9944: the band lists the held task with its reason
+      const t = await page.evaluate(() => (document.getElementById('tsk-day') || {}).textContent || '');
+      if (!/Waiting on you \([1-9]/.test(t) || !/printer/.test(t)) throw new Error('yourday-9944: the band says ' + JSON.stringify(t.slice(0, 160)));
       return;
     }
     const t = await page.evaluate((w) => ((w === 'list' ? document.querySelector('#tsk-groups .tsk-for-you') : w === 'card' ? document.querySelector('#pj-one-view .tkcard-for-you') : document.getElementById('tk-hold-hint')) || {}).textContent || '', where);
@@ -2514,6 +2524,25 @@ const SCREENS = [
     await page.waitForSelector('#plus-org-reviewers', { state: 'visible', timeout: 10000 });
     await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
   } },
+  /* kosmos#7892: this Mac's admin key in the joined company view: offered (this app ships kosmos-se and none is kept),
+     and made (the code to read aloud and the entry to send). The key and code are samples, not a real key's. */
+  { name: 'plus-org-adminkey-offer', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, true);
+    await page.route('**/api/org/adminkey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offer: true, key: null }) }));
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('#plus-org-adminkey-make', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
+  } },
+  { name: 'plus-org-adminkey-made', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, true);
+    const entry = { adminId: 'owner@example.com', personId: 'owner@example.com', keyType: 'se-p256',
+      key: 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU', credentialId: '', fingerprint: '' };
+    await page.route('**/api/org/adminkey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offer: false,
+      key: { org: 'org_sample', adminId: 'owner@example.com', code: '3f9a21c0 7d4e88b1 c25a0f6e 91b3d7a4', createdAt: Date.now(), entry } }) }));
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('#plus-org-adminkey-made', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org-adminkey').scrollIntoView({ block: 'start' }));
+  } },
   /* kosmos#6817 (Mona Lisa): the board's notice that someone in the company was made a reviewer, in the floating stack
      on the agents tab, with See who and its x. Two unseen grants (one notice); the name is a sample. The page reads the
      grants once a minute, so the shot asks for that read itself rather than wait for it. */
@@ -2707,6 +2736,12 @@ const SCREENS = [
   { name: 'settings', owner: 'Sonya', go: async (page) => {
     await at(page, '?tab=settings');
     await page.waitForSelector('#panel-settings', { state: 'visible', timeout: 5000 });
+  } },
+  /* kosmos#9944: Settings > Computer > Your day, the switch for the Tasks screen's Your day band, scrolled into view and loaded. */
+  { name: 'settings-yourday-9944', owner: 'April', go: async (page) => {
+    await at(page, '?tab=settings&sec=mac');
+    await page.waitForSelector('#yd-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
+    await page.evaluate(() => document.getElementById('yd-row').scrollIntoView({ block: 'center' }));
   } },
   /* kosmos#7406: Settings > Automation at its two working-at-once caps (the Gemini one and the per-account one below
      it), scrolled so both controls and their hints are in view. */
@@ -3413,6 +3448,7 @@ const SCREENS = [
   { name: 'task-edit-8664', owner: 'Renet Tilley', ...taskEdit8664(false) },
   { name: 'task-editform-8664', owner: 'Renet Tilley', ...taskEdit8664(true) },
   { name: 'tasks-holdforyou-7788', owner: 'Mona Lisa', ...holdForYou7788('list') },
+  { name: 'tasks-yourday-9944', owner: 'April', ...holdForYou7788('yourday') },
   { name: 'task-holdforyou-7788', owner: 'Mona Lisa', ...holdForYou7788('page') },
   /* kosmos#7797 item 1: an agent's question that no task carries, listed first in Needs Your Decision with Answer, one card
      with the decision tasks under it. The seed's asking agent (data.askAgent) holds no task in the project it asks about. */

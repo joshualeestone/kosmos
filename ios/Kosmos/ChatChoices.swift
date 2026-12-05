@@ -28,6 +28,7 @@ struct QuestionBubble: View {
 
 // A permission prompt: what it wants to do, Allow and Deny at equal weight, and Show details.
 struct PermissionCard: View {
+    @Environment(\.dynamicTypeSize) private var cardTypeSize   // kosmos#9832
     let permission: Board.Permission
     let allow: Board.ChoiceOption
     let deny: Board.ChoiceOption
@@ -107,7 +108,8 @@ struct PermissionCard: View {
                     .padding(.vertical, 8).padding(.horizontal, 10)
             }
             // At most 14 lines, then it scrolls (the spec).
-            .frame(maxHeight: UIFont.preferredFont(forTextStyle: .footnote).lineHeight * 14 + 16)
+            // kosmos#9832: measured at the app's text size (the environment's), not the phone's, which UIKit alone would give.
+            .frame(maxHeight: UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(cardTypeSize))).lineHeight * 14 + 16)
             .fixedSize(horizontal: false, vertical: true)
             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.sunk))
         }

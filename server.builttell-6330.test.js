@@ -398,15 +398,18 @@ test('built lines count against the task-message valve: past a low cap the mark 
   const n = tasks.create(projectId, { sentence: 'Publish the changelog', who: 'mona' }).number;
   tasks.addPart(projectId, n, { sentence: 'Review it', who: 'zed' });
   // CONTROL, and one send on the valve whatever ran before: under the default cap zed is told.
+  const before = srv.taskMessageSendCountForTests('mona');
   const first = await mark(n, asAgent('mona'), { note: 'drafted' });
   assert.deepEqual(told(first), ['zed'], JSON.stringify(first.json));
+  // kosmos#9936 review 2: the built line lands in the MARKER's own count (read in another case: the key is folded).
+  assert.equal(srv.taskMessageSendCountForTests('MONA'), before + 1, 'the built line did not land in the marker\'s own count');
   srv.setTaskMsgCapForTests(1);
   try {
     const r = await mark(n, asAgent('mona'), { note: 'drafted and checked' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(r.json.changed, true);
     assert.deepEqual(r.json.delivered, [], 'a mark past the cap still told someone: ' + JSON.stringify(r.json));
-    assert.match(r.json.summary, /^The task is marked built, but nobody was told, because these lines count as task messages and agents have /, r.json.summary);
+    assert.match(r.json.summary, /^The task is marked built, but nobody was told, because these lines count as task messages and this agent has /, r.json.summary);
     assert.doesNotMatch(r.json.summary, /["\\]/, 'a quote or backslash would cut the Mac CLI sed short: ' + r.json.summary);
     assert.doesNotMatch(r.json.summary, /from the screen/, 'a built mark was pointed at a screen action that does not exist: ' + r.json.summary);
     assert.doesNotMatch(r.json.summary, /\.\.$/);
