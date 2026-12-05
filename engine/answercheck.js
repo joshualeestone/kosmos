@@ -105,7 +105,7 @@ function outcome(row, s) {
 }
 
 /**
- * view(id, asker, statusOf) -> { ok, id, done, agents: [{ name, kind, secs, words }] } or { ok:false, status, because }
+ * view(id, asker, statusOf) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
  * Only the agent that started a check reads it. `done`: nothing more can change by waiting.
  */
 function view(id, asker, statusOf) {
