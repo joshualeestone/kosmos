@@ -645,28 +645,31 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
    waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
    CPU time in steps of about that.
    kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
-   run before the five whitespace goes. The goes now ALTERNATE, and which side goes first swaps each pair, so a slow
-   stretch is spread over both sides; the cold first go is a letters go, and the least of five drops it. The file arm
-   runs 6 cycles a go like the text arm (about 7 ms of CPU a cycle, measured on a Mac, so about 3 Windows steps a go,
-   not 1). A red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
+   run before the five whitespace goes. Two readings fit it: a slow stretch over the second half, or a real Windows
+   cost of 30000 short lines. For the first, the goes now ALTERNATE (which side goes first swaps each pair; the cold
+   first go is a letters go, and the least of five drops it), the file arm runs 6 cycles a go like the text arm, and
+   each go is read once, so it is several Windows steps long (about 7 ms a cycle on a Mac) with one rounding. For the
+   second, a red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
 function asCheapAsLetters(what, cycles, setUp) {
+  // One reading a go, not one a cycle: Windows rounds each reading to a step, so six short readings add six roundings.
+  // setUp is inside it, but it is the same work on the same length on both sides.
   const go = (ch) => {
-    let ms = 0;
+    const a = process.cpuUsage();
     for (let k = 0; k < cycles; k += 1) {
-      const text = setUp(ch);   // not counted
-      const a = process.cpuUsage();
+      const text = setUp(ch);
       assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
       assert.equal(adds.apply('sally').ok, true);
       assert.equal(adds.undo('sally').ok, true);
-      const b = process.cpuUsage(a);
-      ms += (b.user + b.system) / 1000;
     }
-    return ms;
+    const b = process.cpuUsage(a);
+    return (b.user + b.system) / 1000;
   };
   const ws = what === 'file' ? '\n' : ' ';
   const lettersGoes = [], wsGoes = [];
   for (let i = 0; i < 5; i += 1) {
-    if (i % 2) { wsGoes.push(go(ws)); lettersGoes.push(go('y')); } else { lettersGoes.push(go('y')); wsGoes.push(go(ws)); }
+    const [first, second] = i % 2 ? [[wsGoes, ws], [lettersGoes, 'y']] : [[lettersGoes, 'y'], [wsGoes, ws]];
+    first[0].push(go(first[1]));
+    second[0].push(go(second[1]));
   }
   const letters = Math.max(16, Math.min(...lettersGoes)), run = Math.min(...wsGoes);
   const goes = (xs) => xs.map((x) => x.toFixed(1)).join(', ');
