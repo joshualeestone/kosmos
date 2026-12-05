@@ -35,28 +35,39 @@ final class ReviewSignInUITests: XCTestCase {
         XCTAssertTrue(signIn.exists, "no Sign in button on the password step")
         let started = Date()
         signIn.tap()
-        // The clock time of the tap, so a reviewer-board record of the allow can be matched to this run.
+        // The clock time of the tap in UTC (the trailing Z), so a board record of the allow can be matched to this run.
         print("TIMING signin-tapped \(ISO8601DateFormatter().string(from: started))")
         func since() -> String { String(format: "%.1f", Date().timeIntervalSince(started)) }
 
         let agentsTab = app.tabBars.buttons["Agents"]
         let named = { (id: String) in app.descendants(matching: .any).matching(identifier: id).firstMatch.exists }
         let boardAnswered = { agentsTab.exists && agentsTab.isSelected && (named("agents-list") || named("agents-empty")) }
-        let askedAllow = { app.staticTexts["Allow this iPhone on your computer"].exists }
-        let refused = { app.staticTexts["That email and password do not match."].exists }
+        // Both Allow titles: one computer ("... on your computer") or the allow list ("Allow this iPhone").
+        let askedAllow = { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Allow this iPhone'")).firstMatch.exists }
+        // Every sign-in error line is labelled "Error: <sentence>" (SignInView.errorLine): a wrong password, Kosmos+'s
+        // own words, too many tries, or the door closing (which goes back to the email step with its sentence).
+        let errorShown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Error: '")).firstMatch
+        let refused = { errorShown.exists }
+        let saidNo = { app.staticTexts["Your computer said no"].exists }
+        let noComputer = { app.buttons["Continue to the app"].exists && app.staticTexts["Set up your computer"].exists }
         var allowSeen: String? = nil
         var tabsSeen: String? = nil
+        var noComputerSince: Date? = nil
         // The approver checks every 30 s, so up to about a minute is expected; three minutes is the outer bound.
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline && !boardAnswered() {
-            if refused() { break }
+            if refused() || saidNo() { break }
+            if noComputer() { noComputerSince = noComputerSince ?? Date() } else { noComputerSince = nil }
+            if let since = noComputerSince, Date().timeIntervalSince(since) > 5 { break }
             if allowSeen == nil, askedAllow() { allowSeen = since() }
             if tabsSeen == nil, agentsTab.exists { tabsSeen = since() }
             if agentsTab.exists && !agentsTab.isSelected { agentsTab.tap() }
             Thread.sleep(forTimeInterval: 0.5)
         }
         print("TIMING allow-screen-at=\(allowSeen ?? "never") tabs-at=\(tabsSeen ?? "never") agents-list-at=\(boardAnswered() ? since() : "never")")
-        XCTAssertFalse(refused(), "the review password was refused")
+        XCTAssertFalse(refused(), "the sign-in was refused (\(errorShown.exists ? errorShown.label : "no error line"))")
+        XCTAssertFalse(saidNo(), "the review computer said no to this iPhone")
+        XCTAssertFalse(noComputer(), "signed in, but the review account has no computer connected")
         XCTAssertTrue(boardAnswered(), "no agents list within 180 s of Sign in" + (askedAllow() ? ", still waiting on the review computer's Allow" : ""))
     }
 }
