@@ -7309,7 +7309,14 @@ async function paneSessionReadAsync(target) {
       try { rec = JSON.parse(fs.readFileSync(path.join(root, 'sessions', p + '.json'), 'utf8')); } catch { continue; }
       if (!rec || String(rec.pid) !== p || typeof rec.sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(rec.sessionId)) continue;
       if (!String(rec.tmux || '').endsWith('.' + paneId)) continue;
-      return { root, sessionId: rec.sessionId };
+      /* Review 5: a record left by a dead process can name a reused pid (and pane ids restart with the tmux server):
+         it counts only when it was written by THIS process, its startedAt within two minutes after the process's own
+         start (measured: 1.5 s on this Mac). */
+      const ls = await shDetailAsync('ps', ['-o', 'lstart=', '-p', p]);
+      const procStartMs = ls.ran && ls.status === 0 ? Date.parse(String(ls.out).trim()) : NaN;
+      if (!Number.isFinite(procStartMs) || !Number.isFinite(rec.startedAt)) continue;
+      if (rec.startedAt < procStartMs - 1000 || rec.startedAt - procStartMs > 120000) continue;
+      return { root, sessionId: rec.sessionId, procStartMs };
     }
     return null;
   } catch { return null; }
@@ -7318,8 +7325,9 @@ async function paneSessionReadAsync(target) {
    under `root`'s projects (Claude Code writes none before the first message) or one with no real reply (hasReplied:
    not an API error or a `<synthetic>` row), true when it has a reply (a resumed conversation's old replies count:
    that session holds them), null when it cannot be told (no root or id, more than one file, the projects folder
-   unreadable). Never throws. */
-function conversationReplied(root, sessionId) {
+   unreadable, no file for a process older than a week, rows the reply test disagrees with). Never throws. */
+const NO_FILE_TRUSTED_MS = 7 * 24 * 3600 * 1000;   // well inside Claude Code's 30-day transcript cleanup
+function conversationReplied(root, sessionId, opts = {}) {
   if (typeof root !== 'string' || !root || typeof sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(sessionId)) return null;
   try {
     const projects = path.join(root, 'projects');
@@ -7328,9 +7336,24 @@ function conversationReplied(root, sessionId) {
       const f = path.join(projects, dir, sessionId + '.jsonl');
       if (fs.existsSync(f)) found.push(f);
     }
-    if (found.length === 0) return false;
+    /* Review 5: no file is "never sent anything" only for a process started within a week; an older one may have had
+       its transcript removed by Claude Code's cleanup, and then it cannot be told. */
+    if (found.length === 0) {
+      const age = Date.now() - Number(opts.procStartMs);
+      return Number.isFinite(age) && age >= 0 && age < NO_FILE_TRUSTED_MS ? false : null;
+    }
     if (found.length > 1) return null;
-    return hasReplied(found[0], '', false);
+    if (hasReplied(found[0], '', false)) return true;
+    /* Review 5: the reply test reads JSON spelling. A no from it is believed only when the rows, parsed, agree: an
+       assistant row with a real model that it did not see is a format it no longer reads, so cannot be told. */
+    for (const line of fs.readFileSync(found[0], 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      let row; try { row = JSON.parse(line); } catch { continue; }
+      const model = row && row.message && row.message.model;
+      if (row && (row.type === 'assistant' || (row.message && row.message.role === 'assistant')) && !row.isApiErrorMessage
+        && !(typeof model === 'string' && model.startsWith('<'))) return null;
+    }
+    return false;
   } catch { return null; }
 }
 
