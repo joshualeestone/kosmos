@@ -1,0 +1,70 @@
+# kosmos#9950: an agent about to write a project file another agent wrote minutes ago is told so
+
+**Posture:** production
+
+## Goal
+Two agents on one project each wrote the same output file minutes apart, each believing it was doing the work, and
+neither was told. Main already tells the FIRST writer (kosmos#7989: a room note and, at its next prompt, its own copy).
+The agent doing the second write is told nothing. This tells it, at the write.
+
+## Done when
+1. `POST /api/undo/keep?as=hook` (the report hook's existing call just before an Edit, Write, MultiEdit or
+   NotebookEdit) answers with the hook's PreToolUse JSON (`hookSpecificOutput.additionalContext`) when the file is in a
+   project folder, the last agent recorded writing it is a different agent, that record is at most 10 minutes old, and
+   the file's modification time shows that write landed. Otherwise an empty body. Without `as=hook` the JSON answer is
+   unchanged, so the Codex, Gemini, Grok and Antigravity bridges are untouched.
+2. `kosmos keep-copy <file> <cwd> <sid> --hook` prints that JSON and nothing else (only a body starting
+   `{"hookSpecificOutput":`), and still exits 0 always.
+3. The report hook passes `--hook` and prints what the CLI printed, on PreToolUse, for the four editing tools only.
+4. On a throwaway board: agent A writes a project file, agent B's keep call for the same file minutes later gets the
+   notice naming A; B's second edit of the same file does not (the record is now B's); A's own repeat edit does not.
+
+## Design
+- **Same call, no new request.** The hook already waits (3 s cap) on keep-copy before every edit. The notice is worked
+  out in the route BEFORE the answer and BEFORE noteWrite (which runs after the answer, in setImmediate), so it reads
+  the previous writer, not this one.
+- **engine/filewriters.js `recentOther(file, who)`**: resolves once, finds the deepest project, reads its record entry.
+  Names the other agent only when it is a session name (SESSION_NAME_RE, as ownerNotice), differs from `who`, was
+  recorded at most RECENT_OTHER_MS (10 min) ago, and `writerOf` agrees with the file's mtime (the record is made before
+  an edit; one the person refused never landed and must not be reported as a write).
+- **Session names, not display names**, as the owner notices do: it is what `kosmos msg` takes, and it is never free
+  text a person or agent typed.
+- **The writer is resolved once** and shared with noteWrite (memoised), so the lookup is not paid twice.
+- **Self-throttling**: once B writes, the record is B's, so B's next edits say nothing. A ping-pong between two agents
+  says it each time, which is the case to say it in.
+- **Older CLI / board**: `--hook` is a 4th positional argument, which an older CLI ignores. An older board ignores
+  `as=hook` and answers JSON, which the CLI's prefix check drops.
+
+## Rejected
+- A new route or a second request per edit: one more round trip on every edit for a rare case.
+- Refusing or pausing the write (a lock): the card asks for a signal, and 7989 settled "a notice, not a lock".
+- Telling a writer Kosmos cannot name (a person's own Claude): nothing to compare against, noteWrite records nothing.
+- Windows in this change: engine/kosmos-report-hook.js cancels the keep answer unread on purpose (kosmos#8014: a body
+  left unread crashed node on exit, and a stalled body must not hold an edit). Reading it needs its own bounded read and
+  its own spawn tests; filed as a follow-up card.
+
+## Weakest part, named
+Claude Code puts a PreToolUse additionalContext "alongside the tool result", per its hooks docs: the model reads it
+after the write has gone through, not before. That meets the card's "before or as it writes" but it cannot stop the
+overwrite, only make sure the agent knows at once that it just replaced another agent's recent work and whose. If a
+real stop-before is wanted, it would be a permissionDecision of ask, which puts a prompt in front of the person; I
+rejected that as noise for a heuristic. Would change my mind: the person saying the overwrite itself must be stopped.
+
+## Tested
+- engine/filewriters-recentother-9950.test.js (9): told who and when; own file quiet; record moves to the second
+  writer; the 10-minute edge both sides and a future record; an edit that never landed, and one changed later; no writer,
+  outside a project, bad paths; the writer looked up only when needed; a non-session name never quoted; the minutes.
+- server.samefile-9950.test.js (4), the real server: second writer gets the PreToolUse JSON on one line, first does not,
+  the record moves; without as=hook the JSON answer keeps its shape; outside a project quiet; and the real
+  `install/kosmos keep-copy ... --hook` against it prints the notice for the second agent only (the card's done-when on a
+  throwaway board, at the board and CLI level).
+- report-hook-keepcopy-5153.test.js (9, 4 new): the hook passes --hook, prints the CLI's PreToolUse line alone, and
+  prints nothing for no output, a JSON of another shape, or another event's JSON, with jq and without.
+- Controls: with origin/main's filewriters.js, server.js, install/kosmos and the hook put back, the new tests fail
+  9/9, 3/4 and 5/9 (the passes are the say-nothing cases).
+- Neighbours, 38 files (filewriters, filenotices, undo, tokenwriter, filewho, refused-retry, every report-hook and
+  engine/kosmos-report-hook test): 624/624, exit 0. Audits (reachable, coupling, fixture-discipline, no-name-refs,
+  tmpscope): 111/111.
+- Not done: a real Claude Code session receiving the line. A one-off `claude -p` on this shared box fires every
+  installed hook (a past slip overwrote a colleague's registry row), so the delivery rests on the documented
+  PreToolUse additionalContext contract, the same field the hook already uses for SessionStart and UserPromptSubmit.

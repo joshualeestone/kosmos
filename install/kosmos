@@ -4808,7 +4808,7 @@ cmd_whoami() {
 # row, like board-run). The board keeps a copy only while the person's undo switch is on (engine/undo.js). It waits for
 # the answer, because the copy must exist before the edit, but for at most 3 s: a board that does not answer means no
 # copy, never a held edit. Always exits 0, so the edit goes ahead whatever happens here.
-#   kosmos keep-copy <absolute file> [<session folder>] [<session id>]
+#   kosmos keep-copy <absolute file> [<session folder>] [<session id>] [--hook]   (--hook: kosmos#9950)
 cmd_keep_copy() {
   local _p="${1:-}" _cwd="${2:-}" _sid="${3:-}"
   [ -n "$_p" ] || exit 0
@@ -4821,6 +4821,18 @@ cmd_keep_copy() {
     *) _tok="$KOSMOS_AGENT_TOKEN" ;;
   esac
   local _bt; _bt="$(agent_board_token || true)"
+  # kosmos#9950: with a 4th argument --hook (the report hook's), the board answers with the hook's PreToolUse JSON when
+  # another agent wrote this project file in the last few minutes, and this prints it; nothing else is ever printed. A
+  # 4th argument, not a flag up front, so an older CLI (which reads only three) still keeps the copy.
+  if [ "${4:-}" = --hook ]; then
+    local _ans
+    _ans=$(_KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 3 -X POST "$URL/api/undo/keep?as=hook" -H 'content-type: application/json' \
+      --data "{\"path\":\"$(_kc_esc "$_p")\",\"cwd\":\"$(_kc_esc "$_cwd")\",\"session\":\"$(_kc_esc "$_sid")\"}" 2>/dev/null) || _ans=""
+    case "$_ans" in
+      '{"hookSpecificOutput":'*) case "$_ans" in *$'\n'*) ;; *) printf '%s\n' "$_ans" ;; esac ;;
+    esac
+    exit 0
+  fi
   _KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 3 -X POST "$URL/api/undo/keep" -H 'content-type: application/json' \
     --data "{\"path\":\"$(_kc_esc "$_p")\",\"cwd\":\"$(_kc_esc "$_cwd")\",\"session\":\"$(_kc_esc "$_sid")\"}" >/dev/null 2>&1 || true
   exit 0

@@ -13691,7 +13691,9 @@ const server = http.createServer(async (req, res) => {
        (Claude's hook and, kosmos#8320, the Codex, Gemini, Grok and Antigravity bridges). The board keeps a copy
        only while the switch is on; the answer says whether it did. Agents' hooks call it, so an
        agent's token is accepted here (it copies a file on this computer into Kosmos's own data, nothing more); it is
-       in AGENT_TOKEN_ROUTES (Baron's review), and a token-only caller gets copies for its own sessions only.
+       in AGENT_TOKEN_ROUTES (Baron's review), and a token-only caller gets copies for its own sessions only. With
+       ?as=hook (kosmos#9950, Claude's hook) the answer is instead the hook's PreToolUse JSON when another agent wrote
+       this project file in the last few minutes, or an empty body.
      - GET /api/project/:id/task/:n/undo: what an undo would do, file by file. POST { paths }: do it for those files.
        The person's: an agent's token is refused, and nothing happens with the switch off. */
   if (pathname === '/api/undo-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -13854,7 +13856,7 @@ const server = http.createServer(async (req, res) => {
         const only = agentTokenOnlyCaller(req);
         if (only === '') { sendJson(res, 403, { kept: false, because: 'that agent token names nobody' }); return; }
         const undo = require('./engine/undo');
-        sendJson(res, 200, undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null }));
+        const kept = undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
            looked up only for a file inside a project). After the answer, so the hook (which waits at most 3 s, before
            the edit) never waits on it. */
@@ -13868,13 +13870,32 @@ const server = http.createServer(async (req, res) => {
         const sentTok = req.headers['x-kosmos-agent-token'];
         const tokenSent = typeof sentTok === 'string' && sentTok !== '';
         const tokenCaller = tokenSent ? agentTokenCaller(req) : null;
+        /* kosmos#9950: the writer is looked up at most once, and only for a file inside a project, shared by the notice
+           below and the record after the answer. */
+        let writer;
+        const writerOnce = () => {
+          if (writer === undefined) {
+            try {
+              if (tokenSent) writer = undo.tokenWriter(tokenCaller);
+              else { const who = undo.agentFor(body.cwd, body.session); writer = who && undo.ownedBy(only || null, who) ? who : null; }
+            } catch { writer = null; }
+          }
+          return writer;
+        };
+        /* kosmos#9950: `as=hook` is Kosmos's Claude Code hook (`kosmos keep-copy ... --hook`). Its answer is the
+           PreToolUse JSON telling the agent about to write that another agent wrote this file minutes ago, or an empty
+           body. Worked out BEFORE noteWrite below moves the record to this writer. Any other caller (the bridges, an
+           older hook) gets the JSON answer as before. */
+        let asHook = false;
+        try { asHook = new URL(req.url, ROUTING_BASE).searchParams.get('as') === 'hook'; } catch { asHook = false; }
+        if (asHook) {
+          let line = '';
+          try { const fwr = require('./engine/filewriters'); line = fwr.recentOtherHook(fwr.recentOther(body.path, writerOnce)); } catch { line = ''; }
+          sendText(res, 200, line);
+        } else sendJson(res, 200, kept);
         setImmediate(() => {
           try {
-            require('./engine/filewriters').noteWrite(body.path, () => {
-              if (tokenSent) return undo.tokenWriter(tokenCaller);
-              const who = undo.agentFor(body.cwd, body.session);
-              return who && undo.ownedBy(only || null, who) ? who : null;
-            });
+            require('./engine/filewriters').noteWrite(body.path, writerOnce);
           } catch { /* the record is best-effort */ }
         });
       })
