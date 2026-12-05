@@ -725,6 +725,22 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   assert.ok(deepR.unknown.some((x) => x.key === 'link-depth'), 'a folder past the depth limit was silently skipped');
   fs.rmSync(path.join(sb.HOME, '.config', 'n0'), { recursive: true });
   assert.equal(found(lin(sb)), 'nothing found', 'CONTROL: no deep folder, no cannot-tell');
+  /* kosmos#10018 items 1 and 2: a runner's package tree, deeper than the limit, is not walked and is named in a note;
+     the same depth under any other name still reads cannot tell (the arm above), and a link out beside it still flags. */
+  let pk = path.join(sb.HOME, '.local', 'share', 'kosmos', 'runners', 'r1', 'node_modules'); const pkTop = pk;
+  for (let i = 0; i < 9; i++) pk = path.join(pk, 'p' + i);
+  fs.mkdirSync(pk, { recursive: true });
+  const pkR = lin(sb);
+  assert.ok(!pkR.unknown.some((x) => x.key === 'link-depth'), 'a deep package tree still read cannot tell: ' + JSON.stringify(pkR.unknown.map((x) => x.key)));
+  assert.equal(found(pkR), 'nothing found');
+  assert.ok(pkR.notes.some((n) => /1 package folder \(node_modules\) not walked/.test(n)), 'the skipped package tree was not named: ' + JSON.stringify(pkR.notes));
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(path.dirname(pkTop), 'auth.json'));
+  fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(path.dirname(pkTop), 'auth.json')), 'CONTROL: a link out beside the package tree passed');
+  fs.unlinkSync(path.join(path.dirname(pkTop), 'auth.json'));
+  fs.renameSync(pkTop, path.join(path.dirname(pkTop), 'vendor'));
+  assert.ok(lin(sb).unknown.some((x) => x.key === 'link-depth'), 'CONTROL: the same tree under another name was not judged too deep');
+  fs.rmSync(path.join(sb.HOME, '.local', 'share', 'kosmos'), { recursive: true });
   const real = roots.REAL_TMUX_PLACES.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } });
   if (real) {
     const stubs = path.join(dir, 'stubs2'); fs.mkdirSync(stubs);

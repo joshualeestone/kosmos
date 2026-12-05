@@ -109,6 +109,10 @@ const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', 
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc',
   '.gnupg', '.password-store', '.pgpass', '.pypirc', '.cargo', '.azure'];   // kosmos#10018: more sign-in places walked for links
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
+/* kosmos#10018 items 1 and 2: package trees are code, not sign-in places. A runner install under a walked folder setting
+   (RUNNERS_DIR and the like) put node_modules past the depth limit and over the folder budget, so every used sandbox read
+   cannot tell. The walk does not go into them; the report says how many it left, so the skip is never silent. */
+const PACKAGE_TREES = ['node_modules'];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -771,7 +775,8 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* A link that lands inside the sandbox is followed from where it lands (it may hold a link out). A folder is read
        once at the most depth it is reached with; a folder left unread at the depth limit, or past the folder budget,
        makes the answer cannot tell. Files are only lstat'ed, so a large sandbox home costs one call per entry. */
-    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false;
+    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Set();
+    const isPackageTree = (at) => { const b = path.basename(at); return PACKAGE_TREES.some((n) => platform === 'win32' ? b.toLowerCase() === n : b === n); };
     const walk = (at, depth) => {
       let st; try { st = fs.lstatSync(at); } catch { return; }
       if (st.isSymbolicLink()) {
@@ -782,6 +787,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
         return;
       }
       if (!st.isDirectory()) return;
+      if (isPackageTree(at)) { packages.add(realFromNearest(at)); return; }
       const real = realFromNearest(at);
       if ((depthAt.get(real) ?? -1) >= depth) return;
       depthAt.set(real, depth);
@@ -793,6 +799,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     for (const at of starts) walk(at, LINK_WALK_DEPTH);
     if (cut) unknown.push({ key: 'link-walk', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'more than ' + LINK_WALK_MAX_FOLDERS + ' folders; the rest were not walked' });
     if (deep) unknown.push({ key: 'link-depth', label: 'links in the sandbox\'s sign-in places', value: 'not all read', source: 'folders deeper than ' + LINK_WALK_DEPTH + ' levels (first: ' + deep + ') were not walked' });
+    if (packages.size) notes.push('Links in sign-in places: ' + packages.size + ' package folder' + (packages.size === 1 ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') not walked; they hold code, not sign-ins.');
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
