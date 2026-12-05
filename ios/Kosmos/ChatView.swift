@@ -1509,7 +1509,8 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.squeezeLookEvery) {
             guard epoch == chatAt, visible, onScreen.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
             // A list still laying out after the keyboard went down is given up to three looks (1.8 s) to regain its height;
-            // past that a list with no height and no keyboard is checked as the fault it is (rebuilds bounded as ever).
+            // past that a list with no height and no keyboard is checked as the fault it is (rebuilds bounded as ever). A list
+            // with height is handed to the detector at once (diagTick), whose own preconditions and later checks then govern.
             if diagViewport.height < 1, tries < Board.squeezeLooks - 1 { lookAfterSqueeze(tries: tries + 1); return }
             diagTick &+= 1
         }

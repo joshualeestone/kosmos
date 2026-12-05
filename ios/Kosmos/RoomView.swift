@@ -936,8 +936,8 @@ struct RoomView: View {
     private func roomLookAfterSqueeze(_ proxy: ScrollViewProxy, tries: Int) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.squeezeLookEvery) {
-            guard at == roomListEpoch, roomDrawn.isEmpty, scenePhase == .active else { return }
-            if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // a send filling the end, as the ring excuses   // the app going to the background posts a will-hide
+            guard at == roomListEpoch, roomDrawn.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
+            if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // a send filling the end, as the ring excuses
             if threadHeight < 1, tries < Board.squeezeLooks - 1 { roomLookAfterSqueeze(proxy, tries: tries + 1); return }   // then checked as a fault
             roomBlankLook(proxy)   // its own wait (Board.roomBlankLook), so rows drawing late are not rebuilt
         }

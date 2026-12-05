@@ -1024,9 +1024,8 @@ enum Board {
         d.set(true, forKey: newListOnceKey)
         return true
     }
-    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): the keyboard can leave a list under 1 pt, showing no row
-    // (squeezedByKeyboard, below).
-    // The height a will-show end frame takes from the screen: 0 for a frame that sits below it (a hardware keyboard with
+    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): the keyboard can leave a list under 1 pt, showing no
+    // row; squeezedByKeyboard, below, says so. keyboardCover is the height a will-show end frame takes from the screen: 0 for a frame that sits below it (a hardware keyboard with
     // the software one hidden), as AttachMenu reads it. A shortcut bar still counts, so a list that collapses with one up
     // is skipped until the keyboard goes down, when the look after the squeeze checks it.
     static func keyboardCover(frameHeight: Double, frameMinY: Double, screenHeight: Double) -> Double {
