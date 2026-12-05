@@ -2,15 +2,15 @@
 
 Card #10141 (Mona Lisa, from the node suite's hosted Linux run for #10135). Splinter's call, on the card.
 
-## Decision
+## Decision (as of review 2)
 - server.js: the restart lookup (GET .../restart?resolve=1) and the restart guard (POST .../restart) match the removed
   list without case on every platform (they did only on darwin and win32).
-- engine/remove.js isRemoved: without case. Its callers (creation's refusal, the board's hiding, delete-leftover,
-  messages, the restart guard) now say the same on Linux as on a Mac. Remove's own lookup, which ACTS on an agent,
-  stays exact (#8112, #8177; their tests pass unchanged).
+- engine/remove.js removedOtherCase (new): the removed name a name matches in other capitals. Creation refuses on it,
+  naming the removed spelling. isRemoved STAYS EXACT (review 2): before #8112 and #8177 Kosmos recorded removals in
+  capitals for agents still running in lowercase, and a caseless isRemoved would read those live agents as removed
+  (win32inbox would advance past their messages; startingAgent and sendGate too).
 - engine/create.js nameHeld: a worker folder whose name differs only by capitals holds the name (folderOtherCase, one
-  readdir of the workers folder), so on Linux "leo" cannot be made beside an adopted "Leo". Kosmos-made names are
-  lowercase (NAME_RE, slugFor), so the live-agent half only matters for adopted folders.
+  readdir, only when the exact path is absent), and creation says it is another agent's folder, by its spelling.
 - server.agent-restart-removed-8071.test.js: its Linux arm expected the old behaviour; now one rule on every platform.
 
 ## Rejected
@@ -18,9 +18,9 @@ Card #10141 (Mona Lisa, from the node suite's hosted Linux run for #10135). Spli
 - Folding case in workerDir itself: workerDir's comment explains folder spelling is kept on purpose (remove.js tests).
 
 ## Weakest premise
-That no Linux user already has two agents differing only by capitals (made before this). Such a pair would now read the
-removed one as covering both. Nothing in Kosmos could make that pair from its own create (NAME_RE is lowercase); only
-two adopted outside folders could.
+That the restart guard folding case on Linux hurts nobody: an old capital removed record (pre-#8112) beside a live
+lowercase agent would now refuse that agent's Restart on Linux, as it already did on a Mac and Windows. Kosmos-made
+names are lowercase (NAME_RE), so a new pair cannot arise.
 
 ## Not done here
 - tools/node-macos-only.txt is on #10135's branch, not on main: the two files come off it there (told Mona).
@@ -44,3 +44,17 @@ nameHeld assertion turns it red on Linux CI.
 - [NIT] nameHeld's assertion proves nothing on a case-folding disk. Accepted; folderOtherCase's own assertions cover it,
   and Linux CI runs it for real.
 - [NIT] The dead ternary in the server lookup. Fixed.
+
+#### Iteration 2: Round 2 (Opus, blind, whole branch; tested Linux on a case-sensitive APFS image)
+- [WARNING, reasoned] A caseless isRemoved changes Mac and Windows too: old capital records (pre-#8112/#8177) beside
+  live lowercase agents would read them as removed in win32inbox (messages lost), startingAgent, sendGate and
+  delete-leftover's words. Fixed by the narrower design above: isRemoved exact again, removedOtherCase only for
+  creation. A test pins isRemoved exact (a caseless isRemoved turns it red). Round 1's restore/forget change is reverted
+  with it (no longer needed: their check is exact again), so round 2's untested-restore warning goes with it.
+- [NIT] The plan said the board's hiding goes through isRemoved; it does not (exact sets in server.js). Corrected.
+- [NIT] An other-case LIVE folder got "its folder was left behind". Fixed: "there is already an agent folder called Leo,
+  and names that differ only by capitals are the same name to Kosmos". Tested where the disk keeps case.
+- [NIT] The guard's second clause repeats isRemoved: no longer, isRemoved is exact again, and the clause is the fold.
+- [NIT] dry-run not restored in a finally: the forget test is gone.
+Mutants: removedOtherCase exact (2 red), isRemoved caseless (2 red), creation ignoring other case (1), folderOtherCase
+exact (1). Faked-linux server files pass; main's fail.
