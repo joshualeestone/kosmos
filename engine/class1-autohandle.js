@@ -412,9 +412,9 @@ function pruneAttempts(attempts, now, opts) {
  * the key for the executor AND the loop-guard Map; the display `name` is for logging only.
  *
  * @param {object} o
- *   - roster: reconciled agent cards (safeRoster()); each needs `sessionName`, `state`,
+ *   - roster: reconciled agent cards (the board passes the sweeps' shared reading, kosmos#9486); each needs `sessionName`, `state`,
  *     `stateReportedBy`, `stateEvidence` (and `name` for logs).
- *   - fresh(): optional; the cards read NOW (kosmos#9486 slice 4). When given, an agent is handled only if its fresh
+ *   - fresh(): optional; the cards read NOW, SYNCHRONOUSLY (kosmos#9486 slice 4; a promise holds every handle). When given, an agent is handled only if its fresh
  *     card still plans trust-and-restart; read at most once a sweep, and only when an agent would be handled.
  *   - attempts: Map<sessionName, number[]> carried across ticks.
  *   - now, opts: forwarded to the planner / recordAttempt / pruneAttempts.
@@ -463,12 +463,16 @@ function sweepOnce(o) {
       continue;
     }
     if (freshOf) {
-      if (freshRows === undefined) { try { freshRows = freshOf(); } catch { freshRows = null; } }
+      if (freshRows === undefined) {
+        try { freshRows = freshOf(); } catch { freshRows = null; }
+        // Review 3: this sweep is synchronous; a promise here would hold every handle without a word, so it is named.
+        if (freshRows && typeof freshRows.then === 'function') freshRows = 'promise';
+      }
       const now2 = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
       let again = null;
       try { again = now2 ? planClass1Handle(standingFromAgent(now2, isTrustDialogEvidence), book.get(session) || [], now, opts) : null; } catch { again = null; }
       if (!again || again.act !== 'trust-and-restart') {
-        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : 'the cards could not be read again before acting' });
+        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting' });
         continue;
       }
     }

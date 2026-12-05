@@ -80,7 +80,7 @@ function observe(prev, evidence, now) {
  */
 async function sweepOnce(o) {
   const book = (o && o.book instanceof Map) ? o.book : new Map();
-  // An unreadable roster (safeRoster returns null when the snapshot fails) is NOT an empty fleet:
+  // An unreadable roster (null when the snapshot or the shared reading fails) is NOT an empty fleet:
   // treating it as one would prune every entry, wiping the nudge history and escalations.
   if (!o || !Array.isArray(o.roster)) return { results: [], skipped: 'roster unreadable' };
   const roster = o.roster;
@@ -101,6 +101,12 @@ async function sweepOnce(o) {
     if (!session) continue;
     seen.add(session);
     const display = agent.name || session;
+    /* kosmos#9486 slice 4 review 3: a card whose screen could not be read this time (stateRead 'unreadable', which the
+       shared reading gives a pane that missed its gather) or was read from a held screen (screenRead 'remembered') is
+       NO reading: neither a recovery nor another lost sweep. Its entry is left as it was (and kept, as seen), so a
+       pane that misses every other gather under load still reaches MIN_SWEEPS on the readings that did land. */
+    // Asked with `in`, as status.stateIsRemembered does: most cards carry neither field.
+    if (('stateRead' in agent && agent.stateRead === 'unreadable') || ('screenRead' in agent && agent.screenRead === 'remembered')) continue;
     if (agent.state !== 'connection_lost' || typeof agent.stateEvidence !== 'string' || !agent.stateEvidence) {
       const prev = book.get(session);
       if (!prev) continue;

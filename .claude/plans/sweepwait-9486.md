@@ -49,6 +49,16 @@ connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
   mid-tick and, on a failed round, clear its idle memory. Both passes now take the tick's reading. Tested with a
   pinned Codex so the second pass runs (a precondition asserts it).
 
+## Review 3
+- Taken (W1): the shared reading marks a pane that missed its gather `stateRead: 'unreadable'` (state unknown), where
+  main's blocking read always looked. connlost counted that as a recovery and reset its run of lost sweeps, so under
+  load a wedged agent might never reach MIN_SWEEPS. An unreadable card, or one read from a held screen, is now no
+  reading: the entry is left as it was. A real recovered card still resets it (the test's control).
+- Taken (N2): class-1's fresh() must answer synchronously; a promise now holds the handle with its own reason.
+- Taken (N4): comments the change made false (server.js sweep-roster header, class-1 roster doc, connlost null note).
+- Left (N3): class-1's escalate log, its log line's arm/prompt, and connlost's sticky escalated flag come from the
+  shared reading. They only log or show; nothing acts on them. A follow-up if the page's "gave up" ever reads wrong.
+
 ## Not in this branch, and why
 - The other minute sweeps on safeRoster() (unanswered sweep, room-hold flushes and digests, the limit queue,
   auto-handoff, first-reply nudge, feedback nudge): they all send, and each needs its own "decide on the shared
