@@ -1,0 +1,61 @@
+# kosmos#8046 rooms: the native Android Projects list and one project's room
+
+**Posture:** production. One piece of #8046 (Liu Kang, 12-05 04:35 CST). Branch `rooms-8046`, based on `agents-8046`
+(6b18263d70); the PR targets `agents-8046` (#10042) until it lands, as Sub-Zero's `chat-8046` does.
+
+## Goal
+Today the Android app's Projects tab opens the board's web page. On the iPhone, Projects is native: the list of
+projects and, on a tap, that project's room (its posts and a box to post in). This piece builds the same on Android in
+Compose, over the board client in `io.kosmos.app.board`, in the way the Agents list (slice 2) does it.
+
+## Done when
+1. On the Projects tab, once the Mac answers `GET /api/projects`, a native list shows each project: name, one status
+   word (Question, Question held, Issue, Paused, Working, Restarting, Built but waiting), the unread bubble, newest
+   first, archived ones apart. Before the Mac answers, or when its session has ended, the board page stays in view (the
+   same rule as the Agents list: a gate sign-in page is never covered).
+2. Tapping a project opens its room natively: the newest 50 posts (`GET /api/project/<id>/room?n=50&archive=0`), with
+   the sender's name on each run, Kosmos's own lines (notes, valve bands, refusals folded as the board folds them), and
+   outside messages marked. Scrolling to the top reads the page before (the Mac's cursor, echoed). New posts appear
+   while it is open (a read every 5 s, as the iPhone).
+3. The box posts (`POST /api/project/<id>/room`, `{text}`), 10,000 characters at most. The answer is read as the board
+   reads it: posted, refused (the Mac's own sentence, the words go back in the box), or unsure ("We could not tell
+   whether that was posted.", never called a failure).
+4. Back closes the room to the list, and the list to wherever Back went before. Light and dark.
+5. Unit tests on all the pure logic (parsing, merging pages, folding, the post answer, the read loop's steps), a debug
+   build, and emulator screenshots if a session is reachable (the review-account route Raiden used).
+
+## Design
+- **Pure logic in `board/RoomsLogic.kt`, the loop in `board/RoomsPoller.kt`**, each a port of the iPhone's rules
+  (ios/Kosmos/BoardRoom.swift: parseProjects, projectWord, sortProjects, roomRequest, parseRoom, mergeRoom,
+  foldRefusals, roomPostRequest, roomPostResult). The screens are in a new `rooms/` package. Same split and test shape
+  as `AgentsLogic`/`AgentsPoller` (JVM tests script every answer and skip the waits).
+- **Mac requests** carry the gate session cookie, `Sec-Fetch-Site: same-origin` and `Accept: application/json`, as
+  `Agents.macRequest`, and an ended session reads as `Agents.sessionEnded` says. `Agents.macRequest` is private on
+  `agents-8046`, which is in review, so I do not change its visibility there. Rooms has its own small builder with the
+  same three headers, and a test pins it to `Agents.statusRequest`'s headers so the two cannot drift. Folding them into
+  one is a follow-up once #10042 lands.
+- **No change to `BoardHttp.kt`.** Sub-Zero is adding `BoardReply.etag` there (m7975). The rooms POST needs a body,
+  which `BoardRequest` already carries.
+- **Shared files:** only `MainActivity.kt`, to show the native list on the Projects tab and the room over it. I send
+  Sub-Zero the hunk before changing it.
+- **Android's own ways:** system Back closes the room, then the list (no on-screen back arrow needed beyond the top
+  bar's); the box sits above the keyboard (imePadding); the list is a LazyColumn reversed for the room so the newest
+  post is at the bottom and older pages load at the top.
+
+## Not in this piece, named
+- Attach in rooms (Johnny Cage's attach-8046), and chat with one agent (Sub-Zero's chat-8046).
+- Reactions, replies and mentions, delete, the archive view, search, Add to project, Reopen a held room, project info,
+  the sort menu, creating a project (the + keeps opening the board's own form, as today).
+- **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
+  (#8625). Google Play has its own policy on apps with user-generated content. Whether it applies to a room the person
+  shares with their own agents and outside members is to be measured and written on #8046, not assumed here.
+
+## Weakest part, named
+Nothing here will have run on a real phone. The emulator check depends on a reachable review session, and the review
+board runs 0.8.21 (#8046, 12-05), so a room route newer than that build can answer differently there than a current
+Mac. The plan's device list below is what still needs a phone.
+
+## Not device-verified (to fill in as built)
+- The list and room against a current Mac through the real gate.
+- Keyboard and box on a real device; Back from the room on gesture navigation.
+- Dark mode on a real screen.
