@@ -3801,7 +3801,7 @@ const SCREENS = [
   /* kosmos#8628 (Josh, 11-17): the memory rings in My Agents (#8303), open and folded, with the readings stubbed by
      myAgentsRings so a ring in each band is on screen. */
   /* kosmos#10115 (Josh 12-05): My Agents rows are picture, star, name, the working dots, then the unread bubble at the far
-     right; an unfilled star is dimmed. The status read is stubbed for this screen only: four agents working (a short
+     right; an unfilled star is dimmed. The status read is stubbed for this screen only: three agents working (a short
      name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
      the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
      star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */

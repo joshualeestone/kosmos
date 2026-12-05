@@ -11929,7 +11929,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); opacity: 1; }
 /* #10115 review 4: on a stopped row the name is drawn at half strength (#6719), and an unfilled star drawn brighter than
    its own name is the "bright silver" Josh named. So it is drawn exactly like that name: the same ink at the same 50%.
-   That still holds 3:1 against the row (measured: 3.21:1 at the lowest, light in the new look), as #6719 wanted. */
+   That still holds 3:1 against the row (measured: 3.14:1 at the lowest, a stopped row in the new look, light), as #6719 wanted. */
 .myagents-list .lrow.off > .lname .astar:not(.on) { color: var(--k-ink); opacity: .5; }
 .myagents-list .lrow.off > .lname .astar:not(.on):is(:hover, :focus-visible) { opacity: 1; }
 /* People who asked for more contrast get the plain muted ink, not the dimmed mix, and a stopped row's star at full ink

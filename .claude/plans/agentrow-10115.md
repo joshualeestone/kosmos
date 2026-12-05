@@ -81,3 +81,10 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   row's star is full ink, deliberately (being seen wins there); the comment says so. NIT 2 a check compares the manual
   theme's star and dot colors with the system setting's, both ways. NIT 3 (coarse-pointer target, same as main) noted.
   Check: 270 passing. Mutants: no running-row hover rule (8 red), manual dark star drifts (2), manual dark dot drifts (2).
+- Round 6 (opus, blind, whole branch): no BLOCKER, no WARNING. CONVERGED. It confirmed the shots at d3935eb0df show
+  what HEAD draws (the later commit changed a comment, the check and the plan). NIT 1 the CSS comment's lowest ratio is
+  3.14, as measured: fixed. NIT 2 the shot screen's comment said four agents working, three are: fixed. NIT 3 a
+  needs-you row's red wash is not in the measurement: it passes today (3.58 to 3.76:1 by the reviewer's probe); left.
+  NIT 4 the dark dots in My Agents are brighter than the Working pill's dots beside them: for the design reviewer.
+- Open before the PR: Josh's pick between rounded and flat rows. If he picks flat, the flat style moves from the shot
+  tool into index.html, which is a change to what is drawn, so it gets a review round and fresh shots of its own.
