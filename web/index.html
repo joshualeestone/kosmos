@@ -76354,7 +76354,9 @@ async function tskOpenDayTask(key) {
 /* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
    earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
 async function tskLoad(arrival) {
-  tskDayRead().catch(() => {});
+  /* #9944 (render-tasks-view-3559): Your day is read on arrival and by the board poll, never on a reload after the
+     person's own action (Close them, a tick): a Finished list growing by a row would move the list under the pointer. */
+  if (arrival || !TSK_DAY.readAt) tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
      still counts as a change (tskRosterChanged). */
