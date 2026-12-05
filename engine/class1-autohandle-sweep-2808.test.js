@@ -321,7 +321,7 @@ test('kosmos#9486: confirm -- acted on only while the fresh card still shows the
   } finally { b.restore(); }
 });
 
-test('kosmos#9486: confirm is asked only for an agent planned for a restart', () => {
+test('kosmos#9486: confirm is asked only for an agent planned for a restart or an escalation', () => {
   const b = installBoard([
     { name: 'busy', paneState: 'working', report: { state: 'working', because: 'building', auto: true } },
     { name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
@@ -342,6 +342,10 @@ test('kosmos#9486: the board\'s class-1 timer keeps its gates first, plans on th
   const wait = body.indexOf('const roster = await sweepRosterWait();');
   assert.ok(gate > 0 && wait > gate, 'the live-execution gate no longer comes before the reading');
   assert.equal(/safeRoster\(\)/.test(body.slice(0, body.indexOf('confirm:'))), false, 'a blocking read before the plan');
+  /* Review 2: the gate and the brake are asked again AFTER the wait, before anything can act. */
+  const after = body.slice(wait, body.indexOf('class1autohandle.sweepOnce('));
+  assert.match(after, /if \(!liveExecution\.liveExecutionAllowed\(\)\) return;/, 'the live-execution gate is not re-asked after the wait');
+  assert.match(after, /if \(process\.env\.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1'\) return;/, 'the brake is not re-asked after the wait');
   assert.match(body, /class1autohandle\.sweepOnce\(\{\s*roster,\s*confirm:/);
 });
 
