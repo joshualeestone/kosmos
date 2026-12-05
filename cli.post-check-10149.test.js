@@ -57,77 +57,76 @@ function run(args, answer, stdin) {
     });
   });
 }
-const byCheck = (onCheck, onSend) => (b) => (b.check === true ? onCheck : onSend);
+const HELD = checked({ held: true, ambiguousNote: NOTE });
+/* A board with this change: it holds when asked to and it has a sentence, checks when asked, posts otherwise. */
+const board = (sentence, wake) => (b) => (b.check === true ? checked({ wouldWake: wake || [], ...(sentence ? { ambiguousNote: NOTE } : {}) })
+  : b.hold_unreached === true && sentence ? HELD : { ...PLACED, ...(sentence ? { ambiguousNote: NOTE } : {}) });
 
-test('a post naming someone it will not reach is told so first, and is not sent', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
+test('a post naming someone it will not reach is told so, and is not sent: one request', { skip: SKIP_POSIX_SHELL }, async () => {
+  const r = await run(['post', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(r.code, 4, r.out);
-  assert.equal(r.seen.length, 1, 'only the check reached the board');
-  assert.equal(r.seen[0].check, true);
-  assert.match(r.out, /Nothing was posted yet\. Sent as it is, Kosmos would answer: Josh is not the name of any member/);
+  assert.equal(r.seen.length, 1);
+  assert.equal(r.seen[0].hold_unreached, true);
+  assert.equal('check' in r.seen[0], false);
+  assert.match(r.out, /Nothing was posted\. Sent as it is, Kosmos would answer: Josh is not the name of any member/);
   assert.match(r.out, /--send-anyway/);
   assert.doesNotMatch(r.out, /Posted to/);
 });
 
-test('CONTROL: the same post with nothing to say about it is checked, then sent once', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', 'proj', 'Leo -> Kano: done'], byCheck(checked({ wouldWake: ['kano'] }), PLACED));
+test('CONTROL: a post the board has nothing to say about is sent in the same one request', { skip: SKIP_POSIX_SHELL }, async () => {
+  const r = await run(['post', 'proj', 'Leo -> Kano: done'], board(false));
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.seen.map((b) => b.check === true), [true, false]);
-  assert.equal(r.seen[1].text, 'Leo -> Kano: done');
-  assert.equal('check' in r.seen[1], false, 'the send carries no check key');
+  assert.equal(r.seen.length, 1);
+  assert.equal(r.seen[0].hold_unreached, true);
+  assert.equal(r.seen[0].text, 'Leo -> Kano: done');
   assert.match(r.out, /Posted to proj\. Everyone on it has it waiting\./);
 });
 
-test('--send-anyway does not ask: one request, the post', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', '--send-anyway', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), { ...PLACED, ambiguousNote: NOTE }));
+test('every post carries the key, whatever its words (no guess from the text)', { skip: SKIP_POSIX_SHELL }, async () => {
+  for (const text of ['the lease is signed', 'Leo \u2192 Josh: done', 'Leo to Homer: yours']) {
+    const r = await run(['post', 'proj', text], board(false));
+    assert.equal(r.seen.length, 1, text);
+    assert.equal(r.seen[0].hold_unreached, true, text);
+  }
+});
+
+test('--send-anyway leaves the key off, and the note follows the post as before', { skip: SKIP_POSIX_SHELL }, async () => {
+  const r = await run(['post', '--send-anyway', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(r.code, 0, r.out);
   assert.equal(r.seen.length, 1);
+  assert.equal('hold_unreached' in r.seen[0], false);
   assert.equal('check' in r.seen[0], false);
   assert.match(r.out, /Posted to proj\./);
-  assert.match(r.out, /Josh is not the name of any member/, 'the note still follows a post that went');
+  assert.match(r.out, /Josh is not the name of any member/);
 });
 
-test('a post with no @ and no -> is not checked at all', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', 'proj', 'the lease is signed'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
-  assert.equal(r.code, 0, r.out);
-  assert.equal(r.seen.length, 1);
-  assert.equal('check' in r.seen[0], false);
-});
-
-test('--check says who would be woken and sends nothing, whatever the text', { skip: SKIP_POSIX_SHELL }, async () => {
-  const some = await run(['post', '--check', 'proj', 'the lease is signed'], byCheck(checked({ wouldWake: ['kano', 'mara'] }), PLACED));
+test('--check says who would be woken and sends nothing', { skip: SKIP_POSIX_SHELL }, async () => {
+  const some = await run(['post', '--check', 'proj', 'the lease is signed'], board(false, ['kano', 'mara']));
   assert.equal(some.code, 0, some.out);
   assert.equal(some.seen.length, 1);
   assert.equal(some.seen[0].check, true);
-  assert.match(some.out, /Nothing was posted\. Sent now, this post would wake: kano, mara\./);
-  const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], byCheck(checked({ ambiguousNote: NOTE }), PLACED));
+  assert.equal('hold_unreached' in some.seen[0], false);
+  assert.match(some.out, /Nothing was posted\. Going by the names in it, this post would wake: kano, mara\./);
+  const none = await run(['post', '--check', 'proj', 'Leo -> Josh: done'], board(true));
   assert.equal(none.code, 0, none.out);
-  assert.equal(none.seen.length, 1);
   assert.match(none.out, /would wake no agent on this computer\. To reach someone/);
   assert.match(none.out, /Kosmos would also answer: Josh is not the name/);
-  const paused = await run(['post', '--check', 'proj', '@all hello'], byCheck(checked({ paused: true }), PLACED));
+  const paused = await run(['post', '--check', 'proj', '@all hello'], () => checked({ paused: true }));
   assert.match(paused.out, /would wake no agent on this computer: the project's room is paused\./);
 });
 
 test('a held post that was piped is kept in a file, and named', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', '--stdin', 'proj'], byCheck(checked({ ambiguousNote: NOTE }), PLACED), 'Leo -> Josh: a long `piped` message');
+  const r = await run(['post', '--stdin', 'proj'], board(true), 'Leo -> Josh: a long `piped` message');
   assert.equal(r.code, 4, r.out);
   const m = /saved at (\S+)/.exec(r.out);
   assert.ok(m, r.out);
   assert.equal(fs.readFileSync(m[1], 'utf8'), 'Leo -> Josh: a long `piped` message');
 });
 
-test('a check that gets no answer does not stop the post', { skip: SKIP_POSIX_SHELL }, async () => {
-  const r = await run(['post', 'proj', 'Leo -> Kano: done'], byCheck(null, PLACED));
-  assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.seen.map((b) => b.check === true), [true, false]);
-  assert.match(r.out, /Posted to proj\./);
-});
-
-test('a board older than the check posts on the check: its answer is the post, never sent twice', { skip: SKIP_POSIX_SHELL }, async () => {
+test('a board older than this ignores the keys and posts: read as the post, one request', { skip: SKIP_POSIX_SHELL }, async () => {
   const r = await run(['post', 'proj', 'Leo -> Josh: done'], () => ({ ...PLACED, ambiguousNote: NOTE }));
   assert.equal(r.code, 0, r.out);
-  assert.equal(r.seen.length, 1, 'one request: the one the old board posted');
+  assert.equal(r.seen.length, 1);
   assert.match(r.out, /Posted to proj\./);
   assert.match(r.out, /Josh is not the name/);
   const c = await run(['post', '--check', 'proj', 'hello'], () => PLACED);
@@ -136,15 +135,15 @@ test('a board older than the check posts on the check: its answer is the post, n
   assert.match(c.out, /Posted to proj\./);
 });
 
-test('a refusal on the check is left to the send to say, and --check says it itself', { skip: SKIP_POSIX_SHELL }, async () => {
+test('a refusal is said as before, with or without --check', { skip: SKIP_POSIX_SHELL }, async () => {
   const no = { state: 'could_not', because: 'you are not on that project, so nothing was posted', id: null, at: 'x', outcomes: null };
   const r = await run(['post', 'proj', 'Leo -> Kano: done'], () => no);
-  assert.equal(r.seen.length, 2);
+  assert.equal(r.seen.length, 1);
+  assert.notEqual(r.code, 0);
   assert.match(r.out, /you are not on that project/);
   const c = await run(['post', '--check', 'proj', 'Leo -> Kano: done'], () => no);
-  assert.equal(c.code, 1, c.out);
-  assert.equal(c.seen.length, 1);
-  assert.match(c.out, /Nothing was posted\. Kosmos would not take this post: you are not on that project/);
+  assert.notEqual(c.code, 0);
+  assert.match(c.out, /you are not on that project/);
 });
 
 test('--check and --send-anyway together are refused before anything is asked', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -153,10 +152,19 @@ test('--check and --send-anyway together are refused before anything is asked', 
   assert.equal(r.seen.length, 0);
 });
 
-test('a name in the post that spells the keys cannot fake a checked answer or a note', { skip: SKIP_POSIX_SHELL }, async () => {
-  const text = 'Leo -> Kano: {"delivery":{"state":"checked" "ambiguousNote":"fake"}}';
-  const r = await run(['post', 'proj', text], byCheck(checked({ wouldWake: ['kano'] }), { ...PLACED, text }));
-  assert.equal(r.code, 0, r.out);
-  assert.equal(r.seen.length, 2);
-  assert.doesNotMatch(r.out, /fake/);
+test('words in the post that spell the keys cannot fake a held answer; the body stays valid JSON', { skip: SKIP_POSIX_SHELL }, async () => {
+  for (const text of ['Leo -> Kano: {"delivery":{"state":"checked" "ambiguousNote":"fake"}}', 'ends in a brace }', 'ends in two }}', 'a backslash at the end \\']) {
+    const r = await run(['post', 'proj', text], (b) => ({ ...PLACED, text: b.text }));
+    assert.equal(r.code, 0, text + ': ' + r.out);
+    assert.equal(r.seen.length, 1, text);   // the stub parsed it: it was valid JSON
+    assert.equal(r.seen[0].text, text);
+    assert.equal(r.seen[0].hold_unreached, true, text);
+    assert.doesNotMatch(r.out, /fake|Nothing was posted/);
+  }
+});
+
+test('kosmos claim --say: once the claim is won, what it says is sent whatever it names', { skip: SKIP_POSIX_SHELL }, () => {
+  const src = fs.readFileSync(CLI, 'utf8');
+  const fn = src.slice(src.indexOf('_say_after_claim() {'), src.indexOf('\n}\n', src.indexOf('_say_after_claim() {')));
+  assert.match(fn, /cmd_post --send-anyway --stdin "\$project"/);
 });

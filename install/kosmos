@@ -3893,73 +3893,17 @@ cmd_post() {
   local _tok=""
   case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
   # kosmos#10149: SAY IT BEFORE SENDING. A post that names someone it will not reach (a name no member has, a colleague
-  # who is not on the project, the person, an @-word two members share) used to be told so only after it had gone,
-  # when the one remedy left was a second post. The board is now asked first (`check`: it works out the same sentence
-  # and sends nothing), and a post it has that sentence for is not sent: the sentence is printed and the post waits
-  # for a corrected one, or for --send-anyway. Asked only for a post with an @ or a -> in it, the only posts the
-  # board has such a sentence for, so every other post costs no second request; --check asks for any post and never
-  # sends. A post that simply addresses no one is sent as before (measured on this fleet's board, 7 days to 12-05: 173
-  # of 2,185 agent posts, and 14 of them were followed by a second post that did address someone; the rest were meant).
-  # The check is a courtesy: when it cannot be had (no answer, a refusal the send will say better), the post is sent.
-  # A board older than the check ignores the key and POSTS: its answer is then the post's own answer and is read as
-  # that below, never sent twice.
-  local _sent_by_check="" _cbody="" _crc=0 _cnote="" _cwake="" _cwhy=""
-  local _ask_first=0
-  if [ "$check_only" = 1 ]; then _ask_first=1
-  elif [ "$send_anyway" = 0 ]; then case "$text" in *@*|*'->'*) _ask_first=1 ;; esac; fi
-  if [ "$_ask_first" = 1 ]; then
-    _cbody=$(printf '%s' "${_data%\}},\"check\":true}" | _KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 20 -X POST "$URL/api/post" \
-      -H 'content-type: application/json' \
-      --data-binary @- 2>/dev/null) || _crc=$?
-    if [ "$_crc" -ne 0 ]; then _cbody=""; fi
-    case "$_cbody" in
-      '{"delivery":{"state":"checked"'*)
-        # Anchored on the end of the answer, as the sent post's note is (the engine puts it last).
-        _cnote=$(printf '%s' "$_cbody" | sed -n 's/.*"ambiguousNote":"\([^"]*\)"}}$/\1/p') || true
-        # One quoted name per comma; agent names hold no comma, quote or bracket (create.js), and the post's words
-        # are not in a check's answer at all.
-        _cwake=$(printf '%s' "$_cbody" | sed -n 's/^{"delivery":{"state":"checked".*"wouldWake":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
-        if [ "$check_only" = 1 ]; then
-          if [ -n "$_cwake" ]; then say "Nothing was posted. Sent now, this post would wake: $_cwake."
-          else case "$_cbody" in
-            *'"paused":true'*) say "Nothing was posted. Sent now, this post would wake no agent on this computer: the project's room is paused." ;;
-            *) say "Nothing was posted. Sent now, this post would wake no agent on this computer. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all." ;;
-          esac; fi
-          if [ -n "$_cnote" ]; then say "Kosmos would also answer: $_cnote"; fi
-          exit 0
-        fi
-        if [ -n "$_cnote" ]; then
-          say "Nothing was posted yet. Sent as it is, Kosmos would answer: $_cnote"
-          say "Correct it and post again, or post it as it is with --send-anyway (before the project id)."
-          _keep_piped
-          exit 4
-        fi ;;
-      '{"delivery":{"state":"placed"'*|'{"delivery":{"state":"unconfirmed"'*)
-        # An older board: it posted. Its answer is the post's answer.
-        _sent_by_check=1 ;;
-      *)
-        if [ "$check_only" = 1 ]; then
-          case "$_cbody" in
-            '{"delivery":{"state":"could_not"'*)
-              _cwhy=$(printf '%s' "$_cbody" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p') || true
-              say "Nothing was posted. Kosmos would not take this post: ${_cwhy:-it did not say why}." ;;
-            '{"error":'*)
-              _cwhy=$(printf '%s' "$_cbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p') || true
-              say "Nothing was posted. Kosmos refused the check: ${_cwhy:-it did not say why}." ;;
-            *) say "Nothing was posted, and Kosmos did not say what this post would do (no answer to the check). Try again in a moment." ;;
-          esac
-          exit 1
-        fi ;;
-    esac
-  fi
-  if [ -n "$_sent_by_check" ]; then
-    body="$_cbody"
-    if [ "$check_only" = 1 ]; then say "This Kosmos is older than --check, so it posted the message. What it said:"; fi
-  else
+  # who is not on the project, an @-word two members share, or the person in a post that wakes no one) used to be told
+  # so only after it had gone, when the one remedy left was a second post. The post now carries hold_unreached: the
+  # board decides in the send itself, and such a post is not sent; its answer is `checked` and the sentence, read
+  # below. One request, as before. --send-anyway leaves the key off. --check sends `check` instead: the board says who
+  # the post would wake and sends nothing. A board older than this ignores either key and POSTS: its answer is then
+  # the post's own answer and is read as that, as before.
+  if [ "$check_only" = 1 ]; then _data="${_data%\}},\"check\":true}"
+  elif [ "$send_anyway" = 0 ]; then _data="${_data%\}},\"hold_unreached\":true}"; fi
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m "$_post_budget" -X POST "$URL/api/post" \
     -H 'content-type: application/json' \
     --data-binary @- 2>/dev/null) || rc=$?
-  fi
   # #4580: a cut reply may come AFTER the board kept the post; the board keeps one copy of the same post
   # inside five minutes, so asking once more is safe. Not after a timeout (28): with a 120 s budget the post
   # is still being delivered, and the board already folds a repeat that arrives while it is.
@@ -4002,6 +3946,34 @@ cmd_post() {
       exit 1
       ;;
   esac
+  # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
+  # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).
+  local _cnote="" _cwake=""
+  case "$body" in
+    '{"delivery":{"state":"checked"'*)
+      _cnote=$(printf '%s' "$body" | sed -n 's/.*"ambiguousNote":"\([^"]*\)"}}$/\1/p') || true
+      if [ "$check_only" = 1 ]; then
+        # One quoted name per comma; agent names hold no comma, quote or bracket (create.js).
+        _cwake=$(printf '%s' "$body" | sed -n 's/^{"delivery":{"state":"checked".*"wouldWake":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
+        if [ -n "$_cwake" ]; then say "Nothing was posted. Going by the names in it, this post would wake: $_cwake."
+        else case "$body" in
+          *'"paused":true'*) say "Nothing was posted. This post would wake no agent on this computer: the project's room is paused." ;;
+          *) say "Nothing was posted. Going by the names in it, this post would wake no agent on this computer. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all." ;;
+        esac; fi
+        if [ -n "$_cnote" ]; then say "Kosmos would also answer: $_cnote"; fi
+        exit 0
+      fi
+      say "Nothing was posted. Sent as it is, Kosmos would answer: ${_cnote:-that it names someone this room does not reach}"
+      say "Correct it and post again, or post it as it is with --send-anyway (before the project id)."
+      _keep_piped
+      exit 4
+      ;;
+  esac
+  if [ "$check_only" = 1 ]; then
+    case "$body" in
+      '{"delivery":{"state":"placed"'*|'{"delivery":{"state":"unconfirmed"'*) say "This Kosmos is older than --check, so it posted the message. What it said:" ;;
+    esac
+  fi
   # kosmos#9656: name each member whose own input box held the post (unsent text in it), at once. Read from the
   # heldInput list alone, one quoted name per comma (agent names never hold a comma, a quote or a bracket, create.js);
   # words in the post arrive JSON-escaped, so they cannot spell "heldInput":[.
@@ -6359,7 +6331,8 @@ cmd_react() {
 _say_after_claim() {
   local _rc
   set +e
-  ( set -e; printf '%s' "$_saytext" | cmd_post --stdin "$project" )
+  # kosmos#10149: --send-anyway, because the claim is already won and what it says must go with it.
+  ( set -e; printf '%s' "$_saytext" | cmd_post --send-anyway --stdin "$project" )
   _rc=$?
   set -e
   [ "$_rc" -eq 0 ] || say "The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim $project $post --release gives the claim back)."
