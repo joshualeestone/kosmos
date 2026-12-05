@@ -175,6 +175,11 @@ classes="$classes DiagnosticSwitchUITests:3"
 # screen was touched just before it: a press on back names the touch, the screen's own close says no touch, and a refusal
 # out of tries closes the chat with its own line (3 checks).
 classes="$classes ChatCloseSeenUITests:3"
+# kosmos#9644: RoomSlowArrivalUITests, a project room whose posts land after it is on screen (KOSMOS_SAMPLE_ROOM_SLOW), with
+# the keyboard already up and without it, draws them and never says it did not load; and a room whose posts are there at
+# the open is not rebuilt (3 checks). Each prints a UI-NOTE saying whether the list drew by itself or was rebuilt. Lazy arm
+# only: rooms draw with the lazy list.
+classes="$classes RoomSlowArrivalUITests:3"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
