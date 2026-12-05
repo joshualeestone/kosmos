@@ -1049,3 +1049,25 @@ test('kosmos#10029 control: a restart Windows refused outright closed nothing, s
     reset(name);
   }
 });
+
+test('kosmos#10029: Windows refused our pid after /T had ended its children: MAY, and not "Nothing was changed"', async () => {
+  const name = 'winrspart';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.', stderr: 'ERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /may still be running the older instructions\. Windows would not let us close it\. It may have closed anyway/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
