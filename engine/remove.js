@@ -952,8 +952,8 @@ function sessionOps(platform, tmuxBin) {
     /* `mayHaveClosed`: taskkill may have landed (no clear answer, or only part of its tree refused), so a restart
        cannot say "Nothing was changed". */
     const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
-    /* `mayHaveClosed` starts false: a close that throws (the live read rejecting, in practice; the taskkill runner
-       answers rather than throws) tried nothing, so "Nothing was changed" stays true. */
+    /* `mayHaveClosed` starts false: a close that throws before its taskkill tried nothing, so "Nothing was changed" stays
+       true. (Neither the live read nor the taskkill runner is known to throw today; this is the safe default if one does.) */
     const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);

@@ -59,7 +59,8 @@ test('#6173: the request saves every account and answers before any restart has 
   assert.deepEqual(mid.agents.map((a) => a.outcome), ['changed', 'refused', 'pending'], 'the record says how far it got');
   assert.match(mid.agents[0].because, /^al runs on spare@example\.com now\. It is starting again/);
 
-  d.pending.get('cy').resolve({ outcome: 'partial', because: 'its launch job did not reload.', steps: [] });
+  // kosmos#10029: the restart's own closing words are left out (a second next step beside "until it restarts").
+  d.pending.get('cy').resolve({ outcome: 'partial', because: 'its launch job did not reload. ' + require('./remove').RESTART_MAY_HAVE_CLOSED, steps: [] });
   await out.done;
   const end = accountmove.read(out.body.id);
   assert.equal(end.done, true);
