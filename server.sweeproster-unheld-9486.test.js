@@ -642,3 +642,13 @@ test('#9486 slice 4: the class-1 sweep decides on the shared reading, re-reads b
   assert.ok(block.slice(0, wait).includes('if (!liveExecution.liveExecutionAllowed()) return;'), 'no gate before the wait');
   assert.ok(block.slice(wait).includes('if (!liveExecution.liveExecutionAllowed()) return;'), 'no gate after the wait');
 });
+
+test('kosmos#9486 slice 17: GET /api/away (every agent hook) finds its sender from a gather that starts after it arrived, never the blocking snapshot', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf("pathname === '/api/away' && req.method === 'GET'");
+  assert.ok(at > 0, 'CONTROL: the route moved');
+  const route = src.slice(at, src.indexOf('resolveAgentSender(', at));
+  assert.ok(route.length > 0 && route.length < 4000, 'CONTROL: the route no longer resolves its sender');
+  assert.match(route, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{ fail\(503,/, 'the hook route does not read the unheld roster');
+  assert.doesNotMatch(route, /safeRoster\(\)/, 'the hook route still takes the blocking snapshot');
+});
