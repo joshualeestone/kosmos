@@ -412,7 +412,7 @@ function parseAttestations(values) {
 }
 
 /** The V2 checklist a person runs on the Windows box, on the same bytes V1 verified. */
-function operatorChecklist({ base, pointer, setupSha = 'none', setupResult = 'pass' }) {
+function operatorChecklist({ base, pointer, setupSha = 'none', setupResult = 'pass', setupBase = DEFAULT_SETUP_BASE }) {
   const enginePathFile = '"$env:LOCALAPPDATA\\Kosmos\\runtime\\engine-path"';
   return [
     `V2 - the operator checks, on the bytes V1 just verified: ${pointer.version}, sha256 ${pointer.sha256}.`,
@@ -444,8 +444,9 @@ function operatorChecklist({ base, pointer, setupSha = 'none', setupResult = 'pa
       ? [`  7. installer: the staged setup-${pointer.version}.ps1 FAILED V1 (see setup above). Re-stage it, then run this again;`,
         '     there is no installer to run until it passes.']
       : setupSha === 'none'
-      ? [`  7. installer: no setup-${pointer.version}.ps1 was staged with this build (setup.ps1 stays as it is at promote),`,
-        '     so there is no installer to run: attest installer=pass.']
+      ? [`  7. installer: no setup-${pointer.version}.ps1 was staged with this build (${setupBase}/setup-${pointer.version}.ps1 is 404;`,
+        '     setup.ps1 stays as it is at promote), so there is no installer to run: attest installer=pass.',
+        '     If you know one was staged, that address is wrong (KOSMOS_WIN_SETUP_BASE): stop and fix it.']
       : [`  7. installer (NOT on this box): gh workflow run win-setup-staged.yml --repo joshualeestone/kosmos -f version=${pointer.version} -f zip_sha=${pointer.sha256} -f setup_sha=${setupSha}`,
         `     It runs the staged setup-${pointer.version}.ps1 on two fresh Windows runners, as a file and through irm | iex,`,
         `     and checks ${pointer.version} installed and the board answered. Both jobs must pass; put the run's id in your notes.`]),
@@ -601,7 +602,7 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
   const notRun = record.checks.filter((check) => check.result === 'not-run').map((check) => check.id);
   const undecided = record.result === 'fail' && failed.length === 0;
   printSummary(stdout, verification, record);
-  if (notRun.some((id) => OPERATOR_CHECK_IDS.includes(id))) stdout(`\n${operatorChecklist({ base, pointer: verification.pointer, setupSha: verification.setupSha, setupResult: verification.checkResults.setup && verification.checkResults.setup.result })}\n`);
+  if (notRun.some((id) => OPERATOR_CHECK_IDS.includes(id))) stdout(`\n${operatorChecklist({ base, pointer: verification.pointer, setupSha: verification.setupSha, setupResult: verification.checkResults.setup && verification.checkResults.setup.result, setupBase })}\n`);
 
   const file = recordSpec.recordPath(env, record.sha256);
   const verdictCode = record.result === 'pass' ? 0 : (undecided ? 2 : 1);

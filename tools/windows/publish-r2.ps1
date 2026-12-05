@@ -1234,7 +1234,7 @@ if (problems.length) { console.log('AMBIGUOUS ' + problems.join('; ')); process.
 // kosmos#7890: the record covers the installer it was verified with, which must be the one this promote publishes
 // (or none for both). An installer staged after the record was written was never run by its installer check.
 if (verdict === 'pass' && record.setup_sha256 !== wantSetup) {
-  console.log('AMBIGUOUS the record verified installer ' + record.setup_sha256 + ', but the staged installer is ' + wantSetup + ': verify the staged build again (node tools/win-staging-verify.js)');
+  console.log('AMBIGUOUS the record verified installer ' + record.setup_sha256 + ', but the staged installer is ' + wantSetup + ': verify the staged build again; its record exists, so the record line needs --force-rewrite (node tools/win-staging-verify.js ... --force-rewrite)');
   process.exit(3);
 }
 console.log((verdict === 'pass' ? 'PASS ' : 'FAIL ') + sha + ' ' + file); process.exit(verdict === 'pass' ? 0 : 4);

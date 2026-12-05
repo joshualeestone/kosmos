@@ -730,6 +730,7 @@ test('#7890 the record carries setup_sha256, the checklist names the workflow wi
   await withServer(release.routes, async (host) => {
     const dry = await runWriter([], isolatedEnv(host.base));
     assert.match(dry.stdout, /installer: no setup-.*\.ps1 was staged/);
+    assert.match(dry.stdout, /\/setup-[0-9.]+\.ps1 is 404/, 'it names the address it read, so a wrong base shows');
     assert.doesNotMatch(dry.stdout, /gh workflow run/);
   });
 });
