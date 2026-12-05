@@ -8834,8 +8834,6 @@ async function cardsForResolve() {
   } catch { return null; }
 }
 
-/* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
-   the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
 /* kosmos#9948: the pane a switch's restart will replace, read BEFORE the restart: its tmux target and the pid running in
    it, so the watch afterwards reads only the new session. Only a Claude Code agent with a window of ours: the startup
    dialogs and the input box are Claude Code's, and a Windows agent has no window. null means no watch. Never throws. */
@@ -8853,6 +8851,14 @@ async function switchSettled(watch, back) {
   if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
   try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
 }
+/* kosmos#9948: whether the switch watch applies to this agent's runner: Claude Code, or a job that names none. */
+function runsClaudeCode(name) {
+  let job = null;
+  try { job = create.readJob(name); } catch { job = null; }
+  return !job || !job.runner || job.runner === 'claude';
+}
+/* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
+   the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
 function switchRestartWhy(back) {
   const why = String((back && back.because) || '').trim();
   const tail = removal.RESTART_CHANGED_NOTHING;
@@ -13511,7 +13517,7 @@ const server = http.createServer(async (req, res) => {
         }
         /* kosmos#9948: only a Claude Code agent is watched (the runner it already has: a model switch keeps it). */
         let watch = null;
-        { let job = null; try { job = create.readJob(name); } catch { job = null; } if (!job || !job.runner || job.runner === 'claude') watch = switchWatchBefore(name); }
+        if (runsClaudeCode(name)) watch = switchWatchBefore(name);
         let back;
         try { back = removal.restart(name, 'model'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }

@@ -99,6 +99,21 @@ test('the labelled dialogs keep their own words (trust, bypass, imports are matc
   assert.equal(status.startupDialogIn(ansi).because, status.AUTOCOMPACT_BECAUSE);
 });
 
+test('a numbered picker over a confirm footer is left to the numbered-menu reading, not this rule', () => {
+  const picker = ['  Select model', '', '  \u276f 1. Default (recommended)', '    2. Opus 5.5', '    3. Fable 5.2', '', '  Enter to confirm \u00b7 Esc to exit'].join('\n');
+  assert.equal(status.startupDialogIn(picker), null, 'the generic rule took a numbered picker');
+  // CONTROL: the same rows un-numbered are taken.
+  assert.notEqual(status.startupDialogIn(picker.replace('1. ', '').replace('2. ', '').replace('3. ', '')), null);
+});
+
+test('a highlighted row far above the footer does not count (reach)', () => {
+  const far = ['  \u276f Use 400K', ...Array(10).fill('  some line of output'), '  Enter to confirm \u00b7 Esc to cancel'].join('\n');
+  assert.equal(status.startupDialogIn(far), null);
+  // CONTROL: within reach it does.
+  const near = ['  \u276f Use 400K', ...Array(3).fill('  some line of output'), '  Enter to confirm \u00b7 Esc to cancel'].join('\n');
+  assert.notEqual(status.startupDialogIn(near), null);
+});
+
 /* ── 2. a message is not typed into it ───────────────────────────────────── */
 
 test.beforeEach(() => { chat.resetForTests(); });

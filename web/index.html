@@ -66520,7 +66520,7 @@ async function changeProviderNow(say, how) {
     // restart and start flows do; the helper resolves it to the finished line, or to switchManual if
     // the hello does not land.
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';
-    const greet = restarted && out.reached !== 'dialog';   // kosmos#9948: as changeModelNow
+    const greet = restarted && (out.reached === undefined || out.reached === 'prompt');   // kosmos#9948: as changeModelNow
     tell(greet ? switchWaiting : (out.because || 'Switched.'), greet, greet);
     // #7410: after "Write handoff, then switch" the new session is pointed at the handoff it just wrote, not greeted.
     const pickupDeliver = (how && how.viaAlt) ? () => deliverPickup(forAgent) : undefined;
@@ -67508,9 +67508,9 @@ async function changeModelNow(say) {
     const onWhat = wantLabel || provName;
     const switchManual = switchShown + ' is on ' + onWhat + '. Send them a message to wake them.';
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';   // see changeProviderNow
-    /* kosmos#9948: it restarted but stopped at a question on its screen before its prompt. The engine's sentence says so
-       and is shown at once, and no wake hello is sent: it would be typed into that question. */
-    const greet = restarted && out.reached !== 'dialog';
+    /* kosmos#9948: it restarted but stopped at a question on its screen before its prompt, or Kosmos did not see it reach
+       its prompt. The engine's sentence says which and is shown at once, and no wake hello is sent. */
+    const greet = restarted && (out.reached === undefined || out.reached === 'prompt');
     if (say) say(greet ? switchWaiting : (out.because || 'Changed.'), greet, greet);
     if (greet && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, onWhat, 'Changed to ' + onWhat);
     /* #4008: Runs on read "Right now: <the old model>" behind the dialog: the live reading comes from the

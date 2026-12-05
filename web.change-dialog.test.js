@@ -143,7 +143,7 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
      cannot catch a regression that deletes or misorders the wiring at either call site.
      This pins it from source: both changeModelNow and changeProviderNow must call
      autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting) inside their
-     `if (greet && say)` branch (greet: a real restart not stopped at a question, kosmos#9948). `lift` captures each full body (verified: it reaches the call).
+     `if (greet && say)` branch (greet: a real restart seen at its prompt, or not watched, kosmos#9948). `lift` captures each full body (verified: it reaches the call).
      A deleted or argument-swapped call reds here. The runtime guard/race behaviour of the
      helper itself is covered by docs/browser-checks/render-autohello-switch-2716.js. */
   for (const fn of ['changeModelNow', 'changeProviderNow']) {
@@ -161,7 +161,7 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
     assert.match(body, /const switchWaiting = 'Restarted on ' \+ provName \+ '\. Waking them…';/,
       fn + ' no longer builds the waiting line once as switchWaiting to share with say/tell and the helper');
     /* kosmos#9948: the greeting waits on a real restart that did NOT stop at a question on its screen. */
-    assert.match(body, /const greet = restarted && out\.reached !== 'dialog';/, fn + ' greets an agent the engine said is stopped at a question');
+    assert.match(body, /const greet = restarted && \(out\.reached === undefined \|\| out\.reached === 'prompt'\);/, fn + ' greets an agent the engine did not see reach its prompt');
     assert.match(body, /(?:tell|say)\(greet \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\), greet, greet\);/,
       fn + ' no longer paints switchWaiting, with the #4008 waking loader, on a real restart');
   }
