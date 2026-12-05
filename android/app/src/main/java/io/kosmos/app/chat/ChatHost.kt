@@ -23,11 +23,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
- *  and agent; [clear] is for a change of account, which the wiring after agents-8046 calls (nothing calls it yet). */
 /** One Mac and agent, the Mac written as Chat.macBase writes it (no trailing slash), so one Mac never gets two chats. */
 private fun chatKey(mac: String, session: String) = mac.trimEnd('/') + "|" + session
 
+/** Each agent's unsent words, kept while the app runs (BoardClient.drafts; not kept past the app's process). Keyed by Mac
+ *  and agent; [clear] is for a change of account, which the wiring after agents-8046 calls (nothing calls it yet). */
 object ChatDrafts {
     private val drafts = HashMap<String, String>()
     fun get(mac: String, session: String): String = drafts[chatKey(mac, session)].orEmpty()

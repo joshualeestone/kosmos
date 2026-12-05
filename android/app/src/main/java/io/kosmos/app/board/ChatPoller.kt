@@ -85,7 +85,7 @@ class ChatPoller(
         val request = if (c === CookieFailed) null else Chat.threadRequest(mac, session, c as String?, tail, tag)
         // A cookie jar that could not be read is a missed read, not an ended session: no hand-back for a hiccup.
         val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
-            else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(net(request))
+            else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(ask(request))
         coroutineContext.ensureActive()
         if (n < readApplied) return false
         readApplied = n
@@ -126,8 +126,13 @@ class ChatPoller(
 
     private suspend fun seen() {
         val c = readCookie()
-        if (c !== CookieFailed) Chat.seenRequest(mac, session, c as String?)?.let { net(it) }
+        if (c !== CookieFailed) Chat.seenRequest(mac, session, c as String?)?.let { ask(it) }
     }
+
+    /** The network, with a throw read as no answer (status 0), so nothing here can crash the read loop or a tap: the app's
+     *  UrlBoardNet never throws, and this keeps that true for any other net. */
+    private suspend fun ask(request: BoardRequest): BoardReply =
+        try { net(request) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { BoardReply(0, null) }
 
     /** Stands for a cookie jar that threw (the WebView provider missing or updating), told apart from no cookie at all. */
     private object CookieFailed
@@ -153,7 +158,7 @@ class ChatPoller(
         try {
             val c = readCookie()
             val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text)
-            val reply = request?.let { net(it) }
+            val reply = request?.let { ask(it) }
             val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
             settleSend(id, Chat.pendingState(result))
             // An ended session on a send hands back to the board as a read's does, rather than inviting Try again against
@@ -231,7 +236,7 @@ class ChatPoller(
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
         // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
         try {
-            val said = Chat.retryResult(net(request))
+            val said = Chat.retryResult(ask(request))
             if (said.refused) _state.value = _state.value.copy(note = said.said)
             readOnce()
         } finally {

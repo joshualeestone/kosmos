@@ -345,6 +345,18 @@ class ChatPollerTest {
         assertEquals(1, m.calls)
     }
 
+    @Test fun aNetThatThrowsIsAMissedReadAndATryAgainWithNoAnswer() = runBlocking {
+        val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
+        var n = 0
+        val p = ChatPoller(mac, "dana", { if (n++ == 0) failed else throw IllegalStateException("boom") }, { "tok" })
+        p.readOnce()
+        p.retryRow(p.state.value.thread!!.rows.single())
+        assertEquals(Chat.retryNoAnswer, p.state.value.note)
+        assertEquals(1, p.state.value.failures)
+        assertTrue(p.state.value.flying.isEmpty())
+    }
+
     @Test fun aSendThatThrowsIsLeftFailedNotSending() = runBlocking {
         val p = ChatPoller(mac, "dana", { throw IllegalStateException("boom") }, { "tok" })
         assertTrue(p.send("hi"))
