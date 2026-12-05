@@ -23,7 +23,7 @@ function load({ narrow = false } = {}) {
   const document = { getElementById: (id) => els[id] || null };
   const window = { matchMedia: () => ({ matches: narrow }) };
   const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false };
-  const TSK_DAY = { gen: 0, read: null };
+  const TSK_DAY = { gen: 0, read: null, day: '' };
   // eslint-disable-next-line no-new-func
   const api = new Function('document', 'window', 'TSK', 'TSK_DAY',
     grab('function esc(') + '\n'
@@ -32,9 +32,11 @@ function load({ narrow = false } = {}) {
     + 'function pjChainText(c) { return c.join(" / "); }\n'
     + 'function tskChainOf(a) { return [a.projectName]; }\n'
     + 'function tskHoldSuggestWords(t) { return t.onHoldSuggest ? " Suggested: " + t.onHoldSuggest + "." : ""; }\n'
+    + grab('function tskDecisionRows(') + '\n' + grab('function tskDecisionCount(') + '\n'
+    + 'function tskDayToday() { return ""; }\nfunction tskDayRead() { return Promise.resolve(); }\n'
     + grab('function tskDayShown(') + '\n' + grab('function tskDayMore(') + '\n' + grab('function tskDayRow(') + '\n'
     + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n'
-    + 'return { tskDayPaint };')(document, window, TSK, TSK_DAY);
+    + 'return { tskDayPaint, tskDecisionCount };')(document, window, TSK, TSK_DAY);
   return { api, els, TSK, TSK_DAY };
 }
 
@@ -51,8 +53,9 @@ test('kosmos#9944: Waiting on you is the tile\'s set: decision tasks plus questi
   api.tskDayPaint(scoped, asking);
   const h = els['tsk-day-body'].innerHTML;
   assert.equal(els['tsk-day'].hidden, false);
-  // The tile counts scoped decision rows plus asking: here 2 + 1. The band must say the same number.
-  const tile = scoped.filter((t) => t.state === 'decision').length + asking.length;
+  // The tile counts through tskDecisionCount (see the last test): here 2 + 1. The band must say the same number.
+  const tile = api.tskDecisionCount(scoped, asking);
+  assert.equal(tile, 3, 'CONTROL: the shared count itself');
   assert.match(h, new RegExp('Waiting on you \\(' + tile + '\\)'), h);
   assert.match(h, /data-day-agent="cleo"[^>]*>.*Agent cleo asks you something/);
   assert.match(h, /data-day-open="p1#4"/);
@@ -140,8 +143,9 @@ test('kosmos#9944: hidden when off, before either read answers, on one project, 
 test('kosmos#9944: the tile\'s paint hands the band the same two arrays it counts, and the rows open through the panel', () => {
   const paint = grab('function tskPaint(');
   const handOff = paint.indexOf('tskDayPaint(scoped, asking)');
-  const tileCount = paint.indexOf("scoped.filter((t) => t.state === g.k).length + (g.k === 'decision' ? asking.length : 0)");
-  assert.ok(handOff > 0 && tileCount > handOff, 'tskPaint must pass the tile\'s own scoped and asking to the band');
+  const tileCount = paint.indexOf("g.k === 'decision' ? tskDecisionCount(scoped, asking)");
+  assert.ok(handOff > 0 && tileCount > handOff, 'tskPaint must pass the tile\'s own scoped and asking to the band, and the tile must count through tskDecisionCount');
+  assert.match(grab('function tskDayPaint('), /waitN = tskDecisionCount\(scoped, asking\)/, 'the band counts through the same function');
   assert.match(PAGE, /if \(\(b = el\('\[data-day-open\]'\)\)\) \{ tskOpenTask\(b\.dataset\.dayOpen\)/);
   assert.match(PAGE, /if \(\(b = el\('\[data-day-task\]'\)\)\) \{ tskOpenDayTask\(b\.dataset\.dayTask\)/);
   assert.match(PAGE, /if \(\(b = el\('\[data-day-agent\]'\)\)\) \{ openDetail\(b\.dataset\.dayAgent\)/);

@@ -65,3 +65,30 @@ test('kosmos#9944: Your day lists today\'s finished task (not an open or held on
   await post('/api/settings', { yourDay: true });
   assert.equal((await get('/api/your-day')).json.finished.length, 1, 'CONTROL: on again, the list is back');
 });
+
+test('kosmos#9944: the route leaves out archived and paused projects and closes that are not completions', async () => {
+  const live = projects.create({ name: 'Live ' + process.pid });
+  const arch = projects.create({ name: 'Arch ' + process.pid });
+  const paused = projects.create({ name: 'Paused ' + process.pid });
+  for (const p of [live, arch, paused]) tasks.close(p.id, tasks.create(p.id, { sentence: 'done in ' + p.name, made: { via: 'screen' } }).number);
+  const unrun = tasks.create(live.id, { sentence: 'never ran', made: { via: 'screen' } });
+  tasks.close(live.id, unrun.number);
+  projects.mutate(live.id, (x) => { x.tasks.find((y) => y.number === unrun.number).closedUnrun = true; return x; });
+  projects.mutate(arch.id, (x) => { x.archived = true; return x; });
+  projects.mutate(paused.id, (x) => { x.paused = true; return x; });
+  const got = (await get('/api/your-day')).json;
+  assert.equal(got.ok, true, JSON.stringify(got));
+  const names = got.finished.map((x) => x.sentence);
+  assert.ok(names.includes('done in ' + live.name), 'CONTROL: the live project\'s close counts');
+  assert.ok(!names.some((n) => n.includes(arch.name) || n.includes(paused.name)), 'archived and paused are left out: ' + names);
+  assert.ok(!names.includes('never ran'), 'a task closed without running is not finished');
+});
+
+test('kosmos#9944: an unreadable project store answers ok: false, never an empty list', async () => {
+  const real = projects.readAll;
+  projects.readAll = () => null;
+  try {
+    assert.deepEqual((await get('/api/your-day')).json, { ok: false, on: true });
+  } finally { projects.readAll = real; }
+  assert.equal((await get('/api/your-day')).json.ok, true, 'CONTROL: readable again, it answers');
+});
