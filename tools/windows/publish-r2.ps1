@@ -48,7 +48,8 @@ TWO MODES.
   exact object just verified), its sidecar is rewritten to name the alias, both are read back, and
   only then latest-win.json becomes the staging pointer's bytes verbatim, LAST (of the release).
   kosmos#7883: after it, the build's staged setup-<v>.ps1 becomes setup.ps1 (and its .sha256), the script
-  installkosmos.com/setup.ps1 serves, so the installer moves with the Windows promote. A build staged
+  installkosmos.com/setup.ps1 serves, so the installer moves with the Windows promote. Both are read back
+  through the bucket's address and the site's (kosmos#7890), so installer=published means people get them. A build staged
   without one leaves setup.ps1 as it is. Both modes read the installer from git at the commit the zip records
   (manifest.json source_sha), so the checkout they run from must contain that commit (git fetch origin).
   kosmos#7890: a zip that records no commit has its staged installer compared with this tree's HEAD at -Promote
@@ -168,6 +169,9 @@ if ($KeyPrefix -and ($KeyPrefix -cnotmatch '^[0-9A-Za-z._-]+(/[0-9A-Za-z._-]+)*/
 $FakeDir = $env:KOSMOS_PUBLISH_R2_FAKE_DIR
 if ($FakeDir) { [Console]::Error.WriteLine("publish-r2: TEST TRANSPORT: the bucket is the local directory $FakeDir; nothing is published") }
 $ServedBase = $ServedBase.TrimEnd('/')   # a trailing slash names the same place
+# kosmos#7890: the site's own root, where people fetch the installer (installkosmos.com/setup.ps1, which the site
+# redirects to the bucket). Under a test -ServedBase (which ends in -KeyPrefix) it is that base, so the prefixed copy is read.
+$SiteBase = $ServedBase -creplace '/dist$', ''
 if ($ServedBase -cne 'https://installkosmos.com/dist' -and -not $KeyPrefix) { Refuse "-ServedBase is for tests and needs -KeyPrefix; users are served from https://installkosmos.com/dist" }
 if ($KeyPrefix -and $ServedBase -match '^https?://([a-z0-9-]+\.)*installkosmos\.com(/|:|$)' -and -not $FakeDir) { Refuse "-KeyPrefix needs a -ServedBase that serves that prefix; otherwise the checks after writing would read prod's objects" }
 # The served base must END in the prefix it serves (iteration 24), or the checks after writing
@@ -681,7 +685,7 @@ function Unlock-Publish {
 }
 
 # ---------- confirming what users are served (after writing) ------------------------------------
-function Get-Served([string] $Name, [switch] $Bucket) {
+function Get-Served([string] $Name, [switch] $Bucket, [switch] $Site) {
   if ($FakeDir) {
     # Test transport: KOSMOS_PUBLISH_R2_FAKE_SITE_404 names files the SITE answers 404 for (its redirect missing);
     # the bucket's own address still serves them.
@@ -692,7 +696,7 @@ function Get-Served([string] $Name, [switch] $Bucket) {
     if (Test-Path -LiteralPath $p -PathType Leaf) { return [pscustomobject]@{ Status = 200; Bytes = [IO.File]::ReadAllBytes($p); Url = "fake:$KeyPrefix$Name" } }
     return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = "fake:$KeyPrefix$Name" }
   }
-  $url = if ($Bucket) { "$($BucketBase.TrimEnd('/'))/$KeyPrefix$Name" } else { "$($ServedBase.TrimEnd('/'))/$Name" }
+  $url = if ($Bucket) { "$($BucketBase.TrimEnd('/'))/$KeyPrefix$Name" } elseif ($Site) { "$SiteBase/$Name" } else { "$($ServedBase.TrimEnd('/'))/$Name" }
   $req = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Get), $url
   $req.Headers.CacheControl = New-Object Net.Http.Headers.CacheControlHeaderValue
   $req.Headers.CacheControl.NoCache = $true
@@ -704,10 +708,10 @@ function Get-Served([string] $Name, [switch] $Bucket) {
     [pscustomobject]@{ Status = 0; Bytes = [byte[]]@(); Url = $url }
   } finally { $req.Dispose() }
 }
-function Assert-Served([string] $Name, [string] $WantSha, [switch] $Bucket) {
+function Assert-Served([string] $Name, [string] $WantSha, [switch] $Bucket, [switch] $Site) {
   # The edge can lag a write by a moment; retry briefly before calling it a failure.
   for ($i = 1; $i -le 6; $i++) {
-    $s = Get-Served $Name -Bucket:$Bucket
+    $s = Get-Served $Name -Bucket:$Bucket -Site:$Site
     $got = if ($s.Status -eq 200) { Sha256-Bytes $s.Bytes } else { '' }
     if ($got -ceq $WantSha) { Say "served OK: $($s.Url) ($WantSha)"; return }
     if ($FakeDir -or $i -eq 6) { break }
@@ -1404,9 +1408,12 @@ if ($null -ne $SetupBytes) {
   Put-Object "$SetupName.sha256" $setupSide $null (Sha256-Bytes $setupSide) 'text/plain; charset=utf-8' $setupSidePin
   [void](Assert-Object $SetupName $SetupSha)
   [void](Assert-Object "$SetupName.sha256" (Sha256-Bytes $setupSide))
-  # installkosmos.com/setup.ps1 is the site's to redirect here; this checks the bucket's own address.
   Assert-Served $SetupName $SetupSha -Bucket
   Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Bucket
+  # kosmos#7890: and the address people use, so installer=published means they get these bytes, not only that the
+  # bucket holds them. The site redirects both names to the bucket; a missing or wrong redirect is refused here.
+  Assert-Served $SetupName $SetupSha -Site
+  Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Site
   $script:AfterNote = ''
   Write-ApprovalLine "$(Stamp) family=win path=promote-r2 version=$ApprovedVersion sha256=$ApprovedSha installer=published setup_sha256=$SetupSha $Where" -Outcome
 }
