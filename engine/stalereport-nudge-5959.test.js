@@ -290,18 +290,18 @@ test('#5959 slice 3: a record that could not be written is logged', () => {
   assert.ok(logged.some((r) => r.act === 'record' && /could not be written/.test(r.because)), JSON.stringify(logged));
 });
 
-test('#5959 slice 3: the sweep runs only with live execution allowed and the brake off', () => {
+test('#5959 slice 3: the sweep runs only with live execution allowed and the brake off', async () => {
   assert.equal(nudge.nudgeEnabled(true, {}), true);
   assert.equal(nudge.nudgeEnabled(false, {}), false);
   assert.equal(nudge.nudgeEnabled(true, { AGENT_WORKFORCE_STALEREPORT_NUDGE_OFF: '1' }), false);
   const tick = nudge.makeTick({ allowed: () => false, roster: () => { throw new Error('read while off'); } });
-  assert.equal(tick(), null);
+  assert.equal(await tick(), null);
   const braked = nudge.makeTick({ allowed: () => true, env: { AGENT_WORKFORCE_STALEREPORT_NUDGE_OFF: '1' }, roster: () => { throw new Error('read while braked'); } });
-  assert.equal(braked(), null);
+  assert.equal(await braked(), null);
   // CONTROL: allowed and unbraked, the tick runs and sweeps the roster it is given.
   let read = false;
   const on = nudge.makeTick({ allowed: () => true, env: {}, roster: () => { read = true; return []; } });
-  assert.deepEqual(on(), { results: [] });
+  assert.deepEqual(await on(), { results: [] });
   assert.equal(read, true, 'the tick did not read the roster while allowed');
 });
 
@@ -314,7 +314,7 @@ test('#5959 slice 3: the server runs the sweep on its own timer, typing through 
   const block = src.slice(at, end);
   assert.match(block, /allowed: \(\) => liveExecution\.liveExecutionAllowed\(\),/, 'not gated on live execution');
   assert.match(block, /deliver: \(session, text, r\) => chat\.deliverAutomatic\(/, 'not typed through deliverAutomatic');
-  assert.match(block, /setInterval\(stalereportTick, /, 'no timer runs the tick');
+  assert.match(block, /setInterval\(\(\) => \{ stalereportTick\(\)\.catch\(/, 'no timer runs the tick');
 });
 
 test('#5959 slice 3: a question re-reported since is one run: aged from when it was first made, and reminded once', () => {
@@ -361,4 +361,93 @@ test('kosmos#6683: untilTimeOf reads only an exact time or date', () => {
   for (const not of ['1', '2026', 'Friday', 'next week', '10/20/2026', '2026-10-20 09:30', 'the owner says']) {
     assert.equal(nudge.untilTimeOf(not), null, not);
   }
+});
+
+/* kosmos#9486 slice 11: the sweep decides on the shared reading (up to 20 s old) and reads fresh once, only when a
+   reminder is due; the screen check, the line and the record use the fresh card. */
+function runFresh(cards, reports, fresh, opts = {}) {
+  const sent = [];
+  const screens = [];
+  const out = nudge.sweepOnce({
+    roster: cards, fresh, book: opts.book || new Map(), reminded: opts.reminded || memReminded(),
+    screen: (s, r) => { screens.push(r); return null; }, now: NOW,
+    report: (s) => reports[s] || { found: false }, paused: () => ({ paused: false }),
+    deliver: (s, text, r) => { sent.push({ s, r }); return { state: DELIVERY.PLACED }; }, DELIVERY, log: opts.log,
+  });
+  return { sent, screens, out };
+}
+
+test('#9486 slice 11: the fresh read is taken once a sweep, only when a reminder is due, and used to type', () => {
+  const [ray, sam] = cardsFor([['ray', 'blocked'], ['sam', 'blocked']]);
+  const old = { found: true, state: 'blocked', at: iso(NOW - 3 * DAY), by: 'agent' };
+  const reports = { [ray.sessionName]: old, [sam.sessionName]: old };
+  let reads = 0;
+  const freshCards = [ray, sam].map((c) => ({ ...c }));
+  const { sent, screens } = runFresh([ray, sam], reports, () => { reads += 1; return freshCards; });
+  assert.equal(reads, 1, 'two reminders, one read');
+  assert.equal(sent.length, 2, 'CONTROL: both were told');
+  assert.ok(sent.every((x) => x.r === freshCards) && screens.every((r) => r === freshCards), 'not typed through the fresh roster');
+  // Nothing due (reports under a day old): no fresh read.
+  reads = 0;
+  const young = { found: true, state: 'blocked', at: iso(NOW - 3600e3), by: 'agent' };
+  runFresh([ray, sam], { [ray.sessionName]: young, [sam.sessionName]: young }, () => { reads += 1; return freshCards; });
+  assert.equal(reads, 0, 'a sweep with nothing due read the board');
+});
+
+test('#9486 slice 11: an agent the fresh card no longer shows waiting (or mid-turn, or gone) is not told', () => {
+  const [ray] = cardsFor([['ray', 'blocked']]);
+  const reports = { [ray.sessionName]: { found: true, state: 'blocked', at: iso(NOW - 3 * DAY), by: 'agent' } };
+  for (const nowCard of [{ ...ray, state: 'working' }, { ...ray, activeWhileWaiting: true }, { ...ray, stateReported: false }, null]) {
+    const book = new Map();
+    const { sent, out } = runFresh([ray], reports, () => (nowCard ? [nowCard] : []), { book });
+    assert.equal(sent.length, 0, 'told on a fresh card that no longer waits: ' + JSON.stringify(nowCard && nowCard.state));
+    assert.deepEqual(out.results, []);
+    assert.equal(book.size, 0, 'a try or a note was kept for an agent no longer due');
+  }
+  // CONTROL: the fresh card still blocked: told.
+  assert.equal(runFresh([ray], reports, () => [{ ...ray }]).sent.length, 1);
+});
+
+test('#9486 slice 11: a fresh read that fails types nothing, spends no try, and says so once per report', () => {
+  const [ray] = cardsFor([['ray', 'blocked']]);
+  const reports = { [ray.sessionName]: { found: true, state: 'blocked', at: iso(NOW - 3 * DAY), by: 'agent' } };
+  for (const fresh of [() => null, () => { throw new Error('tmux down'); }]) {
+    const book = new Map();
+    const logged = [];
+    const a = runFresh([ray], reports, fresh, { book, log: (r) => logged.push(r) });
+    const b = runFresh([ray], reports, fresh, { book, log: (r) => logged.push(r) });
+    assert.equal(a.sent.length + b.sent.length, 0);
+    assert.equal(a.out.results[0].act, 'screen');
+    assert.match(a.out.results[0].because, /could not be read just before typing/);
+    assert.equal(logged.length, 1, 'said more than once for one report: ' + JSON.stringify(logged));
+    assert.equal(book.get(ray.sessionName).tries, undefined, 'a try was spent on a read that failed');
+  }
+});
+
+test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiting is not joined', async () => {
+  const [ray] = cardsFor([['ray', 'blocked']]);
+  const reports = { [ray.sessionName]: { found: true, state: 'blocked', at: iso(NOW - 3 * DAY), by: 'agent' } };
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let sent = 0;
+  const tick = nudge.makeTick({
+    allowed: () => true, env: {}, roster: () => gate.then(() => [ray]), fresh: () => [ray], book: new Map(), now: () => NOW,
+    report: (s) => reports[s] || { found: false }, paused: () => ({ paused: false }), reminded: memReminded(), screen: () => null,
+    deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; }, DELIVERY,
+  });
+  const first = tick();
+  assert.equal(await tick(), null, 'a second tick joined one still waiting');
+  release();
+  const out = await first;
+  assert.equal(out.results.length, 1, JSON.stringify(out));
+  assert.equal(sent, 1);
+});
+
+test('#9486 slice 11: the server ticks on the shared reading and reads fresh with safeRoster', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf("require('./engine/stalereport-nudge').makeTick({");
+  assert.ok(at > 0, 'CONTROL: the server does not make the stale-report tick');
+  const block = src.slice(at, src.indexOf('stalereportSweep.unref();', at));
+  assert.match(block, /roster: \(\) => sweepRosterWait\(\),/);
+  assert.match(block, /fresh: \(\) => safeRoster\(\),/);
 });

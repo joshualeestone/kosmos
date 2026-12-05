@@ -191,7 +191,10 @@ function plan(o) {
 
 /*
  * One tick. o = { roster, book (Map, holds 'day'), now (a Date), send(), hasReport(date), today(d), dateKey(d), asked,
- * labels, deliver(session, text, roster), DELIVERY, log }. Returns { result } or null. Never throws.
+ * labels, deliver(session, text, roster), DELIVERY, log, fresh() }. Returns { result } or null. Never throws.
+ * kosmos#9486 slice 11: `roster` is the shared reading (up to 20 s old), which decides; `fresh` reads the board once, only
+ * when an ask is due, and only a candidate the fresh card still shows idle is asked, through the fresh roster. A fresh read
+ * that fails is a hold for the tick (nothing typed, no try spent). Without `fresh`, the given roster, as before.
  */
 function sweepOnce(o) {
   try {
@@ -259,12 +262,22 @@ function sweepOnce(o) {
     const refused = [];
     let reached = null;
     let paused = null;
-    for (const card of p.cards) {
+    let live = o.roster;
+    if (typeof o.fresh === 'function') {
+      try { live = o.fresh(); } catch { live = null; }
+      if (!Array.isArray(live)) live = null;
+    }
+    for (const card of (live ? p.cards : [])) {
       const session = card.sessionName;
       const name = card.name || session;
+      // kosmos#9486 slice 11: an agent that started work (or left) since the decision's reading is passed over, as held.
+      const nowCard = live.find((c) => c && c.sessionName === session);
+      let idleNow = false;
+      try { idleNow = Boolean(nowCard) && require('./assigner').idleCard(nowCard); } catch { idleNow = false; }
+      if (!idleNow) { heldOnes.push(name + ' (no longer idle)'); continue; }
       let r = null;
       let state = null;
-      try { r = o.deliver(session, nudgeText(), o.roster); state = r && r.state; }
+      try { r = o.deliver(session, nudgeText(), live); state = r && r.state; }
       catch (err) { reached = { session, name, delivered: false, delivery: 'threw: ' + String((err && err.message) || err) }; break; }
       if (r && (r.quiet === true || r.capped === true)) { paused = (r.quiet === true ? 'quiet hours' : 'the usage cap') + (r.because ? ': ' + r.because : ''); break; }
       if (r && (r.held === true || r.busy === true)) { heldOnes.push(name + (r.held === true ? (r.heldBy ? ' (' + r.heldBy + ')' : '') : ' (busy)')); continue; }
@@ -273,8 +286,10 @@ function sweepOnce(o) {
       refused.push(name + ' (' + (state || 'no answer') + ')');
     }
     /* Nothing typed and no try spent. Said once a day, so a person asking why no report came finds the reason. */
-    if (!reached && (paused || !refused.length)) {
-      const because = p.because + '; ' + (paused ? 'not asked during ' + paused : 'every agent that could be asked is held: ' + heldOnes.join(', '));
+    if (!reached && (paused || !live || !refused.length)) {
+      const because = p.because + '; ' + (paused ? 'not asked during ' + paused
+        : !live ? 'not asked, the agents could not be read just before asking'
+        : 'every agent that could be asked is held: ' + heldOnes.join(', '));
       if (!entry || entry.date !== today || !entry.holdSaid) {
         book.set('day', { ...(entry && entry.date === today ? entry : { date: today, nudgedAt: null, tries: 0 }), holdSaid: true });
         say({ name: '-', session: '-', act: 'held', delivery: null, because });
@@ -312,19 +327,24 @@ function nudgeEnabled(allowed, env) {
   return allowed === true && (env || process.env).AGENT_WORKFORCE_FEEDBACK_NUDGE_OFF !== '1';
 }
 
-/* The server's per-tick wrapper, separate so its gating is testable. Never throws. */
+/* The server's per-tick wrapper, separate so its gating is testable. Never throws (the promise never rejects).
+   kosmos#9486 slice 11: async. `roster` may answer a promise (the shared reading), `fresh` is the read before asking; a
+   tick still waiting on its reading is not joined by the next, which answers null. */
 function makeTick(deps) {
-  return function tick() {
+  let busy = false;
+  return async function tick() {
+    if (busy) return null;
+    busy = true;
     try {
       if (!nudgeEnabled(deps.allowed() === true, deps.env)) return null;
-      const roster = deps.roster();
+      const roster = await deps.roster();
       if (!Array.isArray(roster)) return null;
       return sweepOnce({
-        roster, book: deps.book, now: deps.now ? deps.now() : new Date(), send: deps.send, hasReport: deps.hasReport,
+        roster, fresh: deps.fresh, book: deps.book, now: deps.now ? deps.now() : new Date(), send: deps.send, hasReport: deps.hasReport,
         asked: deps.asked, labels: deps.labels, isGuide: deps.isGuide, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log,
         hasDay: typeof deps.hasDay === 'function' ? deps.hasDay : hasDayOf,
       });
-    } catch { return null; }
+    } catch { return null; } finally { busy = false; }
   };
 }
 
