@@ -13,10 +13,10 @@ web/index.html's matching list) is the next PR.
 - server.js: GET /api/export/summary, GET /api/export/download. Refused to an agent token and cross-site; one at a time.
 
 ## Tests
-- engine/dataexport-10088.test.js (6): bytes round-trip through a reader written in the test (CRC checked); a key in a
+- engine/dataexport-10088.test.js (11): bytes round-trip through a reader written in the test (CRC checked); a key in a
   text file masked, an env file left out, both listed; a link not followed; summary counts; limits stop with an error;
-  no workers folder said.
-- server.export-10088.test.js (3): summary, download read back by Python's zipfile, agent token and cross-site refused.
+  no workers folder said; text over MAX_TEXT skipped; a stop arriving as an event ends a run of skipped files; transcript roots sharing a folder keep their names; refusal before the first byte.
+- server.export-10088.test.js (4): summary, download read back by Python's zipfile, agent token and cross-site refused.
 - Mutants run: scan removed (fails), limit check removed (fails), agent-token refusal removed (fails).
 
 ## Weakest premise

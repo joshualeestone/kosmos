@@ -59,12 +59,21 @@ async function collect(input, deps) {
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
   const skipped = listed.skipped.map((s) => ({ path: s.path, why: s.why }));
-  // Each file's root by the root's real path, as listRoots resolved it: a root's name can have several parts
-  // (agents/<id>, elsewhere/<slug>, a transcript root), so the first segment of the path is not it.
-  const nameOf = new Map();
-  for (const r of roots) { try { nameOf.set(p.fs.realpathSync(r.path), r.name); } catch { /* listRoots left it out */ } }
-  const files = listed.files.map((f) => Object.assign({}, f, { root: nameOf.get(f.rootReal) || f.path.split('/')[0] }));
+  // Each file's root: a root's name can have several parts (agents/<id>, elsewhere/<slug>, a transcript root), so the
+  // first segment of the path is not it.
+  // By the longest root name the stored path starts with, never the real path: transcript roots that keep only named
+  // files may share one folder (every agent's Codex sessions), and each file's stored path carries its own root's name.
+  const names = roots.map((r) => r.name).filter((n) => typeof n === 'string' && n).sort((a, b) => b.length - a.length);
+  const files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
   return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
+}
+
+/* Why these listed files cannot be one zip, or null. Listed sizes: what a masked file adds is caught while writing. */
+function tooLargeFor(files, maxEntries, maxBytes) {
+  if (files.length > maxEntries) return `more than ${maxEntries} files, more than one download can hold`;
+  const bytes = files.reduce((n, f) => n + f.size, 0);
+  if (bytes > maxBytes) return `more than ${Math.round((maxBytes / 2 ** 30) * 10) / 10} GB, more than one download can hold`;
+  return null;
 }
 
 /* What the page shows before the download: per root its file count and listed size, the totals, what is left out, and
@@ -83,9 +92,9 @@ async function summary(input, deps) {
   const roots = [...per.values()];
   const files = c.files.length;
   const maxFile = parts(deps).snap.MAX_FILE;
+  // Files a backup would not take for their size alone (text over MAX_TEXT is known only once read, so it is not here).
   const tooBigFiles = c.files.filter((f) => f.size > maxFile).length;
-  const tooLarge = files > MAX_ENTRIES ? `more than ${MAX_ENTRIES} files, more than one download can hold`
-    : bytes > MAX_BYTES ? 'more than 3.5 GB, more than one download can hold' : null;
+  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES, MAX_BYTES);
   return { ok: true, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
 }
 
@@ -129,6 +138,8 @@ async function writeExport(input, put, deps = {}) {
   const p = parts(deps);
   const c = await collect(input, deps);
   if (!c.ok) throw new Error(c.because);
+  const over = tooLargeFor(c.files, deps.maxEntries || MAX_ENTRIES, deps.maxBytes || MAX_BYTES);
+  if (over) throw new Error(over);   // before the first byte, so the route refuses instead of cutting a download
   const now = deps.now ? deps.now() : new Date();
   const maxBytes = deps.maxBytes || MAX_BYTES;
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
@@ -145,12 +156,21 @@ async function writeExport(input, put, deps = {}) {
     offset += h.length + data.length;
     count += 1;
   };
+  const { MAX_FILE: maxFile, MAX_TEXT: maxText } = p.snap;
+  const mb = (n) => Math.round(n / 1024 / 1024);
+  const pause = p.snap.yielder();   // as the backup's loop: a run of skipped files writes nothing, so nothing else waits
   for (const f of c.files) {
+    await pause();
     if (deps.aborted && deps.aborted()) throw new Error('the download was stopped');
     const name = `${TOP}/${f.path}`;
+    // The backup's own order and reasons (backupsnapshot takeSnapshot): over the cap is never read; a file that grew
+    // since the walk is skipped; text over MAX_TEXT is never scanned (one scan holds it whole on the board's thread).
+    if (f.size > maxFile) { skipped.push({ path: f.path, why: `larger than ${mb(maxFile)} MB, too large to scan` }); continue; }
     let got;
-    try { got = p.snap.readListed(p.fs, f.rootReal, f, p.snap.MAX_FILE); } catch { got = { why: 'a file that could not be read' }; }
+    try { got = p.snap.readListed(p.fs, f.rootReal, f, maxFile); } catch { got = { why: 'a file that could not be read' }; }
     if (!got || !got.buf) { skipped.push({ path: f.path, why: (got && got.why) || 'a file that could not be read' }); continue; }
+    if (got.buf.length > f.size) { skipped.push({ path: f.path, why: 'it grew while the export was made' }); continue; }
+    if (got.buf.length > maxText && p.snap.looksLikeText(got.buf)) { skipped.push({ path: f.path, why: `text larger than ${mb(maxText)} MB, too large to scan safely` }); continue; }
     const d = p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };

@@ -109,11 +109,61 @@ test('#10088: the summary counts what the zip will hold, and says when one zip c
   } finally { w.done(); }
 });
 
-test('#10088: a zip past the limit stops with an error instead of writing a wrong one', async () => {
+test('#10088: a world past the limit is refused before the first byte; one that grows past it while written stops', async () => {
   const w = world();
   try {
-    await assert.rejects(zipOf(w.input, { maxEntries: 2 }), /grew past what one download can hold/);
-    await assert.rejects(zipOf(w.input, { maxBytes: 64 }), /grew past what one download can hold/);
+    const wrote = [];
+    const put = async (b) => { wrote.push(b); };
+    await assert.rejects(dataexport.writeExport(w.input, put, { maxEntries: 2 }), /more than 2 files/);
+    await assert.rejects(dataexport.writeExport(w.input, put, { maxBytes: 8 }), /more than .* GB/);
+    assert.equal(wrote.length, 0, 'nothing was written before the refusal');
+    // Listed sizes fit; the headers (and LEFT-OUT.txt) do not: caught while writing.
+    const s = await dataexport.summary(w.input);
+    await assert.rejects(zipOf(w.input, { maxBytes: s.bytes + 1 }), /grew past what one download can hold/);
+  } finally { w.done(); }
+});
+
+test('#10088: text over the backup\'s MAX_TEXT is never scanned, and is named', async () => {
+  const w = world();
+  try {
+    const { MAX_TEXT } = require('./backupsnapshot');
+    fs.writeFileSync(path.join(w.input.agents[0].dir, 'long.jsonl'), Buffer.alloc(MAX_TEXT + 1, 'a'));
+    const { files } = await zipOf(w.input);
+    assert.ok(files.has('Kosmos/workers/ada/CLAUDE.md'), 'CONTROL: the export ran');
+    assert.ok(!files.has('Kosmos/workers/ada/long.jsonl'));
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /workers\/ada\/long\.jsonl: text larger than 4 MB/);
+  } finally { w.done(); }
+});
+
+test('#10088: a stop that arrives as an event (a timer, as the response\'s close is) ends a run of skipped files', async () => {
+  const w = world();
+  try {
+    const many = path.join(w.input.agents[0].dir, 'many');
+    fs.mkdirSync(many);
+    // gzip magic: each is read and skipped by the scan, so nothing is written between them.
+    for (let i = 0; i < 4000; i++) fs.writeFileSync(path.join(many, `f${i}.bin`), Buffer.from([0x1f, 0x8b, 8, 0, i & 255]));
+    let stop = false;
+    setTimeout(() => { stop = true; }, 0);
+    await assert.rejects(dataexport.writeExport(w.input, async () => {}, { aborted: () => stop }), /stopped/);
+    const { res } = await zipOf(w.input, { aborted: () => false });
+    assert.ok(res.skipped >= 4000, 'CONTROL: unstopped, the run goes through every file');
+  } finally { w.done(); }
+});
+
+test('#10088: transcript roots sharing one folder keep their own names in the summary', async () => {
+  const w = world();
+  try {
+    const shared = path.join(w.root, 'codex-sessions');
+    fs.mkdirSync(shared);
+    fs.writeFileSync(path.join(shared, 'ada.jsonl'), '{"a":1}\n');
+    fs.writeFileSync(path.join(shared, 'bob.jsonl'), '{"b":1}\n');
+    w.input.sessions = (dir, seg) => [{ name: `sessions/${seg}/codex`, path: shared, optional: true, only: [`${seg}.jsonl`] }];
+    w.input.agents.push({ id: 'bob', dir: path.join(w.input.workersDir, 'bob') });
+    fs.mkdirSync(w.input.agents[1].dir);
+    const s = await dataexport.summary(w.input);
+    const rows = Object.fromEntries(s.roots.map((r) => [r.name, r.files]));
+    assert.equal(rows['sessions/ada/codex'], 1, JSON.stringify(rows));
+    assert.equal(rows['sessions/bob/codex'], 1, JSON.stringify(rows));
   } finally { w.done(); }
 });
 
