@@ -15,7 +15,7 @@
 - **Lists are capped:** at most 20 from the engine (MAX_EACH), and 5 shown per list on the page (3 on a narrow screen, so the tiles stay on the first phone screen), then "and N more".
 - **Both empty is one line**: "Nothing finished yet today, and nothing is waiting on you." The project name is quiet (not bold), so the task's words carry the row.
 - **Hidden** when off, on one project's view, under a search or a Created window (the tile then counts a filtered set and the band is about the whole day), and until both reads have answered. When the agents could not be read (the tile shows "?"), the band lists what it has and says it may be missing some.
-- **Fresh as the Tasks view is:** Finished is read when Tasks loads (each tskLoad); Waiting repaints with every tile paint. A task closed while the screen sits open shows at the next load.
+- **Fresh as the Tasks view is:** Finished is read when Tasks loads (each tskLoad), and again when the page's local day has changed since the last read (a tab open across midnight). A read that fails once keeps that day's earlier good answer, so a slow poll does not flash the error. Waiting repaints with every tile paint, and the tile and the band count through one function (tskDecisionCount). A task closed while the screen sits open shows at the next load.
 
 ## Files
 - engine/persondigest.js: `digest()` (pure, inputs injected) and `yourDayOn()`.
@@ -26,7 +26,7 @@
 - Tests: engine/persondigest-9944.test.js, server.yourday-9944.test.js (sandboxed store), web.yourday-9944.test.js (the band's own functions on a stand-in page: the tile's set, buttons, escaping, caps, errors, hiding).
 
 ## Weakest premise
-That "today" in the person's sense is the board computer's local day (feedback.dateKey), the same day the agents' daily feedback uses. A person reading from a phone in another time zone sees the board's day, not theirs.
+(Raised again in review round 2 and deferred, with this reason.) That "today" in the person's sense is the board computer's local day (feedback.dateKey), the same day the agents' daily feedback uses. A person reading from a phone in another time zone sees the board's day, not theirs.
 
 ## Not in tools/windows-tests.js
 Nothing here branches on the host: the engine is a pure function over a snapshot, and the route reads the store through the same helpers as every other route. The list is opt-in for host-specific behaviour.

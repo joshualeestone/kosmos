@@ -76377,14 +76377,19 @@ function tskScoped(all, st, now) {
    and the tile can never give two answers (design review, card comment). Every row is a button that opens its task, or
    for a question the agent, as the list below does. Hidden when off in Settings, on one project's view, and under a
    search or a Created window (the band is about the whole day; the tile then counts a filtered set). */
-const TSK_DAY = { gen: 0, read: null };   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
+const TSK_DAY = { gen: 0, read: null, day: '' };
+/* The Needs Your Decision set, for the tile's count and the band's list alike (review round 2): one function, so the two
+   cannot drift apart. `scoped` and `asking` are the arrays tskPaint holds. */
+function tskDecisionRows(scoped) { return (scoped || []).filter((t) => t.state === 'decision'); }
+function tskDecisionCount(scoped, asking) { return tskDecisionRows(scoped).length + (asking || []).length; }
+function tskDayToday() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }   // read: null (not answered yet), { on: false }, { ok: false }, or the route's answer
 function tskDayShown() { return window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 3 : 5; }
 function tskDayMore(rest) { return rest > 0 ? '<li class="tsk-day-more">and ' + rest + ' more</li>' : ''; }
 function tskDayRow(attr, value, project, number, words, why) {
   return '<li><button type="button" class="tsk-day-open" ' + attr + '="' + esc(value) + '">'
-    + (project ? '<span class="tsk-day-p">' + esc(project) + (number ? ' #' + esc(String(number)) : '') + '</span> ' : '')
+    + (project ? '<span class="tsk-day-p">' + esc(project) + (number ? ' #' + esc(String(number)) : '') + '</span><span class="vh">,</span> ' : '')
     + '<span class="tsk-day-w">' + esc(words) + '</span>'
-    + (why ? '<span class="tsk-day-why">' + esc(why) + '</span>' : '') + '</button></li>';
+    + (why ? '<span class="vh">. </span><span class="tsk-day-why">' + esc(why) + '</span>' : '') + '</button></li>';
 }
 /* The row's reason, in the words the list row below uses (tsk-for-you, kosmos#7788 and #8395). Plain text: escaped by tskDayRow. */
 function tskDayWhy(t) {
@@ -76399,6 +76404,8 @@ function tskDayPaint(scoped, asking) {
   const body = document.getElementById('tsk-day-body');
   if (!box || !body) return;
   const r = TSK_DAY.read;
+  /* Open across midnight: yesterday's Finished is not today's. Read again once (tskDayRead stamps the day first). */
+  if (r && TSK_DAY.day && TSK_DAY.day !== tskDayToday()) tskDayRead().catch(() => {});
   if (!r || r.on === false || TSK.proj || String(TSK.q || '').trim() || TSK.win) { box.hidden = true; return; }
   const cap = tskDayShown();
   let fin;
@@ -76416,9 +76423,9 @@ function tskDayPaint(scoped, asking) {
     if (!TSK.error) { box.hidden = true; return; }   // the tasks are still being read: show nothing rather than a guess
     wait = '<p class="tsk-day-err">We could not read what is waiting on you.</p>';
   } else {
-    const decide = (scoped || []).filter((t) => t.state === 'decision');
+    const decide = tskDecisionRows(scoped);
     const ask = asking || [];
-    waitN = decide.length + ask.length;
+    waitN = tskDecisionCount(scoped, asking);
     const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'), ''))
       .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), t.projectName, t.number, t.sentence, tskDayWhy(t))));
     wait = '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap)) + '</ul>'
@@ -76435,12 +76442,19 @@ function tskDayPaint(scoped, asking) {
 }
 async function tskDayRead() {
   const mine = ++TSK_DAY.gen;
+  const day = tskDayToday();
+  TSK_DAY.day = day;
   let r = null;
   try {
     const res = await fetch('/api/your-day', { cache: 'no-store' });
     r = res.ok ? await res.json().catch(() => null) : null;
   } catch { r = null; }
   if (mine !== TSK_DAY.gen) return;
+  const prev = TSK_DAY.read;
+  /* A read that failed once keeps an earlier good answer for the same day, so a slow poll does not flash the error line;
+     a first read that fails, or a new day's, says so. */
+  if (!r && prev && prev.ok === true && TSK_DAY.prevDay === day) r = prev;
+  TSK_DAY.prevDay = day;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
   const mark = tskFocusMark(document.activeElement);
   tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
@@ -76454,7 +76468,7 @@ async function tskOpenDayTask(key) {
   if (await tskGoToProject(id)) openTaskPage(n);
 }
 async function tskLoad(arrival) {
-  tskDayRead();
+  tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
      still counts as a change (tskRosterChanged). */
@@ -76852,7 +76866,7 @@ function tskPaint() {
   /* Tiles: the proven groups only, counted before the tile filter so every tile keeps its number.
      #3949 (Josh): one label each, no byline, and Completed is a tile again (it was only the fold). */
   document.getElementById('tsk-tiles').innerHTML = !TSK.data ? '' : TSK_GROUPS.map((g) => {
-    const n = scoped.filter((t) => t.state === g.k).length + (g.k === 'decision' ? asking.length : 0);
+    const n = g.k === 'decision' ? tskDecisionCount(scoped, asking) : scoped.filter((t) => t.state === g.k).length;   // kosmos#9944: the band counts the same
     /* A zero Needs Your Decision takes a neutral dot too: nothing to act on, nothing red (post-rebase review). */
     const dot = tskDot(g, n);
     /* Review round 9: when the server could not read the agents, a 0 here would say nobody needs the person

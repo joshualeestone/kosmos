@@ -19541,10 +19541,6 @@ const server = http.createServer(async (req, res) => {
    * screen with no answers at all is worse than three that say "we could not
    * tell". The catch turns that into exactly that.
    */
-  /* #1668: the operator's account-level settings. Today just the timezone, which
-     the delivery path reads (5086) to tell each agent the operator's local time.
-     Never 500s for a state question, same contract as /api/machine below: a store
-     that cannot be read answers with an unset timezone, not an error. */
   /* kosmos#9944: "Your day" for the person: what finished today, from the task store (engine/persondigest.js). What
      waits on them is the Tasks screen's own Needs Your Decision set, which the page already holds. Off when the person
      turned it off in Settings: then { on: false } and no list. A store that cannot be read answers ok: false, never an
@@ -19559,6 +19555,10 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { ok: true, on: true, ...persondigest.digest({ projects: projectList }) });
     return;
   }
+  /* #1668: the operator's account-level settings. Today just the timezone, which
+     the delivery path reads (5086) to tell each agent the operator's local time.
+     Never 500s for a state question, same contract as /api/machine below: a store
+     that cannot be read answers with an unset timezone, not an error. */
   if (pathname === '/api/settings' && (req.method === 'GET' || req.method === 'HEAD')) {
     let s;
     try { s = store.readSettings(); } catch { s = {}; }
