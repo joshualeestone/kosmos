@@ -245,6 +245,8 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
     'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
     'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
+    // A question asking for the cause: its "No" is the problem.
+    'Did you find what went wrong? No.', 'Do you see what is wrong? No.', 'Have you found what is wrong? No.',
     // A sentence BEFORE the question, in words the tool does not know.
     'How are tasks going? Slowly, the board takes a minute to load. Is anything broken? No.',
     'The board is sluggish after an hour. Is anything broken? No.', 'Would be nice to have dark mode. Is anything broken? No.',

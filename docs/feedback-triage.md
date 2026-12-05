@@ -96,8 +96,10 @@ No." or "Broken: nothing today", with nothing around it but a short all-clear fr
 word list ("so far", "all good, thanks", "everything worked") (kosmos#4415, kosmos#9949). A
 negator there ("No. Nothing works.", "No. Not good.") or any other word is a report. An
 answered question with anything more before or after it ("No. Sync lags.", "No. Everything I
-touched worked: ...") is scored as written, so it stays a candidate: the tool cannot tell a list of what worked from a gap in words it does
-not know, and a hidden report costs more than a glance at a clean one.
+touched worked: ...") is scored as written, so it stays a candidate: the tool cannot tell a
+list of what worked from a gap in words it does not know, and a hidden report costs more than
+a glance at a clean one. A question that asks for the cause ("Did you find what went wrong?
+No.") is never read as all-clear: its "No" is the problem.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.
