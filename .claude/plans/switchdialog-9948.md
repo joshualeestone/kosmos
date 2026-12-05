@@ -68,6 +68,17 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   sentence of another live dialog, never change whether it reads needs_you.
 - The switch route waits for its answer; the board has no request cutoff (it only logs slow requests), and the page
   keeps the switch button disabled meanwhile.
+- Remote (Kosmos+ relay) path: the relay waits 120 s for a board's answer (kosmos-relay proxy.rs
+  BOARD_RESPONSE_HEAD_TIMEOUT, as engine/orgchartkeys.js records), well above the 25 s watch.
+- No hello at 'unsure' is a deliberate trade: a healthy but slow start (over 25 s), or a pane pid that cannot be read
+  after the restart, now gets "look at it before you send it anything" and no automatic hello, where it used to get
+  the hello. Chosen because 'unsure' cannot tell slow from stuck, and the sentence beside a hello must not say the
+  opposite of what the page does. What would change it: measured start times showing healthy starts over 25 s.
+- The typing refusal also covers any un-numbered Claude Code list drawn over a confirm footer, not only startup
+  notices. A refusal to type at a screen whose Enter takes a highlighted option is the safe direction.
+- A numbered menu left open on a restarted session reads 'dialog' in the watch: on a session seconds old, anything
+  waiting on Enter is something the person should look at before a message lands in it.
+- Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 
 ## Validation
 

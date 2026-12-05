@@ -97,6 +97,19 @@ test('a successful change is said in the dialog with Done; a saved-but-not-resta
   assert.equal(got.msg, 'that agent has no startup file'); assert.equal(got.keep.textContent, 'Close');
 });
 
+test('kosmos#9948: no wake hello unless the engine saw the prompt (or did not watch); its sentence shows instead', async () => {
+  const reached = (r, because) => async () => ({ ok: true, json: async () => ({ outcome: 'changed', because, ...(r ? { reached: r } : {}) }) });
+  for (const [r, greets] of [['dialog', false], ['unsure', false], ['prompt', true], [null, true]]) {
+    const because = 'Claude Fable 5 it is. ' + (r || 'unwatched');
+    const w = world(CURRENT_PAGE, reached(r, because));
+    let hellos = 0;
+    w.ctx.autoHelloOnSwitchRestart = () => { hellos += 1; };
+    const got = await change(w);
+    assert.equal(hellos, greets ? 1 : 0, `reached ${r}: the wake hello was ${greets ? 'not ' : ''}sent`);
+    assert.equal(got.msg, greets ? 'Restarted on Claude. Waking them…' : because, `reached ${r}: the dialog line`);
+  }
+});
+
 test('control: the page before this change left the dialog on Working… after a successful change, its button hidden', async () => {
   let before;
   try { before = execFileSync('git', ['show', 'origin/main:web/index.html'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
