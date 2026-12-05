@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: signindates-9977
 diff_hash: 4b509ad5f3f7e8e78e66c4743c181610c212de5b5e6c42a2fff4ac8923d7d86f
-validation: pre-pr (tools/pre-pr.sh: 64 guards and 75 test files, every test naming a changed file, loginexpiry's 13 included) PASSED on 0245a7ff61; after it only a test and a comment changed (c36ed29ef5), re-run locally: the reader's tests, engine.reachable, tmpscope-first, loginexpiry-sandbox-8050, loginexpiry, loginexpiry-file-9097, 106/106. Real run on the fleet Mac: exit 0, 8 accounts, nothing on stderr. The full suite runs on the PR's CI.
+validation: pre-pr (tools/pre-pr.sh: 64 guards and 75 test files, every test naming a changed file, loginexpiry's 13 included) PASSED on 0245a7ff61; after it only a test and a comment changed (c36ed29ef5), re-run locally: the reader's tests, engine.reachable, tmpscope-first, loginexpiry-sandbox-8050, loginexpiry, loginexpiry-file-9097, 106/106. Real run on the fleet Mac: exit 0, 8 accounts, nothing on stderr. Rebased onto origin/main 2026-12-05 11:17 CST (131 commits, no conflict, diff_hash unchanged): pre-pr PASSED again on befd536a2c, 75 test files and the gates. The full suite runs on the PR's CI.
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-05T16:39:04Z
 iterations: 9
