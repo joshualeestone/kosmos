@@ -85,7 +85,7 @@ done
 # kosmos#9424: RoomAlsoAnswersUITests, a combined reply naming every post it answers, and its plain-room control (2).
 # kosmos#9725: DeleteAccountUITests, Settings' last row "Delete Account" opening the Kosmos+ website in Safari, and the
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this lazy-arm run only).
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:5 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:5 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -525,9 +525,11 @@ room_check="RoomKeyboardUITests testRoomReadHigherUpStaysWhereItWas"
 # kosmos#7645: and the room's newest-above-the-box check, which traces too since 11-04.
 room_newest="RoomKeyboardUITests testRoomNewestStaysAboveTheBox"
 room_drag="RoomKeyboardUITests testRoomReadHigherUpAfterADragStaysWhereItWas"
+# kosmos#9964: and the drag that takes the room's keyboard down, which traces too.
+room_down="RoomKeyboardUITests testADragOnThePostsTakesTheKeyboardDown"
 # kosmos#8221 slice 4: and the long chat's grow check, red on CI's UIKit arm only.
 dm_grow="KeyboardSlideUITests testNewestStaysJustAboveTheBoxAsItGrowsAndShrinks"
-if grep -q -E "^Test Case '-\[KosmosUITests\.($dm_check|$room_check|$room_newest|$room_drag|$dm_grow)\]' failed" "$log"; then
+if grep -q -E "^Test Case '-\[KosmosUITests\.($dm_check|$room_check|$room_newest|$room_drag|$room_down|$dm_grow)\]' failed" "$log"; then
   app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
   bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
   data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
