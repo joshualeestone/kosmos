@@ -116,14 +116,15 @@ const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|
 /** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
  *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
  *  above only looks back from a problem word, so such an item was listed as "names something to change or fix
- *  (broken)" (4 of 41 candidates on 2026-12-04). The answered span is rewritten to "nothing wrong" before classifying,
- *  and the rest of the item is still read.
+ *  (broken)" (4 of 41 candidates on 2026-12-04). The answered span is rewritten to "nothing wrong" before classifying, so the
+ *  item scores exactly as the same words written out do ("Nothing wrong. ..."): a problem word later in the item still
+ *  counts, and the clean rule below applies to the whole item as it does on that form.
  *
  *  The label must be made ONLY of the words below and hold a PROBLEM word, so a label that names a subject or asks
  *  whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken: nothing in the
- *  logs."). The answer must end its clause or be followed by a word in ANSWER_TAIL. feedback-triage.test.js holds a
- *  case for each. The label pattern starts on a non-space and holds only letters, so a run of spaces cannot make it
- *  backtrack (the same test file measures that). A constant pattern; nothing here is built from report text. */
+ *  logs."). The answer must end its clause or be followed by one of the scope words in the pattern ("today", "so
+ *  far", "that I"). feedback-triage.test.js holds a case for each. The label starts on a non-space and holds letters,
+ *  spaces, apostrophes and asterisks, at most 60 (the same test file measures a long run of spaces). A constant pattern; nothing here is built from report text. */
 const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
   'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
   'regression', 'regressions']);
@@ -283,9 +284,10 @@ function classify(rawItem) {
     /* kosmos#9949 review 2: two ways a failure is written with no problem word: "had to restart it" (unless "never had
        to" / "did not have to") and "the button does nothing" (not "did nothing wrong"). */
     const joined = cw.join(' ');
-    const mustRedo = /(?:^| )(?:(\S+) )?(?:had|have|has) to (restart|reload|reboot|relaunch|kill|force quit)\b/.exec(joined);
-    if (mustRedo && !NEGATORS.has(mustRedo[1]) && !/(?:^| )(?:didnt|never|not) have to /.test(joined)) actionHits.push('had to ' + mustRedo[2]);
-    if (/(?:^| )(?:does|did|do) nothing(?! wrong| bad| harmful)\b/.test(joined)) actionHits.push('does nothing');
+    const mustRedo = /(?:^| )(?:(\S+) )?(?:(\S+) )?(?:had|have|has) to (restart|reload|reboot|relaunch|kill|force quit)\b/.exec(joined);
+    const redoNegated = mustRedo && [mustRedo[1], mustRedo[2]].some((x) => NEGATORS.has(x) || x === 'nobody');
+    if (mustRedo && !redoNegated && !/(?:^| )(?:didnt|never|not) have to /.test(joined)) actionHits.push('had to ' + mustRedo[3]);
+    if (/(?:^| )(?:does|did|do) nothing(?! wrong| bad| harmful| special| else)\b/.test(joined)) actionHits.push('does nothing');
   }
   /* A short line ending in ":" that starts like a question is an agent's own heading ("What would make it better:"),
      written in its own words so no exact list can hold it; a lead-in that does not ("Export fails with this error:")
