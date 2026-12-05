@@ -38,6 +38,10 @@ require('./test-support/data-root-sandbox').assertSandboxedDataRoot(SANDBOX, [st
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5d5b1b40000000049454e44ae426082', 'hex');
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 7)]);
 let base;
+/* Windows (kosmos#9689): the route reads the running agents through tmux, which these tests stand in for with a shell
+   script that cannot run there, so the roster is unreadable and every key is refused, as designed (the gate test below
+   pins that). The three that need a readable roster are skipped there; the rest run everywhere. */
+const ROSTER = require('./test-support/skip-on-win32').skipOnWin32('it needs the running agents, read through a shell-script stand-in for tmux; Windows has no tmux, and with no roster the route refuses every picture, as designed');
 
 /* A picture saved at a time with milliseconds (a whole-second time is left out of the bundle, as the single route never
    keeps one), returned as its version. */
@@ -58,7 +62,7 @@ test.after(() => {
   try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
-test('one answer carries every picture, at the version status reports, typed by its bytes', async () => {
+test('one answer carries every picture, at the version status reports, typed by its bytes', { skip: ROSTER }, async () => {
   const res = await fetch(base + '/api/avatars');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'private, no-cache', 'revalidated every load, never served stale');
@@ -72,7 +76,7 @@ test('one answer carries every picture, at the version status reports, typed by 
   assert.deepEqual(Buffer.from(j.pictures.alpha.data, 'base64'), PNG, 'the bytes are the stored picture');
 });
 
-test('a reload that changed nothing is a 304 with no body; a new picture is a new etag', async () => {
+test('a reload that changed nothing is a 304 with no body; a new picture is a new etag', { skip: ROSTER }, async () => {
   const first = await fetch(base + '/api/avatars');
   const etag = first.headers.get('etag');
   await first.arrayBuffer();
@@ -171,7 +175,7 @@ test('one answer reads the running agents once, however many pictures it holds',
   }
 });
 
-test('a removed agent leaves the answer, matched as the store keys it; a removed list that cannot be read is no pictures', async () => {
+test('a removed agent leaves the answer, matched as the store keys it; a removed list that cannot be read is no pictures', { skip: ROSTER }, async () => {
   const file = path.join(store.ROOT, 'removed.json');
   const keys = async () => { const r = await fetch(base + '/api/avatars'); return { etag: r.headers.get('etag'), keys: Object.keys((await r.json()).pictures).sort() }; };
   const before = await keys();
