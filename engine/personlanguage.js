@@ -64,7 +64,7 @@ function readChoice() {
   let raw;
   try { raw = fs.readFileSync(CHOICE_FILE, 'utf8'); }
   // `none`: no choice was ever saved, so no block in any file can be one a choice wrote (review 6: the boot sweep then
-  // reads no files off a Mac, as before the picker).
+  // reads no files where the computer's read is not sure, as before the picker).
   catch (err) { return err && err.code === 'ENOENT' ? { choice: AUTO, ok: true, none: true } : { choice: null, ok: false }; }
   let parsed;
   try { parsed = JSON.parse(raw); } catch { return { choice: null, ok: false }; }
@@ -114,7 +114,7 @@ function winPreferred(run, env) {
     const reg = root.replace(/[\\/]+$/, '') + '\\System32\\reg.exe';   // absolute, as macPreferred is: never whatever is first on PATH
     const out = (run || ((cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })))(
       reg, ['query', 'HKCU\\Control Panel\\International\\User Profile', '/v', 'Languages']);
-    const m = /^\s*Languages\s+REG_MULTI_SZ\s+(\S.*?)\s*$/m.exec(String(out));
+    const m = /^[ \t]*Languages[ \t]+REG_MULTI_SZ[ \t]+(\S.*?)[ \t\r]*$/m.exec(String(out));   // one line, never the next
     if (!m) return null;
     const first = m[1].split('\\0')[0].trim();
     return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) ? normalise(first) : null;
@@ -124,8 +124,8 @@ function winPreferred(run, env) {
 /**
  * The person's locale and how it was read: `{ tag, sure }`. The override, a Mac's `defaults` answer and Windows's
  * language list are sure;
- * Node's Intl locale is a fallback (the region setting on Windows, LANG elsewhere, or a Mac whose `defaults` read failed
- * or timed out), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
+ * Node's Intl locale is a fallback (LANG on Linux, or a Mac or Windows computer whose read failed or timed out; on
+ * Windows it is the region setting), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
  * region setting must not put agents into a language the person does not read. `o` is a test seam
  * ({ env, platform, run, intl }); production passes nothing.
  */

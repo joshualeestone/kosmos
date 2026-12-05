@@ -34356,17 +34356,17 @@ if (require.main === module) {
     if (again && typeof again.unref === 'function') again.unref();
   }
   /* #5050: the person's language block, refreshed at boot (an agent made before it existed, or the computer's language
-     setting changed): written when the Mac's setting is not English, removed when it is; off a Mac, or when the read
-     failed, nothing changes. Last of the boot sweeps, so an agent made before the block existed gets it appended
+     setting changed): written when the Mac's or Windows's setting is not English, removed when it is (#5080 item 2: Windows
+     reads the person's language list); on Linux, or when the read failed, nothing changes. Last of the boot sweeps, so an agent made before the block existed gets it appended
      after the blocks the sweeps above may add. */
   try {
-    /* Review 17: a Mac whose language could not be read changes nothing (see personlanguage.read), which would otherwise
+    /* Review 17: a Mac (and since #5080, a Windows computer) whose language could not be read changes nothing (see personlanguage.read), which would otherwise
        look exactly like an English Mac. Say it once. */
     const langRead = personlanguage.read();
     if (!langRead.sure && langRead.from === 'settings') {
       // #5080: the choice file is there but cannot be read; the Mac's setting is not the cause.
       process.stderr.write('Kosmos could not read the language chosen in Settings; agents\' language blocks were left as they are (choose it again in Settings to fix it)\n');
-    } else if (process.platform === 'darwin' && !langRead.sure) {
+    } else if ((process.platform === 'darwin' || process.platform === 'win32') && !langRead.sure) {
       process.stderr.write('Kosmos could not read this computer\'s language setting; agents\' language blocks were left as they are (it is read again at the next start)\n');
     }
     const told = personlanguage.syncEveryone(safeRoster());
