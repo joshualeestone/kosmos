@@ -10347,11 +10347,12 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204); res.end();
     return;
   }
+  /* kosmos#9827 slice 2: the Mac app's page polls with ?macuse=1 while that Mac is in use and can show Kosmos's own
+     notices (native-app/main.swift macInUse); a replied push then waits for it (phonenotify.happened). Not from an agent.
+     Here, before the status route, so that route reads as before. */
+  if (pathname === '/api/status' && req.method === 'GET' && !req.headers['x-kosmos-agent-token'] && /[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
   if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {
     const rosterOnly = pathname === '/api/agents/list';
-    /* kosmos#9827 slice 2: the Mac app's page polls with ?macuse=1 while that Mac is in use and can show Kosmos's own
-       notices (native-app/main.swift macInUse); a replied push then waits for it (phonenotify.happened). Not from an agent. */
-    if (!rosterOnly && !req.headers['x-kosmos-agent-token'] && /[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
     if (rosterOnly) {
       const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
       if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
