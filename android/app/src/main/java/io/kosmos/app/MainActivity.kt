@@ -36,6 +36,7 @@ import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
+import io.kosmos.app.shell.rememberBoardChromeClient
 import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
@@ -156,6 +157,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val chromeClient = rememberBoardChromeClient() // kosmos#8046 attach: a board <input type=file> opens a picker
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
@@ -186,6 +188,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                             onLoadFailure = { f, _ -> failure = f; loading = false },
                             onMainFrameFinished = { loading = false },
                         )
+                        webChromeClient = chromeClient
                         // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                         BoardSessionScripts(this, coordinatorOrigin).apply(session)
                         loadUrl(boardUrl)

@@ -1,0 +1,108 @@
+package io.kosmos.app.shell
+
+/**
+ * kosmos#8046 slice 3 (attach): which system picker a board `<input type=file>` opens inside the app.
+ *
+ * The WebView hands the shell the input's `accept` list and whether it takes several files
+ * (WebChromeClient.onShowFileChooser); this object turns those into one [Picker], with no Android types so it is
+ * unit-tested on the JVM. BoardFileChooser is the thin wiring that runs the picker and answers the page.
+ *
+ * Rules, each pinned in FileChooserLogicTest:
+ *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
+ *    One exact image type (`image/png`) narrows it to that type; several exact image types open it for all images,
+ *    since the photo picker takes one type or a whole kind, never a list. The board's own type check is what then
+ *    refuses a picture outside its list (weakest part, below).
+ *  - Anything else opens the system document picker, with the accept's media types as its filter.
+ *  - A file EXTENSION in the accept (`.md`, `.numbers`) opens the document picker unfiltered (all files): what type a
+ *    phone's storage reports for such files varies by app and maker, and a filter that hides the right file is a dead
+ *    end, while a wrong file picked is refused by the board with a message. An empty accept is unfiltered too.
+ *  - `multiple` picks the several-files form of the same picker.
+ *
+ * Weakest part, named: the several-exact-image-types case (the board's picture inputs) lets the person choose an image
+ * type the input does not list, such as HEIC. Rejected alternative: the document picker filtered to the exact list,
+ * which honours it precisely but takes a person choosing a photo away from their photos. What would change it: a board
+ * input that cannot refuse an unlisted image type itself.
+ */
+object FileChooserLogic {
+
+    /** The photo picker's kinds, mirroring ActivityResultContracts.PickVisualMedia's VisualMediaType. */
+    enum class Media { IMAGES, VIDEOS, IMAGES_AND_VIDEOS }
+
+    sealed class Picker {
+        abstract val multiple: Boolean
+
+        /** The photo picker. [exactType] narrows it to one media type (PickVisualMedia.SingleMimeType), else [media]. */
+        data class Photos(val media: Media, val exactType: String?, override val multiple: Boolean) : Picker()
+
+        /** The system document picker (OpenDocument / OpenMultipleDocuments), filtered to [mimeTypes]. */
+        data class Documents(val mimeTypes: List<String>, override val multiple: Boolean) : Picker()
+    }
+
+    /** Every file: the document picker's unfiltered filter. */
+    const val ANY = "*/*"
+
+    /**
+     * The picker for an input with [acceptTypes] (FileChooserParams.acceptTypes: one entry per accept attribute, each
+     * possibly a comma-separated list, possibly blank) that does or does not take [multiple] files.
+     */
+    fun picker(acceptTypes: List<String?>?, multiple: Boolean): Picker {
+        val tokens = tokens(acceptTypes)
+        if (tokens.isEmpty() || tokens.any { !isMediaType(it) }) return Picker.Documents(listOf(ANY), multiple)
+
+        val images = tokens.filter { it.startsWith("image/") }
+        val videos = tokens.filter { it.startsWith("video/") }
+        if (images.size + videos.size == tokens.size) {
+            return when {
+                videos.isEmpty() -> Picker.Photos(Media.IMAGES, images.singleOrNull()?.takeUnless { it == "image/*" }, multiple)
+                images.isEmpty() -> Picker.Photos(Media.VIDEOS, videos.singleOrNull()?.takeUnless { it == "video/*" }, multiple)
+                else -> Picker.Photos(Media.IMAGES_AND_VIDEOS, null, multiple)
+            }
+        }
+        return Picker.Documents(if (ANY in tokens) listOf(ANY) else tokens, multiple)
+    }
+
+    /** The accept list split, trimmed, lower-cased and de-duplicated, blanks dropped, in the order given. */
+    fun tokens(acceptTypes: List<String?>?): List<String> =
+        (acceptTypes ?: emptyList())
+            .flatMap { (it ?: "").split(',') }
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    /**
+     * The one page callback waiting on a picker. The WebView offers no further chooser until the last one is answered,
+     * so every path answers exactly once: the picker's result, null on a cancel, null when a newer chooser replaces an
+     * unanswered one, and null when the picker could not be opened ([abandon]). A result that arrives with nothing
+     * waiting (the activity was recreated mid-pick) is dropped.
+     */
+    class OneAnswer<T> {
+        private var waiting: ((T?) -> Unit)? = null
+
+        val isWaiting: Boolean get() = waiting != null
+
+        /** Holds [callback] as the one waiting, first answering an earlier unanswered one with null. */
+        fun begin(callback: (T?) -> Unit) {
+            answer(null)
+            waiting = callback
+        }
+
+        /** Answers the waiting callback once with [value] (null for nothing chosen); a no-op with none waiting. */
+        fun answer(value: T?) {
+            val cb = waiting ?: return
+            waiting = null
+            cb(value)
+        }
+
+        /**
+         * Drops the waiting callback WITHOUT calling it: for when onShowFileChooser returns false, after which the
+         * WebView itself treats the chooser as cancelled and a call would be a second answer.
+         */
+        fun abandon() { waiting = null }
+    }
+
+    /** A `type/subtype` media type (wildcards allowed); a `.ext` extension or anything malformed is not one. */
+    fun isMediaType(token: String): Boolean {
+        val slash = token.indexOf('/')
+        return slash > 0 && slash < token.length - 1 && token.indexOf('/', slash + 1) < 0 && !token.startsWith(".")
+    }
+}
