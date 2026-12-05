@@ -10333,8 +10333,25 @@ const server = http.createServer(async (req, res) => {
       phonenotify.badgeNow(require('./engine/phonenotice').badgeOf(counts.waiting), Number.isFinite(snap && snap.gatheredFrom) ? Math.min(began, snap.gatheredFrom) : began);
       return { body, waiting: counts.waiting };
   }
+  /* kosmos#9827 slice 2: the Mac app's page says it just showed this agent's message as Kosmos's own notice, or has that
+     conversation in front of the person, so a replied push waiting on it (phonenotify.macShown) is not sent to the phone.
+     The page's only: a request carrying an agent token is refused, so an agent cannot quiet the person's phone. Body
+     { session }. 204 whether or not a push was waiting: the page does not need to know. */
+  if (pathname === '/api/mac-notice/shown' && req.method === 'POST') {
+    if (req.headers['x-kosmos-agent-token']) { sendJson(res, 403, { error: 'only the Kosmos app on a Mac says what it showed' }); return; }
+    let body;
+    try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { session }' }); return; }
+    const session = body && typeof body.session === 'string' ? body.session : '';
+    if (!session || session.length > 200) { sendJson(res, 400, { error: 'send { session }' }); return; }
+    phonenotify.macShown(session);
+    res.writeHead(204); res.end();
+    return;
+  }
   if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {
     const rosterOnly = pathname === '/api/agents/list';
+    /* kosmos#9827 slice 2: the Mac app's page polls with ?macuse=1 while that Mac is in use and can show Kosmos's own
+       notices (native-app/main.swift macInUse); a replied push then waits for it (phonenotify.happened). Not from an agent. */
+    if (!rosterOnly && !req.headers['x-kosmos-agent-token'] && /[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
     if (rosterOnly) {
       const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
       if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }

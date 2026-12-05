@@ -29140,6 +29140,36 @@ function macNoticeTell(agents) {
   MAC_NOTICE.seen = next;
   for (const r of rises) h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: macNoticeOnScreen(r.session), ring: macNoticeRings(r.session) });
 }
+/* kosmos#9827 slice 2: ask the app, each poll, whether this Mac is in use and can show Kosmos's own notice. It answers with
+   the kosmos-notice-presence event, and the next poll carries it (macNoticeUseQuery). Outside the Mac app, nothing. */
+function macNoticeAskPresence() {
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
+  if (h) h.postMessage({ presence: true });
+}
+/* kosmos#9827 slice 2 (Josh 12-05: his Mac's notices were still the iPhone's mirrored copy): while this Mac is in use and
+   can show Kosmos's own notice, the status poll says so (?macuse=1), and the board holds a replied push for a moment.
+   When the app has shown the notice, or the person has that conversation in front, the page tells the board
+   (POST /api/mac-notice/shown) and that push never reaches the phone, so macOS has no copy to mirror. The app's answer
+   counts for 15 s: an app that stops answering (an older app, a stalled bridge) stops holding anything back. */
+const MAC_PRESENCE = { use: false, at: 0 };
+function macNoticeUseQuery() {
+  return MAC_PRESENCE.use && Date.now() - MAC_PRESENCE.at < 15000 && Date.now() >= MAC_PRESENCE.at ? '?macuse=1' : '';
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('kosmos-notice-presence', (e) => {
+    const d = e && e.detail;
+    MAC_PRESENCE.use = !!(d && d.use === true && d.show === true);
+    MAC_PRESENCE.at = Date.now();
+  });
+  window.addEventListener('kosmos-notice-shown', (e) => {
+    const s = e && e.detail && e.detail.session;
+    if (typeof s !== 'string' || !s) return;
+    try {
+      fetch('/api/mac-notice/shown', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: s }), keepalive: true })
+        .catch(() => { /* the push then goes as before, at the end of the board's hold */ });
+    } catch { /* as above */ }
+  });
+}
 /* ringNewAgentMessages never pops for the open agent (CURRENT), even with the window behind other apps, so for that
    agent the notice rings instead, under the same Sounds switch and Do Not Disturb. Every other agent's rise has the
    page's pop, and its notice stays silent: one message, one sound. */
@@ -29212,7 +29242,10 @@ async function tick() {
       EARLY_STATUS = null;
       if (statusAbort && early.ac) statusAbort.signal.addEventListener('abort', () => early.ac.abort());
     }
-    const res = early ? await early.p : await fetch('/api/status', statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
+    // kosmos#9827 slice 2: '?macuse=1' while this Mac is in use and can show Kosmos's own notice (macNoticeUseQuery).
+    // The early answer above went out without it; the next poll carries it.
+    const statusUrl = '/api/status' + (typeof macNoticeUseQuery === 'function' ? macNoticeUseQuery() : '');
+    const res = early ? await early.p : await fetch(statusUrl, statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
     /* 🛑 THE SERVER'S SENTENCE WAS NEVER READ. This threw `status 500` and the
        box showed exactly that, while the response body carried a sentence and,
        since #281, tmux's own words for what went wrong. Josh spent a morning on
@@ -29262,6 +29295,7 @@ async function tick() {
     // Only the newest answer: polls overlap, and an older one answering late would reset a count and notice it twice.
     if (!(tick.answeredSeq > pollSeq)) { try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test) */ } }
     if (MAC_NOTICE.pendingOpen) setTimeout(() => { try { macNoticeOpenPending(); } catch {} }, 0);   // after this tick paints
+    try { macNoticeAskPresence(); } catch { /* kosmos#9827 slice 2: not in the Mac app, or no window (a test) */ }
     /* #3559: the Tasks view prints agents by the board's names; repaint it once when the roster
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
     /* Isolated: a Tasks repaint failing must never read as the board's own read failing. */
