@@ -12,9 +12,10 @@ Lines written the usual way ("Nothing is broken", "No bugs today") were already 
 ## Decision
 Rewrite the answered span to "nothing wrong" before classifying, only when (a) the label is made of a closed set of
 words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
-(c) the rest of the item says nothing more (under three content words) or is itself a clean report by the #4415 rule.
-Otherwise the item scores exactly as on main. "Everything (else / I touched) worked" and "nothing new is broken" join
-the clean phrases.
+(c) the rest of the item says nothing more (under three content words) or is itself a clean report with no contrast word.
+Otherwise the item scores exactly as on main. For that rest check only, "everything (else / I touched) worked" and
+"nothing new / else is broken" also read as clean, and a rest with a contrast word (but, except, though) never does.
+Main's clean phrases for a whole item are unchanged (review 6: widening them hid gaps on items with no question).
 
 Rejected, in the order tried:
 - A label-length cap with a wh-question exclusion. Review 1: it dropped "Is the crash fixed? No." and "Upload broken:
@@ -30,6 +31,6 @@ phrasing the list misses, or a real report the rule swallows.
 
 ## Evidence
 - This computer's stored reports (31 files, 189 items): 2 flip candidate -> below, both "Anything broken: No. ...";
-  none flip the other way. The collected store needs a token this computer does not have.
+  none flip the other way. A small sample: the fixtures, not this count, carry the kept cases. The collected store needs a token this computer does not have.
 - Controls: every below-the-bar fixture clears the bar on main; the timing guard is red on the first pattern
   (506.7 ms vs 16) and with the depth cap removed (412 ms vs 16).
