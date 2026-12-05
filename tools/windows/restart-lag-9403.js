@@ -42,17 +42,28 @@ const say = (what, ok, detail) => {
 
 /* Every process this run starts is counted by file and by kind (sync or async), BEFORE the engine is required: win32roster
    takes execFileSync at load. Counting adds no blocking. */
+Error.stackTraceLimit = 40;   // the engine frames of a synchronous read can sit below node's default 10
 const calls = [];
 const isSchtasksQuery = (file, args) => /schtasks(\.exe)?$/i.test(String(file)) && Array.isArray(args) && args[0] === '/Query';
 const kindOf = (file, args) => (isSchtasksQuery(file, args) ? 'query' : /claude/i.test(path.basename(String(file))) ? 'claude' : 'other');
 for (const [fn, sync] of [['execFile', false], ['spawn', false], ['execFileSync', true], ['spawnSync', true], ['execSync', true]]) {
   const real = cp[fn];
   cp[fn] = function counted(file, args, ...rest) {
-    calls.push({ kind: kindOf(file, args), sync });
+    const kind = kindOf(file, args);
+    /* A synchronous read is the finding when there is one, so keep where it came from (engine frames only). */
+    const from = sync ? String(new Error().stack).split('\n').slice(2).filter((l) => /engine[\\/]/.test(l)).slice(0, 4)
+      .map((l) => l.trim().replace(/^at /, '').replace(/\(.*[\\/](engine[\\/][^)]*)\)/, '($1)')).join(' < ') : '';
+    calls.push({ kind, sync, from });
     return real.call(this, file, args, ...rest);
   };
 }
 const count = (since, kind, sync) => calls.slice(since).filter((c) => c.kind === kind && c.sync === sync).length;
+/* Each distinct caller of a synchronous read since `since`, with how many times: printed beside a failing check. */
+const callers = (since, kind) => {
+  const n = new Map();
+  for (const c of calls.slice(since)) if (c.kind === kind && c.sync) n.set(c.from || '(no engine frame)', (n.get(c.from || '(no engine frame)') || 0) + 1);
+  return [...n].map(([f, k]) => k + 'x ' + f).join(' | ');
+};
 
 /* Folders, before the engine is required. NOT the data folder: AGENT_WORKFORCE_DATA (or _HOME) makes the board count as
    sandboxed, and a sandboxed board's restart reads each task synchronously to refuse it (win32job.sandboxRefusal, the
@@ -173,11 +184,12 @@ async function main() {
   /* At least one per agent: endSteps and startSteps clear the presence memo, so each agent's job lookup asks again. */
   say('async: real schtasks /Query calls were made, at least one per agent', count(fromA, 'query', false) >= ASYNC_NAMES.length,
     'async ' + count(fromA, 'query', false) + ' for ' + ASYNC_NAMES.length + ' agents');
-  say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0, 'sync ' + count(fromA, 'query', true));
+  say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0,
+    'sync ' + count(fromA, 'query', true) + (count(fromA, 'query', true) ? ', from ' + callers(fromA, 'query') : ''));
   say('async: no `claude agents --json` through execFileSync', count(fromA, 'claude', true) === 0, 'sync ' + count(fromA, 'claude', true));
   /* Any other command started synchronously would hold the thread too, and could stay under the gap limit unseen. */
   say('async: no other command started synchronously', count(fromA, 'other', true) === 0,
-    'sync ' + count(fromA, 'other', true) + ', async ' + count(fromA, 'other', false));
+    'sync ' + count(fromA, 'other', true) + ', async ' + count(fromA, 'other', false) + (count(fromA, 'other', true) ? ', from ' + callers(fromA, 'other') : ''));
   say('async: the board thread was never held for ' + LAG_LIMIT_MS + ' ms (longest gap between 5 ms probe ticks)', maxGap < LAG_LIMIT_MS,
     'longest gap ' + maxGap + ' ms over a move of ' + tookA + ' ms');
 
