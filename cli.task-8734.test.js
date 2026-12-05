@@ -272,14 +272,14 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   assert.ok(tasks.setBuilt(pid, built, { by: 'mara' }).ok);
   let r = await close(built, { notRun: true });
   assert.equal(r.status, 400);
-  assert.match((await r.json()).error, new RegExp('if it was never needed, take the built mark off first \\(kosmos task built <project-id> ' + built + ' --clear\\), then close it with --not-run'));
+  assert.match((await r.json()).error, new RegExp('if it was never needed, take the built mark off first \\(kosmos task built ' + pid + ' ' + built + ' --clear\\), then close it with --not-run'));
   assert.equal(isClosed(built), false);
   assert.ok(tasks.clearBuilt(pid, built, { by: 'mara' }).ok);
   r = await close(built, { notRun: true });
   assert.equal(r.status, 200, await r.text());
   const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), built);
   assert.equal(t.closedUnrun, true, 'cleared then closed --not-run is not recorded as never run');
-  // Built AND a met check, and built AND a recorded run: real work, so clearing (which wipes check reports) is not offered.
+  // Built AND a met check, a recorded run or a landed commit: real work, so clearing (which wipes those) is not offered.
   const checked = newTask('Built, check met');
   tasks.setDoneWhen(pid, checked, ['the page loads']);
   tasks.setCheckResult(pid, checked, 1, true, 'it loads', { by: 'mara' });
@@ -288,7 +288,10 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   const ranBuilt = newTask('Built, ran');
   assert.ok(tasks.setBuilt(pid, ranBuilt, { by: 'mara' }).ok);
   projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === ranBuilt ? { ...x, lastRunAt: new Date().toISOString() } : x)) }));
-  for (const n of [checked, ranBuilt]) {
+  const landedBuilt = newTask('Built, commit landed');
+  assert.ok(tasks.setBuilt(pid, landedBuilt, { by: 'mara' }).ok);
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === landedBuilt ? { ...x, landedCommit: 'b'.repeat(40) } : x)) }));
+  for (const n of [checked, ranBuilt, landedBuilt]) {
     assert.ok(tasks.byNumber(projects.readAll().find((p) => p.id === pid), n).builtAt, 'the fixture is not built');
     r = await close(n, { notRun: true });
     assert.equal(r.status, 400);
