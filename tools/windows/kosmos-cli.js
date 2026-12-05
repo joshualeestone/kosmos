@@ -5016,11 +5016,14 @@ async function verbClaim(ctx, args) {
     ctx.out(guide);
     return 0;
   }
-  const release = args.includes('--release');
-  const status = args.includes('--status');   // kosmos#8721: reads who holds it, never takes it
-  const sayAt = args.indexOf('--say');   // kosmos#9937, as install/kosmos: the first --say is the flag, a later one is a word
+  /* kosmos#9937, as install/kosmos: the first --say is the flag, and every word after it is the message, so a message
+     word that looks like a flag (--release, --status, a second --say) is said, not read as one. */
+  const sayAt = args.indexOf('--say');
   const saying = sayAt >= 0;
-  const words = args.filter((a, i) => a !== '--release' && a !== '--status' && i !== sayAt);
+  const flags = saying ? args.slice(0, sayAt) : args;
+  const release = flags.includes('--release');
+  const status = flags.includes('--status');   // kosmos#8721: reads who holds it, never takes it
+  const words = flags.filter((a) => a !== '--release' && a !== '--status').concat(saying ? args.slice(sayAt + 1) : []);
   const [project, of] = words;
   if (!project || !of || (release ? 1 : 0) + (status ? 1 : 0) + (saying ? 1 : 0) > 1) { ctx.err(USAGE.claim); return 2; }
   if (!saying && tooManyWords(ctx, 'claim', 2, USAGE.claim, words)) return 2;
@@ -5028,7 +5031,7 @@ async function verbClaim(ctx, args) {
      after the post id, or stdin), before anything is claimed, and posted through kosmos post only once the claim is won. */
   let sayText = '';
   if (saying) {
-    if (words.length > 2) sayText = words.slice(2).join(' ');
+    if (words.length > 2) sayText = words.slice(2).join(' ').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');   // as readPipedMessage drops them
     else {
       const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after the post id).');
       if (got.code !== undefined) return got.code;
@@ -5041,7 +5044,11 @@ async function verbClaim(ctx, args) {
     const c = Object.create(ctx);
     c.psPipeline = false;
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
-    return verbPost(c, ['--stdin', project]);
+    /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
+    return verbPost(c, ['--stdin', project]).then((code) => {
+      if (code) ctx.err('The claim is still yours: say in the room what you are doing with it, or kosmos claim ' + project + ' ' + of + ' --release to give it back.');
+      return code;
+    });
   };
   const r = await ctx.call('POST', '/api/react', { project, of, claim: status ? 'status' : release ? 'release' : 'claim', from_pane: '' }, status ? { read: true } : undefined);
   if (!r.reached && status) { if (r.timedOut) { ctx.err('Kosmos was slow to answer and we stopped waiting, so we could not tell who holds that post. Nothing was claimed; run the same command again.'); return 1; } return ctx.unreachable('tell who holds that post'); }
@@ -5050,6 +5057,8 @@ async function verbClaim(ctx, args) {
   if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen + nothingPosted); return 1; }
   if (ctx.refusedBy(r)) { ctx.err((status ? 'Could not check: ' : 'Kosmos could not read that claim: ') + ctx.refusedBy(r) + '.' + nothingPosted); return 1; }
   const op = r.json && r.json.ok ? r.json.op : null;
+  /* kosmos#9937: under --say only a won or already-held claim posts; any other success shape is not a claim answer. */
+  if (saying && op && op !== 'add' && op !== 'already') { ctx.err('Kosmos gave an answer we could not read, so we cannot tell whether the claim changed. Nothing was posted. Run kosmos room to see.'); return 1; }
   if (op === 'add' && saying) { ctx.out('Claimed: that post is yours, and the room shows it.'); return postSaid(); }   // kosmos#9937: posted only now
   if (op === 'add') { ctx.out('Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it.'); return 0; }
   if (op === 'already') { ctx.out('That post is already yours.'); return saying ? postSaid() : 0; }

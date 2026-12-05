@@ -6271,6 +6271,15 @@ cmd_react() {
 # start on one request. A claim is the 🙋 reaction with one rule: the board refuses it when somebody else already
 # holds it, and says who. Unlike react it never toggles: claiming twice keeps the claim, and --release is the only way
 # to give it back. Same transport as cmd_react.
+# kosmos#9937: kosmos claim --say posts what it was given once the claim is the caller's. If that post fails, the
+# claim is still held, so say so: the agent must not take a refused post for a refused claim.
+_say_after_claim() {
+  local _rc=0
+  printf '%s' "$_saytext" | cmd_post --stdin "$project" || _rc=$?
+  [ "$_rc" -eq 0 ] || say "The claim is still yours: say in the room what you are doing with it, or kosmos claim $project $post --release to give it back."
+  exit "$_rc"
+}
+
 cmd_claim() {
   # kosmos#8735: --how prints engine/claimguide.js guideText, the claim cases the working rules now point at. A local
   # read, like `kosmos task --how`: no board needed.
@@ -6287,7 +6296,10 @@ cmd_claim() {
   local -a words=()
   local w
   for w in "$@"; do
-    case "$w" in --release) release=1 ;; --status) status=1 ;; --say) [ "$saying" = 0 ] && saying=1 || words+=("$w") ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
+    # kosmos#9937: once --say is seen, every word after it is the message, so a message word that looks like a flag
+    # (--release, --status, a second --say) is said, not read as one.
+    if [ "$saying" = 1 ]; then words+=("$w"); continue; fi
+    case "$w" in --release) release=1 ;; --status) status=1 ;; --say) saying=1 ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
   done
   if [ $((release + status + saying)) -gt 1 ]; then say "$usage"; exit 2; fi
   local project="${words[0]:-}" post="${words[1]:-}"
@@ -6297,12 +6309,15 @@ cmd_claim() {
   # the claim is its own (two agents racing for one post each posted that they had it). The announcement is read from
   # stdin (or from the words after the post id, as kosmos post takes either) before anything is claimed, and posted
   # through kosmos post --stdin only once the claim is won.
-  local _saytext=""
+  # Read through the reader kosmos post --stdin uses (a terminal on stdin, a message over 6 MB, control characters,
+  # a cut pipe are all refused here, before the claim), so a won claim is not left with nothing said because the post
+  # then refused the text. The words form drops control characters the same way.
+  local _saytext="" text=""
   if [ "$saying" = 1 ] && [ "${#words[@]}" -gt 2 ]; then
-    _saytext="${words[*]:2}"
+    _saytext="$(printf '%s' "${words[*]:2}" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177')" || _saytext=""
   elif [ "$saying" = 1 ]; then
-    _saytext=$(cat; printf x) || true
-    _saytext="${_saytext%x}"
+    _read_piped_message claimed "kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after the post id)."
+    _saytext="$text"
   fi
   if [ "$saying" = 1 ]; then
     case "$_saytext" in *[![:space:]]*) ;; *)
@@ -6343,6 +6358,9 @@ cmd_claim() {
     exit 1
   fi
   case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open.${_saytext:+ Nothing was posted.}"; exit 1 ;; esac
+  # kosmos#9937: under --say only a won or already-held claim posts; any other success shape is not a claim answer.
+  if [ "$saying" = 1 ]; then case "$body" in '{"ok":true,"op":"add"'*|'{"ok":true,"op":"already"'*|'{"ok":false'*|'{"error":'*) ;; '{"ok":true'*)
+    say "Kosmos gave an answer we could not read, so we cannot tell whether the claim changed. Nothing was posted. Run kosmos room to see."; exit 1 ;; esac; fi
   case "$body" in
     '{"error":'*)
       because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
@@ -6350,12 +6368,12 @@ cmd_claim() {
       exit 1 ;;
     '{"ok":true,"op":"add"'*)
       if [ "$saying" = 1 ]; then say "Claimed: that post is yours, and the room shows it."
-        printf '%s' "$_saytext" | cmd_post --stdin "$project"; exit $?   # kosmos#9937: posted only now, the claim won
+        _say_after_claim   # kosmos#9937: posted only now, the claim won
       fi
       say "Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it." ;;
     '{"ok":true,"op":"already"'*)
       say "That post is already yours."
-      if [ "$saying" = 1 ]; then printf '%s' "$_saytext" | cmd_post --stdin "$project"; exit $?; fi ;;
+      if [ "$saying" = 1 ]; then _say_after_claim; fi ;;
     '{"ok":true,"op":"status"'*)   # kosmos#8721: a read; nothing was claimed or given back
       local holder age
       holder=$(printf '%s' "$body" | sed -n 's/.*"claimedBy":"\([^"]*\)".*/\1/p')
