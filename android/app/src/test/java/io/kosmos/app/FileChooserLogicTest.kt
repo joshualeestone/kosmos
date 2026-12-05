@@ -146,14 +146,6 @@ class FileChooserLogicTest {
         assertEquals("third:null", got.last())
         one.answer("b.pdf")
         assertEquals("fourth:b.pdf", got.last())
-
-        // A picker that could not open: abandoned, never called (the WebView takes a false return as the answer).
-        val before = got.size
-        one.begin { got.add("fifth:$it") }
-        one.abandon()
-        one.answer("late")
-        assertFalse(one.isWaiting)
-        assertEquals(before, got.size)
     }
 
     @Test fun showKeepsTheChooserContract() {
@@ -168,12 +160,14 @@ class FileChooserLogicTest {
         pending.answer("a.png")
         assertEquals(listOf<String?>("a.png"), got)
 
-        // A picker that cannot open: false, and the page callback is never called (the WebView answers it itself).
+        // A picker that cannot open: still true, the page is answered null at once, and only once.
         got.clear()
-        assertFalse(FileChooserLogic.show(pending, photos, { got.add(it) }) { throw IllegalStateException("no app") })
+        assertTrue(FileChooserLogic.show(pending, photos, { got.add(it) }) { throw IllegalStateException("no app") })
+        assertEquals(listOf<String?>(null), got)
         assertFalse(pending.isWaiting)
         pending.answer("late")
-        assertEquals(emptyList<String?>(), got)
+        assertEquals(listOf<String?>(null), got)
+        got.clear()
 
         // Still usable afterwards: the next tap opens and answers.
         assertTrue(FileChooserLogic.show(pending, photos, { got.add(it) }) {})
@@ -194,11 +188,14 @@ class FileChooserLogicTest {
         launchers.open(Picker.Photos(Media.VIDEOS, null, false))
         launchers.open(Picker.Photos(Media.IMAGES_AND_VIDEOS, null, true))
         launchers.open(Picker.Photos(Media.IMAGES, "image/png", false))
+        launchers.open(Picker.Photos(Media.IMAGES, "image/png", true))
+        launchers.open(Picker.Documents(listOf("application/pdf"), false))
         launchers.open(Picker.Documents(listOf(ANY), false))
         launchers.open(Picker.Documents(listOf("text/plain", "text/csv"), true))
         assertEquals(
             listOf(
                 "photo:images", "photos:images", "photo:videos", "photos:both", "photo:exact image/png",
+                "photos:exact image/png", "document:application/pdf",
                 "document:*/*", "documents:text/plain,text/csv",
             ),
             calls,

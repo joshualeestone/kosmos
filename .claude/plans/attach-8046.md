@@ -35,10 +35,13 @@ instructions import, the org chart.
   reaches the save unconverted (iter 5). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
   document picker filtered to the exact list, which takes a person choosing a photo away from their photos. What would
-  change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often.
+  change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often. Not built,
+  named for the card: a check after the pick (the file's reported type against the accept list) that refuses HEIC at
+  once; it needs a message in the app, which is a product call (iter 6).
 - `FileChooserLogic.OneAnswer` answers each page callback exactly once: the result, null on a cancel, null when a newer
-  chooser replaces an unanswered one; a picker that cannot open is abandoned uncalled because onShowFileChooser then
-  returns false (the WebView's own contract).
+  chooser replaces an unanswered one. A picker that cannot open is answered null by `show`, which always returns true
+  (iter 6). Rejected: returning false and leaving the chooser to the WebView's default handling, which is reasoned,
+  not measured, and after which a second answer would be refused.
 - `FileChooserLogic.show` catches any RuntimeException from opening a picker, not only ActivityNotFoundException:
   whatever the failure, the WebView must not be left waiting. The wiring logs the reason first (iter 1).
 - Setting a WebChromeClient also turns on the WebView's native JS dialogs (alert, confirm, prompt), which a null client
@@ -52,6 +55,8 @@ instructions import, the org chart.
   modes are declared locally and pinned to android.webkit's constants (iter 4).
 - Leaving the composition answers a still-open chooser with null (DisposableEffect), so a WebView that outlives it is
   never left waiting (iter 4).
+- A folder or save chooser opens the single-file picker; the board has none (iter 6).
+- The wiring file is `shell/BoardChromeClient.kt`, named for what it installs (iter 6).
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView

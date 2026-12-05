@@ -5,7 +5,7 @@ package io.kosmos.app.shell
  *
  * The WebView hands the shell the input's `accept` list and whether it takes several files
  * (WebChromeClient.onShowFileChooser); this object turns those into one [Picker], with no Android types so it is
- * unit-tested on the JVM. BoardFileChooser is the thin wiring that runs the picker and answers the page.
+ * unit-tested on the JVM. BoardChromeClient.kt is the thin wiring that runs the picker and answers the page.
  *
  * Rules, each pinned in FileChooserLogicTest:
  *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
@@ -87,9 +87,8 @@ object FileChooserLogic {
     /**
      * The one page callback waiting on a picker. The WebView offers no further chooser until the last one is answered,
      * so every path answers exactly once: the picker's result, null on a cancel, null when a newer chooser replaces an
-     * unanswered one, and, when the picker could not be opened, no call at all ([abandon]): the WebView answers null itself after a false
-     * return. A result that arrives with nothing
-     * waiting (the activity was recreated mid-pick) is dropped.
+     * unanswered one, and null when no picker could open ([show]). A result that arrives with nothing waiting (the
+     * activity was recreated mid-pick) is dropped.
      */
     class OneAnswer<T> {
         private var waiting: ((T?) -> Unit)? = null
@@ -108,30 +107,23 @@ object FileChooserLogic {
             waiting = null
             cb(value)
         }
-
-        /**
-         * Drops the waiting callback WITHOUT calling it: for when onShowFileChooser returns false, after which the
-         * WebView itself treats the chooser as cancelled and a call would be a second answer.
-         */
-        fun abandon() { waiting = null }
     }
 
     /**
-     * Opens [picker] for a chooser whose page answer is [answer], through [open], keeping onShowFileChooser's contract:
-     * true means a picker opened and [answer] will be called exactly once; false means none opened and [answer] is never
-     * called. That the WebView then settles the page's chooser itself is reasoned from its documented contract ("false
-     * to use the default handling", whose default here is no chooser), not measured on a device. [open] throws when no
-     * picker can open (no app answers the intent, or the launcher is not registered).
+     * Opens [picker] for a chooser whose page answer is [answer], through [open], and always returns true:
+     * onShowFileChooser's "true" promises the callback is called, and it is, exactly once. When [open] throws (no app
+     * answers the intent, or the launcher is not registered) the page is answered null at once. Returning false instead
+     * would leave settling the chooser to the WebView's default handling, which is reasoned but not measured, and a
+     * second answer after it would be refused (iter 6).
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
         pending.begin(answer)
-        return try {
+        try {
             open(picker)
-            true
         } catch (e: RuntimeException) {
-            pending.abandon()
-            false
+            pending.answer(null)
         }
+        return true
     }
 
     /**

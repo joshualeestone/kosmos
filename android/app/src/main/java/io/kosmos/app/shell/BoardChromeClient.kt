@@ -30,6 +30,10 @@ import androidx.compose.runtime.rememberUpdatedState
  *    carried too.
  *  - An input's `capture` (FileChooserParams.isCaptureEnabled) is not honoured: no camera in this piece (#8046 notes
  *    it as a follow-up). The board has no capture input today.
+ *  - A folder or save chooser (MODE_OPEN_FOLDER, MODE_SAVE) opens the single-file picker. The board has none today.
+ *
+ * Side effect of installing any WebChromeClient: the WebView now shows native dialogs for the page's alert, confirm and
+ * prompt, which it cancelled silently with none. The board calls none of them today.
  */
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
@@ -59,7 +63,8 @@ fun rememberBoardChromeClient(): WebChromeClient {
                     try {
                         launchers.open(p)
                     } catch (e: RuntimeException) {
-                        // Logged so "the tap did nothing" can be traced on a device; show() then answers false.
+                        // Logged so "the tap did nothing" can be traced on a device. Rethrown on purpose: it is how
+                        // show() learns no picker opened, and answers the page null.
                         Log.w(TAG, "no picker opened for $p", e)
                         throw e
                     }
