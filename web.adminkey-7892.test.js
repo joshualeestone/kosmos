@@ -267,11 +267,44 @@ test('#7892 slice 3: leaving the company view, or a failed set-aside, never keep
   w.ctx.maybe(false);
   assert.equal(w.el('plus-org-adminkey').hidden, true);
   assert.equal(w.ctx.S.asideSaid, false, 'left the company with the set-aside line still counted');
-  // A failed press keeps its own line by the existing rule, not as a success.
+  // A failed press keeps its own line by the existing rule, not as a success. Review 4: started from a success, so a
+  // press that forgot to clear the flag fails here too.
   const v = world();
   await v.read({ offer: false, key: null, error: OTHER, aside: true });
+  pressed = v.ctx.aside();
+  v.asked.pop().answer({ ok: true, because: ASIDE_NO_MAKE });
+  await pressed;
+  v.asked.pop().answer({ offer: false, key: null, error: OTHER, aside: true });   // stuck again (another company's key came back)
+  await v.settle(); await v.settle();
+  v.ctx.S.asideSaid = true;   // as if the success's hold were still counted when the next press starts
   pressed = v.ctx.aside();
   v.asked.pop().answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' }, 500);
   await pressed;
   assert.equal(v.ctx.S.asideSaid, false, 'a failure was counted as a set-aside');
+});
+
+test('#7892 slice 3 review 4: a read that shows a key or offers Make retires the set-aside line\'s hold (CONTROL: before it, the line holds the block)', async () => {
+  for (const later of [{ offer: false, key: KEY }, { offer: true, key: null }]) {
+    const w = world();
+    await w.read({ offer: false, key: null, error: OTHER, aside: true });
+    const pressed = w.ctx.aside();
+    w.asked.pop().answer({ ok: true, because: ASIDE_NO_MAKE });
+    await pressed;
+    w.asked.pop().answer({ offer: false, key: null });
+    await w.settle(); await w.settle();
+    assert.equal(w.el('plus-org-adminkey').hidden, false, 'control: the line holds the block');
+    await w.read(later);
+    assert.equal(w.ctx.S.asideSaid, false, 'the hold survived ' + JSON.stringify(later));
+    await w.read({ offer: false, key: null });
+    assert.equal(w.el('plus-org-adminkey').hidden, true, 'the old set-aside line held the block up again after ' + JSON.stringify(later));
+  }
+});
+
+test('#7892 slice 3 review 4: a success with no line of its own does not hold the block', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: true });
+  await pressed;
+  assert.equal(w.ctx.S.asideSaid, false);
 });
