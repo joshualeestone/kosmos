@@ -581,6 +581,8 @@ test('kosmos#9486 slice 17: GET /api/away (every agent hook) finds its sender fr
   assert.ok(at > 0, 'CONTROL: the route moved');
   const route = src.slice(at, src.indexOf('resolveAgentSender(', at));
   assert.ok(route.length > 0 && route.length < 4000, 'CONTROL: the route no longer resolves its sender');
-  assert.match(route, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{ fail\(503,/, 'the hook route does not read the unheld roster');
+  assert.match(route, /const roster = await safeRosterUnheld\(\{ after: startup \}\);\n\s*if \(roster === null\) \{ fail\(503,/, 'the hook route does not read the unheld roster, after-arrival only at startup');
+  // Review 1: `startup` is the at=startup ask, parsed before the read.
+  assert.match(route, /startup = q\.get\('at'\) === 'startup';/, 'CONTROL: startup is no longer the at=startup ask');
   assert.doesNotMatch(route, /safeRoster\(\)/, 'the hook route still takes the blocking snapshot');
 });

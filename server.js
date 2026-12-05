@@ -21451,10 +21451,12 @@ const server = http.createServer(async (req, res) => {
     };
     try {
       /* kosmos#9486 slice 17 (measured 12-05 on this Mac's 0.8.47 board: this read held its loop 1.5 s in two hours):
-         every agent's hook asks this route, and the sender is found without holding the board, from a gather that
-         starts after the request arrived (an agent asking the moment it starts is in the pane list), as POST
-         /api/report finds its sender. */
-      const roster = await safeRosterUnheld({ after: true });
+         every agent's hook asks this route, and the sender is found without holding the board. Review 1: the hooks give
+         up after 1 s (install/kosmos cmd_away `curl -m 1`, kosmos-report-hook.js AWAY_TIMEOUT_MS), so only the startup
+         ask waits for a gather that starts after it arrived (an agent asking the moment it starts must be in the pane
+         list, as POST /api/report finds its sender); every later ask comes from a pane that has long been listed and
+         joins the gather already running, never waiting out one gather and then another. */
+      const roster = await safeRosterUnheld({ after: startup });
       if (roster === null) { fail(503, 'we could not check which agents are running, so we could not tell who is asking'); return; }
       const denyPaneFallback = boardAuthState.on
         && !boardauth.tokenOk({ token: boardAuthState.token, req, routingBase: ROUTING_BASE });
