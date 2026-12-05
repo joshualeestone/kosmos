@@ -298,9 +298,11 @@ extension Board {
             // re-read page merges onto it instead of adding it twice. A page without keys (an older computer) falls back
             // to what the line says: its time, kind and words (kosmos#10063). Not its place on the page: the newest page
             // slides with every post, so a place gave the same line a new id on the next read and it showed twice. Two
-            // lines alike in all of that on one page are told apart by their order among themselves.
+            // lines alike in all of that on one page are told apart by their order among themselves (counted only for
+            // rows that use this id). Known and left: two such twins on either side of a page boundary read as one row.
             let fallbackId: String
-            if let key = r["key"] as? String { fallbackId = "k|" + key } else {
+            let usesFallback = kind == "note" || kind == "valve" || kind == "refused" || (kind == "external" && r["id"] as? String == nil)
+            if let key = r["key"] as? String { fallbackId = "k|" + key } else if !usesFallback { fallbackId = "" } else {
                 let words = ["text", "from", "doing", "because"].map { r[$0] as? String ?? "" }.joined(separator: "\u{1F}")
                 let base = "k|\(at ?? "")|\(kind)|\(words)"
                 let n = keylessSeen[base, default: 0]
@@ -1243,8 +1245,8 @@ extension Board {
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
     // (an error status, or delivery.state could_not) carries the computer's own words; anything else was kept.
     // kosmos#10063: a yes that says nothing of delivery (no delivery.state, no error) is unsure too. The computer may
-    // have kept the post, and "Not posted" with the words back in the box invited posting it twice; unsure goes on to
-    // look for the post in the room (settledPosts).
+    // have kept the post, and "Not posted" claimed what is not known. Unsure says "Not confirmed" and goes on to look
+    // for the post in the room (settledPosts); the words are still back in the box until a read settles it.
     static func roomPostResult(status: Int, body: Data?) -> RoomPostResult {
         if status == 0 { return .unsure }
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }

@@ -423,8 +423,14 @@ do {
     // Two lines alike in time, kind and words on one page stay two rows with two ids; another line's words make another id.
     let twin = roomPage([note, note].joined(separator: ","))
     check(twin.rows.count == 2 && Set(twin.rows.map { $0.id }).count == 2, "two like lines on one page have two ids")
-    let other = roomPage(#"{"kind":"note","at":"2026-12-01T10:01:00Z","text":"Kai joined the room."}"#)
-    check(other.rows.first?.id != first.rows.first(where: { $0.kind == .kosmos })?.id, "other words at the same time: another id")
+    // Each alone on its page, so at the same place: the id comes from the words, not the place.
+    let alone = roomPage(note).rows.first?.id, other = roomPage(#"{"kind":"note","at":"2026-12-01T10:01:00Z","text":"Kai joined the room."}"#).rows.first?.id
+    check(alone != nil && other != nil && alone != other, "other words at the same time and place: another id")
+    check(alone == first.rows.first(where: { $0.kind == .kosmos })?.id, "the same line at another place on a page: the same id")
+    // A post beside a like-worded external with no id does not count toward that external's order.
+    let ext = #"{"kind":"external","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
+    let extWithPost = #"{"kind":"post","id":"m7","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
+    check(roomPage([extWithPost, ext].joined(separator: ",")).rows.last?.id == roomPage(ext).rows.first?.id, "a post never changes a keyless line's id")
     // A line WITH the computer's key keeps exactly that key as its identity, as before.
     let keyed = roomPage(#"{"kind":"note","key":"n|42","at":"2026-12-01T10:01:00Z","text":"Dana joined the room."}"#)
     check(keyed.rows.first?.id == "k|n|42", "a keyed line's id is its key: \(keyed.rows.first?.id ?? "none")")
