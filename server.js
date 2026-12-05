@@ -9202,13 +9202,22 @@ const server = http.createServer(async (req, res) => {
     if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
-    // The page's look beside the click is answered before the one-at-a-time check: that click's own download may
-    // already hold the place, and the look must not call it busy.
-    if (isDownloadCheck(req)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
-    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
+    /* The page's look beside the click says what the click will meet: nothing to export, or more than one zip holds
+       (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
+       already hold the place. */
+    if (isDownloadCheck(req)) {
+      if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
+      EXPORT_SUMMARY.then((s) => {
+        if (!s.ok) { refuseDownload(req, res, s.because, 409); return; }
+        if (s.tooLarge) { refuseDownload(req, res, 'this Kosmos holds ' + s.tooLarge, 413); return; }
+        res.writeHead(204, { 'cache-control': 'no-store' }); res.end();
+      }).catch(() => refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500));
+      return;
+    }
+    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
     const headers = {
       'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
       'content-disposition': attachmentDisposition('Kosmos-' + require('./engine/dataexport').localDate(new Date()) + '.zip'),

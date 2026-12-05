@@ -29,6 +29,53 @@ const fs = require('fs');
 const zlib = require('zlib');
 const zipwrite = require('./zipwrite');
 
+/* Files at least this large are scanned on a worker thread: a whole-file scan of 60 MB held the board's one thread
+   about 3 s (measured, review 3), and the person is watching that board while the download runs. Smaller ones are
+   scanned here, where a worker's copy would cost more than the scan. */
+const OFF_THREAD_BYTES = 1024 * 1024;
+
+/* One worker for one export, started at the first large file. Any failure of the worker (it cannot start, it errors or
+   exits, an answer it could not send) answers that file, and every later one, on this thread: the same answer, slower.
+   close() ends it. */
+function offThreadScanner(scan, workerFile) {
+  let w = null, broken = false, next = 0;
+  const waiting = new Map();
+  const here = (rel, buf) => scan.scanFile(rel, buf);
+  const fail = () => {
+    broken = true;
+    const left = [...waiting.values()];
+    waiting.clear();
+    if (w) { w.terminate().catch(() => {}); w = null; }
+    for (const r of left) r.here();
+  };
+  const start = () => {
+    try { w = new (require('node:worker_threads').Worker)(workerFile || require('node:path').join(__dirname, 'dataexport-scan-worker.js')); } catch { broken = true; return; }
+    w.on('message', (m) => {
+      const r = waiting.get(m && m.id);
+      if (!r) return;
+      waiting.delete(m.id);
+      if (!m.ok) { r.here(); return; }
+      const data = m.data ? Buffer.from(m.data.buffer, m.data.byteOffset, m.data.byteLength) : m.data;
+      r.resolve({ action: m.action, why: m.why, data, redacted: m.redacted });
+    });
+    w.on('messageerror', fail);
+    w.on('error', fail);
+    w.on('exit', () => { w = null; if (waiting.size) fail(); });
+  };
+  return {
+    scan(rel, buf) {
+      if (!broken && !w) start();
+      if (broken || !w) return Promise.resolve(here(rel, buf));
+      return new Promise((resolve) => {
+        const id = ++next;
+        waiting.set(id, { resolve, here: () => resolve(here(rel, buf)) });
+        try { w.postMessage({ id, rel, buf }); } catch { waiting.delete(id); resolve(here(rel, buf)); }
+      });
+    },
+    close() { if (w) { w.terminate().catch(() => {}); w = null; } },
+  };
+}
+
 const TOP = 'Kosmos';
 const LEFT_OUT_NAME = 'LEFT-OUT.txt';
 const LEFT_OUT_LINES = 5000;   // the file names that many, then counts the rest
@@ -94,8 +141,11 @@ async function summary(input, deps) {
   const maxFile = parts(deps).snap.MAX_FILE;
   // Files a backup would not take for their size alone (text over MAX_TEXT is known only once read, so it is not here).
   const tooBigFiles = c.files.filter((f) => f.size > maxFile).length;
-  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES, MAX_BYTES);
-  return { ok: true, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
+  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES);
+  // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
+  // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
+  const notCounted = 'Compressed files (zip archives, many PDFs), text files over 4 MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
+  return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
 }
 
 /* The date as this computer's clock reads it (the file name and LEFT-OUT.txt), not UTC's. */
@@ -138,7 +188,7 @@ async function writeExport(input, put, deps = {}) {
   const p = parts(deps);
   const c = await collect(input, deps);
   if (!c.ok) throw new Error(c.because);
-  const over = tooLargeFor(c.files, deps.maxEntries || MAX_ENTRIES, deps.maxBytes || MAX_BYTES);
+  const over = tooLargeFor(c.files, (deps.maxEntries || MAX_ENTRIES) - 1, deps.maxBytes || MAX_BYTES);   // one entry kept for LEFT-OUT.txt
   if (over) throw new Error(over);   // before the first byte, so the route refuses instead of cutting a download
   const now = deps.now ? deps.now() : new Date();
   const maxBytes = deps.maxBytes || MAX_BYTES;
@@ -158,6 +208,9 @@ async function writeExport(input, put, deps = {}) {
   };
   const { MAX_FILE: maxFile, MAX_TEXT: maxText } = p.snap;
   const mb = (n) => Math.round(n / 1024 / 1024);
+  const offAt = Number.isSafeInteger(deps.offThreadBytes) ? deps.offThreadBytes : OFF_THREAD_BYTES;
+  const scanner = offThreadScanner(p.scan, deps.scanWorkerFile);
+  try {
   const pause = p.snap.yielder();   // as the backup's loop: a run of skipped files writes nothing, so nothing else waits
   for (const f of c.files) {
     await pause();
@@ -171,13 +224,14 @@ async function writeExport(input, put, deps = {}) {
     if (!got || !got.buf) { skipped.push({ path: f.path, why: (got && got.why) || 'a file that could not be read' }); continue; }
     if (got.buf.length > f.size) { skipped.push({ path: f.path, why: 'it grew while the export was made' }); continue; }
     if (got.buf.length > maxText && p.snap.looksLikeText(got.buf)) { skipped.push({ path: f.path, why: `text larger than ${mb(maxText)} MB, too large to scan safely` }); continue; }
-    const d = p.scan.scanFile(f.path, got.buf);
+    const d = got.buf.length >= offAt ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };
     try { zipwrite.localHeader(entry); } catch { skipped.push({ path: f.path, why: 'its name cannot be written into a zip' }); continue; }
     if (d.redacted && d.redacted.length) masked.push(f.path);
     await add(entry, d.data);
   }
+  } finally { scanner.close(); }
   const files = count;
   const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
