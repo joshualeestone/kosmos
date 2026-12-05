@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: af462b75b8d35e5c8f331d91aad4e187c42d1951c848af4b76b212ed3698793b
+diff_hash: f814e9eb2aff09e72247eaeff57ad3ac9b95e85c3a1a1833e34aabc72c54e80b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T14:16:35Z
+timestamp: 2026-12-05T14:39:37Z
 iterations: 17
 converged: true
 ---
@@ -152,6 +152,12 @@ Then Splinter (08:09) asked for the drag-wait-type step from Mona's finding; add
 - [NIT] drag end lands on the keyboard --> DEFERRED: harmless, the scroll view owns the touch
 - [NIT] loading.exists read twice in the watch --> DEFERRED: no correctness effect
 **Converged** -- no new actionable findings.
+
+#### Slice 2 folded in (Splinter 08:36)
+Slice 2 (roompaged-9644: paged sample and earlier-pages and reply-jump checks, blank check reported not repaired, archive
+return to the boundary, search on the new list, dropped rows) fast-forwarded onto this branch as its own commits. Its 7
+rounds (5 on the old base, 2 after the replay, the last clean) are in .claude/plans/roompaged-9644-pre-challenge.md.
+Validation passed on the folded branch.
 
 ### Final Ledger
 
