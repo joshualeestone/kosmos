@@ -37,6 +37,10 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   only #9831's --msg-text-size / --msg-text-leading are origin/main's, so here a message has the 18 line height only
   (the guard test accepts both).
 - The document-start style reaches every frame on the board's origin, same-origin iframes (file previews) included.
+- On an older Mac's px board each full load first draws at zoom 100, then jumps to the factor when the probe answers
+  after onPageFinished (review 9). Carrying the last answer by origin would be wrong: the px sign-in step shares it.
+- Dialogs, popups, menus and sheets: wrap their content in AppTextSizeScope; TextSizeScopeGuardTest fails on one
+  without it (none exist yet; review 9).
 - Not done (review 8 NIT): skipping the probe when onPageFinished's url differs from the WebView's. The board rewrites
   its own address within a section (AppTabs.follow), so the two often differ on the same page, and the skip would lose
   the px fallback there; the load counter already drops answers from an earlier load.

@@ -128,7 +128,9 @@ object TextSizeLogic {
      *  there the style comes off and the zoom carries the factor, so the phone's own size is never lost. */
     const val remProbe = "(function () { return !!document.getElementById('s-sec-text'); })()"
     fun isRemPage(probeAnswer: String?): Boolean = probeAnswer?.trim() == "true"
-    const val removeScript = "(function () { var s = document.getElementById('kapp-textsize'); if (s) s.remove(); })()"
+    /** Takes the app's style off the page and off its same-origin frames (the document-start script put it in each). */
+    const val removeScript = "(function () { function off(d) { try { var s = d.getElementById('kapp-textsize'); if (s) s.remove(); } catch (e) {} } " +
+        "off(document); for (var i = 0; i < window.frames.length; i++) { try { off(window.frames[i].document); } catch (e) {} } })()"
 
     /** The control's value label and heading grow with the setting up to this much, then stop, so the label never
      *  wraps (the iPhone caps it at xxxLarge, about 1.35 times; only the two glyphs are fixed, Mona Lisa on #9832). */

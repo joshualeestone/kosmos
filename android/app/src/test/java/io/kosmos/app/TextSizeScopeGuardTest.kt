@@ -1,0 +1,42 @@
+package io.kosmos.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * kosmos#8046 text size, review 9: content in its own window (Dialog, Popup, DropdownMenu, ModalBottomSheet) does not
+ * get the root's LocalDensity, so the app's text size does not reach it unless the content is wrapped in
+ * AppTextSizeScope. Any source file that opens one must also use AppTextSizeScope.
+ */
+class TextSizeScopeGuardTest {
+    private val opens = Regex("""\b(Dialog|AlertDialog|BasicAlertDialog|Popup|DropdownMenu|ModalBottomSheet)\s*\(""")
+
+    private fun srcMain(): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            File(dir, "src/main/java").takeIf { it.isDirectory }?.let { return it }
+            File(dir, "android/app/src/main/java").takeIf { it.isDirectory }?.let { return it }
+            dir = dir.parentFile
+        }
+        error("no android/app/src/main/java above ${System.getProperty("user.dir")}")
+    }
+
+    fun unwrapped(files: Map<String, String>): List<String> = files.filter { (_, text) ->
+        val code = text.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }.joinToString("\n")
+        opens.containsMatchIn(code) && !code.contains("AppTextSizeScope")
+    }.keys.sorted()
+
+    @Test fun everyWindowOfItsOwnIsWrapped() {
+        val files = srcMain().walkTopDown().filter { it.extension == "kt" }.associate { it.path to it.readText() }
+        assertTrue("found the sources", files.size > 10)
+        assertEquals("open a Dialog/Popup/menu/sheet only inside AppTextSizeScope", emptyList<String>(), unwrapped(files))
+    }
+
+    @Test fun theGuardCanFail() {
+        assertEquals(listOf("a.kt"), unwrapped(mapOf("a.kt" to "AlertDialog(onDismissRequest = {}) { Text(\"x\") }")))
+        assertEquals(emptyList<String>(), unwrapped(mapOf("b.kt" to "Dialog(onDismissRequest = {}) { AppTextSizeScope { Text(\"x\") } }")))
+        assertEquals("a comment is not a call", emptyList<String>(), unwrapped(mapOf("c.kt" to "// a Popup( here is only words")))
+    }
+}

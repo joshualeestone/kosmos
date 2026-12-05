@@ -109,6 +109,18 @@ fun AppTextSize(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * Review 9: a Dialog, Popup, DropdownMenu or ModalBottomSheet gets its own window, whose LocalDensity is the window's
+ * own again, so the step does not reach it. Wrap such content in this. TextSizeScopeGuardTest fails on one without it
+ * (the iPhone's sheets had the same gap, #9832).
+ */
+@Composable
+fun AppTextSizeScope(content: @Composable () -> Unit) {
+    val density = LocalDensity.current.density
+    val factor = LocalAppTextSize.current.factor
+    CompositionLocalProvider(LocalDensity provides LinearDensity(density, factor.toFloat())) { content() }
+}
+
 /** A size in sp that stays at [dp] whatever the factor: the row's glyphs and label do not grow (Mona Lisa). */
 @Composable
 private fun fixedSp(dp: Dp) = with(LocalDensity.current) { dp.toSp() }
