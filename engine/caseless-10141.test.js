@@ -33,37 +33,43 @@ const removed = (names) => {
 };
 test.afterEach(() => { fs.rmSync(remove.REMOVED_FILE, { force: true }); });
 
-test('kosmos#10141: a removed agent is removed in any capitals, both ways round', () => {
+test('kosmos#10141: removedOtherCase finds a removed agent in other capitals, both ways round; isRemoved stays exact', () => {
   removed(['leo', 'Ada']);
-  assert.equal(remove.isRemoved('Leo'), true, 'Leo is not the removed leo');
-  assert.equal(remove.isRemoved('LEO'), true);
-  assert.equal(remove.isRemoved('ada'), true, 'ada is not the removed Ada');
-  assert.equal(remove.isRemoved('leon'), false, 'CONTROL: another name read as removed');
+  assert.equal(remove.removedOtherCase('Leo'), 'leo', 'Leo is not the removed leo');
+  assert.equal(remove.removedOtherCase('LEO'), 'leo');
+  assert.equal(remove.removedOtherCase('ada'), 'Ada', 'ada is not the removed Ada');
+  assert.equal(remove.removedOtherCase('leon'), null, 'CONTROL: another name read as removed');
+  /* Review 2: isRemoved stays exact. Kosmos wrote capital records for agents still running in lowercase before #8112 and
+     #8177; read caseless, such a live agent would be treated as removed (win32inbox would skip its messages). */
+  assert.equal(remove.isRemoved('Leo'), false, 'isRemoved folds case: an old capital record would hide a live agent');
+  assert.equal(remove.isRemoved('leo'), true);
 });
 
-test('kosmos#10141: creation refuses a name a removed agent holds in other capitals', () => {
+test('kosmos#10141: creation refuses a name a removed agent holds in other capitals, naming that spelling', () => {
   removed(['Leo']);
   const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
-  assert.match(out.because, /is on your removed list/);
+  assert.match(out.because, /^Leo \(the same name to Kosmos, whatever its capitals\) is on your removed list/);
 });
 
 test('kosmos#10141: a worker folder in other capitals holds the name, without asking the disk to fold case', () => {
   fs.mkdirSync(nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, 'Leo'), { recursive: true });
-  assert.equal(create.folderOtherCase('leo'), true, 'an adopted Leo did not hold leo');
-  assert.equal(create.folderOtherCase('LEO'), true);
-  assert.equal(create.folderOtherCase('Leo'), false, 'the folder itself is not "another" case (existsSync answers that)');
-  assert.equal(create.folderOtherCase('leon'), false, 'CONTROL: another name held');
+  assert.equal(create.folderOtherCase('leo'), 'Leo', 'an adopted Leo did not hold leo');
+  assert.equal(create.folderOtherCase('LEO'), 'Leo');
+  assert.equal(create.folderOtherCase('Leo'), null, 'the folder itself is not "another" case (existsSync answers that)');
+  assert.equal(create.folderOtherCase('leon'), null, 'CONTROL: another name held');
   assert.equal(create.nameHeld('leo').folder, true);
   fs.rmSync(nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, 'Leo'), { recursive: true, force: true });
-  assert.equal(create.folderOtherCase('leo'), false, 'CONTROL: nothing there, still held');
+  assert.equal(create.folderOtherCase('leo'), null, 'CONTROL: nothing there, still held');
 });
 
-test('kosmos#10141 review 1: forgetting one of a pair that differs only by capitals succeeds, and keeps the other', () => {
-  removed(['Leo', 'leo']);
-  remove.setRunner(() => ({ ok: true, stdout: '' }));   // a runner, so dry-run can be left; forget never runs it
-  remove.setDryRun(false);
-  assert.equal(remove.forget('Leo'), true, 'the other spelling\'s record read as this forget failing');
-  assert.deepEqual(JSON.parse(fs.readFileSync(remove.REMOVED_FILE, 'utf8')).map((x) => x.name), ['leo']);
-  remove.setDryRun(true);
+test('kosmos#10141 review 2: creating leo beside an agent folder Leo is refused, and (on a disk that keeps case) names Leo', () => {
+  const root = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(nodePath.join(root, 'Leo'), { recursive: true });
+  const keepsCase = !fs.existsSync(nodePath.join(root, 'leo'));   // Linux: true; a Mac's or Windows' usual disk: false
+  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  fs.rmSync(nodePath.join(root, 'Leo'), { recursive: true, force: true });
+  assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
+  if (keepsCase) assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/);
+  else assert.match(out.because, /already a folder for an agent called/);   // the disk answered the same folder
 });

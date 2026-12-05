@@ -6658,10 +6658,12 @@ function createAgentInner(opts) {
   }
 
   const removedList = require('./remove');
-  if (removedList.isRemoved(name)) {
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform. */
+  const removedAs = removedList.isRemoved(name) ? null : removedList.removedOtherCase(name);
+  if (removedAs || removedList.isRemoved(name)) {
     return {
       outcome: OUTCOME.REFUSED,
-      because: `${shown} is on your removed list. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      because: `${removedAs ? `${removedAs} (the same name to Kosmos, whatever its capitals)` : shown} is on your removed list. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
       field: 'name', // #2606: a name collision is a name refusal; land it at the name field
       steps,
     };
@@ -6702,6 +6704,16 @@ function createAgentInner(opts) {
         // kosmos#8466: a Windows task with no folder is held now (nameHeld reads the task's file); its words name a true way out.
         : jobPlatform === 'win32' ? win32HeldTaskWords(name, shown)
         : `something called ${shown} is still set to start on this computer, though there is no folder for it. Pick another name, or open it under Agents and delete what was left of it, which frees the name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
+  const otherCase = hasFolder && !fs.existsSync(workerDir(name)) ? folderOtherCase(name) : null;
+  if (otherCase) {
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `there is already an agent folder called ${otherCase}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
       field: 'name', // #2606
       steps,
     };
@@ -8274,17 +8286,17 @@ function nameHeld(name, platform) {
   const job = plat === 'linux' ? require('./linuxjob').unitPath(name)
     : plat === 'win32' ? require('./win32job').taskFilePath(name)
       : plistPath(name);
-  return { folder: fs.existsSync(workerDir(name)) || folderOtherCase(name), job: fs.existsSync(job) };
+  return { folder: fs.existsSync(workerDir(name)) || !!folderOtherCase(name), job: fs.existsSync(job) };
 }
 
 /* kosmos#10141: is there a worker folder whose name differs from this one only by capitals? A Mac's and Windows' disks
    answer existsSync without case already; Linux's does not, so there "leo" could be made beside an adopted "Leo" and
-   every lookup by name would then be ambiguous. Read once from the workers folder; a folder that cannot be read is
-   no answer (false), as existsSync's own failure is. */
+   every lookup by name would then be ambiguous. Read once from the workers folder; it answers the folder's own
+   spelling, or null (also when the folder cannot be read, as existsSync's own failure is no answer). */
 function folderOtherCase(name) {
   const want = String(name == null ? '' : name).toLowerCase();
-  if (!want) return false;
-  try { return fs.readdirSync(workersDir()).some((n) => n !== name && n.toLowerCase() === want); } catch { return false; }
+  if (!want) return null;
+  try { return fs.readdirSync(workersDir()).find((n) => n !== name && n.toLowerCase() === want) || null; } catch { return null; }
 }
 
 /* kosmos#8466: what create says on Windows for a name whose Scheduled Task is still registered with no folder found. The

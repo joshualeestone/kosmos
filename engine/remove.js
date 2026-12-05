@@ -588,11 +588,19 @@ function reapplyAtBoardStart({ enforcing, afterMs = 2000, retryMs = 30000, setTi
 
 /** Is this agent currently removed from Kosmos? */
 function isRemoved(name) {
-  /* kosmos#10141 (Splinter 12-05): without case on every platform, as a Mac's and Windows' disks already answer, so
-     "Leo" on Linux is the removed leo there too; creation refuses a name that differs from another only by capitals,
-     so no two agents can differ only so. (Acting on an agent, Remove's own lookup, stays exact: #8112, #8177.) */
-  const clean = create.cleanName(name).toLowerCase();
-  return readRemoved().some((r) => String(r.name).toLowerCase() === clean);
+  const clean = create.cleanName(name);
+  return readRemoved().some((r) => r.name === clean);
+}
+
+/* kosmos#10141: the removed name that this one matches in other capitals, or null. Only for refusing a NEW name (create):
+   isRemoved stays exact, because Kosmos wrote removed records in capitals for agents still running under the lowercase
+   name before #8112 and #8177, and a caseless isRemoved would read those live agents as removed (win32inbox would then
+   advance past their messages). The restart lookup and guard in server.js fold case themselves. */
+function removedOtherCase(name) {
+  const want = create.cleanName(name).toLowerCase();
+  if (!want) return null;
+  const hit = readRemoved().find((r) => String(r.name).toLowerCase() === want);
+  return hit ? hit.name : null;
 }
 
 /**
@@ -2350,9 +2358,7 @@ function restoreInner(name, platform) {
     const existing = readRemovedForWrite();
     if (existing === UNREADABLE) return false;
     writeRemoved(existing.filter((r) => r.name !== clean));
-    // kosmos#10141 review 1: THIS record gone, exactly; isRemoved is caseless now, so another spelling's record (a pair
-    // made on Linux before #10141) would otherwise read as this restore failing.
-    return !readRemoved().some((r) => r.name === clean);
+    return !isRemoved(clean);
   });
 
   if (!forgotten) {
@@ -3048,7 +3054,7 @@ function forget(name) {
   const existing = readRemovedForWrite();
   if (existing === UNREADABLE) return false;
   writeRemoved(existing.filter((r) => r.name !== clean));
-  return !readRemoved().some((r) => r.name === clean);   // kosmos#10141 review 1: this record, exactly
+  return !isRemoved(clean);
 }
 
 module.exports = {
@@ -3077,6 +3083,7 @@ module.exports = {
   jobOps,   // #570: exported so the win32 job-act dispatch is assertable from a Mac
   sessionOps, // #570: same, for the session-ending dispatch both remove and restart share
   setRunner,
+  removedOtherCase /* kosmos#10141 */,
   setAsyncRunner,   // #6173: the async driver's command seam
   holdForMove,      // #6173: engine/accountmove.js holds the agents it has yet to restart
   releaseFromMove,
