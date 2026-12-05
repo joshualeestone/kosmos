@@ -330,9 +330,14 @@ function realAnchors(env, platform) {
      read as not shared. Which of the two it is cannot be told from the environment, so the places such a folder
      lives are refused outright: pam_tmpdir's /tmp/user (its /tmp/user/<uid> is the person's TMPDIR), and on Windows a
      company C:\Temp and the system's own Temp folder. A sandbox folder at or around one of them is then not the
-     sandbox's own, and the temp folder inside it stays real. Other places stay a stated limit (kosmos#10122). */
-  const winRoot = j.isAbsolute(String(env.SystemRoot || env.SYSTEMROOT || '')) ? String(env.SystemRoot || env.SYSTEMROOT) : 'C:\\Windows';
-  const fixed = platform === 'win32' ? [temp, 'C:\\Temp', j.join(winRoot, 'Temp')] : ['/tmp', '/private/tmp', '/var/tmp', '/tmp/user'];
+     sandbox's own, and the temp folder inside it stays real. Other places stay a stated limit (kosmos#10122), and so
+     does a sandbox folder AT /tmp/user/<uid> with a TMPDIR strictly inside it. */
+  /* review 1: C:\Windows\Temp always, and the Temp of SystemRoot or windir when it is a drive path (a rooted
+     "\Windows" with no drive matched nothing, and one on another drive dropped C:'s). */
+  const winRoots = [env.SystemRoot, env.SYSTEMROOT, env.windir, env.WINDIR].map((v) => String(v || '')).filter((v) => /^[A-Za-z]:[\\/]/.test(v));
+  const fixed = platform === 'win32'
+    ? [...new Set([temp, 'C:\\Temp', 'C:\\Windows\\Temp', ...winRoots.map((v) => j.join(v, 'Temp'))])]
+    : ['/tmp', '/private/tmp', '/var/tmp', '/tmp/user'];
   const sameFamily = (process.platform === 'win32') === (platform === 'win32');
   const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
     .filter((t) => !SANDBOX_VARS.some((k) => env[k] && relation(t, env[k], platform) === 'inside'));
