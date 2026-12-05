@@ -764,11 +764,29 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   const pkR = lin(sb);
   assert.ok(!pkR.unknown.some((x) => x.key === 'link-depth'), 'a deep package tree still read cannot tell: ' + JSON.stringify(pkR.unknown.map((x) => x.key)));
   assert.equal(found(pkR), 'nothing found');
-  assert.ok(pkR.notes.some((n) => /1 package folder \(node_modules\) not walked/.test(n)), 'the skipped package tree was not named: ' + JSON.stringify(pkR.notes));
-  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(path.dirname(pkTop), 'auth.json'));
+  assert.ok(pkR.notes.some((n) => /1 package folder \(node_modules\) read at their top level only/.test(n)), 'the cut-short package tree was not named: ' + JSON.stringify(pkR.notes));
   fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(path.dirname(pkTop), 'auth.json'));
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(path.dirname(pkTop), 'auth.json')), 'CONTROL: a link out beside the package tree passed');
   fs.unlinkSync(path.join(path.dirname(pkTop), 'auth.json'));
+  // Review round 1, W1: a link out put straight into a package folder is still judged (its top level is read).
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(pkTop, 'auth.json'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(pkTop, 'auth.json')), 'a link out at the top of a package folder passed');
+  fs.unlinkSync(path.join(pkTop, 'auth.json'));
+  // Deeper in a package folder is not read: the documented cost, stated in the note.
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(pkTop, 'p0', 'auth.json'));
+  assert.equal(found(lin(sb)), 'nothing found', 'the levels below a package folder\'s top were read after all (update the note)');
+  fs.unlinkSync(path.join(pkTop, 'p0', 'auth.json'));
+  // Two package folders count as two, and one reached by two starts (.local and .local/share) counts once.
+  const pk2 = path.join(sb.HOME, '.config', 'tool', 'node_modules'); fs.mkdirSync(pk2, { recursive: true });
+  assert.ok(lin(sb).notes.some((n) => /^Links in sign-in places: 2 package folders /.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
+  fs.rmSync(path.join(sb.HOME, '.config', 'tool'), { recursive: true });
+  // Review round 1, W2: a folder the person chose is walked whole even when it is named node_modules.
+  const chosen = path.join(sb.HOME, 'node_modules'); let cd = chosen; for (let i = 0; i < 9; i++) cd = path.join(cd, 'c' + i);
+  fs.mkdirSync(cd, { recursive: true });
+  const chR = lin({ ...sb, CODEX_HOME: chosen });
+  assert.ok(chR.unknown.some((x) => x.key === 'link-depth'), 'a chosen folder named node_modules was cut short: ' + JSON.stringify(chR.unknown.map((x) => x.key)));
+  fs.rmSync(chosen, { recursive: true });
   fs.renameSync(pkTop, path.join(path.dirname(pkTop), 'vendor'));
   assert.ok(lin(sb).unknown.some((x) => x.key === 'link-depth'), 'CONTROL: the same tree under another name was not judged too deep');
   fs.rmSync(path.join(sb.HOME, '.local', 'share', 'kosmos'), { recursive: true });
