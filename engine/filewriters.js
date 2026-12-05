@@ -171,7 +171,7 @@ const RECENT_OTHER_MS = 10 * 60 * 1000;
 /* kosmos#9950: the OTHER agent that wrote `file` within RECENT_OTHER_MS, for the agent about to write it now, or null.
    Asked by the keep route BEFORE noteWrite records this write, so the record still holds the previous writer. `who` may
    be a function (as noteWrite), called only once there is a recent entry to compare it with. Named only to a member
-   of the project (onProject), and only when the recorded agent is a session name, is not `who`, and the file's
+   of the project (onProject), and only when the recorded agent is also a member, is a session name, is not `who`, and the file's
    modification time agrees with that record (writerOf:
    the record is made before an edit, and an edit the person refused never landed). Never throws. */
 function recentOther(file, who, { now = Date.now(), projects } = {}) {
@@ -188,7 +188,7 @@ function recentOther(file, who, { now = Date.now(), projects } = {}) {
     if (typeof who !== 'string' || !who || who === entry.agent) return null;
     /* Only a member of the project hears who wrote its files: the route takes any agent's token, so without this any
        agent could ask about any project's folder. */
-    if (!onProject(at.projectId, who, now)) return null;
+    if (!onProject(at.projectId, who, now) || !onProject(at.projectId, entry.agent, now)) return null;   // and one who has left is not named
     const st = fs.lstatSync(abs);
     if (!st.isFile() || !writerOf(entry, new Date(st.mtimeMs).toISOString())) return null;
     return { projectId: at.projectId, name: at.name, agent: entry.agent, at: entry.at, ago: since };

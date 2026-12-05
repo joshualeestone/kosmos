@@ -46,11 +46,17 @@ of a fresh process (module loading included), then 25-28 ms; warm (its 60 s cach
 on, `undo.keep` already calls it before the answer on main, so the cache is warm and nothing is added. The hook's cap
 is 3 s.
 
+Every as=hook call on a project file also reads the project's record before the answer (on main only after it). A
+record at its 2000-entry cap (216 KB) measured 0.76 ms min, 0.88 median, 1.22 max for the whole recentOther, 20 runs.
+
 ## Known false negatives (the quiet direction, on purpose)
 - The earlier write is confirmed by the file's modification time (writerOf's window). If something else changes the
   file after it (a formatter, a person, a program Kosmos does not see), the time no longer matches and nothing is said.
 - A writer Kosmos cannot name (no token, no session it knows) is told nothing, and is not recorded either.
 - Two writes inside the same agent's REWRITE_MS are one write to the record, as before.
+- A write that waited more than WRITE_WINDOW_MS (2 min) on a person's approval lands outside writerOf's window, so
+  the next writer is not told about it. Widening the window to RECENT_OTHER_MS would catch it and widen the false
+  positive below by the same amount; not done. Would change my mind: agents on prompts being the usual case.
 
 ## Known false positive (accepted)
 writerOf confirms only that the file changed inside the recorded writer's window (2 min after its record, 2 s
@@ -81,19 +87,22 @@ real stop-before is wanted, it would be a permissionDecision of ask, which puts 
 rejected that as noise for a heuristic. Would change my mind: the person saying the overwrite itself must be stopped.
 
 ## Tested
-- engine/filewriters-recentother-9950.test.js (9): told who and when; own file quiet; record moves to the second
+- engine/filewriters-recentother-9950.test.js (11): told who and when; own file quiet; record moves to the second
   writer; the 10-minute edge both sides and a future record; an edit that never landed, and one changed later; no writer,
-  outside a project, bad paths; the writer looked up only when needed; a non-session name never quoted; the minutes.
-- server.samefile-9950.test.js (4), the real server: second writer gets the PreToolUse JSON on one line, first does not,
-  the record moves; without as=hook the JSON answer keeps its shape; outside a project quiet; and the real
+  outside a project, bad paths; the writer looked up only when needed; a non-session name never quoted; the minutes; a
+  non-member is told nothing; an agent that has left is not named.
+- server.samefile-9950.test.js (6), the real server: second writer gets the PreToolUse JSON on one line, first does not,
+  the record moves; the no-token (session lookup) path; a non-member gets an empty body, and an as=hook call still keeps
+  the undo copy; without as=hook the JSON answer keeps its shape; outside a project quiet; and the real
   `install/kosmos keep-copy ... --hook` against it prints the notice for the second agent only (the card's done-when on a
   throwaway board, at the board and CLI level).
 - report-hook-keepcopy-5153.test.js (9, 4 new): the hook passes --hook, prints the CLI's PreToolUse line alone, and
   prints nothing for no output, a JSON of another shape, or another event's JSON, with jq and without.
-- Controls: with origin/main's filewriters.js, server.js, install/kosmos and the hook put back, the new tests fail
-  9/9, 3/4 and 5/9 (the passes are the say-nothing cases).
-- Neighbours, 38 files (filewriters, filenotices, undo, tokenwriter, filewho, refused-retry, every report-hook and
-  engine/kosmos-report-hook test): 624/624, exit 0. Audits (reachable, coupling, fixture-discipline, no-name-refs,
+- Controls, rerun on these sets: with origin/main's filewriters.js, server.js, install/kosmos and the hook put back,
+  the tests fail 11/11, 5/6 and 5/9 (the passes are say-nothing cases). Each membership line removed alone fails its
+  own test(s) (non-member: 2; departed agent: 1).
+- Neighbours, 40 files (filewriters, filenotices, undo, tokenwriter, filewho, refused-retry, exit-code-mapping, every
+  report-hook and engine/kosmos-report-hook test, and this change's own): 638/638, exit 0, after review round 6. Audits (reachable, coupling, fixture-discipline, no-name-refs,
   tmpscope): 111/111.
 - Not done: a real Claude Code session receiving the line. A one-off `claude -p` on this shared box fires every
   installed hook (a past slip overwrote a colleague's registry row), so the delivery rests on the documented
