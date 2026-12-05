@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- kosmos#8046 native push. Kept in its own file so it never collides with edits to strings.xml. -->
+<resources>
+    <string name="pushChannelName">Messages from your agents</string>
+</resources>

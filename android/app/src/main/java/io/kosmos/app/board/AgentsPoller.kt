@@ -31,6 +31,16 @@ class AgentsPoller(
         _state.value = Agents.pageSettled(_state.value, pageUrl, failed, coordinatorHost)
     }
 
+    /** The app opened on a tapped notification's page (Agents.pushOpened). */
+    fun pushOpened(agentsTab: Boolean) { _state.value = Agents.pushOpened(_state.value, agentsTab) }
+
+    /** A notification tapped while open: the effect to apply to the WebView (Agents.pushTapped). */
+    fun pushTapped(url: String, agentsTab: Boolean): Agents.Effect? {
+        val step = Agents.pushTapped(_state.value, url, agentsTab)
+        _state.value = step.state
+        return step.effect
+    }
+
     fun closeBoard(agentsTab: Boolean) { _state.value = Agents.closeBoard(_state.value, agentsTab) }
 
     fun loadStarted() { _state.value = Agents.loadStarted(_state.value) }

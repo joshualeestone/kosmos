@@ -1,0 +1,116 @@
+package io.kosmos.app.push
+
+import io.kosmos.app.shell.ShellLoad
+import org.json.JSONObject
+
+/**
+ * kosmos#8046 native push (#718, #2854): the decisions behind FCM registration and a tapped notification, kept free
+ * of Firebase and of Android UI so the unit tests prove them directly. The iOS twin is ios/Kosmos/PushBridgeLogic.swift;
+ * the rules for what a push may open are the same rules, so a payload that iOS refuses Android refuses too.
+ */
+object PushLogic {
+    /** The coordinator routes (kosmos-relay coordinator/src/fcm.rs), beside the APNs pair /v1/push/apns/... */
+    const val REGISTER_PATH = "/v1/push/fcm/register"
+    const val UNREGISTER_PATH = "/v1/push/fcm/unregister"
+
+    /**
+     * An FCM registration token: today about 160 characters of base64url with one colon. Google documents no fixed
+     * length, so allow a generous range and only the characters it uses. Anything else is not sent to the coordinator.
+     */
+    fun tokenOk(token: String): Boolean =
+        token.length in 32..4096 && token.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' || it == ':' }
+
+    fun registerBody(token: String, packageName: String): String =
+        JSONObject().put("token", token).put("package", packageName).toString()
+
+    fun unregisterBody(token: String): String = JSONObject().put("token", token).toString()
+
+    /** What a coordinator answer means for the app, as on iOS (PushBridge.Outcome). */
+    enum class Outcome {
+        OK,
+        /** 401: the session is dead. Only logged for now: forgetting the session waits for the shell's sign-out. */
+        SESSION_REJECTED,
+        /** 403: the account refused this phone. The session stays; do not retry this token. */
+        REFUSED,
+        /** Anything else, or no answer: try again at the next launch or token refresh. */
+        RETRY,
+    }
+
+    fun outcome(status: Int?): Outcome = when (status) {
+        in 200..299 -> Outcome.OK
+        401 -> Outcome.SESSION_REJECTED
+        403 -> Outcome.REFUSED
+        else -> Outcome.RETRY
+    }
+
+    // ---- What a tapped notification opens ----
+
+    /** The board's agent-name characters; width 1 to 64, as iOS (PushBridge.isAgentSession). */
+    const val AGENT_SESSION_MAX = 64
+
+    fun isAgentSession(s: String): Boolean {
+        if (s.length !in 1..AGENT_SESSION_MAX) return false
+        val first = s[0]
+        if (!(first in 'a'..'z' || first in '0'..'9')) return false
+        return s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
+    }
+
+    /**
+     * The board page a tap opens: https://<address>/, plus ?tab=detail&agent=<session> when the push names a plain
+     * agent session. The host rule is the shell's own (ShellLoad.isMacHost), the one that decides which links stay in
+     * the app. A push is not trusted input, so anything but a single label under the relay domain gives null
+     * and the app opens as it would from the launcher.
+     */
+    fun boardUrl(address: String?, session: String?, coordinatorHost: String): String? {
+        if (address == null || !address.all { it.code < 128 }) return null
+        val host = address.lowercase()
+        if (!ShellLoad.isMacHost(host, coordinatorHost)) return null
+        val base = "https://$host/"
+        return if (session != null && isAgentSession(session)) "${base}?tab=detail&agent=$session" else base
+    }
+
+    /**
+     * What a tap loads: the coordinator's front door, https://<coordinator>/?open=<mac>&agent=<session>, the form
+     * sw.js frontDoorUrl gives a web push tap on Android (kosmos#4140). The sign-in page there holds the session; it
+     * opens the Mac only when that address is on the signed-in account, with a short-lived handoff token it mints
+     * itself, so no credential is put in a URL here and a notice for another account opens nothing. Null when
+     * [boardUrl] refuses the address.
+     */
+    fun frontDoorUrl(address: String?, session: String?, coordinatorHost: String): String? {
+        boardUrl(address, session, coordinatorHost) ?: return null
+        val host = address!!.lowercase()
+        val agent = if (session != null && isAgentSession(session)) "&agent=$session" else ""
+        return "https://$coordinatorHost/?open=$host$agent"
+    }
+
+    /** At most [max] characters, never splitting an emoji's surrogate pair. */
+    private fun String.clip(max: Int): String {
+        if (length <= max) return this
+        val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
+        return substring(0, end)
+    }
+
+    /**
+     * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
+     * where a refusal turned notices off for good, but on the Agents screen once a connected Mac's agents are on it,
+     * and only until the person has been asked or said not now. The Agents screen is a later increment of the shell.
+     */
+    fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean): Boolean =
+        !granted && !asked && agentsCurrent && !dismissed
+
+    /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
+    data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)
+
+    /** A data message's fields. Null when it carries no title: an empty banner is worse than none. */
+    fun notice(data: Map<String, String>): Notice? {
+        val title = data["title"]?.trim().orEmpty()
+        if (title.isEmpty()) return null
+        return Notice(
+            title = title.clip(200),
+            body = data["body"]?.trim()?.takeIf { it.isNotEmpty() }?.clip(1000),
+            address = data["address"],
+            session = data["session"],
+            id = data["id"],
+        )
+    }
+}
