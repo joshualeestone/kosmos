@@ -268,6 +268,11 @@ async function passOnce(o) {
         const same = f2 && f2.pid === found.pid && f2.startedAt <= m.swappedAt + 1000 && !f2.job && !(f2.host && f2.hostStartedAt < m.swappedAt - 1000);
         if (!same) { out.push({ session, act: 'changed' }); continue; }
       }
+      /* kosmos#9486 slice 4 review 1: the fresh read and the reread above are awaited (seconds under load), so the gate
+         is asked again here, last, before a try is spent: live execution or the brake can change meanwhile. */
+      let stillOk = false;
+      try { stillOk = o.allowed() === true; } catch { stillOk = false; }
+      if (!stillOk) break;
       tried.set(key, (tried.get(key) || 0) + 1);
       used += 1;
       let r = null;
@@ -435,6 +440,11 @@ async function legacyPassOnce(o) {
         const f2 = ap ? otherCodexUnderPane(paneOf(ap.panes, card), ap.procs, childrenOf(ap.procs), pin.dir) : null;
         if (!(f2 && f2.pid === found.pid && !f2.job)) { out.push({ session, act: 'changed' }); continue; }
       }
+      /* kosmos#9486 slice 4 review 1: the fresh read and the reread above are awaited (seconds under load), so the gate
+         is asked again here, last, before a try is spent: live execution or the brake can change meanwhile. */
+      let stillOk = false;
+      try { stillOk = o.allowed() === true; } catch { stillOk = false; }
+      if (!stillOk) break;
       tried.set(key, (tried.get(key) || 0) + 1);
       used += 1;
       /* The job first: without it the restart brings the agent back on the same Codex (see the header). Run by the

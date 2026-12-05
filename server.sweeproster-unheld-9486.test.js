@@ -591,9 +591,10 @@ test('#9486 slice 4: the connection-lost sweep decides on the shared reading and
   assert.ok(at > 0, 'the connection-lost sweep is not where this test looks');
   const block = src.slice(at, src.indexOf('DELIVERY: chat.DELIVERY', at));
   assert.match(block, /roster: \(\) => sweepRosterWait\(\),/, 'the connection-lost sweep does not await the shared reading');
-  // The send reads the cards now (every send does in this slice), never the shared reading the decision used.
-  assert.match(block, /deliver: \(session, text\) => chat\.deliver\(session, text, safeRoster\(\),/, 'the connection-lost send is addressed from the shared reading');
-  assert.equal((block.match(/safeRoster\(\)/g) || []).length, 1, 'a blocking roster read other than the send');
+  // The cards are read again before a send (fresh, once a sweep), never per send and never the shared reading.
+  assert.match(block, /fresh: \(\) => safeRoster\(\),/, 'the connection-lost sweep does not read the cards again before it sends');
+  assert.match(block, /deliver: \(session, text, r\) => chat\.deliver\(session, text, r,/, 'the send is not addressed from the rows the sweep gives it');
+  assert.equal((block.match(/safeRoster\(\)/g) || []).length, 1, 'a blocking roster read other than the fresh one');
 });
 
 test('#9486 slice 4: the class-1 sweep decides on the shared reading, re-reads before it acts, and keeps its gate after the wait', () => {

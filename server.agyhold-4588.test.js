@@ -279,8 +279,7 @@ for (const [name, anchor, re] of AUTOMATIC) {
 
 test('#4588 B pin: the connlost-heal timer stays on chat.deliver (it counts a try before delivering)', () => {
   const w = windowAfter('book: CONNLOST_BOOK,');
-  // kosmos#9486 slice 4: the send reads the cards now (safeRoster() at the send), as the agy-quota pin below does.
-  assert.match(w, /deliver:\s*\(session, text\)\s*=>\s*chat\.deliver\(session, text, safeRoster\(\),/);
+  assert.match(w, /deliver:\s*\(session, text, r\)\s*=>\s*chat\.deliver\(session, text, r,/);
   assert.equal(/deliverAutomatic/.test(w), false, 'a hold would spend connlost-heal\'s counted tries');
 });
 

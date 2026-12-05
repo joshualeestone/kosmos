@@ -444,3 +444,17 @@ test('kosmos#9486: the board tick awaits a promise roster and hands fresh() to t
   await busyNow.tick(); await busyNow.tick();
   assert.deepEqual(busyNow.calls, [], 'the tick did not pass fresh() to the pass');
 });
+
+test('kosmos#9486 review 1: the gate closing while the fresh read is awaited stops the restart and spends no try', async () => {
+  let open = true;
+  const { o, restarted } = opts({ allowed: () => open, roster: async () => [ALPHA], fresh: async () => { open = false; return [ALPHA]; } });
+  await rr.passOnce(o);   // first idle pass: no restart, so no fresh read yet
+  open = true;
+  await rr.passOnce(o);   // second pass: fresh() closes the gate as it reads
+  assert.deepEqual(restarted, [], 'a restart went ahead after live execution was switched off during the wait');
+  assert.equal(o.tried.size, 0, 'a try was spent on a restart the gate stopped');
+  // CONTROL: the gate stays open, the same pass restarts.
+  const { o: o2, restarted: r2 } = opts({ roster: async () => [ALPHA], fresh: async () => [ALPHA] });
+  await twice(o2);
+  assert.deepEqual(r2, [ALPHA.sessionName]);
+});
