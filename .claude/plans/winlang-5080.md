@@ -18,6 +18,9 @@
 - `engine/personlanguage.test.js:190`: its win32 not-sure arm now passes a failing `run`. Without that, on the Windows CI runner the real registry would answer and the arm would go red.
 - Mutants: removing the win32 return gives 1 fail; taking the last entry instead of the first gives 2 fails.
 
+## Whose registry (review 2)
+HKCU is the hive of the account the board runs as. On Windows the board's scheduled task runs as the person, with an InteractiveToken logon at their sign-in (engine/win32job.js), so it reads their own list, never SYSTEM's. A pseudo-locale (qps-ploc, or any private-use language qaa to qtz) is not a sure read.
+
 ## Weakest premise
 The runner is a service account. The Settings app's "Windows display language" picker might write only the UI language override without reordering the list. If a real box shows that, prefer `UILanguageOverride` when it is set.
 

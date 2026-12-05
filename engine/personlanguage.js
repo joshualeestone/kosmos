@@ -19,9 +19,11 @@
  * Only those act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
  * Windows, LANG on Linux), not the display language, so it neither adds a block nor removes one the computer's setting
  * wrote: on Linux, and on a Mac or Windows computer whose read failed, such a file is left exactly as it is.
- * The Windows source was measured on GitHub's Windows runner (#5080, 2026-12-04, run 47463747569): the registry list
- * followed Set-WinUserLanguageList at once and ignored Set-Culture; Node's Intl followed the region; GetUserPreferredUILanguages
- * and the UI culture did not move inside the running sign-in; Get-WinUserLanguageList read empty under pwsh 7. A sure English read writes no
+ * The Windows source was measured on GitHub's Windows runner (#5080, 2026-12-04, run 47463747569): the registry
+ * list followed Set-WinUserLanguageList at once and ignored Set-Culture; Node's Intl followed the region;
+ * GetUserPreferredUILanguages and the UI culture did not move inside the running sign-in; Get-WinUserLanguageList
+ * read empty under pwsh 7. HKCU is the person's own: the board's task runs as them, at their sign-in
+ * (engine/win32job.js, InteractiveToken). A sure English read writes no
  * block and removes one an agent already has. The one exception (#5080): with Automatic chosen and no sure read, a block
  * that names Settings as its source is out of date, and is removed.
  *
@@ -117,14 +119,15 @@ function winPreferred(run, env) {
     const m = /^[ \t]*Languages[ \t]+REG_MULTI_SZ[ \t]+(\S.*?)[ \t\r]*$/m.exec(String(out));   // one line, never the next
     if (!m) return null;
     const first = m[1].split('\\0')[0].trim();
-    return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) ? normalise(first) : null;
+    // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) is no language a person reads.
+    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) || /^q[a-t][a-z](-|$)/i.test(first)) return null;
+    return normalise(first);
   } catch { return null; }
 }
 
 /**
  * The person's locale and how it was read: `{ tag, sure }`. The override, a Mac's `defaults` answer and Windows's
- * language list are sure;
- * Node's Intl locale is a fallback (LANG on Linux, or a Mac or Windows computer whose read failed or timed out; on
+ * language list are sure; Node's Intl locale is a fallback (LANG on Linux, or a Mac or Windows computer whose read failed or timed out; on
  * Windows it is the region setting), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
  * region setting must not put agents into a language the person does not read. `o` is a test seam
  * ({ env, platform, run, intl }); production passes nothing.

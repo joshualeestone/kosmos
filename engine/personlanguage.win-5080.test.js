@@ -19,6 +19,7 @@ test('#5080: the first entry of the Windows language list, and only the first', 
   assert.equal(pl.winPreferred(() => REG('zh-Hans-CN\\0en-US')), 'zh-Hans-CN', 'a script subtag');
   assert.equal(pl.winPreferred(() => REG('english\\0es-MX')), null, 'a first entry that is not a tag is not sure, never the second one');
   assert.equal(pl.winPreferred(() => REG('')), null);
+  assert.equal(pl.winPreferred(() => REG('qps-ploc\0en-US')), null, 'a pseudo-locale is not a language a person reads');
   assert.equal(pl.winPreferred(() => REG('') + 'es-MX\r\n'), null, 'an empty value never takes the next line');
   assert.equal(pl.winPreferred(() => 'ERROR: The system was unable to find the specified registry key or value.'), null);
   assert.equal(pl.winPreferred(() => { throw new Error('timed out'); }), null);
