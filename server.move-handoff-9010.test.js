@@ -244,7 +244,7 @@ test('the board says whether the agent is still busy beside the fresh file', asy
 /* kosmos#9965: a session whose conversation has no reply at all is not asked (it would rebuild a handoff from notes,
    and the next session would act on that). Review 4: read from Claude Code's own record of the pane's process, which
    follows the conversation it holds; only an idle Claude agent on a Mac or Linux pane. */
-const SESS = async () => ({ root: '/cfg/root', sessionId: 'abc-123', procStartMs: 777 });
+const SESS = async () => ({ root: '/cfg/root', sessionId: 'abc-123', procStartMs: 777, cmd: '/x/claude --model claude-opus-5-5' });
 const fresh = (over = {}) => server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin',
   paneSession: SESS, conversationReplied: () => false, ...over });
 
@@ -310,7 +310,7 @@ test('kosmos#9965: the default readers are wired to engine/status in the right o
   const status = require('./engine/status');
   const realP = status.paneSessionReadAsync; const realC = status.conversationReplied;
   const calls = [];
-  status.paneSessionReadAsync = async (target) => { calls.push(['pane', target]); return { root: '/r', sessionId: 'id-1', procStartMs: 5 }; };
+  status.paneSessionReadAsync = async (target) => { calls.push(['pane', target]); return { root: '/r', sessionId: 'id-1', procStartMs: 5, cmd: 'claude' }; };
   status.conversationReplied = (root, id, opts) => { calls.push(['conv', root, id, opts]); return false; };
   t.after(() => { status.paneSessionReadAsync = realP; status.conversationReplied = realC; });
   const sent = recordSends(t);
@@ -329,4 +329,16 @@ test('kosmos#9965 review 5: a card that stopped being idle during the reads is a
   assert.equal((await d.ask('mara')).asked, true, 'a message that arrived during the reads was not seen');
   assert.ok(reads >= 2, 'the card was not read again');
   assert.equal(sent.length, 1);
+});
+
+test('kosmos#9965 review 7: a forked session (new id, the parent\'s context, no transcript yet) is asked', async (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
+  t.after(() => board.restore());
+  recordSends(t);
+  for (const cmd of ['claude --resume abc --fork-session', 'claude --fork-session --model m', null]) {
+    const d = fresh({ paneSession: async () => ({ root: '/cfg/root', sessionId: 'n-1', procStartMs: 1, cmd }) });
+    assert.equal((await d.ask('mara')).asked, true, String(cmd) + ' was skipped');
+  }
+  assert.equal((await fresh({ paneSession: async () => ({ root: '/cfg/root', sessionId: 'n-1', procStartMs: 1, cmd: 'claude --fork-sessions-note' }) }).ask('mara')).asked, false,
+    'CONTROL: a longer flag that only starts the same is not a fork');
 });

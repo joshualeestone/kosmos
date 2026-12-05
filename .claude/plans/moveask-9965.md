@@ -30,7 +30,13 @@ pointed at it and acted on an older note, running git and a node test in a relay
 - Rejected pointing the new session at the agent's last handoff: which file is "its" handoff is not known to the move.
 
 ## Weakest premise
-That the record is current: Claude Code rewrites it on /clear and /resume (measured), and the reading takes it at the
+That only `--fork-session` starts a new, empty-transcript conversation that already holds context. Measured 12-04:
+`--fork-session` does (a new id, no file, the parent's context), `--continue` keeps the id and its file, `/clear`
+gives a new empty id (correctly nothing to hand over), `/resume` restores the resumed id. An in-session way to fork,
+if Claude Code has or adds one, would leave no flag and be skipped. The forked record is shaped exactly like a fresh
+one, so nothing in it can tell them apart.
+
+Second: that the record is current: Claude Code rewrites it on /clear and /resume (measured), and the reading takes it at the
 moment of the ask. A record format change in a later Claude Code (a renamed field, another folder) reads null and asks,
 so it fails toward asking. Second: a conversation whose first message is in flight with no row written yet reads false;
 the idle gate covers it (a card with a request in hand is working, not idle).
@@ -88,3 +94,9 @@ the idle gate covers it (a card with a request in hand is working, not idle).
 | 6 | Opus | NIT: "had not answered anything yet" is false after a /clear | FIXED: "its current conversation had not started yet" |
 | 6 | Opus | NIT: the child test waited a fixed 150 ms | FIXED: polls pgrep up to 5 s |
 | 6 | Opus | NIT: compare procStart strings instead of Date.parse | NO CHANGE: every timezone, DST and locale failure was shown to fail toward asking (measured under five TZs) |
+| 7 | Sonnet | WARNING: "no transcript" assumed the folder records transcripts at all | FIXED: some other conversation's transcript must be there, else null (R23 red) |
+| 7 | Sonnet | WARNING: --fork-session and --continue unmeasured | MEASURED: --fork-session gives a new id with no file and the parent's context, so it is asked (command line read; R24, R25 red); --continue keeps the id and its file |
+| 7 | Sonnet | WARNING: a half-written own record fell through to the children | FIXED: it decides, null (R22 red) |
+| 7 | Sonnet | NIT: the test header described the old no-reply arm | FIXED. The file name is kept (renaming it is churn) |
+| 7 | Sonnet | NIT: the production re-read path is untested | NO CHANGE: every failure there gives an empty roster, no card, and an ask |
+| 7 | Sonnet | NIT: startedAt is read before a skip; a relative config path | NO CHANGE: harmless; a relative path finds no record and asks |

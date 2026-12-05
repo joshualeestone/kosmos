@@ -7311,7 +7311,7 @@ async function paneSessionReadAsync(target) {
          the pane's process has none (a shell, as /recover-sessions leaves). */
       const decides = p === pid && fs.existsSync(recFile);
       let rec;
-      try { rec = JSON.parse(fs.readFileSync(recFile, 'utf8')); } catch { continue; }
+      try { rec = JSON.parse(fs.readFileSync(recFile, 'utf8')); } catch { if (decides) return null; continue; }   // review 7
       const ok = rec && String(rec.pid) === p && rec.kind === 'interactive' && typeof rec.sessionId === 'string' && /^[A-Za-z0-9-]+$/.test(rec.sessionId)
         && String(rec.tmux || '').endsWith('.' + paneId);
       if (!ok) { if (decides) return null; continue; }
@@ -7322,14 +7322,20 @@ async function paneSessionReadAsync(target) {
       const procStartMs = ls.ran && ls.status === 0 ? Date.parse(String(ls.out).trim()) : NaN;
       if (!Number.isFinite(procStartMs) || !Number.isFinite(rec.startedAt)
         || rec.startedAt < procStartMs - 1000 || rec.startedAt - procStartMs > 120000) { if (decides) return null; continue; }
-      return { root, sessionId: rec.sessionId, procStartMs };
+      /* Review 7: the command line, so the caller can see a fork (`--fork-session` starts a NEW conversation id that
+         holds the parent's whole context and has no transcript until its first message: measured 12-04, its record
+         is shaped exactly like a fresh session's). */
+      const c = await shDetailAsync('ps', ['-o', 'command=', '-p', p]);
+      const cmd = c.ran && c.status === 0 && String(c.out).trim() ? String(c.out).trim() : null;
+      return { root, sessionId: rec.sessionId, procStartMs, cmd };
     }
     return null;
   } catch { return null; }
 }
 /* kosmos#9965: whether the conversation `sessionId` has begun: false when it has no transcript under `root`'s projects
-   (Claude Code writes none before the first message) and the process started within a week (an older one may have had
-   its transcript removed by Claude Code's 30-day cleanup); true when it has a real reply (hasReplied: not an API error
+   (Claude Code writes none before the first message), the folder holds other conversations' transcripts, and the
+   process started within a week (an older one may have had its transcript removed by Claude Code's 30-day cleanup);
+   true when it has a real reply (hasReplied: not an API error
    or a `<synthetic>` row; a resumed conversation's old replies count); null for everything else, including a
    transcript with no reply yet (review 6: it holds the person's first message). Never throws. */
 const NO_FILE_TRUSTED_MS = 7 * 24 * 3600 * 1000;   // well inside Claude Code's 30-day transcript cleanup
@@ -7346,7 +7352,15 @@ function conversationReplied(root, sessionId, opts = {}) {
        its transcript removed by Claude Code's cleanup, and then it cannot be told. */
     if (found.length === 0) {
       const age = Date.now() - Number(opts.procStartMs);
-      return Number.isFinite(age) && age >= 0 && age < NO_FILE_TRUSTED_MS ? false : null;
+      if (!(Number.isFinite(age) && age >= 0 && age < NO_FILE_TRUSTED_MS)) return null;
+      /* Review 7: "no transcript" means "not begun" only where this folder records transcripts at all: some other
+         conversation's must be there (a folder that keeps none, or a link to a missing volume, cannot be told). */
+      for (const dir of fs.readdirSync(projects)) {
+        let names = [];
+        try { names = fs.readdirSync(path.join(projects, dir)); } catch { continue; }
+        if (names.some((n) => n.endsWith('.jsonl'))) return false;
+      }
+      return null;
     }
     if (found.length > 1) return null;
     /* Review 6: a transcript with no reply still holds the person's first message, which the session knows and the

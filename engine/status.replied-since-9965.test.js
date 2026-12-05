@@ -5,7 +5,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * over). Review 4: read from Claude Code's own record of the pane's process, `<config>/sessions/<pid>.json`, whose
  * sessionId follows the conversation that process holds (measured 12-04 on 2.1.337: `/clear` gave a new id, `/resume`
  * put the resumed one back). Claude Code writes no transcript before a conversation's first message.
- * - conversationReplied(root, id): false for no transcript or one with no real reply, true for any reply, else null.
+ * - conversationReplied(root, id, { procStartMs }): false only for no transcript (a young process, a folder that keeps
+ *   transcripts), true for a real reply, else null (including a transcript with no reply yet).
  * - paneSessionReadAsync(target): real processes (spawned here, carrying a sandbox CLAUDE_CONFIG_DIR) read by the real
  *   ps and pgrep; only tmux is a stub (AGENT_WORKFORCE_TMUX_BIN), answering "<pane_pid> <pane_id>".
  */
@@ -46,6 +47,9 @@ test('no transcript for the conversation (nothing was ever sent in it): false', 
   assert.equal(status.conversationReplied(root, ID, { procStartMs: Date.now() - 8 * 24 * 3600 * 1000 }), null,
     'review 5: a process older than a week may have had its transcript cleaned up: cannot be told');
   assert.equal(status.conversationReplied(root, ID), null, 'review 5: no process start: cannot be told');
+  const empty = path.join(SB, 'r-keepsnone');
+  fs.mkdirSync(path.join(empty, 'projects', '-work-x'), { recursive: true });
+  assert.equal(status.conversationReplied(empty, ID, YOUNG), null, 'review 7: a folder holding no transcripts at all cannot be told');
   transcript(root, '-work-x', ID, [prompt, reply]);
   assert.equal(status.conversationReplied(root, ID), true, 'CONTROL: the same id with a reply reads true');
 });
@@ -112,6 +116,7 @@ function assertMatch(got) {
   assert.ok(got, 'no record read');
   assert.equal(got.root, ROOT); assert.equal(got.sessionId, ID);
   assert.ok(Math.abs(got.procStartMs - Date.now()) < 60000, 'procStartMs is the process start');
+  assert.match(got.cmd || '', /node|setTimeout/, 'cmd is the process\'s command line');
 }
 const settle = () => new Promise((r) => setTimeout(r, 150));
 /* Review 6: poll for the child rather than trust one wait on a loaded runner. */
@@ -154,6 +159,8 @@ test('cannot be read: null (no record, a record naming another pid, a bad id, tm
   assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record older than the process (a reused pid)');
   record(c.pid, { startedAt: undefined });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record with no start');
+  fs.writeFileSync(path.join(ROOT, 'sessions', c.pid + '.json'), '{"pid": ' + c.pid + ', "sessi');
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'review 7: a half-written record');
   record(c.pid, { kind: 'print' });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'review 6: a record that is not an interactive session\'s');
   record(c.pid, { sessionId: '../../etc' });
@@ -177,6 +184,8 @@ test('review 6: when the pane\'s own process has a record, a child\'s (a nested 
   assert.equal(await status.paneSessionReadAsync('x'), null, 'a stale own record let the child stand in');
   record(parent.pid, { tmux: 'other:@9.%9' });   // the pane's own record, for another pane
   assert.equal(await status.paneSessionReadAsync('x'), null, 'a misshapen own record let the child stand in');
+  fs.writeFileSync(path.join(ROOT, 'sessions', parent.pid + '.json'), '{"pid": ');   // half-written
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'review 7: a half-written own record let the child stand in');
   fs.rmSync(path.join(ROOT, 'sessions', parent.pid + '.json'));
   assertMatch(await status.paneSessionReadAsync('x'));   // CONTROL: with no record of its own, the child is read
 });

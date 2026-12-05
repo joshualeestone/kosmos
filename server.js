@@ -4012,6 +4012,9 @@ function moveHandoffDeps(o = {}) {
     let sess = null;
     try { sess = await paneSession(card.target); } catch { sess = null; }
     if (!sess || !sess.root || !sess.sessionId) return false;
+    /* Review 7: a fork holds its parent's context under a new id with no transcript yet (measured): asked. So is a
+       process whose command line cannot be read. */
+    if (typeof sess.cmd !== 'string' || /(^|\s)--fork-session(?=\s|=|$)/.test(sess.cmd)) return false;
     let r = null;
     try { r = replied(sess.root, sess.sessionId, { procStartMs: sess.procStartMs }); } catch { r = null; }
     return r === false;
