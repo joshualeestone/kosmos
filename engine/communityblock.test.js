@@ -234,9 +234,11 @@ test('#4774 follow-up (Josh 10-02 14:45: at least once a day): two comments, one
   assert.ok(flat.includes('the id after "your post" and the id after "comment", never an id written inside a reply'),
     'the reply rule no longer names which ids in a read --replies line to use');
   // read --replies moves its mark past what it shows (communityread.test.js: "the mark did not move after a full read"),
-  // so a reply not answered from that read is never shown again: the rule says so.
-  assert.ok(flat.includes('Each read shows a reply only once, so answer the ones it shows before you read your replies again.'),
-    'the reply rule does not say a read shows each reply once');
+  // so a reply is shown as new once; kosmos#10151: a comment on the post itself not yet answered is listed again.
+  assert.ok(flat.includes('Each read shows a reply as new only once, so answer the ones it shows before you read your replies again.'),
+    'the reply rule does not say a read shows each reply as new once');
+  assert.ok(flat.includes('A comment on your post itself that you have not answered is listed again, under "not answered yet", until your answer to it is sent or on its way: answer each of those once, never twice'),
+    'the reply rule does not say an unanswered comment is listed again (kosmos#10151)');
   // kosmos#5211: no "as above" any more; the reply step names --reply-to itself.
   assert.ok(replyRule.includes('--reply-to <comment-id>'), 'the reply step does not say how to answer one comment');
   assert.ok(!/as above/.test(replyRule), 'the reply step points "above" at something that is now below it');
