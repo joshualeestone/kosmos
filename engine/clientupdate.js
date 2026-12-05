@@ -4,10 +4,12 @@
    (~/.local/bin/claude, or wherever the process was started from) at the newest. A running agent keeps the binary it
    started with, so the update waits for its next restart, and the only place that said so was its own pane.
 
-   Read per process, for macOS and Linux: the program the process was started as (`ps -o comm=`, a path to the launcher),
+   Read per process, on macOS only: the program the process was started as (`ps -o comm=`, a full path to the launcher
+   there; Linux's procps prints a 15-character name, so status.js does not call this off macOS),
    resolved through its links, against the binary it actually runs (`lsof -d txt`, the mapped executable). Both must be
    native-installer versions. Anything else (an npm install, a shell, a process gone between the reads) says nothing:
-   no notice is ever a guess. Windows says nothing (its launcher is not a link). */
+   no notice is ever a guess. ps and lsof are called by their macOS paths, so a board started with a short PATH
+   still reads them. */
 
 const fs = require('node:fs');
 
@@ -46,14 +48,14 @@ function pendingUpdate(running, installed) {
 async function readProcess(pid, run, realpath = fs.realpathSync) {
   if (!/^\d+$/.test(String(pid))) return null;
   const ok = (d) => d && d.ran && d.status === 0;
-  const comm = await run('ps', ['-o', 'comm=', '-p', String(pid)]);
+  const comm = await run('/bin/ps', ['-o', 'comm=', '-p', String(pid)]);
   if (!ok(comm)) return null;
   const launcher = String(comm.out).trim();
   if (!launcher.startsWith('/')) return null;   // a bare name cannot be resolved to the file it was started from
   let installed;
   try { installed = versionFromPath(realpath(launcher)); } catch { return null; }
   if (!installed) return null;
-  const txt = await run('lsof', ['-p', String(pid), '-a', '-d', 'txt', '-Fn']);
+  const txt = await run('/usr/sbin/lsof', ['-p', String(pid), '-a', '-d', 'txt', '-Fn']);
   if (!ok(txt)) return null;
   return pendingUpdate(runningFromLsof(txt.out), installed);
 }

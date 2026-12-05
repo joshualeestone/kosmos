@@ -29,7 +29,7 @@ test('pendingUpdate is only for an OLDER running version', () => {
 
 test('readProcess: launcher resolved through its link against the mapped binary', async () => {
   const lsof = 'p123\nftxt\nn/usr/lib/dyld\nftxt\nn/Users/x/.local/share/claude/versions/2.1.336\n';
-  const run = (out) => async (cmd) => (cmd === 'ps' ? { ran: true, status: 0, out: out.ps } : { ran: true, status: 0, out: out.lsof });
+  const run = (out) => async (cmd) => (cmd === '/bin/ps' ? { ran: true, status: 0, out: out.ps } : { ran: true, status: 0, out: out.lsof });
   const real = (p) => (p === '/Users/x/.local/bin/claude' ? '/Users/x/.local/share/claude/versions/2.1.337' : p);
   assert.deepEqual(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof }), real), { running: '2.1.336', installed: '2.1.337' });
   assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof: lsof.replace('2.1.336', '2.1.337') }), real), null, 'CONTROL: current');

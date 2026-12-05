@@ -26,3 +26,16 @@ engine/clientupdate.test.js (pure parts, readProcess with stubbed ps/lsof/realpa
 server.agentlist-clientupdate-9977.test.js (the real route, stubbed reader: ours behind, a current control, a stranger
 never read). Six mutants red. Live run of readProcess on this Mac: one group, 13 pids, 2.1.336 -> 2.1.337; pid 1 and a
 shell said nothing.
+
+## Review round 1 (Sonnet, blind), applied
+- WARNING: a restarted agent kept its line for up to the TTL (the reading was keyed by pane only). Each reading now
+  carries the pid it was read from; a changed or unread pid clears it at once and reads again, and a read landing for
+  an old pid is dropped. Test: engine/status.clientupdate-9977.test.js. Mutants red: restart keeps line, late read kept.
+- WARNING: the header said macOS and Linux, but Linux's ps prints a 15-character name, so it was always silent there.
+  Now stated and gated as macOS only (the gate is read through the test seam too). Mutant red: gate removed.
+- WARNING: a recycled pid could be another Claude process. Closed as far as the pid source allows: a reading belongs
+  to the pane's current leader pid only. The residual (the login read's pid can be minutes old) is in the comment.
+- WARNING: the tests never ran the production pid path. warmPaneLeaderPid is now tested against a seeded warm map;
+  mutant red: reading the wrong field.
+- NIT: ps and lsof by their macOS paths (/bin/ps, /usr/sbin/lsof), so a short PATH still reads them.
+- NIT deferred: every agent is read in the same 10-minute tick (26 small processes for 13 agents; lsof measured 0.036 s).
