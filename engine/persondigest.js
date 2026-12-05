@@ -34,8 +34,8 @@ function digest(o) {
     const projectName = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : p.id;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t || !Number.isInteger(t.number)) continue;
-      const item = { project: p.id, projectName, number: t.number, sentence: sentenceOf(t) };
       if (!tasks.progressOf(t).closed || tasks.closedUnrunOf(t)) continue;
+      const item = { project: p.id, projectName, number: t.number, sentence: sentenceOf(t) };
       const at = tasks.closedAtOf(t);
       let day = null;
       try { day = at ? dateKey(new Date(at)) : null; } catch { day = null; }
