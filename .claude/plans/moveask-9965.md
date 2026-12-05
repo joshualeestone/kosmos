@@ -10,11 +10,12 @@ pointed at it and acted on an older note, running git and a node test in a relay
   record of its process, `<config>/sessions/<pid>.json` (pid: the pane's first process or a child of it; config: the
   process's CLAUDE_CONFIG_DIR from `ps eww`, or ~/.claude when unset and the environment is shown). The record counts
   only when it names that pid and this pane (`tmux` ends in the pane id). `{ root, sessionId }` or null.
-- engine/status.js `conversationReplied(root, id)`: false when that conversation has no transcript under root's
-  projects (none is written before the first message) or one with no real reply; true for any reply (a resumed
-  conversation's old replies count); null when it cannot be told.
+- engine/status.js `conversationReplied(root, id, { procStartMs })`: false only when that conversation has no
+  transcript under root's projects (none is written before the first message) and the process is under a week old;
+  true for a real reply (a resumed conversation's old replies count); null otherwise, including a transcript with the
+  person's first message and no reply yet.
 - server.js `moveHandoffDeps().ask`: an IDLE Claude agent on a Mac or Linux pane whose conversation reads false is not
-  asked: "it had not answered anything yet, so it had nothing to hand over." Nothing is typed, nothing pointed at.
+  asked: "its current conversation had not started yet, so it had nothing to hand over." Nothing is typed, nothing pointed at.
 
 ## Decisions
 - Review 4 replaced the start-time reading (newest reply before the tmux start, under the process's folder, file not
@@ -80,3 +81,10 @@ the idle gate covers it (a card with a request in hand is working, not idle).
 | 5 | Sonnet | WARNING: a stale record can match a reused pid | FIXED: the record's startedAt must be within two minutes after the process's own start (ps lstart; measured 1.5 s) |
 | 5 | Sonnet | NIT: the sentence states more than was measured | FIXED by the above: it is said only after a parsed, young, matched reading |
 | 5 | Sonnet | NIT: the idle card can go stale during the reads | FIXED: the card is read again before a skip. The wiring test then caught the default reader dropping the process start (fixed, mutant R17) |
+| 6 | Opus | WARNING: a transcript holding only the person's first message read false, losing that unanswered instruction | FIXED: only NO transcript (young process) reads false; any file without a reply reads null and asks. The JSON cross-check is no longer needed and is gone |
+| 6 | Opus | WARNING: a nested claude -p child could stand in for the pane's claude | FIXED: a pane process with a record decides alone (bad record: null); children only when it has none (a shell); kind must be interactive. Mutants R18 (after adding a misshapen-record arm: the first test only reached R21's branch), R20, R21 red |
+| 6 | Opus | NIT: dead branch in rootFromPsEnv | FIXED: removed |
+| 6 | Opus | NIT: the re-read used the same gathered capture | FIXED: safeRosterUnheld({ after: true }) |
+| 6 | Opus | NIT: "had not answered anything yet" is false after a /clear | FIXED: "its current conversation had not started yet" |
+| 6 | Opus | NIT: the child test waited a fixed 150 ms | FIXED: polls pgrep up to 5 s |
+| 6 | Opus | NIT: compare procStart strings instead of Date.parse | NO CHANGE: every timezone, DST and locale failure was shown to fail toward asking (measured under five TZs) |

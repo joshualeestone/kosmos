@@ -50,20 +50,14 @@ test('no transcript for the conversation (nothing was ever sent in it): false', 
   assert.equal(status.conversationReplied(root, ID), true, 'CONTROL: the same id with a reply reads true');
 });
 
-test('a transcript with no real reply (a prompt, an API error row): false', () => {
+test('review 6: a transcript with no reply yet (the person\'s first message, an API error) cannot be told: null', () => {
   const root = path.join(SB, 'r-noreply');
   transcript(root, '-work-x', ID, [prompt, apiError]);
-  assert.equal(status.conversationReplied(root, ID), false);
-});
-
-test('review 5: an assistant row the reply test cannot read (a changed JSON spelling) cannot be told', () => {
-  const root = path.join(SB, 'r-drift');
-  const f = transcript(root, '-work-x', ID, [prompt]);
+  assert.equal(status.conversationReplied(root, ID, YOUNG), null);
+  const r2 = path.join(SB, 'r-spelled');
+  const f = transcript(r2, '-work-x', ID, [prompt]);
   fs.appendFileSync(f, '{"type": "assistant", "message": {"model": "claude-opus-5-5"}}\n');
-  assert.equal(status.conversationReplied(root, ID), null);
-  const g = transcript(path.join(SB, 'r-drift2'), '-work-x', ID, [prompt]);
-  fs.appendFileSync(g, '{"type": "assistant", "isApiErrorMessage": true, "message": {"model": "<synthetic>"}}\n');
-  assert.equal(status.conversationReplied(path.join(SB, 'r-drift2'), ID), false, 'CONTROL: an API error row, however spelled, is no reply');
+  assert.equal(status.conversationReplied(r2, ID, YOUNG), null, 'a reply in a spelling the reply test does not read is never false');
 });
 
 test('a resumed conversation holds its old replies: true, wherever its folder is', () => {
@@ -110,7 +104,7 @@ function tmuxAnswers(out) {
 }
 function record(pid, over = {}) {
   fs.mkdirSync(path.join(ROOT, 'sessions'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'sessions', pid + '.json'), JSON.stringify({ pid: Number(pid), sessionId: ID, tmux: 'mara-discord:@4.%7', startedAt: Date.now(), ...over }));
+  fs.writeFileSync(path.join(ROOT, 'sessions', pid + '.json'), JSON.stringify({ pid: Number(pid), sessionId: ID, tmux: 'mara-discord:@4.%7', startedAt: Date.now(), kind: 'interactive', ...over }));
 }
 /* Not /bin/sleep: macOS shows no environment for its own system programs in `ps eww` (measured), and claude is not one. */
 const IDLE = ['-e', 'setTimeout(() => {}, 30000)'];
@@ -120,6 +114,14 @@ function assertMatch(got) {
   assert.ok(Math.abs(got.procStartMs - Date.now()) < 60000, 'procStartMs is the process start');
 }
 const settle = () => new Promise((r) => setTimeout(r, 150));
+/* Review 6: poll for the child rather than trust one wait on a loaded runner. */
+async function childOf(pid) {
+  for (let i = 0; i < 50; i++) {
+    try { const k = require('node:child_process').execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).trim(); if (/^\d+$/.test(k)) return k; } catch { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return '';
+}
 
 test('the pane\'s own process: its record, for this pane', async () => {
   const c = proc(process.execPath, IDLE);
@@ -134,7 +136,7 @@ test('the pane\'s own process: its record, for this pane', async () => {
 test('a child of the pane\'s process (a shell that ran claude --resume): its record', async () => {
   const sh = proc('/bin/sh', ['-c', JSON.stringify(process.execPath) + ' -e "setTimeout(() => {}, 30000)"; true']);
   await settle();
-  const kid = require('node:child_process').execFileSync('pgrep', ['-P', String(sh.pid)], { encoding: 'utf8' }).trim();
+  const kid = await childOf(sh.pid);
   assert.match(kid, /^\d+$/, 'the fixture has no child');
   record(kid);
   tmuxAnswers(sh.pid + ' %7');
@@ -152,6 +154,8 @@ test('cannot be read: null (no record, a record naming another pid, a bad id, tm
   assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record older than the process (a reused pid)');
   record(c.pid, { startedAt: undefined });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'review 5: a record with no start');
+  record(c.pid, { kind: 'print' });
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'review 6: a record that is not an interactive session\'s');
   record(c.pid, { sessionId: '../../etc' });
   assert.equal(await status.paneSessionReadAsync('x'), null, 'an id that is not an id');
   record(c.pid);
@@ -160,4 +164,19 @@ test('cannot be read: null (no record, a record naming another pid, a bad id, tm
   fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   process.env.AGENT_WORKFORCE_TMUX_BIN = stub;
   assert.equal(await status.paneSessionReadAsync('x'), null, 'tmux failed');
+});
+
+test('review 6: when the pane\'s own process has a record, a child\'s (a nested claude -p) never stands in for it', async () => {
+  const parent = proc(process.execPath, ['-e', 'require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" }); setTimeout(() => {}, 30000)']);
+  await settle();
+  const kid = await childOf(parent.pid);
+  assert.match(kid, /^\d+$/, 'the fixture has no child');
+  tmuxAnswers(parent.pid + ' %7');
+  record(kid);
+  record(parent.pid, { startedAt: Date.now() - 3600000 });   // the pane's own record, unusable
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'a stale own record let the child stand in');
+  record(parent.pid, { tmux: 'other:@9.%9' });   // the pane's own record, for another pane
+  assert.equal(await status.paneSessionReadAsync('x'), null, 'a misshapen own record let the child stand in');
+  fs.rmSync(path.join(ROOT, 'sessions', parent.pid + '.json'));
+  assertMatch(await status.paneSessionReadAsync('x'));   // CONTROL: with no record of its own, the child is read
 });

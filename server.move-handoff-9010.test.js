@@ -255,7 +255,7 @@ test('kosmos#9965: a session whose conversation has no reply is not asked, and n
   const panes = []; const seen = [];
   const d = fresh({ paneSession: async (target) => { panes.push(target); return SESS(); },
     conversationReplied: (root, id, opts) => { seen.push([root, id, opts]); return false; } });
-  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'it had not answered anything yet, so it had nothing to hand over.' });
+  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'its current conversation had not started yet, so it had nothing to hand over.' });
   assert.equal(sent.length, 0, 'a fresh session was still asked');
   assert.deepEqual(panes, [CARDS.idle.target], 'the card\'s own pane is read');
   assert.deepEqual(seen, [['/cfg/root', 'abc-123', { procStartMs: 777 }]], 'the conversation the pane\'s record names, under its folder');
