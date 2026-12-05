@@ -252,8 +252,8 @@ class ChatPoller(
         }
         val s = _state.value
         // The row as the latest read shows it (a read may have landed while the session was read): placed by now, no retry.
-        val now = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
-        val line = Chat.failedLine(now, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
+        val latest = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
+        val line = Chat.failedLine(latest, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return
         _state.value = s.copy(flying = s.flying + at, note = null)
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
