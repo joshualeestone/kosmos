@@ -87,7 +87,10 @@ jobs:
         # kosmos#10135: the per-file summary (passed, failed, skipped, time) is kept as an artifact, red run or green:
         # a file that is green here only by skipping its Mac work shows there and nowhere else.
         run: |
-          KOSMOS_TEST_PART=node KOSMOS_NO_WAIT=1 KOSMOS_TEST_FILE_SUMMARY="$RUNNER_TEMP/node-file-summary.json" tools/run-tests.sh
+          # kosmos#10135: in a cut's home (kosmos#9636), the arm test.yml's node jobs run, so a file measured here is
+          # measured as a split pull request runs it.
+          unset AGENT_WORKFORCE_HOME
+          KOSMOS_TEST_CUT_HOME=1 KOSMOS_TEST_PART=node KOSMOS_NO_WAIT=1 KOSMOS_TEST_FILE_SUMMARY="$RUNNER_TEMP/node-file-summary.json" tools/run-tests.sh
       - name: keep the per-file summary (kosmos#10135)
         if: always()
         uses: actions/upload-artifact@v4

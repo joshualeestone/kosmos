@@ -209,6 +209,8 @@ jobs:
           split=off
           if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
           m="$(node tools/ci-suite-matrix.js "$split" 2>/dev/null)" || m=""
+          # One line only: it is written to GITHUB_OUTPUT as name=value, where a second line would be an output of its own.
+          [ "$(printf '%s\n' "$m" | wc -l)" -eq 1 ] || m=""
           case "$m" in
             '['*']') echo "suite_matrix=$m" >> "$GITHUB_OUTPUT"; echo "node split: $split" ;;
             *) echo "node split: no matrix printed, so the suite takes its full Mac shape" ;;
@@ -248,6 +250,9 @@ jobs:
     # the fix is the runner, not the tests. macos-latest matches the developer Macs,
     # where the suite is green. (A first attempt on ubuntu-latest went red on exactly
     # these platform tests; recorded so nobody re-picks ubuntu for this suite.)
+    # kosmos#10135: that is still the rule for a push to main and for the kill switch's shape. On a pull request with
+    # KOSMOS_CI_NODE_SPLIT `on`, the node files measured to run the same on ubuntu go there, and the ones that fail
+    # or skip more there (tools/node-macos-only.txt) stay on a Mac; the product's own Linux refusals are in that list.
     # #6791: test:shell is different, and MEASURED: originally each of its 264 commands run alone on ubuntu-latest
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
     # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
@@ -393,7 +398,8 @@ jobs:
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
           # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
           # step 3 does), on pull requests and on main alike, so main can still reuse its pull request's verdict (#9526):
-          # both ran the same arm. The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
+          # both ran the same arm. (kosmos#10135: not a split pull request's verdict; tools/ci-tree-reuse.sh declines one,
+          # since its node files ran mostly on ubuntu.) The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
           # (unset, as every install has it) runs in developers' own runs and in nightly-plain.yml on main's tip.
           # Each shard makes its own home where a cut has one for the
           # whole suite, so state one test leaves for a later one in another shard is not reproduced.
