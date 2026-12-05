@@ -130,7 +130,7 @@ function traceFor(name) {
     if (fs.statSync(p).size > TRACE_FILE_MAX) return { tooLarge: true, entries: [] };   // review 1 W7, review 2 N3
     const t = JSON.parse(fs.readFileSync(p, 'utf8'));
     if (!t || typeof t !== 'object' || !Array.isArray(t.entries)) return null;
-    if (t.entries.length > TRACE_MAX) t.entries = t.entries.slice(-TRACE_MAX);
+    if (t.entries.length > TRACE_MAX) { t.entries = t.entries.slice(-TRACE_MAX); t.cut = true; }   // review 7 NIT 1
     return t;
   } catch { return null; }
 }

@@ -191,6 +191,7 @@ test('#10083 review 2: traceFor refuses an oversized file and trims a long one; 
   const t = ss.traceFor('big');
   assert.equal(t.entries.length, ss.TRACE_MAX);
   assert.equal(t.entries[0].n, 10, 'the newest are kept');
+  assert.equal(t.cut, true, 'review 7: a trimmed file says so');
   const now = new Date('2026-11-05T00:00:00.000Z');
   const recent = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now });
   assert.equal(recent.agents[0].stallTrace.entries.length, ss.TRACE_MAX);
@@ -286,12 +287,18 @@ test('#10083 review 4 W1: a gap in the middle of the window is said, not only on
   assert.equal(t.cut, true, 'events from inside the window left, so it is cut');
 });
 
-test('#10083 review 5 W1: the traces in one diagnostics file share a budget; past it a trace is its line', () => {
-  const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 400 }, () => ({ kind: 'wrote', pad: 'p'.repeat(700) })) };
+test('#10083 review 5 W1, review 7: traces share a budget; over it the newest entries that fit go, marked cut', () => {
+  const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 1200 }, (_, n) => ({ kind: 'wrote', n, pad: 'p'.repeat(700) })) };
   const cards = Array.from({ length: 6 }, (_, n) => ({ sessionName: 'a' + n }));
   const file = diagnostics.build({ cards, now: new Date(), readStallTrace: () => big });
-  const whole = file.agents.filter((a) => Array.isArray(a.stallTrace.entries)).length;
-  const lines = file.agents.filter((a) => a.stallTrace.overBudget === true).length;
-  assert.ok(whole >= 1 && lines >= 1 && whole + lines === 6, whole + ' whole, ' + lines + ' as a line');
-  assert.ok(JSON.stringify(file.agents.map((a) => a.stallTrace)).length < 1.2 * 1024 * 1024);
+  const traces = file.agents.map((a) => a.stallTrace);
+  const whole = traces.filter((x) => Array.isArray(x.entries) && x.cut !== true).length;
+  const tails = traces.filter((x) => Array.isArray(x.entries) && x.cut === true);
+  assert.ok(whole >= 1 && tails.length + traces.filter((x) => x.overBudget).length === 6 - whole, JSON.stringify(traces.map((x) => x.cut || x.overBudget || 'whole')));
+  assert.ok(tails.length >= 1, 'at least one trace is carried as its newest entries');
+  for (const x of tails) {
+    assert.equal(x.entries[x.entries.length - 1].n, 1199, 'a cut trace keeps its newest entries');
+    assert.equal(x.trimmed, 1200 - x.entries.length);
+  }
+  assert.ok(Buffer.byteLength(JSON.stringify(traces, null, 2)) < 4.3 * 1024 * 1024);
 });
