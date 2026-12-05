@@ -40,7 +40,8 @@ class FileChooserLogicTest {
 
     /**
      * The accept values theBoardsOwnInputs runs, read from web/index.html itself, so a board input added or changed
-     * fails here instead of leaving the first test pinning an old snapshot.
+     * fails here instead of leaving the first test pinning an old snapshot. It sees only `<input>` tags written in
+     * the HTML: a file input made in script (createElement, then type = 'file') would not trip it.
      */
     @Test fun theBoardsInputsHaveNotChanged() {
         var dir: java.io.File? = java.io.File("").absoluteFile
@@ -92,6 +93,9 @@ class FileChooserLogicTest {
         assertEquals(Picker.Photos(Media.IMAGES, "image/jpeg", false), pick("image/jpg"))
         assertEquals(Picker.Photos(Media.IMAGES, "image/png", false), pick("image/x-png, image/png"))
         assertEquals(Picker.Photos(Media.VIDEOS, "video/quicktime", false), pick("video/mov"))
+        // A token's parameters are dropped: kept, the filter would match no file.
+        assertEquals(Picker.Photos(Media.IMAGES, "image/png", false), pick("image/png;foo=bar"))
+        assertEquals(Picker.Documents(listOf("text/plain"), false), pick("text/plain; charset=utf-8"))
         // Every type the board's own picture inputs use is one the photo picker shows.
         listOf("image/png", "image/jpeg", "image/webp", "image/gif").forEach { assertTrue(it, it in FileChooserLogic.PHOTO_TYPES) }
     }
