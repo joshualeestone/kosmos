@@ -11,7 +11,8 @@
  * 🔑 THE GROUND IS READ OFF THE SCREEN, NOT WORKED OUT FROM CSS. The mark hangs under the tile, inside the tile's drop
  * shadow; the first version of this check composited the taskbar's background colour, never saw the shadow, and
  * reported 3.52:1 for a mark painted at about 2.5:1 (blind review 1). Now: the mark's own painted colour is read at its
- * centre, then the mark is hidden and every pixel of its box is read, and the WORST ratio counts.
+ * centre, then the mark is hidden and every pixel of its box and of the one-pixel ring around it is read (review 2:
+ * the row just above it sat in the tile's shadow), and the WORST ratio counts.
  *
  * Controls: the arithmetic (black on white is exactly 21); the pixel reader sees a shadow (on the old drawing the
  * ground it reads under the mark is darker than the taskbar's own colour); and the old drawing fails this check.
@@ -58,7 +59,8 @@ const SETUP = ({ theme, old, shadowOnly }) => {
       + ':root[data-theme="dark"] .s7-tapp.s7-tk::after{background:#e3b341!important}'
       + ':root[data-theme="dark"] .s7-taskbar{background:rgba(38,38,42,.62)!important}'
       + '.s7-tapp.s7-tk{box-shadow:0 3px 10px rgba(0,0,0,.28)!important}'
-      + '#firstrun .s7-tapp.s7-tk .fc-k{width:42px!important;height:42px!important;flex:0 0 42px!important}';
+      + '.s7-tapp.s7-tk::after{bottom:-6px!important}';
+    // Not the 42px icon: this control is about the mark's colour and ground; the icon arm above catches the icon.
     document.head.appendChild(s);
   }
   if (shadowOnly) {   // today's drawing with only the old, heavier tile shadow put back (the shadow control)
@@ -118,9 +120,11 @@ const SETUP = ({ theme, old, shadowOnly }) => {
     const cx = Math.floor(m.left + m.width / 2), cy = Math.floor(m.top + m.height / 2);
     r.markPx = await pixel(page, cx, cy);
     await page.evaluate(() => { const s = document.createElement('style'); s.textContent = '.s7-tapp.s7-tk::after{visibility:hidden!important}'; document.head.appendChild(s); });
+    /* Every pixel the mark covers (edges rounded, so a 97%-covered row counts) and the one-pixel ring around it: what
+       is painted beside the mark is its ground as much as what is under it (WCAG 1.4.11, adjacent colours). */
     let worst = Infinity, at = null, darkest = null;
-    for (let y = Math.ceil(m.top); y < Math.floor(m.top + m.height); y++) {
-      for (let x = Math.ceil(m.left); x < Math.floor(m.left + m.width); x += 2) {
+    for (let y = Math.round(m.top) - 1; y <= Math.round(m.top + m.height); y++) {
+      for (let x = Math.round(m.left) - 1; x <= Math.round(m.left + m.width); x++) {
         const g = await pixel(page, x, y);
         const k = ratio(r.markPx, g);
         if (k < worst) { worst = k; at = g; }
@@ -139,7 +143,7 @@ const SETUP = ({ theme, old, shadowOnly }) => {
     say(r.iconInTile, label + ': the Kosmos icon stays inside its tile (the first-run header icon rule does not reach it)', r.says);
     say(r.clearOfIcon && r.onTaskbar, label + ': the mark sits on the taskbar, below the icon', r.says);
     say(r.w >= 20 && r.h >= 4, label + ': the mark is at least 20x4 px', r.w + 'x' + r.h);
-    say(r.ratio >= 3, label + ': the mark is at least 3:1 against every pixel painted under it', r.ratio.toFixed(2) + ':1 worst, rgb(' + r.markPx.join(', ') + ') on rgb(' + (r.ground || []).join(', ') + ')');
+    say(r.ratio >= 3, label + ': the mark is at least 3:1 against every pixel painted under it and in the ring around it', r.ratio.toFixed(2) + ':1 worst, rgb(' + r.markPx.join(', ') + ') on rgb(' + (r.ground || []).join(', ') + ')');
   }
   say(Math.abs(ratio([0, 0, 0], [255, 255, 255]) - 21) < 1e-9, 'CONTROL: black on white measures exactly 21:1');
   const oldLight = await read('light', 'light', true);
