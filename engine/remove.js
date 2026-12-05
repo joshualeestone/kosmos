@@ -941,28 +941,31 @@ function closeWhy(sops) {
 }
 function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
-    /* kosmos#7451: `because` keeps why the last close here failed, in win32stop's own words (each is written for a
-       person: "we could not check what is running on this computer", the refused own-pid stop, what taskkill said),
-       so the removal and the restart can say it instead of a bare "could not". `keep` overwrites it on every close,
-       and null after a close that worked, so a caller that reuses one sessionOps (worldstarts.js) never reads an
-       earlier agent's reason. */
-    /* `unsure`: the close could not even read what is running, so the answer says it MAY still be going. */
+    /* kosmos#7451: `because` keeps why the last close here failed, as one plain sentence chosen by win32stop's flags,
+       so the removal and the restart can say it instead of a bare "could not". Only a flagged failure says anything:
+       a reason win32stop adds later reaches nobody until it is flagged and worded here. `unsure`: we do not know
+       whether the agent is still running (the list could not be read, the pid it gave was ours, or taskkill gave no
+       clear answer), so the answer says it MAY still be. `begin` resets both before every close, failing toward
+       "may" until `keep` reads a result: a close that throws (caught by the caller's step) never reads as "is still".
+       A caller that reuses one sessionOps (worldstarts.js) therefore never reads an earlier agent's reason. */
     const ops = { win32: true, because: null, unsure: false };
+    const begin = () => { ops.because = null; ops.unsure = true; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
-      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true);
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.ownPid === true);
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
+        : r.ownPid || r.unknown ? r.because   // win32stop's own sentences, written for a person
         : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
         : r.taskkillUnclear ? 'we asked Windows to close it and did not get a clear answer'
-        : typeof r.because === 'string' && r.because ? r.because : null;
+        : null;
       return Boolean(r && r.ok);
     };
-    ops.end = (session) => keep(win32stop.end(session));
+    ops.end = (session) => { begin(); return keep(win32stop.end(session)); };
     /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
        pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
        { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`); `keep` also
        records the reason (kosmos#7451). */
-    ops.endSteps = function* (session) { return keep(yield* win32stop.endSteps(session)); };
+    ops.endSteps = function* (session) { begin(); return keep(yield* win32stop.endSteps(session)); };
     return ops;
   }
   const tmux = tmuxBin || defaultTmux(platform);

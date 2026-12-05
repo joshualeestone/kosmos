@@ -15,6 +15,10 @@ callers in engine/remove.js kept only whether the stop worked, so the person rea
   - `stillRunning` (the look-again found it): no sentence, since "still going" already says it.
   - `unknown` (the running agents could not be read): "We could not check what is running on this computer", and the
     sentence before it says "may still be going" instead of "is still going".
+- Only a flagged failure says anything; a reason win32stop adds later reaches nobody until it is flagged and worded.
+- "may still be" (not "is still") whenever we do not know: the list could not be read, the pid it gave was ours, or
+  taskkill gave no clear answer; and before every close, so a close that throws never reads as "is still".
+- `windowsRefused` reads the line naming OUR pid (with /T a child's refusal is not ours, as reasonOf does, #9373).
 - `closeWhy` adds that reason as its own sentence (capitalised, one full stop) after the removal's "could not shut it
   down" and the restart's "could not close its window". One sessionOps object per call, so no reason leaks between
   removals. The Mac's tmux close has no reason and its sentences are unchanged.

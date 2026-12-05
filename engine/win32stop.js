@@ -265,9 +265,11 @@ function finishKill(r, pid, sessionId) {
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
     /* kosmos#7451: flags so remove.js can say it plainly (taskkill's text stays in the board log). `windowsRefused`
-       only when Windows gave a reason other than "no running instance" (access denied, say); a timeout or an answer
-       with no reason is `taskkillUnclear`: we do not know whether it closed. */
-    const refused = /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(String((r && r.out) || ''));
+       only when Windows gave a reason other than "no running instance" (access denied, say) on the line naming OUR
+       pid (with /T a child's refusal is not ours, as in reasonOf, #9373); a timeout or an answer with no reason is
+       `taskkillUnclear`: we do not know whether it closed. */
+    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i')
+      .test(String((r && r.out) || ''));
     return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, taskkillUnclear: !refused };
   }
 
