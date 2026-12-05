@@ -88,3 +88,18 @@ shell said nothing.
 - NIT: notePaneRead's comment states the shared-cache coupling with the login notice.
 - NIT: the EPERM arm of the liveness check is tested (pid 1, for a non-root user). Mutant red.
 - NIT left: the stale-pid residual is stated in the comment; the restart wording is accurate.
+
+### Round 6 (Opus, blind): no BLOCKER; two WARNINGs, four NITs
+- WARNING (reasoned, accepted; my round 4 removal of the in-flight guard was wrong): notePaneRead replaced the warm entry
+  whole. (a) A held read that failed replaced a good reading, so the login notice skipped the agent for two cache
+  periods instead of one: now only a reading with a pid is kept. (b) Replacing an entry with a warm read in flight let
+  that read reset the login cache and a second read start: now an in-flight entry is left alone. Tests with a fake tmux
+  that really fails and really answers (premises asserted), and a control; both mutants red.
+- NIT 3 (accepted): the cap of four counted entries, not reads, so a restarted agent's second read went past it. Reads
+  running are now a set, cleared with the test seams. Own test (old read out, new read started, cap holds, control
+  that the rest start once released); mutant red.
+- NIT 4 (accepted as a comment): a launcher rollback can leave the line up for one TTL; stated.
+- NIT 5 (accepted): pid reuse can only give silence (a fresh process runs the installed version); comment corrected.
+- NIT 6 (accepted): removed the assertion that could not fail.
+- Live (measured by the reviewer): ps 4 ms, lsof 31 ms per agent; a real agent on this Mac runs 2.1.336 with 2.1.337
+  installed, a true positive.
