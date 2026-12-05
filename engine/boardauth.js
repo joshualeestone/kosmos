@@ -85,7 +85,8 @@ function fullySandboxed(env) {
   return sandbox.audit(env || {}).live.length === 0;
 }
 
-/** Enforce the token unless the board is a fully-sandboxed fixture. */
+/** Whether this is a real board (not a fully-sandboxed fixture). The token check itself is tokenEnforced() below,
+ * which on Windows also checks a fixture's token (relay#928). */
 function enforced(env) {
   return !fullySandboxed(env);
 }

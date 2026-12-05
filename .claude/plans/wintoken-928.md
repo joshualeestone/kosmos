@@ -32,3 +32,11 @@ builds a fresh env for a spawned board would now meet a refusal on Windows. The 
   token (404 past the check); CONTROL: the same board with the sentence answers the tokenless call (404).
 Mutant: `tokenEnforced` returning `enforced(env)` (today's rule) turns the first test red.
 Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoard` where they found `boardAuthState.on`.
+
+## Review rounds
+#### Iteration 1: Round 1 (Sonnet, blind)
+- [WARNING] A Windows test that builds a fresh env for a spawned board meets a refusal; a person running one file by hand on Windows, outside the runners, also lacks the sentence. Accepted as the stated premise: the PR's Windows CI names any offender, and by hand the fix is to set the sentence as the runners do.
+- [WARNING] The source pin used a literal \n; a CRLF checkout on a person's Windows computer would fail it. Fixed: \s+.
+- [NIT] Two comments still said a fixture never checks the token. Fixed in server.js and boardauth.js.
+- [NIT] The boot test guessed a second token path the board never writes. Removed; the one path is store.ROOT.
+- [NIT] x2: no finding (token written on a throwaway; the control arm discriminates).
