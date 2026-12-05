@@ -1052,12 +1052,12 @@ struct RoomView: View {
         }
     }
 
-    // kosmos#9644: which list draws the room: the UIKit list for the live room, the old one for search and the archive.
-    // The handlers below sit on the choice, not inside either list: opening the archive or a search swaps the UIKit list for
+    // kosmos#9644: which list draws the room: the UIKit list for the live room and its search, the old one for the archive.
+    // The handlers below sit on the choice, not inside either list: opening the archive swaps the UIKit list for
     // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
-    // The UIKit list draws the live room and a search box with nothing typed yet; a search that filters and the archive draw
-    // the old list. Opening the magnifier alone keeps the reader's place (review 2).
-    private var uikitShowing: Bool { roomUIKit && archiveShown == nil && !searching }
+    // The UIKit list draws the live room and its search (slice 2: the filtered posts are its ids, the no-match line a cell);
+    // the archive draws the old list. Opening the magnifier alone keeps the reader's place (review 2).
+    private var uikitShowing: Bool { roomUIKit && archiveShown == nil }
 
     // With the Diagnostics row on (rooms on the earlier list) roomUIKit is false, so the room never swaps lists and the
     // handlers below stand down.
@@ -1096,15 +1096,20 @@ struct RoomView: View {
             }
             .onChange(of: searchMode) { now in
                 guard roomUIKit, archiveShown == nil, !now else { return }   // a search inside the archive is the old list's own
+                // Slice 2: putting away a search that filtered is reading at the newest post again, as the old list (its own
+                // handler, which went to the end). The list holds a reader's place through the ids coming back, so it is told.
+                let filtered = filteredInMode
                 filteredInMode = false
-                // Putting a search away unsettles the room (putSearchAway), and this list is not rebuilt when the search had
-                // already been cleared, so it settles here: at once at the end, else a second later as the old list did.
+                if filtered { roomNewest &+= 1 }
+                // Putting a search away unsettles the room (putSearchAway), and this list is never rebuilt for a search, so it
+                // settles here: at once at the end, else a second later as the old list did.
                 if atBottom && !rows.isEmpty { settledAtBottom = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     if !searchMode && !settledAtBottom && !rows.isEmpty { settledAtBottom = true }
                 }
-                // The magnifier held off earlier pages while open: a reader left at the top is asked for them now.
-                if olderShowing && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
+                // The magnifier held off earlier pages while open: a reader left at the top is asked for them now. Not after a
+                // search that filtered: its top reading is of the short filtered list, and the reader is going to the newest.
+                if !filtered && olderShowing && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
             }
     }
 
@@ -1140,6 +1145,8 @@ struct RoomView: View {
         let top: [String] = first + (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
+            // Slice 2: a search that matches nothing says so (or, after a partial read, that matches may be in the part missed).
+            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query] : [])   // the words in its id: a cell is drawn again only when its id changes
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()
@@ -1165,6 +1172,14 @@ struct RoomView: View {
                     .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
             case "archiveBoundary": return AnyView(archiveBoundary)
             case "empty": return AnyView(emptyRoom)
+            case let m where m.hasPrefix("no-match:"):   // the old list's two lines, spoken as there
+                if store.roomPartial.contains(project.id) {
+                    return AnyView(Text(Board.roomPartialLine)
+                        .font(.subheadline).foregroundColor(Palette.secondary).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).padding(.top, 60)
+                        .onAppear { sayOnce(Board.roomPartialLine) })
+                }
+                return AnyView(noMatch)
             case "first-read":
                 return AnyView(HStack { Spacer(); SweepDots(label: "Loading", framesPerSecond: 15, stillWhenReduced: true); Spacer() }.padding(.top, 24))
             case "room-failed":
