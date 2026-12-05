@@ -249,4 +249,60 @@ class BoardTextSizeScriptTest {
         s.probeAnswered("false", s.currentLoad)
         assertEquals("CONTROL: a clear px answer is saved", listOf("https://leo.kosmosplus.com/"), saved)
     }
+
+    /** Liu Kang's review of #10041 at 4f52ef77d4: an error page at a computer's address (the relay's offline page, a
+     *  502) has no Text Size section and answers a clear false; it must not mark that address px. WebView can report a
+     *  main frame's HTTP error before or after the load starts, so both orders are vetoed. */
+    @Test fun anErrorPageIsNotRememberedAsPx() {
+        var saved: List<String>? = null
+        val s = BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress }, savePx = { saved = it })
+        s.apply(1.25)
+        web.loadUrl("https://leo.kosmosplus.com/")
+        s.started(web.url, 1.25)
+        s.mainFrameNotOk("https://leo.kosmosplus.com/")            // after the start
+        s.probeAnswered("false", s.currentLoad)
+        assertEquals("the error page gets the factor as its zoom for this load", 125, web.settings.textZoom)
+        assertEquals("but is not remembered", null, saved)
+
+        s.mainFrameNotOk("https://leo.kosmosplus.com/?retry=1")    // before the next start, same page key
+        s.started("https://leo.kosmosplus.com/", 1.25)
+        s.probeAnswered("false", s.currentLoad)
+        assertEquals("an error reported before its start is matched too", null, saved)
+
+        s.mainFrameNotOk("https://other.kosmosplus.com/")          // another page's error does not carry over
+        s.started("https://leo.kosmosplus.com/", 1.25)
+        s.probeAnswered("false", s.currentLoad)
+        assertEquals("CONTROL: a clean load of a px page is remembered", listOf("https://leo.kosmosplus.com/"), saved)
+    }
+
+    /** The other order of item 2: progress reaches 100 before the finish, so nothing waits and the finish probes. */
+    @Test fun progressAt100BeforeTheFinishLeavesTheFinishToProbe() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        val before = shadowOf(web).lastEvaluatedJavascript
+        script.progressed(100, 1.25)
+        assertEquals("nothing was waiting: no probe yet", before, shadowOf(web).lastEvaluatedJavascript)
+        script.afterLoad(1.25)
+        assertEquals("the finish asks", true, shadowOf(web).lastEvaluatedJavascript?.contains("s-sec-text") == true)
+        assertEquals(false, script.checkWaiting)
+    }
+
+    @Test fun theClientReportsAMainFrameHttpErrorOnly() {
+        val seen = mutableListOf<String>()
+        val client = io.kosmos.app.shell.BoardWebViewClient(ApplicationProvider.getApplicationContext(), origin, { true }, { _, _ -> },
+            onMainFrameNotOk = { seen.add(it) })
+        fun req(url: String, main: Boolean) = object : android.webkit.WebResourceRequest {
+            override fun getUrl() = android.net.Uri.parse(url)
+            override fun isForMainFrame() = main
+            override fun isRedirect() = false
+            override fun hasGesture() = false
+            override fun getMethod() = "GET"
+            override fun getRequestHeaders() = emptyMap<String, String>()
+        }
+        val bad = android.webkit.WebResourceResponse("text/html", "utf-8", 502, "Bad Gateway", emptyMap(), null)
+        client.onReceivedHttpError(web, req("https://leo.kosmosplus.com/", true), bad)
+        client.onReceivedHttpError(web, req("https://leo.kosmosplus.com/a.png", false), bad)
+        assertEquals(listOf("https://leo.kosmosplus.com/"), seen)
+    }
 }

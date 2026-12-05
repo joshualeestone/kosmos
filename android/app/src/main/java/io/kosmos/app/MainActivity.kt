@@ -206,6 +206,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                             onLoadFailure = { f, _ -> failure = f; loading = false },
                             onMainFrameFinished = { loading = false; textSizeScript?.afterLoad(currentTextSize) },
                             onMainFrameStarted = { url -> textSizeScript?.started(url, currentTextSize) },
+                            onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                         )
                         // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                         BoardSessionScripts(this, coordinatorOrigin).apply(session)

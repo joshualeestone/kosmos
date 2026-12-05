@@ -10,6 +10,7 @@ import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.ScriptHandler
@@ -41,6 +42,9 @@ class BoardWebViewClient(
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
     private val onMainFrameStarted: (String?) -> Unit = {},
+    /** A main-frame load that did not get a 2xx page (an HTTP error, or no answer): its address. kosmos#8046 text
+     *  size, Liu Kang's review of #10041: such a page (the relay's offline page) is not remembered as px. */
+    private val onMainFrameNotOk: (String) -> Unit = {},
 ) : WebViewClient() {
 
     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -73,8 +77,14 @@ class BoardWebViewClient(
         }
     }
 
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+        super.onReceivedHttpError(view, request, errorResponse)
+        if (request.isForMainFrame) onMainFrameNotOk(request.url.toString())
+    }
+
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
+        onMainFrameNotOk(request.url.toString())
         val failure = ShellLoad.classify(isOnline(), error.errorCode, request.url.host, coordinatorHost)
         onLoadFailure(failure, request.url.host)
     }
@@ -182,6 +192,11 @@ class BoardTextSizeScript(
     /** The load whose after-load check was skipped because its progress was under 100 (Liu Kang's review of #10041,
      *  item 2); null when none waits. */
     private var waiting: Int? = null
+    /** The page key the current load started with, the load (if any) known not to be a 2xx page, and an error that
+     *  came for a page key before its load started (WebView may report a main frame's HTTP error before onPageStarted). */
+    private var startedKey: String? = null
+    private var notOkLoad = -1
+    private var notOkBeforeStart: String? = null
 
     /** Arms the size for every later load, and puts it on the page shown now (the style on a rem board page, the zoom
      *  on any other). The same factor twice does nothing (the launch arms it, then the first effect run repeats it).
@@ -205,6 +220,9 @@ class BoardTextSizeScript(
     fun started(url: String?, factor: Double) {
         load++
         waiting = null
+        startedKey = TextSizeLogic.pageKey(url)
+        notOkLoad = if (startedKey != null && startedKey == notOkBeforeStart) load else -1
+        notOkBeforeStart = null
         remPage = TextSizeLogic.pageKey(url) !in pxPages
         webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor, remPage)
     }
@@ -224,6 +242,18 @@ class BoardTextSizeScript(
         // shown now to reach 100 ([progressed]) rather than for its next finish (Liu Kang's review of #10041, item 2).
         if (progress() < 100) { waiting = load; return }
         probe(factor)
+    }
+
+    /** A main-frame load of [url] did not get a 2xx page (BoardWebViewClient's onMainFrameNotOk): what its probe answers
+     *  is not remembered, so an error page at a computer's address (the relay's offline page, its server restarting)
+     *  does not mark that address px. Matched by page key, whether it comes before or after the load's start. An error
+     *  for the page key shown now cannot be told from one for its next load of the same address (a retry) that has
+     *  not started yet, so it vetoes both: the cost of a wrong guess is one clean px answer not saved, which the next
+     *  load saves. */
+    fun mainFrameNotOk(url: String) {
+        val key = TextSizeLogic.pageKey(url) ?: return
+        if (key == startedKey) notOkLoad = load
+        notOkBeforeStart = key
     }
 
     /** The WebView's progress for the page shown now (WebChromeClient.onProgressChanged): at 100, a check [afterLoad]
@@ -252,10 +282,11 @@ class BoardTextSizeScript(
         if (asked != load) return
         val factor = applied ?: return
         remPage = TextSizeLogic.isRemPage(answer)
-        // Only a clear answer is remembered: a probe that failed (null, an error) is px for this load, as before, but a
-        // rem board must not be saved as px by one bad answer and start its next load at the factor twice.
+        // Only a clear answer about a real page is remembered: a probe that failed (null, an error) is px for this load,
+        // as before, and so is a page that was not a 2xx answer ([mainFrameNotOk]), but neither is saved, so a rem
+        // board is not stored as px by one bad answer and started at the factor twice on its next load.
         val clear = answer?.trim()
-        if (clear == "true" || clear == "false") {
+        if ((clear == "true" || clear == "false") && notOkLoad != asked) {
             val kept = TextSizeLogic.rememberPx(pxPages, TextSizeLogic.pageKey(webView.url), clear == "false")
             if (kept != pxPages) { pxPages = kept; savePx(kept) }
         }
