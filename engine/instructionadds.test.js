@@ -646,9 +646,9 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
    CPU time in steps of about that.
    kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
    run before the five whitespace goes. The goes now ALTERNATE, and which side goes first swaps each pair, so a slow
-   stretch is spread over both sides and warm-up favours neither. The file arm runs 6 cycles a go like the text arm
-   (about 7 ms of CPU a cycle, measured on a Mac, so about 3 Windows steps a go, not 1). A red prints every go in
-   order: whitespace high in all five says a real cost, scattered says noise. */
+   stretch is spread over both sides; the coldest go is a letters go, which can only raise the line. The file arm
+   runs 6 cycles a go like the text arm (about 7 ms of CPU a cycle, measured on a Mac, so about 3 Windows steps a go,
+   not 1). A red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
 function asCheapAsLetters(what, cycles, setUp) {
   const go = (ch) => {
     let ms = 0;
