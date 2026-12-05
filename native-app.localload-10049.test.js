@@ -78,7 +78,10 @@ test('#10049: the person\'s pick from the right-click menu is known, once, and o
   assert.match(cls, /web\?\.personPickedOpenLinkUntil = Date\(\)\.addingTimeInterval\(1\)\n\s+NSApp\.sendAction\(action, to: target, from: sender\)/, 'the pick is not noted, or not handed on to the web view');
   assert.match(SRC, /let web = KosmosWKWebView\(frame: frame, configuration: config\)/, 'the board window is a plain web view again, so a menu pick is refused');
   assert.match(SRC, /\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast   \/\/ one pick, one window/, 'one pick lets more than one window through');
-  assert.match(SRC, /if navigationAction\.navigationType == \.linkActivated, navigationAction\.targetFrame != nil \{\n\s+\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast\n/, 'a link navigation no longer ends the pick');
+  assert.match(SRC, /if navigationAction\.navigationType == \.linkActivated, navigationAction\.buttonNumber != 0, navigationAction\.targetFrame != nil \{\n\s+\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast\n/, 'a link navigation no longer ends the pick');
+  const ends = SRC.indexOf('if navigationAction.navigationType == .linkActivated, navigationAction.buttonNumber != 0, navigationAction.targetFrame != nil {');
+  assert.ok(ends > 0 && ends < SRC.indexOf('if navigationAction.shouldPerformDownload, let url = navigationAction.request.url'), 'the pick is ended after a return for a download, so a picked download link leaves it on');
+  assert.match(SRC, /let pickedFromMenu = navigationAction\.navigationType == \.other\n\s+&& \(\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil \?\? \.distantPast\) > Date\(\)/, 'a form or a link the page makes can be taken for the menu pick again');
   assert.match(cls, /!\(item\.target is OpenLinkMenuRelay\)/, 'a menu shown twice would wrap its own relay');
   assert.equal((SRC.match(/menuPickForSelftest = /g) || []).length, 2, 'the menu is picked from somewhere besides the selftest (set, then cleared)');
 });
@@ -87,12 +90,12 @@ test('#10049: the live selftest counts its rows and has its control, and the bun
   const hatch = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
   assert.ok(hatch.length > 1000, 'the --kosmos-app-localload-selftest hatch is gone');
-  assert.match(hatch, /let expected = 46[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
+  assert.match(hatch, /let expected = 47[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
   for (const row of ['CONTROL, local loads allowed: ', 'delegate alone: a frame', 'the rules alone, put on a showing page: ', 'a page loaded under the rules: ', 'with no board of its own, a load to the old board',
     'a new window nobody clicked for', 'a board set after none loads its own page straight away',
     'under its rules, the board loads from a page that is not the board', 'a link the PAGE clicks, to another port', 'CONTROL: a link the person presses',
     'Open Link in New Window, picked by the person from the menu', 'Open Link, picked on a link with no new window',
-    'and a new window the page asks for right after that pick is not']) {
+    'and a new window the page asks for right after that pick is not', 'nor one it asks for after a pick that opened nothing']) {
     assert.ok(hatch.includes('"' + row), 'the selftest no longer checks: ' + row);
   }
   assert.match(hatch, /d\.webView = web/, 'the hatch does not wire webView as the app does, so no rules would be put on it');
