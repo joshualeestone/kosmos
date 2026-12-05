@@ -117,7 +117,7 @@ object FileChooserLogic {
      * covers the WebView: a second chooser begun while one picker is still open would take that picker's late result.
      * Main thread only, as the WebView's callbacks and activity results both arrive there.
      */
-    class OneAnswer<T> {
+    class OneAnswer<T>(private val refused: (RuntimeException) -> Unit = {}) {
         private var waiting: ((T?) -> Unit)? = null
 
         internal val isWaiting: Boolean get() = waiting != null
@@ -132,9 +132,9 @@ object FileChooserLogic {
         fun answer(value: T?) {
             val cb = waiting ?: return
             waiting = null
-            // A callback whose WebView is already gone may refuse the answer; that refusal is dropped here, so neither
-            // a new chooser (begin) nor a dispose can be broken by an earlier page's callback.
-            try { cb(value) } catch (e: RuntimeException) { }
+            // A callback whose WebView is already gone may refuse the answer; that refusal goes to [refused] (the wiring
+            // logs it) and no further, so neither a new chooser (begin) nor a dispose can be broken by an earlier page.
+            try { cb(value) } catch (e: RuntimeException) { refused(e) }
         }
     }
 

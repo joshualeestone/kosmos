@@ -42,7 +42,7 @@ private const val TAG = "KosmosAttach"
  */
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
-    val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>>() }
+    val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>> { e -> Log.w(TAG, "a page's chooser refused its answer", e) } }
     // One contract object each for the composition, not a new one on every recomposition of BoardHost.
     val one = rememberLauncherForActivityResult(remember { OpenablePhoto() }) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
     val several = rememberLauncherForActivityResult(remember { OpenablePhotos() }) { uris ->
@@ -54,7 +54,7 @@ fun rememberBoardChromeClient(): WebChromeClient {
     }
     // Leaving the composition unregisters the launchers, so a picker still open could never answer: answer the page
     // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser. A WebView already torn
-    // down may refuse it; OneAnswer drops that refusal. Keyed on Unit: a dispose hook, nothing to restart on.
+    // down may refuse it; OneAnswer logs that refusal and goes on. Keyed on Unit: a dispose hook, nothing to restart on.
     DisposableEffect(Unit) { onDispose { pending.answer(null) } }
     val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
 

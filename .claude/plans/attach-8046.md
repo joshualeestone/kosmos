@@ -32,7 +32,9 @@ instructions import, the org chart.
     (no accept) therefore opens the document picker, whose photo roots still reach the person's pictures.
 - Weakest part: the board's picture inputs (several exact image types) let a person choose an image type the input does
   not list. One the board can draw is re-encoded to PNG when cropped and a GIF is kept as it is (the save takes
-  GIF); one it cannot draw (HEIC) reaches the save unconverted (iter 5, 7). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
+  GIF); one it cannot draw (HEIC) reaches the save unconverted (iter 5, 7). On the create-agent form the person learns it in other
+  words and later: the preview shows the generated mark, and after creation the board says the picture did not load
+  (iter 15). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
   document picker filtered to the exact list, which takes a person choosing a photo away from their photos. What would
   change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often. Not built,
@@ -54,7 +56,7 @@ instructions import, the org chart.
 - `FileChooserLogic.pickerFor` takes the WebView's own values (accept array, mode), so the mode mapping is tested; the
   modes are declared locally and pinned to android.webkit's constants (iter 4).
 - Leaving the composition answers a still-open chooser with null (DisposableEffect), so a WebView that outlives it is
-  never left waiting (iter 4). A late answer that throws there is logged and dropped, never escaping the dispose; the dispose
+  never left waiting (iter 4). A late answer that throws there is logged (OneAnswer's refusal hook) and goes no further; the dispose
   path is reasoned, not tested, and is named among the wiring's untested parts (iter 12). The four contracts are
   remembered once per composition (iter 12).
 - OneAnswer.answer drops a refusal from a callback whose WebView is gone, so neither a new chooser nor a dispose

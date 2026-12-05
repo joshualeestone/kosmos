@@ -140,7 +140,8 @@ class FileChooserLogicTest {
 
     @Test fun aCallbackThatRefusesItsAnswerBreaksNothing() {
         // A page whose WebView is gone may throw on its answer: the refusal is dropped, and the next chooser still waits.
-        val one = FileChooserLogic.OneAnswer<String>()
+        val refusals = mutableListOf<String?>()
+        val one = FileChooserLogic.OneAnswer<String> { refusals.add(it.message) }
         val got = mutableListOf<String?>()
         one.begin { throw IllegalStateException("gone") }
         one.begin { got.add(it) }
@@ -152,6 +153,11 @@ class FileChooserLogicTest {
         val opened = mutableListOf<Picker>()
         assertTrue(FileChooserLogic.show(one, Picker.Documents(listOf(ANY), false), { got.add(it) }) { opened.add(it) })
         assertEquals(1, opened.size)
+        // The new chooser is the one left waiting, and each refusal was reported, not lost.
+        assertTrue(one.isWaiting)
+        one.answer("a.pdf")
+        assertEquals(listOf<String?>(null, "a.pdf"), got)
+        assertEquals(listOf<String?>("gone", "gone"), refusals)
     }
 
     @Test fun everyChooserIsAnsweredExactlyOnce() {
