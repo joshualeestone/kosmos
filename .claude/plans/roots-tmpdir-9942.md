@@ -7,26 +7,27 @@ folder HOME "held" was the tester's own TMPDIR: realAnchors counts the caller's 
 is strictly inside a SANDBOX_VARS folder, and HOME is not one. Arm A (TMPDIR in HOME): 7 rows; arm B (TMPDIR in
 AGENT_WORKFORCE_DATA): 2. The existing tests did not see it because sandboxEnv sets AGENT_WORKFORCE_HOME.
 
-## Decision
-In realAnchors, a moved HOME (USERPROFILE on Windows) that is away from the real install counts like a sandbox
-folder for the temp rule: a caller temp folder strictly inside it is not a real temp folder. "Away" uses the
-trustedOwnAt rule minus the temp folders (which are what is being decided): not at or around the profile, not at,
-around or inside a real folder or an account tree. The TMPDIR row's advice names where it may go.
+## Decision (after review 2)
+Change only the TMPDIR row's advice: put TMPDIR inside one of the sandbox's AGENT_WORKFORCE_* folders (or
+AGENT_WORKFORCE_HOME), not only inside a moved HOME. The rule stays as on main: a caller temp folder only inside a
+moved HOME is a real temp folder.
 
-Rejected: adding HOME to SANDBOX_VARS (it would change what marks a sandbox and the half-sandbox count).
+Rejected (rounds 1 and 2): counting a caller temp folder strictly inside a moved HOME as the sandbox's own. Review 2
+measured the flaw in the premise: from the environment alone, "the tester put TMPDIR inside the moved HOME" cannot be
+told from "the tester set HOME around the TMPDIR their shell already had" (a company C:\Temp, pam_tmpdir's
+/tmp/user/<uid>). On Linux and Windows that rule called the real temp folder not shared, a false safe. A tool that
+must never call a shared folder safe keeps the false alarm and fixes the advice that led testers into it.
 
 ## Weakest premise
-That a moved HOME passing this narrower test is never the real board's home. The full trustedOwn check (with links
-followed) still runs on HOME itself in untrustedOwn, so a HOME that fails it is still flagged on its own row.
-
-Also by design (review 1 NIT): a moved HOME inside the profile but outside every real folder and account tree
-(such as ~/zz/sub) passes, as trustedOwn already allows; HOME at or around /tmp, /var/tmp, /private/tmp or
-os.tmpdir() never does (review 1 guard).
+That a tester reads the row's advice. If they do not, they still get the false alarm (safe side), never a false safe.
 
 ## Tests
-- New test: sandboxEnv without AGENT_WORKFORCE_HOME reads nothing beyond the by-design rows; controls: TMPDIR around
-  the moved home, and a moved home inside ~/.config, still read shared. Skipped on Windows (test folders sit in AppData).
-- Mutant: origin/main's print-roots.js turns it red, naming set:KOSMOS_HOME, runners, own:HOME, tmpdir:TMPDIR/TMP/TEMP.
+- New test (Mac and Linux; skipped on Windows, where the test folders sit in an account tree):
+  1. From the command line, a TMPDIR inside AGENT_WORKFORCE_DATA with a moved HOME reads nothing beyond the
+     by-design rows (the advice works).
+  2. A TMPDIR only inside the moved HOME keeps a tmpdir row (pins review 2's refusal).
+  3. The TMPDIR row names the AGENT_WORKFORCE_* folders.
+- Mutants: round 1's rule (b9c2b2badd) turns 2 red; origin/main's text turns 3 red.
 - Whole file: 62 tests, 55 pass, 7 Windows skips, 0 fail.
 
 ## Review rounds
@@ -43,3 +44,12 @@ os.tmpdir() never does (review 1 guard).
 - NIT (accepted): the plan now names the HOME-under-the-profile case as by design.
 - NIT (partly accepted): controls for HOME at the profile and a TMPDIR link out of the home were measured correct by
   the reviewer; the HOME-around-temp control is added, the other two are left (they pin unchanged rules).
+
+### Round 2 (Opus, blind, whole branch): two BLOCKERs, three WARNINGs, two NITs; the approach was replaced
+- BLOCKER 1 (accepted, measured in-process for linux and win32): HOME set around an inherited TMPDIR (company temp,
+  pam_tmpdir) made the real temp folder read as not shared. The premise cannot be repaired from the environment, so
+  the rule is reverted and the advice changed instead (Decision).
+- BLOCKER 2 (accepted, measured from the command line): a HOME at /tmp still dropped its caller temp, unprotecting
+  a DATA folder inside a live kosmos-* entry. Gone with the revert; the round 1 notes' "unobservable" claim was false.
+- WARNINGs 1 to 3 and NITs 1 and 2: about the reverted rule, its plan text and its controls. All gone with it; the new
+  test's three assertions are each aimed at what this branch changes, and each has a mutant that turns it red.

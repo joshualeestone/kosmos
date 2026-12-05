@@ -1066,30 +1066,19 @@ test('kosmos#10018 short loop: --json carries the outcome and the not-proof sent
   assert.match(o2[o2.length - 1], /^NOT A SANDBOX: .* Stop:/);
 });
 
-test('kosmos#9942 (measured 12-05): a TMPDIR inside a moved HOME is the sandbox\'s own, with no AGENT_WORKFORCE_HOME set', { skip: WIN ? 'the test folders sit in AppData\\Local\\Temp, an account tree, so a moved home there is refused by design' : false }, () => {
+test('kosmos#9942 (measured 12-05): the TMPDIR row says where a temp folder of its own goes, and a TMPDIR only inside a moved HOME stays real', { skip: WIN ? 'the test folders sit in AppData\\Local\\Temp, an account tree' : false }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
-  const env = sandboxEnv(dir); delete env.AGENT_WORKFORCE_HOME;   // a tester who moves HOME alone, as the TMPDIR row suggests
-  assert.ok(String(env.TMPDIR).startsWith(env.HOME + path.sep), 'premise: TMPDIR sits inside the moved HOME');
-  const r = roots.report(env);
-  const flagged = r.flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
-  assert.deepEqual(flagged, [], 'a TMPDIR inside the moved HOME made the sandbox read as sharing the real install: ' + flagged.join(', '));
-  /* and run as a command, the way a tester runs it: there os.tmpdir() IS this TMPDIR (review 1: a guard on os.tmpdir()
-     passed in-process and put every row back from the command line) */
-  fs.mkdirSync(env.TMPDIR, { recursive: true });
-  const cli = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env, encoding: 'utf8' });
-  const cliKeys = JSON.parse(cli.stdout).flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
-  assert.deepEqual(cliKeys, [], 'from the command line, a TMPDIR inside the moved HOME read as shared: ' + cliKeys.join(', '));
-  // control: the same sandbox with TMPDIR AROUND the moved home (its parent) is still not the sandbox's own
-  const around = roots.report({ ...env, TMPDIR: dir, TEMP: dir, TMP: dir });
-  assert.notEqual(found(around), 'nothing found', 'a TMPDIR around the moved home passed as the sandbox\'s own');
-  // control: a moved HOME inside one of the account's own trees does not make its TMPDIR own
-  const inTree = path.join(roots.accountProfile(), '.config', 'roots-9942-not-made', 'home');
-  const tree = roots.report({ ...env, HOME: inTree, TMPDIR: path.join(inTree, 'tmp'), TEMP: path.join(inTree, 'tmp'), TMP: path.join(inTree, 'tmp') });
-  assert.notEqual(found(tree), 'nothing found', 'a moved HOME inside ~/.config passed its TMPDIR as the sandbox\'s own');
-  // control (review 1): a moved HOME at or around a fixed temp folder never makes a temp folder inside it the sandbox's own
-  for (const h of ['/var', '/tmp']) {
-    const t2 = path.join(h, 'roots-9942-not-made');
-    const wide = roots.report({ ...env, HOME: h, TMPDIR: t2, TEMP: t2, TMP: t2 });
-    assert.ok(wide.flagged.some((x) => /^tmpdir:/.test(x.key)), 'a HOME at or around ' + h + ' made a temp folder inside it the sandbox\'s own');
-  }
+  const env = sandboxEnv(dir); delete env.AGENT_WORKFORCE_HOME;   // a tester who moves HOME alone
+  const keys = (out) => JSON.parse(out).flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
+  const cli = (e) => { fs.mkdirSync(e.TMPDIR, { recursive: true }); return cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env: e, encoding: 'utf8' }); };
+  // 1. following the row's advice (inside an AGENT_WORKFORCE_* folder) is a temp folder of its own, from the command line
+  const t1 = path.join(env.AGENT_WORKFORCE_DATA, 'tmp');
+  assert.deepEqual(keys(cli({ ...env, TMPDIR: t1, TEMP: t1, TMP: t1 }).stdout), [], 'a TMPDIR inside AGENT_WORKFORCE_DATA read as shared');
+  // 2. a TMPDIR only inside the moved HOME stays a real temp folder: it cannot be told from one the shell already had
+  //    (review 2: a rule that trusted it called a person's inherited pam_tmpdir or company temp folder safe)
+  const r2 = keys(cli(env).stdout);
+  assert.ok(r2.some((k) => /^tmpdir:/.test(k)), 'a TMPDIR only inside a moved HOME was taken as the sandbox\'s own: ' + r2.join(', '));
+  // 3. and the row says where to put it
+  const row = roots.report(env).rows.find((x) => x.key === 'tmpdir:TMPDIR') || roots.report(env).flagged.find((x) => x.key === 'tmpdir:TMPDIR');
+  assert.ok(row && /AGENT_WORKFORCE_\* folders/.test(row.source), 'the TMPDIR row does not say where a temp folder of its own goes');
 });

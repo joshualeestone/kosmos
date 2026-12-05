@@ -322,21 +322,8 @@ function realAnchors(env, platform) {
      board's kosmos-* folders live there. The fixed ones still refuse /tmp, the account temp folders and their kosmos-* entries. */
   const fixed = platform === 'win32' ? [temp] : ['/tmp', '/private/tmp', '/var/tmp'];
   const sameFamily = (process.platform === 'win32') === (platform === 'win32');
-  /* kosmos#9942 (measured): a tester who follows the TMPDIR row and puts it inside the sandbox's moved HOME made that
-     HOME "hold" a real temp folder, and five more rows read real with it. A moved home away from the real install
-     (not at or around the profile, not at, around or inside a real folder or an account tree: the rule ownFolders
-     uses, without the temp folders, which are what is being decided) is the sandbox's too, so a temp folder strictly
-     inside it is not the caller's real one. Only the CALLER's are dropped: the fixed ones (/tmp, /private/tmp, /var/tmp,
-     the account's AppData\Local\Temp) always stay. Not checked against os.tmpdir(): run as a command, os.tmpdir() IS
-     this TMPDIR, so that check refused the very case this rule is for (review 1, measured from the command line). */
-  const homeVar = platform === 'win32' ? 'USERPROFILE' : 'HOME';
-  const clash = (d, x) => ['same', 'around', 'inside'].includes(relation(d, x, platform));
-  const movedHome = env[homeVar] && j.isAbsolute(String(env[homeVar])) && !['same', 'around'].includes(relation(env[homeVar], profile, platform))
-    && !real.some((rv) => clash(env[homeVar], rv)) && !trees.some((t) => clash(env[homeVar], t))
-    ? env[homeVar] : null;
   const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
-    .filter((t) => !SANDBOX_VARS.some((k) => env[k] && relation(t, env[k], platform) === 'inside'))
-    .filter((t) => !(movedHome && relation(t, movedHome, platform) === 'inside'));
+    .filter((t) => !SANDBOX_VARS.some((k) => env[k] && relation(t, env[k], platform) === 'inside'));
   const temps = [...new Set([...fixed, ...caller])];
   return { profile, real, trees, temp, temps };
 }
@@ -681,7 +668,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       const tmp = env[k];
       if (tmp && insideOwn(tmp, env, base, platform)) continue;
       flagged.push({ key: 'tmpdir:' + k, label: 'the temp folder its board writes in (' + k + ')', value: tmp || 'unset: the account\'s default',
-        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside the sandbox (inside one of its folders, or its moved HOME). Its agents, started by launchd, systemd or a Windows task, use the account\'s own temp folder whatever this says: the account rows above cover them' });
+        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside one of the sandbox\'s AGENT_WORKFORCE_* folders (or AGENT_WORKFORCE_HOME), not only inside a moved HOME, which cannot be told from a temp folder the shell already had (kosmos#9942). Its agents, started by launchd, systemd or a Windows task, use the account\'s own temp folder whatever this says: the account rows above cover them' });
     }
     /* Windows: gh and other tools keep sign-ins under APPDATA (gh: %APPDATA%\GitHub CLI). One left at the account's
        is the person's, whatever USERPROFILE says. (LOCALAPPDATA is judged by the update anchor's row: never move it
