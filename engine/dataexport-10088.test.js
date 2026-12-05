@@ -270,7 +270,10 @@ test('#10088: a worker that dies mid-file fails closed for that file, and never 
     const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: dies, backupscan: scan });
     assert.deepEqual(scanned, [], 'nothing was scanned on this thread');
     assert.ok(!files.has('Kosmos/workers/ada/notes.md'));
-    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /notes\.md: it could not be checked/);
+    const left = files.get('Kosmos/LEFT-OUT.txt').toString();
+    // The first file's worker died mid-file; after MAX_RESTARTS (two) more deaths the rest are not tried at all.
+    assert.match(left, /projects\/garden\/beds\.md: it could not be checked$/m, 'the first file: the died-mid-file sentence');
+    assert.match(left, /notes\.md: it could not be checked off the board\u2019s thread$/m, 'past the restarts: its own sentence');
   } finally { w.done(); }
 });
 
@@ -292,7 +295,7 @@ test('#10088: a worker that never answers is ended after the wait, and the downl
   try {
     const silent = stubWorker(w.root, "parentPort.on('message', () => {});");
     const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: silent, scanWaitMs: 50 });
-    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /it could not be checked/);
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /CLAUDE\.md: it could not be checked$/m, 'the first file waited, then was left out');
   } finally { w.done(); }
 });
 
@@ -302,5 +305,31 @@ test('#10088: LEFT-OUT.txt names the kind of credential replaced, never its valu
     const left = (await zipOf(w.input)).files.get('Kosmos/LEFT-OUT.txt').toString();
     assert.match(left, /workers\/ada\/notes\.md \([a-z][^)]*\)/);
     assert.ok(!left.includes(KEY));
+  } finally { w.done(); }
+});
+
+test('#10088: a worker that never says it is ready is one that cannot start: the files are scanned here, without waiting', async () => {
+  const w = world();
+  try {
+    const hung = path.join(w.root, 'hung-worker.js');
+    fs.writeFileSync(hung, "'use strict';\nsetInterval(() => {}, 1000);\n");   // loads, never says ready, never answers
+    const scanned = [];
+    const scan = Object.assign({}, require('./backupscan'), { scanFile: (rel, buf) => { scanned.push(rel); return require('./backupscan').scanFile(rel, buf); } });
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: hung, scanWaitMs: 50, backupscan: scan });
+    assert.ok(files.has('Kosmos/workers/ada/CLAUDE.md'), 'a file was left out because a worker never started');
+    assert.ok(scanned.length >= 2, 'the files were scanned on this thread: ' + scanned.length);
+  } finally { w.done(); }
+});
+
+test('#10088: started is called once, after the walk and before the first byte, and never for an export refused at the start', async () => {
+  const w = world();
+  try {
+    const seen = [];
+    await dataexport.writeExport(w.input, async () => { seen.push('put'); }, { started: () => seen.push('started') });
+    assert.equal(seen[0], 'started');
+    assert.equal(seen.filter((x) => x === 'started').length, 1);
+    const none = [];
+    await assert.rejects(dataexport.writeExport(w.input, async () => { none.push('put'); }, { started: () => none.push('started'), maxEntries: 1 }));
+    assert.deepEqual(none, [], 'an export too large for one zip started anyway');
   } finally { w.done(); }
 });

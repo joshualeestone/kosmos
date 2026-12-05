@@ -9238,11 +9238,10 @@ const server = http.createServer(async (req, res) => {
     EXPORT_IN_FLIGHT = true;
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
-    const put = (buf) => {
-      if (!started) { started = true; res.writeHead(200, headers); }
-      return zipPut(res, buf);
-    };
-    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now })
+    // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
+    const head = () => { if (!started) { started = true; res.writeHead(200, headers); } };
+    const put = (buf) => { head(); return zipPut(res, buf); };
+    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now, started: head })
       .then(() => { if (!res.writableEnded) res.end(); })
       .catch((err) => {
         if (!started && !res.headersSent) { refuseDownload(req, res, (err && err.said) ? err.message : 'the download could not be made', 409); return; }   // only the engine's own sentences reach the page

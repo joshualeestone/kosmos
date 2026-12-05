@@ -95,8 +95,10 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
       return new Promise((resolve) => {
         const id = ++next;
         const r = { resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) };
-        // No answer in time: as a worker that died mid-file (fails closed, counts as a restart).
-        r.timer = setTimeout(() => { if (waiting.has(id)) { online = true; fail(me); } }, waitMs);
+        /* No answer in time: a worker that said it was ready is one that died mid-file (fails closed, counts as a
+           restart); one that never said so never started, and the file is scanned here, as for a worker that cannot
+           start (review 7: forcing it online cost the wait on every large file, then left the rest out). */
+        r.timer = setTimeout(() => { if (waiting.has(id)) fail(me); }, waitMs);
         if (r.timer.unref) r.timer.unref();
         waiting.set(id, r);
         try { me.postMessage({ id, rel, buf }); } catch { waiting.delete(id); clearTimeout(r.timer); resolve(UNCHECKED); }
@@ -223,6 +225,9 @@ async function writeExport(input, put, deps = {}) {
   if (!c.ok) throw said(c.because);
   const over = tooLargeFor(c.files, (deps.maxEntries || MAX_ENTRIES) - 1, deps.maxBytes || MAX_BYTES, p.snap.MAX_FILE);   // one entry kept for LEFT-OUT.txt
   if (over) throw said(over);   // before the first byte, so the route refuses instead of cutting a download
+  /* Review 7: the route may send its head now. Before this the walk is all; after it, a run of skipped files writes
+     nothing, and a head held back until the first stored file can outlast the tunnel's wait for one. */
+  if (deps.started) deps.started();
   const now = deps.now ? deps.now() : new Date();
   const maxBytes = deps.maxBytes || MAX_BYTES;
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
