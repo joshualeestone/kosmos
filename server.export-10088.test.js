@@ -1,0 +1,101 @@
+'use strict';
+/* kosmos#10088: "Download my Kosmos", the two board routes, against a real sandboxed board.
+ *   GET /api/export/summary    what goes in, by folder, and what is left out
+ *   GET /api/export/download   the zip
+ * The person's only: an agent token and a cross-site request are refused on both. The zip itself is
+ * engine/dataexport-10088.test.js's; here it is read back by Python's zipfile, an independent reader, when present.
+ *
+ *   node --test server.export-10088.test.js
+ */
+require('./test-support/tmpscope');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-export-10088-')));
+process.env.HOME = SANDBOX;
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+for (const d of ['data', 'projects', 'workers', 'launch']) fs.mkdirSync(path.join(SANDBOX, d), { recursive: true });
+
+const { start, server, _setExportInputsForTest } = require('./server');
+
+const KEY = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
+const AGENT = path.join(SANDBOX, 'workers', 'ada');
+let base;
+
+test.before(async () => {
+  fs.mkdirSync(AGENT, { recursive: true });
+  fs.mkdirSync(path.join(SANDBOX, 'projects', 'garden'), { recursive: true });
+  fs.writeFileSync(path.join(AGENT, 'CLAUDE.md'), '# Ada\n');
+  fs.writeFileSync(path.join(AGENT, 'notes.md'), `key ${KEY} end\n`);
+  fs.writeFileSync(path.join(SANDBOX, 'projects', 'garden', 'beds.md'), 'three beds\n');
+  // The backup's own inputs read this computer's real provider folders; the route is tested on a world of its own.
+  _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'ada', dir: AGENT }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => {
+  _setExportInputsForTest(null);
+  try { server.close(); } catch { /* closed */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+function get(urlPath, headers = {}) {
+  return new Promise((resolve) => {
+    const u = new URL(base + urlPath);
+    const req = require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET', headers, agent: false }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', (err) => resolve({ status: 0, headers: {}, body: Buffer.alloc(0), err }));
+    req.end();
+  });
+}
+
+test('#10088: the summary lists the folders with counts and sizes', async () => {
+  const r = await get('/api/export/summary', { 'sec-fetch-site': 'same-origin' });
+  assert.equal(r.status, 200, r.body.toString());
+  const s = JSON.parse(r.body.toString());
+  const byName = Object.fromEntries(s.roots.map((x) => [x.name, x]));
+  assert.equal(byName.workers.files, 2);
+  assert.equal(byName.projects.bytes, 'three beds\n'.length);
+  assert.equal(s.tooLarge, null);
+});
+
+test('#10088: the download is a zip of the work, with the key masked', async () => {
+  const r = await get('/api/export/download', { 'sec-fetch-site': 'same-origin' });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['content-type'], 'application/zip');
+  assert.match(String(r.headers['content-disposition']), /attachment; filename="Kosmos-\d{4}-\d{2}-\d{2}\.zip"/);
+  assert.ok(r.body.includes(Buffer.from('three beds')), 'CONTROL: the project file is in the bytes');
+  assert.ok(!r.body.includes(Buffer.from(KEY)), 'the key is in the download');
+  let py = true;
+  try { execFileSync('python3', ['-I', '-c', 'import zipfile']); } catch { py = false; }
+  if (py) {
+    const out = execFileSync('python3', ['-I', '-c', 'import sys,zipfile,io; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; print("\\n".join(sorted(z.namelist())))'], { input: r.body }).toString();
+    assert.deepEqual(out.trim().split('\n'), ['Kosmos/LEFT-OUT.txt', 'Kosmos/projects/garden/beds.md', 'Kosmos/workers/ada/CLAUDE.md', 'Kosmos/workers/ada/notes.md']);
+  }
+});
+
+test('#10088: an agent token, or another website, is refused on both routes', async () => {
+  for (const p of ['/api/export/summary', '/api/export/download']) {
+    const agent = await get(p, { 'sec-fetch-site': 'same-origin', 'x-kosmos-agent-token': 'any' });
+    assert.notEqual(agent.status, 200, `${p} answered an agent token`);
+    assert.ok(!agent.body.includes(Buffer.from('three beds')), `${p} gave an agent the work`);
+    const cross = await get(p, { 'sec-fetch-site': 'cross-site' });
+    assert.notEqual(cross.status, 200, `${p} answered another website`);
+    assert.ok(!cross.body.includes(Buffer.from('three beds')), `${p} gave another website the work`);
+  }
+  assert.equal((await get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })).status, 200, 'CONTROL: the person is answered');
+});

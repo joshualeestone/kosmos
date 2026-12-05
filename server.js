@@ -7540,6 +7540,11 @@ function sendFileDownload(req, res, found, recheck) {
    says one thing and holds another). Refusals are refuseDownload's, so a browser never saves one as the zip; ?check=1
    is the page's look. Cross-site reads are refused (crossSiteRead), as the file download's are. */
 const ZIP_CHUNK = 1024 * 1024;
+/* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
+   backup's own (backuptick.inputsHere), a seam for the route's test. */
+let EXPORT_IN_FLIGHT = false;
+let exportInputs = () => require('./engine/backuptick').inputsHere();
+function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response
    timeout). Past this long with nothing taken, the download is ended. */
 let ZIP_STALL_MS = 120 * 1000;
@@ -9172,6 +9177,52 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['sec-fetch-site']) { sendJson(res, 200, { ok: true, key: null, needed: false }); return; }
       sendJson(res, 200, { ok: true, key: boardauth.mintDownloadKey(target) });   // sendJson answers no-store
     }).catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
+    return;
+  }
+  /* kosmos#10088: "Download my Kosmos" (engine/dataexport.js). GET /api/export/summary is what the page shows first: what
+     goes in, by folder, with sizes, and what is left out. GET /api/export/download is the zip, streamed with no
+     content-length (a masked file changes size; a cut zip has no central directory and does not open). Both are the
+     person's: refused to a request presenting an agent token, and cross-site (crossSiteRead). One export at a time. */
+  if (pathname === '/api/export/summary' && req.method === 'GET') {
+    if (presentedAgentToken(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
+    let input;
+    try { input = exportInputs(); } catch { input = null; }
+    if (!input) { sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }); return; }
+    require('./engine/dataexport').summary(input)
+      .then((s) => sendJson(res, s.ok ? 200 : 409, s))
+      .catch(() => sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }));
+    return;
+  }
+  if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (presentedAgentToken(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
+    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
+    if (isDownloadCheck(req)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+    let input;
+    try { input = exportInputs(); } catch { input = null; }
+    if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
+    const headers = {
+      'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
+      'content-disposition': attachmentDisposition('Kosmos-' + new Date().toISOString().slice(0, 10) + '.zip'),
+      'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
+    };
+    if (req.method === 'HEAD') { res.writeHead(200, headers); res.end(); return; }
+    EXPORT_IN_FLIGHT = true;
+    let started = false;
+    const put = (buf) => {
+      if (!started) { started = true; res.writeHead(200, headers); }
+      return zipPut(res, buf);
+    };
+    require('./engine/dataexport').writeExport(input, put)
+      .then(() => { if (!res.writableEnded) res.end(); })
+      .catch((err) => {
+        if (!started && !res.headersSent) { refuseDownload(req, res, String((err && err.message) || 'the download could not be made'), 409); return; }
+        if (!res.destroyed) res.destroy();
+      })
+      .finally(() => { EXPORT_IN_FLIGHT = false; });
     return;
   }
   if (pathname === '/api/board-nonce' && req.method === 'POST') {
@@ -34710,7 +34761,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, _moveHandoffDepsForTest: moveHandoffDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test
-  _setZipStallForTest, _setZipLimitForTest, zipPut, // kosmos#6724: the folder zip's one-write-at-a-time sender, and its stall timeout for a test
+  _setExportInputsForTest /* kosmos#10088 */, _setZipStallForTest, _setZipLimitForTest, zipPut, // kosmos#6724: the folder zip's one-write-at-a-time sender, and its stall timeout for a test
   _setDownloadStallForTest, // kosmos#6734: the download's stall timeout, for its test
   parseByteRange, // kosmos#6805: the Range parser, for its test
   _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload, // kosmos#7686: never a second head, for its test
