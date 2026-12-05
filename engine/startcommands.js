@@ -408,9 +408,12 @@ function gitBashUnprotected(v, env = process.env, real = (p) => { try { return f
   // <root>\usr\bin\bash.exe or <root>\bin\bash.exe is an install's root; a bash elsewhere (System32's) is its own folder.
   const root = /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : /[\\/]bin$/i.test(dir) ? w.dirname(dir) : dir;
   const clean = (p) => w.normalize(p).replace(/[\\/]+$/, '').toLowerCase();
+  /* Review 3: only the Program Files folders. System32 and SysWOW64 have user-writable subfolders (Tasks, spool\drivers
+     \color, measured with icacls), and System32\bash.exe is WSL's, whose start files the person can edit; both are
+     reported. An env value counts only when it is named Program Files or Program Files (x86) (a user-level setx of
+     ProgramFiles to some writable folder must not make it protected); a whole drive never does. */
   const safe = [envGet(env, 'ProgramFiles'), envGet(env, 'ProgramFiles(x86)'), envGet(env, 'ProgramW6432'), 'C:\\Program Files', 'C:\\Program Files (x86)']
-    .concat([envGet(env, 'SystemRoot') || 'C:\\Windows'].flatMap((s) => [w.join(s, 'System32'), w.join(s, 'SysWOW64')]))
-    .filter((s) => typeof s === 'string' && s && !/^[A-Za-z]:[\\/]*$/.test(s))   // a whole drive is no protected folder
+    .filter((s) => typeof s === 'string' && s && !/^[A-Za-z]:[\\/]*$/.test(s) && /^program files(?: \(x86\))?$/i.test(w.basename(s.replace(/[\\/]+$/, ''))))
     .flatMap((s) => [clean(s), clean(real(w.normalize(s)))]);
   const under = (p) => safe.some((s) => p === s || p.startsWith(s + '\\'));
   return under(clean(root)) && under(clean(real(w.normalize(root)))) ? null : root;
@@ -1230,11 +1233,16 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
         if (root) unsafe.push(`the bash every hook runs in (${k} ${v}) is installed in ${root}, which Kosmos cannot protect: its programs, libraries and start files there cannot all be named; use a Git installed under Program Files, or remove the setting`);
       }
     }
-    /* Review 2: the same variable set in the Windows user environment (what Claude Code's docs suggest for a Git that is
-       not in the default place) reaches every agent too, through its launch environment, which is the board's. */
-    const fromEnv = envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH');
-    const envRoot = gitBashUnprotected(fromEnv);
-    if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
+    /* Review 2/3: the same variable set in the Windows environment (what Claude Code's docs suggest for a Git that is not
+       in the default place) reaches every agent too. An agent runs as a scheduled task, which gets the logon environment
+       Windows builds from the registry, not the board's: so both the board's and the person's logon environment
+       (childenv.winPersonEnv, the registry's system and user values, as a task would get them) are checked. */
+    let personEnv = {};
+    try { personEnv = require('./childenv').winPersonEnv(process.env) || {}; } catch { personEnv = {}; }
+    for (const fromEnv of new Set([envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH'), envGet(personEnv, 'CLAUDE_CODE_GIT_BASH_PATH')])) {
+      const envRoot = gitBashUnprotected(fromEnv);
+      if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
+    }
   }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
      take the agent's own work away: named instead. */
