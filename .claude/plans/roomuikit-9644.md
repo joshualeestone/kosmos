@@ -272,3 +272,5 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   the archive opening again, so a Back no list took never jumps a later list. The order risk itself (the flag set after the
   new list's onAppear) stays the weakest premise of piece 3: the archive check measures it on one simulator. NIT fixed:
   deleting the words with the field open goes to the newest post (as the old list's rebuild did), once.
+- Round 5 (blind, 04:32): no behaviour bug, every assertion can fail for the right reason. NIT fixed: the "room-list-uikit
+  still exists" assertion moved right after typing, so it is the one the old code fails. Converged.
