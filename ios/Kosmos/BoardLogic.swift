@@ -862,6 +862,9 @@ enum Board {
     // kosmos#7957: a room whose keyboard hold has placed the list by id and then drew no post is opened again at its newest. Only
     // on the room on screen with posts to show, never in a search or under a person's scroll; twice at most until posts draw again.
     static let roomBlankLook: Double = 1.0
+    // kosmos#9644 review 1: the look after a room's posts first arrive waits past the opening retries (they run to 2.3 s,
+    // RoomView.endRetries), so an open still settling is not rebuilt; well before the 10 s give-up (blankRingGivesUp).
+    static let roomArrivalLook: Double = 2.5
     static func roomBlankRebuilds(visible: Bool, searching: Bool, scrolling: Bool, drawn: Int, posts: Int, rebuilds: Int) -> Bool {
         visible && !searching && !scrolling && drawn == 0 && posts > 0 && rebuilds < 2
     }
