@@ -41,7 +41,13 @@ The agent doing the second write is told nothing. This tells it, at the write.
 - Telling a writer Kosmos cannot name (a person's own Claude): nothing to compare against, noteWrite records nothing.
 - Windows in this change: engine/kosmos-report-hook.js cancels the keep answer unread on purpose (kosmos#8014: a body
   left unread crashed node on exit, and a stalled body must not hold an edit). Reading it needs its own bounded read and
-  its own spawn tests; filed as a follow-up card.
+  its own spawn tests; filed as kosmos#9976.
+
+## Which Claude Code accepts it
+Measured in the binaries, not the docs: every Claude Code build on this Mac (2.1.331, 2.1.332, 2.1.334, 2.1.335,
+2.1.336, 2.1.337) has `additionalContext` among the optional fields of its PreToolUse hook output schema, beside
+permissionDecision. Earlier builds, and what one would do with the field, were not measured. The JSON carries no
+permissionDecision, so it asks for no change to whether the edit goes ahead.
 
 ## Weakest part, named
 Claude Code puts a PreToolUse additionalContext "alongside the tool result", per its hooks docs: the model reads it

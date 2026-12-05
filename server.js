@@ -13790,8 +13790,9 @@ const server = http.createServer(async (req, res) => {
         const undo = require('./engine/undo');
         const kept = undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
-           looked up only for a file inside a project). After the answer, so the hook (which waits at most 3 s, before
-           the edit) never waits on it. */
+           looked up only for a file inside a project). The record is written after the answer, so the hook (which waits at
+           most 3 s, before the edit) never waits on that write. kosmos#9950: with as=hook the answer itself first reads
+           the project's record, and looks the writer up when another agent's entry for the file is recent. */
         /* kosmos#8320: when the call carries an agent token, that token ALONE names the writer, board token or not.
            Every agent launched with a token sends it (the Codex, Gemini, Grok and Antigravity bridges and Claude's
            hook alike), so their edits in a project folder are recorded even though only Claude's session ids are
