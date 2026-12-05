@@ -39,3 +39,15 @@
   two seeds; a second e2e arm would test the same lines again.
 - NIT (declined, stated): two seeds differing only in case share a name; emails are case-insensitive in practice.
 No BLOCKER, so round 2 is the final whole-branch read (review rule 4).
+### Round 2 (Opus, blind, whole branch, the final read): no BLOCKER, one WARNING, four NITs, all fixed
+- WARNING (fixed, older than this branch but made likelier by it): a register refused by a certificate limit told the
+  operator "another seed carries on now". The tool cannot tell one name's limit from the whole domain's, and per-seed
+  names spend more of the domain's. The message now says it cannot tell which, and that the domain's limit would refuse
+  another seed too. Test asserts the new sentence.
+- NIT (fixed): the ledger said every run gets a new name; one seed rerunning one build reuses its own.
+- NIT (fixed): the name-rule loop could not fail (length is fixed, only the seed varied); it now varies the sha across
+  every hex digit and says the length is fixed by construction.
+- NIT (fixed): "two seeds never meet" is now "in practice never meet" (24 bits).
+- NIT (no change): the case and spaces assertion re-checks a trim start() already does; kept as a pin of the helper.
+Loop ends here: no BLOCKER at the whole-branch read (review rules 1 and 4). Every finding of both rounds is fixed or
+declined with its reason above; the proof records converged: false, since round 2 was not clean.
