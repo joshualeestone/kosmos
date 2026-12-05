@@ -301,7 +301,15 @@ function realAnchors(env, platform) {
      itself, and everything else in AppData, stays an account tree. Mac and Linux keep temp outside these trees. */
   const temp = platform === 'win32' ? j.join(profile, 'AppData', 'Local', 'Temp') : null;
   /* every temp folder the real board writes in: Windows' account temp folder; os.tmpdir() and /tmp elsewhere. */
-  const temps = platform === 'win32' ? [temp] : [...new Set([os.tmpdir(), '/tmp'])];
+  /* Fixed ones always count. The caller's own (os.tmpdir() on a host of the same family, TEMP, TMP, TMPDIR) count
+     too, since a board started from this environment writes there (a company C:\Temp, pam_tmpdir's /tmp/user/<uid>),
+     except one at or inside a sandbox variable: a tester who points TMPDIR into the sandbox does not make the sandbox
+     a temp folder. The fixed ones still refuse /tmp, the account temp folders and their kosmos-* entries. */
+  const fixed = platform === 'win32' ? [temp] : ['/tmp', '/private/tmp', '/var/tmp'];
+  const sameFamily = (process.platform === 'win32') === (platform === 'win32');
+  const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
+    .filter((t) => !SANDBOX_VARS.some((k) => env[k] && ['same', 'inside'].includes(relation(t, env[k], platform))));
+  const temps = [...new Set([...fixed, ...caller])];
   return { profile, real, trees, temp, temps };
 }
 /* kosmos#10018 (Homer's rule): the real board and its agents keep live folders directly in the temp folder, every one
@@ -316,10 +324,20 @@ function inProductTemp(d, anchors, platform) {
     /* A Mac's real temp folder is the account's /var/folders/<a>/<b>/T, whatever TMPDIR the caller has (os.tmpdir()
        follows TMPDIR); the board started by launchd uses that one. Read it from the path itself, so no process runs.
        A folder at or around /var/folders/<a>/<b> is around one. */
-    const s = String(d).replace(/\/+$/, '');
-    if (/^(\/private)?\/var\/folders(\/[^/]+){0,2}$/.test(s)) return true;
-    const m = s.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T(?=\/|$)/);
-    if (m) temps.push(m[0]);
+    /* Every spelling of the path: as given, tidied (// and /./), and with its links followed on the host it judges;
+       the disk ignores case, so the pattern does too. */
+    const given = String(d);
+    const forms = [given, path.posix.normalize(given), platform === process.platform ? realFromNearest(given) : given]
+      .map((f) => String(f).replace(/\/+$/, '') || '/');
+    for (const s of forms) {
+      if (/^(\/private)?\/var\/folders(\/[^/]+){0,2}$/i.test(s)) return true;
+      const m = s.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T(?=\/|$)/i);
+      if (m) {   // judged on this spelling itself: a link to a folder not made yet resolves only as far as the link
+        const first = s.slice(m[0].length).split('/').filter(Boolean)[0];
+        if (first === undefined || /^(kosmos-|tmux-)/i.test(first)) return true;
+        temps.push(m[0]);
+      }
+    }
     temps.push('/tmp', '/private/tmp', '/var/tmp');
   }
   /* kosmos-* is the board's; tmux-* is the default tmux socket folder (tmux-<uid>), where the real server lives. */
@@ -562,6 +580,16 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const real = rootsFor(withoutSandbox(env), platform, accountProfile()).find((x) => x.key === 'data');
     try { return Boolean(real) && fs.statSync(real.value).isDirectory(); } catch { return false; }
   })();
+  /* Windows: gh and Git Credential Manager keep sign-ins in the account's Credential Manager, which no folder moves. The
+     counterpart of the Mac Keychain and Linux keyring rows: a sandbox under the same account uses the person's. */
+  if (sandboxed && platform === 'win32' && accountHasInstall) {
+    flagged.push({ key: 'credman', label: 'the sign-ins this account keeps in Windows Credential Manager (gh, Git Credential Manager)', value: 'the real ones',
+      source: 'the same account: Credential Manager belongs to the account, not to a folder; run the sandbox as another account to separate them' });
+  }
+  /* Judging Windows from a Mac or Linux host cannot read the sandbox's folders, so its links are not walked. */
+  if (sandboxed && platform === 'win32' && process.platform !== 'win32') {
+    unknown.push({ key: 'link-host', label: 'links in the sandbox\'s sign-in places', value: 'not read', source: 'a Windows sandbox judged from another computer: its folders can only be read on Windows' });
+  }
   if (sandboxed && platform === 'linux' && accountHasInstall) {
     flagged.push({ key: 'account', label: 'what this account shares with every board it runs (the keyring over D-Bus, /run/user/<uid>, ~/.ssh)', value: 'the real ones',
       source: 'the same account: found from the uid, not the environment; run the sandbox as another account to separate them' });
