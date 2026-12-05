@@ -8066,7 +8066,8 @@ function oneLinePlain(x) {
 }
 const TASK_MESSAGE_TO_MAX = 10;   // #7408: how many agents one task message may name with --to
 /* #6359: `kind` 'built' is a built mark's answer (`kosmos task built`): a kept line there is the built notice, not a
-   message the marker sent. The same mark again tells nobody, and a new note replaces the kept notice, so the marker is
+   message the marker sent. The same mark again tells nobody (whether it recorded nothing, or was recorded because new
+   input had arrived since the mark, kosmos#9945: `sameAgain`), and a new note replaces the kept notice, so the marker is
    not told not to send it again. */
 function taskMessageSummary(delivered, assigned, kind) {
   const plain = oneLinePlain;
@@ -30498,11 +30499,15 @@ const server = http.createServer(async (req, res) => {
       if (out.changed) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }
       let delivered = null;
       let summary = null;
-      /* #6330: an agent's new mark (not a clear, not the same mark again) tells the people the work goes to, through the
+      /* #6330: an agent's new mark (not a clear, not the same mark again, recorded or not) tells the people the work goes to, through the
          task-message valve (AGENT_WORKFORCE_TASK_MSG_CAP, 0 = switched off). The mark is recorded by now, so nothing in
          here may fail it: every step after the mark answers 200. */
       // kosmos#8934 review 4: a mark that changed only what it waits on is not new work, so nobody is told of it again.
-      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true) {
+      /* kosmos#9945 review 3: nor is the same mark again that was recorded only because new input had arrived since the
+         mark (`sameAgain`): it restamps the mark, which clears the row's "New input", and is told like a wait-only
+         correction, to nobody. Everything a wait-only mark still does (the breaker's count and the holders' instruction
+         re-sync above, the answer below) it does too. */
+      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && out.sameAgain !== true) {
         // tellBuiltMark can throw only before any line goes (each line's own step catches), so its throw alone is "nobody was told".
         let told = null;
         try {
@@ -30564,7 +30569,7 @@ const server = http.createServer(async (req, res) => {
       // kosmos#8934 review 4, and review 8: not for work the mark says waits on a review or a release, which is not
       // waiting for the person's check (the notice's own words).
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {
-        try {
+        if (out.sameAgain !== true) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
           const pj = projects.get(id, roster);
           phonenotify.happened({ kind: 'ready', id: 'built:' + id + ':' + taskBuilt[2] + ':' + Date.now(),
             agent: card.name || card.sessionName, session: card.sessionName, project: pj ? pj.name : null, levelProjectId: id });   // #7210, board-only
@@ -30594,7 +30599,8 @@ const server = http.createServer(async (req, res) => {
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same
       // task send none.
       if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && card) {   // kosmos#8934 review 4
-        promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
+        // kosmos#9945 review 3: nor for the same mark again, recorded only because new input arrived since the mark.
+        if (out.sameAgain !== true) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
       }
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });

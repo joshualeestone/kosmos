@@ -1176,7 +1176,9 @@ function withoutBuilt(t) {
  *                          A mark that drops the fingerprint keeps the dropped file here (withdrawn, review 1); a clear
  *                          drops it
  * The same mark again (same marker, same note, same fingerprint and file path, and since #8307 the same checkers and the
- * same replaced file) records nothing (`changed: false`). `refusePersonMark` refuses a
+ * same replaced file) records nothing (`changed: false`), unless new input has arrived on the task since the mark
+ * (kosmos#9945, builtInputSinceOf): then it is recorded as a mark is, `builtAt` restamped and a built row written, and
+ * the answer carries `sameAgain: true` so the route tells nobody of work that did not change. `refusePersonMark` refuses a
  * change to a mark the person made, checked inside the write (review round 9: it was read before it). A closed
  * task is refused: closing already cleared the mark.
  */
@@ -1228,6 +1230,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
   let waits = '';   // kosmos#8934: what the mark leaves it waiting on, worked out inside the write
   let waitsOnly = false;   // review 4: only what it waits on changed
+  let sameAgain = false;   // kosmos#9945 review 3: the same mark again, recorded only because new input arrived since the mark
   let correction = false;   // review 5/6: the marker's own mark with only a value or none
   try {
     projects.mutate(projectId, (p) => {
@@ -1267,7 +1270,9 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         throw NO_WRITE;
       }
       /* The same mark again (same marker, same note, same fingerprint) changes no field and records nothing (review round 3: a looping
-         agent re-marking wrote a history line each time), and writes nothing (review round 15). */
+         agent re-marking wrote a history line each time), and writes nothing (review round 15). One exception, decided
+         where the same mark is found below (kosmos#9945): with new input on the task since the mark it is recorded once,
+         and the next same mark, with no input since that one, is a no-op again. */
       /* #6330 slice 2: the fingerprint describes the deliverable, so another agent's mark without one (the checker's,
          review 3) keeps it; its sender's own mark without one drops it (review 5), as above. */
       /* The person's mark keeps it (they did not change the file); an unnamed agent's drops it, as it cannot be told
@@ -1461,6 +1466,10 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         let inputSince = null;
         try { inputSince = builtInputSinceOf(t, taskchat.read(projectId, t.number) || []); } catch { inputSince = null; }
         if (!inputSince) { same = true; changed = t; throw NO_WRITE; }
+        /* Review 3: recorded, but not new work. The answer says so (`sameAgain`), and the built route tells nobody of
+           it, as it tells nobody of a wait-only correction: two agents writing on a task would otherwise be told of the
+           same unchanged mark every round. */
+        sameAgain = true;
       }
       const stamp = new Date().toISOString();
       const earlier = t.builtAt ? (Array.isArray(t.builtWho) ? t.builtWho : []) : [];
@@ -1561,7 +1570,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   // kosmos#8934 review 5: a correction of only the wait writes no second "marked it built" line; the row shows the wait.
   if (!waitsOnly) taskchat.record(projectId, changed.number, { kind: 'built', by: who, ...(isPerson ? { person: true } : {}), ...(said ? { note: said } : {}) });
   /* kosmos#8307: `replaced` only when this mark replaced a file, so the notice can say so and reach its checkers. */
-  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}) };
+  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}), ...(sameAgain ? { sameAgain: true } : {}) };
 }
 
 /** Take the built mark off (the work turned out not to be done). A task with no mark records nothing. */
@@ -3390,7 +3399,9 @@ function lastActivityOf(projectId, task, readAlready) {
  * caller, which is what the board's looser comparison (server.js sameAgentName, by key) needs to know.
  *
  * A message that only acknowledges (review 1: the person's bare "thanks") is not new input either, by the check the
- * rooms already use (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
+ * rooms already use. So a one-word agreement from the person ("yes", "ok", "thanks") is treated as an acknowledgement
+ * and does not count, even when it answers a question the builder asked after its mark: that is the board's existing
+ * check, taken as it is (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
  * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
  * closed, has none.
  */
