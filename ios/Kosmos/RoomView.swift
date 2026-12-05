@@ -1016,7 +1016,8 @@ struct RoomView: View {
             // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
             // rowsPart is the old list's note of which rows it last drew (live or archive); it is flipped only while that list
             // is alive, so it is set again here for the list that is coming (review 7).
-            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false }   // the new list reads its own top
+            // pendingCount is kept by whichever list is showing; the one coming in starts from the sends there are now.
+            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count }   // the new list reads its own top
             .onChange(of: archiveShown != nil) { shown in
                 // Only when this list was (or will be) the one showing: under a filtering search the old list is already up
                 // and its own handler places the reader (review 9).

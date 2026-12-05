@@ -209,3 +209,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   it). Deferred to a follow-up card: VoiceOver focus after a reply jump on the new list (the `.accessibilityFocused`
   binding sits in a hosted cell outside RoomView's tree, so the move may do nothing; reasoned, not measured), the
   `heldByFocus` reset in `toRow`, and the double build on a swap (accepted as R3).
+- Round 2: the send count each list compares against is reset to the sends there are now on every swap, so the list
+  coming in neither skips nor repeats the newest-jump for the next send. Deferred: UI checks for the archive, search and
+  the reply jump (slice 2 adds the first two; the reply jump stays as R3); a jump to a post not loaded flashes without a
+  scroll, as the old list's "not loaded keeps the jump's own behaviour".
