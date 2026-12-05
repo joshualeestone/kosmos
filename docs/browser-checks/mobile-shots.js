@@ -3441,7 +3441,8 @@ const SCREENS = [
       .map((r) => ({ all: r.textContent, why: (r.querySelector('.tsk-unbuild').closest('.why') || {}).textContent || '', meta: (r.querySelector('.meta') || {}).textContent || '' })));
     const withInput = rows.filter((r) => /Price list for the spring catalogue/.test(r.all));
     const idle = rows.filter((r) => /Order form for the back page/.test(r.all));
-    if (rows.length !== 2 || withInput.length !== 1 || idle.length !== 1) throw new Error('tasks-builtinput-9945: not the two rows meant: ' + JSON.stringify(rows.map((r) => r.why)));
+    // Only this screen's own two tasks, by the titles it added: another built row on the board is not this screen's to count.
+    if (withInput.length !== 1 || idle.length !== 1) throw new Error('tasks-builtinput-9945: not the two rows meant: ' + JSON.stringify(rows.map((r) => r.why)));
     const a = withInput[0], b = idle[0];
     if (!/ New input 10 minutes ago\. Undo$/.test(a.why) || !/new input since built/.test(a.meta)) throw new Error('tasks-builtinput-9945: the row with new input says ' + JSON.stringify([a.why, a.meta]));
     if (/New input/i.test(b.why) || /new input/i.test(b.meta) || !b.why.endsWith(' Undo')) throw new Error('tasks-builtinput-9945: the idle row says ' + JSON.stringify([b.why, b.meta]));

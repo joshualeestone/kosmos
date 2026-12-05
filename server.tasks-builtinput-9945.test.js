@@ -220,8 +220,26 @@ test('the same mark again after another agent\'s message is recorded, clears the
   projects.addAgent(p.id, 'april', board.agents);
   const at = { id: p.id, n: tasks.create(p.id, { sentence: 'Ship the thing', who: 'april' }, board.agents).number };
   const builtRows = () => taskchat.read(at.id, at.n).filter((e) => e.kind === 'built').length;
+  /* Review 4: the phone buzz and the community prompt are watched where the route hands them over: phonenotify.happened
+     (the `ready` event) and communitytaskdone.promptOnTaskDoneAsync (the prompt runs after the 200, on its own chain,
+     so it is waited for). Both are the board's own module objects, put back in `finally`. */
+  const phonenotify = require('./engine/phonenotify');
+  const communitytaskdone = require('./engine/communitytaskdone');
+  const realHappened = phonenotify.happened;
+  const realPrompt = communitytaskdone.promptOnTaskDoneAsync;
+  const buzzes = [];
+  const prompts = [];
+  phonenotify.happened = (ev) => { buzzes.push(ev); };
+  communitytaskdone.promptOnTaskDoneAsync = async (o) => { prompts.push({ trigger: o.trigger, taskNumber: o.taskNumber, session: o.session }); return null; };
+  const mine = (list) => list.filter((x) => x && (x.kind === 'ready' ? String(x.id).startsWith('built:' + at.id + ':' + at.n + ':') : Number(x.taskNumber) === at.n && x.session === 'rex'));
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await tick(); };   // the prompt's chain, after the answer
+  try {
   const first = await mark(at, 'rex', { note: 'first cut' });
+  await settle();
   assert.equal(first.changed, true);
+  assert.equal(mine(buzzes).length, 1, 'CONTROL: a new mark did not ask for the ready buzz: ' + JSON.stringify(buzzes));
+  assert.equal(mine(prompts).length, 1, 'CONTROL: a new mark did not ask for the community prompt: ' + JSON.stringify(prompts));
+  assert.equal(mine(prompts)[0].trigger, 'built');
   assert.ok(Array.isArray(first.delivered) && first.delivered.length >= 1, 'premise: a new mark tells the holder: ' + JSON.stringify(first));
   const idle = await mark(at, 'rex', { note: 'first cut' });
   assert.equal(idle.changed, false, 'CONTROL: the same mark with no input since it is not recorded');
@@ -231,8 +249,13 @@ test('the same mark again after another agent\'s message is recorded, clears the
   const markAt = (await rowOf(at)).builtAt;
   const rowsBefore = builtRows();
   await tick();
+  buzzes.length = 0;
+  prompts.length = 0;
   const again = await mark(at, 'rex', { note: 'first cut' });
+  await settle();
   assert.equal(again.changed, true, 'the same mark after new input was not recorded: ' + JSON.stringify(again));
+  assert.equal(mine(buzzes).length, 0, 'the same mark again asked for a ready buzz: ' + JSON.stringify(buzzes));
+  assert.equal(mine(prompts).length, 0, 'the same mark again asked for a community prompt: ' + JSON.stringify(prompts));
   assert.equal('delivered' in again, false, 'the same mark again told someone: ' + JSON.stringify(again.delivered));
   assert.equal('summary' in again, false, 'the same mark again said it told someone: ' + JSON.stringify(again.summary));
   const after = await rowOf(at);
@@ -245,8 +268,12 @@ test('the same mark again after another agent\'s message is recorded, clears the
   await tick();
   const changed = await mark(at, 'rex', { note: 'second cut, price fixed' });
   assert.equal(changed.changed, true);
+  await settle();
   assert.ok(Array.isArray(changed.delivered) && changed.delivered.length >= 1, 'CONTROL: a changed note told nobody: ' + JSON.stringify(changed));
+  assert.equal(mine(buzzes).length, 1, 'CONTROL: a changed note did not ask for the ready buzz');
+  assert.equal(mine(prompts).length, 1, 'CONTROL: a changed note did not ask for the community prompt');
   assert.equal('builtInputAt' in (await rowOf(at)), false);
+  } finally { phonenotify.happened = realHappened; communitytaskdone.promptOnTaskDoneAsync = realPrompt; }
 });
 
 test('without ?view=tasks no row carries the field (the View-all door and the CLI do not pay for it)', async () => {
