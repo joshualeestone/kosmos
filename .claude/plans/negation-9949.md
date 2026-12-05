@@ -12,7 +12,8 @@ Lines written the usual way ("Nothing is broken", "No bugs today") were already 
 ## Decision
 Rewrite the answered span to "nothing wrong" before classifying only when (a) the label is made of a closed set of
 words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
-(c) nothing follows but scope words or another such answered question. Every other item scores exactly as on main.
+(c) nothing comes before the label, and nothing follows the answer but scope words or another such answered
+question. Every other item scores exactly as on main.
 
 Rejected, in the order tried:
 - A label-length cap with a wh-question exclusion. Review 1: it dropped "Is the crash fixed? No." and "Upload broken:
@@ -35,4 +36,5 @@ Weakest part: whether Splinter's four lines of 2026-12-04 were bare answers (fix
 - This computer's stored reports (31 files, 189 items): 0 flip. Both nothing-is-broken items there have more after
   the answer and stay candidates (see Cost). The collected store needs a token this computer does not have.
 - Controls: every below-the-bar fixture clears the bar on main; the timing guard is red on the first pattern
-  (506.7 ms vs 16) and with the depth cap removed (417 ms vs 16).
+  (506.7 ms vs 16), with the depth cap removed (326.8 vs 85.3 ms on the doubling check), and with `\s*` back after
+  the delimiter on one run of 40000 newlines (777.1 ms vs 16).

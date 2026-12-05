@@ -114,15 +114,16 @@ const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|
 /** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
  *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
  *  above only looks back from a problem word, so such an item was a candidate for "names something to change or fix
- *  (broken)". The answered span is rewritten to "nothing wrong" ONLY when nothing follows it but scope words
- *  (ANSWER_SCOPE) or another such answered question. Any other words after the answer leave the item exactly as written:
- *  the label's problem word is what keeps "Is anything broken? No. Sync lags." a candidate, since "lags" is no
- *  problem word of its own.
+ *  (broken)". The answered span is rewritten to "nothing wrong" ONLY when nothing comes before the label and nothing
+ *  follows the answer but scope words (ANSWER_SCOPE) or another such answered question. Any other words, on either
+ *  side, leave the item exactly as written: the label's problem word is what keeps "Is anything broken? No. Sync
+ *  lags." and "The board is sluggish. Is anything broken? No." candidates, since neither gap holds a problem word.
  *
  *  The label must be made only of ASKS_PROBLEM and ASKS_GLUE words and hold a problem word, so a label that names a
  *  subject or asks whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken:
- *  nothing in the logs."). The first such label in an item decides; at most four are followed, so an item is scanned
- *  at most four times. feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
+ *  nothing in the logs."). The first such label in an item decides. A chain of answered questions is followed four
+ *  deep; a longer chain is left as written (the safe side), which bounds the work at four passes over the item.
+ *  feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
 const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
   'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
   'regression', 'regressions', 'blocker', 'blockers']);
@@ -131,7 +132,7 @@ const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
 /** Content words allowed after the answer (stop-words are already gone): "None so far.", "Nothing that I hit today." */
 const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing']);
-const LABEL_ANSWERED = /(^|[.;!?\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
+const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
   return w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
@@ -144,7 +145,8 @@ function rewriteAnsweredLabels(item, depth) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
     const restWords = tokens(rest.split(' nothing wrong').join(' '));   // a later answered question, already rewritten
-    return [...restWords].every((w) => ANSWER_SCOPE.has(w)) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
+    const onlyScope = (words) => [...words].every((w) => ANSWER_SCOPE.has(w));
+    return onlyScope(tokens(s.slice(0, m.index))) && onlyScope(restWords) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
   }
   return s;
 }
