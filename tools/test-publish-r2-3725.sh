@@ -243,19 +243,20 @@ if [ "$rc" -eq 0 ] && grep -qE '^PUT setup\.ps1 \| cache-control=no-cache;if-mat
   pass "#7883 a re-promote pins setup.ps1 and its sidecar to what it read (If-Match)"
 else fail "#7883 re-promote pins: rc=$rc $(grep '^PUT setup' "$FAKE/.calls") $(tail -1 "$TMP/out")"; fi
 # kosmos#7890: the promote reads setup.ps1 and its sidecar back through the SITE's address too, not only the bucket's.
-if [ "$(grep -c 'served OK: fake:setup\.ps1 ' "$TMP/out")" -eq 2 ] && [ "$(grep -c 'served OK: fake:setup\.ps1\.sha256 ' "$TMP/out")" -eq 2 ]; then
+if grep -qF 'served OK: fake:setup.ps1 ' "$TMP/out" && grep -qF 'served OK: fake:setup.ps1.sha256 ' "$TMP/out" \
+   && grep -qF 'served OK: fake-site:https://installkosmos.com/setup.ps1 ' "$TMP/out" && grep -qF 'served OK: fake-site:https://installkosmos.com/setup.ps1.sha256 ' "$TMP/out"; then
   pass "#7890 a promote reads setup.ps1 and its sidecar back from the bucket AND the site"
 else fail "#7890 served reads: $(grep 'served OK: fake:setup' "$TMP/out")"; fi
 # ...and a site that does not serve them (its redirect missing) fails the promote, with no installer=published line.
 # (Their own approval log, so the counts below stay about the promotes they name.)
 : > "$TMP/alog-site"
 KOSMOS_PUBLISH_R2_FAKE_SITE_404=setup.ps1 ALOG="$TMP/alog-site" promote; rc=$?
-if [ "$rc" -ne 0 ] && grep -qF "fake-site:setup.ps1 serves status 404" "$TMP/out" \
-   && [ "$(grep -c 'approval=given' "$TMP/alog-site")" -eq 1 ] && [ "$(grep -c 'installer=published' "$TMP/alog-site")" -eq 0 ]; then
+if [ "$rc" -ne 0 ] && grep -qF "fake-site:https://installkosmos.com/setup.ps1 serves status 404" "$TMP/out" && grep -qF "fix the site's redirect" "$TMP/out" \
+   && [ "$(grep -c 'approval=given' "$TMP/alog-site")" -eq 1 ] && [ "$(grep -c 'promoted=yes' "$TMP/alog-site")" -eq 1 ] && [ "$(grep -c 'installer=published' "$TMP/alog-site")" -eq 0 ]; then
   pass "#7890 a site that does not serve setup.ps1 fails the promote, and installer=published is not logged"
 else fail "#7890 site 404: rc=$rc log=[$(cat "$TMP/alog-site")] $(tail -2 "$TMP/out")"; fi
 KOSMOS_PUBLISH_R2_FAKE_SITE_404=setup.ps1.sha256 ALOG="$TMP/alog-site" promote; rc=$?
-if [ "$rc" -ne 0 ] && grep -qF "fake-site:setup.ps1.sha256 serves status 404" "$TMP/out"; then pass "#7890 so does a site that does not serve its sidecar"
+if [ "$rc" -ne 0 ] && grep -qF "fake-site:https://installkosmos.com/setup.ps1.sha256 serves status 404" "$TMP/out"; then pass "#7890 so does a site that does not serve its sidecar"
 else fail "#7890 site sidecar 404: rc=$rc $(tail -2 "$TMP/out")"; fi
 # Half a pair, or a sidecar that names other bytes: refused before any write.
 mv "$FAKE/setup-9.9.1.ps1.sha256" "$TMP/setup-side.keep"
