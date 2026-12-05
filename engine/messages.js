@@ -4254,7 +4254,8 @@ function unanswered(projectId, now) {
  */
 function sweepUnanswered(roster, now) {
   /* kosmos#9486: `roster` may be a function, read at most once and only when a nudge is due. Most minutes nothing is,
-     and this sweep then takes no snapshot of its own; when one is, the roster is read fresh at the send. */
+     and this sweep then takes no snapshot of its own; when one is, the roster is read fresh at the send. An ask to an
+     agent with no addressable card writes no row (below), so it stays due and is read for every minute it lasts. */
   let rosterRead = null;
   let rosterDone = false;
   const rosterNow = () => {
