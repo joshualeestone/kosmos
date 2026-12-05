@@ -56,7 +56,7 @@ test('a ticket session is asked for the code here, and passes once it gave it', 
 
 test('kosmos#9852: a code typed earlier in the session opens what ends with the window, and not what outlives it', async () => {
   const { REMOTE_STEP_UP_OUTLIVES } = require('./server.js');
-  assert.deepEqual([...REMOTE_STEP_UP_OUTLIVES].sort(), ['/api/personal-backup/key', '/api/personal-backup/on'], 'the routes that ask for a recent code changed: say why in the plan');
+  assert.deepEqual([...REMOTE_STEP_UP_OUTLIVES].sort(), ['/api/export/download', '/api/personal-backup/key', '/api/personal-backup/on'], 'the routes that ask for a recent code changed: say why in the plan');
   const macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
   const elevenAgo = () => Date.now() - 11 * 60 * 1000;
   await stepup.start(ticket, { macRequest, now: elevenAgo });
