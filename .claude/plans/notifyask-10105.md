@@ -20,8 +20,14 @@ agents-8046 worktree during the CI-jump hold; not yet on origin).
 - `Agents.agentsCurrent(feed)`: a list of agents, fresh in this run and not marked not updating (the iPhone's `!stale`).
 - `agents/AgentsHost.rememberNotifyAsk(agentsCurrent)`: the wiring, shared by AgentsHost and the debug fixture.
   Turn on notifications marks the ask as asked and launches `RequestPermission(POST_NOTIFICATIONS)`; Not now hides it
-  for good. Asked is kept before the box shows, so the ask is offered once, as on the iPhone (Android itself would show
-  its box at most twice).
+  for good. Asked is kept before the box shows, so the in-app ask is offered once.
+- A deliberate difference from the iPhone, not parity: iOS's alert cannot be closed without an answer, and a phone
+  already refused never sees the ask (`.notDetermined` only). Android cannot tell never-asked from refused-for-good
+  before it asks, shows no box at all once refused twice (the web app's notifications can do that), and lets its box
+  be closed unanswered. So after the request, `PushLogic.afterAsk`: allowed, or refused in the box, ends it; refused
+  with no rationale (no box, or none answered) opens the app's notification settings, where the switch is. Rejected:
+  keeping the card until a real answer, because a refused-for-good phone would then show a button that does nothing,
+  every visit.
 - `AgentsScreen`: the card above the list, with the iPhone's words (kosmos#9671) and its two buttons, side by side or
   stacked at large text sizes.
 - Debug only: `src/debug` `AgentsFixtureActivity` draws the Agents list over fixed rows with the real ask, and with

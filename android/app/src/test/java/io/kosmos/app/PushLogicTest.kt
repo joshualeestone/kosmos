@@ -122,6 +122,14 @@ class PushLogicTest {
         assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false), asked = false, agentsCurrent = true, dismissed = false))
     }
 
+    /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */
+    @Test fun aRequestAndroidAnsweredWithoutItsBoxOpensTheNotificationSettings() {
+        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, showRationale = false))
+        assertEquals(PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = true, showRationale = true))
+        assertEquals("refused in the box", PushLogic.AfterAsk.DONE, PushLogic.afterAsk(granted = false, showRationale = true))
+        assertEquals("no box, or closed unanswered", PushLogic.AfterAsk.OPEN_SETTINGS, PushLogic.afterAsk(granted = false, showRationale = false))
+    }
+
     /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */
     @Test fun aTapOpensTheFrontDoorNotTheMacWithASession() {
         val coord = "login.kosmosplus.com"

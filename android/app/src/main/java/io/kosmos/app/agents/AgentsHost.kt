@@ -1,9 +1,13 @@
 package io.kosmos.app.agents
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,7 +69,6 @@ fun AgentsHost(
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -127,8 +130,17 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var asked by remember { mutableStateOf(store.asked) }
     var dismissed by remember { mutableStateOf(store.dismissed) }
     var granted by remember { mutableStateOf(notificationsGranted(context)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
+        val activity = context.findActivity()
+        val rationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: true
+        if (PushLogic.afterAsk(ok, rationale) == PushLogic.AfterAsk.OPEN_SETTINGS) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }
+        }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -140,7 +152,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed)) return null
     return NotifyAsk(
         allow = {
-            // Kept before the box shows, so the ask is offered once whatever happens to the box (as the iPhone's).
+            // Kept before the box shows, so the in-app ask is offered once. Unlike the iPhone's alert, Android's box can
+            // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
             store.markAsked()
             asked = true
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -150,6 +163,13 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             dismissed = true
         },
     )
+}
+
+/** The activity this context belongs to, through any wrappers; null if it has none. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Whether notices may show, as far as the permission goes (PushLogic.granted). */

@@ -7,6 +7,9 @@ AgentsHost uses), and with `--ez notice true` posts one test notice through `Pus
 
     adb shell am start -n io.kosmos.app/io.kosmos.app.agents.AgentsFixtureActivity [--ez notice true]
 
+The fixture draws edge to edge with no top inset, so the card sits under the status bar in these shots; the real host
+puts the list under its own bars.
+
 | Shot | What it shows |
 |---|---|
 | ask--light, ask--dark | a fresh install: the ask above a current list, "Turn on notifications" and "Not now" |

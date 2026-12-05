@@ -15,6 +15,9 @@ import io.kosmos.app.push.PushNotices
  * path a real push takes, and logs whether Android took it:
  *
  *     adb shell am start -n io.kosmos.app/io.kosmos.app.agents.AgentsFixtureActivity [--ez notice true]
+ *
+ * It answers the ask in the app's own NotifyAskStore, so on a debug install it also hides the real Agents tab's ask;
+ * check from a fresh install. It draws edge to edge with no top inset, unlike the real host's tabs.
  */
 class AgentsFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

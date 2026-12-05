@@ -107,6 +107,19 @@ object PushLogic {
     /** Whether notices may show, as far as the permission goes: always below API 33, else only once allowed. */
     fun granted(sdkInt: Int, permissionGranted: Boolean): Boolean = !asksAtRunTime(sdkInt) || permissionGranted
 
+    /** What follows Android's answer to the ask's permission request. */
+    enum class AfterAsk { DONE, OPEN_SETTINGS }
+
+    /**
+     * kosmos#10105: after the request returns. Allowed, or refused in Android's box (which leaves [showRationale] true),
+     * is an answer. Refused with [showRationale] false means Android showed no box this time (refused twice before,
+     * for example through the web app's notifications), or the box was closed without an answer; either way the
+     * person asked to turn notifications on and nothing happened, so the app's notification settings open, where the
+     * switch is.
+     */
+    fun afterAsk(granted: Boolean, showRationale: Boolean): AfterAsk =
+        if (granted || showRationale) AfterAsk.DONE else AfterAsk.OPEN_SETTINGS
+
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)
 
