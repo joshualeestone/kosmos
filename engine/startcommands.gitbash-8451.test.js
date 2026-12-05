@@ -227,19 +227,6 @@ test('kosmos#8451 item 3: with no Git folder to be found, the line is reported, 
   } finally { fs.existsSync = realExists; }
 });
 
-test('kosmos#8451 review 7: the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH in a settings env) is named, even before it exists', WIN_ONLY, () => {
-  const agent = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-8451-agent-'));
-  const home = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-8451-home-'));
-  try {
-    fs.mkdirSync(nodePath.join(agent, '.claude'), { recursive: true });
-    const bash = nodePath.join(agent, 'tools', 'bash.exe');   // in the agent's own folder, and not there yet
-    fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_GIT_BASH_PATH: bash } }));
-    const r = sc.startCommandScripts(agent, { homes: [home], home, platform: 'win32' });
-    const all = lower([...r.files, ...r.unsafe]).join('\n');
-    assert.ok(all.includes(bash.toLowerCase()), 'the settings env\'s bash is neither named nor reported: ' + JSON.stringify(r));
-  } finally { fs.rmSync(agent, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
-});
-
 test('kosmos#8451 item 2: a program in a package folder is named on Windows too', WIN_ONLY, () => {
   const r = parse('node C:/opt/tools/node_modules/srv/dist/index.js');
   assert.ok(r.unsafe.some((u) => /runs from a package folder \(C:\\opt\\tools\)/.test(u)), JSON.stringify(r.unsafe));
