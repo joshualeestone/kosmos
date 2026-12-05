@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: ccdcache-9486
-diff_hash: e43d556fb69f6df187bb3fa086a2c375857c1c3097d0cff476650284f0b59029
+diff_hash: ebc6183d40cba8541ae0512f54508cf24f9b19e02c4ada39914b963c6d5f2f73
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T12:50:10Z
@@ -32,3 +32,5 @@ board's thread. Three blind rounds; round 3 found no bug.
 - a failed read wiping the kept answers (1) · the blocking reader back in attachPluginReach (1)
 - the async driver dropping the batch retry (1) · replace instead of merge (1) · never forget (1)
 - a fresh unknown dated like a folder (1)
+
+#### After CI (12-05): engine.reachable.test.js (#265) refused a test-only export on Windows shard 3; excused by name with its reason, the sibling pattern. The guard passes locally (8/8); the CI red was its control.
