@@ -6482,6 +6482,11 @@ const REMOTE_RECENT_ONLY = new Set(['/api/remote/second-reset',
   '/api/federation/own-allow', '/api/federation/own-confirm',
   '/api/federation/join', '/api/federation/invite', '/api/federation/own-code']);
 const REMOTE_RECENT_PATTERNS = [/^\/api\/project\/[^/]+\/webhooks$/];
+/* kosmos#10088: GET routes held to the same time bound, apart from REMOTE_RECENT_ONLY (whose members are writes, and whose
+   tests ask them as such). "Download my Kosmos" hands a remote window everything at once, so a sign-in of any age is not
+   enough: it must be from the last REMOTE_RECENT_SECS. A code typed on the board does not stand in for it here (as on
+   every time-bounded route), so a remote window on a Mac with no sign-in of its own is told to sign in. */
+const REMOTE_RECENT_READS = new Set(['/api/export/download']);
 /* Twelve minutes, a little longer than the coordinator's own STEP_UP_SECS (ten), so a sign-in made for this just
    before the coordinator's window closed still counts here. */
 const REMOTE_RECENT_SECS = 12 * 60;
@@ -6503,8 +6508,8 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
-  // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session signs in again, and
-  // recently (REMOTE_STEP_UP_OUTLIVES). The page's ?check=1 look is the same route, so it meets the same answer first.
+  // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
+  // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
   'GET /api/export/download', 'HEAD /api/export/download',
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
@@ -6574,7 +6579,7 @@ const REMOTE_STEP_UP_PATTERNS = [
    the window. What OUTLIVES it asks for a code from the last ten minutes: a route that hands the window something it
    can carry away, or lets another party in. Letting in a device is held to that in remoteAllowCheck; these are the
    others. Turning personal backup on, or making its key again, answers the recovery code. */
-const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key', '/api/export/download']);
+const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key']);
 function needsRemoteStepUp(pathname, method) {
   if (REMOTE_STEP_UP_EXACT.has(method + ' ' + pathname)) return true;
   // A gated path is gated for every writing method but DELETE, so a later PUT or PATCH handler on it is covered too.
@@ -6765,7 +6770,7 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
   /* kosmos#8728: "not known yet" and "this connector lacks it" are different, and only the second is fixed by an
      update. A caller that hands in its own caps (tests) is describing a connector that answered. */
   if (!said.has('session-headers')) return (!caps && remote.connectorCapabilitiesPending()) ? REMOTE_STEP_UP_STARTING : REMOTE_STEP_UP_CONNECTOR;
-  const recentOnly = REMOTE_RECENT_ONLY.has(pathname) || REMOTE_RECENT_PATTERNS.some((re) => re.test(pathname)) ? REMOTE_RECENT_SECS : undefined;
+  const recentOnly = REMOTE_RECENT_ONLY.has(pathname) || REMOTE_RECENT_READS.has(pathname) || REMOTE_RECENT_PATTERNS.some((re) => re.test(pathname)) ? REMOTE_RECENT_SECS : undefined;
   if (remoteSessionFresh(req.headers, nowSecs, recentOnly)) return null;
   const { second, iat } = remoteSessionHeaders(req.headers);
   if (second && iat !== null && iat - nowSecs > 60) return REMOTE_STEP_UP_CLOCK;
@@ -34803,7 +34808,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_RECENT_READS /* kosmos#10088 */, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test

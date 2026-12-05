@@ -33,9 +33,7 @@ test.beforeEach(() => stepup.resetForTests());
 const SID = 'c'.repeat(64);
 const now = () => Math.floor(Date.now() / 1000);
 const VIA = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9' };
-const req = (extra, method = 'POST') => ({ method, headers: { ...VIA, ...extra } });
-// kosmos#10088: the export is a GET (the others in REMOTE_STEP_UP_OUTLIVES are POSTs): each is asked with its own method.
-const methodOf = (route) => (route === '/api/export/download' ? 'GET' : 'POST');
+const req = (extra) => ({ method: 'POST', headers: { ...VIA, ...extra } });
 const CAPS = new Set(['session-headers', 'session-id']);
 const ticket = { [stepup.SESSION_HEADER]: SID };
 async function raisedCookie() {
@@ -58,7 +56,7 @@ test('a ticket session is asked for the code here, and passes once it gave it', 
 
 test('kosmos#9852: a code typed earlier in the session opens what ends with the window, and not what outlives it', async () => {
   const { REMOTE_STEP_UP_OUTLIVES } = require('./server.js');
-  assert.deepEqual([...REMOTE_STEP_UP_OUTLIVES].sort(), ['/api/export/download', '/api/personal-backup/key', '/api/personal-backup/on'], 'the routes that ask for a recent code changed: say why in the plan');
+  assert.deepEqual([...REMOTE_STEP_UP_OUTLIVES].sort(), ['/api/personal-backup/key', '/api/personal-backup/on'], 'the routes that ask for a recent code changed: say why in the plan');
   const macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
   const elevenAgo = () => Date.now() - 11 * 60 * 1000;
   await stepup.start(ticket, { macRequest, now: elevenAgo });
@@ -67,11 +65,11 @@ test('kosmos#9852: a code typed earlier in the session opens what ends with the 
   assert.equal(remoteStepUpRefusal(held, '/api/connect/start', now(), CAPS), null, 'CONTROL: the hold is still there after ten minutes');
   assert.equal(remoteStepUpRefusal(held, '/api/personal-backup/off', now(), CAPS), null, 'CONTROL: a backup route that hands nothing back');
   for (const route of REMOTE_STEP_UP_OUTLIVES) {
-    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: old }, methodOf(route)), route, now(), CAPS), REMOTE_STEP_UP_HERE, route + ' handed its answer to a code eleven minutes old');
+    assert.equal(remoteStepUpRefusal(held, route, now(), CAPS), REMOTE_STEP_UP_HERE, route + ' handed its answer to a code eleven minutes old');
   }
   const fresh = await raisedCookie();   // typed again, as the page asks
   for (const route of REMOTE_STEP_UP_OUTLIVES) {
-    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: fresh }, methodOf(route)), route, now(), CAPS), null, route + ' still refused a code just typed');
+    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: fresh }), route, now(), CAPS), null, route + ' still refused a code just typed');
   }
 });
 

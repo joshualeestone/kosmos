@@ -27,7 +27,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 for (const d of ['data', 'projects', 'workers', 'launch']) fs.mkdirSync(path.join(SANDBOX, d), { recursive: true });
 
-const { start, server, _setExportInputsForTest } = require('./server');
+const { start, server, _setExportInputsForTest, remoteStepUpRefusal, REMOTE_RECENT_SECS, REMOTE_STEP_UP_RECENT } = require('./server');
 
 const KEY = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
 const AGENT = path.join(SANDBOX, 'workers', 'ada');
@@ -137,4 +137,45 @@ test('#10088: HEAD answers the download\'s headers and no body', async () => {
   });
   assert.equal(r.statusCode, 200);
   assert.equal(r.headers['content-type'], 'application/zip');
+});
+
+test('#10088: a remote sign-in must be recent to take the export, whatever its age otherwise allows', () => {
+  const t = Math.floor(Date.now() / 1000);
+  const caps = new Set(['session-headers']);
+  const remote = (age, method) => ({ method, headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - age), 'x-kosmos-session-second': '1' } });
+  for (const method of ['GET', 'HEAD']) {
+    assert.equal(remoteStepUpRefusal(remote(30, method), '/api/export/download', t, caps), null, `${method}: half a minute old`);
+    assert.equal(remoteStepUpRefusal(remote(REMOTE_RECENT_SECS + 1, method), '/api/export/download', t, caps), REMOTE_STEP_UP_RECENT, `${method}: just past`);
+    assert.equal(remoteStepUpRefusal(remote(3 * 86400, method), '/api/export/download', t, caps), REMOTE_STEP_UP_RECENT, `${method}: three days old`);
+  }
+  assert.equal(remoteStepUpRefusal(remote(3 * 86400, 'GET'), '/api/export/summary', t, caps), null, 'CONTROL: the summary (counts and names) is not held to it');
+});
+
+test('#10088: one download at a time, and the place is given back when a download ends or fails', async () => {
+  const big = path.join(AGENT, 'Files', 'big.bin');
+  fs.mkdirSync(path.dirname(big), { recursive: true });
+  fs.writeFileSync(big, require('node:crypto').randomBytes(24 * 1024 * 1024));
+  try {
+    // The first is held open: its reader stops reading at its first bytes.
+    let first;
+    const held = new Promise((resolve) => {
+      const u = new URL(base + '/api/export/download');
+      const rq = require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname, headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => {
+        first = res;
+        res.once('data', () => { res.pause(); resolve(); });
+      });
+      rq.end();
+    });
+    await held;
+    assert.equal((await get('/api/export/download', { 'sec-fetch-site': 'same-origin' })).status, 429, 'a second download while the first runs');
+    await new Promise((resolve) => { first.on('end', resolve); first.resume(); });
+    assert.equal((await get('/api/export/download', { 'sec-fetch-site': 'same-origin' })).status, 200, 'the place came back when the first ended');
+    // A run that fails before its first byte gives the place back too.
+    _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'no-such-workers'), agents: [], projects: [], sessions: () => [], protect: [] }));
+    assert.notEqual((await get('/api/export/download', { 'sec-fetch-site': 'same-origin' })).status, 200);
+  } finally {
+    _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'ada', dir: AGENT }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
+    fs.rmSync(big, { force: true });
+  }
+  assert.equal((await get('/api/export/download', { 'sec-fetch-site': 'same-origin' })).status, 200, 'the place came back after a failed run');
 });

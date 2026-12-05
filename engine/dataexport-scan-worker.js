@@ -1,7 +1,8 @@
 'use strict';
 /* kosmos#10088: backupscan.scanFile off the board's thread, for engine/dataexport.js. One message in, { id, rel, buf },
    one answer out, { id, ok, action, why, data, redacted }; ok false when the scan threw or the answer could not be sent,
-   and the caller then scans on its own thread (the same answer, only slower). Nothing else is done here. */
+   and the caller then leaves that file out ("it could not be checked"), never scanning it on the board's thread.
+   Nothing else is done here. */
 const { parentPort } = require('node:worker_threads');
 const { scanFile } = require('./backupscan');
 // Started means the scanner loaded: a worker that fails before this line is one that cannot start, and the caller

@@ -38,10 +38,16 @@ keeps its files but not its history; a later slice could offer "and my repositor
   second slice (split archives, or ZIP64 in zipwrite).
 - A lapsed card powers the box off; keeping it on for the window is Josh's money call (relay #920 decision B).
 
-## Remote step-up (review 4)
-GET /api/export/download is in REMOTE_STEP_UP_EXACT and REMOTE_STEP_UP_OUTLIVES (server.stepuphere-8728.test.js pins
-the second list, updated here): a zip of everything is the largest thing a remote window can carry away, so a remote
-session must have signed in, or typed its code, recently. The board's other GET downloads (one folder, one agent) are
-not gated; this one is, because it is the whole Kosmos. The page's ?check=1 look is the same route, so it meets the
-step-up answer first, before the browser navigates. Weakest premise: a person downloading over a long remote session is
-asked again; that is the point.
+## Remote step-up (reviews 4 and 6)
+GET and HEAD /api/export/download are in REMOTE_STEP_UP_EXACT, and the path is in a new REMOTE_RECENT_READS set that
+feeds the same twelve-minute bound as REMOTE_RECENT_ONLY (kept apart because that set's members are writes and its tests
+ask them as POSTs). A zip of everything is the largest thing a remote window can carry away, so a remote sign-in must be
+from the last twelve minutes; a code typed on the board does not stand in for it, as on every time-bounded route, so a
+remote window on a Mac with no sign-in of its own is told to sign in (REMOTE_STEP_UP_ELSEWHERE). Review 4 had put it in
+REMOTE_STEP_UP_OUTLIVES instead, which bounds only a typed code and let a sign-in of any age through (review 6, proved);
+that is taken out again. The board's other GET downloads (one folder, one agent) are not gated; this one is the whole
+Kosmos. Weakest premise: a person downloading over a long remote session is asked again; that is the point.
+- A refusal at the gate is JSON, not refuseDownload's empty 204: a direct navigation (a bookmark, a session gone stale
+  between the page's look and the click) shows it as a page. The button PR looks first (?check=1 meets the same gate).
+- A click walks the folders again after the look's summary (no listing is kept between requests): measured 586 ms for
+  14,006 files, so about 21 s at the walk's 500,000-file cap, inside the tunnel's 120 s for a response head.
