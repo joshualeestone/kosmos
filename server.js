@@ -32628,7 +32628,7 @@ function start(port = PORT) {
          (nothing sandboxed) enforces and gets a persisted mode-600 token, reused
          across restarts for the CLI and the app (browser sessions do NOT survive one, #6358); a fully-sandboxed
          fixture board (every test + browser-check) does not enforce and writes
-         nothing. Fail CLOSED: if provisioning throws (disk/permission), the board
+         nothing, except on Windows (relay#928, boardauth.tokenEnforced), where only the test runners' sentence turns it off. Fail CLOSED: if provisioning throws (disk/permission), the board
          stays enforcing with a null token, refusing rather than serving unguarded. */
       /* #2628: the SAME launch env the #634 boot guard audits. A named world's roots
          in process.env must never make a real board read as a sandboxed fixture

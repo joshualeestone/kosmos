@@ -51,7 +51,7 @@ test('relay#928: server.js decides the token check with tokenEnforced on its own
   // The three start-up steps that belong to a real board only stay on realBoard, so a Windows throwaway that now checks
   // the token does not also take a real board's steps.
   assert.match(src, /removal\.reapplyAtBoardStart\(\{ enforcing: realBoard \}\)/);
-  assert.match(src, /made owner-only \(a real board only, as above\)\.\n\s+if \(realBoard\) \{/);
+  assert.match(src, /made owner-only \(a real board only, as above\)\.\s+if \(realBoard\) \{/);
   assert.match(src, /rootacl\.protectDataRoots\(\{ enforced: realBoard,/);
 });
 
@@ -121,9 +121,8 @@ test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call,
     const bare = await compact(b.port);
     assert.ok(REFUSED.includes(bare), 'a tokenless compact must be refused, got ' + bare + '\n' + b.log().slice(-1500));
     // Read the file as a person's throwaway caller would: the board writes it into its own data folder.
-    const tokenPath = [path.join(sb, 'data', 'Kosmos', boardauth.TOKEN_FILE), path.join(sb, 'data', boardauth.TOKEN_FILE)]
-      .find((p) => fs.existsSync(p));
-    assert.ok(tokenPath, 'the board wrote its token into its data folder');
+    const tokenPath = path.join(sb, 'data', 'Kosmos', boardauth.TOKEN_FILE);   // store.ROOT = AGENT_WORKFORCE_DATA + 'Kosmos'
+    assert.ok(fs.existsSync(tokenPath), 'the board wrote its token into its data folder');
     const token = fs.readFileSync(tokenPath, 'utf8').trim();
     assert.ok(token, 'the token file is not empty');
     const withToken = await compact(b.port, { [boardauth.HEADER_NAME]: token });
