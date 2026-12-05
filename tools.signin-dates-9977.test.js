@@ -314,4 +314,45 @@ test('review 4: the end-date limit is the last moment of 9999', () => {
   const at = Date.UTC(9999, 11, 31, 12);
   const r = sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }], now: NOW, readCred: fakeKeychain({ '/a': cred(at) }).readCred });
   assert.strictEqual(r.accounts[0].state, 'ok');
+  // review 5: and one millisecond past it is unreadable
+  const past = sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }], now: NOW, readCred: fakeKeychain({ '/a': cred(Date.UTC(10000, 0, 1)) }).readCred });
+  assert.strictEqual(past.accounts[0].state, 'unreadable');
+});
+
+test('review 5: a pin that could not be asked (null) is cannot-tell, even when the bare entry is fine, and is never dropped', () => {
+  const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H) });
+  for (const list of [[{ dir: '/h/.claude', isDefault: true }], []]) {
+    const r = sd.readSigninDates({ rows: sd.rowsToRead(list, { pinned: null, realHome: '/h' }), now: NOW, readCred: kc.readCred });
+    assert.deepStrictEqual([r.accounts.map((a) => [a.account, a.state]), sd.exitCodeFor(r.worst)], [[['default', 'unreadable']], 2]);
+  }
+  // control: a known "no pin" reads the bare entry and says ok
+  const ok = sd.readSigninDates({ rows: sd.rowsToRead([], { pinned: '', realHome: '/h' }), now: NOW, readCred: kc.readCred });
+  assert.deepStrictEqual(ok.accounts.map((a) => [a.account, a.state]), [['default', 'ok']]);
+});
+
+test('review 5: pinnedDefault: Permission denied is could-not-ask; no tmux anywhere is none; real-path duplicates asked once; empty KOSMOS_TMUX_KNOWN is none known', { skip: process.platform === 'win32' && 'symlinks need a privilege there; Windows has no tmux pin' }, () => {
+  const fs = require('fs');
+  const os = require('os');
+  const fail = (status, stderr, code) => { const e = new Error('tmux'); e.status = status; e.stderr = stderr; e.code = code; throw e; };
+  const was = { k: process.env.KOSMOS_TMUX_KNOWN, b: process.env.AGENT_WORKFORCE_TMUX_BIN };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-real-'));
+  const realBin = path.join(dir, 'tmux-real');
+  fs.writeFileSync(realBin, '');
+  fs.symlinkSync(realBin, path.join(dir, 'tmux-link'));
+  try {
+    delete process.env.AGENT_WORKFORCE_TMUX_BIN;
+    process.env.KOSMOS_TMUX_KNOWN = realBin;
+    assert.strictEqual(sd.pinnedDefault({ exec: (bin) => (bin === 'tmux' ? fail(null, '', 'ENOENT') : fail(1, 'error connecting to /tmp/tmux-501/default (Permission denied)')) }), null);
+    process.env.KOSMOS_TMUX_KNOWN = '';
+    const asked = [];
+    assert.strictEqual(sd.pinnedDefault({ exec: (bin) => { asked.push(bin); return fail(null, '', 'ENOENT'); } }), '');
+    assert.deepStrictEqual(asked, ['tmux']);   // empty: no known places, and the PATH tmux is not there at all
+    process.env.KOSMOS_TMUX_KNOWN = realBin + ' ' + path.join(dir, 'tmux-link');
+    asked.length = 0;
+    sd.pinnedDefault({ exec: (bin) => { asked.push(bin); return fail(null, '', 'ETIMEDOUT'); } });
+    assert.deepStrictEqual(asked, [realBin, 'tmux']);   // the link resolves to the same file: asked once
+  } finally {
+    for (const [k, v] of [['KOSMOS_TMUX_KNOWN', was.k], ['AGENT_WORKFORCE_TMUX_BIN', was.b]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

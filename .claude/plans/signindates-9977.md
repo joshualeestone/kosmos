@@ -10,8 +10,10 @@ status.computeLoginAdvisories) covers only accounts an agent runs on, and the ga
 - `engine/signindates.js`: for every non-API-key row `accounts.list()` gives, the refresh-token end date, dates only.
   Each row reads the entry its agents and the gate's probe read (#2129, #3417): the default the bare entry, or the
   tmux server's pinned folder (asked through a tmux that can talk to the live server), and only when it is the real
-  ~/.claude, as create.claudeProbeDir; any other row its folder's entry, read once. Unlisted-and-unreadable default:
-  no row. Names: AI Models labels, else row.<n>. `--json` schema 1, `--warn-days N` (default 3). Exit 0 ok,
+  ~/.claude, as create.claudeProbeDir; any other row its folder's entry, read once. The pin is asked through the
+  supervisor's tmux order (KOSMOS_TMUX_KNOWN honoured, deduped by real path); a tmux that exists but cannot be asked
+  makes the default cannot-tell, never ok. The default is dropped only when unreadable and its entry belongs to no
+  listed row. Names: AI Models labels, else row.<n>. `--json` schema 1, `--warn-days N` (default 3). Exit 0 ok,
   3 soon (under N x 24 h) or ended, 2 cannot tell, 64 bad argument. `main()` so the installed app (engine/, no
   tools/) runs it.
 - `tools/signin-dates.js`: the same command from a checkout.
@@ -34,7 +36,7 @@ sentence.
   turns it into "unreadable". That was measured with a stand-in that never answers: 5002 to 5004 ms, exit 2.
 
 ## Proof so far
-- tools.signin-dates-9977.test.js: 19 tests (29 with engine.reachable and tmpscope-first), all green at 7fdc09dc95.
+- tools.signin-dates-9977.test.js: 23 tests (33 with engine.reachable and tmpscope-first), all green after review round 5.
 - pre-pr on 87332fe504: one red (tmpscope-first, the new test file), fixed in e3f431746d.
 
 ## Review rounds
