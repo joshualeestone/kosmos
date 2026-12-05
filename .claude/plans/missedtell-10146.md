@@ -1,0 +1,27 @@
+# missedtell-10146: a run missed while Kosmos was not running is told to the person (kosmos#10146)
+
+## The call
+A repeating task with no reviewer named whose run was missed while Kosmos itself was not running (engine/boardup.js
+down times) waits on the person in Needs Your Decision until it runs again, and the app icon counts it
+(counts.missedForYou, added in status.waitingTotal). One item per task, however many runs the sleep missed: the card's
+"one notice per missed run or one per wake" is answered by neither, it is one per task, cleared by the next run.
+
+## Rejected
+- A phone notification with words for a missed run: it needs a new kind at the coordinator (push.rs), and the relay is
+  frozen for the 0.8.49 cut. A later slice, when the coordinator can carry it.
+- Every missed run on a task with no reviewer: a miss while Kosmos ran is the owner agent's to answer (the nudge asks it),
+  and putting each one on the person would fill Needs Your Decision with late agents.
+- One notice per wake: there is no notice object to group; Needs Your Decision is per task already.
+
+## Also counted now
+The person-reviewed misses (#4787 slice 3) were in Needs Your Decision but not on the app icon; the icon now counts them
+with the rest (missedForPersonCount), since no agent's needs-you carries them either.
+
+## Not done (later slices)
+- The card's second ask: a run that is late says so ("this is late") in the next run's words.
+- A project's summary count (the project tile's red) for these tasks.
+
+## Weakest premise
+That a down time from boardup is the right test for "nobody could have covered it": a board that ran while the agent
+was stopped also leaves the person untold, and stays with the owner's nudge here. What would change it: a report of a
+miss with Kosmos running that the person never heard about.
