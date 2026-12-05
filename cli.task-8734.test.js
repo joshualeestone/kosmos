@@ -279,12 +279,21 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   assert.equal(r.status, 200, await r.text());
   const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), built);
   assert.equal(t.closedUnrun, true, 'cleared then closed --not-run is not recorded as never run');
-  const checked = newTask('Checked, met');
+  // Built AND a met check, and built AND a recorded run: real work, so clearing (which wipes check reports) is not offered.
+  const checked = newTask('Built, check met');
   tasks.setDoneWhen(pid, checked, ['the page loads']);
   tasks.setCheckResult(pid, checked, 1, true, 'it loads', { by: 'mara' });
-  r = await close(checked, { notRun: true });
-  assert.equal(r.status, 400);
-  assert.doesNotMatch((await r.json()).error, /--clear/, 'a met check is offered the clear-first way');
+  const marked = tasks.setBuilt(pid, checked, { by: 'mara', note: 'it loads' });
+  assert.ok(marked.ok, JSON.stringify(marked));
+  const ranBuilt = newTask('Built, ran');
+  assert.ok(tasks.setBuilt(pid, ranBuilt, { by: 'mara' }).ok);
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === ranBuilt ? { ...x, lastRunAt: new Date().toISOString() } : x)) }));
+  for (const n of [checked, ranBuilt]) {
+    assert.ok(tasks.byNumber(projects.readAll().find((p) => p.id === pid), n).builtAt, 'the fixture is not built');
+    r = await close(n, { notRun: true });
+    assert.equal(r.status, 400);
+    assert.doesNotMatch((await r.json()).error, /--clear/, 'task ' + n + ' should not be offered the clear-first way');
+  }
   // The person's own built mark: an agent cannot take it off, so it is not told to.
   const theirs = newTask('Built by the person');
   projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === theirs ? { ...x, builtAt: new Date().toISOString(), builtByPerson: true } : x)) }));
@@ -292,5 +301,10 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   assert.equal(r.status, 400);
   const said = (await r.json()).error;
   assert.match(said, /was marked built, so it ran/, said);
-  assert.doesNotMatch(said, /--clear/, 'an agent is told to take off the person\'s mark');
+  assert.doesNotMatch(said, /--clear/, 'an agent should not be told to take off the person\'s mark');
+  assert.match(said, /the person marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it/, said);
+  // And that way works: replaced by another task, not closed as done.
+  r = await close(theirs, { replacedBy: built });
+  assert.equal(r.status, 200, await r.text());
+  assert.equal(tasks.byNumber(projects.readAll().find((p) => p.id === pid), theirs).replacedBy, built);
 });
