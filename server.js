@@ -32698,13 +32698,16 @@ function start(port = PORT) {
       const persistOwedReplyBook = () => firstreplyNudge.saveLaterBook(OWED_REPLY_BOOK);
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        /* kosmos#9486 slice 6 (12-05 02:00 to 04:00 CST, this Mac's 0.8.47 board: 14.6 s held over 7 [loop-held] lines):
+           it decides on the shared reading, awaited as the other minute sweeps, and a reminder it sends reads fresh
+           (a sweep that types reads fresh; chat reads the screen only for a working or needs-you card). */
+        roster: () => sweepRosterWait(),
         book: FIRSTREPLY_BOOK,
         /* kosmos#9810: the same reminder for a LATER message (an agent that has answered before), with the waiting
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
         laterBook: OWED_REPLY_BOOK,
         persistLater: persistOwedReplyBook,
-        deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
+        deliver: (session, text) => chat.deliverAutomatic(session, text, safeRoster(), undefined, undefined),   // kosmos#9486: fresh at the send
         DELIVERY: chat.DELIVERY,
         log: (r) => {
           process.stdout.write(`firstreply-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`);

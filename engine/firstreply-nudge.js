@@ -537,13 +537,17 @@ function nudgeEnabled(allowed, env) {
 }
 
 /* The server's per-tick wrapper, separate so its gating is testable. deps = { allowed, env, paused?,
-   roster, deliver, DELIVERY, log, book, now, thread?, replyChannel? }. Each call returns the sweep's result, or
-   null when it did not run. Never throws. */
+   roster, deliver, DELIVERY, log, book, now, thread?, replyChannel? }. Each call resolves to the sweep's result, or
+   null when it did not run. Never rejects. kosmos#9486: `roster` may answer a promise (the board's shared reading,
+   awaited off its thread); a tick still waiting on one is not joined by the next minute's. */
 function makeTick(deps) {
-  return function tick() {
+  let running = false;
+  return async function tick() {
+    if (running) return null;
+    running = true;
     try {
       if (!nudgeEnabled(deps.allowed() === true, deps.env)) return null; // inert under test / before opt-in, or the brake
-      const roster = deps.roster();
+      const roster = await deps.roster();
       if (!Array.isArray(roster)) return null;
       const o = {
         roster, book: deps.book, now: deps.now ? deps.now() : Date.now(),
@@ -555,7 +559,7 @@ function makeTick(deps) {
       const out = sweepOnce(later ? { ...o, laterBook: deps.laterBook, persist: deps.persistLater } : o);
       if (later) out.later = sweepLater({ ...o, laterBook: deps.laterBook, persist: deps.persistLater }).results;   // o.book: first contact's
       return out;
-    } catch { return null; }
+    } catch { return null; } finally { running = false; }
   };
 }
 
