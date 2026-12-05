@@ -101,10 +101,9 @@ function hasContent(name) {
     /* #9975: the board-start refresh (communityblock.refreshEveryone, kosmos#5297) writes the block when the switch is on
        and the policy allows, and the stopped lines inside the same markers whenever the policy stops outside contact
        (or on a family's Kosmos), whatever the switch says. Switch off with the policy allowing, it writes nothing.
-       Asked here in that order, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
+       Asked here through communityMode, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
        read a failed read as "no", which would turn "could not look" into "nothing to deliver" and call every agent
-       carrying the block STALE. A failed read of either source is CANNOT TELL, including an unreadable switch on a
-       Kosmos whose policy stops the community. */
+       carrying the block STALE. A failed read of either source is CANNOT TELL. */
     case 'community': return safe(() => { const mode = communityMode(); return mode === null ? null : mode !== 'off'; });
     default: return null;
   }
@@ -118,10 +117,11 @@ function communityMode() {
   communityModeMemo = (() => {
     try {
       const cb = require(path.join(REPO, 'engine', 'communityblock.js'));   // loaded first: the row's count needs it too
-      const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
-      if (!sw || sw.ok !== true) return null;
+      // The policy first: when it stops the community the refresh writes the stopped lines whatever the switch says.
       const allows = require(path.join(REPO, 'engine', 'orgpolicy.js')).communityAllows();
       if (!allows || allows.ok !== true) return 'stopped';
+      const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
+      if (!sw || sw.ok !== true) return null;
       if (sw.on !== true) return 'off';
       const body = cb.blockBody();
       return String(body || '').length > 0 ? 'on' : null;
@@ -186,11 +186,20 @@ function entitled(name, agents, text) {
      seats included, is written the stopped lines, so all are entitled. Connected agents (their own folder outside the
      workers folder) are only refreshed, never added to, but they are not in this folder, so this tool never sees them. */
   if (name === 'community') {
-    if (communityMode() !== 'on') return agents;
-    try {
-      const sw = require(path.join(REPO, 'engine', 'communityswitch.js'));
-      return agents.filter((a) => !sw.isTestSeat(a));
-    } catch { return null; }
+    /* A file holding two community sections is one the refresh refuses to touch (tellAgent: COULD_NOT), so it is
+       named CANNOT TELL rather than counted either way. */
+    let ent = agents;
+    if (communityMode() === 'on') {
+      try {
+        const sw = require(path.join(REPO, 'engine', 'communityswitch.js'));
+        ent = agents.filter((a) => !sw.isTestSeat(a));
+      } catch { return null; }
+    } else ent = agents.slice();
+    ent.unsure = agents.filter((a) => {
+      const f = projects.findBlock(text[a], projects.COMMUNITY_START, projects.COMMUNITY_END);
+      return Boolean(f && f.ambiguous);
+    });
+    return ent;
   }
   if (name !== 'projects') return agents;
   try {
@@ -251,9 +260,10 @@ for (const name of names) {
   let have = agents.filter((a) => text[a].includes(marker));
   /* #9975: the community markers hold either the rules or the stopped lines, so a carrier counts only when it holds the
      kind this mode writes; the wrong kind is not delivered. Switch off, any carrier is STALE, so the markers are enough. */
-  if (name === 'community' && (communityMode() === 'on' || communityMode() === 'stopped')) {
+  const cmode = name === 'community' ? communityMode() : null;
+  if (cmode === 'on' || cmode === 'stopped') {
     const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
-    const wantStopped = communityMode() === 'stopped';
+    const wantStopped = cmode === 'stopped';
     have = have.filter((a) => cb.isStoppedSection(text[a]) === wantStopped);
   }
   if (name === 'doctrine') {
