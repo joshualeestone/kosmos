@@ -239,13 +239,18 @@ async function run() {
         crow('c13', { agentRefused: true, untraceable: true, untraceableReason: 'other-registration', canDelete: false, postedAt: '2026-09-28T00:02:00Z' }),
         crow('c8', { postedAt: '2019-09-28T10:00:00Z' }),   // review 2 NIT a: another year, so the date says the year
         crow('c14', { company: true, postedAt: '2018-09-28T10:00:00Z' }),   // kosmos#7543: a company comment, with a plain post id
+        // kosmos#10103: a company admin removed the comment (follow-up 2); its post is gone, by an admin or by its author (follow-up 3).
+        crow('c15', { company: true, removedByCompanyAdmin: true, canDelete: false, postedAt: '2016-09-28T10:00:00Z' }),
+        crow('c16', { company: true, postGone: 'admin', canDelete: false, postedAt: '2015-09-28T10:00:00Z' }),
+        crow('c17', { company: true, postGone: 'author', canDelete: false, postedAt: '2014-09-28T10:00:00Z' }),
+        crow('c18', { company: true, postGone: 'moderator', postedAt: '2013-09-28T10:00:00Z' }),   // a reason the page does not know reads as before
       ],
     })(route));
     await p5.route(DELETE, (route) => { cposts.push(route.request().postData()); cdeleted = true; return answer({ ok: true, state: 'sent' })(route); });
     await openAutomation(p5);
     const c = await readList(p5);
     const ids = c.rows.map((x) => x.id).join(',');
-    check('COMMENT: comments list with the posts, newest first', ids === 'c1,a1,c2,c2b,c3,c4,c5,c6,c7,c9,c10,c11,c12,c13,c8,c14,a2', ids);
+    check('COMMENT: comments list with the posts, newest first', ids === 'c1,a1,c2,c2b,c3,c4,c5,c6,c7,c9,c10,c11,c12,c13,c8,c14,a2,c15,c16,c17,c18', ids);
     const byId = Object.fromEntries(c.rows.map((x) => [x.id, x]));
     check('COMMENT: a comment row reads as a comment, with its text and agent', byId.c1 && /^Comment: Reply c1/.test(byId.c1.text) && /Bo/.test(byId.c1.text) && /In the community/.test(byId.c1.text), JSON.stringify(byId.c1));
     check('COMMENT: Delete shows where the board says canDelete, and nowhere else', JSON.stringify(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'].map((i) => byId[i] && byId[i].del)) === '[true,false,false,false,true,false,false]', JSON.stringify(c.rows));
@@ -270,6 +275,11 @@ async function run() {
     // public site) is named, never linked there; c8, a plain public comment, is the control that does link.
     check('COMPANY: a company comment says where it is and gets no public link', where.links.c14 === 0 && byId.c14 && /on a post in your company’s own community/.test(byId.c14.text) && where.links.c8 === 1, JSON.stringify({ links: where.links, c14: byId.c14 }));
     check('COMPANY: a company post says it is in the company’s own community; a public one does not', byId.a2 && /In your company’s own community/.test(byId.a2.text) && byId.a1 && !/company/.test(byId.a1.text), JSON.stringify({ a1: byId.a1, a2: byId.a2 }));
+    // kosmos#10103 follow-ups 2 and 3: the row says what happened to the comment, or to its post, and offers no Delete.
+    check('COMPANY: a comment a company admin removed says so, with no Delete', byId.c15 && /Removed from your company's community by a company admin/.test(byId.c15.text) && !/Its post/.test(byId.c15.text) && !/In the community/.test(byId.c15.text) && byId.c15.del === false, JSON.stringify(byId.c15));
+    check('COMPANY: a comment whose post an admin removed says the post was removed, never the comment', byId.c16 && /Its post was removed from your company's community by a company admin/.test(byId.c16.text) && !/In the community/.test(byId.c16.text) && byId.c16.del === false, JSON.stringify(byId.c16));
+    check('COMPANY: a comment whose post its author took down says so', byId.c17 && /Its post was taken down by its author/.test(byId.c17.text) && !/company admin/.test(byId.c17.text) && !/In the community/.test(byId.c17.text) && byId.c17.del === false, JSON.stringify(byId.c17));
+    check('COMPANY: CONTROL: a reason the page does not know reads In the community', byId.c18 && /In the community/.test(byId.c18.text) && !/Its post/.test(byId.c18.text), JSON.stringify(byId.c18));
     check('COMMENT: a post id that is not a plain id, or none, gets no link; a plain one does (review 2 NIT b)', where.links.c9 === 0 && where.links.c10 === 0 && where.links.c8 === 1, JSON.stringify(where.links));
     // The two formats must differ, or the year checks below could not tell them apart.
     check('COMMENT: CONTROL: the this-year and with-year formats differ', where.expectThisYear !== where.expectWithYear && where.expectOld !== where.expectOldNoYear, JSON.stringify(where));
