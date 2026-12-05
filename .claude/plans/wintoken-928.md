@@ -63,6 +63,10 @@ Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoar
 - [NIT] windows-tests.js lets an inherited value win: kept, now stated in the Decision section.
 - Out of scope, stated: the render-* browser checks build their own env and run only on Mac and Linux (tools/browser-checks.sh); one run by hand on Windows would meet the token.
 
+After review, pre-pr found two mechanical reds, both fixed: personlanguage's pin wants the locale line directly before
+`const env = childEnv();` (the sentence line now sits above the locale comment), and the new test file now requires
+test-support/tmpscope first (#9104). No behaviour changed.
+
 ### Final Ledger
 | round | model | BLOCKER | WARNING | NIT | result |
 |---|---|---|---|---|---|
