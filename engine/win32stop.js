@@ -264,8 +264,11 @@ function finishKill(r, pid, sessionId) {
   // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    // kosmos#7451: `windowsRefused` marks taskkill's own failure, so remove.js can say it plainly (its text stays in the log).
-    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: true };
+    /* kosmos#7451: flags so remove.js can say it plainly (taskkill's text stays in the board log). `windowsRefused`
+       only when Windows gave a reason other than "no running instance" (access denied, say); a timeout or an answer
+       with no reason is `taskkillUnclear`: we do not know whether it closed. */
+    const refused = /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(String((r && r.out) || ''));
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, taskkillUnclear: !refused };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
@@ -273,6 +276,7 @@ function finishKill(r, pid, sessionId) {
      being reported over a live agent. */
   if (alive(pid)) {
     // kosmos#7451: `stillRunning` marks a reason that only repeats remove.js's own "still going", so it is not said twice.
+    // (The look-again here is the only failure end/endSteps return with it; endSession's "it is running but..." is not.)
     return { ok: false, because: 'it is still running after we asked it to close', stillRunning: true };
   }
 
@@ -326,7 +330,7 @@ function isOwn(pid) {
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
-const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos';
+const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, close and reopen Kosmos';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };

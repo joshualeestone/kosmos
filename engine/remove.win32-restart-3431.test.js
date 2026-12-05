@@ -621,8 +621,8 @@ test('kosmos#7451: a removal whose stop is refused as our own pid says why, and 
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /we could not shut it down, so it is still going\. Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos\./);
-    assert.match(out.because, /restart Kosmos\. You can put it back/, 'the reason is its own sentence, then the way back');
+    assert.match(out.because, /we could not shut it down, so it is still going\. Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, close and reopen Kosmos\./);
+    assert.match(out.because, /close and reopen Kosmos\. You can put it back/, 'the reason is its own sentence, then the way back');
     assert.deepEqual(killed, [], 'a refused stop still ran taskkill');
   } finally {
     stop.setOwnPids(null);
@@ -663,7 +663,7 @@ test('kosmos#7451: an async restart whose stop is refused as our own pid says wh
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
     assert.match(out.because, /could not close winownrs's window, so it is still running the older instructions\. Kosmos found the wrong program listed for it/);
-    assert.match(out.because, /restart Kosmos\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
+    assert.match(out.because, /close and reopen Kosmos\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
     assert.deepEqual(calls.filter((c) => /taskkill|\/End\b|\/Run\b/.test(c)), [], 'a refused stop still ended or ran something');
   } finally {
     stop.setOwnPids(null);
@@ -781,6 +781,45 @@ test('kosmos#7451: a removal that could not read what is running says it MAY sti
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
     assert.match(out.because, /we could not shut it down, so it may still be going\. We could not check what is running on this computer\. /);
     assert.doesNotMatch(out.because, /is still going/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: an async restart that could not read what is running says it MAY still be running', async () => {
+  const name = 'winrsunknown';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  stop.setLive(() => null);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it may still be running the older instructions\. We could not check what is running on this computer\. /);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#7451: a taskkill that answers with no reason (a timeout) is not called a refusal, and says MAY', () => {
+  const name = 'wintimeout';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: false, out: 'spawnSync taskkill.exe ETIMEDOUT' }));   // no exit code, no Reason line
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it may still be going\. We asked Windows to close it and did not get a clear answer\. /);
+    assert.doesNotMatch(out.because, /would not let us|ETIMEDOUT/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
