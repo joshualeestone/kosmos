@@ -215,6 +215,11 @@ final class RoomStore: ObservableObject {
                     if Task.isCancelled { return false }
                 }
             }
+            // kosmos#9863, KOSMOS_SAMPLE_ROOM_READFAIL=1: the room's first read lands and every later one fails, as when the
+            // computer stops answering under an open room. The posts already read stay, and the room says it may be behind.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_READFAIL"] == "1", rows[project] != nil {
+                roomFailed.insert(project); return false
+            }
             // kosmos#7111: KOSMOS_SAMPLE_REFUSAL=1 adds an addable refusal by Farah (not a member), for the Add shots.
             var room = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REFUSAL"] == "1"
                 ? Self.sampleRoom.replacingOccurrences(of: #"{"kind":"post","id":"m5""#, with: Self.sampleRefusal + #",{"kind":"post","id":"m5""#)
