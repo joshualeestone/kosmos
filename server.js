@@ -25014,7 +25014,11 @@ const server = http.createServer(async (req, res) => {
       const got = require('./engine/whatsnew').readFull(version);
       highlights = got && !(seenFor && got.key === seenFor) ? got.highlights : null;
     } catch { highlights = null; }
-    sendJson(res, 200, { current: version, seen, highlights });
+    /* kosmos#9980: the running version is where a rollback landed (Windows, update-status.json): the page records it
+       quietly instead of announcing "Kosmos has been updated to" the version the person chose to go back to. */
+    let rolledBack = false;
+    try { rolledBack = require('./engine/update').rolledBackTo(version) === true; } catch { rolledBack = false; }
+    sendJson(res, 200, { current: version, seen, highlights, ...(rolledBack ? { rolledBack: true } : {}) });
     return;
   }
   /* kosmos#6255: the once-only "Help Kosmos grow" step, dark behind KOSMOS_SHARE_STEP=1 (engine/invitestep.js). */
