@@ -63,7 +63,7 @@ test('rosterRow carries the update for our own card only, and only version strin
   assert.equal(rosterRow({ name: 'A', isNamedOurs: true, cardWord: 'Idle' }, null, null).clientRunning, undefined, 'no notice');
 });
 
-test('round 8: the installed version is read again when a line is shown, and ps start times are parsed per pid', () => {
+test('the installed version is read again when a line is shown, and ps start times are parsed per pid', () => {
   const got = { running: '2.1.336', installed: '2.1.337', launcher: '/Users/x/.local/bin/claude' };
   const at = (v) => () => '/Users/x/.local/share/claude/versions/' + v;
   assert.deepEqual(cu.currentUpdate(got, at('2.1.338')), { ...got, installed: '2.1.338' }, 'a newer install was not named');
