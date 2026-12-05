@@ -26907,7 +26907,8 @@ function updateNothingToLose() {
        read: it stays true after a dictation ends) and a message being read aloud (SPEAK.btn, cleared when the reading ends).
        Neither makes a click or key, so the 30 s quiet rule alone would let a restart cut a person off mid-sentence. */
     typeof VOICE !== 'undefined' && !!VOICE && !!VOICE.btn,
-    typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn];
+    typeof SPEAK !== 'undefined' && !!SPEAK && !!SPEAK.btn,
+    typeof CONV !== 'undefined' && !!CONV && !!CONV.key];   // review 2: conversation mode reading a reply aloud
   if (busy.some(Boolean)) return false;
   if (typeof UPDATE_COMPOSING_SINCE !== 'undefined' && UPDATE_COMPOSING_SINCE
     && Date.now() - UPDATE_COMPOSING_SINCE < UPDATE_COMPOSING_MAX_MS) return false;

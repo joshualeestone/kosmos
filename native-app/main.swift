@@ -3640,7 +3640,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         lastLoadFailed = false
         // kosmos#10116: after a restart onto an update made while the person was away, open the page they had open.
         let kept = UserDefaults.standard.object(forKey: Self.connectReturnKey)
-        UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)
+        // review 2: used once, by the new process only; a reload in the old process before it quits leaves it for the new one.
+        if let rec = kept as? [String: Any], (rec["pid"] as? Int) != Int(ProcessInfo.processInfo.processIdentifier) {
+            UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)
+        }
         let start = Self.connectReturnStart(record: kept, now: Date().timeIntervalSince1970,
                                             myPid: Int(ProcessInfo.processInfo.processIdentifier)) ?? kosmosPlusSignIn
         logLine("LOADING \(start == kosmosPlusSignIn ? kosmosPlusSignIn.absoluteString : "the page open before an update restart") (#4356 connect)")
@@ -4200,7 +4203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The bar and the menu item, once a new version is installed and waits for a restart.
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
-        showUpdateOffer(v, note: "Kosmos \(v) is installed. Kosmos restarts onto it by itself while you are away, or press Restart now.", installed: true)
+        showUpdateOffer(v, note: "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or press Restart now.", installed: true)
     }
 
     /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
@@ -4226,7 +4229,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         let idle = Self.systemIdleSeconds()
         // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
-        if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen) == .wait { again(); return }
+        if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
+                                   downloading: !downloadsInFlight.isEmpty) == .wait { again(); return }
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4239,12 +4243,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
             let target = Self.freshAppURL(theirs: v)
             let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: Self.systemIdleSeconds(),
-                                               dialogOpen: self.ownDialogOpen)
+                                               dialogOpen: self.ownDialogOpen, front: NSApp.isActive,
+                                               downloading: !self.downloadsInFlight.isEmpty)
             guard step == .relaunchNow, let target else { again(); return }
             if let back = Self.connectReturnURL(web.url) {
                 UserDefaults.standard.set(["url": back, "at": Date().timeIntervalSince1970,
                                            "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
             } else { UserDefaults.standard.removeObject(forKey: Self.connectReturnKey) }
+            UserDefaults.standard.synchronize()   // review 2: as carryWhatsNewKey, written before this process goes
             logLine("#10116: nobody has used this Mac for \(Int(Self.connectRestartIdle)) s and the page says nothing would be lost; restarting onto \(v)")
             logToSystem("#10116: restarting onto an installed update while idle")
             self.connectRestartFor = nil
@@ -6670,18 +6676,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        computers) cannot say, so it waits too. PURE, for the self-test. */
     static let connectRestartIdle: TimeInterval = 120
     static let connectRestartPoll: TimeInterval = 30
-    static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool) -> RelaunchStep {
-        guard freshFound, !dialogOpen, idleSeconds >= connectRestartIdle else { return .wait }
+    static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool,
+                                   front: Bool = false, downloading: Bool = false) -> RelaunchStep {
+        /* review 2: with Kosmos in front the person may be reading a long thread without touching anything, so the wait is
+           #9901's attended time (5 minutes), not 2; and a download of the app's own is never cut off. */
+        let quiet = front ? max(connectRestartIdle, relaunchWhatsNewAttended) : connectRestartIdle
+        guard freshFound, !dialogOpen, !downloading, idleSeconds >= quiet else { return .wait }
         return page == .safe ? .relaunchNow : .wait
     }
     /* kosmos#10116: where the new window opens after such a restart, so the person comes back to the conversation they had
-       open. Kept only for one of the person's computers (never the sign-in host), with no query (a sign-in hands over a short
-       token there, #3837), read by another process within ten minutes of being written, and used once. */
+       open. Kept only for one of the person's computers (never the sign-in host). The board keeps its place in the query
+       (syncUrl: tab, agent, project, task, docs, sec), so only those keys are kept and everything else goes (a sign-in's
+       token or boot, #3837); a fragment carrying a ticket goes too. Read by another process within ten minutes, used once. */
+    static let connectReturnKeys: Set<String> = ["tab", "agent", "project", "task", "docs", "sec"]
     static let connectReturnKey = "kosmos10116ConnectReturn"
     static func connectReturnURL(_ url: URL?) -> String? {
         guard let url, isKosmosPlusURL(url), url.host?.lowercased() != kosmosPlusSignIn.host,
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        parts.query = nil
+        let view = (parts.queryItems ?? []).filter { connectReturnKeys.contains($0.name) && !($0.value ?? "").isEmpty }
+        parts.queryItems = view.isEmpty ? nil : view   // review 2: the board's place is in the query; nothing else is kept
         // review 1: a computer-switch ticket rides in the fragment (#kpt=, #8118); a fragment carrying one is not kept.
         if let frag = parts.fragment, frag.range(of: "kpt=", options: .caseInsensitive) != nil { parts.fragment = nil }
         guard let kept = parts.url, isKosmosPlusURL(kept) else { return nil }
@@ -10722,6 +10735,15 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     idle(true, .safe, 120, false, .relaunchNow, "#10116: away 2 min, page safe, new app on disk: restart")
     idle(true, .safe, 119, false, .wait, "#10116: CONTROL: used 119 s ago: wait")
     idle(true, .safe, 9999, true, .wait, "#10116: a dialog of the app's own is open: wait")
+    func idleF(_ idleS: TimeInterval, front: Bool, downloading: Bool, _ expect: AppDelegate.RelaunchStep, _ why: String) {
+        ran += 1
+        let got = AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idleS, dialogOpen: false, front: front, downloading: downloading)
+        if got != expect { bad += 1 }
+        print((got == expect ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
+    idleF(299, front: true, downloading: false, .wait, "#10116 review 2: Kosmos in front, still 4 min 59 s: maybe reading, wait")
+    idleF(300, front: true, downloading: false, .relaunchNow, "#10116 review 2: Kosmos in front, 5 min untouched: restart")
+    idleF(9999, front: false, downloading: true, .wait, "#10116 review 2: a download of the app's own is running: wait")
     idle(false, .safe, 9999, false, .wait, "#10116: no app on disk carries it: wait")
     for (pg, name) in [(AppDelegate.PageSays.wouldLose, "would lose"), (.cannotTell, "cannot tell"), (.noReply, "no reply"),
                        (.hold, "hold"), (.holdWhatsNew, "What's New")] {
@@ -10733,8 +10755,10 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
         if got != expect { bad += 1 }
         print((got == expect ? "PASS  " : "FAIL  ") + "return=\(got != nil)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
     }
-    back("https://mini.kosmosplus.com/#/chat/angel", "https://mini.kosmosplus.com/#/chat/angel", "#10116: a computer's page is kept, with its place")
-    back("https://mini.kosmosplus.com/?token=abc#/chat/angel", "https://mini.kosmosplus.com/#/chat/angel", "#10116: the query (a sign-in token) is dropped")
+    back("https://mini.kosmosplus.com/?tab=detail&agent=angel", "https://mini.kosmosplus.com/?tab=detail&agent=angel", "#10116 review 2: the board's place (its query) is kept")
+    back("https://mini.kosmosplus.com/?token=abc&tab=detail&agent=angel&boot=1", "https://mini.kosmosplus.com/?tab=detail&agent=angel", "#10116 review 2: a token and boot go, the place stays")
+    back("https://mini.kosmosplus.com/?tab=projects&project=p&task=3&sec=x&docs=1", "https://mini.kosmosplus.com/?tab=projects&project=p&task=3&sec=x&docs=1", "#10116 review 2: all six place keys are kept")
+    back("https://mini.kosmosplus.com/?token=abc", "https://mini.kosmosplus.com/", "#10116: a query of only a token leaves the bare page")
     back("https://login.kosmosplus.com/computers", nil, "#10116: the sign-in host is not kept (it is where a launch goes anyway)")
     back("https://evil.example.com/", nil, "#10116: a page that is not Kosmos+ is never kept")
     back("http://mini.kosmosplus.com/", nil, "#10116: not https: never kept")
@@ -10751,7 +10775,7 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
     start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
     start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
-    let expected = 46
+    let expected = 51
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")

@@ -130,7 +130,7 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   assert.match(start, /NSWorkspace\.didWakeNotification/, 'a Mac that slept through its daily look waits another day');
   assert.match(start, /Date\(\)\.timeIntervalSince\(last\) < Self\.updateLookInterval \{ return \}/, 'every wake looks, not only an overdue one');
   const installed = body('private func showInstalledOffer(_ v: String)');
-  assert.match(installed, /installedUpdate = v\n\s+showUpdateOffer\(v, note: "Kosmos \\\(v\) is installed\. Kosmos restarts onto it by itself while you are away, or press Restart now\.", installed: true\)/);
+  assert.match(installed, /installedUpdate = v\n\s+showUpdateOffer\(v, note: "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or press Restart now\.", installed: true\)/);
   const relaunch = body('private func relaunchAfterUpdate(to v: String)');
   assert.match(relaunch, /guard let target = Self\.freshAppURL\(theirs: v\) else \{/, 'the relaunch is not aimed at the copy that carries the new version');
   assert.match(relaunch, /relaunch\(mine: runningAppVersion\(\) \?\? "unknown", theirs: v, target: target, waited: 0, asked: true, askedBefore: true\)/);
