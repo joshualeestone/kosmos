@@ -723,6 +723,45 @@ function levelAllows(event, route) {
   return true;
 }
 
+/* kosmos#9827 slice 2 (Josh 12-05 12:39: "All of the notifications I get on my Mac still open up the iPhone mirroring
+   thing"; Splinter's ruling 12:41, overriding slice 1's "leave both"): while a Mac showing this board is IN USE and CAN
+   SHOW Kosmos's own notice, a `replied` push waits up to MAC_HOLD_MS for that Mac to say it showed the message (or that
+   the person has that conversation in front of them). If it does, the push is not sent, so no copy reaches the phone
+   for macOS to mirror back onto the Mac; the icon number still goes alone. If it does not, the push goes as before,
+   only later. The Mac tells the board both facts through its page: "in use and can show" on the status poll
+   (macInUse), "shown" on POST /api/mac-notice/shown (macShown). Nothing here can see the Mac itself.
+   In use (the app's rule, native-app/main.swift macInUse): keyboard, mouse or trackpad touched in the last 2 minutes
+   and the screen not locked. Can show: Kosmos's switch on and macOS allowing its alerts. A Mac asleep, locked, idle, with
+   notices off or not allowed, or with Kosmos closed never says "in use", so the push goes at once, as today. */
+const MAC_IN_USE_FRESH_MS = 20 * 1000;   // a poll every 5 s: four missed polls and the Mac no longer counts
+let MAC_HOLD_MS = 12 * 1000;   // the Mac's page sees a message on its next poll (5 s), then posts; 12 s leaves room for Kosmos+
+let macInUseAt = -Infinity;
+const macHolds = new Map();   // session -> [timer], the replied pushes waiting on a Mac
+function setMacHoldForTests(ms) { MAC_HOLD_MS = ms; }
+function resetMacForTests() { macInUseAt = -Infinity; for (const ts of macHolds.values()) for (const t of ts) clearTimeout(t); macHolds.clear(); }
+/** A Mac's page polled with "in use and can show" (kosmos#9827 slice 2). */
+function macInUse() { macInUseAt = clock(); }
+function macInUseNow() {
+  const t = clock();
+  if (macInUseAt > t) macInUseAt = t;   // a clock stepped back must not keep a Mac in use for the size of the step
+  return t - macInUseAt <= MAC_IN_USE_FRESH_MS;
+}
+/** A Mac showed this agent's message (or has it in front): the replied pushes waiting for it are not sent. Returns how
+    many were held back. Never throws. */
+function macShown(session) {
+  try {
+    if (typeof session !== 'string' || !session) return 0;
+    const held = macHolds.get(session);
+    if (!held) return 0;
+    macHolds.delete(session);
+    for (const t of held) clearTimeout(t);
+    const who = require('./phonenotice').logName(session);
+    process.stderr.write('phonenotify: held back ' + held.length + ' replied' + (who ? ' for ' + who : '') + ': a Mac in use showed it\n');
+    recountLater();   // the icon number still reaches the phone, alone
+    return held.length;
+  } catch { return 0; }
+}
+
 /** Tell the coordinator something happened. Never throws, never awaited. Sends
     only when on, connected, holding a token, and the kind is one we send. kosmos#7212 review 2: returns true when it
     handed a notification to the coordinator (whether the coordinator got it is not known here), false otherwise. */
@@ -750,6 +789,9 @@ function happened(event) {
       }
       lastSent.set(ckey, now);
     }
+    // The send, now or (kosmos#9827 slice 2) after a Mac in use has had its chance to show the message. `s` is the state
+    // read at send time.
+    const go = (s) => {
     const url = coordinatorUrl(NOTIFY_ROUTE);
     const headers = { 'content-type': 'application/json', 'x-kosmos-notify-token': s.token };
     // kosmos#7212 review 6: an event's onResult (board-side, never in the payload) hears whether Kosmos+ took it.
@@ -798,7 +840,6 @@ function happened(event) {
       }).finally(() => { eventsSending.delete(sending); });
       eventsSending.add(sending);
     }
-    sent = true;
     // kosmos#6487: a plain lock-screen notice is explained by this line and the phonenotice line after it. The id's
     // kind and the session only, never the words. Written after the send, so a send that throws logs nothing. The
     // phone asks with the id AS SENT (cut to CAPS.id), so judge that one.
@@ -809,6 +850,29 @@ function happened(event) {
         : '; the phone can ask for its words';
     const who = notice.logName(event.session);
     process.stderr.write('phonenotify: sent ' + event.kind + ' (' + notice.idKind(event.id) + ') ref ' + notice.idRef(sentId) + (who ? ' for ' + who : '') + can + '\n');
+    };
+    if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow()) {
+      /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
+      const shown = { ...event };   // a caller that changes its event meanwhile changes nothing sent
+      const timer = setTimeout(() => {
+        try {
+          const list = macHolds.get(shown.session);
+          if (list) { const i = list.indexOf(timer); if (i >= 0) list.splice(i, 1); if (list.length === 0) macHolds.delete(shown.session); }
+          // The gates again, as they are now: the person may have switched notices off while it waited.
+          const now = pushableState();
+          if (!now || !now.kinds[route.sw] || !levelAllows(shown, route)) return;
+          event = shown;
+          go(now);
+        } catch { /* as below */ }
+      }, MAC_HOLD_MS);
+      if (!macHolds.has(shown.session)) macHolds.set(shown.session, []);
+      macHolds.get(shown.session).push(timer);
+      const who = require('./phonenotice').logName(shown.session);
+      process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' up to ' + Math.round(MAC_HOLD_MS / 1000) + ' s: a Mac is in use\n');
+    } else {
+      go(s);
+    }
+    sent = true;
   } catch { /* a notification is never a reason to fail the report it rides on */ }
   return sent;
 }
@@ -855,4 +919,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, macInUse, macShown, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
