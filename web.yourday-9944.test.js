@@ -19,7 +19,7 @@ function grab(sig) {
 }
 
 function load({ narrow = false, fetch = null } = {}) {
-  const els = { 'tsk-day': { hidden: true }, 'tsk-day-body': { innerHTML: '' } };
+  const els = { 'tsk-day': { hidden: true, style: {}, offsetHeight: 0 }, 'tsk-day-body': { innerHTML: '' } };
   const document = { getElementById: (id) => els[id] || null, activeElement: null };
   const window = { matchMedia: () => ({ matches: narrow }) };
   const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false };
@@ -204,7 +204,7 @@ test('kosmos#9944: an open Tasks screen reads Finished again on a poll once the 
   panel.hidden = true; old();
   assert.equal(reads, 1, 'not while Tasks is hidden');
   // Read on arrival (or the first load), not on the reload after Close them, which would move the list (render-tasks-view-3559).
-  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n(  \/\*[\s\S]*?\*\/\n)?  if \(arrival \|\| !TSK_DAY\.readAt\) tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
+  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n(  \/\*[\s\S]*?\*\/\n)?(  if \(arrival\) TSK_DAY\.minH = 0;.*\n)?  if \(arrival \|\| !TSK_DAY\.readAt\) tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
 });
 
 /* The Settings switch: the app icon switch's shape (web.waiting-badge-4025.test.js), run on the real functions. */
@@ -414,4 +414,31 @@ test('kosmos#9944: a read that could not read is tried again after 30 seconds, a
   assert.equal(reads, 1, 'a failed read, 31 seconds on');
   run({ ok: true, finished: [] }, 31000);
   assert.equal(reads, 1, 'CONTROL: a good read is not repeated after 31 seconds');
+});
+
+test('kosmos#9944: during a visit the band never gets shorter, so a row leaving it does not move the list (render-tasks-view-3559)', () => {
+  const { api, els, TSK, TSK_DAY } = load();
+  TSK.data = [];
+  TSK_DAY.read = DAY([fin(1)]);
+  els['tsk-day'].offsetHeight = 300;
+  api.tskDayPaint([task(1), task(2)], []);
+  assert.equal(els['tsk-day'].style.minHeight, '300px');
+  els['tsk-day'].offsetHeight = 260;   // Close them took a task off Waiting
+  api.tskDayPaint([task(1)], []);
+  assert.equal(els['tsk-day'].style.minHeight, '300px', 'the space stays');
+  els['tsk-day'].offsetHeight = 340;
+  api.tskDayPaint([task(1)], []);
+  assert.equal(els['tsk-day'].style.minHeight, '340px', 'CONTROL: it can grow');
+  assert.match(grab('async function tskLoad('), /if \(arrival\) TSK_DAY\.minH = 0;/, 'a new visit lays it out afresh');
+});
+
+test('kosmos#9944: an answer that lands while rows are ticked waits for the next paint', async () => {
+  const { api, els, TSK, TSK_DAY } = load({ fetch: async () => ({ ok: true, json: async () => DAY([fin(1)]) }) });
+  TSK.data = []; TSK.sel = new Set(['p1#1']);
+  await api.tskDayRead();
+  assert.equal(els['tsk-day'].hidden, true, 'not painted mid-selection');
+  assert.equal(TSK_DAY.read.ok, true, 'but kept for the next paint');
+  TSK.sel.clear();
+  await api.tskDayRead();
+  assert.equal(els['tsk-day'].hidden, false, 'CONTROL: with nothing ticked it paints');
 });

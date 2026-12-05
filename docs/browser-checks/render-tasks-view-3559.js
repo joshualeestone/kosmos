@@ -136,7 +136,7 @@ function chk(ok, label, extra) {
       whoLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting-who')].map((el) => el.textContent),
       textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove());
         // #9944: the Your day band above the tiles names "Waiting on you" as its own heading (the Needs Your Decision tile's set); it is not a group of this list
-        c.querySelectorAll('#tsk-day').forEach((el) => el.remove()); return c.textContent; })(),
+        c.querySelectorAll('#tsk-day h3, #tsk-day h4').forEach((el) => el.remove()); return c.textContent; })(),
       tiles,
       rows,
       fold: !!document.querySelector('#tsk-groups .tsk-fold'),
@@ -1086,9 +1086,11 @@ function chk(ok, label, extra) {
         chk(/Closed 2 tasks/.test(msg), `${tag} Close them closes both and says so`, msg);
         /* The status line keeps its reserved line (Mona's gap fix must not bring back a jump): the
            list does not move down under the pointer when the message appears. */
+        const landed = await page.evaluate(() => document.activeElement && document.activeElement.id);   // read before the settle below
+        // #9944: measured once the reload after Close has painted (the Your day band repaints in it too), not before.
+        await page.evaluate(async () => { while (TSK.busy) await new Promise((r) => setTimeout(r, 50)); await tskLoad(); });   // settled: one more load (not an arrival, so no band read)
         const groupsTopAfter = await page.evaluate(() => Math.round(document.getElementById('tsk-groups').getBoundingClientRect().top + window.scrollY));
         chk(groupsTopAfter === groupsTopBefore, `${tag} the message appearing does not shift the list`, JSON.stringify({ groupsTopBefore, groupsTopAfter }));
-        const landed = await page.evaluate(() => document.activeElement && document.activeElement.id);
         chk(landed === 'tsk-msg', `${tag} after Close them, focus lands on what happened (not the page body)`, landed);
         const stored = projects.readAll();
         const closedBoth = stored.find((p) => p.id === news.id).tasks.find((t) => t.number === 2).closedAt
