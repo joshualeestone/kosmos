@@ -235,3 +235,19 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - Check: RoomListUITests.testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary; control KOSMOS_SAMPLE_NOARCHIVEBACK=1 must fail it.
 - Weakest premise: that one main-queue turn is enough for the rebuilt list's updateUIView to have applied its ids (unmeasured
   until the check runs).
+
+### Slice 2, piece 4 (12-05 04:2x): the room's search on the new list
+- A search that filters no longer swaps in the old list: uikitShowing is the live room and its search; only the archive
+  draws the old list. The filtered posts are the list's ids; a search matching nothing is a cell "no-match:<words>" (the
+  words in the id, since a hosted cell is drawn again only when its id changes) with the old list's two lines (no match,
+  or the partial-read line), spoken as there.
+- Putting away a search that filtered goes to the newest post (roomNewest), as the old list's own handler did, and does
+  not ask for earlier pages off the filtered list's top reading. Earlier pages are never asked while searching
+  (loadOlderUIKit's own guard, unchanged).
+- Accepted difference: a reader at the end of the filtered list follows a new post that matches (ChatList's rule); the
+  old list held still while searching (the board's convPause). Not a blank, not a jump away from what was read.
+- R4 (the room open count by list) is already on main: server.js room-open-uikit, the roomuikit block (engine/chatopens.js).
+- Check: RoomListUITests.testRoomOnTheNewListSearchesOnTheSameList. Its "room-list-uikit still exists under the search"
+  assertion is what the old code fails (it swapped lists); to be measured with that code as the control arm.
+- Weakest premise: that ChatList's hold of the reader's place through a large id change (150 posts to 1 and back) behaves
+  as through page landings. Unmeasured until the check runs.
