@@ -296,7 +296,7 @@ test('#7408 review 4: the limit counts every agent to names before the message i
     const oj = await over.json();
     assert.equal(over.status, 429, 'refused before it is sent: ' + JSON.stringify(oj));
     // Review 5: its own words, with the real count (not one that includes the names), and when it fits again.
-    assert.match(oj.error, new RegExp('^that message and the 2 agents it adds to tell count 3 toward the limit of ' + (c + 2) + ' task messages an hour for each agent .*, and ' + c + ' (counted in the last hour|task messages were sent)'), oj.error);
+    assert.match(oj.error, new RegExp('^that message and the 2 agents it adds to tell count 3 toward the limit of ' + (c + 2) + ' task messages an hour for each agent .*, and ' + c + ' (counted by this agent in the last hour|task messages were sent by this agent)'), oj.error);
     assert.ok(Number(oj.retry_after_secs) > 0, 'says when it fits');
     assert.equal(said(n).length, before, 'nothing recorded');
     assert.equal(taskMessageSendCountForTests('mara'), c, 'nothing counted');
@@ -384,27 +384,38 @@ test('#7408 review 7: the wait for a message with to is exact, and the count is 
   const min = 60000;
   // Five entries at known ages (oldest first): 50, 40, 30, 20 and 10 minutes ago; three messages, two named agents.
   const entries = [50, 40, 30, 20, 10].map((m) => now - m * min);
-  const restore = seedTaskMessageSendsForTests(entries, [entries[0], entries[2], entries[4]]);
+  // kosmos#9936 review 2: counted for a named agent (mara); the unnamed senders' words are the last CONTROL below.
+  const restore = seedTaskMessageSendsForTests(entries, [entries[0], entries[2], entries[4]], 'mara');
   try {
     setTaskMsgCapForTests(6);
     // Cost 2 (one agent): 5 + 2 = 7, one over, so the oldest must leave: 50 minutes ago + 60 = in 10 minutes.
-    const two = taskMessageRefusal(now, 1);
+    const two = taskMessageRefusal(now, 1, true, 'mara');
     assert.equal(two.retryAfterSecs, 10 * 60, two.because);
     assert.match(two.because, /about 10 minutes$/);
-    assert.match(two.because, /, and 5 counted in the last hour \(3 messages, and 2 for the agents they named\)/, two.because);
+    assert.match(two.because, /, and 5 counted by this agent in the last hour \(3 messages, and 2 for the agents they named\)/, two.because);
     // Cost 3 (two agents): two over, so the 2nd oldest must leave: 40 minutes ago + 60 = in 20 minutes.
-    const three = taskMessageRefusal(now, 2);
+    const three = taskMessageRefusal(now, 2, true, 'mara');
     assert.equal(three.retryAfterSecs, 20 * 60, three.because);
     // The plain path, once the count is reached, says what it counts (not "sent 6 task messages").
     setTaskMsgCapForTests(5);
-    const plain = taskMessageRefusal(now, 0);
+    const plain = taskMessageRefusal(now, 0, false, 'mara');
     assert.match(plain.because, /^this agent has used 5 of the hourly task-message count \(one per message, and one per agent a message named with --to\)/, plain.because);
     // CONTROL: with no agents named, the plain words are unchanged.
     restore();
-    const restore2 = seedTaskMessageSendsForTests(entries, entries);
+    const restore2 = seedTaskMessageSendsForTests(entries, entries, 'mara');
     try {
-      assert.match(taskMessageRefusal(now, 0).because, /^this agent has sent 5 task messages in the last hour/);
+      assert.match(taskMessageRefusal(now, 0, false, 'MARA').because, /^this agent has sent 5 task messages in the last hour/);
     } finally { restore2(); }
+    /* CONTROL (kosmos#9936 review 2): the senders Kosmos could not name share one count, and are told that, not
+       "this agent", on the plain path and the --to path. */
+    const restore3 = seedTaskMessageSendsForTests(entries, entries);
+    try {
+      assert.match(taskMessageRefusal(now, 0).because, /^senders Kosmos could not name \(a person at a terminal, or an agent without its token\) have sent 5 task messages in the last hour, which is at or over the limit of 5 an hour that they share \(.*named agents are not paused\), so Kosmos is pausing task messages from senders it cannot name\. They can send/);
+      const to = taskMessageRefusal(now, 1).because;
+      assert.match(to, /task messages an hour shared by senders Kosmos could not name/, to);
+      assert.match(to, /5 task messages were sent by senders Kosmos could not name in the last hour/, to);
+      assert.doesNotMatch(to, /this agent|for each agent/, to);
+    } finally { restore3(); }
   } finally {
     setTaskMsgCapForTests();
     restore();

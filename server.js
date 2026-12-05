@@ -3257,8 +3257,10 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
   const cap = TASK_MSG_CAP_PER_HOUR;
   const sent = mine.length;
   /* #7408 review 7: what the count holds, said truly: messages alone when no message named agents, otherwise both. */
+  /* Review 2: whose count it is, said on every path; '' is the senders Kosmos could not name, who share one. */
+  const byWhom = key ? 'by this agent' : 'by senders Kosmos could not name';
   const counted = sent === mineOnly ? null
-    : sent + ' counted in the last hour (' + mineOnly + (mineOnly === 1 ? ' message' : ' messages') + ', and ' + (sent - mineOnly) + ' for the agents they named)';
+    : sent + ' counted ' + byWhom + ' in the last hour (' + mineOnly + (mineOnly === 1 ? ' message' : ' messages') + ', and ' + (sent - mineOnly) + ' for the agents they named)';
   /* #7408 review 4-7: a message that adds agents with `to` costs 1 + extra, all counted before it is sent, so one
      message cannot pass the limit by its own list. Said in its own words, whether or not the limit is already reached,
      so a wait it is given is the wait for ITS cost (never one slot's, then a second refusal), and a list bigger than the
@@ -3267,7 +3269,8 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
   if (extra > 0) {
     const cost = 1 + extra;
     const costs = 'that message and the ' + extra + (extra === 1 ? ' agent' : ' agents') + ' it adds to tell count ' + cost
-      + ' toward the limit of ' + cap + ' task messages an hour for each agent (one per message, and one per agent a message names)';
+      + ' toward the limit of ' + cap + (key ? ' task messages an hour for each agent' : ' task messages an hour shared by senders Kosmos could not name')
+      + ' (one per message, and one per agent a message names)';
     if (cost > cap) {
       return { because: costs + ', so it can never fit; ' + (cap - 1 > 0 ? 'name at most ' + (cap - 1) + (cap - 1 === 1 ? ' agent' : ' agents') : 'send it without --to'), retryAfterSecs: null };
     }
@@ -3276,7 +3279,7 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
     const freeAt = oldest[sent + cost - cap - 1] + TASK_MSG_WINDOW_MS;
     const secs = Math.min(TASK_MSG_WINDOW_MS / 1000, Math.max(1, Math.ceil((freeAt - now) / 1000)));
     const mins = Math.max(1, Math.ceil(secs / 60));
-    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent by this agent in the last hour'))
+    return { because: costs + ', and ' + (counted || (sent + (sent === 1 ? ' task message was' : ' task messages were') + ' sent ' + byWhom + ' in the last hour'))
       // Review 8: naming fewer helps only while the message itself still fits; at the limit only waiting does.
       + ', so it would pass the limit; ' + (sent < cap ? (cap - sent - 1 > 0 ? 'name at most ' + (cap - sent - 1) + (cap - sent - 1 === 1 ? ' agent' : ' agents') : 'send it without --to') + ', or send it again' : 'send it again')
       + ' in about ' + mins + (mins === 1 ? ' minute' : ' minutes'), retryAfterSecs: secs };
@@ -3284,7 +3287,7 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
   const plain = runawayRefusal(mine, counted
     ? { noun: 'of the hourly task-message count (one per message, and one per agent a message named with --to)', did: 'used',
       pausing: 'task messages', again: 'send task messages', screen: 'send them' }
-    : { noun: 'task messages', did: 'sent', pausing: 'task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap, perAgent: true });
+    : { noun: 'task messages', did: 'sent', pausing: 'task messages', again: 'send task messages', screen: 'send them' }, { now, limit: cap, perAgent: key ? true : 'unnamed' });
   if (!plain) return null;
   // Review 7: a message that names agents was not sent from the screen, and the screen names nobody: no screen tail.
   const because = hasTo ? plain.because.replace(/; the person can still send them from the screen$/, '') : plain.because;
