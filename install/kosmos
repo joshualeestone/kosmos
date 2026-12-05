@@ -3732,9 +3732,13 @@ cmd_post() {
   # kosmos#8899): an open pipe nobody writes to blocks until the caller closes it.
   # #3224: --new says this post is deliberately new for this room, so the board does not hold it
   # back to ask about a question the agent owes the person in another room.
-  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 _trimmed _keep _orig=""
+  # kosmos#10149: --check asks the board what this post would do and sends nothing; --send-anyway posts without the
+  # look the board is otherwise asked for first (a script that has decided). Both only before the project id.
+  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig=""
   while :; do
     case "${1:-}" in
+      --check) check_only=1; shift ;;
+      --send-anyway) send_anyway=1; shift ;;
       --no-reply) no_reply=1; shift ;;
       --stdin)    from_stdin=1; shift ;;
       --new)      new_post=1; shift ;;
@@ -3748,8 +3752,12 @@ cmd_post() {
     say "Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from."
     exit 2
   fi
+  if [ "$check_only" = 1 ] && [ "$send_anyway" = 1 ]; then
+    say "Use --check or --send-anyway, not both: --check sends nothing, --send-anyway sends without asking first."
+    exit 2
+  fi
   project="${1:-}"
-  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$project" target ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
@@ -3797,7 +3805,7 @@ cmd_post() {
         exit 2
       fi
     done
-    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -3806,7 +3814,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
@@ -3884,9 +3892,74 @@ cmd_post() {
   # so the board can tell the agent from the person. Off argv through kosmos_curl's mode-600 header file.
   local _tok=""
   case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
+  # kosmos#10149: SAY IT BEFORE SENDING. A post that names someone it will not reach (a name no member has, a colleague
+  # who is not on the project, the person, an @-word two members share) used to be told so only after it had gone,
+  # when the one remedy left was a second post. The board is now asked first (`check`: it works out the same sentence
+  # and sends nothing), and a post it has that sentence for is not sent: the sentence is printed and the post waits
+  # for a corrected one, or for --send-anyway. Asked only for a post with an @ or a -> in it, the only posts the
+  # board has such a sentence for, so every other post costs no second request; --check asks for any post and never
+  # sends. A post that simply addresses no one is sent as before (measured on this fleet's board, 7 days to 12-05: 173
+  # of 2,185 agent posts, and 14 of them were followed by a second post that did address someone; the rest were meant).
+  # The check is a courtesy: when it cannot be had (no answer, a refusal the send will say better), the post is sent.
+  # A board older than the check ignores the key and POSTS: its answer is then the post's own answer and is read as
+  # that below, never sent twice.
+  local _sent_by_check="" _cbody="" _crc=0 _cnote="" _cwake="" _cwhy=""
+  local _ask_first=0
+  if [ "$check_only" = 1 ]; then _ask_first=1
+  elif [ "$send_anyway" = 0 ]; then case "$text" in *@*|*'->'*) _ask_first=1 ;; esac; fi
+  if [ "$_ask_first" = 1 ]; then
+    _cbody=$(printf '%s' "${_data%\}},\"check\":true}" | _KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 20 -X POST "$URL/api/post" \
+      -H 'content-type: application/json' \
+      --data-binary @- 2>/dev/null) || _crc=$?
+    if [ "$_crc" -ne 0 ]; then _cbody=""; fi
+    case "$_cbody" in
+      '{"delivery":{"state":"checked"'*)
+        # Anchored on the end of the answer, as the sent post's note is (the engine puts it last).
+        _cnote=$(printf '%s' "$_cbody" | sed -n 's/.*"ambiguousNote":"\([^"]*\)"}}$/\1/p') || true
+        # One quoted name per comma; agent names hold no comma, quote or bracket (create.js), and the post's words
+        # are not in a check's answer at all.
+        _cwake=$(printf '%s' "$_cbody" | sed -n 's/^{"delivery":{"state":"checked".*"wouldWake":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
+        if [ "$check_only" = 1 ]; then
+          if [ -n "$_cwake" ]; then say "Nothing was posted. Sent now, this post would wake: $_cwake."
+          else case "$_cbody" in
+            *'"paused":true'*) say "Nothing was posted. Sent now, this post would wake no agent on this computer: the project's room is paused." ;;
+            *) say "Nothing was posted. Sent now, this post would wake no agent on this computer. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all." ;;
+          esac; fi
+          if [ -n "$_cnote" ]; then say "Kosmos would also answer: $_cnote"; fi
+          exit 0
+        fi
+        if [ -n "$_cnote" ]; then
+          say "Nothing was posted yet. Sent as it is, Kosmos would answer: $_cnote"
+          say "Correct it and post again, or post it as it is with --send-anyway (before the project id)."
+          _keep_piped
+          exit 4
+        fi ;;
+      '{"delivery":{"state":"placed"'*|'{"delivery":{"state":"unconfirmed"'*)
+        # An older board: it posted. Its answer is the post's answer.
+        _sent_by_check=1 ;;
+      *)
+        if [ "$check_only" = 1 ]; then
+          case "$_cbody" in
+            '{"delivery":{"state":"could_not"'*)
+              _cwhy=$(printf '%s' "$_cbody" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p') || true
+              say "Nothing was posted. Kosmos would not take this post: ${_cwhy:-it did not say why}." ;;
+            '{"error":'*)
+              _cwhy=$(printf '%s' "$_cbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p') || true
+              say "Nothing was posted. Kosmos refused the check: ${_cwhy:-it did not say why}." ;;
+            *) say "Nothing was posted, and Kosmos did not say what this post would do (no answer to the check). Try again in a moment." ;;
+          esac
+          exit 1
+        fi ;;
+    esac
+  fi
+  if [ -n "$_sent_by_check" ]; then
+    body="$_cbody"
+    if [ "$check_only" = 1 ]; then say "This Kosmos is older than --check, so it posted the message. What it said:"; fi
+  else
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m "$_post_budget" -X POST "$URL/api/post" \
     -H 'content-type: application/json' \
     --data-binary @- 2>/dev/null) || rc=$?
+  fi
   # #4580: a cut reply may come AFTER the board kept the post; the board keeps one copy of the same post
   # inside five minutes, so asking once more is safe. Not after a timeout (28): with a 120 s budget the post
   # is still being delivered, and the board already folds a repeat that arrives while it is.
