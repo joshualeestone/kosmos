@@ -212,13 +212,21 @@ test('a request that is not the page\'s own fetch can neither hold a push nor dr
   assert.deepEqual(sent.map((m) => m.session), ['mara'], 'CONTROL: the page\'s own poll held it, and the refused "shown" dropped nothing');
 });
 
-test('two Macs in different states on one board log each state once, not on every poll', async () => {
+test('two Macs in different states on one board log at most 6 lines in 10 minutes, not one every poll', async () => {
   phonenotify.resetMacNoticeSaidForTests();
   const lines = await saidLines(async () => {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 10; i++) {
       await poll('?macnotice=allowed', { ...PAGE, 'x-forwarded-for': '203.0.113.9' });
       await poll('?macnotice=ask', { ...PAGE, 'x-forwarded-for': '203.0.113.10' });
     }
   });
-  assert.equal(lines.length, 2, 'one line for allowed, one for ask: ' + lines.join(' | '));
+  assert.equal(lines.length, 6, lines.join(' | '));
+});
+
+test('one Mac that changes and changes back is logged both times, so the last line is true', async () => {
+  phonenotify.resetMacNoticeSaidForTests();
+  const lines = await saidLines(async () => {
+    for (const st of ['allowed', 'quiet', 'allowed']) await poll('?macnotice=' + st);
+  });
+  assert.deepEqual(lines.map((l) => /\((\w+)\)$/.exec(l)[1]), ['allowed', 'quiet', 'allowed']);
 });

@@ -750,9 +750,11 @@ const MAC_NOTICE_WORDS = { old: 'too old to show notices (a restart of Kosmos th
   allowed: 'allowed and showing', unknown: 'on an app that does not say which state it is in' };
 const macNoticeLastSaid = new Map();   // 'this Mac' | 'through Kosmos+' -> the state last logged
 /* Review: two Macs on one board in different states alternate on every poll, so a change alone would log a line every
-   5 s. A place and state already logged in the last 10 minutes is not logged again. */
+   5 s. Each place logs at most 6 changes in any 10 minutes (review 2: a cap, not a per-state filter, so one Mac that
+   changes and changes back is still logged and the last line stays true). */
 const MAC_NOTICE_RELOG_MS = 10 * 60 * 1000;
-const macNoticeLoggedAt = new Map();   // place|state -> when it was last logged
+const MAC_NOTICE_LINES = 6;
+const macNoticeLoggedAt = new Map();   // place -> when its recent lines were logged
 /** A Kosmos app's page said its notice state on the status poll. Logs a line when it changes. Returns whether it logged. */
 function macNoticeSaid(state, viaPlus) {
   try {
@@ -761,9 +763,10 @@ function macNoticeSaid(state, viaPlus) {
     if (macNoticeLastSaid.get(where) === state) return false;
     macNoticeLastSaid.set(where, state);
     const t = clock();
-    const before = macNoticeLoggedAt.get(where + '|' + state);
-    if (typeof before === 'number' && t - before >= 0 && t - before < MAC_NOTICE_RELOG_MS) return false;
-    macNoticeLoggedAt.set(where + '|' + state, t);
+    const recent = (macNoticeLoggedAt.get(where) || []).filter((at) => t - at >= 0 && t - at < MAC_NOTICE_RELOG_MS);
+    macNoticeLoggedAt.set(where, recent);
+    if (recent.length >= MAC_NOTICE_LINES) return false;
+    recent.push(t);
     process.stderr.write('phonenotify: a Kosmos app viewing this board ' + where + ' says its own notices are ' + MAC_NOTICE_WORDS[state] + ' (' + state + ')\n');
     return true;
   } catch { return false; }
