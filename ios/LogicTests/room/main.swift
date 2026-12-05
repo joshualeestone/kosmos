@@ -391,8 +391,51 @@ check(post(200, #"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"@
 check(post(200, #"{"delivery":{"state":"could_not","because":"there is no project by that name, so there is no room to post into"}}"#) == .refused("There is no project by that name, so there is no room to post into."), "refused: the computer's own sentence")
 check(post(400, #"{"error":"that is not a name we can read"}"#) == .refused("That is not a name we can read."), "an error status: its sentence")
 check(post(502, nil) == .unsure && post(0, nil) == .unsure, "no answer, or a server error with no sentence: it may have gone, never said to have failed")
+check(post(200, "{}") == .unsure && post(200, nil) == .unsure && post(204, #"{"ok":true}"#) == .unsure, "#10063: a yes that says nothing of delivery may have been kept: unsure, never Not posted")
+check(post(200, #"{"error":"that room is closed"}"#) == .refused("That room is closed."), "#10063: a yes that carries the computer's own refusal is still that refusal")
 check(post(503, #"{"error":"the board is restarting"}"#) == .refused("The board is restarting."), "a server error WITH its own sentence is the board's refusal")
 check(Board.roomPostLine(.refused("It is quiet hours.")) == "Not posted. It is quiet hours." && Board.roomPostLine(.unsure) == "Not confirmed. We could not tell whether it was posted." && Board.roomPostLine(.posted(note: nil)) == nil, "the bubble's words")
+
+section("kosmos#10063: an empty newest page, and Kosmos lines with no key")
+func roomPage(_ rowsJSON: String, older: Int = 0) -> Board.RoomPage {
+    Board.parseRoom(Data(#"{"rows":["#.utf8) + Data(rowsJSON.utf8) + Data(#"],"olderCount":\#(older),"olderCursor":"c9"}"#.utf8))!
+}
+do {
+    let shown = roomPage(#"{"kind":"post","id":"m1","at":"2026-12-01T10:00:00Z","from":"dana","text":"one"}"#).rows
+    // Every row on the page is a kind this build does not draw.
+    let unknown = roomPage(#"{"kind":"hologram","id":"h1","at":"2026-12-01T10:05:00Z"}"#, older: 4)
+    check(unknown.rows.isEmpty && unknown.olderCount == 4, "the fixture: a page with rows, none of them drawn")
+    let after = Board.refreshRoom(shown, older: (0, nil), page: unknown)
+    check(after.rows.map { $0.id } == ["m1"] && after.older.cursor == nil, "an empty newest page leaves what is shown, and its cursor")
+    // The control: a page of other rows, drawn, still replaces what is shown (the gap rule is as it was).
+    let far = roomPage(#"{"kind":"post","id":"m9","at":"2026-12-01T11:00:00Z","from":"dana","text":"nine"}"#, older: 4)
+    check(Board.refreshRoom(shown, older: (0, nil), page: far).rows.map { $0.id } == ["m9"], "a page with drawn rows and none in common still replaces")
+
+    let note = #"{"kind":"note","at":"2026-12-01T10:01:00Z","text":"Dana joined the room."}"#
+    let refused = #"{"kind":"refused","at":"2026-12-01T10:02:00Z","from":"kai","doing":"post","because":"it is not on this project"}"#
+    let p1 = #"{"kind":"post","id":"m1","at":"2026-12-01T10:00:00Z","from":"dana","text":"one"}"#
+    let p2 = #"{"kind":"post","id":"m2","at":"2026-12-01T10:03:00Z","from":"dana","text":"two"}"#
+    // The newest page slides by one: the same two keyless lines are at other places on it.
+    let first = roomPage([p1, note, refused].joined(separator: ","))
+    let slid = roomPage([note, refused, p2].joined(separator: ","))
+    let merged = Board.refreshRoom(first.rows, older: (0, nil), page: slid).rows
+    check(merged.count == 4 && merged.filter { $0.kind == .kosmos }.count == 2, "keyless Kosmos lines keep their identity when the page slides: \(merged.count) rows, \(merged.filter { $0.kind == .kosmos }.count) Kosmos lines")
+    // Two lines alike in time, kind and words on one page stay two rows with two ids; another line's words make another id.
+    let twin = roomPage([note, note].joined(separator: ","))
+    check(twin.rows.count == 2 && Set(twin.rows.map { $0.id }).count == 2, "two like lines on one page have two ids")
+    // Each alone on its page, so at the same place: the id comes from the words, not the place.
+    let alone = roomPage(note).rows.first?.id, other = roomPage(#"{"kind":"note","at":"2026-12-01T10:01:00Z","text":"Kai joined the room."}"#).rows.first?.id
+    check(alone != nil && other != nil && alone != other, "other words at the same time and place: another id")
+    check(alone == first.rows.first(where: { $0.kind == .kosmos })?.id, "the same line at another place on a page: the same id")
+    // An outside message WITH an id, ahead of a like one with none, does not count toward that one's order.
+    let ext = #"{"kind":"external","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
+    let extWithId = #"{"kind":"external","id":"x-1","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
+    let lone = roomPage(ext).rows.first?.id, beside = roomPage([extWithId, ext].joined(separator: ",")).rows.last?.id
+    check(lone != nil && lone == beside && !(beside ?? "").hasSuffix("|#1"), "a row with its own id never changes a keyless line's id: \(beside ?? "none")")
+    // A line WITH the computer's key keeps exactly that key as its identity, as before.
+    let keyed = roomPage(#"{"kind":"note","key":"n|42","at":"2026-12-01T10:01:00Z","text":"Dana joined the room."}"#)
+    check(keyed.rows.first?.id == "k|n|42", "a keyed line's id is its key: \(keyed.rows.first?.id ?? "none")")
+}
 
 section("a room notification opens its room")
 let coordinator = URL(string: "https://login.kosmosplus.com")!
