@@ -79,11 +79,18 @@ test('#10146: missedWhileDown is the count missedLine words (the factor kept the
 });
 
 test('#10146 review 2: a nap under an hour does not put an hourly task on the person; a long sleep does', () => {
-  const hourly = daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 80 * 60 * 1000) });
+  const M = 60 * 1000;
+  const hourly = daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 140 * M) });   // ran at 9:40
   assert.equal(taskrepeat.repeatProblem(hourly.repeat), null, 'CONTROL: a real hourly rule');
-  const nap = [{ from: NOW - 65 * 60 * 1000, to: NOW - 50 * 60 * 1000 }];   // over the 11am slot, 15 minutes
+  const nap = [{ from: NOW - 75 * M, to: NOW - 60 * M }];   // 10:45 to 11:00, over the 11am slot, 15 minutes
   assert.ok(taskrepeat.missedWhileDown(hourly, NOW, nap).count >= 1, 'CONTROL: the nap did cover a slot');
   assert.equal(mt.unreviewedMissedDown(hourly, NOW, nap), false);
-  const sleep = [{ from: NOW - 75 * 60 * 1000, to: NOW - 2 * 60 * 1000 }];   // over the 11am slot, 73 minutes
+  const sleep = [{ from: NOW - 130 * M, to: NOW - 60 * M }];   // 9:50 to 11:00, 70 minutes
   assert.equal(mt.unreviewedMissedDown(hourly, NOW, sleep), true, 'CONTROL: an hour and more counts');
+});
+
+test('#10146 review 3: just after waking the owner is told first; an hour later, still not run, it is on the person', () => {
+  const night = [{ from: NOW - 13 * H, to: NOW - 5 * 60 * 1000 }];   // 11pm to 11:55am: the 9am slot, woke 5 minutes ago
+  assert.equal(mt.unreviewedMissedDown(daily({ lastRunAt: iso(NOW - D) }), NOW, night), false, 'red at the moment the owner is told');
+  assert.equal(mt.unreviewedMissedDown(daily({ lastRunAt: iso(NOW - D) }), NOW + H, night), true, 'CONTROL: an hour after waking, not run');
 });

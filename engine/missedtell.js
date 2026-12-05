@@ -89,10 +89,12 @@ function personReviewMissed(t, now = Date.now()) {
 }
 
 const LONG_DOWN_MS = 60 * 60 * 1000;   // kosmos#10146 review 2: the shortest down time that puts a missed run on the person
+const WAKE_WINDOW_MS = 60 * 60 * 1000;   // kosmos#10146 review 3: the owner's time to run it after Kosmos came back
 
 /* kosmos#10146: a repeating task with NO reviewer named (neither an agent nor the person) whose run was missed while
    Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
-   have covered that run, and the agent may never notice, so it waits on the person, in Needs Your Decision, until it
+   cover that run while it was due; the owner is told when Kosmos comes back (repeatdue), and if it has still not run an
+   hour after that (review 3: WAKE_WINDOW_MS, so a night asleep does not flash every morning's tasks red), it waits on the person, in Needs Your Decision, until it
    runs again: one item per task however many runs a long sleep missed. A miss while Kosmos was running is left to the
    owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
    never a task that repeats every few minutes: a short sleep (boardup keeps any gap over three minutes) misses one of
@@ -103,8 +105,8 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   /* Review 2: only a down time of an hour or more. boardup keeps any gap over three minutes, so a short nap would put
      an hourly task (or two daily runs close together) on the person for a run its owner's nudge restarts within minutes;
      a night asleep or a computer off for the afternoon still counts. */
-  const long = (Array.isArray(downs) ? downs : []).filter((d) => d && d.to - d.from >= LONG_DOWN_MS);
-  // Review 1 (cost): the down times first, which answers at once on a board that has not been off; then the count.
+  const long = (Array.isArray(downs) ? downs : []).filter((d) => d && d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
+  // Review 1 (cost): no such down time answers at once; a slot inside one is checked before the full missed-run walk.
   if (long.length === 0 || taskrepeat.missedWhileDown(t, now, long).count < 1) return false;
   return !!taskrepeat.missedRuns(t, now);
 }
