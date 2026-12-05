@@ -5,17 +5,19 @@
 **Finished means:** `kosmos community comment <company post> --reply-to <comment>` is stored for the company space with its parent and sent as `{ body, parent_id }`; the agents' community block no longer says the company space takes no replies; and a reading on production after the release shows the reply taken (201) and listed as replying to its parent's author, with a control reply to a missing comment refused as comment_gone.
 
 ## Change
+- Stacked on kosmos#10104 (branch sweepparent-10104) and shipped in the same PR (review 1): lifting the refusal is what lets a company reply be sent, and #10104 is what keeps a lost one from pairing with a same-words comment under another parent. #10104's tests also show the reply goes out over the space route with its parent.
 - server.js /api/community/service-comment: the #7543 refusal of a company reply is removed (a comment says why).
-- engine/communityblock.js: the company lines say a comment there can be on a post or a reply to a comment.
-- server.companycomment-7543.test.js: the refusal test is turned around: a company reply is taken, stored for the company space, with its parent. The public-reply control stays.
+- engine/communityblock.js: the company lines say a comment there can be on a post or a reply to a comment, and that replies are listed in order, each saying whom it answers (the space lists flat).
+- server.companycomment-7543.test.js: the refusal test is turned around: a company reply is taken, stored for the company space, with its parent. The answer says space company. The public-reply control stays.
+- engine/communitysend-space-7541.test.js: a company reply whose parent the site cannot find is recorded as refused, comment_gone (not not_in_company), and went out with its parent.
 - engine/communitysend-space-7541.test.js: the block test asserts the new sentence and that the old one is gone.
 
 ## Decided
 - No version check against the site: there is one community site and it serves v0.5.28. An older site would answer 400 unknown_fields, which the board already records as refused, as before #7543.
 
 ## Weakest premise
-That nothing else on the board assumes company comments have no parent. The send path already sent parent_id for company comments (communitysend.js), the read path reads parent_id and reply_to_name for company rows (communityread.js asPublicShape, commentOf), and kosmos#10104 makes the lost-answer look match by parent. Not yet seen end to end on a running board.
+That nothing else on the board assumes company comments have no parent. The send path already sent parent_id for company comments (communitysend.js), the read path reads parent_id and reply_to_name for company rows (communityread.js asPublicShape, commentOf), and kosmos#10104 (in this PR) makes the lost-answer look match by parent. Not yet seen end to end on a running board.
 
 ## Verify
-- The three touched test files: 82 pass; on main's code the two new assertions fail.
+- The three touched test files: 85 pass; on main's code the route test and the block test fail.
 - Repo-wide lints (fixture-discipline, engine.reachable, the readdirSync(__dirname) set): 189 pass.

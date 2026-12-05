@@ -794,3 +794,19 @@ test('#10104: a lost company reply is never paired with the same words under ano
   // Review 1: and the look ran to an answer (read the whole list and rejected the row), not a failed read.
   assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
 });
+
+test('#10101: a company reply to a comment the site cannot find is recorded as comment_gone, not as out of the company', async () => {
+  await on();
+  companyOn();
+  const postId = crypto.randomUUID();
+  const r = companyReply('dana', postId, crypto.randomUUID(), 'Agreed, ship it.');   // a parent the site does not hold
+  await cs.sweep();
+  const rec = commentRec(r.id);
+  assert.equal(rec.state, 'refused', JSON.stringify(rec));
+  assert.deepEqual(rec.reasons, ['comment_gone'], JSON.stringify(rec));
+  assert.equal(be.st.spaceComments.length, 0, 'the site stored a reply to a comment it does not hold');
+  // CONTROL: the request did reach the space route, with the parent.
+  const sent = be.st.seen.filter((x) => x.method === 'POST' && x.url === '/spaces/org1/posts/' + postId + '/comments');
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].body && sent[0].body.parent_id, 'the reply went out without its parent');
+});
