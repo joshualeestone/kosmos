@@ -178,12 +178,13 @@ object Chat {
         val retrying: Boolean = false,
         val replyTo: String? = null,
         val from: String? = null,
+        val hasFiles: Boolean = false,
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
         val canSendAgain: Boolean
             get() = who == Who.PERSON && notSent == failedWords && resendable && retryable && replyTo == null &&
-                wayThrough != WayThrough.ATTACHMENT && !atRaw.isNullOrEmpty()
+                wayThrough != WayThrough.ATTACHMENT && !hasFiles && !atRaw.isNullOrEmpty()   // a draft with files too (iPhone)
     }
 
     data class Thread(val rows: List<Row>, val olderCount: Int)
@@ -239,7 +240,7 @@ object Chat {
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
-                retrying = retrying, replyTo = str(row["replyTo"]), from = from)
+                retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files)
         }
     }
 

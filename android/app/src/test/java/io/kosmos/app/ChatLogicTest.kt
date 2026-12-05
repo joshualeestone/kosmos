@@ -152,6 +152,12 @@ class ChatLogicTest {
         assertFalse(Chat.parseRows(listOf(base + ("wire" to "menu")))[0].canSendAgain)
         assertFalse(Chat.parseRows(listOf(base + ("replyTo" to "2026-12-05T09:00:00Z")))[0].canSendAgain)
         assertFalse(Chat.parseRows(listOf(base + ("attachments" to listOf("f1"))))[0].canSendAgain)
+        // A draft with files reads as a draft, and is still never sent again (the iPhone's attachments.isEmpty); a plain
+        // draft-free row is the control.
+        assertTrue(Chat.parseRows(listOf(base))[0].canSendAgain)
+        val draftWithFiles = Chat.parseRows(listOf(base + ("draft" to true) + ("attachments" to listOf("f1"))))[0]
+        assertEquals(Chat.WayThrough.DRAFT, draftWithFiles.wayThrough)
+        assertFalse(draftWithFiles.canSendAgain)
     }
 
     @Test fun readingAnAnswer() {

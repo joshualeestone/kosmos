@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -136,7 +137,7 @@ fun ChatScreen(
     val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
     // One function per format, so the rows taking it can skip recomposing while the person types.
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
-    var blocked by remember { mutableStateOf<String?>(null) }
+    var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
 
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         TopBar(name, p, onBack)
@@ -275,8 +276,10 @@ private fun Conversation(
         val newestRow = thread.rows.lastOrNull { it.atRaw != null }
         val newest = newestRow?.id
         // Nothing new to offer when only older rows came, or when the newest is the person's own (a send settling into
-        // its row).
-        val onlyOlder = opened && !ownSend && (newest == newestShown || newestRow?.who == Chat.Who.PERSON)
+        // its row) and no agent row came after what was shown (an agent reply arriving beside a send from the computer).
+        val shownAt = thread.rows.indexOfFirst { it.id == newestShown }
+        val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
+        val onlyOlder = opened && !ownSend && (newest == newestShown || (newestRow?.who == Chat.Who.PERSON && !agentAfter))
         shownCount = lines.size
         pendingCount = state.pending.size
         newestShown = newest
