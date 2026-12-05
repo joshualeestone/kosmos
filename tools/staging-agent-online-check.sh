@@ -473,8 +473,8 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
   const rows = Array.isArray(j) ? j : (j.accounts || j.rows || []);
   const seen={};
-  // kosmos#10086: the Claude account this check usually runs on (the default row, or the first listed when no row is
-  // marked default), and why it was not used. Said only when another account is used in its place.
+  // kosmos#10086: the Claude account this check usually runs on (the default row, or with no row marked default the
+  // first signed-in one listed), and why it was not used. Said only when another account is used in its place.
   let usual=null, used=null, firstSkipped=null, idx=-1;
   const clean = (v) => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "not given";
   for (const r of rows) {
@@ -490,7 +490,7 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     const st = String(conn.state || "");
     const badge = String(conn.badge || "");
     const ok = st==="connected" || badge==="working" || badge==="signed_in_unverified";
-    if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : !usual)) {
+    if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : (!usual && ok))) {
       const d0 = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ") || "(no folder named)";
       usual = { idx, dir: d0, isDefault: r.isDefault===true,
         why: ok ? "" : "the board reads it as not signed in (state "+clean(st)+", badge "+clean(badge)+")" };

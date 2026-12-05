@@ -79,14 +79,17 @@ same: flip the pointer back (and, #5032, put back the installer that pointer nam
        `3` **partial** -- Claude online but the **OpenAI/Codex** arm failed, which the promoter
        **surfaces and routes** (forceable) rather than auto-holding.
      - **Which Claude account (kosmos#10086):** the gate says which Claude account it makes its agent on, at the top
-       and before the verdict. When the machine's usual one (the default, or with no row marked default the first
-       listed) is not signed in or was skipped, a `SIGN-IN:` line names it and why it was not used. A first-run question that is not the trust
-       prompt, met on such a fallback account, is `2` (HOLD), not `1`: the usual account was never tried. The trust
-       prompt, an auth failure, a create refused for sign-in and an agent that stays stopped are left at `1` on any
-       account, on purpose: only the first-run question is the case seen on a lapsed sign-in (0.8.48). The cost: "not signed in" is
-       read from the staged board itself, so the refusal is weaker on a fallback account, and on a board that marks
-       no default it is the first row's reading that decides. A signed-in default listed after another signed-in
-       account is only named: nothing was read as signed out, so a first-run question there stays `1`.
+       and before the verdict.
+       - The machine's usual account is the row marked default; with no row marked default, the first signed-in
+         one listed. When the default is not signed in, or the usual account is skipped as dead (kosmos#9079), the
+         agent is made on another account and a `SIGN-IN:` line names the usual one and why it was not used.
+       - A first-run question that is not the trust prompt, met on such a fallback account, is `2` (HOLD), not `1`:
+         the usual account was never tried. The cost: the default's "not signed in" and the skip marks are read
+         from the staged board itself, so the refusal is weaker on a fallback account.
+       - Left at `1` on any account, on purpose: the trust prompt, an auth failure, a create refused for sign-in and
+         an agent that stays stopped. Only the first-run question is the case seen on a lapsed sign-in (0.8.48).
+       - Not a fallback: a signed-in default listed after another signed-in account (the note only names it), and
+         a row that is not marked default and not signed in (it is passed over, as before).
      - **Residual (the plan's weakest premise):** detection hinges on the board reporting
        `needs_you` for a wedge; the gate is only fully proven on a real fresh machine (Part 2),
        which is why the default stays prod until then.
