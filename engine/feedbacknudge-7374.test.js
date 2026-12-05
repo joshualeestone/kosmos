@@ -464,6 +464,9 @@ test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiti
   assert.equal(out.result.act, 'nudge', JSON.stringify(out));
   assert.equal(sent, 1);
   assert.equal(typedThrough, freshCards, 'the tick did not pass its fresh read through to the sweep');
+  // Review 2: the guard is released once the tick ends, so the next tick runs (already asked today: none).
+  const next = await tick();
+  assert.ok(next && next.result && next.result.act === 'none', 'the tick after a finished one did not run: ' + JSON.stringify(next));
   // An unreadable shared reading: the tick skips.
   const skip = nudge.makeTick({ allowed: () => true, env: {}, roster: async () => null, fresh: () => { throw new Error('read'); } });
   assert.equal(await skip(), null);
