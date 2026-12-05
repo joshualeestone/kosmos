@@ -1,11 +1,12 @@
 'use strict';
-/* kosmos#9977 / #10086: tools/signin-dates.js reads every Claude account's sign-in end date, dates only. */
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9977 / #10086: engine/signindates.js (and its tools/signin-dates.js wrapper) reads every Claude account's sign-in end date, dates only. */
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const le = require('./engine/loginexpiry');
-const sd = require('./tools/signin-dates');
+const sd = require('./engine/signindates');
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 const H = 3600000;
@@ -87,7 +88,20 @@ test('arguments: --warn-days takes a whole number; anything unknown is refused w
   assert.deepStrictEqual(sd.parseArgs(['--json', '--warn-days', '4']), { json: true, warnDays: 4 });
   assert.throws(() => sd.parseArgs(['--warn-days', 'x']));
   assert.throws(() => sd.parseArgs(['--nope']));
-  const run = spawnSync(process.execPath, [path.join(__dirname, 'tools', 'signin-dates.js'), '--nope'], { encoding: 'utf8' });
-  assert.strictEqual(run.status, 64);
-  assert.match(run.stderr, /unknown argument/);
+  for (const entry of [['tools', 'signin-dates.js'], ['engine', 'signindates.js']]) {   // both: the installed app has no tools/
+    const run = spawnSync(process.execPath, [path.join(__dirname, ...entry), '--nope'], { encoding: 'utf8' });
+    assert.strictEqual(run.status, 64, entry.join('/'));
+    assert.match(run.stderr, /unknown argument/);
+  }
+});
+
+test('main: prints the report and returns the exit code; the accounts list and output are seams', () => {
+  const said = [];
+  const code = sd.main(['--json', '--warn-days', '0'], { out: (t) => said.push(t), err: () => {}, list: () => [] });
+  assert.strictEqual(code, 0);
+  const r = JSON.parse(said[0]);
+  assert.deepStrictEqual([r.schema, r.warnDays, r.worst, r.accounts.length], [1, 0, 'ok', 0]);
+  const errs = [];
+  assert.strictEqual(sd.main(['--bad'], { out: () => {}, err: (t) => errs.push(t), list: () => [] }), 64);
+  assert.match(errs[0], /unknown argument: --bad/);
 });
