@@ -404,3 +404,13 @@ test('kosmos#9944: a failure in the band never stops the Tasks paint', () => {
   assert.match(grab('function tskPaint('), /try \{ tskDayPaint\(scoped, asking\); \} catch \(err\) \{/);
   assert.match(grab('function tskDayPoll('), /crossed/, 'the poll re-reads once the day has changed');
 });
+
+test('kosmos#9944: a read that could not read is tried again after 30 seconds, a good one after 10 minutes', () => {
+  let reads = 0;
+  const run = (read, age) => new Function('document', 'TSK_DAY', 'tskDayRead', 'const TSK_DAY_REREAD_MS = 600000;\n' + grab('function tskDayPoll(') + '\ntskDayPoll();')(
+    { getElementById: () => ({ hidden: false }) }, { read, readAt: Date.now() - age }, () => { reads++; return Promise.resolve(); });
+  run({ ok: false }, 31000);
+  assert.equal(reads, 1, 'a failed read, 31 seconds on');
+  run({ ok: true, finished: [] }, 31000);
+  assert.equal(reads, 1, 'CONTROL: a good read is not repeated after 31 seconds');
+});
