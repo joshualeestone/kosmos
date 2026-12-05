@@ -62,6 +62,7 @@ struct RoomView: View {
     @State private var roomGoToCount = 0
     @State private var roomLandings = 0        // bumped as each earlier page lands (ChatList's landing)
     @State private var roomOlderLoading = false
+    @State private var roomLandingHold = false   // from an ask until the list reads its top after the landing
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
     // kosmos#9644 review 1: when this showing's list was last rebuilt, and when its posts first arrived (roomBlankLook and
     // its two arrival callers wait these out). Cleared where a showing starts.
@@ -1037,7 +1038,7 @@ struct RoomView: View {
                 }
             }
             .onChange(of: searchMode) { now in
-                guard roomUIKit, !now else { return }
+                guard roomUIKit, archiveShown == nil, !now else { return }   // a search inside the archive is the old list's own
                 filteredInMode = false
                 // Putting a search away unsettles the room (putSearchAway), and this list is not rebuilt when the search had
                 // already been cleared, so it settles here: at once at the end, else a second later as the old list did.
@@ -1108,10 +1109,13 @@ struct RoomView: View {
         }, atTop: { now in
             olderShowing = now
             // Not over the "could not load" line: that is the person's button to press (review 1).
-            if now && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
+            // A reading of the top queued before a page landed is not the reader asking again (the chat's slice 16 hold).
+            if now && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
         }, topRead: { now, seen in
             // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
-            guard seen >= roomLandings, now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
+            guard seen >= roomLandings else { return }
+            roomLandingHold = false   // the list has said where the top is after the landing
+            guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
         .kosmosTopFade(ground: Palette.chatGround)
@@ -1141,7 +1145,7 @@ struct RoomView: View {
             // first read settles here, or the top would never ask for earlier pages (review 1).
             if atBottom { settledAtBottom = true }
         }
-        .onChange(of: settledAtBottom) { now in if now && olderShowing { loadOlderUIKit() } }   // a short room: its top already shows
+        .onChange(of: settledAtBottom) { now in if now && olderShowing && !store.olderFailed.contains(project.id) { loadOlderUIKit() } }   // a short room: its top already shows
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
         #if DEBUG
         .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
@@ -1153,14 +1157,16 @@ struct RoomView: View {
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
     private func loadOlderUIKit(again: Bool = true) {
-        guard !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
+        guard uikitShowing, !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
         roomOlderLoading = true
+        roomLandingHold = true
         Task {
             await store.loadOlder(project.id)
             roomOlderLoading = false
             roomLandings &+= 1
             guard again else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                roomLandingHold = false   // a top reading lost to a landing never holds the next ask forever
                 if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
             }
         }

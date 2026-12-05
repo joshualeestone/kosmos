@@ -158,3 +158,8 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R4 CONVENTION fixed: a comment says the room switch is deliberately not in the chat switch's launch note.
 - R4 NIT accepted: the reply jump is not animated on the new list (centred, laid out, centred again once; an animation would read estimated heights). The flash still marks the post.
 - R4 NIT accepted: a jump while a finger is on the list does not move it (as a finger on the chat list is never moved).
+- R5 WARNING fixed: the choice's search handler no longer runs while the archive is open (it was clearing the old list's own flag), and loadOlderUIKit asks only while the UIKit list shows.
+- R5 WARNING fixed: a landing hold as the chat's slice 16: a top reading queued before a page landed does not ask again; released when the list reads its top after the landing, or by the one-second backstop.
+- R5 WARNING fixed: the settle trigger no longer retries over the "could not load" line.
+- R5 NIT accepted: the flash and focus run when the jump could not move (as the old list for a post not loaded).
+- R5 NIT open to CI: the post checks rely on BubbleText exposing its words (a failure there is loud, not a false pass).
