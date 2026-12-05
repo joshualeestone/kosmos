@@ -1,0 +1,149 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import io.kosmos.app.board.Rooms
+import io.kosmos.app.board.RoomsPoller
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * kosmos#8046 rooms: the Projects tab's read loops (RoomsPoller) with scripted answers: the list read and an ended
+ * session, the room's reads, a post asking the one loop to read at once (never a second read beside it), an earlier page,
+ * and an earlier page dropped when a re-read moved the room meanwhile.
+ */
+class RoomsPollerTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val json = "application/json"
+
+    private fun reply(body: Map<String, Any?>?, status: Int = 200) = BoardReply(status, body, contentType = json)
+    private fun projects(vararg ids: String) = reply(mapOf("projects" to ids.map { mapOf("id" to it, "name" to it.uppercase()) }))
+    private fun postRow(id: String, minute: Int) =
+        mapOf("kind" to "post", "id" to id, "from" to "eli", "text" to id, "at" to "2026-10-22T15:%02d:00.000Z".format(minute))
+    private fun room(vararg rows: Map<String, Any?>, olderCount: Int = 0, cursor: String? = null) =
+        reply(mapOf("rows" to rows.toList(), "olderCount" to olderCount, "olderCursor" to cursor))
+
+    /** Answers [script] in order, then waits until cancelled. Records every request. */
+    private fun scripted(vararg script: BoardReply): Pair<suspend (BoardRequest) -> BoardReply, MutableList<BoardRequest>> {
+        val asked = mutableListOf<BoardRequest>()
+        val left = ArrayDeque(script.toList())
+        val answer: suspend (BoardRequest) -> BoardReply = { r -> asked.add(r); left.removeFirstOrNull() ?: awaitCancellation() }
+        return answer to asked
+    }
+
+    @Test fun theListReadsAndAnEndedSessionHandsBack() = runBlocking {
+        val (send, asked) = scripted(projects("alpha", "beta"), reply(null, 500), BoardReply(200, null, contentType = "text/html"))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        val job = launch { p.runList(mac) }
+        withTimeout(5_000) { while (asked.size < 4) yield() }
+        job.cancel()
+        assertTrue(asked.all { it.url == mac + "api/projects" && it.method == "GET" })
+        val s = p.list.value
+        assertTrue("the gate's sign-in page where the list should be: the session ended", s.ended)
+        assertFalse("so the board page shows, not the list", Rooms.listShown(s))
+    }
+
+    @Test fun aMissedReadKeepsTheListAndCounts() {
+        var s = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"))
+        assertTrue(Rooms.listShown(s))
+        repeat(3) { s = Rooms.listAfterRead(s, mac, reply(null, 502)) }
+        assertTrue("the list as last read stays", Rooms.listShown(s))
+        assertTrue("and says it is behind after three misses", Rooms.listBehind(s))
+        s = Rooms.listAfterRead(s, mac, projects("alpha"))
+        assertFalse("a good read clears it", Rooms.listBehind(s))
+        val other = Rooms.listAfterRead(s, "https://other.kosmosplus.com/", reply(null, 502))
+        assertFalse("another Mac starts fresh: nothing of the first one's list", Rooms.listShown(other))
+        assertTrue("no session to send reads as ended", Rooms.listAfterRead(Rooms.ListState(), mac, null).ended)
+    }
+
+    @Test fun aPostWakesTheOneLoopToReadAtOnce() = runBlocking {
+        val sleeping = CompletableDeferred<Unit>()
+        val (send, asked) = scripted(
+            room(postRow("m1", 1)),
+            reply(mapOf("delivery" to mapOf("state" to "placed"))),   // the post
+            room(postRow("m1", 1), postRow("m2", 2)),                  // the read the post asked for
+        )
+        // The wait between reads never ends by itself here: only a wake moves the loop on.
+        val p = RoomsPoller(send, { "tok" }, sleep = { sleeping.complete(Unit); awaitCancellation() })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { sleeping.await() }
+        assertEquals(listOf("m1"), p.room.value!!.rows!!.map { it.id })
+        val result = p.post(mac, "  hello  ")
+        assertEquals(Rooms.PostResult.Posted(null), result)
+        withTimeout(5_000) { while (p.room.value!!.rows!!.size < 2) yield() }
+        job.cancel()
+        val posts = asked.filter { it.method == "POST" }
+        assertEquals("the post was sent once", 1, posts.size)
+        assertEquals(mapOf("text" to "hello"), posts[0].body)
+        assertEquals("one read, the post, one read: never two reads in the air", listOf("GET", "POST", "GET"), asked.map { it.method })
+        assertEquals(listOf("m1", "m2"), p.room.value!!.rows!!.map { it.id })
+    }
+
+    @Test fun aRefusedPostAsksForNoRead() = runBlocking {
+        val (send, asked) = scripted(reply(mapOf("error" to "it is quiet hours"), 403))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap())
+        assertEquals(Rooms.PostResult.Refused("It is quiet hours."), p.post(mac, "hello"))
+        assertEquals(1, asked.size)
+        assertEquals("no session: refused before anything is sent", Rooms.PostResult.Refused("We cannot reach your computer right now, so nothing was posted."),
+            RoomsPoller(send, { null }, sleep = { yield() }).also { it.open("spring", emptyMap()) }.post(mac, "hello"))
+        assertEquals(1, asked.size)
+        assertEquals(Rooms.PostResult.Refused(Rooms.tooLong), p.post(mac, "a".repeat(10_001)))
+        assertEquals("too long: nothing sent", 1, asked.size)
+    }
+
+    @Test fun anEarlierPageGoesAboveAndAMovedRoomDropsIt() = runBlocking {
+        val (send, asked) = scripted(room(postRow("m0", 0), olderCount = 0, cursor = null))
+        val p = RoomsPoller(send, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap())
+        // A room already read, with an earlier page behind cursor c1.
+        var s = Rooms.roomAfterRead(p.room.value!!, 1, room(postRow("m1", 1), olderCount = 1, cursor = "c1"), emptyMap())
+        setRoom(p, s)
+        p.loadOlder(mac)
+        assertTrue(asked.single().url.endsWith("&cursor=c1"))
+        assertEquals(listOf("m0", "m1"), p.room.value!!.rows!!.map { it.id })
+        assertNull("the start of the room: nothing left to read", p.room.value!!.older!!.cursor)
+        assertFalse(Rooms.canLoadOlder(p.room.value!!))
+        // The pure step: an earlier page for a cursor the room no longer holds is dropped.
+        s = Rooms.RoomState("spring", rows = emptyList(), older = Rooms.Older(5, "c2"), loadingOlder = true)
+        val dropped = Rooms.olderAfterRead(s, "c1", room(postRow("m0", 0)), emptyMap())
+        assertEquals("dropped, nothing added", emptyList<String>(), dropped.rows!!.map { it.id })
+        assertFalse(dropped.loadingOlder)
+        val failed = Rooms.olderAfterRead(s, "c2", reply(null, 502), emptyMap())
+        assertTrue("a failed earlier read says so, with Try again", failed.olderFailed)
+    }
+
+    @Test fun aSlowOlderReadNeverUndoesANewerOne() {
+        val s0 = Rooms.RoomState("spring")
+        val newer = Rooms.roomAfterRead(s0, 2, room(postRow("m1", 1), postRow("m2", 2)), emptyMap())
+        val late = Rooms.roomAfterRead(newer, 1, reply(null, 502), emptyMap())
+        assertEquals("read 1 landing after read 2 changes nothing", newer, late)
+        val failed = Rooms.roomAfterRead(newer, 3, reply(null, 502), emptyMap())
+        assertTrue("a later failed read: shown rows kept, marked behind", failed.failed && failed.rows!!.size == 2)
+        val ended = Rooms.roomAfterRead(newer, 4, BoardReply(401, null, contentType = json), emptyMap())
+        assertTrue(ended.ended)
+        val held = Rooms.roomAfterRead(s0, 1, reply(mapOf("rows" to emptyList<Any>(), "held" to mapOf("until" to "2026-10-22T16:00:00.000Z"))), emptyMap())
+        assertTrue(held.held)
+        assertEquals(1792684800000L, held.heldUntil)
+        assertTrue(Rooms.heldNotice(held.heldUntil) { "4:00 PM" }.contains("Otherwise it should lift on its own by 4:00 PM."))
+        assertFalse(Rooms.heldNotice(null) { "x" }.contains("Otherwise"))
+    }
+
+    /** Puts a room state in place, as reads would have (the poller's state is otherwise only moved by its own steps). */
+    private fun setRoom(p: RoomsPoller, s: Rooms.RoomState) {
+        val f = RoomsPoller::class.java.getDeclaredField("_room").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (f.get(p) as kotlinx.coroutines.flow.MutableStateFlow<Rooms.RoomState?>).value = s
+    }
+}
