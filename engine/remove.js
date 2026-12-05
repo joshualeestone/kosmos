@@ -953,7 +953,8 @@ function sessionOps(platform, tmuxBin) {
        cannot say "Nothing was changed". */
     const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
     /* `mayHaveClosed` starts false: a close that throws before its taskkill tried nothing, so "Nothing was changed" stays
-       true. (Neither the live read nor the taskkill runner is known to throw today; this is the safe default if one does.) */
+       true. A throw AFTER the taskkill (in the look-again) would also read false, and that claim could be wrong; neither
+       throw is known to happen today (win32stop's end/endSteps return rather than throw). */
     const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = false; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
@@ -2692,7 +2693,10 @@ function* restartSteps(name, cause, platform, startIfDead) {
        instructions -- nothing was disrupted. Clear the record we set above so
        this still-live agent does not read as RESTARTING if it later stops for a
        real reason. */
-    disruption.clear(clean);
+    /* kosmos#10029: unless the close may have landed (sops.mayHaveClosed): then its death is ours, and the record keeps
+       it reading as RESTARTING. The record lapses by itself (disruption.js WINDOW_MS, 180 s), so a close that did not
+       land shows as restarting for at most that long. */
+    if (!sops.mayHaveClosed) disruption.clear(clean);
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
