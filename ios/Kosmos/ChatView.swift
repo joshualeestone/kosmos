@@ -1495,7 +1495,7 @@ struct ChatView: View {
         if tries == 0 { openCount.squeezeEnded() }   // the blank clock restarts
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard epoch == chatAt, visible, onScreen.isEmpty else { return }
+            guard epoch == chatAt, visible, onScreen.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
             // A list still laying out after the keyboard went down is given up to three looks (1.8 s) to regain its height.
             if diagViewport.height < 1, tries < 2 { lookAfterSqueeze(tries: tries + 1); return }
             diagTick &+= 1
