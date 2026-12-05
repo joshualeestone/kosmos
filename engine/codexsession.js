@@ -345,7 +345,45 @@ function read(dir, home) {
   };
 }
 
+/* kosmos#9496: did this agent take a message in, and finish a turn after it? Measured on five real Codex agents
+   (12-05): the session file records the message as the agent received it (a response_item, role user, its text
+   whole), then a task_complete when the turn ends. The token_count mark is NOT an answer: Codex writes one after
+   each tool result, and one landed 6 ms BEFORE a message sent into a running turn was recorded.
+   `needle` is words only that message holds (the check's own id). Returns { found: false } when no session file
+   can be read for the folder; else { found: true, receivedAt, completeAt }, each an ISO time or null.
+   Only the file's last ANSWER_TAIL bytes are read: a check is kept for half an hour, and an agent that wrote more
+   than that since the message reads as not having it, which is a missing answer, never a false one. */
+const ANSWER_TAIL = 4 * 1024 * 1024;
+function answerTo(dir, home, needle) {
+  const want = String(needle || '');
+  if (!want) return { found: false };
+  const found = forWorkdir(dir, home);
+  if (!found) return { found: false };
+  let text;
+  try {
+    const st = fs.statSync(found.file);
+    const from = Math.max(0, st.size - ANSWER_TAIL);
+    text = readBytes(found.file, from, st.size).toString('utf8');
+    if (from > 0) text = text.slice(text.indexOf('\n') + 1);   // the first line is cut: not a row
+  } catch { return { found: false }; }
+  let receivedAt = null;
+  let completeAt = null;
+  for (const line of text.split('\n')) {
+    if (receivedAt === null ? !line.includes(want) : !line.includes('task_complete')) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (!row || typeof row !== 'object' || !row.payload || typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) continue;
+    const p = row.payload;
+    if (receivedAt === null) {
+      // The agent's own words can quote the id; only a message it was GIVEN counts.
+      if (row.type === 'response_item' && p.type === 'message' && p.role === 'user' && Array.isArray(p.content)
+        && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) receivedAt = row.timestamp;
+    } else if (row.type === 'event_msg' && p.type === 'task_complete') { completeAt = row.timestamp; break; }
+  }
+  return { found: true, receivedAt, completeAt };
+}
+
 /* Test seam (#5054): clear the caches so a test reads a rollout fresh from zero. */
 function _resetForTests() { ROLLOUT_CACHE.clear(); META_CACHE.clear(); }
 
-module.exports = { read, forWorkdir, rollouts, metaOf, SESSIONS, _resetForTests };
+module.exports = { read, forWorkdir, rollouts, metaOf, SESSIONS, answerTo, _resetForTests };

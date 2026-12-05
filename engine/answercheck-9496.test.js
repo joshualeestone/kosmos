@@ -261,3 +261,55 @@ test('--wait: a whole number from 10 to 600, 90 when not given', () => {
     assert.equal(ac.waitSeconds(v), want, String(v));
   }
 });
+
+// kosmos#9496, the next slice: a Codex agent's own session file is read for the check's message and a turn end after it.
+test('an agent whose turns are not reported is read from its own session file, when one can be read', async () => {
+  ac.resetForTests();
+  const out = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'placed', id: 'm1' }),
+    targets: [{ session: 'cx', name: 'cx', turnReports: false }, { session: 'cl', name: 'cl' }] });
+  for (let i = 0; i < 50; i += 1) await null;
+  const asked = [];
+  const read = (a, st, runsNow) => ac.view(out.id, 'writer', () => st || { found: true, status: 'not_yet', at: at(0) }, runsNow,
+    (session, needle) => { asked.push([session, needle]); if (a instanceof Error) throw a; return a; }).agents;
+  // Both there: answered, timed from the send.
+  let [cx, cl] = read({ found: true, receivedAt: at(1), completeAt: at(4) });
+  assert.deepEqual([cx.kind, cx.secs, cx.words, cx.unsure], ['answered', 4, 'answered', undefined]);
+  assert.equal(ac.lines([cx], 30).code, 0);
+  // Asked only for the agent whose turns are not reported, and with words only this check's message holds.
+  assert.deepEqual(asked, [['cx', 'Answer check ' + out.id + ',']]);
+  assert.equal(ac.pingText(out.id, 'Writer').includes(asked[0][1]), true, 'the words asked for are not in the message that is sent');
+  assert.equal(cl.words, 'no answer: it has not started a turn', 'a Claude agent is read as before');
+  // The message there, no turn end after it: a missing answer, not an unknown (a hung turn writes none).
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: null });
+  assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'has the message and has not finished its turn']);
+  assert.equal(ac.lines([cx], 30).code, 1);
+  // The file read and the message not in it: a missing answer (left unsent in its box, 12-05).
+  [cx] = read({ found: true, receivedAt: null, completeAt: null });
+  assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: the message has not reached its session']);
+  // A turn end with no message before it is nothing (the reader never gives one, and it must not count if it did).
+  [cx] = read({ found: true, receivedAt: null, completeAt: at(4) });
+  assert.equal(cx.kind, 'waiting');
+  // No file, a reader that throws, or no reader: unknown, as before this slice.
+  for (const a of [{ found: false }, null, new Error('x')]) {
+    [cx] = read(a);
+    assert.deepEqual([cx.kind, cx.unsure], ['waiting', true], String(a));
+    assert.equal(ac.lines([cx], 30).code, 4);
+  }
+  [cx] = ac.view(out.id, 'writer', () => ({ found: true, status: 'not_yet', at: at(0) })).agents;
+  assert.deepEqual([cx.kind, cx.unsure], ['waiting', true]);
+  // A window that is no longer a running agent: a missing answer whatever the file holds, unless it had answered.
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: null }, null, () => false);
+  assert.equal(cx.words, 'no answer: it is no longer a running agent');
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, null, () => false);
+  assert.equal(cx.kind, 'answered');
+  // Nothing typed, or its session ended: the message's own record stands, the file is not asked.
+  asked.length = 0;
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, { found: true, status: 'not_delivered', at: at(0) });
+  assert.equal(cx.kind, 'no');
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(2) }, { found: true, status: 'session_ended', at: at(0) });
+  assert.match(cx.words, /stopped or restarted/);
+  assert.deepEqual(asked, []);
+  // The message's record unreadable: the file still answers, timed from when the agent took the message in.
+  [cx] = read({ found: true, receivedAt: at(1), completeAt: at(4) }, { found: false });
+  assert.deepEqual([cx.kind, cx.secs], ['answered', 3]);
+});
