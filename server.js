@@ -32818,32 +32818,37 @@ function start(port = PORT) {
          `kosmos report show` uses.
          Same gating as the sweeps above: inert under `node --test` and before the live-execution opt-in, operator brake
          AGENT_WORKFORCE_STALEREPORT_NUDGE_OFF=1, own timer (a report a few minutes past a day is late by that much),
-         unref'd, best-effort. */
+         unref'd, best-effort. kosmos#9486 slice 11: it decides on the shared reading (sweepRosterWait) and reads fresh
+         (safeRoster) once a sweep, only when a reminder is due; a tick still waiting is not joined. */
       const STALEREPORT_BOOK = new Map();
       const stalereportTick = require('./engine/stalereport-nudge').makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),
+        fresh: () => safeRoster(),
         book: STALEREPORT_BOOK,
         deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => process.stdout.write(`stalereport-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`),
       });
-      const stalereportSweep = setInterval(stalereportTick, Number(process.env.AGENT_WORKFORCE_STALEREPORT_NUDGE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_STALEREPORT_NUDGE_MS) : 5 * 60 * 1000); // the env is the test seam only
+      const stalereportSweep = setInterval(() => { stalereportTick().catch(() => {}); }, Number(process.env.AGENT_WORKFORCE_STALEREPORT_NUDGE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_STALEREPORT_NUDGE_MS) : 5 * 60 * 1000); // the env is the test seam only
       if (stalereportSweep && typeof stalereportSweep.unref === 'function') stalereportSweep.unref();
       /* #7374: once a day, when today has no product-feedback report and sending is on, ONE idle agent (a Project
          Manager or Director first) is asked to write it (engine/feedbacknudge.js, kept on disk). Same gating as the
          sweeps above: inert under `node --test` and before the live-execution opt-in, operator brake
-         AGENT_WORKFORCE_FEEDBACK_NUDGE_OFF=1, own timer, unref'd, best-effort. */
+         AGENT_WORKFORCE_FEEDBACK_NUDGE_OFF=1, own timer, unref'd, best-effort. kosmos#9486 slice 11: it decides on the
+         shared reading (sweepRosterWait) and reads fresh (safeRoster) only when an ask is due; a tick still waiting is not
+         joined. */
       const FEEDBACKNUDGE_BOOK = new Map();
       const feedbacknudgeTick = require('./engine/feedbacknudge').makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),
+        fresh: () => safeRoster(),
         book: FEEDBACKNUDGE_BOOK,
         deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => process.stdout.write(`feedback-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`),
       });
-      const feedbacknudgeSweep = setInterval(feedbacknudgeTick, Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) : 10 * 60 * 1000); // the env is the test seam only
+      const feedbacknudgeSweep = setInterval(() => { feedbacknudgeTick().catch(() => {}); }, Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) : 10 * 60 * 1000); // the env is the test seam only
       if (feedbacknudgeSweep && typeof feedbacknudgeSweep.unref === 'function') feedbacknudgeSweep.unref();
       /* #8720: when the person has turned it on in Settings (off by default), agents that have not run in their chosen
          number of days are retired through the board's own Remove (engine/idleretire.js decides who and keeps what it

@@ -61,7 +61,7 @@ function run(cards, extra = {}) {
     roster: cards, book: extra.book || new Map(), now: extra.now || EVENING,
     send: extra.send || (() => ({ on: true, ok: true })), hasReport: extra.hasReport || (() => false),
     asked: extra.asked || memAsked(), isGuide: extra.isGuide || noGuide, deliver: extra.deliver || ((s, t) => { sent.push([s, t]); return { state: DELIVERY.PLACED }; }),
-    DELIVERY, log: extra.log,
+    DELIVERY, log: extra.log, fresh: extra.fresh,
   });
   return { out, sent };
 }
@@ -164,7 +164,7 @@ test('a delivery that reached nothing is retried up to MAX_TRIES; a hold spends 
   assert.deepEqual(asked.sets, [], 'nothing reached it, so nothing is recorded as asked');
 });
 
-test('the tick is inert without live execution and under the operator brake', () => {
+test('the tick is inert without live execution and under the operator brake', async () => {
   const cards = roster([['mara']]).map((c) => worked(c));
   let sent = 0;
   const deps = (allowed, env) => ({
@@ -173,10 +173,10 @@ test('the tick is inert without live execution and under the operator brake', ()
     deliver: () => { sent++; return { state: DELIVERY.PLACED }; }, DELIVERY,
     hasDay: () => true,   // kosmos#9033: this test is about the gating; the day check is engine/feedbacknudge-9033.test.js
   });
-  assert.equal(nudge.makeTick(deps(false, {}))(), null);
-  assert.equal(nudge.makeTick(deps(true, { AGENT_WORKFORCE_FEEDBACK_NUDGE_OFF: '1' }))(), null);
+  assert.equal(await nudge.makeTick(deps(false, {}))(), null);
+  assert.equal(await nudge.makeTick(deps(true, { AGENT_WORKFORCE_FEEDBACK_NUDGE_OFF: '1' }))(), null);
   assert.equal(sent, 0);
-  nudge.makeTick(deps(true, {}))();
+  await nudge.makeTick(deps(true, {}))();
   assert.equal(sent, 1, 'control: allowed and no brake, it asks');
 });
 
@@ -388,4 +388,98 @@ test('kosmos#8572: after a restart, the ask goes to who the record saw working, 
   assert.equal(run(afterRestart, { asked }).sent[0][0], by(afterRestart, 'bo'));
   // Control: the same restarted roster with a record that names nobody asks nobody.
   assert.equal(run(afterRestart, { asked: memAsked(null, TODAY, []) }).sent.length, 0);
+});
+
+/* kosmos#9486 slice 11: the tick decides on the shared reading (up to 20 s old) and asks through one fresh read, taken
+   only when an ask is due. */
+test('#9486 slice 11: the fresh read is taken once, only when an ask is due, and the ask goes through it', () => {
+  const cards = roster([['mara'], ['bo']]).map((c) => worked(c));
+  let reads = 0;
+  const fresh = () => { reads += 1; return cards; };
+  const passed = [];
+  const deliver = (s, t, r) => { passed.push(r); return { state: DELIVERY.COULD_NOT }; };
+  run(cards, { fresh, deliver });
+  assert.equal(reads, 1, 'two candidates tried in one tick, so one read: ' + reads);
+  assert.equal(passed.length, 2, 'CONTROL: both candidates were tried');
+  assert.ok(passed.every((r) => r === cards), 'the delivery was not given the fresh roster');
+  // Nothing due (today already has a report): no fresh read at all.
+  reads = 0;
+  run(cards, { fresh, hasReport: () => true });
+  assert.equal(reads, 0, 'a tick with nothing due read the board');
+});
+
+test('#9486 slice 11: an agent the fresh read shows working is passed over; the next idle one is asked', () => {
+  const cards = roster([['mara'], ['bo']]).map((c) => worked(c));
+  const first = cards[0].sessionName;
+  const nowBusy = cards.map((c) => (c.sessionName === first ? { ...c, state: 'working' } : c));
+  const asked = memAsked();
+  const { out, sent } = run(cards, { fresh: () => nowBusy, asked });
+  assert.equal(out.result.act, 'nudge', JSON.stringify(out));
+  assert.deepEqual(sent.map((x) => x[0]), [cards[1].sessionName], 'the agent that started working was typed into');
+  // CONTROL: the same fresh roster with the first still idle asks the first.
+  const ctl = run(cards, { fresh: () => cards });
+  assert.deepEqual(ctl.sent.map((x) => x[0]), [cards[0].sessionName]);
+  // Every candidate busy now: held, nothing typed and no try spent.
+  const book = new Map();
+  const allBusy = cards.map((c) => ({ ...c, state: 'working' }));
+  const held = run(cards, { fresh: () => allBusy, book });
+  assert.equal(held.sent.length, 0);
+  assert.equal(held.out.result.act, 'held', JSON.stringify(held.out));
+  assert.match(held.out.result.because, /no longer idle/);
+  assert.equal(book.get('day').tries, 0, 'a try was spent on agents that were merely busy');
+});
+
+test('#9486 slice 11: a fresh read that fails holds the tick: nothing typed, no try spent, the reason said', () => {
+  const cards = roster([['mara']]).map((c) => worked(c));
+  for (const fresh of [() => null, () => { throw new Error('tmux down'); }]) {
+    const book = new Map();
+    const logged = [];
+    const { out, sent } = run(cards, { fresh, book, log: (r) => logged.push(r) });
+    assert.equal(sent.length, 0);
+    assert.equal(out.result.act, 'held', JSON.stringify(out));
+    assert.match(out.result.because, /could not be read just before asking/);
+    assert.equal(book.get('day').tries, 0);
+    assert.ok(logged.some((r) => r.act === 'held'), 'the hold was not logged');
+  }
+});
+
+test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiting is not joined', async () => {
+  const cards = roster([['mara']]).map((c) => worked(c));
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let sent = 0;
+  const freshCards = cards.map((c) => ({ ...c }));   // a different array from the decision's, so the tick must pass `fresh` through
+  let typedThrough = null;
+  const tick = nudge.makeTick({
+    allowed: () => true, env: {}, roster: () => gate.then(() => cards), fresh: () => freshCards, book: new Map(), now: () => EVENING,
+    send: () => ({ on: true, ok: true }), hasReport: () => false, asked: memAsked(), isGuide: noGuide, hasDay: () => true,
+    deliver: (s, t, r) => { sent += 1; typedThrough = r; return { state: DELIVERY.PLACED }; }, DELIVERY,
+  });
+  const first = tick();
+  // Raced against 300 ms: a second tick that joins waits on the same gate, and must fail here rather than hang the file.
+  const second = await Promise.race([tick(), new Promise((r) => setTimeout(() => r('joined, still waiting'), 300))]);
+  assert.equal(second, null, 'a second tick joined one still waiting');
+  release();
+  const out = await first;
+  assert.equal(out.result.act, 'nudge', JSON.stringify(out));
+  assert.equal(sent, 1);
+  assert.equal(typedThrough, freshCards, 'the tick did not pass its fresh read through to the sweep');
+  // Review 2: the guard is released once the tick ends, so the next tick runs (already asked today: none).
+  const next = await tick();
+  assert.ok(next && next.result && next.result.act === 'none', 'the tick after a finished one did not run: ' + JSON.stringify(next));
+  // An unreadable shared reading: the tick skips.
+  const skip = nudge.makeTick({ allowed: () => true, env: {}, roster: async () => null, fresh: () => { throw new Error('read'); } });
+  assert.equal(await skip(), null);
+});
+
+test('#9486 slice 11: the server ticks on the shared reading and reads fresh with safeRoster', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf("require('./engine/feedbacknudge').makeTick({");
+  assert.ok(at > 0, 'CONTROL: the server does not make the feedback tick');
+  const end = src.indexOf('feedbacknudgeSweep.unref();', at);
+  assert.ok(end > at, 'CONTROL: the feedback timer was not found after its tick');
+  const block = src.slice(at, end);
+  assert.match(block, /roster: \(\) => sweepRosterWait\(\),/);
+  assert.match(block, /fresh: \(\) => safeRoster\(\),/);
+  assert.match(block, /setInterval\(\(\) => \{ feedbacknudgeTick\(\)\.catch\(/);
 });
