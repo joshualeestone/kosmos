@@ -7097,6 +7097,33 @@ function withAgentSortFields(list, supplied) {
     const known = values.filter(Number.isFinite);
     return known.length ? new Date(Math.max(...known)).toISOString() : null;
   };
+  /* kosmos#9637: ONE pass over the record, keyed by name, then a lookup per agent. It used to walk every row once per
+     agent and parse every row's time each walk: 45 agents on a 70 MB log (about 85,000 rows) was 3.8 million
+     Date.parse calls on every /api/status, measured at 528 ms alone and 2.9 s under load. Same rule per row as before:
+     the person's latest post naming the agent, and the agent's own latest post or message. A row is parsed only when
+     it can count for somebody. server.agent-sort-9637.test.js counts the reads. */
+  let mentionAtOf = null; let postAtOf = null;
+  if (roomRows !== null) {
+    mentionAtOf = new Map(); postAtOf = new Map();
+    for (const row of roomRows) {
+      if (!row) continue;
+      const mentions = row.kind === 'post' && row.operator === true && Array.isArray(row.mentioned) && row.mentioned.length > 0;
+      const authored = (row.kind === 'post' || row.kind === 'message') && row.operator !== true && row.from != null;
+      if (!mentions && !authored) continue;
+      const when = at(row.at);
+      if (when === null) continue;
+      if (mentions) {
+        for (const name of row.mentioned) {
+          const prev = mentionAtOf.get(name);
+          if (prev === undefined || when > prev) mentionAtOf.set(name, when);
+        }
+      }
+      if (authored) {
+        const prev = postAtOf.get(row.from);
+        if (prev === undefined || when > prev) postAtOf.set(row.from, when);
+      }
+    }
+  }
   return (list || []).map((a) => {
     const key = a && (a.sessionName || a.name);
     const dm = (direct === null || direct === undefined) ? null
@@ -7104,16 +7131,8 @@ function withAgentSortFields(list, supplied) {
         : { unread: 0, lastAt: null, lastAgentAt: null };
     let mentionAt = null; let postAt = null;
     if (roomRows !== null && key != null) {
-      for (const row of roomRows) {
-        const when = at(row && row.at);
-        if (when === null) continue;
-        if (row.kind === 'post' && row.operator === true && Array.isArray(row.mentioned) && row.mentioned.includes(key)) {
-          if (mentionAt === null || when > mentionAt) mentionAt = when;
-        }
-        if ((row.kind === 'post' || row.kind === 'message') && row.operator !== true && row.from === key) {
-          if (postAt === null || when > postAt) postAt = when;
-        }
-      }
+      if (mentionAtOf.has(key)) mentionAt = mentionAtOf.get(key);
+      if (postAtOf.has(key)) postAt = postAtOf.get(key);
     }
     let workAt = null; let workReadable = true;
     if (key != null) {
