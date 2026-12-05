@@ -1,13 +1,14 @@
 # roomedges-10063: three edges of the iPhone room that the Android port closed (kosmos#10063)
 
 ## Why
-Found while the rooms screen was ported to Android (#8046). Each was reasoned from `ios/Kosmos/BoardRoom.swift`, not seen on
+Found while the rooms screen was ported to Android (#8046). The Android room code is not on this branch or on main, so
+"as Android does" is the card's word, not something checked here. Each was reasoned from `ios/Kosmos/BoardRoom.swift`, not seen on
 a device. Each is reproduced here as a failing logic test on main before its fix.
 
 ## Finished looks like
 - A newest page with no row this build draws leaves the room as it is shown (it used to clear it at every read).
 - A Kosmos line from a computer that sends no `key` keeps one identity when the newest page slides (it used to show twice).
-- A yes to a post that says nothing of delivery reads as unsure, so the room is searched for the post (it used to say
+- A yes to a post that says nothing of delivery reads as unsure, so the next read of the room looks for the post (it used to say
   "Not posted" and put the words back in the box).
 
 ## The calls
@@ -32,8 +33,9 @@ left is read as the first, so the second's row is kept beside it as a stale copy
 computer old enough to send no keys and two identical lines in one second.
 
 ## Tests
-`ios/LogicTests/room/main.swift`, section "kosmos#10063", and three lines beside the post-answer checks. On main's
-`BoardRoom.swift` three of them fail (the empty page, the sliding page: 6 rows where 4 are right, the bare yes).
+`ios/LogicTests/room/main.swift`, section "kosmos#10063", and two lines beside the post-answer checks. On main's
+`BoardRoom.swift` six of them fail (the bare yes, the empty page, the sliding page with 6 rows where 4 are right, and the
+three id checks). With the order count taking in every row, the "row with its own id" check fails alone.
 
 ## Not shown
 Nothing was looked at on a device or a simulator: these are pure functions and no screen changes.
@@ -44,3 +46,9 @@ Nothing above MINOR. [MINOR] twins across a page boundary become one row: named 
 comment said the double-post invitation was gone; the words are still back in the box until a read settles it: reworded.
 [NIT] two new checks could not fail on main: one now compares single-row pages, with both ids unwrapped. [NIT] the
 order count took in posts: counted only for rows that use the fallback, with a test.
+#### Iteration 2
+Nothing above MINOR. [MINOR] the "post never changes a keyless id" check could not fail for its reason: it now uses an
+outside message with an id, and fails when the count takes in every row. [MINOR] Android parity cannot be checked in
+this tree: said so above. [NIT] "goes on to look" overstated: the next read looks. [NIT] the count of checks failing on
+main corrected to six. [NIT] the comment names the hidden gap behind an undrawable page.
+Two rounds in a row with nothing above MINOR: converged.
