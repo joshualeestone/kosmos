@@ -257,11 +257,20 @@ function realFromNearest(s) {
    the separators are backslashes. A share on another computer, or one that is not a drive's admin share, is left as is. */
 function winLocalForm(s) {
   let v = String(s);
-  if (/^\\\\\?\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);
+  if (/^\\\\[?.]\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);   // \\?\UNC\ and the device form \\.\UNC\ (review 2)
   else if (/^\\\\[?.]\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);   // \\?\C: and the device form \\.\C: (review 1)
-  const share = /^\\\\(localhost|127\.0\.0\.1)\\([a-z])\$(\\.*)?$/i.exec(v);
+  // any loopback address reaches this computer's own shares (review 2: all of 127/8)
+  const share = /^\\\\(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3})\\([a-z])\$(\\.*)?$/i.exec(v);
   if (share) v = share[2] + ':' + (share[3] || '\\');
+  if (/^[a-z]:$/i.test(v) && v !== String(s)) v += '\\';   // \\?\C: names the volume's root, not C: relative (review 2)
   return v;
+}
+/* kosmos#10128 review 2: a spelling winLocalForm leaves as written that still names this computer (another of its own
+   shares such as ADMIN$, a volume or device path) cannot be judged against the real folders, so a sandbox folder
+   written that way is never the sandbox's own. A share on another computer is not this: it is judged as written. */
+function winUnmapped(s) {
+  const v = winLocalForm(String(s).replace(/\//g, '\\'));
+  return /^\\\\[?.]\\/.test(v) || /^\\\\(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3})(\\|$)/i.test(v);
 }
 
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
@@ -269,10 +278,10 @@ function samePath(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const norm = (x) => {
     let s = String(x);
+    if (platform === 'win32') s = winLocalForm(s.replace(/\//g, '\\'));   // before links are read: no share access (review 2)
     /* a link to a real folder is the real folder. Only when this platform's paths are being compared and the
        folder exists (read-only; nothing is created). */
     if (platform === process.platform && path.isAbsolute(s)) s = realFromNearest(s);
-    if (platform === 'win32') s = winLocalForm(s.replace(/\//g, '\\'));
     s = p.normalize(s);
     if (platform === 'win32') s = s.replace(/\//g, '\\');
     // Windows and the default Mac disk (APFS) both ignore case.
@@ -289,8 +298,8 @@ function relation(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const norm = (x) => {
     let v = String(x);
+    if (platform === 'win32') v = winLocalForm(v.replace(/\//g, '\\'));   // before links are read (review 2)
     if (platform === process.platform && path.isAbsolute(v)) v = realFromNearest(v);
-    if (platform === 'win32') v = winLocalForm(v.replace(/\//g, '\\'));
     v = p.normalize(v);
     if (platform === 'win32') v = v.replace(/\//g, '\\');
     if (platform === 'win32' || platform === 'darwin') v = v.toLowerCase();
@@ -349,7 +358,7 @@ function realAnchors(env, platform) {
      does a sandbox folder AT /tmp/user/<uid> with a TMPDIR strictly inside it. */
   /* review 1: C:\Windows\Temp always, and the Temp of SystemRoot or windir when it is a drive path (a rooted
      "\Windows" with no drive matched nothing, and one on another drive dropped C:'s). */
-  const winRoots = [env.SystemRoot, env.SYSTEMROOT, env.windir, env.WINDIR].map((v) => String(v || '')).filter((v) => /^[A-Za-z]:[\\/]/.test(v));
+  const winRoots = [env.SystemRoot, env.SYSTEMROOT, env.windir, env.WINDIR].map((v) => winLocalForm(String(v || '').replace(/\//g, '\\'))).filter((v) => /^[A-Za-z]:[\\/]/.test(v));
   const fixed = platform === 'win32'
     ? [...new Set([temp, 'C:\\Temp', 'C:\\Windows\\Temp', ...winRoots.map((v) => j.join(v, 'Temp')),
       // review 2: a company Temp on the system drive when it is not C: (SystemDrive is "D:")
@@ -416,7 +425,7 @@ function landing(p, hops = 40) {
      is replaced by its target (an absolute target restarts at its root, a relative one continues from the real
      folder holding the link), and '..' steps up from the real folder, never by text. Once a piece does not exist,
      the rest is what mkdir would make, so it is joined by text. */
-  const strip = (s) => winLocalForm(String(s).replace(/^\\\?\?\\/, '\\\\?\\')).replace(/^\\\\\?\\/, '');   // Windows \\?\ and \??\ link targets, \\?\UNC and admin shares too (#10128)
+  const strip = (s) => winLocalForm(String(s).replace(/^\\\?\?\\/, '\\\\?\\'));   // an unmapped \\?\Volume{} stays absolute, so it is never read as relative (review 2)   // Windows \\?\ and \??\ link targets, \\?\UNC and admin shares too (#10128)
   const split = (s) => String(s).split(/[\\/]+/).filter((x) => x !== '');
   const given = strip(p);
   const start = path.isAbsolute(given) ? given : process.cwd() + path.sep + given;   // never path.join: it folds '..' by text
@@ -450,6 +459,7 @@ function trustedOwn(d, anchors, platform) {
   return trustedOwnAt(d, anchors, platform) && (lands === path.resolve(String(d)) || trustedOwnAt(lands, anchors, platform));
 }
 function trustedOwnAt(d, anchors, platform) {
+  if (platform === 'win32' && winUnmapped(d)) return false;   // kosmos#10128 review 2
   const p = relation(d, anchors.profile, platform);
   if (p === 'same' || p === 'around') return false;
   if (anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)))) return false;
@@ -926,4 +936,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  winLocalForm, realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+  winLocalForm,
+  winUnmapped, realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };

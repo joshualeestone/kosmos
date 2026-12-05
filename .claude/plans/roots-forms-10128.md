@@ -36,3 +36,22 @@ it red on the first spelling.
 - [NIT] .. inside \\?\ is folded by text; harmless (no real folder is named ..). Accepted.
 - [NIT] \\?\C: with no separator is C:, the same as the plain form. Accepted.
 - [NIT] The forward-slash form is checked through report and trustedOwn (callers convert slashes first). Accepted.
+
+#### Iteration 2: Round 2 (Opus, blind)
+- No BLOCKER. Every WARNING below was also on the base branch (measured by the reviewer), but each is the card's class.
+- [WARNING] (measured) The test did not guard relation()'s own mapping. Fixed: a case caught only as 'around' (data at
+  C:\Windows, around the system Temp). Mutant: relation's mapping removed turns it red.
+- [WARNING] (measured) A bare \\?\C: or \\.\C: became drive-relative C: and was accepted. Fixed: it is C:\ (round 1's
+  NIT accepting it was wrong: \\?\C: names the volume's root).
+- [WARNING] (measured) \\.\UNC\ was not mapped. Fixed, with \\?\UNC\.
+- [WARNING] (measured) \\localhost\ADMIN$ and other own shares were accepted. Fixed by refusal, not mapping: a spelling
+  that names this computer but cannot be mapped to a drive path (another own share, a volume or device path) is never
+  the sandbox's own (winUnmapped, in trustedOwnAt). Another computer's share is judged as written (control).
+- [WARNING] (measured) 127.0.0.2 and the rest of 127/8 were not mapped. Fixed: every 127.x.x.x is loopback.
+- [WARNING] (reasoned) The mapping ran after realFromNearest, so a Windows host read links through a share access
+  first. Fixed: map first, then resolve links.
+- [WARNING] (measured) landing() turned \\?\Volume{guid}\x into a relative path. Fixed: an unmapped \\?\ form stays
+  absolute, so it is never read as relative to the link's folder.
+- [NIT] A SystemRoot written as \\?\E:\Win dropped its Temp. Fixed: SystemRoot goes through winLocalForm.
+- [NIT] landing's mapping also runs on Mac and Linux. Accepted: no realistic effect (reviewer).
+- Mutant: winUnmapped removed turns the new refusals red.

@@ -1241,6 +1241,8 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
   const cases = [
     ['a data folder at C:\\Temp with TEMP inside it', { AGENT_WORKFORCE_DATA: 'C:\\Temp', TEMP: 'C:\\Temp\\me', TMP: 'C:\\Temp\\me' }, ['own:AGENT_WORKFORCE_DATA', 'tmpdir:TEMP', 'tmpdir:TMP']],
     ['a data folder at the system Temp, on another drive', { SystemRoot: 'E:\\Win', AGENT_WORKFORCE_DATA: 'E:\\Win\\Temp', TEMP: 'E:\\Win\\Temp\\me', TMP: 'E:\\Win\\Temp\\me' }, ['own:AGENT_WORKFORCE_DATA', 'tmpdir:TEMP', 'tmpdir:TMP']],
+    // review 2: caught only as 'around' (C:\\Windows holds the system Temp), so relation()'s own mapping is guarded too
+    ['a data folder around the system Temp', { AGENT_WORKFORCE_DATA: 'C:\\Windows', TEMP: 'D:\\zz10128\\data\\tmp', TMP: 'D:\\zz10128\\data\\tmp' }, ['own:AGENT_WORKFORCE_DATA']],
     ['a sandbox of its own', { AGENT_WORKFORCE_DATA: 'D:\\zz10128\\data', TEMP: 'D:\\zz10128\\data\\tmp', TMP: 'D:\\zz10128\\data\\tmp' }, []],
   ];
   for (const [what, vars, must] of cases) {
@@ -1261,6 +1263,13 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
     assert.equal(roots.trustedOwn(f('C:\\Temp\\kosmos-x'), real, 'win32'), false, 'kosmos-x written as ' + name);
     assert.equal(roots.trustedOwn(f('C:\\Temp\\mine'), real, 'win32'), true, 'mine written as ' + name);
   }
+  /* review 2: spellings that name this computer but that winLocalForm cannot map to a drive path are never the
+     sandbox's own; a bare \\?\C: is the drive's root. CONTROL: another computer's share and a plain sandbox. */
+  for (const s of ['\\\\?\\C:', '\\\\.\\C:', '\\\\.\\UNC\\localhost\\C$\\Temp\\kosmos-x', '\\\\localhost\\ADMIN$\\Temp\\mine', '\\\\127.0.0.2\\C$\\Temp\\kosmos-x', '\\\\?\\Volume{0}\\Temp\\mine', '\\\\?\\GLOBALROOT\\Device\\x']) {
+    assert.equal(roots.trustedOwn(s, real, 'win32'), false, JSON.stringify(s) + ' passed as the sandbox\'s own');
+  }
+  assert.equal(roots.winLocalForm('\\\\?\\C:'), 'C:\\', 'a bare \\\\?\\C: is the root');
+  for (const s of ['\\\\server\\share\\mine', 'D:\\zz10128\\data', '\\\\?\\D:\\zz10128\\data']) assert.equal(roots.trustedOwn(s, real, 'win32'), true, 'CONTROL: ' + JSON.stringify(s));
   // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
   for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
 });
