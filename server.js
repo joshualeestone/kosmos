@@ -8883,13 +8883,7 @@ async function cardsForResolve() {
    switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). A caller with no
    next step of its own (the plain restart route, `keepNextStep`) keeps that one. */
 function switchRestartWhy(back, opts) {
-  const why = String((back && back.because) || '').trim();
-  const tails = opts && opts.keepNextStep ? [removal.RESTART_CHANGED_NOTHING] : [removal.RESTART_CHANGED_NOTHING, removal.RESTART_MAY_HAVE_CLOSED];
-  const tail = tails.find((t) => why.endsWith(t));
-  const kept = tail ? why.slice(0, -tail.length).trim() : why;
-  // Review 1: a reason with no full stop (a thrown error's message) still ends its sentence. Under dry-run the
-  // restart adds its own "(Nothing actually happened ...)" after the constant, which is left whole: true there.
-  return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;   // review 3: "(code 5)" still gets its full stop
+  return removal.restartWhyAfterSave(back, opts);   // kosmos#10029: one helper, shared with engine/accountmove.js
 }
 /* #7470 review 2/3: what follows a saved switch that did not restart (the next step, the account it will run on, what
    it loses at the next start) is said only when a start or restart from its card could put it into effect. The

@@ -2511,6 +2511,19 @@ const RESTART_CHANGED_NOTHING = 'Nothing was changed.';
    and a codex agent's recorded pid IS its supervisor, which nothing restarts until the next logon or board start
    (win32live.js, win32supervisor.js). Restart starts a stopped agent too, so pressing it again is right in every case. */
 const RESTART_MAY_HAVE_CLOSED = 'It may have closed anyway, so restart it again in a moment to be sure it is running.';
+/* #7470 + kosmos#10029: a restart's reason, said after something WAS saved (a switch, an account move, an answer). The
+   restart's own "Nothing was changed." is false there, so it is left out; so is RESTART_MAY_HAVE_CLOSED, since those
+   answers give their own next step, unless `opts.keepNextStep` (a caller with none of its own). A reason with no full
+   stop (a thrown error's message) still ends its sentence; "(code 5)" too. Under dry-run the restart adds its own
+   "(Nothing actually happened ...)" after the constant, which is left whole: true there. Used by server.js
+   (switchRestartWhy) and engine/accountmove.js, so the two cannot drift. */
+function restartWhyAfterSave(back, opts) {
+  const why = String((back && back.because) || '').trim();
+  const tails = opts && opts.keepNextStep ? [RESTART_CHANGED_NOTHING] : [RESTART_CHANGED_NOTHING, RESTART_MAY_HAVE_CLOSED];
+  const tail = tails.find((t) => why.endsWith(t));
+  const kept = tail ? why.slice(0, -tail.length).trim() : why;
+  return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;
+}
 /**
  * Start an agent's session over, so it reads its instructions again.
  *
@@ -3065,6 +3078,7 @@ module.exports = {
   reapplyAtBoardStart,
   RESTART_CHANGED_NOTHING,   // #7470
   RESTART_MAY_HAVE_CLOSED,   // kosmos#10029
+  restartWhyAfterSave,   // kosmos#10029: server.js, accountmove.js
   closeWhy,   // kosmos#7451, tests
   plan,
   resolve,   // #8109: the same, saying when two or more agents answer to the name
