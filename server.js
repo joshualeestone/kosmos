@@ -3263,7 +3263,7 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
      message cannot pass the limit by its own list. Said in its own words, whether or not the limit is already reached,
      so a wait it is given is the wait for ITS cost (never one slot's, then a second refusal), and a list bigger than the
      whole limit is told it can never fit rather than to wait. Rounded as runawayRefusal rounds: up, at most the hour.
-     The limit is shared by all agents, and it says so, as every runaway refusal must (engine/runaway.js). */
+     The limit is each agent's own (kosmos#9936), and it says so, as every runaway refusal must (engine/runaway.js). */
   if (extra > 0) {
     const cost = 1 + extra;
     const costs = 'that message and the ' + extra + (extra === 1 ? ' agent' : ' agents') + ' it adds to tell count ' + cost
@@ -34394,7 +34394,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   get TASK_MSG_CAP_PER_HOUR() { return TASK_MSG_CAP_PER_HOUR; }, // #3959: the task-message limit for each agent (kosmos#9936; default: the breaker's number); read it when needed, a destructured copy goes stale after setTaskMsgCapForTests
   taskMsgCapFrom, setTaskMsgCapForTests, // #3959: how the operator's value is read, and the test seam
   // #7408 review 3: the counted entries in the hour; kosmos#9936: one agent's when `who` is given, every agent's when not
-  taskMessageSendCountForTests: (who) => taskMessageSends.filter((e) => e.at >= Date.now() - TASK_MSG_WINDOW_MS && (who === undefined || e.who === taskMsgWho(who))).length,
+  taskMessageSendCountForTests: (who) => /* one agent's count, or every sender's with no name (kosmos#9936) */ taskMessageSends.filter((e) => e.at >= Date.now() - TASK_MSG_WINDOW_MS && (who === undefined || e.who === taskMsgWho(who))).length,
   taskMessageRefusal,   // #7408 review 5: so a test can reach the never-fits words (a list bigger than the limit)
   /* #7408 review 7: replace the counted times (entries, and one per message) for a test that pins the wait; returns a
      function that puts the real ones back. kosmos#9936: the times are counted for `who` (the unnamed sender by default). */
@@ -34405,7 +34405,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
     return () => { [taskMessageSends, taskMessageOnly] = was; };
   },
   setBuiltTellWaitForTests, // #6330: how long one built line may hold the answer (test seam)
-  get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve (tests read the change)
+  get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve, every sender together (tests read the change)
   resetRetellForTests: () => { RETELL_RECENT.length = 0; }, // #3923: the agent-made retry bound, emptied between tests
   autoretellTick, // #3932: one pass of the re-tell-after-a-fix sweep
   CONNLOST_BOOK, connlostHealEnabled, // #3410: exported so a test can pin the route's reconnect field to the sweep's own book
