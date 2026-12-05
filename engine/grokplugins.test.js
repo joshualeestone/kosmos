@@ -314,3 +314,21 @@ test('review 2: a .grok folder that is a link is refused and nothing is written 
   assert.deepEqual(grokplugins.ensureDisabled(path.join(work, '.grok', 'config.toml'), ['a']), { written: false, because: 'the .grok folder is a link' });
   assert.deepEqual(fs.readdirSync(elsewhere), []);
 });
+
+/* Review 3 (blind). */
+test('review 3: a config file that is not UTF-8 is refused, and not one byte of it changes', () => {
+  const work = path.join(SANDBOX, `work-${++n}`);
+  fs.mkdirSync(path.join(work, '.grok'), { recursive: true });
+  const file = path.join(work, '.grok', 'config.toml');
+  const bytes = Buffer.concat([Buffer.from('a = 1 # x'), Buffer.from([0xff]), Buffer.from('y\n[plugins]\ndisabled = ["discord"]\n')]);
+  fs.writeFileSync(file, bytes);
+  assert.deepEqual(grokplugins.ensureDisabled(file, ['discord', 'swift-lsp']), { written: false, because: 'the config file is not UTF-8 text' });
+  assert.equal(fs.readFileSync(file).equals(bytes), true);
+  const good = path.join(work, '.grok', 'good.toml');
+  fs.writeFileSync(good, 'a = "é" # ✓\n');
+  assert.equal(grokplugins.ensureDisabled(good, ['z']).written, true, 'CONTROL: UTF-8 beyond ASCII is fine');
+  assert.equal(fs.readFileSync(good, 'utf8'), 'a = "é" # ✓\n\n[plugins]\ndisabled = ["z"]\n');
+});
+test('review 3: plugins set to a plain value at the root is refused with its own reason', () => {
+  assert.match(String(grokplugins.mergeDisabled('plugins = 1\n', ['z']).refused), /as a value, not a table/);
+});
