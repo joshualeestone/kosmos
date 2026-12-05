@@ -24,11 +24,11 @@ function world() {
   const ctx = {
     document: { getElementById: el },
     fetch: (url, init) => new Promise((resolve) => asked.push({ url, method: (init && init.method) || 'GET',
-      answer: (body) => resolve({ ok: true, json: async () => body }) })),
+      answer: (body, status = 200) => resolve({ ok: status < 400, status, json: async () => body }) })),
     Date, JSON, String, console,
   };
-  const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake'].map((n) => page.lift(SCRIPT, n)),
-    'this.S = PLUS_ADMINKEY; this.show = plusAdminKeyShow; this.maybe = plusAdminKeyMaybe; this.make = plusAdminKeyMake;'].join('\n');
+  const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake', 'plusAdminKeyAside'].map((n) => page.lift(SCRIPT, n)),
+    'this.S = PLUS_ADMINKEY; this.show = plusAdminKeyShow; this.maybe = plusAdminKeyMaybe; this.make = plusAdminKeyMake; this.aside = plusAdminKeyAside;'].join('\n');
   vm.runInNewContext(src, ctx);
   const settle = () => new Promise((r) => setImmediate(r));
   const read = async (body) => {   // a fresh read (the minute's throttle lifted), answered with body
@@ -123,4 +123,113 @@ test('#7892 review 8: a read that started before the view left the company is dr
   await w.settle(); await w.settle();
   assert.equal(w.el('plus-org-adminkey-made').hidden, true, 'the first company\'s key was shown in the next view');
   assert.equal(w.el('plus-org-adminkey-row').hidden, false);
+});
+
+/* kosmos#7892 slice 2: Set this key aside, offered only where the server says (aside), then a fresh read. */
+const OTHER = 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted) so you can make one for your company.';
+const ASIDE_OK = 'The admin key is set aside. You can make a new one.';
+
+test('#7892 slice 2: Set this key aside shows only when the read offers it, never beside a key (CONTROL: offered, it shows)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true, 'shown with no aside in the read');
+  await w.read({ offer: false, key: KEY, aside: true });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true, 'shown beside a working key');
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, false);
+});
+
+test('#7892 slice 2: a press sends setAside, keeps its own line, and reads again so Make comes back', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  const post = w.asked.pop();
+  assert.equal(post.method, 'POST');
+  assert.equal(w.el('plus-org-adminkey-aside').disabled, true, 'pressable twice');
+  post.answer({ ok: true, because: ASIDE_OK });
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK);
+  const again = w.asked.pop();
+  assert.ok(again && again.method === 'GET', 'no fresh read after the set-aside');
+  again.answer({ offer: true, key: null });
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false, 'Make did not come back');
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true);
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK, 'the press\'s line was dropped by the read');
+});
+
+test('#7892 slice 2: a press with no aside offered sends nothing', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  await w.ctx.aside();
+  assert.equal(w.asked.length, 0);
+});
+
+test('#7892 slice 2 review 1: a failed set-aside keeps its own line and its button, with no read to replace it (CONTROL: a success reads again)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' });
+  await pressed;
+  await w.settle();
+  assert.equal(w.asked.length, 0, 'a read went out after the failure and would replace its line');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'The admin key could not be set aside. Nothing was deleted. Try again.');
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid with its line in it');
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, false, 'no button for another try');
+  // The next read, when it comes, brings the block back in step.
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, OTHER);
+});
+
+test('#7892 slice 2 review 2: a 409 (nothing left to set aside) reads again at once rather than keeping a dead button', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: false, because: 'This computer has no admin key that needs setting aside.' }, 409);
+  await pressed;
+  const again = w.asked.pop();
+  assert.ok(again && again.method === 'GET', 'no read after a 409');
+  again.answer({ offer: true, key: null });
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true);
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false, 'Make did not come back');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, '', 'the refusal stayed over a Make that works');
+});
+
+test('#7892 slice 2 review 2: the minute\'s tick during a press does not put the read\'s sentence over the press\'s line', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  const post = w.asked.pop();
+  w.ctx.S.at = 0;
+  w.ctx.maybe(true);   // the tick: busy, so it only paints
+  assert.equal(w.asked.length, 0, 'the tick read while a press was out');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'Setting the admin key aside.');
+  post.answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' }, 500);
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'The admin key could not be set aside. Nothing was deleted. Try again.');
+});
+
+test('#7892 slice 2 review 3: after a set-aside, its success line stays up while the next read is out or has failed', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: true, because: ASIDE_OK });
+  await pressed;
+  assert.equal(w.asked.length, 1, 'control: a read went out after the success');
+  w.ctx.maybe(true);   // the Settings view paints again inside the minute: throttled, so this only repaints
+  assert.equal(w.asked.length, 1, 'control: the repaint sent no second read');
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid its success line while the read was out');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK);
+});
+
+test('#7892 slice 2 review 4: a Make line does not hold the block up over a later read that offers nothing (slice 1 behaviour)', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  const pressed = w.ctx.make();
+  w.asked.pop().answer({ ok: true, key: KEY });
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'control: the made key shows');
+  await w.read({ offer: false, key: null });
+  assert.equal(w.el('plus-org-adminkey').hidden, true, 'the block stayed up holding only the old line');
 });

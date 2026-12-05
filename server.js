@@ -10305,9 +10305,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (rosterOnly) {
-      let shown; let partial;
+      let shown; let partial; let whole;
       try {
-        const whole = JSON.parse(body);
+        whole = JSON.parse(body);
         shown = whole.agents.filter((a) => !a.isGuide);
         partial = whole.counts.notRunning === null;   // the board could not read every job, so stopped agents may be missing
       } catch { sendJson(res, 500, { error: 'we could not read the agents just now' }); return; }
@@ -10327,7 +10327,14 @@ const server = http.createServer(async (req, res) => {
           try { fs.statSync(sr.fileFor(a.sessionName)); return null; } catch (e) { return e && e.code === 'ENOENT' ? { never: true } : null; }
         } catch { return null; }
       };
-      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a)));
+      /* kosmos#9977: the login notice the page shows (status loginAdvisories, #3532), keyed by the pane names it holds,
+         which are the cards' sessionName. The first notice naming an agent wins. Unreadable: no row says anything. */
+      const signinOf = new Map();
+      for (const adv of (Array.isArray(whole.loginAdvisories) ? whole.loginAdvisories : [])) {
+        for (const n of (adv && Array.isArray(adv.agents) ? adv.agents : [])) if (!signinOf.has(n)) signinOf.set(n, adv);
+      }
+      const signinFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? signinOf.get(a.sessionName) || null : null);
+      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
          (`kosmos agent list` sends look=1; review 2: `kosmos agent model` reads this route too and must not spend the
          look) by an agent token: a request without one may be the person or any token-less agent or script, so it
@@ -15333,7 +15340,8 @@ const server = http.createServer(async (req, res) => {
      GET answers { offer, key }: offer is true when this computer is in a company (not a family), this app ships
      kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
      POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
-     making it shows a prompt is not measured (#7892 gate 6). */
+     making it shows a prompt is not measured (#7892 gate 6). Slice 2: the GET also carries `error` (why no key is
+     offered) and `aside` (the key may be set aside), and a POST of { setAside: true } sets it aside. */
   if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');
@@ -15351,6 +15359,19 @@ const server = http.createServer(async (req, res) => {
       // seadmin is known to write). Anything else, whose message could carry a path, is the generic sentence.
       return Object.values(ak.SAY).includes(m) || m.startsWith('No admin key was made: ') ? m : 'No admin key was made: the admin key helper failed.';
     };
+    // kosmos#7892 slice 2: what the screen may set aside. Only a key that cannot be used here (its record unreadable, it
+    // belongs to another company, or its file is gone); a working key for this company is never set aside from here.
+    const asideable = (error) => error === ak.SAY.unreadable || error === ak.SAY.otherOrg || error === ak.SAY.keyGone;
+    const stuck = (org) => {
+      if (!org) return null;
+      let kept;
+      try { kept = ak.read(); } catch (err) { return said(err); }
+      if (!kept) return null;
+      return kept.org !== org ? ak.SAY.otherOrg : !ak.keyFilePresent(kept) ? ak.SAY.keyGone : null;
+    };
+    // Slice 2: a refusal is a 409 (the state forbids it) and a failure a 500; the body is the same either way.
+    const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
+      ak.SAY.badOrg, ak.SAY.badEmail, ak.SAY.noHelper].includes(m) ? 409 : 500);
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
       try {
@@ -15366,7 +15387,9 @@ const server = http.createServer(async (req, res) => {
         // or a sign-in not finished (only where a key could otherwise be made).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
           : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
-        sendJson(res, 200, { offer, key, ...(error ? { error } : {}) });
+        // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
+        const aside = asideable(error);
+        sendJson(res, 200, { offer, key, ...(error ? { error } : {}), ...(aside ? { aside: true } : {}) });
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -15378,9 +15401,25 @@ const server = http.createServer(async (req, res) => {
         let here;
         try { here = adminKeyHere(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so no admin key was made.' }); return; }   // review 5
         const { org, email } = here;
+        if (body.setAside === true) {
+          // Slice 2: only from a stuck state, read again here, never from what the page last saw.
+          const why = stuck(org);
+          if (!asideable(why)) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
+          try {
+            // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
+            // page reads again.
+            if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
+            sendJson(res, 200, { ok: true, because: ak.SAY.aside });
+          }
+          catch (err) {
+            const busy = String(err && err.message) === ak.SAY.busy;
+            sendJson(res, busy ? 409 : 500, { ok: false, because: busy ? ak.SAY.busy : ak.SAY.asideFailed });
+          }
+          return;
+        }
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
         try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
-        catch (err) { sendJson(res, 200, { ok: false, because: said(err) }); }
+        catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: m }); }
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;

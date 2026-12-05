@@ -88,7 +88,7 @@ test('#7892: a family, another company\'s key, and no company each show no key (
   enroll();
   keep({ ...REC, org: 'org_2' });
   // Review 2: the block says why no key is offered, rather than staying hidden.
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
   fs.rmSync(enrollmentFile(), { force: true });
   keep(REC);
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
@@ -98,7 +98,7 @@ test('#7892: a damaged record is said, in the company only, and offers no new ke
   t.after(clear);
   enroll();
   fs.writeFileSync(recordFile(), 'not json');
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadable });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadable, aside: true });
   enroll('family');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
 });
@@ -114,7 +114,7 @@ test('#7892: POST outside a company is refused, and in one it reaches the engine
   keep(REC);
   // This board is signed in to no account, so the email is empty: the engine refuses it before any key is made.
   const r = await call('POST', '/api/org/adminkey', SCREEN, {});
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 409, 'slice 2: a refusal is a 409, not a 200');
   assert.deepEqual(r.json, { ok: false, because: ak.SAY.signIn });
   assert.deepEqual(JSON.parse(fs.readFileSync(recordFile(), 'utf8')), REC, 'the kept record changed');
 });
@@ -153,7 +153,7 @@ test('#7892 review 3 and 6: a kept key whose file is gone is not shown, only sai
   enroll();
   keep(REC);
   fs.rmSync(path.join(keyDir(), REC.keyFile));
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGone });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGone, aside: true });
   keep(REC);   // its file back
   const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
   assert.deepEqual(there, { offer: false, key: ak.view(REC) });
@@ -175,4 +175,81 @@ test('#7892 review 4: a caller that is not the screen (no browser headers, no ag
   assert.equal(JSON.stringify(get.json).includes('ada@example.com'), false);
   assert.equal((await call('POST', '/api/org/adminkey', {}, {})).status, 403);
   assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).status, 200);   // control: the screen's own headers pass
+});
+
+/* kosmos#7892 slice 2: setting a key aside. Only from the three states a key cannot be used in, read again by the
+   route; moved under admin-key-set-aside, never deleted; then a new key can be offered. */
+const asideRoot = () => path.join(store.ROOT, ak.ASIDE_DIR);
+const asideFiles = () => {
+  if (!fs.existsSync(asideRoot())) return [];
+  const out = [];
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = rel ? rel + '/' + e.name : e.name; if (e.isDirectory()) walk(path.join(d, e.name), r); else out.push(r.split('/').slice(1).join('/')); } };
+  walk(asideRoot(), '');
+  return out.sort();
+};
+const clearAll = () => { clear(); fs.rmSync(asideRoot(), { recursive: true, force: true }); };
+
+test('#7892 slice 2: each stuck state sets aside from the screen: record and key files moved, nothing deleted', async (t) => {
+  t.after(clearAll);
+  const states = [
+    ['another company', () => keep({ ...REC, org: 'org_2' }), ['admin-key.json', 'admin-key/' + REC.keyFile]],
+    ['a damaged record', () => { fs.writeFileSync(recordFile(), 'not json'); }, ['admin-key.json']],
+    ['a key file gone', () => { keep(REC); fs.rmSync(path.join(keyDir(), REC.keyFile)); }, ['admin-key.json']],
+  ];
+  for (const [what, make, moved] of states) {
+    clearAll();
+    enroll();
+    make();
+    const before = fs.readFileSync(recordFile());
+    assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).json.aside, true, what + ': no set-aside offered');
+    const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+    assert.equal(r.status, 200, what);
+    assert.deepEqual(r.json, { ok: true, because: ak.SAY.aside }, what);
+    assert.equal(fs.existsSync(recordFile()), false, what + ': the record is still in place');
+    assert.deepEqual(asideFiles(), moved.sort(), what + ': not everything was moved aside');
+    const dir = fs.readdirSync(asideRoot())[0];
+    assert.deepEqual(fs.readFileSync(path.join(asideRoot(), dir, 'admin-key.json')), before, what + ': the record changed on the way');
+    const after = (await call('GET', '/api/org/adminkey', SCREEN)).json;
+    assert.equal(after.aside, undefined, what + ': still offered after');
+    assert.equal(after.key, null, what);
+  }
+});
+
+test('#7892 slice 2: a working key, no key, or no company is never set aside; and only the screen may', async (t) => {
+  t.after(clearAll);
+  enroll();
+  keep(REC);
+  assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).json.aside, undefined, 'a working key was offered for setting aside');
+  const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.ok, false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(recordFile(), 'utf8')), REC, 'a working key was moved');
+  assert.equal(fs.existsSync(asideRoot()), false);
+  clear();
+  enroll();
+  assert.equal((await call('POST', '/api/org/adminkey', SCREEN, { setAside: true })).status, 409, 'nothing kept');
+  keep({ ...REC, org: 'org_2' });
+  fs.rmSync(enrollmentFile(), { force: true });
+  assert.equal((await call('POST', '/api/org/adminkey', SCREEN, { setAside: true })).status, 409, 'no company');
+  enroll();
+  assert.equal((await call('POST', '/api/org/adminkey', {}, { setAside: true })).status, 403, 'not the screen');
+  assert.equal(fs.existsSync(recordFile()), true, 'a refused call moved the record');
+  // Control: the same stuck state, from the screen, does set it aside.
+  assert.equal((await call('POST', '/api/org/adminkey', SCREEN, { setAside: true })).status, 200);
+  assert.equal(fs.existsSync(recordFile()), false);
+});
+
+test('#7892 slice 2 review 7: files gone between the read and the move are not said as set aside (CONTROL: a real move is)', async (t) => {
+  t.after(clearAll);
+  const real = ak.setAside;
+  t.after(() => { ak.setAside = real; });
+  enroll();
+  fs.writeFileSync(recordFile(), 'not json');
+  ak.setAside = () => ({ moved: 0 });   // as if a second window moved them first
+  const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.equal(r.status, 409, 'nothing moved, yet answered as done');
+  assert.equal(r.json.ok, false);
+  ak.setAside = real;
+  const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.aside }]);
 });

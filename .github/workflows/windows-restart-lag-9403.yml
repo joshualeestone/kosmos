@@ -1,0 +1,67 @@
+# kosmos#9403: does an account move's async restart hold the board's thread on Windows, with the REAL reads?
+#
+# Why here: inside `node --test` neither read starts a real process (win32job refuses schtasks in a test run), so the
+# unit test (engine/remove.win32-restart-3431.test.js) fakes them. tools/windows/restart-lag-9403.js runs outside the
+# test runner and registers real scheduled tasks, so it runs only on a GitHub-hosted runner, a machine thrown away after
+# the job (the script refuses unless RUNNER_ENVIRONMENT is github-hosted). The `claude agents --json` read is a stub
+# claude.exe built there from tools/windows/stub-claude-agents-9403.cs, which waits 600 ms so a read on the thread shows.
+#
+# Not a required check: by hand (workflow_dispatch), and on a pull request that changes these files.
+
+name: windows-restart-lag-9403
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - engine/remove.js
+      - engine/win32job.js
+      - engine/win32live.js
+      - engine/win32stop.js
+      - engine/win32roster.js
+      - engine/win32sessions.js
+      - engine/win32codexlive.js
+      - engine/status.js
+      - engine/runners.js
+      - engine/win32streamstate.js
+      - engine/disruption.js
+      - engine/live-execution.js
+      - engine/launchidentity.js
+      - engine/win32orphan.js
+      - test-support/fleet.js
+      - tools/windows/restart-lag-9403.js
+      - tools/windows/stub-claude-agents-9403.cs
+      - .github/workflows/windows-restart-lag-9403.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-restart-lag-9403-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# kosmos#6742: nothing run here may ever record a real install.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  restartlag:
+    name: windows async restart, real reads, lag probe (9403)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: keep LF line endings for the checkout below, as shipped
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which runner is this
+        shell: bash
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "image:  ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: an async restart of three agents with the real reads, and the sync restart as the control
+        run: node tools/windows/restart-lag-9403.js

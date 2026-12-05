@@ -862,6 +862,17 @@ enum Board {
     // kosmos#7957: a room whose keyboard hold has placed the list by id and then drew no post is opened again at its newest. Only
     // on the room on screen with posts to show, never in a search or under a person's scroll; twice at most until posts draw again.
     static let roomBlankLook: Double = 1.0
+    // kosmos#9644 review 1: the look after a room's posts first arrive waits past the opening retries (they run to 2.3 s,
+    // RoomView.endRetries), so an open still settling is not rebuilt; well before the 10 s give-up (blankRingGivesUp).
+    static let roomArrivalLook: Double = 2.5
+    // kosmos#9644 (a bounded stopgap, the cause is not established): after the person's own post the room keeps to the
+    // newest until the room has reached the newest once, or they scroll, for at most this long, and never off screen, in a
+    // search or in the archive. Reaching the newest is the room's to notice (RoomView clears its record of the send).
+    static let ownSendWindow: Double = 20
+    static func ownSendPullsToEnd(sinceSend: Double?, scrolledSince: Bool, visible: Bool, searching: Bool, archive: Bool) -> Bool {
+        guard let s = sinceSend else { return false }
+        return s >= 0 && s < ownSendWindow && !scrolledSince && visible && !searching && !archive
+    }
     static func roomBlankRebuilds(visible: Bool, searching: Bool, scrolling: Bool, drawn: Int, posts: Int, rebuilds: Int) -> Bool {
         visible && !searching && !scrolling && drawn == 0 && posts > 0 && rebuilds < 2
     }

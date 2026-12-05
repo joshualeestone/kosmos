@@ -228,6 +228,78 @@ let unsentIdNext = 0;
    words put back in the box later (the person's own up-arrow history) and press them. */
 const UNSENT_KEEP_MS = 24 * 60 * 60 * 1000;
 const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retry (30 s)
+/* kosmos#9947: a hash of each long line this board pasted into a pane (a notice of its own, or a person's long message it
+   delivered: either is what the box held), kept 14 days (TYPED_KEEP_MS). On Mortals (12-04) four agents'
+   boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
+   over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". Read as the sweep reads them, three
+   drew 13 to 14 rows (Claude Code 2.1.331): a box that grew, not one that scrolled. Measured 12-04 on 2.1.337, a line
+   pasted as Kosmos pastes it grows too (600, 1,200, 2,400 characters drew 9, 17, 34 rows, its start on the prompt
+   row); 2.1.302 and 2.1.304 scrolled it at 7 (STUCK_ROWS_MAX). The fourth drew 6 rows and an empty one, read as 7, so
+   this leaves it: a blank row counted as a row is a separate fix. A box whose text hashes to one of
+   these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).
+   Only a box of more than STUCK_SCROLL_ROWS rows: a pasted line scrolls at that many rows, so a box drawing exactly
+   that many may be a longer text showing only its end, and that end could be all of one of ours.
+   A hash, never the words, and only of a line at least TYPED_MIN characters long, counted without spaces: a shorter
+   one fills 8 rows only on a pane narrower than about 60 columns, so its hash would be kept for nothing. On an 80-wide
+   pane (#6436 above) a line needs about 500 letters to reach 8 rows; one between is kept and unused, which costs a
+   slot and nothing else. A line under the floor is not kept, and its box is left as before. */
+const TYPED_FILE = () => path.join(store.ROOT, 'typed-lines.json');
+const TYPED_MIN = 400;
+const STUCK_SCROLL_ROWS = 7;   // measured, see STUCK_ROWS_MAX
+const TYPED_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const TYPED_PER_PANE = 5;
+const TYPED_PANES = 200;
+let typedLines = null;   // target -> [{ h, at }], newest last
+function typedHash(text) { return require('node:crypto').createHash('sha256').update(squash(text), 'utf8').digest('hex'); }
+function loadTyped() {
+  if (typedLines) return;
+  typedLines = new Map();
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8')); } catch { return; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  for (const [target, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue;
+    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at));
+    if (keep.length) typedLines.set(target, keep.slice(-TYPED_PER_PANE));
+  }
+}
+function saveTyped() {
+  const out = {};
+  for (const [target, list] of typedLines) out[target] = list;
+  try {
+    const file = TYPED_FILE();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    require('./securewrite').writeSecret(file, JSON.stringify(out), 0o600, { atomicOnly: true });
+  } catch { /* best effort: this run still has it in memory */ }
+}
+function rememberTyped(target, wire) {
+  if (squash(wire).length < TYPED_MIN) return;
+  loadTyped();
+  const now = Date.now();
+  /* Every save drops what is past its days, so a board that runs for weeks keeps no older hash on disk either. */
+  for (const [t, l] of typedLines) {
+    const fresh = l.filter((e) => now - e.at <= TYPED_KEEP_MS);
+    if (!fresh.length) typedLines.delete(t);
+    else if (fresh.length !== l.length) typedLines.set(t, fresh);
+  }
+  const h = typedHash(wire);
+  const list = (typedLines.get(target) || []).filter((e) => e.h !== h);
+  list.push({ h, at: now });
+  typedLines.delete(target);   // re-inserted last, so the pane typed into longest ago is the one dropped
+  typedLines.set(target, list.slice(-TYPED_PER_PANE));
+  while (typedLines.size > TYPED_PANES) typedLines.delete(typedLines.keys().next().value);
+  saveTyped();
+}
+/* Is `text` (a box as read) exactly one long line this board pasted into `target`, whole and alone? */
+function typedWhole(target, text) {
+  if (squash(text).length < TYPED_MIN) return false;
+  loadTyped();
+  const list = typedLines.get(target);
+  if (!list) return false;
+  const h = typedHash(text);
+  const now = Date.now();
+  return list.some((e) => e.h === h && now - e.at <= TYPED_KEEP_MS);
+}
 /* kosmos#9398 slice 2: when a line that read as sent is looked at again, and how long it is watched (just past the
    last look). On 0.8.36 the line was back in the box by 65 s. */
 const SENT_WATCH_MS = [20 * 1000, 45 * 1000, 90 * 1000];
@@ -299,7 +371,7 @@ function rememberUnsent(target, entry) {
 }
 function forgetUnsent(target) { loadUnsent(); if (unsentWires.delete(target)) saveUnsent(); }
 /* kosmos#6436 test seam: what a board restart does to the memory (gone from the process, still on disk). */
-function restartUnsentForTests() { unsentWires.clear(); unsentLoaded = false; }
+function restartUnsentForTests() { unsentWires.clear(); unsentLoaded = false; typedLines = null; }
 /* #6256 item 2: each remembered line has a number, given back on its verdict (`unsentSeq`), so whoever recorded that
    line can be told when a later delivery sends it (the hook below): chat itself does not know message ids. */
 let unsentSeq = 0;
@@ -360,6 +432,8 @@ function resetForTests() {
   unsentWires.clear();
   unsentLoaded = true;
   try { fs.rmSync(UNSENT_FILE(), { force: true }); } catch { /* the sandbox's own file */ }
+  typedLines = null;   // kosmos#9947
+  try { fs.rmSync(TYPED_FILE(), { force: true }); } catch { /* the sandbox's own file */ }
   unsentRetryScheduler = null;
   rosterSource = null;
   MOVED_TELL = null;   // #5400
@@ -1612,7 +1686,9 @@ async function recoverStuckInput(card, since) {
       return { outcome: 'waiting', because: answer };
     }
     if (STUCK_FOLDED.test(box.text)) return { outcome: 'left', because: 'it holds a pasted block or image whose words are not on screen' };
-    if ((box.rows || 0) > STUCK_ROWS_MAX) return { outcome: 'left', because: 'it is too long to read whole' };
+    /* kosmos#9947: unless the box reads exactly as a long line this board pasted there (typedWhole): that goes the draft
+       path below as a short box does, whose clearing stops if anything else shows as the box shrinks. */
+    if ((box.rows || 0) > STUCK_ROWS_MAX && !((box.rows || 0) > STUCK_SCROLL_ROWS && typedWhole(target, box.text))) return { outcome: 'left', because: 'it is too long to read whole' };
     /* Someone has this agent's terminal window open (an attached tmux client): the text in the box is in front of them,
        and clearing it there would make words vanish under their hands with nothing on that screen to say where. */
     const seen = tmux(['display-message', '-p', '-t', target, '#{session_attached}']);
@@ -2923,6 +2999,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
   const typed = pasteWire(target, wire);
+  // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
+  // match). A record that cannot be saved is swallowed in saveTyped.
+  if (typed.ran && typed.status === 0) rememberTyped(target, wire);
   // ⚠️ A MULTI-CHUNK PASTE THAT FAILED PART-WAY is UNCONFIRMED, not COULD_NOT,
   // and this branch must come first because the failure below it would otherwise
   // call it "safe to re-send". `pasteWire` sets `pastedAny` when at least one
@@ -5863,6 +5942,7 @@ module.exports = {
   chunkUtf8, pasteToEnterMs, PASTE_CHUNK_BYTES,
   notPressedLine, composerText, composerHolds, SUBMIT_SETTLE_MS, SUBMIT_LOOK_MS, UNSENT_RETRY_MS, UNSENT_TAIL_MS,   // #6249, kosmos#6436
   setUnsentRetryScheduler, restartUnsentForTests, setRosterSource,   // kosmos#6436
+  typedForTests: { remember: rememberTyped, whole: typedWhole },   // kosmos#9947
   recoverStuckInput, setDraftSaver, withDraftRows, STUCK_INPUT_MS, stuckShrunk,   // kosmos#6717
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,

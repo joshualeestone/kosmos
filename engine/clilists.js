@@ -71,9 +71,21 @@ function cantTellOf(a) {
 /* `lastReport` (kosmos#7977): the agent's latest self-report for a "Can't tell" card, as the route makes it: { state, at }
    when it has one, { never: true } only when it has no record at all (never for a record that could not be read, review
    1), else null. Its state and time travel, never its words. */
-function rosterRow(a, lastReport) {
+function rosterRow(a, lastReport, signin, now = Date.now()) {
   const row = { name: a.name, role: (a.profile && a.profile.role) || a.role || null, state: a.cardWord || null };
   row.model = modelWordsOf(a);   // kosmos#8665: the card's model line, in its words
+  /* kosmos#9977: the board's login notice (status loginAdvisories, #3532) for one of our own cards. Only the date, the
+     account and the stop time travel, never the credential. */
+  const ends = a.isNamedOurs === true && signin && typeof signin === 'object' && Number.isFinite(signin.expiresAt) ? new Date(signin.expiresAt) : null;
+  if (ends && Number.isFinite(ends.getTime())) {
+    row.signinEndsAt = ends.toISOString();
+    if (signin.expired === true || ends.getTime() <= now) {
+      row.signinEnded = true;
+      if (Number.isFinite(signin.worksUntil) && signin.worksUntil > now) row.signinWorksUntil = new Date(signin.worksUntil).toISOString();
+      else if (signin.expired !== true) row.signinStopUnknown = true;   // ended by the clock before the notice was re-read
+    }
+    if (typeof signin.email === 'string' && signin.email) row.signinAccount = signin.email;
+  }
   if (row.state === CANT_TELL && a.isNamedOurs === true) {
     row.cantTell = cantTellOf(a);
     const r = lastReport && typeof lastReport === 'object' ? lastReport : null;
@@ -134,6 +146,15 @@ function stateLines(a) {
     lines.push('  last report: ' + a.lastReportState.replace('_', ' ') + ' at ' + when(a.lastReportAt));
   } else if (a.cantTell && a.neverReported === true) lines.push('  it has never reported to this board');
   if (Number.isInteger(a.restartsLately)) lines.push('  restarted ' + a.restartsLately + ' times in the last half hour, stopping within minutes each time');
+  if (typeof a.signinEndsAt === 'string') {   // kosmos#9977
+    const acct = typeof a.signinAccount === 'string' && a.signinAccount ? ' (' + oneLine(a.signinAccount) + ')' : '';
+    const again = 'the person signs in again in Settings, AI Models';
+    const runsOut = 'it stops when its current access runs out, unless ' + again;
+    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + '; after that ' + runsOut);
+    else if (typeof a.signinWorksUntil === 'string') lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it stops at ' + when(a.signinWorksUntil) + ' unless ' + again);
+    else if (a.signinStopUnknown === true) lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; ' + runsOut);
+    else lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it cannot work until ' + again);
+  }
   return lines;
 }
 

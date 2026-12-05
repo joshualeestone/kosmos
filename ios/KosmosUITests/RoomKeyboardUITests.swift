@@ -99,6 +99,35 @@ final class RoomKeyboardUITests: XCTestCase {
         XCTAssertEqual(row.frame.minY, chosen.1, accuracy: 4, "after a real drag the post moved")
     }
 
+    // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent (the room's list asked for
+    // nothing, so only the chat did). A real drag, slow and held: the keyboard follows the finger once it is under it, and
+    // goes when the finger lifts below its top. From the middle of the posts to well inside the keyboard, as
+    // LongPressKeyboardUITests takes a chat's keyboard down. The posts are still drawn afterwards (the list did not blank).
+    func testADragOnThePostsTakesTheKeyboardDown() throws {
+        let app = Self.launch(["KOSMOS_SAMPLE_TRACE": "1"])
+        let box = Self.box(app)
+        let rows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' of 220.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15), "no sample posts")
+        try KeyboardSlideUITests.keyboardUp(app, box, rows.firstMatch, shot: "room-drag-down-keyboard-up", test: self)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists, "no keyboard to take down")
+        let kb = keyboard.frame, top = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertGreaterThan(box.frame.minY - top, 80, "no room between the top bar and the box to drag in")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = origin.withOffset(CGVector(dx: kb.midX, dy: (top + box.frame.minY) / 2))
+        let to = origin.withOffset(CGVector(dx: kb.midX, dy: kb.minY + kb.height * 0.7))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let down = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
+        let gone = XCTWaiter().wait(for: [down], timeout: 3) == .completed
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-drag-down-after"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue(gone, "the keyboard was still up 3 s after a drag from the posts down into it")
+        // 2 s for the list to come to rest under the drag's own scroll; a room left blank shows no post in that time.
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 2), "no post on screen after the keyboard went down: the room is blank")
+        // Review 2: the loading dots show 1 s into a blank (the did-not-load line only after 10 s, so reading it here could not fail).
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "blank-ring").firstMatch.exists, "the room shows its loading dots after the keyboard went down")
+    }
+
     private static func launch(_ env: [String: String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",

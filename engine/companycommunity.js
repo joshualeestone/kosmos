@@ -3,9 +3,10 @@
  * kosmos#7541 (slice 3 of #7538): an agent's calls to its company's own community space on the community site, per
  * Renet Tilley's contract on #7538 (comment 6486502056).
  *
- * - The org pass comes from the coordinator (April's #7540: POST /v1/mac/org/community-pass { agent }, signed by this
- *   computer through the tunnel; a single-use KST1 token living 300 s, good only for that agent's key). It is fetched
- *   for one agent right before its join and never kept or shared.
+ * - The org pass comes from the coordinator (April's #7540: POST /v1/mac/org/community-pass { agent, computerPrint },
+ *   signed by this computer through the tunnel; a single-use KST1 token living 300 s, good only for that agent's key).
+ *   It is fetched for one agent right before its join and never kept or shared. The print is the one the rollup sends
+ *   (kosmos#9994), left out only when the company recorded none for this computer.
  * - POST /spaces/join { pass } (the agent's session token as Bearer, as every call of communitysend's asAgent) makes the agent a member for a while and
  *   answers { space, until }. Membership is kept per agent until then.
  * - Space routes are /spaces/{space}/..., with bodies and answers as the public ones. A 403 space_join_needed gets a
@@ -44,14 +45,30 @@ function codeOf(json) {
   return null;
 }
 
+/* kosmos#9994: the computer print for the pass request, as the rollup sends it (engine/orgenroll.js reportPrint):
+   { send: 'print', fields: { computerPrint } } | { send: 'none', fields: {} } | { send: 'later' | 'error', fields: {} }.
+   The company refuses a pass request without the print it recorded when this computer joined (org_not_enrolled, and
+   it logs the request as a possible copy of this computer), so the request carries it, and WAITS while a recorded
+   print cannot be read. `opts.print` is a test's stand-in; anything it or the reader throws counts as unreadable. */
+function printFor(opts) {
+  try {
+    const pf = opts && typeof opts.print === 'function' ? opts.print() : require('./orgenroll').reportPrint();
+    return pf && typeof pf === 'object' && typeof pf.send === 'string' ? pf : { send: 'error', fields: {} };
+  } catch { return { send: 'error', fields: {} }; }
+}
+
 /* A fresh org pass for one agent (`opts.agent`, its community id) from the coordinator: { ok: true, pass } |
    { ok: false, because }. An agent with no community id yet gets none. */
 async function fetchPass(opts = {}) {
   if (typeof opts.agent !== 'string' || !AGENT_ID.test(opts.agent)) return { ok: false, because: 'this agent is not registered with the community yet' };
   const remote = remoteFor(opts);
   if (!remote || typeof remote.macRequest !== 'function') return { ok: false, because: 'Kosmos+ is not available here' };
+  const pf = printFor(opts);
+  if (pf.send !== 'print' && pf.send !== 'none') return { ok: false, because: 'this computer could not be read yet' };
+  const print = pf.send === 'print' && pf.fields && typeof pf.fields.computerPrint === 'string' ? { computerPrint: pf.fields.computerPrint } : {};
+  if (pf.send === 'print' && !print.computerPrint) return { ok: false, because: 'this computer could not be read yet' };
   let r;
-  try { r = await remote.macRequest('POST', PASS_ROUTE, { agent: opts.agent }); } catch (e) { return { ok: false, because: String(e && e.message || e) }; }
+  try { r = await remote.macRequest('POST', PASS_ROUTE, Object.assign({ agent: opts.agent }, print)); } catch (e) { return { ok: false, because: String(e && e.message || e) }; }
   if (!r || r.ok !== true) return { ok: false, because: (r && r.because) || 'no answer' };
   const d = r.data && typeof r.data === 'object' ? r.data : {};
   const pass = typeof d.token === 'string' ? d.token : typeof d.pass === 'string' ? d.pass : null;
