@@ -953,7 +953,9 @@ struct RoomView: View {
             // Review 2: decided when the look fires, so it does not depend on which handler ran first: a look landing while
             // the opening may still be settling is put off to the end of that time, never dropped (the second firing is past it).
             if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05, left <= Board.roomArrivalLook { roomBlankLook(proxy, after: left, why: why); return }
-            if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // sends fill the screen: not a blank (Board.listBlank's endShowing && sending; the ring and the count excuse it too)
+            // The person's own bubbles still on their way can fill the screen with no post drawn, wherever the end marker is: the looks
+            // this branch added stand down then. Not the own callers: the keyboard hold and Try again repair as on main, sends or not.
+            if !own && !(store.pending[project.id] ?? []).isEmpty { return }
             if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }   // the rebuild's own look is coming
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
