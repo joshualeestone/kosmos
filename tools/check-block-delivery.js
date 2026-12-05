@@ -258,7 +258,7 @@ console.log('');
 console.log('block'.padEnd(14) + 'has it'.padEnd(9) + 'entitled'.padEnd(10) + 'verdict');
 
 let undelivered = 0; let stale = 0; let cannotTell = 0; let awaiting = 0;
-let currentDoctrine = null; let colleaguesShort = false;
+let currentDoctrine = null; let colleaguesShort = false; let communityByLine = false;
 for (const name of names) {
   const marker = '<!-- kosmos:' + name + ':start -->';
   let have = agents.filter((a) => text[a].includes(marker));
@@ -308,6 +308,7 @@ for (const name of names) {
       if (got === null) return false;
       return want === null ? typeof cb.SAFETY === 'string' && cb.SAFETY.length > 0 && got.includes(cb.SAFETY) : got === want;
     };
+    if (cmode === 'on') communityByLine = true;
     const unsureSet = new Set(ent.unsure || []);
     have = have.filter((a) => !unsureSet.has(a) && (!ent.includes(a) || right(a)));
   }
@@ -352,6 +353,10 @@ console.log(undelivered + ' block(s) undelivered, ' + stale + ' stale, ' + canno
 if (colleaguesShort) {
   console.log('Note: colleagues is added at birth to role-template agents only; an agent made');
   console.log('from custom instructions lacks it by design, so its count is an upper bound.');
+}
+if (communityByLine) {
+  console.log('Note: community is judged by one line of its rules while on; an agent with older wording reads');
+  console.log('delivered until its next board start.');
 }
 console.log('This tool CHANGES NOTHING. The board refreshes some blocks at start; the working rules wait for consent (#539).');
 /* Exit 0 always: this is a REPORT, and a non-zero here would wire a standing

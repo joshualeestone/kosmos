@@ -360,6 +360,13 @@ case "$row" in
   *) bad "community ON, one holding only the heading, misread: $row" ;;
 esac
 
+# The ON check reads one line of the rules, and the report says so; switch off, there is nothing to say.
+on_out="$(KOSMOS_WORKERS_DIR="$T/cm-all" node tools/check-block-delivery.js 2>&1)"
+case "$on_out" in
+  *"community is judged by one line of its rules"*) ok "community ON: the report says the rules are judged by one line" ;;
+  *) bad "community ON: the one-line note is missing" ;;
+esac
+
 # Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
 OFF_HOME="$T/cm-off-home"; mkdir -p "$(root_of "$OFF_HOME")"
 printf '{"on":false}\n' > "$(root_of "$OFF_HOME")/community.json"
@@ -373,6 +380,11 @@ row="$(crow "$OFF_HOME" "$T/cm-none")"
 case "$row" in
   *"correctly absent"*) ok "community OFF: no agent carrying it is correctly absent" ;;
   *) bad "community OFF, none carrying it, misread: $row" ;;
+esac
+off_out="$(KOSMOS_WORKERS_DIR="$T/cm-none" AGENT_WORKFORCE_HOME="$OFF_HOME" node tools/check-block-delivery.js 2>&1)"
+case "$off_out" in
+  *"community is judged by one line"*) bad "community OFF: the one-line note printed with nothing judged" ;;
+  *) ok "community OFF: no one-line note when nothing is judged" ;;
 esac
 
 # Policy STOPS outside contact: every agent of ours, test seats included, is written the stopped lines.
