@@ -17,6 +17,7 @@
  *
  *   node --test server.macinuse-9827.test.js
  */
+require('./test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');

@@ -116,7 +116,7 @@ test('macNoticePaint: the Mac app with no notice bridge shows the box as old; a 
 
 test('the setting listener: a current app\'s state is used; an older app\'s refused reads as denied in the log, with no buttons', () => {
   const at = SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'");
-  const end = SCRIPT.indexOf("for (const [id, msg] of [['mn-ask'");
+  const end = SCRIPT.indexOf("for (const [id, said] of [['mn-ask'");
   assert.ok(at > 0 && end > at);
   const handlers = [];
   const painted = [];
