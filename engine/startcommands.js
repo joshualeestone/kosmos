@@ -1322,9 +1322,9 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
       const pfBash = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'].find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
       if (pfBash) {
         const bad = gitBashUnprotected(pfBash, process.env, undefined, reg.programFiles);
-        if (bad) unsafe.push(`the bash Claude Code finds by itself for every hook (${pfBash}) is installed in ${bad}, which Kosmos cannot protect`);
+        if (bad) unsafe.push(`the bash Claude Code finds by itself for every hook (${pfBash}) is installed in ${bad}, which Kosmos cannot protect: install Git for all users in the Program Files folder Windows protects on this computer, or set CLAUDE_CODE_GIT_BASH_PATH to a Git there`);
       } else {
-        unsafe.push('the bash Claude Code finds by itself for every hook comes from the first git on the agent\'s PATH (no Git is installed for all users under Program Files), which an agent can change, so Kosmos cannot protect it: install Git for all users, or set CLAUDE_CODE_GIT_BASH_PATH to a Git under Program Files');
+        unsafe.push('the bash Claude Code finds by itself for every hook comes from the first git on the agent\'s PATH (no Git is installed for all users under Program Files). Your PATH decides which Git that is, and an agent can change your PATH before its next start, so Kosmos cannot protect it wherever that Git sits: install Git for all users, or set CLAUDE_CODE_GIT_BASH_PATH to a Git under Program Files');
       }
     }
   }
