@@ -2073,7 +2073,8 @@ func urlForLog(_ url: URL) -> String {
 /// window.open does (no link activation, no button), so without this a person's pick of a link to another port on
 /// this computer could not be told from a page opening one by itself, and was refused (review 3, measured).
 final class KosmosWKWebView: WKWebView {
-    /// Until when a new window counts as the person's own pick from the menu (2 s from the pick).
+    /// Until when a new window counts as the person's own pick from the menu (1 s from the pick). The next link
+    /// navigation or new window of any kind ends it, whichever it is.
     var personPickedOpenLinkUntil = Date.distantPast
     private var menuRelays: [OpenLinkMenuRelay] = []
     /// Only the local-load selftest sets this: the menu item to pick as soon as the menu is about to open.
@@ -2083,7 +2084,7 @@ final class KosmosWKWebView: WKWebView {
         menuRelays = []
         for item in menu.items {
             guard let id = item.identifier?.rawValue, id == "WKMenuItemIdentifierOpenLink" || id == "WKMenuItemIdentifierOpenLinkInNewWindow",
-                  let action = item.action else { continue }
+                  let action = item.action, !(item.target is OpenLinkMenuRelay) else { continue }
             let relay = OpenLinkMenuRelay(web: self, target: item.target, action: action)
             menuRelays.append(relay)
             item.target = relay
@@ -2103,7 +2104,7 @@ final class OpenLinkMenuRelay: NSObject {
     private let action: Selector
     init(web: KosmosWKWebView, target: AnyObject?, action: Selector) { self.web = web; self.target = target; self.action = action }
     @objc func picked(_ sender: Any?) {
-        web?.personPickedOpenLinkUntil = Date().addingTimeInterval(2)
+        web?.personPickedOpenLinkUntil = Date().addingTimeInterval(1)
         NSApp.sendAction(action, to: target, from: sender)
     }
 }
@@ -4451,6 +4452,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             decisionHandler(.cancel)
             return
         }
+        // kosmos#10049: "Open Link" on a link with no new window arrives here, not as a new window. It is this
+        // navigation; the menu pick must not stay on for a new window the page asks for next (review 4, measured).
+        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame != nil {
+            (webView as? KosmosWKWebView)?.personPickedOpenLinkUntil = .distantPast
+        }
         /* #5167: a download the page asked for (`<a download>`: #4930's attachments, #5165's Files lists
            over Kosmos+) is SAVED when the page is a board and the file is from its origin, after the person
            allows it for a Kosmos+ computer (mayDownload). */
@@ -5812,6 +5818,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // kosmos#10049: read and ended here, before any return below, so one pick is one window on every path.
+        let pickedFromMenu = ((webView as? KosmosWKWebView)?.personPickedOpenLinkUntil ?? .distantPast) > Date()
+        (webView as? KosmosWKWebView)?.personPickedOpenLinkUntil = .distantPast   // one pick, one window
         guard let url = navigationAction.request.url else {
             logLine("createWebViewWith: a target=_blank navigation carried no URL")
             showLinkRefusedAlert(detail:
@@ -5836,9 +5845,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         // kosmos#10049: only a link the person clicks takes their browser to another port on this computer. A page
         // can ask for a new window with no click (a form it submits itself, a link it "clicks" itself); that is
-        // refused, and quietly: nobody pressed anything, so there is nobody to tell.
-        let pickedFromMenu = ((webView as? KosmosWKWebView)?.personPickedOpenLinkUntil ?? .distantPast) > Date()
-        (webView as? KosmosWKWebView)?.personPickedOpenLinkUntil = .distantPast   // one pick, one window
+        // refused, and quietly: nobody pressed anything, so there is nobody to tell. (A page's own window.open with
+        // no click never gets this far: the web view refuses it before asking.)
         if !AppDelegate.localLoadsAllowedForSelftest, !pickedFromMenu, isOtherLocalLoad(url, board: badgeOrigin),
            !isPersonsClick(linkActivated: navigationAction.navigationType == .linkActivated, buttonNumber: navigationAction.buttonNumber, otherLocal: true) {
             logLine("#10049: refused a new window nobody clicked for, to another port on this computer")
@@ -8052,9 +8060,9 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     /// A real right-click on a link to the other port that fills the top of the page, picking `item` from the menu.
-    func menuPick(_ name: String, item: String, then: @escaping () -> Void) {
+    func menuPick(_ name: String, item: String, blank: Bool = true, then: @escaping () -> Void) {
         let o = "http://127.0.0.1:\(ports["other"] ?? 0)/\(name)"
-        let make = "var a=document.createElement('a');a.href='\(o)';a.textContent='XXXXXXXX';a.target='_blank';a.style.cssText='position:fixed;left:0;top:0;width:400px;height:200px;display:block;background:#ccc;z-index:9';document.body.appendChild(a);1"
+        let make = "var a=document.createElement('a');a.href='\(o)';a.textContent='XXXXXXXX';" + (blank ? "a.target='_blank';" : "") + "var old=document.getElementById('mp');if(old)old.remove();a.id='mp';a.style.cssText='position:fixed;left:0;top:0;width:400px;height:200px;display:block;background:#ccc;z-index:9';document.body.appendChild(a);1"
         win.makeFirstResponder(web)
         web.evaluateJavaScript(make) { _, _ in
             KosmosWKWebView.menuPickForSelftest = item
@@ -8088,7 +8096,7 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     func finish() {
-        let expected = 44   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none, 1 from another page, 5 links
+        let expected = 46   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none, 1 from another page, 7 links
         if ran != expected { print("\nlocalload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
         if bad > 0 { print("\nlocalload-check: \(bad) row(s) wrong"); exit(1) }
         print("\nlocalload-check: all good (\(ran) rows)"); exit(0)
@@ -8160,7 +8168,16 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                                                                                     row(browser.contains("/key-same"), "CONTROL: and so is one in the same window")
                                                                                     menuPick("menu-new-window", item: "WKMenuItemIdentifierOpenLinkInNewWindow") {
                                                                                         row(browser.contains("/menu-new-window"), "Open Link in New Window, picked by the person from the menu, is handed to the browser")
-                                                                                        finish()
+                                                                                        menuPick("menu-open-same", item: "WKMenuItemIdentifierOpenLink", blank: false) {
+                                                                                            row(browser.contains("/menu-open-same"), "Open Link, picked on a link with no new window, is handed to the browser")
+                                                                                            let ride = "var f=document.createElement('form');f.action='http://127.0.0.1:\(ports["other"] ?? 0)/ride';f.target='_blank';document.body.appendChild(f);f.submit();1"
+                                                                                            web.evaluateJavaScript(ride) { _, _ in
+                                                                                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                                                                                    row(!browser.contains("/ride"), "and a new window the page asks for right after that pick is not")
+                                                                                                    finish()
+                                                                                                }
+                                                                                            }
+                                                                                        }
                                                                                     }
                                                                                 }
                                                                             }
