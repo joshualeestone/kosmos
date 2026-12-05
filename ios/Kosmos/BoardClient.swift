@@ -1565,9 +1565,8 @@ final class BoardClient: ObservableObject {
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
-        // No answer is a passing failure (thumbnailAskAgain), unless the row scrolled away and its task was cancelled, which
-        // takes a download still under way with it: then it is asked again on its next draw and counts no try. A download
-        // that finished is kept.
+        // No answer is a passing failure (thumbnailAskAgain), unless the row scrolled away and its task was cancelled: then it
+        // is asked again on its next draw and counts no try. A download that answered is kept.
         guard let (data, response) = answer else {
             if Task.isCancelled { thumbnailAsked.remove(a.id) } else { thumbnailAskAgain(a.id) }
             return
@@ -1580,7 +1579,8 @@ final class BoardClient: ObservableObject {
             if let small { thumbnails[a.id] = small; thumbnailFailed[a.id] = nil }
         }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
-        // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
+        // A 404, a picture the phone cannot draw (an SVG, say), or one that arrived and could not be shrunk, is not: it
+        // would be downloaded again on every scroll.
         else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAskAgain(a.id) }
     }
 
