@@ -172,7 +172,6 @@ function status(id, o) {
   let before = last;   // the last mark before the message arrived
   let waitStood = false;
   let waiting = false;
-  let autoBlock = false;   // the wait standing now is a provider stop (an automatic blocked), kosmos#9496
   let sawMark = false;
   let maybeEnd = null;
   for (const row of hist) {
@@ -180,11 +179,11 @@ function status(id, o) {
     if (row.at >= sentAt && waiting) waitStood = true;   // standing when this row came, so possibly at the send
     /* An automatic blocked (a provider stop) is a wait too: selfreport.record refuses the hook's working rows over it,
        as over the agent's own. The hook's permission ask (an automatic needs_you) is not: its rows still land. */
-    if (row.state === 'needs_you' || row.state === 'blocked') { waiting = row.by !== 'auto' || row.state === 'blocked'; autoBlock = row.state === 'blocked' && row.by === 'auto'; }
+    if (row.state === 'needs_you' || row.state === 'blocked') waiting = row.by !== 'auto' || row.state === 'blocked';
     /* Anything else ends it: the agent's or a person's other report, a session's start or stop, and any automatic
        working or idle that was recorded at all, since the guard refuses those while a wait stands (the hook's
        turn-end idle is what clears a provider block, #6209). */
-    else { waiting = false; autoBlock = false; }
+    else waiting = false;
     if (row.at >= sentAt && waiting) waitStood = true;
     const mark = turnMark(row);
     if (!mark) continue;
@@ -202,12 +201,11 @@ function status(id, o) {
     }
   }
   if (waiting || waitStood) {
-    /* kosmos#9496: a provider stop STILL standing at the end, with no turn seen to end after the message, is more than
-       "unknown": the hook's turn-end idle is what clears one (#6209), so no turn has ended since it. `providerBlocked`
-       says so for a reader that asks only "did a turn end" (engine/answercheck.js). The agent's own question or block
-       refuses every turn report while it stands, so that one stays plain unknown; so does a stop that was cleared. */
-    const stopped = waiting && autoBlock && maybeEnd === null;
-    return { ...base, status: STATUS.UNKNOWN, ...(stopped ? { providerBlocked: true } : {}), because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
+    /* kosmos#9496: `waitStanding` names this reason for a reader that groups them (engine/answercheck.js): unlike the
+       other unknowns, here Kosmos does hold something about the agent, a question or a block standing. It says nothing
+       about whether a turn ended: selfreport.record refuses turn reports over the agent's own wait, over a provider
+       stop that is not a passing one, and over one that landed on another wait. */
+    return { ...base, status: STATUS.UNKNOWN, waitStanding: true, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
   }
   if (started !== null) return { ...base, status: STATUS.READING, turnStartedAt: iso(started) };
   if (maybeEnd !== null) return { ...base, status: STATUS.MAYBE_READ, turnEndedAt: iso(maybeEnd) };

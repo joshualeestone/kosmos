@@ -101,8 +101,10 @@ function outcome(row, s) {
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
-      // A provider stop still standing: no turn has ended since it (msgstatus says why), so this is a missing answer.
-      if (s.providerBlocked === true) return { kind: 'waiting', words: 'no answer: a provider failure stopped it, and it has not finished a turn since' };
+      // A question or a block stood since the message (the agent's own, or a provider stop): no turn of its was
+      // recorded, so no answer was SEEN, and a waiting or stopped agent is one to look at. A missing answer, as it
+      // was before these rows had a group of their own; the words do not claim it did not answer.
+      if (s.waitStanding === true) return { kind: 'waiting', words: 'no answer seen: it had a question or a block standing, and while one stands its turns are not recorded' };
       return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }

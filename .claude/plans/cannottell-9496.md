@@ -55,3 +55,14 @@ outcome() reads it as a missing answer. The agent's own question or block stays 
 waiting: an agent that has never reported gets its history at the end of its first turn, and the reader cannot tell
 that agent from a provider with no report hook. Cutting the wait would call a slow first turn unknown.
 [NIT] the help says 1 is also "the check could not be done".
+#### Iteration 3
+[MAJOR] iteration 2's premise was false, shown by running the real recorder: a provider stop that is not a passing one
+(a usage limit, a sign-in), or one that landed on the agent's own question, refuses turn reports for good, so a healthy
+agent that finished its turn read "a provider failure stopped it, and it has not finished a turn since". `providerBlocked`
+is removed. Instead the status reader names the reason (`waitStanding`: a question or a block stood since the message),
+and the check keeps such a row a missing answer, exit 1, as on main, with words that do not claim more than is known:
+"no answer seen: it had a question or a block standing, and while one stands its turns are not recorded". Rejected: the
+three-condition version (a passing kind, nothing under it, not at the front of a cut history): it makes the check depend
+on the recorder's refusal rules staying as they are, to say something a person reading "stopped or waiting" already acts on.
+Weakest premise of this call: an agent whose own question stands and which did answer the check is listed as a missing
+answer, exit 1. That is main's behaviour, and such an agent is waiting on someone.

@@ -144,19 +144,21 @@ test('an automatic blocked (a provider stop) is a standing wait; the hook\'s per
   assert.equal(run([sent()], [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }]).status, STATUS.UNKNOWN);
 });
 
-// kosmos#9496: only a provider stop still standing, with no turn seen to end after the message, is marked.
-test('a provider stop still standing says so; the agent\'s own wait, and a stop that was cleared, do not', () => {
+// kosmos#9496: a wait that stood since the message is named, and nothing else is.
+test('a question or a block standing since the message is named as that; other unknowns and answers are not', () => {
   const stop = (s) => ({ state: 'blocked', at: ms(s), by: 'auto' });
-  assert.equal(run([sent()], [end(-60), stop(-10)]).providerBlocked, true, 'stopped before the message, nothing since');
-  assert.equal(run([sent()], [end(-60), start(1), stop(2)]).providerBlocked, true, 'started its turn and was stopped');
   for (const hist of [
+    [end(-60), stop(-10)], [end(-60), start(1), stop(2)],                    // a provider stop
     [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }],            // its own question
     [end(-60), { state: 'blocked', at: ms(-10), by: 'agent' }],              // its own block
-    [end(-60), start(-30), stop(2), end(5)],                                 // cleared by a turn's end
-    [end(-60), start(-30), end(3), stop(8)],                                 // a turn ended after the message, then a stop
+    [end(-60), start(-30), stop(2), end(5)],                                 // stood after the message, cleared since
   ]) {
     const s = run([sent()], hist);
-    assert.equal(s.providerBlocked, undefined, JSON.stringify(hist) + ' -> ' + JSON.stringify(s));
+    assert.equal(s.status, STATUS.UNKNOWN, JSON.stringify(hist));
+    assert.equal(s.waitStanding, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(s));
+  }
+  for (const hist of [null, [], [end(-60)], [end(-60), start(1), end(3)], [end(-60), stop(-30), end(-20)]]) {
+    assert.equal(run([sent()], hist).waitStanding, undefined, JSON.stringify(hist));
   }
 });
 
