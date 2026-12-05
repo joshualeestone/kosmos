@@ -14,8 +14,8 @@ converged: true
 
 **Iterations:** 16
 **Converged:** Yes
-**Total findings:** 31 (0 BLOCKERs, 29 WARNINGs, 0 CONVENTIONs, 2 NITs), counted from the iteration commits
-**Fixed:** 31 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 35 (0 BLOCKERs, 33 WARNINGs, 0 CONVENTIONs, 2 NITs), counted from the iteration commits
+**Fixed:** 35 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Final validation (6j): run 2026-12-05T07:14:16Z to 08:29:59Z, VERDICT validation=0 audit=0, hash f30f4e4e7777
 (`validation_log_run_or_skip` plus `audit_subdir_claudemd_changed_paths`). Pre-pr: 67 files, 544 tests, 543 pass, 0 fail, 1 skipped.
