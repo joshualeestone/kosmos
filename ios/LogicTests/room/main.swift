@@ -2622,15 +2622,17 @@ do {
           "kosmos#9644: posts arriving start the room's look for a blank, after the opening retries")
     check(room.contains("                if !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }\n"), "kosmos#9644: a new newest post starts the look too")
     check(room.components(separatedBy: "roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil").count == 3, "kosmos#9644 review 2: a showing that starts with posts held opens now (appearing, and back from the background)")
+    check(room.contains("ChatView.trace(\"room keyboard hold: placed by id\"); roomBlankLook(proxy, own: true) }"), "kosmos#9644 review 3: the keyboard hold's look waits for nothing, as on main")
+    check(room.contains("if !rows.isEmpty && !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the room opened\") }"), "kosmos#9644 review 3: a room opened with its posts held is looked at too")
     check(room.contains("if visible { roomBlankLook(proxy, why: \"the keyboard went down\") }"), "kosmos#9644 review 2: the keyboard going down is looked at, as in a chat (kosmos#7420)")
     check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why, own: true)"), "kosmos#9644: the look after a rebuild keeps the first look's reason, and is the rebuild's own")
     check(room.contains("roomBlankLook(proxy, after: 0, why: \"Try again\", own: true)"), "kosmos#9644 review 1: Try again's rebuild names the tap, and is never stood down")
     check(room.contains("if RoomStore.sample, ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_NOLOOK\"] == \"1\" { return true }"), "kosmos#9644 review 1: the no-look switch is the sample's only")
     // The look's guards, in order: a newer list, a post drawn, sends filling the screen, a rebuild's own look still coming, then the rule.
     let g = ["guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }",
-             "if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05 { roomBlankLook(proxy, after: left, why: why); return }",
+             "if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05, left <= Board.roomArrivalLook { roomBlankLook(proxy, after: left, why: why); return }",
              "if endShown && !(store.pending[project.id] ?? []).isEmpty { return }",
-             "if !own, let t = roomRebuiltAt, Date().timeIntervalSince(t) < Board.rebuildGrace + Board.rebuildCheckBump { return }",
+             "if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }",
              "guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }",
              "roomRebuiltAt = Date()"].map { room.range(of: $0) }
     check(g[1] != nil, "kosmos#9644 review 2: a look inside the opening is put off to its end, whichever handler asked first")
