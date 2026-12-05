@@ -195,7 +195,9 @@ function seenBy(onThisComputer, userAgent) {
 function seenAfterRollback(rec, to, newer) {
   if (typeof to !== 'string' || !VERSION_RE.test(to)) return null;
   const seen = rec && typeof rec.version === 'string' ? rec.version : null;
-  if (seen && !newer(to, seen)) return null;
+  /* Review 3: no record at all is left alone. A page with none records its version quietly as a fresh install, and a
+     record written here for a rollback that then did not start would turn that into "updated to" the newer version. */
+  if (!seen || !newer(to, seen)) return null;
   const highlightsFor = (rec && typeof rec.highlightsFor === 'string') ? rec.highlightsFor : null;
   return highlightsFor ? { version: to, highlightsFor } : { version: to };
 }
