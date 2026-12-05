@@ -42,3 +42,18 @@ case-sensitive match, a warm-up that never repeats, every 20 s, no first read: e
 - [NIT] No test changes a task between two calls (the memo's forget is run() clearing FOLDER_MEMO, unchanged here). Accepted.
 - [NIT] The case-blind fake scheduler. Accepted (the code matches exactly on lower-cased names).
 - [NIT] warm()'s first read may overlap the boot read: two reads at start at most. Accepted.
+
+#### Iteration 2: Round 2 (Opus, blind, whole branch)
+- [BLOCKER, measured] world-guard-lift-1704.test.js: with the memo off (an injected runner), every jobPresence listed
+  the folder AND asked by name. Fixed: win32job.listForPresence lists only while the memo is on; the test is green again.
+- [WARNING, measured] A failed listing was retried for every agent (22 calls for 11 on a failing box, each up to the
+  20 s timeout). Fixed: a failed listing is remembered for the memo window (LIST_FAIL, cleared with the other reads).
+- [WARNING, measured] The case-blind test and the other-world test could not fail. Fixed: the first asserts no query by
+  name for Ava; the second gives this world's ava and asks world qa, which must be `no`. Both mutants now red.
+- [WARNING, measured] The snapshot is not down to one call: switchedOffNames still reads up to 4 task definitions by
+  name (its own cap) on a fresh board, so a first snapshot made 5 calls (main: 16). NOT changed here: those reads are
+  #8417's bounded catch-up, and Homer's press will say whether they matter. Written on the card as a stated limit.
+- [NIT] Nothing tests the sandbox skip. Accepted: a sandbox's YES from its own filtered listing would still be true.
+- [NIT] warm() adds up to about 12 background reads on an idle board in the first 2 minutes, one at a time; a loop
+  stalled more than about 5 s (the card's unexplained time) can still let a snapshot go cold. Accepted, stated.
+Mutants this round: case-sensitive, no world guard, no failure memo, listing with the memo off: each red.

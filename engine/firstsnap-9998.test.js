@@ -45,6 +45,9 @@ function scheduler(names, { folder = true } = {}) {
   return calls;
 }
 test.after(() => { job.setRunner(null); job.setPresenceTtl(null); fs.rmSync(SB, { recursive: true, force: true }); });
+/* The board's 2 s memo, which the listing needs (review 2: with the memo off, as under an injected runner, every call
+   would list AND ask by name, so the listing is used only while it is on). setPresenceTtl also clears what is kept. */
+test.beforeEach(() => job.setPresenceTtl(2000));
 
 test('kosmos#9998: eleven agents in one snapshot cost ONE folder listing, not a query each', () => {
   const names = ['ava', 'basil', 'cleo', 'dana', 'eli', 'fay', 'gus', 'hal', 'ivy', 'jo', 'kit'];
@@ -77,9 +80,24 @@ test('kosmos#9998 review 1: a listing that hides tasks (ok, but nothing at this 
   assert.equal(create.jobPresence('nobody', 'win32'), 'no', 'the name still proves an absence');
 });
 
-test('kosmos#9998: the listing is case-blind, as a query by name is (agent-ava answers Ava)', () => {
-  scheduler(['ava']);
+test('kosmos#9998: the listing is case-blind, as a query by name is (agent-ava answers Ava, with no query by name)', () => {
+  const calls = scheduler(['ava']);
   assert.equal(create.jobPresence('Ava', 'win32'), 'yes');
+  assert.deepEqual(calls.filter((c) => /agent-/i.test(c)), [], 'Ava was asked by name: ' + calls.join(' | '));
+});
+
+test('kosmos#9998 review 2: with the memo off (an injected runner\'s default), nothing is listed: a query by name only', () => {
+  job.setPresenceTtl(null);
+  const calls = scheduler(['ava']);
+  assert.equal(create.jobPresence('ava', 'win32'), 'yes');
+  assert.deepEqual(calls, ['/Query /TN Kosmos\\agent-ava /FO LIST']);
+});
+
+test('kosmos#9998 review 2: a listing that fails is tried once per memo window, not once per agent', () => {
+  const names = ['ava', 'basil', 'cleo', 'dana', 'eli'];
+  const calls = scheduler(names, { folder: false });
+  for (const n of names) assert.equal(create.jobPresence(n, 'win32'), 'yes', n);
+  assert.equal(calls.filter((c) => /\/TN Kosmos\\ /.test(c + ' ')).length, 1, calls.join(' | '));
 });
 
 test('kosmos#9998: a listing that cannot be read falls back to the query by name, and a failed look stays unknown', () => {
@@ -92,9 +110,9 @@ test('kosmos#9998: a listing that cannot be read falls back to the query by name
   assert.equal(create.jobPresence('ava', 'win32'), 'no');
 });
 
-test('kosmos#9998: another world\'s task is still asked by name', () => {
-  const calls = scheduler(['ava+qa']);
-  create.jobPresence('ava', 'win32', 'qa');
+test('kosmos#9998 review 2: another world is asked by name: this world\'s ava is no answer for ava in world qa', () => {
+  const calls = scheduler(['ava']);
+  assert.equal(create.jobPresence('ava', 'win32', 'qa'), 'no', 'this world\'s task answered for another world');
   assert.ok(calls.some((c) => /\/TN Kosmos\\agent-ava\+qa/.test(c)), calls.join(' | '));
 });
 
