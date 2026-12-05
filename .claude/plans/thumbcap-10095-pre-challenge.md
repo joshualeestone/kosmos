@@ -25,91 +25,91 @@ Validation at the converged head fbd4921504: iPhone logic suites room 1284/1284,
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 0 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios/Kosmos/BoardClient.swift loadThumbnail — a 12 MB picture is shrunk on the main actor --> FIXED (2748baa05c, shrink off the main actor)
-- [WARNING] ios/Kosmos/BoardClient.swift — memory claim stated without measurement --> FIXED (2748baa05c, claim removed; weakest premise in the plan)
-- [WARNING] ios/Kosmos/BoardClient.swift — a failing 12 MB download is retried on every scroll --> FIXED (2748baa05c, at most thumbnailTries downloads)
+- [WARNING] ios/Kosmos/BoardClient.swift loadThumbnail - a 12 MB picture is shrunk on the main actor --> FIXED (2748baa05c, shrink off the main actor)
+- [WARNING] ios/Kosmos/BoardClient.swift - memory claim stated without measurement --> FIXED (2748baa05c, claim removed; weakest premise in the plan)
+- [WARNING] ios/Kosmos/BoardClient.swift - a failing 12 MB download is retried on every scroll --> FIXED (2748baa05c, at most thumbnailTries downloads)
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 0 NITs
 **Self-generated:** 2 of the above
-- [WARNING] BoardClient.swift — a short outage spends the retry cap for the whole run --> FIXED (5a4faa1e62, thumbnailRetryAfter 120 s)
-- [WARNING] BoardClient.swift — concurrent shrinks of large pictures --> FIXED (5a4faa1e62, Shrinker actor)
-- [WARNING] BoardClient.swift — comments overstate behaviour --> FIXED (5a4faa1e62)
-- [WARNING] ios/LogicTests/main.swift — the no-answer path is untested --> FIXED (5a4faa1e62)
+- [WARNING] BoardClient.swift - a short outage spends the retry cap for the whole run --> FIXED (5a4faa1e62, thumbnailRetryAfter 120 s)
+- [WARNING] BoardClient.swift - concurrent shrinks of large pictures --> FIXED (5a4faa1e62, Shrinker actor)
+- [WARNING] BoardClient.swift - comments overstate behaviour --> FIXED (5a4faa1e62)
+- [WARNING] ios/LogicTests/main.swift - the no-answer path is untested --> FIXED (5a4faa1e62)
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 0 NITs
 **Self-generated:** 4 of the above
-- [WARNING] BoardClient.swift — a cancelled load (row scrolled away) counts as a failure --> FIXED (43c33559c1)
-- [WARNING] BoardClient.swift — the wait reads Date() instead of env.now --> FIXED (43c33559c1)
-- [WARNING] main.swift — reset and clock-back paths untested --> FIXED (43c33559c1)
-- [WARNING] BoardClient.swift — actor comment overstated --> FIXED (43c33559c1)
+- [WARNING] BoardClient.swift - a cancelled load (row scrolled away) counts as a failure --> FIXED (43c33559c1)
+- [WARNING] BoardClient.swift - the wait reads Date() instead of env.now --> FIXED (43c33559c1)
+- [WARNING] main.swift - reset and clock-back paths untested --> FIXED (43c33559c1)
+- [WARNING] BoardClient.swift - actor comment overstated --> FIXED (43c33559c1)
 
 #### Iteration 4
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 1 NIT
 **Self-generated:** 3 of the above
-- [WARNING] BoardClient.swift — the cancel branch discards a download that finished --> FIXED (44ad2e9a30, only nil plus cancelled)
-- [WARNING] BoardClient.swift — memory of queued downloads undocumented --> FIXED (44ad2e9a30)
-- [WARNING] main.swift — the test leaves the shared clock moved --> FIXED (44ad2e9a30)
-- [NIT] main.swift — two assertions in one check, split
+- [WARNING] BoardClient.swift - the cancel branch discards a download that finished --> FIXED (44ad2e9a30, only nil plus cancelled)
+- [WARNING] BoardClient.swift - memory of queued downloads undocumented --> FIXED (44ad2e9a30)
+- [WARNING] main.swift - the test leaves the shared clock moved --> FIXED (44ad2e9a30)
+- [NIT] main.swift - two assertions in one check, split
 
 #### Iteration 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
 **Self-generated:** 2 of the above
-- [WARNING] main.swift — client wait test flaky against the live poll moving the clock --> FIXED (c19c5db763, wait made a pure Board function with its own checks)
-- [WARNING] main.swift — the test moved the clock backwards --> FIXED (c19c5db763)
+- [WARNING] main.swift - client wait test flaky against the live poll moving the clock --> FIXED (c19c5db763, wait made a pure Board function with its own checks)
+- [WARNING] main.swift - the test moved the clock backwards --> FIXED (c19c5db763)
 - [NIT] comment accuracy
 
 #### Iteration 6
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 0 NITs
 **Self-generated:** 2 of the above
-- [WARNING] main.swift — the before-the-wait check sits under an `if` and can be skipped silently --> FIXED (f9d2997b05, unconditional, with a clock control)
-- [WARNING] main.swift — exact ask counts exposed to the live poll --> FIXED (f9d2997b05, poll stopped for these checks)
+- [WARNING] main.swift - the before-the-wait check sits under an `if` and can be skipped silently --> FIXED (f9d2997b05, unconditional, with a clock control)
+- [WARNING] main.swift - exact ask counts exposed to the live poll --> FIXED (f9d2997b05, poll stopped for these checks)
 
 #### Iteration 7
 **Reviewer model:** opus
 **New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 3 of the above
-- [BLOCKER] ios/LogicTests/main.swift:4392 — `let late` redeclared in the same `do` block; the suite would not compile --> FIXED (9fec0e5eac, renamed lateDone)
-- [WARNING] main.swift:4391 — the finished-download check does not model URLSession cancellation --> FIXED (9fec0e5eac, comment says what is modelled)
-- [WARNING] main.swift:4383 — the scrolled check's no-answer comes from the test, not the cancel --> FIXED (9fec0e5eac, comment)
-- [NIT] BoardClient.swift:1528 — unclear "it" --> fixed
-- [NIT] BoardClient.swift:1534 — no redraw after the wait --> recorded in the plan as a known limit
-- [NIT] plan — scope grew beyond the limit change
+- [BLOCKER] ios/LogicTests/main.swift:4392 - `let late` redeclared in the same `do` block; the suite would not compile --> FIXED (9fec0e5eac, renamed lateDone)
+- [WARNING] main.swift:4391 - the finished-download check does not model URLSession cancellation --> FIXED (9fec0e5eac, comment says what is modelled)
+- [WARNING] main.swift:4383 - the scrolled check's no-answer comes from the test, not the cancel --> FIXED (9fec0e5eac, comment)
+- [NIT] BoardClient.swift:1528 - unclear "it" --> fixed
+- [NIT] BoardClient.swift:1534 - no redraw after the wait --> recorded in the plan as a known limit
+- [NIT] plan - scope grew beyond the limit change
 
 #### Iteration 8
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 2 of the above
-- [WARNING] main.swift:4369 — a poll turn already under way can move the clock after stop() --> FIXED (4ccbd3689d, yields before the clock is read)
-- [WARNING] BoardClient.swift:1573 — the code comment claims mid-download cancel behaviour no check covers --> FIXED (9da709459d)
-- [WARNING] BoardClient.swift:1580 — an unshrinkable 2xx is not named in the never-asked-again comment --> FIXED (9da709459d)
-- [NIT] main.swift:4377 — a check on a constant --> fixed in iteration 9
-- [NIT] BoardClient.swift:1550 — off-main claim unmeasured (comment says so)
-- [NIT] main.swift:1851 — a screenshot file name in a test comment --> fixed (4ccbd3689d)
+- [WARNING] main.swift:4369 - a poll turn already under way can move the clock after stop() --> FIXED (4ccbd3689d, yields before the clock is read)
+- [WARNING] BoardClient.swift:1573 - the code comment claims mid-download cancel behaviour no check covers --> FIXED (9da709459d)
+- [WARNING] BoardClient.swift:1580 - an unshrinkable 2xx is not named in the never-asked-again comment --> FIXED (9da709459d)
+- [NIT] main.swift:4377 - a check on a constant --> fixed in iteration 9
+- [NIT] BoardClient.swift:1550 - off-main claim unmeasured (comment says so)
+- [NIT] main.swift:1851 - a screenshot file name in a test comment --> fixed (4ccbd3689d)
 
 #### Iteration 9
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 5 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios/Kosmos/BoardLogic.swift:2662 — decode memory on a 12 MB PNG is unmeasured --> DEFERRED: decided no pixel cap; the Shrinker actor bounds decode to one picture at a time, and a cap would stop large phone photos previewing (recorded in the plan, fbd4921504)
-- [NIT] BoardClient.swift:1549 — Shrinker holds a cooperative thread, unlike offMain --> comment added (fbd4921504)
-- [NIT] BoardClient.swift:1579 — thumbnailFailed cleared on success has no visible effect
-- [NIT] main.swift:4378 — check on a constant --> removed (fbd4921504)
-- [NIT] main.swift:4369 — five yields is timing-dependent (fails loudly via the control)
-- [NIT] plan — Decided list out of order --> fixed (fbd4921504)
+- [WARNING] ios/Kosmos/BoardLogic.swift:2662 - decode memory on a 12 MB PNG is unmeasured --> DEFERRED: decided no pixel cap; the Shrinker actor bounds decode to one picture at a time, and a cap would stop large phone photos previewing (recorded in the plan, fbd4921504)
+- [NIT] BoardClient.swift:1549 - Shrinker holds a cooperative thread, unlike offMain --> comment added (fbd4921504)
+- [NIT] BoardClient.swift:1579 - thumbnailFailed cleared on success has no visible effect
+- [NIT] main.swift:4378 - check on a constant --> removed (fbd4921504)
+- [NIT] main.swift:4369 - five yields is timing-dependent (fails loudly via the control)
+- [NIT] plan - Decided list out of order --> fixed (fbd4921504)
 
 #### Iteration 10
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved or deferred):** 2 (the redraw known limit; unmeasured memory of queued downloads)
-**Converged** — no new actionable findings.
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
@@ -148,16 +148,16 @@ Validation at the converged head fbd4921504: iPhone logic suites room 1284/1284,
 - none
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] main.swift — split a double assertion (iteration 4)
+- [NIT] main.swift - split a double assertion (iteration 4)
 - [NIT] comment accuracy (iteration 5)
-- [NIT] BoardClient.swift:1528 — unclear "it" (iteration 7)
-- [NIT] plan — scope grew beyond the limit change (iteration 7)
-- [NIT] BoardClient.swift:1550 — off-main claim unmeasured (iteration 8)
-- [NIT] main.swift:1851 — file name in a test comment (iteration 8)
-- [NIT] plan — Decided list order (iteration 9)
-- [NIT] BoardClient.swift:1532 — per-id failure maps kept until forgetChats (iteration 10)
-- [NIT] main.swift:4368 — yields before reading the clock (iteration 10)
-- [NIT] BoardLogic.swift:2660 — MB vs MiB in a name (iteration 10)
+- [NIT] BoardClient.swift:1528 - unclear "it" (iteration 7)
+- [NIT] plan - scope grew beyond the limit change (iteration 7)
+- [NIT] BoardClient.swift:1550 - off-main claim unmeasured (iteration 8)
+- [NIT] main.swift:1851 - file name in a test comment (iteration 8)
+- [NIT] plan - Decided list order (iteration 9)
+- [NIT] BoardClient.swift:1532 - per-id failure maps kept until forgetChats (iteration 10)
+- [NIT] main.swift:4368 - yields before reading the clock (iteration 10)
+- [NIT] BoardLogic.swift:2660 - MB vs MiB in a name (iteration 10)
 
 ### Strengths (across all iterations)
 - The 4.1 MB regression check fails at the old 3 MB limit; the 12 MB boundary is exact on both sides (iterations 7, 8, 10)
