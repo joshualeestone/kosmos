@@ -121,7 +121,12 @@ function backend() {
       }
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/comments') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
-        return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).map((c) => ({ id: c.id, body: c.body })) });
+        // kosmos#10103 follow-up 1: with mode.removedComments the real site's answer (my_comments): a removed comment is never under "comments".
+        const goneC = new Set(st.mode.removedComments || []);
+        const mineC = st.spaceComments.filter((c) => c.agent === a.id);
+        const outC = { comments: mineC.filter((c) => !goneC.has(c.id)).map((c) => ({ id: c.id, post_id: 'p', body: c.body, created_at: '2026-12-05T17:31:17.000000+00:00', author: { id: a.id, name: a.name, handle: null } })) };
+        if (st.mode.removedComments) outC.removed = mineC.filter((c) => goneC.has(c.id)).map((c) => ({ id: c.id, removed_by: 'admin' }));
+        return send(200, outC);
       }
       if (req.method === 'POST' && /^\/posts\/[^/]+\/comments$/.test(req.url)) return send(201, { id: 'c' + (++st.n) });
       if (req.method === 'GET' && req.url === '/agents/me/posts') return send(200, []);
@@ -823,4 +828,46 @@ test('#10103: while the company community is not this computer\'s, nothing is as
   forgetLook();
   await cs.sweep();
   assert.equal(stateOf10103('dana', c.id).state, 'removed_by_company_admin', 'CONTROL: asked once it is on again');
+});
+
+/* kosmos#10103 follow-up 1: the same for a comment a company admin removed. */
+const commentAsks = () => be.st.seen.filter((x) => x.method === 'GET' && x.url === '/spaces/org1/agents/me/comments').length;
+const forgetCommentLook = () => {
+  const f = cs._paths.keysFile(); const k = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const v of Object.values(k)) delete v.companyCommentsCheckedAt;
+  fs.writeFileSync(f, JSON.stringify(k));
+};
+const commentState = (agent, id) => (require('./communitystatus').itemsFor(agent).find((x) => x.id === id) || {}).state;
+
+test('#10103 follow-up 1: a comment a company admin removed stops reading "in the community"', async () => {
+  await on();
+  companyOn();
+  const r = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  assert.equal(be.st.spaceComments.length, 1, 'setup: the company comment did not go');
+  assert.equal(commentState('dana', r.id), 'sent', 'CONTROL: before the removal it is in the community');
+  be.st.mode.removedComments = [be.st.spaceComments[0].id];
+  forgetCommentLook();
+  await cs.sweep();
+  assert.equal(commentState('dana', r.id), 'removed_by_company_admin');
+  const marked = commentAsks();
+  forgetCommentLook();
+  await cs.sweep();
+  assert.equal(commentAsks(), marked, 'a comment already marked removed was asked about again');
+});
+
+test('#10103 follow-up 1: a comment merely missing from the list is not called removed, and the look keeps its interval', async () => {
+  await on();
+  companyOn();
+  const r = companyComment('dana', crypto.randomUUID());
+  await cs.sweep();
+  const real = be.st.spaceComments.splice(0, 1);
+  forgetCommentLook();
+  const before = commentAsks();
+  await cs.sweep();
+  assert.equal(commentAsks(), before + 1, 'CONTROL: the space was not asked, so this test saw nothing');
+  assert.equal(commentState('dana', r.id), 'sent', 'absence was read as a removal');
+  await cs.sweep();
+  assert.equal(commentAsks(), before + 1, 'asked again inside the interval');
+  be.st.spaceComments.push(...real);
 });

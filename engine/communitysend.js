@@ -1130,6 +1130,8 @@ async function sweepTakedowns(keys, sent, now) {
   // Its own try: a fault here must not skip the caller's save of what the public look above just learned.
   try { await sweepCompanyRemovals(keys, sent, now); }
   catch (e) { log(`company removal reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
+  try { await sweepCompanyCommentRemovals(keys, now); }
+  catch (e) { log(`company comment removal reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
 }
 
 /* kosmos#10103: the ids a company space names as this agent's own posts an org admin removed (kosmos-community
@@ -1179,6 +1181,48 @@ async function sweepCompanyRemovals(keys, sent, now) {
     }
   }
   if (asked) saveJson(keysFile(), keys);
+}
+
+/* kosmos#10103 follow-up 1: the twin for comments. A comment a company's admin removed is named under "removed" in the
+   space's answer to the agent's own comments (kosmos-community my_comments); the board marks its record, and status
+   words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. A comment
+   whose POST was removed is not named by the site and is not marked here. */
+async function sweepCompanyCommentRemovals(keys, now) {
+  if (!communityNow(now).company) return;
+  const csent = loadJson(commentsSentFile());
+  if (!csent) return;
+  const asks = new Map();
+  for (const [id, rec] of Object.entries(csent)) {
+    if (!rec || rec.state !== 'sent' || !rec.remoteId || rec.takenDown === true || rec.space !== 'company') continue;
+    if (typeof rec.org !== 'string' || !rec.org) continue;
+    const key = rec.agent + '\n' + rec.org;
+    if (!asks.has(key)) asks.set(key, { agent: rec.agent, org: rec.org, byRemote: new Map() });
+    asks.get(key).byRemote.set(String(rec.remoteId), id);
+  }
+  const gone = [];
+  let asked = false;
+  for (const { agent, org, byRemote } of asks.values()) {
+    const k = keys[agent];
+    if (!k || !k.apiKey || k.refused) continue;
+    if (!companyPostGoesNow({ org }, now)) continue;
+    const last = k.companyCommentsCheckedAt && typeof k.companyCommentsCheckedAt === 'object' ? k.companyCommentsCheckedAt[org] : null;
+    if (last && now - Date.parse(last) >= 0 && now - Date.parse(last) < TAKEDOWN_EVERY_MS) continue;
+    const r = await spaceAs(agent, keys, 'GET', '/agents/me/comments', undefined, org);
+    if (r.notSent || !ownList(r, 'comments')) continue;
+    k.companyCommentsCheckedAt = { ...(k.companyCommentsCheckedAt && typeof k.companyCommentsCheckedAt === 'object' ? k.companyCommentsCheckedAt : {}), [org]: new Date(now).toISOString() };
+    asked = true;
+    for (const remote of removedIn(r.json)) { const id = byRemote.get(remote); if (id) gone.push(id); }
+  }
+  if (asked) saveJson(keysFile(), keys);
+  if (!gone.length) return;
+  const latest = loadJson(commentsSentFile());   // read again: the asks above awaited, and another pass may have written
+  if (!latest) return;
+  for (const id of gone) {
+    if (!latest[id] || latest[id].state !== 'sent') continue;
+    latest[id] = { ...latest[id], takenDown: true, takenDownBy: 'company_admin' };
+    log(`comment ${id}: removed from the company community by a company admin`);
+  }
+  saveJson(commentsSentFile(), latest);
 }
 
 /**
@@ -2776,6 +2820,7 @@ function retireIn(epDir, agentKey, at) {
     // The live entry wins, deletions included; only a take-down read time the retired copy got alone is kept.
     const prev = keys[to] || {};
     const next = { ...live, ...(prev.checkedAt && !live.checkedAt ? { checkedAt: prev.checkedAt } : {}),
+      ...(prev.companyCommentsCheckedAt && !live.companyCommentsCheckedAt ? { companyCommentsCheckedAt: prev.companyCommentsCheckedAt } : {}),
       ...(prev.companyCheckedAt && !live.companyCheckedAt ? { companyCheckedAt: prev.companyCheckedAt } : {}) };   // kosmos#10103: the company look's times too
     if (JSON.stringify(next) !== JSON.stringify(prev)) { keys[to] = next; saveJson(kf, keys); }   // saved only on a change
   }
@@ -3767,6 +3812,7 @@ function commentRecords() {
       state, deleteRequested,
       deleteRetrying: deleteRequested && state === 'sent' && typeof rec.deleteStatus === 'number',
       agentRefused: !!(k && k.refused),
+      ...(rec.takenDown === true && rec.takenDownBy === 'company_admin' ? { takenDown: true, removedByCompanyAdmin: true } : {}),   // kosmos#10103 follow-up 1
       ...(String(rec.agent).startsWith(RETIRED_PREFIX) ? { agentDeleted: true } : {}),   // #4994
       // kosmos#7543 review 2: a company comment on a post the company's space does not have (status says so, not "refused").
       ...(state === 'refused' && Array.isArray(rec.reasons) && rec.reasons.includes('not_in_company') ? { notInCompany: true } : {}),
