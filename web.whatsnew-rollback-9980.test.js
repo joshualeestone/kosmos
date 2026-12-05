@@ -145,7 +145,7 @@ test('kosmos#9980 review 2: the rollback press raises the seen record to the ver
   const { seenAfterRollback } = require('./engine/whatsnew');
   const { newer } = update;
   assert.deepEqual(seenAfterRollback({ version: '0.8.40' }, '0.8.46', newer), { version: '0.8.46' }, 'the measured case: 0.8.40 is not raised to 0.8.46');
-  assert.deepEqual(seenAfterRollback(null, '0.8.46', newer), { version: '0.8.46' }, 'no record is not written');
+  assert.equal(seenAfterRollback(null, '0.8.46', newer), null, 'review 3: no record was written (a failed rollback would then announce the newer version)');
   assert.deepEqual(seenAfterRollback({ version: '0.8.40', highlightsFor: '0.8.39' }, '0.8.46', newer), { version: '0.8.46', highlightsFor: '0.8.39' }, 'the dismissed highlights were dropped');
   assert.equal(seenAfterRollback({ version: '0.8.47' }, '0.8.46', newer), null, 'a newer seen record was lowered (a rollback that does not take would then announce 0.8.47 again)');
   assert.equal(seenAfterRollback({ version: '0.8.46' }, '0.8.46', newer), null, 'an equal record was rewritten');
