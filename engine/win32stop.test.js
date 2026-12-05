@@ -70,7 +70,7 @@ for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b)
     const ended = win32stop.end('pigeonpete');
     assert.equal(ended.ok, false);
     assert.equal(ended.ownPid, true);
-    assert.match(ended.because, /^Kosmos was given its own process in place of the agent's, so it stopped nothing; if this keeps happening, restart the board$/);
+    assert.match(ended.because, /^Kosmos picked out the wrong program to close, so it left it alone; if this keeps happening, quit Kosmos and open it again$/);
     const session = win32stop.endSession(SID, { waitMs: 0 });
     assert.equal(session.ownPid, true);
     const steps = win32stop.endSteps('pigeonpete');
