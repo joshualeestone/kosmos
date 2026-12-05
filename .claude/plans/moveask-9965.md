@@ -63,3 +63,10 @@ write time is what covers it, and it is reasoned, not measured, that /resume wri
 | 2 | Opus | NIT: the plan quoted the old sentence | FIXED |
 | 2 | Opus | NIT: the plan's weakest premise named the wrong risk | FIXED: rewritten |
 | 2 | Opus | NIT: a relocated CLAUDE_CONFIG_DIR has the same gap | FIXED by the process folder check |
+| 3 | Sonnet | WARNING: ps text with no environment shown read as "unset", so the default ~/.claude folder | FIXED: rootFromPsEnv reads unset only when HOME= is shown, else null; red when that check is removed |
+| 3 | Sonnet | WARNING: a stale registry entry names an old file while the session writes another | FIXED: any transcript beside it written since the start reads null; test plants a registry entry, red without the scan |
+| 3 | Sonnet | NIT: pane_pid is claude only because the supervisor execs it directly | NO CHANGE: measured on this Mac (the reader read claude's own command line); a wrapper would only miss a resume flag |
+| 3 | Sonnet | NIT: the resume pattern over-matches a bare -r or -c token | NO CHANGE: the safe direction (asks) |
+| 3 | Sonnet | NIT: realpath of a missing projects folder throws | NO CHANGE: caught, null, asks |
+| 3 | Sonnet | NIT: anything that touches an old transcript makes it ask | NO CHANGE: the safe direction |
+| 3 | Sonnet | NIT: no planted-transcript test through server.js's pair | NO CHANGE: the default wiring test pins the call, and the reader is tested on planted files and measured live |

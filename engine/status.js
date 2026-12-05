@@ -7301,8 +7301,26 @@ function repliedSinceStart(agentName, exactSession, startMs, opts = {}) {
     const at = newestReplyAt(tailBytes(file, 65536).text);
     if (at === null) return null;
     if (at >= startMs) return true;
-    return fs.statSync(file).mtimeMs >= startMs ? null : false;
+    if (fs.statSync(file).mtimeMs >= startMs) return null;
+    /* Review 3: the file is the registry's pick when there is one (transcriptFor), and a stale registry entry names an
+       old file while the session writes another. Any transcript beside it written since the start says this session
+       has a file: cannot be told. */
+    const dir = path.dirname(file);
+    for (const f of fs.readdirSync(dir)) {
+      if (f.endsWith('.jsonl') && fs.statSync(path.join(dir, f)).mtimeMs >= startMs) return null;
+    }
+    return false;
   } catch { return null; }
+}
+/* kosmos#9965 review 3: the config folder a process reads, from its `ps eww` text: its CLAUDE_CONFIG_DIR, or ~/.claude
+   when that is unset. "Unset" only when the text shows the environment at all (a HOME= entry, which the supervisor
+   always passes): text with no environment in it is unreadable, null, never the default folder. */
+function rootFromPsEnv(text) {
+  const t = String(text || '');
+  const ccd = require('./loginexpiry').ccdFromPsEnv(t);
+  if (ccd === undefined) return null;
+  if (ccd) return ccd;
+  return /(^|\s)HOME=\S/.test(t) ? path.join(os.homedir(), '.claude') : null;
 }
 /* kosmos#9965 review 2: the running claude of a pane, read from its own process (pane_pid IS the claude process, as
    paneCcdRead measured): { root, cmd }. `root` is the config folder it reads (its CLAUDE_CONFIG_DIR, or ~/.claude when
@@ -7317,9 +7335,7 @@ async function paneProcessReadAsync(target) {
     const c = await shDetailAsync('ps', ['-o', 'command=', '-p', pid]);
     const cmd = c.ran && c.status === 0 && String(c.out).trim() ? String(c.out).trim() : null;
     const e = await shDetailAsync('ps', ['eww', pid]);
-    const ccd = e.ran && e.status === 0 ? require('./loginexpiry').ccdFromPsEnv(e.out) : undefined;
-    const root = ccd === undefined ? null : (ccd || path.join(os.homedir(), '.claude'));
-    return { root, cmd };
+    return { root: e.ran && e.status === 0 ? rootFromPsEnv(e.out) : null, cmd };
   } catch { return none; }
 }
 
@@ -11325,7 +11341,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
      transcript is the most-shipped defect in this codebase, and the two would
      disagree the first time the synthetic-row rule below moves. */
   readModel,
-  repliedSinceStart, paneProcessReadAsync, // kosmos#9965
+  repliedSinceStart, paneProcessReadAsync, rootFromPsEnv, // kosmos#9965
   // ⚠️ EXPORTED so `engine/chat.js` can show the person the part of the screen
   // that produced the NEEDS_YOU verdict. It is exported rather than copied for
   // the reason `countAgents` is: a private second copy is two derivations of
