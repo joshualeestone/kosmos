@@ -24,7 +24,8 @@ class ChatPollerTest {
     private class Mac(vararg script: BoardReply) {
         val asked = mutableListOf<BoardRequest>()
         val left = ArrayDeque(script.toList())
-        val net: suspend (BoardRequest) -> BoardReply = { r -> asked.add(r); left.removeFirstOrNull() ?: throw Stop() }
+        // The request that ends the run is not recorded: it stands for the chat closing, not a read the Mac answered.
+        val net: suspend (BoardRequest) -> BoardReply = { r -> left.removeFirstOrNull()?.also { asked.add(r) } ?: throw Stop() }
         fun reads() = asked.filter { it.method == "GET" }.map { it.url.substringAfter("/api/agent/") + "|" + (it.headers["If-None-Match"] ?: "") }
     }
 
