@@ -258,7 +258,7 @@ function realFromNearest(s) {
 function winLocalForm(s) {
   let v = String(s);
   if (/^\\\\\?\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);
-  else if (/^\\\\\?\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);
+  else if (/^\\\\[?.]\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);   // \\?\C: and the device form \\.\C: (review 1)
   const share = /^\\\\(localhost|127\.0\.0\.1)\\([a-z])\$(\\.*)?$/i.exec(v);
   if (share) v = share[2] + ':' + (share[3] || '\\');
   return v;
@@ -400,7 +400,7 @@ function inProductTemp(d, anchors, platform) {
     const ds = host ? [d, realFromNearest(d), landing(d)] : [d];
     const ts = host ? [t, realFromNearest(t)] : [t];
     return ds.some((dd) => ts.some((tt) => {
-      const fold = (x) => (platform === 'darwin' ? String(x).toLowerCase() : x);
+      const fold = (x) => (platform === 'darwin' ? String(x).toLowerCase() : platform === 'win32' ? winLocalForm(String(x).replace(/\//g, '\\')) : x);   // #10128 review 1: the name is read in the spelling relation() judged
       const rel = j.relative(fold(tt), fold(dd));
       if (!rel || rel.startsWith('..') || j.isAbsolute(rel)) return false;
       return /^(kosmos-|tmux-)/i.test(rel.split(/[\\/]/)[0]);
@@ -416,7 +416,7 @@ function landing(p, hops = 40) {
      is replaced by its target (an absolute target restarts at its root, a relative one continues from the real
      folder holding the link), and '..' steps up from the real folder, never by text. Once a piece does not exist,
      the rest is what mkdir would make, so it is joined by text. */
-  const strip = (s) => String(s).replace(/^\\\\\?\\|^\\\?\?\\/, '');   // Windows \\?\ and \??\ link targets
+  const strip = (s) => winLocalForm(String(s).replace(/^\\\?\?\\/, '\\\\?\\')).replace(/^\\\\\?\\/, '');   // Windows \\?\ and \??\ link targets, \\?\UNC and admin shares too (#10128)
   const split = (s) => String(s).split(/[\\/]+/).filter((x) => x !== '');
   const given = strip(p);
   const start = path.isAbsolute(given) ? given : process.cwd() + path.sep + given;   // never path.join: it folds '..' by text

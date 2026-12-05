@@ -1232,6 +1232,7 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
     'admin share': (d) => '\\\\localhost\\' + d[0] + '$' + d.slice(2),
     'admin share by address': (d) => '\\\\127.0.0.1\\' + d[0].toLowerCase() + '$' + d.slice(2),
     'forward slashes': (d) => '//?/' + d.replace(/\\/g, '/'),
+    'device path': (d) => '\\\\.\\' + d,
   };
   for (const [name, f] of Object.entries(forms)) assert.equal(roots.winLocalForm(f('C:\\Temp\\me').replace(/\//g, '\\')).toLowerCase(), 'c:\\temp\\me', name);
   const w = { PATH: 'C:\\Windows\\system32', USERPROFILE: 'D:\\zz10128\\home', HOME: 'D:\\zz10128\\home', APPDATA: 'D:\\zz10128\\home\\AppData\\Roaming', LOCALAPPDATA: 'D:\\zz10128\\home\\AppData\\Local', SystemRoot: 'C:\\Windows', PORT: '29999', KOSMOS_PORT: '29999', AGENT_WORKFORCE_PROJECTS: 'D:\\zz10128\\p', AGENT_WORKFORCE_WORKERS: 'D:\\zz10128\\w', AGENT_WORKFORCE_LAUNCH: 'D:\\zz10128\\l' };
@@ -1250,6 +1251,15 @@ test('kosmos#10128: on Windows a long-path or admin-share spelling of a folder i
       const spelled = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, k === 'SystemRoot' ? v : f(v)]));   // Windows sets SystemRoot plainly
       assert.deepEqual(keys(roots.report({ ...w, ...spelled }, 'win32')), plain, what + ', every folder written as ' + name);
     }
+  }
+  /* review 1: the product's own temp folders (kosmos-*) are refused by NAME under a temp folder; that name must be read in
+     the mapped spelling too, or a sandbox folder written as \\?\C:\Temp\kosmos-x reads as the sandbox's own. */
+  const real = roots.realAnchors({ USERPROFILE: 'D:\\zz10128\\home', SystemRoot: 'C:\\Windows' }, 'win32');
+  assert.equal(roots.trustedOwn('C:\\Temp\\kosmos-x', real, 'win32'), false, 'CONTROL: the plain kosmos-x is refused');
+  assert.equal(roots.trustedOwn('C:\\Temp\\mine', real, 'win32'), true, 'CONTROL: a folder of the tester\'s own under C:\\Temp is accepted');
+  for (const [name, f] of Object.entries(forms)) {
+    assert.equal(roots.trustedOwn(f('C:\\Temp\\kosmos-x'), real, 'win32'), false, 'kosmos-x written as ' + name);
+    assert.equal(roots.trustedOwn(f('C:\\Temp\\mine'), real, 'win32'), true, 'mine written as ' + name);
   }
   // Left as written: a share on another computer, a share that is not a drive's admin share, a volume path.
   for (const s of ['\\\\server\\C$\\Temp', '\\\\localhost\\share\\Temp', '\\\\?\\Volume{0}\\Temp']) assert.equal(roots.winLocalForm(s), s);
