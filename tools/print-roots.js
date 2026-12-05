@@ -24,6 +24,7 @@
  *     LOCALAPPDATA hands off to the INSTALLED copy, which re-registers the real board tasks against that anchor
  *     (kosmos#9985), so never launch Kosmos.exe with a changed LOCALAPPDATA to test.
  */
+const fs = require('node:fs');   // review 5: read-only (realpath, a size)
 const os = require('node:os');
 const path = require('node:path');
 
@@ -127,11 +128,25 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
 function samePath(a, b, platform = process.platform) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const norm = (x) => {
-    let s = p.normalize(String(x));
-    if (platform === 'win32') s = s.replace(/\//g, '\\').toLowerCase();
+    let s = String(x);
+    /* Review 5: a link to a real folder is the real folder. Only when this platform's paths are being compared and the
+       folder exists (read-only; nothing is created). */
+    if (platform === process.platform) { try { s = fs.realpathSync.native(s); } catch { /* not there: compare as spelled */ } }
+    s = p.normalize(s);
+    if (platform === 'win32') s = s.replace(/\//g, '\\');
+    // Review 5: Windows and the default Mac disk (APFS) both ignore case.
+    if (platform === 'win32' || platform === 'darwin') s = s.toLowerCase();
     return s.length > 1 ? s.replace(/[\\/]+$/, '') : s;
   };
   return norm(a) === norm(b);
+}
+
+/* Review 5: a tmux binary given as AGENT_WORKFORCE_TMUX_BIN that is the real program (a full-size executable, not a small
+   stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
+function realTmux(env) {
+  const bin = env.AGENT_WORKFORCE_TMUX_BIN;
+  if (!bin || env.TMUX_TMPDIR) return false;
+  try { return fs.statSync(bin).size > 64 * 1024; } catch { return false; }
 }
 
 function report(env = process.env, platform = process.platform) {
@@ -146,7 +161,8 @@ function report(env = process.env, platform = process.platform) {
   });
   /* Review 3: sandboxed when any AGENT_WORKFORCE_* is set OR any folder already differs from the product's (a sandbox
      that moves only USERPROFILE, APPDATA or LOCALAPPDATA sets none of them, and its agents still use the real folders). */
-  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall);
+  // Review 5: any AGENT_WORKFORCE_* variable at all (e.g. only a tmux stub) also makes it a sandbox.
+  const sandboxed = Object.keys(env).some((k) => /^AGENT_WORKFORCE_/i.test(k) && env[k]) || rows.some((r) => !r.realInstall);
   const notes = [];
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
@@ -154,10 +170,12 @@ function report(env = process.env, platform = process.platform) {
   }
   let sandboxVerdict = null;
   try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }
-  const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
+  // Review 5: a folder that could not be resolved is never counted as isolated either.
+  const flagged = sandboxed ? rows.filter((r) => r.realInstall || /^unresolved \(/.test(String(r.value))) : [];
   /* Review 3: the agents' terminal server (Mac/Linux): sandbox.audit's own verdict that tmux is not inert counts as a
-     shared real folder, so a sandbox on the real tmux server is never called isolated. */
-  if (sandboxed && platform !== 'win32' && sandboxVerdict && sandboxVerdict.tmuxInert === false) {
+     shared real folder, so a sandbox on the real tmux server is never called isolated. Review 5: so does a real tmux
+     program given as the stub with no socket folder of its own. */
+  if (sandboxed && platform !== 'win32' && ((sandboxVerdict && sandboxVerdict.tmuxInert === false) || realTmux(env))) {
     flagged.push({ key: 'tmux', label: 'the agents\' terminal server (tmux)', value: 'the real one', source: 'engine/sandbox.js audit: AGENT_WORKFORCE_TMUX_BIN is not a stub' });
   }
   return { platform, sandboxed, rows, flagged, notes, sandboxAudit: sandboxVerdict };
