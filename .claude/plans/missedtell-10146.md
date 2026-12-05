@@ -39,3 +39,9 @@ miss with Kosmos running that the person never heard about.
 - The project tile not flagging these tasks (already true for person-reviewed misses) is kosmos#10153.
 - Deliberate: such a task stays on the person until it runs once. boardup keeps down times for 90 days, so a task nobody
   runs again stays there that long; closing it, holding it or naming a reviewer also clears it.
+
+## Review 3
+- A down time counts only once it ended an hour or more ago (WAKE_WINDOW_MS): the owner is told on waking (repeatdue),
+  so without it every daily task whose time fell in a night asleep went red each morning and cleared minutes later.
+  A fixed hour, not recordBy, which for a daily rule can be most of a day.
+- The kosmos#9655 comment is back above missedLine.

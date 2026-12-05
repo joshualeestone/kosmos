@@ -419,8 +419,9 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   assert.ok(row.repeatMissed >= 1, 'precondition: a run is missed');
   assert.notEqual(row.state, 'decision', 'a miss while Kosmos ran was put on the person');
   assert.equal(await iconCount(), 0);
-  // Kosmos was not running for the last three days (the computer asleep): the same miss now waits on the person.
-  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date(Date.now() - 3 * 86400000).toISOString(), downs: [] }));
+  // Kosmos was not running for three days, back two hours ago (the computer asleep): the same miss now waits on the person.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
+    downs: [{ from: new Date(Date.now() - 3 * 86400000).toISOString(), to: new Date(Date.now() - 2 * 3600000).toISOString() }] }));
   boardup.atStart(Date.now());
   row = await rowOf();
   assert.equal(row.waitingOnPerson, true);
