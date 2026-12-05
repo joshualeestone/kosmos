@@ -38,6 +38,9 @@
 # simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
 # <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
+# UI_SAMPLE_SHOTS=<folder>: after the run, passed or failed, copy its design shots there (export-design-shots.sh: the
+# screenshots kept under a name starting "design-shot-", DesignShotsUITests). Never changes the verdict. CI's UIKit
+# 2/2 job sets it and uploads the folder.
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -228,6 +231,9 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
+  # kosmos#7348, kosmos#8058: DesignShotsUITests (2), screenshots for a person's eye (a sent direct message; a file loading),
+  #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: a phone draws a chat on the UIKit list.
+  classes="$classes DesignShotsUITests:2"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are
@@ -497,6 +503,10 @@ timedout_report() {
     echo "TIMED OUT $t (last result: ${last:-none})"
   done
 }
+# kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look, and says so).
+if [ -n "${UI_SAMPLE_SHOTS:-}" ] && [ -d "$work/result.xcresult" ]; then
+  "$here/export-design-shots.sh" "$work/result.xcresult" "$UI_SAMPLE_SHOTS" | sed 's/^/  /' || true
+fi
 # Review 1: each class must have run exactly its own number, so one class gaining a test cannot hide another skipping one.
 short=""
 for c in $classes; do
