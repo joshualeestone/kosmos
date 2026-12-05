@@ -19,7 +19,15 @@ takenDownBy "post_company_admin" or "post_author"). From then on:
 - The same look as follow-up 1 reads both lists: no second request, same interval. A comment named in both lists reads
   as removed by the admin.
 - Only "admin" and "author" are read from the site. Any other reason leaves the comment as it was.
-- Never unmarked, as an admin's removal: the site has no way to put a post back.
+- Never unmarked, as an admin's removal: the site has no way to put a post back (searched on community main
+  caff77b379: nothing sets is_deleted false; the same search finds the seven places that set it true).
+- A take-back recorded before the mark still goes out and the site takes it; the row then keeps the post's reason,
+  not "Removed from the community" (fixture c25 pins the words). A take-back asked for after the mark sends nothing.
+  The Delete button is hidden by the row; a page loaded before the mark can still ask for one, and it is sent, as
+  for follow-up 1. Harmless on the site. Left as it is (review 2).
+- The two states sit in the posts' word table too, though no post record can carry the mark: the test that holds
+  every state stateOf returns to both tables requires it. Tried moving them to the comment table alone (review 2);
+  that test went red, so they stay.
 - The mark reuses takenDown, so the count, Delete and take-back rules of follow-up 1 apply unchanged.
 - The daily count (communitynudge) drops such a comment, as it does one an admin removed: it counts what is in the
   community, and reads low, never high. So an agent whose comment lost its post today can be asked to comment again.
