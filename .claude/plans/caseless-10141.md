@@ -110,3 +110,15 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT, reasoned] folderOtherCase counted a stray FILE called Leo. Fixed: folders and links only. Asserted.
 - [NIT] An other-capitals folder beside leo's own leftover job: "Pick another name" does not mention the job. Accepted
   (true, and the name is not free either way).
+
+#### Iteration 8: Round 8 (Opus, blind, whole branch, the last round)
+- No BLOCKER, no WARNING. Converged. Measured: every combination (own and other-capitals folder, job, removed record)
+  on this disk with Mac and Linux job paths and on a modelled case-sensitive disk, 36 rows each: no row without an
+  other-capitals element differs from main; nothing main refused is now allowed; the three new refusals are the card's.
+  444 + 749 + 45 tests across the files that read create.js, remove.js or server.js as text, 0 failures.
+- [NIT] Linux, removed Leo with its kept folder AND leo's own leftover unit: the removed-list sentence's way out leaves
+  the unit. Accepted (refused either way; the arm-3 twin of round 7's accepted note).
+- [NIT] Mac, removed Leo with only its plist left: the job sentence, as on main. Accepted (not a regression).
+- [NIT] folderListed compares a normalised dirname with the raw AGENT_WORKFORCE_WORKERS; a trailing slash there gives
+  main's wording. Accepted (the default root is built with join; wording only).
+- [NIT] An extra blank line. Accepted (no code change after the last round).
