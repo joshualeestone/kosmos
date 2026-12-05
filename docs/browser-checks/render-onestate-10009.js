@@ -51,6 +51,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       base('remy', { state: 'restarting', disruption: { cause: 'model', at: now - 5000 }, modelName: 'Opus 4' }),   // review 3: worded from modelName
       base('quill', { state: 'working' }),                                   // a reply landed after this sample
       base('pip', { state: 'needs_trust', running: false }),                 // not on the projects roster
+      base('lou', { state: 'idle', running: false, crashLoop: { looping: true, count: 4 } }),   // review 4: stopped, looping between runs
       base('oona', { state: 'working' }),                                    // just answered: the projects poll still says needs_you
       base('nell', { state: 'needs_you', because: 'Which file?' }),            // in step: both polls, a counted red (#5688)
       base('mo', { state: 'needs_you', because: 'Ship it?' }),                 // in step, quieted by the engine (#6341)
@@ -58,7 +59,8 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     /* The projects poll, an older reading. */
     const proj = {
       wanda: { state: 'idle' }, vinny: { state: 'idle', deliveryStall: { since: now - 600000, count: 2 } }, ursa: { state: 'idle' }, tobin: { state: 'unknown', tied: false },
-      sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { state: 'needs_trust', needsYouHere: 'trust' },   // review 3: the projects roster carries it as the board does
+      sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { present: false, tied: false, state: 'unknown' },   // review 4: as production sends it (a stopped agent is not on the projects roster)
+      lou: { present: false, tied: false, state: 'unknown' },
       oona: { state: 'needs_you', needsYouHere: 'error' },
       nell: { state: 'needs_you', because: 'Which file?', needsYouHere: 'question' },
       mo: { state: 'needs_you', because: 'Ship it?', needsYouHere: null, needsYouQuiet: { reason: 'question', because: 'dismissed' } },   // as the engine sends a quieted one
@@ -116,18 +118,19 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     say(got.viaPoll, 'the rows were painted by the board poll\'s own repaint (pjRepaintOnBoardPoll)');
     say(got.tickCalls, 'the board poll (tick) calls that repaint, so the rows move with the agent page, not five seconds apart');
     say(by.tobin.flag && !by.tobin.colFlag && !by.tobin.red && !by.tobin.inNotice, 'tobin (an untied window asking): flagged "Not linked to Kosmos" in the Settings list, not in the project column, not red, not in the needs-you notice', JSON.stringify(by.tobin));
-    say(!by.sable.unseen && !by.pip.unseen, 'sable and pip (cards the projects roster lacks) read their cards, not "cannot see"', JSON.stringify([by.sable.unseen, by.pip.unseen]));
+    say(by.sable.unseen && by.pip.unseen && by.sable.colWord === by.sable.dmWord, 'sable and pip (stopped, on the board poll only) read their cards\' words and keep #3212\'s "cannot reach" mark', JSON.stringify([by.sable.unseen, by.pip.unseen]));
     say(by.nell.red && by.nell.inNotice, 'CONTROL: nell (in step, a counted question) is red and in the notice: the project red still works', JSON.stringify(by.nell));
     say(!by.mo.red && by.mo.colSt === 'quiet' && !by.mo.inNotice, 'mo (in step, quieted by the engine) is calm, with no red dot in the new look', JSON.stringify(by.mo));
     say(by.tobin.colSt === 'quiet', 'tobin has no red dot in the new look either', JSON.stringify(by.tobin));
-    say(by.pip.red && by.pip.inNotice, 'pip (waiting on trust, in step) is red and in the needs-you notice', JSON.stringify(by.pip));
+    say(by.pip.red && by.pip.inNotice, 'pip (stopped on a trust prompt, not on the projects roster) is red and in the needs-you notice, as on its page', JSON.stringify(by.pip));
+    say(by.lou.colWord === by.lou.dmWord && by.lou.red === (by.lou.dmSt === 'attn') && by.lou.inNotice === by.lou.red, 'lou (stopped, looping) reads as its page does, and is listed when red', JSON.stringify(by.lou));
     say(by.remy.colWord === by.remy.dmWord && /Opus 4/.test(by.remy.dmWord), 'remy (switching model) is worded the same, naming the model, in both views', JSON.stringify(by.remy));
     say(!by.tobin.wash, 'tobin (untied) keeps a neutral surface in the project column', JSON.stringify(by.tobin));
     say(by.vinny.red, 'vinny (a stall the projects poll carries too, in step) is red, as the engine now judges it', JSON.stringify(by.vinny));
     say(!by.oona.red, 'oona (the projects poll still says needs_you; the board says working): the row is not red on the stale flag', JSON.stringify(by.oona));
     say(!by.wanda.flag, 'CONTROL: a tied agent carries no "Not linked" flag');
   }
-  say(got.out.length === 11, 'every agent was painted in both views', String(got.out.length));
+  say(got.out.length === 12, 'every agent was painted in both views', String(got.out.length));
   say(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
   console.log(fails.length ? 'FAILED: ' + fails.length : 'ALL PASS');

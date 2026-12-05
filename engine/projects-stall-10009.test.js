@@ -54,7 +54,7 @@ function setStored(id, fields) {
 const one = (roster, id) => projects.list(roster).find((p) => p.id === id);
 const member = (r, name) => r.agents.find((m) => m.sessionName === name);
 // A stalled delivery is the board card's own field (engine/status.js deliveryStallOf), put on a real fleet card.
-const STALL = { since: Date.now() - 10 * 60 * 1000, count: 2, lastWhy: 'turn' };
+const STALL = { since: new Date(Date.now() - 10 * 60 * 1000).toISOString(), count: 2, lastWhy: 'turn' };   // an ISO time, as status.js sends it
 const stalled = (name, more) => cards([fleet.agent(name, { state: 'idle' })]).map((c) => ({ ...c, deliveryStall: STALL, ...more }));
 
 test('kosmos#10009: a stalled delivery is carried on the member, and a room silent for a day quiets it', () => {
