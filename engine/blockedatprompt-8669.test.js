@@ -31,10 +31,13 @@ const blocked = { state: 'blocked', on: 'a PR merging', owner: 'a colleague' };
 
 /* The real card for one Mac fleet agent whose screen reads `screen`, after `report` (null for none). */
 function cardWith(screen, report) {
-  const agent = () => fleet.agent('ann', { state: screen });
+  // state null: the fleet then checks nothing about the state (the report decides it); the screen is the fleet's own.
+  const text = fleet.agent('ann', { state: screen }).screen;
+  const agent = () => fleet.agent('ann', { state: null, screen: text });
   const b0 = fleet.install([agent()], { strict: false });
   const name = b0.agents.find((c) => c.sessionName === 'ann').name;
   b0.restore();
+  try { fs.rmSync(selfreport.DIR, { recursive: true, force: true }); } catch { /* fresh */ }   // each call its own report
   if (report) assert.equal(selfreport.record(name, report).recorded, true);
   const b = fleet.install([agent()], { strict: false });
   try { return { ...b.card('ann') }; } finally { b.restore(); }
