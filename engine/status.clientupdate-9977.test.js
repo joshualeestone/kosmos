@@ -132,6 +132,10 @@ exit 0
     assert.ok(before, 'premise: the good reading is there');
     t += 6 * 60 * 1000; st.snapshot();
     assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, String(process.pid), 'a failed held read replaced the good reading');
+    // Round 7: nor does a half reading: tmux gives a pid, but ps cannot read its environment (a pid that does not exist).
+    fakeTmux(`printf '%s\\n' 2147483646; exit 0`);
+    t += 6 * 60 * 1000; st.snapshot();
+    assert.equal(st.paneCcdWarmForTests().get(before[0]).got.pid, String(process.pid), 'a reading with a pid but no Claude folder replaced the good reading');
     // And an entry with a warm read in flight is left alone (the same object), whatever the held read finds.
     fakeTmux(`printf '%s\\n' 1; exit 0`);
     assert.equal(ask().stdout.trim(), '1', 'premise: the fake tmux now answers pid 1: ' + JSON.stringify(ask()));
@@ -167,6 +171,12 @@ test('at most four reads run at once, the rest start on later snapshots; a read 
     t += 31 * 1000; const out = st.computeClientUpdates(panes, t, {}); await tick();
     assert.deepEqual(reads.slice(6), ['1001'], 'the unread one was not asked again after a minute, or an answered one was');
     assert.ok(out.length === 1 && !out[0].agents.includes('a1'), 'an unread agent got a line: ' + JSON.stringify(out));
+    release.splice(0).forEach((f) => f()); await tick();
+    // Round 7: unread again, it waits twice as long (two minutes), so a process that can never be read stops taking slots.
+    t += 61 * 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.equal(reads.length, 7, 'an unread-twice process was asked again after one minute');
+    t += 60 * 1000; st.computeClientUpdates(panes, t, {}); await tick();
+    assert.deepEqual(reads.slice(7), ['1001'], 'CONTROL: it was not asked again after two minutes');
     release.splice(0).forEach((f) => f()); await tick();
   } finally { st.setClientUpdateSeamsForTests(null); }
 });
