@@ -10,8 +10,9 @@ the same length of letters 16.0 ms". The five letters goes all ran before the fi
 was 2 cycles a go, a few Windows CPU-time steps (about 15.6 ms each).
 
 ## Decision
-Alternate letters and whitespace goes (least of five each, unchanged), and 6 cycles a go for the file arm (as the text
-arm already had). Line, floor and CPU-time measure unchanged.
+Alternate letters and whitespace goes (least of five each, unchanged), 6 cycles a go for the file arm (as the text arm
+already had), and a red message that prints every go in order, so the next red says whether the cost is real (all five
+whitespace goes high) or noise (scattered). Line, floor and CPU-time measure unchanged.
 
 Rejected: raising the line above 4 (weakens the check); a doubling test, N vs 2N whitespace (a bigger rewrite of a
 check merged three days ago, for a red seen once).

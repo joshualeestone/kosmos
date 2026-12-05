@@ -644,9 +644,10 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
    for the file, so the line is four. CPU time of this process, the least of five goes each, so
    waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
    CPU time in steps of about that.
-   kosmos#5727: the goes ALTERNATE (letters, whitespace, letters, ...), so a slow stretch on a busy runner lands on both
-   sides rather than on whichever ran second; the file arm went red on a Windows runner at 78 ms against the 16 ms floor
-   with the five letters goes all run first. Each go also spans 6 cycles, not 2, so a go is many of those 16 ms steps. */
+   kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
+   run before the five whitespace goes. The goes now ALTERNATE, so an effect lasting a few goes lands on both sides,
+   and the file arm runs 6 cycles a go like the text arm (about 7 ms of CPU a cycle on a Mac, so about 3 Windows steps a
+   go, not 1). A red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
 function asCheapAsLetters(what, cycles, setUp) {
   const go = (ch) => {
     let ms = 0;
@@ -662,13 +663,15 @@ function asCheapAsLetters(what, cycles, setUp) {
     return ms;
   };
   const ws = what === 'file' ? '\n' : ' ';
-  let least = Infinity, run = Infinity;
+  const lettersGoes = [], wsGoes = [];
   for (let i = 0; i < 5; i += 1) {
-    least = Math.min(least, go('y'));
-    run = Math.min(run, go(ws));
+    lettersGoes.push(go('y'));
+    wsGoes.push(go(ws));
   }
-  const letters = Math.max(16, least);
-  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+  const letters = Math.max(16, Math.min(...lettersGoes)), run = Math.min(...wsGoes);
+  const goes = (xs) => xs.map((x) => x.toFixed(1)).join(', ');
+  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters '
+    + letters.toFixed(1) + ' ms (every go in order, ms: whitespace ' + goes(wsGoes) + '; letters ' + goes(lettersGoes) + ')');
 }
 test('review 12: a long run of whitespace in the file is handled in linear time', () => {
   asCheapAsLetters('file', 6, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
