@@ -163,34 +163,47 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-archive-back"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    // kosmos#9644 slice 2: the room's search on the new list. A search for one post shows it, drawn by "room-list-uikit"
-    // (before this slice a search that filtered swapped in the old list, so that assertion is what fails on the old code);
-    // more letters that match nothing show the no-match line with the words typed; Cancel is back at the newest post.
+    // kosmos#9644 slice 2: the room's search on the new list, read from higher up so each move can be seen.
+    // 1. Swiped up (the newest post off screen), a search that keeps every post ("of 150.") opens at the newest match, still
+    //    on "room-list-uikit" (before this slice a search swapped in the old list). Control: KOSMOS_SAMPLE_NOSEARCHNEWEST=1.
+    // 2. Swiped up in the results, Cancel is back at the newest post. Control: KOSMOS_SAMPLE_NOSEARCHBACK=1.
+    // 3. A search for one post shows it alone; more letters that match nothing show the no-match line with the words typed.
     func testRoomOnTheNewListSearchesOnTheSameList() throws {
         guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)
-        XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
+        let newest = Self.post(list, 150)
+        XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
+        for _ in 0..<4 { list.swipeDown(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest post")
         let magnifier = app.buttons.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
         XCTAssertTrue(magnifier.waitForExistence(timeout: 5), "no search button")
         magnifier.tap()
         let field = app.textFields.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open")
+        field.typeText("of 150.")
+        let opened = Self.onScreenWithin(5, newest, list, box)
+        XCTAssertTrue(opened.0, "a search started from higher up did not open at the newest match: \(opened.1)")
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "the search swapped the UIKit list for the old one")
+        for _ in 0..<4 { list.swipeDown(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest match")
+        app.buttons["Cancel"].tap()
+        let back = Self.onScreenWithin(5, newest, list, box)
+        XCTAssertTrue(back.0, "after Cancel the newest post is not on screen: \(back.1)")
+        Thread.sleep(forTimeInterval: 2)
+        let stays = Self.onScreenWithin(2, newest, list, box)
+        XCTAssertTrue(stays.0, "2 s after Cancel the newest post is not on screen: \(stays.1)")
+        magnifier.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open again")
         field.typeText("Post 7 of")
         let seven = Self.post(list, 7)
-        XCTAssertTrue(seven.waitForExistence(timeout: 10), "the search did not show post 7")
-        XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "the search swapped the UIKit list for the old one")
-        XCTAssertFalse(Self.post(list, 150).exists, "post 150 is still in the room under a search for post 7")
-        XCTAssertTrue(Self.onScreenWithin(3, seven, list, box).0, "post 7 is not on screen under the search")
+        XCTAssertTrue(Self.onScreenWithin(5, seven, list, box).0, "the search did not show post 7")
+        XCTAssertFalse(newest.exists, "post 150 is still in the room under a search for post 7")
         field.typeText("zzz")
         let none = list.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches \"Post 7 ofzzz\"'")).firstMatch
         XCTAssertTrue(none.waitForExistence(timeout: 5), "no no-match line naming the words typed")
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-search-none"; shot.lifetime = .keepAlways; add(shot)
-        app.buttons["Cancel"].tap()
-        let back = Self.onScreenWithin(5, Self.post(list, 150), list, box)
-        XCTAssertTrue(back.0, "after Cancel the newest post is not on screen: \(back.1)")
-        Thread.sleep(forTimeInterval: 2)
-        let stays = Self.onScreenWithin(2, Self.post(list, 150), list, box)
-        XCTAssertTrue(stays.0, "2 s after Cancel the newest post is not on screen: \(stays.1)")
     }
 
     private static func open(_ test: XCTestCase, paged: Bool = false, archive: Bool = false) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
@@ -202,6 +215,7 @@ final class RoomListUITests: XCTestCase {
         if archive { app.launchEnvironment["KOSMOS_SAMPLE_ARCHIVE"] = "1" }
         // The control arm, passed through from the runner's environment (TEST_RUNNER_ prefix stripped by xcodebuild).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOARCHIVEBACK"] = "1" }
+        for k in ["KOSMOS_SAMPLE_NOSEARCHNEWEST", "KOSMOS_SAMPLE_NOSEARCHBACK"] where ProcessInfo.processInfo.environment[k] == "1" { app.launchEnvironment[k] = "1" }
         UIKitListArm.set(app)
         app.launch()
         let list = app.collectionViews["room-list-uikit"]

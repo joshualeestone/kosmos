@@ -195,7 +195,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 ### Slice 2, piece 3 (12-05 03:0x): back from the archive to the boundary row
 - Leaving the archive from the new list now returns the reader to the boundary row (still drawn), else the newest post, as the
   old list does. The list is rebuilt for the swap and a new ChatList takes its first goToCount as done, so RoomView bumps it on
-  the next main-queue turn. Centred by toRow, where the old list puts the row at the top (accepted, not the board's anchor).
+  the new list's onAppear (review 1 below). The boundary is row 0, so toRow clamps it to the top, as the old list puts it.
 - Check: RoomListUITests.testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary; control KOSMOS_SAMPLE_NOARCHIVEBACK=1 must fail it.
 - Weakest premise: that one main-queue turn is enough for the rebuilt list's updateUIView to have applied its ids (unmeasured
   until the check runs).
@@ -203,7 +203,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 ### Slice 2, piece 4 (12-05 04:2x): the room's search on the new list
 - A search that filters no longer swaps in the old list: uikitShowing is the live room and its search; only the archive
   draws the old list. The filtered posts are the list's ids; a search matching nothing is a cell "no-match:<words>" (the
-  words in the id, since a hosted cell is drawn again only when its id changes) with the old list's two lines (no match,
+  words in the id, so each new query is a new cell and its sayOnce speaks it) with the old list's two lines (no match,
   or the partial-read line), spoken as there.
 - Putting away a search that filtered goes to the newest post (roomNewest), as the old list's own handler did, and does
   not ask for earlier pages off the filtered list's top reading. Earlier pages are never asked while searching
@@ -215,3 +215,12 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   assertion is what the old code fails (it swapped lists); to be measured with that code as the control arm.
 - Weakest premise: that ChatList's hold of the reader's place through a large id change (150 posts to 1 and back) behaves
   as through page landings. Unmeasured until the check runs.
+
+### Review ledger, slice 2 pieces 3 and 4 (blind, 12-05 04:22)
+- W1 fixed: the jump back to the boundary hung on the order of two updates (a list made after the goToCount bump takes it as
+  done). Now archiveBackPending is set on Back and the rebuilt list's onAppear asks the jump, on the next turn, same epoch.
+- W2 fixed: a search started from higher up held the reader's place in the history; the old list (built fresh) opened at the
+  newest match. onChange(of: searching) to true bumps roomNewest. Control switch KOSMOS_SAMPLE_NOSEARCHNEWEST=1.
+- W3 fixed: the Cancel check ran from the no-match state, where the list is at its end anyway, so it could not fail. Now it
+  searches "of 150." (every post), swipes up in the results, then Cancels. Control switch KOSMOS_SAMPLE_NOSEARCHBACK=1.
+- NITs fixed: the archive handler's comment (no filtering search under it now), the no-match id's stated reason, "centred".

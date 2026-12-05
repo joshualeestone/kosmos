@@ -60,6 +60,9 @@ struct RoomView: View {
     @State private var roomNewest = 0          // bumped to go to the newest post (a post sent, the magnifier's return)
     @State private var roomGoTo: String?       // with roomGoToCount: a reply header's jump
     @State private var roomGoToCount = 0
+    // kosmos#9644 slice 2 (review 1): Back from the archive, waiting for the rebuilt UIKit list to appear before it is told to go
+    // to the boundary row (a list made after the bump would take the bump as already done).
+    @State private var archiveBackPending = false
     @State private var roomLandings = 0        // bumped as each earlier page lands (ChatList's landing)
     @State private var roomOlderLoading = false
     @State private var roomLandingHold = false   // from an ask until the list reads its top after the landing
@@ -1073,8 +1076,8 @@ struct RoomView: View {
             // is alive, so it is set again here for the list that is coming (review 7).
             .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false }   // the new list reads its own top
             .onChange(of: archiveShown != nil) { shown in
-                // Only when this list was (or will be) the one showing: under a filtering search the old list is already up
-                // and its own handler places the reader (review 9).
+                // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
+                // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
                 if shown {
                     // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
@@ -1086,7 +1089,8 @@ struct RoomView: View {
                 } else if archiveWasShown {
                     // Back on the UIKit list: at the boundary row the reader left from, when it is still drawn, else the newest
                     // post (the old list's rule). The list is rebuilt for the swap and a new list takes its first goToCount as
-                    // already done, so the jump is asked once the new list is up. Centred, where the old list put it at the top.
+                    // already done, so the jump is asked from the new list's onAppear (review 1: never by the order of two updates).
+                    // The boundary is row 0, so toRow clamps it to the top, as the old list put it.
                     archiveWasShown = false
                     let back = Board.Archive.boundaryShown(olderCursor: store.older[project.id]?.cursor,
                                                            archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode)
@@ -1095,8 +1099,14 @@ struct RoomView: View {
                     // KOSMOS_SAMPLE_NOARCHIVEBACK=1: back at the newest post, as before: the control arm of RoomListUITests' archive check.
                     skip = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1"
                     #endif
-                    if back && !skip { roomGoTo = "archiveBoundary"; DispatchQueue.main.async { roomGoToCount &+= 1 } }
+                    archiveBackPending = back && !skip
                 }
+            }
+            // Slice 2 (review 2): a search that starts filtering opens at the newest match, as the old list did (it was built fresh
+            // for the search and went to its end). This list would otherwise hold a reader's place up in the history.
+            .onChange(of: searching) { now in
+                guard now, uikitShowing, !Self.sampleNoSearchNewest else { return }
+                roomNewest &+= 1
             }
             .onChange(of: searchMode) { now in
                 guard roomUIKit, archiveShown == nil, !now else { return }   // a search inside the archive is the old list's own
@@ -1104,7 +1114,7 @@ struct RoomView: View {
                 // handler, which went to the end). The list holds a reader's place through the ids coming back, so it is told.
                 let filtered = filteredInMode
                 filteredInMode = false
-                if filtered { roomNewest &+= 1 }
+                if filtered && !Self.sampleNoSearchBack { roomNewest &+= 1 }
                 // Putting a search away unsettles the room (putSearchAway), and this list is never rebuilt for a search, so it
                 // settles here: at once at the end, else a second later as the old list did.
                 if atBottom && !rows.isEmpty { settledAtBottom = true }
@@ -1116,6 +1126,17 @@ struct RoomView: View {
                 if !filtered && olderShowing && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
             }
     }
+
+    // kosmos#9644 slice 2: the control arms of RoomListUITests' search check, each taking away one move: a search that starts
+    // filtering going to the newest match (KOSMOS_SAMPLE_NOSEARCHNEWEST=1), and putting it away going to the newest post
+    // (KOSMOS_SAMPLE_NOSEARCHBACK=1). Read once a launch; always false in a release build.
+    #if DEBUG
+    static let sampleNoSearchNewest = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOSEARCHNEWEST"] == "1"
+    static let sampleNoSearchBack = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOSEARCHBACK"] == "1"
+    #else
+    static let sampleNoSearchNewest = false
+    static let sampleNoSearchBack = false
+    #endif
 
     // kosmos#9644: the room's switch, as the chat's (ChatView.uikitListChosen): on unless turned off in Settings. Debug:
     // KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else the old one), and a sample run reads the old list without it,
@@ -1148,7 +1169,7 @@ struct RoomView: View {
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
             // Slice 2: a search that matches nothing says so (or, after a partial read, that matches may be in the part missed).
-            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query] : [])   // the words in its id: a cell is drawn again only when its id changes
+            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query] : [])   // the words in its id, so each new query is a new cell (its sayOnce speaks it)
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()
@@ -1206,6 +1227,12 @@ struct RoomView: View {
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
+        .onAppear {
+            guard archiveBackPending else { return }
+            archiveBackPending = false
+            let at = roomListEpoch
+            DispatchQueue.main.async { guard at == roomListEpoch, uikitShowing else { return }; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1 }
+        }
         .kosmosTopFade(ground: Palette.chatGround)
         // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
         .overlay(alignment: .top) {
