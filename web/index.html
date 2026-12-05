@@ -11932,7 +11932,8 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    That still holds 3:1 against the row (measured: 3.21:1 at the lowest, light in the new look), as #6719 wanted. */
 .myagents-list .lrow.off > .lname .astar:not(.on) { color: var(--k-ink); opacity: .5; }
 .myagents-list .lrow.off > .lname .astar:not(.on):is(:hover, :focus-visible) { opacity: 1; }
-/* People who asked for more contrast get the plain muted ink, not the dimmed mix. */
+/* People who asked for more contrast get the plain muted ink, not the dimmed mix, and a stopped row's star at full ink
+   (not faded with its name): there, being easy to see wins over matching the name. */
 @media (prefers-contrast: more) { .myagents-list { --star-off: var(--k-ink-2) !important; } .myagents-list .lrow.off > .lname .astar:not(.on) { opacity: 1; } }
 /* The working dots: today's green is under 3:1 on a dark working row (2.92:1 classic, 2.34:1 new at the pulse peak);
    dark takes the new look's measured dot green (#30d158, as --nl-dot does for the grid cards). */

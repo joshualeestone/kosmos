@@ -75,3 +75,9 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   row builder changes the board list's tab order too. N4 not taken: the shot board is a fresh throwaway each run.
   Check: 250 passing. Mutants: stopped star undimmed (6 red), at 30% (8), dark dots old green (4), working wash at 45%
   (12), stopped hover stays at half (8).
+- Round 5 (sonnet, blind, whole branch): no BLOCKER. W1 hover and focus were checked only on a stopped row, which
+  restores full ink through a different rule, so deleting the running row's hover rule left the check green (probe):
+  both are now checked on a stopped row and on a running, unstarred row. NIT 1 under prefers-contrast: more a stopped
+  row's star is full ink, deliberately (being seen wins there); the comment says so. NIT 2 a check compares the manual
+  theme's star and dot colors with the system setting's, both ways. NIT 3 (coarse-pointer target, same as main) noted.
+  Check: 270 passing. Mutants: no running-row hover rule (8 red), manual dark star drifts (2), manual dark dot drifts (2).
