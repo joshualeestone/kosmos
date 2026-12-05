@@ -6588,16 +6588,19 @@ do {
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rebuilt(now: t0 + 20)
     let rebuiltBlank = plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)
     check((rebuiltBlank?["closedBlank"] as? Bool) == true, "a rebuilt list that drew no row by close is blank")
-    // kosmos#9955: rows left as the keyboard squeezed the list (t0 + 2); the squeeze ended at t0 + 20.
-    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
+    // kosmos#9955: the keyboard squeezed the list at t0 + 2 and the rows left with it; the squeeze ended at t0 + 20.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeStarted(now: t0 + 2); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 21)?["closedBlank"] as? Bool) == false, "a list closed 1 s after a squeeze ended is not a blank")
-    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeStarted(now: t0 + 2); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)?["closedBlank"] as? Bool) == true, "CONTROL: still blank 4 s after the squeeze ended is a blank")
-    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeEnded(now: t0 + 20); plain.rows(empty: true, now: t0 + 30)
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeStarted(now: t0 + 15); plain.squeezeEnded(now: t0 + 20); plain.rows(empty: true, now: t0 + 30)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 30.1)?["closedBlank"] as? Bool) == false, "CONTROL: a squeeze ending with rows drawn starts no blank clock")
-    // Deferred on purpose (plan step 7): a blank already running when the squeeze ends restarts too, whatever began it.
+    // A blank already running when the keyboard rose (t0 + 2, squeeze at t0 + 5) keeps its clock: closed 2 s after the squeeze
+    // ended it has been blank 10 s, and counts.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeStarted(now: t0 + 5); plain.squeezeEnded(now: t0 + 10)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == true, "a blank that began before the squeeze keeps its clock and counts")
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 10)
-    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == false, "a blank running before the squeeze, closed 2 s after it ends, is not counted (the deferred case)")
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == true, "CONTROL: an end with no start heard restarts nothing")
     check(Board.keyboardCover(frameHeight: 309, frameMinY: 121, screenHeight: 430) == 309, "a keyboard on screen covers its height (Josh's landscape 309)")
     check(Board.keyboardCover(frameHeight: 336, frameMinY: 430, screenHeight: 430) == 0 && Board.keyboardCover(frameHeight: 0, frameMinY: 100, screenHeight: 430) == 0,
           "CONTROL: a frame below the screen (hardware keyboard) or with no height covers nothing")

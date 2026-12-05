@@ -1116,10 +1116,16 @@ enum Board {
         func rows(empty: Bool, now: Date = Date()) {
             if !empty { blankSince = nil } else if blankSince == nil { blankSince = now }
         }
-        // kosmos#9955: a list the keyboard left no height drew no rows for that reason; its blank clock starts again when the
-        // squeeze ends, so only a blank that outlasts it by closedBlankAfter counts.
-        func squeezeEnded(now: Date = Date()) { if blankSince != nil { blankSince = now } }
-        func reset() { shownAt = nil; blankSince = nil; rebuilds = 0 }
+        // kosmos#9955: a list the keyboard left no height draws no rows for that reason. A blank that began during the squeeze
+        // starts its clock again when the squeeze ends, so it counts only if it outlasts the squeeze by closedBlankAfter; a
+        // blank already running when the squeeze began keeps its clock.
+        private var squeezedAt: Date?
+        func squeezeStarted(now: Date = Date()) { squeezedAt = now }
+        func squeezeEnded(now: Date = Date()) {
+            if let blank = blankSince, let squeeze = squeezedAt, blank >= squeeze { blankSince = now }
+            squeezedAt = nil
+        }
+        func reset() { shownAt = nil; blankSince = nil; rebuilds = 0; squeezedAt = nil }
         // Ends the showing. nil when there is nothing to count: not shown, or a chat with no messages. excused: the caller
         // knows why no rows are drawn, so this is not a blank.
         func finish(hasRows: Bool, excused: Bool, app: String, now: Date = Date()) -> [String: Any]? {
