@@ -170,8 +170,9 @@ $FakeDir = $env:KOSMOS_PUBLISH_R2_FAKE_DIR
 if ($FakeDir) { [Console]::Error.WriteLine("publish-r2: TEST TRANSPORT: the bucket is the local directory $FakeDir; nothing is published") }
 $ServedBase = $ServedBase.TrimEnd('/')   # a trailing slash names the same place
 # kosmos#7890: the site's own root, where people fetch the installer (installkosmos.com/setup.ps1, which the site
-# redirects to the bucket). Under a test -ServedBase (which ends in -KeyPrefix) it is that base, so the prefixed copy is read.
-$SiteBase = $ServedBase -creplace '/dist$', ''
+# redirects to the bucket). A -KeyPrefix test run reads its prefixed copy at its own -ServedBase instead: that is a
+# direct read with no redirect, so a self-test does not exercise the site's redirect.
+$SiteBase = if ($KeyPrefix) { $ServedBase } else { 'https://installkosmos.com' }
 if ($ServedBase -cne 'https://installkosmos.com/dist' -and -not $KeyPrefix) { Refuse "-ServedBase is for tests and needs -KeyPrefix; users are served from https://installkosmos.com/dist" }
 if ($KeyPrefix -and $ServedBase -match '^https?://([a-z0-9-]+\.)*installkosmos\.com(/|:|$)' -and -not $FakeDir) { Refuse "-KeyPrefix needs a -ServedBase that serves that prefix; otherwise the checks after writing would read prod's objects" }
 # The served base must END in the prefix it serves (iteration 24), or the checks after writing
@@ -689,12 +690,17 @@ function Get-Served([string] $Name, [switch] $Bucket, [switch] $Site) {
   if ($FakeDir) {
     # Test transport: KOSMOS_PUBLISH_R2_FAKE_SITE_404 names files the SITE answers 404 for (its redirect missing);
     # the bucket's own address still serves them.
-    if (-not $Bucket -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
+    if (-not $Bucket -and -not $Site -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
       return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = "fake-site:$KeyPrefix$Name" }
     }
+    # A -Site read is labelled with the address it stands for, so a test can see which address the promote asked.
+    $label = if ($Site) { "fake-site:$SiteBase/$Name" } else { "fake:$KeyPrefix$Name" }
+    if ($Site -and $env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -and (@($env:KOSMOS_PUBLISH_R2_FAKE_SITE_404 -split ',') -ccontains $Name)) {
+      return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = $label }
+    }
     $p = Join-Path $FakeDir "$KeyPrefix$Name"
-    if (Test-Path -LiteralPath $p -PathType Leaf) { return [pscustomobject]@{ Status = 200; Bytes = [IO.File]::ReadAllBytes($p); Url = "fake:$KeyPrefix$Name" } }
-    return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = "fake:$KeyPrefix$Name" }
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return [pscustomobject]@{ Status = 200; Bytes = [IO.File]::ReadAllBytes($p); Url = $label } }
+    return [pscustomobject]@{ Status = 404; Bytes = [byte[]]@(); Url = $label }
   }
   $url = if ($Bucket) { "$($BucketBase.TrimEnd('/'))/$KeyPrefix$Name" } elseif ($Site) { "$SiteBase/$Name" } else { "$($ServedBase.TrimEnd('/'))/$Name" }
   $req = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Get), $url
@@ -703,7 +709,9 @@ function Get-Served([string] $Name, [switch] $Bucket, [switch] $Site) {
   try {
     $resp = $Http.SendAsync($req).GetAwaiter().GetResult()
     $bytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
-    [pscustomobject]@{ Status = [int]$resp.StatusCode; Bytes = $bytes; Url = $url }
+    # kosmos#7890: name where a redirect ended, so a site that sends people to the wrong object says which.
+    $final = "$($resp.RequestMessage.RequestUri)"
+    [pscustomobject]@{ Status = [int]$resp.StatusCode; Bytes = $bytes; Url = $(if ($final -and $final -cne $url) { "$url (redirected to $final)" } else { $url }) }
   } catch {
     [pscustomobject]@{ Status = 0; Bytes = [byte[]]@(); Url = $url }
   } finally { $req.Dispose() }
@@ -1410,6 +1418,7 @@ if ($null -ne $SetupBytes) {
   [void](Assert-Object "$SetupName.sha256" (Sha256-Bytes $setupSide))
   Assert-Served $SetupName $SetupSha -Bucket
   Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Bucket
+  $script:AfterNote = " (latest-win.json was written: prod points at $ApprovedVersion. $SetupName and its sidecar ARE written and verified at the bucket, but $SiteBase does not serve them: fix the site's redirect for /$SetupName and /$SetupName.sha256, then re-run the full -Promote.)"
   # kosmos#7890: and the address people use, so installer=published means they get these bytes, not only that the
   # bucket holds them. The site redirects both names to the bucket; a missing or wrong redirect is refused here.
   Assert-Served $SetupName $SetupSha -Site
