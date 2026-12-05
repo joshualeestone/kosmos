@@ -64,7 +64,7 @@ async function settle(target, pidBefore, opts = {}) {
           if (dialogRun >= 2) return { at: 'dialog', because: dialog.because, evidence: dialog.evidence };
         } else {
           dialogRun = 0;
-          if (status.composerText(text).ok) {
+          if (status.composerText(status.screenTail(text)).ok) {   // on screen now, not in the scrollback
             if (boxSince === null) boxSince = now();
             if (now() - boxSince >= steady) return { at: 'prompt' };
           } else {
@@ -90,7 +90,7 @@ async function settle(target, pidBefore, opts = {}) {
  */
 function startWords(got) {
   if (got && got.at === 'dialog') {
-    return `It started again, but it stopped before its prompt: ${got.because}. A message sent to it now would answer `
+    return `It started again, but it stopped at a question: ${got.because}. A message sent to it now would answer `
       + 'that question, so answer it in its terminal on the computer it runs on first.';
   }
   if (got && got.at === 'unsure') {

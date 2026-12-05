@@ -341,7 +341,7 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     let r = await run(a, NOTICE, (i) => (i === 0 ? '100' : '200'));
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
-    assert.match(r.body.because, /stopped before its prompt: it is asking whether to keep its old setting/);
+    assert.match(r.body.because, /stopped at a question: it is asking whether to keep its old setting/);
 
     const b = born('srv-sm-9948b'); await switchTo(b, { provider: 'google' });
     r = await run(b, BOX, (i) => (i === 0 ? '100' : '200'));
@@ -375,6 +375,6 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     } finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
-    assert.match(r.body.because, /stopped before its prompt: it is asking whether to keep its old setting/);
+    assert.match(r.body.because, /stopped at a question: it is asking whether to keep its old setting/);
   } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = was; }
 });
