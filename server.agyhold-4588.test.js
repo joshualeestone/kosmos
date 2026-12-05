@@ -416,3 +416,10 @@ test('kosmos#9486: the first-reply send reads fresh once per tick, again on the 
   const threw = make(() => { throw new Error('tmux'); });
   assert.deepEqual(threw('a', 'x', []), { held: true, heldBy: 'unread' });
 });
+
+test('kosmos#9486: the first-reply nudge decides on a per-tick copy of the shared reading, not a blocking safeRoster()', () => {
+  const w = windowAfter('const firstreplyTick = firstreplyNudge.makeTick({');
+  assert.match(w, /roster:\s*async \(\) => \{\s*const r = await sweepRosterWait\(\);\s*return Array\.isArray\(r\) \? r\.slice\(\) : r;\s*\}/,
+    'the decision reading is not an awaited per-tick copy of sweepRosterWait');
+  assert.equal(/roster:\s*\(\) => safeRoster\(\)/.test(w), false, 'the decision read is blocking again');
+});
