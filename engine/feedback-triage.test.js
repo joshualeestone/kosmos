@@ -241,14 +241,14 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Upload broken: nothing in the logs.', 'Export crashes: nothing in the console.',
     'Agent stuck: nothing on screen for ten minutes.', 'Export still failing: no.',
     'Why does export crash? No idea, it just does.',
-    // Review 7: a short gap, or a gap after a clean phrase without a contrast word.
+    // A short gap, or a gap after a clean phrase with no contrast word.
     'Is anything broken? No, but laggy.', 'Is anything broken? No. Sync lags.', 'Any errors? None. Login sluggish.',
     'Is anything broken? No. Everything I touched worked, the colors are ugly and hard to read.',
     'Any errors? None. Everything else worked fine. The sync is flaky on the phone.',
     // Anything after the answer leaves the line as written, so a list of what worked stays a candidate too (the
     // real-store shape): telling it from a gap in unknown words needs words the tool does not have.
     'Anything broken: No. Everything I touched worked: the relays over two channels and this feedback flow.',
-    // Review 6: a clean phrase with a gap after it, in words the tool does not know or after a contrast word.
+    // A clean phrase with a gap after it, in words the tool does not know or after a contrast word.
     'Everything I touched worked, but the colors are ugly and hard to read.',
     'Nothing else is broken. The color of the button is ugly and hard to read.',
     'Is anything broken? No. Everything worked fine, except the board froze.',
@@ -268,27 +268,35 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   assert.match(day.candidates[0].text, /slow to open/);
 });
 
-/* #9949 review 1: a run of spaces after each full stop made the first answered-label pattern backtrack (40 KB: about 5 s,
-   against 0 ms before it). Compared with the same length of letters in CPU time, least of five, as engine/instructionadds
-   does (#9527), so a slow machine cannot cross it: the bad pattern was hundreds of times the letters, the line is four. */
-test('#9949: a long run of spaces, or of answered labels, costs about what the same length of letters does', () => {
+/* #9949: a run of spaces after each full stop once made the answered-label pattern backtrack (40 KB: about 5 s). Compared
+   with the same length of letters in CPU time, least of five, as engine/instructionadds does (#9527). */
+test('#9949: a long run of spaces costs about what the same length of letters does', () => {
   const t = require('./feedback-triage');
-  const least = (text) => {
-    let min = Infinity;
-    for (let i = 0; i < 5; i += 1) {
-      const a = process.cpuUsage();
-      t.classify(text);
-      const b = process.cpuUsage(a);
-      min = Math.min(min, (b.user + b.system) / 1000);
-    }
-    return min;
-  };
-  const letters = ('.' + 'y'.repeat(200)).repeat(200), l = Math.max(16, least(letters));
-  for (const [what, text] of [['spaces', ('.' + ' '.repeat(200)).repeat(200)], ['answered labels', 'Any errors? None. '.repeat(2240)]]) {
-    const s = least(text);
-    assert.ok(s < 4 * l, what + ' cost ' + s.toFixed(1) + ' ms of work, the same length of letters ' + l.toFixed(1) + ' ms');
-  }
+  const letters = Math.max(16, leastCpuMs(() => t.classify(('.' + 'y'.repeat(200)).repeat(200))));
+  const spaces = leastCpuMs(() => t.classify(('.' + ' '.repeat(200)).repeat(200)));
+  assert.ok(spaces < 4 * letters, 'spaces cost ' + spaces.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
 });
+
+/* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
+   Twice the chain must cost under three times as much (linear is about two, quadratic about four), which holds on a
+   machine of any speed. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that. */
+test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
+  const t = require('./feedback-triage');
+  const one = Math.max(16, leastCpuMs(() => t.classify('Any errors? None. '.repeat(2240))));
+  const two = leastCpuMs(() => t.classify('Any errors? None. '.repeat(4480)));
+  assert.ok(two < 3 * one, 'a chain twice as long cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
+});
+
+function leastCpuMs(fn) {
+  let min = Infinity;
+  for (let i = 0; i < 5; i += 1) {
+    const a = process.cpuUsage();
+    fn();
+    const b = process.cpuUsage(a);
+    min = Math.min(min, (b.user + b.system) / 1000);
+  }
+  return min;
+}
 
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
   const t = require('./feedback-triage');
