@@ -53,3 +53,8 @@ it. Two web tests (a mutant without the new visibility term turns the first red)
   retire turns it red).
 - NIT (accepted): a 200 ok with no line of its own no longer counts as a set-aside line.
 - NIT (accepted): the failed-press check now starts from a held flag, so a press that forgot to clear it fails.
+
+### Round 5 (Sonnet, blind, whole branch): no issues; one NIT declined; converged
+- NIT (declined): a view moving straight from one company to another would keep the hold. A computer is in one
+  company at a time, and leaving one paints the non-company view (plusAdminKeyMaybe(false)), which retires it; the
+  press-line hold has the same, older exposure.
