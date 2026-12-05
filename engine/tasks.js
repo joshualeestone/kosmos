@@ -1463,6 +1463,11 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            (builtInputSinceOf, a declaration further down). Then marking it built again is the builder's answer to that
            input, so it is recorded as any changed mark is: builtAt restamps (which clears the row's "New input") and
            the usual built row is written. The transcript is read only here, in the identical case. */
+        /* Review 5: never for a wait-only correction (`correction`, kosmos#8934: the builder's own mark with only a wait
+           value, which borrows the stored note). Repeating the wait already set is not marking the work built again,
+           so it stays the no-op it was, as a correction that CHANGES the wait keeps builtAt below: neither clears
+           "New input", whatever value was typed. The transcript is not read for it. */
+        if (correction) { same = true; changed = t; throw NO_WRITE; }
         let inputSince = null;
         try { inputSince = builtInputSinceOf(t, taskchat.read(projectId, t.number) || []); } catch { inputSince = null; }
         if (!inputSince) { same = true; changed = t; throw NO_WRITE; }
@@ -3385,8 +3390,8 @@ function lastActivityOf(projectId, task, readAlready) {
  * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). Marking it built
  * again clears this by itself: a mark that changes anything but what it waits on restamps `builtAt`, and the same mark
  * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). The one exception:
- * a mark that changes ONLY what it waits on (a wait-only correction, kosmos#8934) keeps `builtAt` and so does not
- * clear this; the builder's next mark does. Nothing else
+ * the builder's mark with ONLY a wait value (a wait-only correction, kosmos#8934) keeps `builtAt` and so does not
+ * clear this, whether it changes the wait or repeats the one already set; the builder's next plain mark does. Nothing else
  * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
  *
  * Only input the board can prove did not come from the builder counts, and the builder is the LATEST marker only: the

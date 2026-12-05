@@ -304,6 +304,48 @@ test('end to end: the same mark again, after new input, is recorded and clears i
   assert.equal('sameAgain' in fresh, false, 'a changed mark was called the same mark again');
 });
 
+/* Review 5: the builder's mark with ONLY a wait value (a correction, kosmos#8934) is never the same mark again, whether
+   the value repeats the wait already set or changes it. Neither restamps the mark, so neither clears new input. */
+test('end to end: a wait-only correction with new input present never clears it, same wait or changed; a plain same mark does', () => {
+  const builtRows = (id, n) => taskchat.read(id, n).filter((e) => e.kind === 'built').length;
+  const start = () => {
+    const p = projects.create({ name: 'Built input ' + Math.random().toString(36).slice(2), agents: ['rex', 'april'] });
+    const n = tasks.create(p.id, { sentence: 'Ship the thing', who: 'rex' }).number;
+    assert.equal(tasks.setBuilt(p.id, n, { by: 'rex', note: 'first cut', waitingOn: 'person' }).ok, true);
+    pause(3);
+    tasks.say(p.id, n, 'please also cover the phone', { person: true });
+    pause(3);
+    return { id: p.id, n, markAt: stored(p.id, n).builtAt, rows: builtRows(p.id, n), input: live(p.id, n) };
+  };
+  // (a) the same wait again: nothing is written, and the row stays lit.
+  const a = start();
+  assert.ok(a.input, 'premise: the message lit it');
+  const same = tasks.setBuilt(a.id, a.n, { by: 'rex', waitingOn: 'person' });
+  assert.equal(same.ok, true);
+  assert.equal(same.changed, false, 'repeating the wait already set was recorded: ' + JSON.stringify({ sameAgain: same.sameAgain, waitsOnly: same.waitsOnly }));
+  assert.equal('sameAgain' in same, false);
+  assert.equal(stored(a.id, a.n).builtAt, a.markAt, 'repeating the wait moved builtAt');
+  assert.equal(builtRows(a.id, a.n), a.rows, 'repeating the wait wrote a built row');
+  assert.equal(live(a.id, a.n), a.input, 'repeating the wait cleared the new input');
+  // (b) a changed wait: a wait-only change as before this card, and the row stays lit.
+  const b = start();
+  const moved = tasks.setBuilt(b.id, b.n, { by: 'rex', waitingOn: 'review' });
+  assert.equal(moved.changed, true);
+  assert.equal(moved.waitsOnly, true, 'a changed wait was not a wait-only change');
+  assert.equal('sameAgain' in moved, false);
+  assert.equal(stored(b.id, b.n).builtWaitingOn, 'review');
+  assert.equal(stored(b.id, b.n).builtAt, b.markAt, 'a changed wait moved builtAt');
+  assert.equal(builtRows(b.id, b.n), b.rows);
+  assert.equal(live(b.id, b.n), b.input, 'a changed wait cleared the new input');
+  // CONTROL: the builder's plain identical mark (its note, no wait value) with the same input is recorded and clears it.
+  const c = start();
+  const plain = tasks.setBuilt(c.id, c.n, { by: 'rex', note: 'first cut' });
+  assert.equal(plain.sameAgain, true, 'CONTROL: the plain same mark was not recorded: ' + JSON.stringify({ changed: plain.changed, waitsOnly: plain.waitsOnly }));
+  assert.ok(Date.parse(stored(c.id, c.n).builtAt) > Date.parse(c.markAt));
+  assert.equal(stored(c.id, c.n).builtWaitingOn, 'person', 'the plain mark kept the wait');
+  assert.equal(live(c.id, c.n), null);
+});
+
 test('end to end: the person sets, changes and clears the done-when checks after the mark; the builder\'s own change does not count', () => {
   const { id, n } = freshBuilt();
   tasks.setDoneWhen(id, n, ['It opens on a phone'], { by: 'rex' });
