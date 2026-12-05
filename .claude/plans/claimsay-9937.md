@@ -90,3 +90,7 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 6 | Opus | NIT: the Mac waits on an open empty pipe | DUPLICATE of round 5 |
 | 6 | Opus | NIT: the usage line has no placeholder after --say | NO CHANGE: the bracketed text names it |
 | 6 | Opus | CONVENTION: a stale test comment | FIXED |
+| 7 | Sonnet | WARNING: a failed post's own lines ("not sent; saved at", a queued wrong-world post) sit before the claim's look-first line | NO CHANGE: the look-first line governs either way, never a duplicate path (the reviewer agrees); the round-3 decision |
+| 7 | Sonnet | WARNING: escaped JSON over 6 MB is refused after the claim | NO CHANGE: the claim line is shown; a 6 MB "taking it" message is not a real case |
+| 7 | Sonnet | NIT: the guide does not name PowerShell | NO CHANGE: the same line names the words form, and the Windows refusal says so |
+| 7 | Sonnet | NIT: the post is plain, not --in-reply-to | NO CHANGE: the plan's choice, kept visible here |
