@@ -510,6 +510,9 @@ function tmuxAsync(args) {
    test away from it otherwise). */
 function tmuxExecAsync(args) {
   return new Promise((resolve) => {
+    /* Review 1: execFile throws synchronously on some arguments (a NUL byte, a non-string); tmux() catches the same
+       throw as "never started", so this does too, rather than rejecting. */
+    try {
     execFile(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }, (e, stdout, stderr) => {
       if (!e) { resolve({ ran: true, spawnFailed: false, status: 0, out: stdout || '', err: '' }); return; }
       const code = typeof e.code === 'number' ? e.code : null;
@@ -521,6 +524,9 @@ function tmuxExecAsync(args) {
         err: (stderr && String(stderr)) || '',
       });
     });
+    } catch (e) {
+      resolve({ ran: false, spawnFailed: spawnFailure(e), status: null, out: '', err: String((e && e.message) || '') });
+    }
   });
 }
 

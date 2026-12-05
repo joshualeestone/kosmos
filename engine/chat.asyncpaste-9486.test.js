@@ -51,7 +51,7 @@ test('kosmos#9486 slice 15: the async paste sends the same calls and decides the
   assert.equal(f3.pastedAny, true, 'CONTROL: a failure after a landed chunk did not say part of it landed');
 });
 
-test('kosmos#9486 slice 15: the real call answers in tmux()\'s shape (ran, refused, never started)', { skip: SKIP_POSIX }, async () => {
+test('kosmos#9486 slice 15: the real call answers in tmux()\'s shape (ran, refused, never started, timed out)', { skip: SKIP_POSIX, timeout: 20000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asyncpaste-9486-'));
   const bin = path.join(dir, 'tmux');
   fs.writeFileSync(bin, '#!/bin/sh\ncase "$1" in refuse) echo nope >&2; exit 1 ;; esac\nprintf ok\nexit 0\n', { mode: 0o755 });
@@ -62,6 +62,15 @@ test('kosmos#9486 slice 15: the real call answers in tmux()\'s shape (ran, refus
     const refused = await tmuxExecAsync(['refuse']);
     assert.equal(refused.ran, true); assert.equal(refused.status, 1); assert.equal(refused.spawnFailed, false);
     assert.match(refused.err, /nope/);
+    // Review 1: an argument execFile refuses outright (a NUL byte) is "never started", as tmux() reads the same throw.
+    const nul = await tmuxExecAsync(['set-buffer', '--', 'a\u0000b']);
+    assert.equal(nul.ran, false); assert.equal(nul.spawnFailed, true, 'a refused argument rejected or read as "did not answer"');
+    // Review 1 NIT: a timeout is "ran, did not answer" (UNCONFIRMED), never "never started".
+    const slow = path.join(dir, 'slow-tmux');
+    fs.writeFileSync(slow, '#!/bin/sh\nsleep 7\n', { mode: 0o755 });
+    process.env.AGENT_WORKFORCE_TMUX_BIN = slow;
+    const late = await tmuxExecAsync(['list-sessions']);
+    assert.equal(late.ran, false); assert.equal(late.spawnFailed, false, 'a timed-out call read as never started (re-sending would double it)');
     process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(dir, 'no-such-tmux');
     const gone = await tmuxExecAsync(['list-sessions']);
     assert.equal(gone.ran, false); assert.equal(gone.spawnFailed, true, 'a tmux that never started read as "did not answer"');
