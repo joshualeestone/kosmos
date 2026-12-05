@@ -12,7 +12,8 @@ Lines written the usual way ("Nothing is broken", "No bugs today") were already 
 ## Decision
 Rewrite the answered span to "nothing wrong" before classifying only when (a) the label is made of a closed set of
 words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
-(c) nothing comes before the label, and nothing follows the answer but scope words or another such answered
+(c) nothing comes before the label or follows the answer but scope or all-clear words (today, so far, all good,
+thanks) or another such answered
 question. Every other item scores exactly as on main.
 
 Rejected, in the order tried:

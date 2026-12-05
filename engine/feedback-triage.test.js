@@ -213,7 +213,7 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken? Nothing that I hit today.',
     'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
     'What broke today? Nothing.', 'Is anything broken or wrong? No.', 'Have you seen any crashes? No.',
-    'Any errors? None. Any crashes? No.',
+    'Any errors? None. Any crashes? No.', 'Is anything broken? No. All good.', 'Is anything broken? No, everything is fine. Thanks!',
   ];
   for (const l of below) {
     const c = t.classify(l);

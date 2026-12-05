@@ -130,8 +130,10 @@ const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error'
 const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
   'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
-/** Content words allowed after the answer (stop-words are already gone): "None so far.", "Nothing that I hit today." */
-const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing']);
+/** Content words allowed around the answer (stop-words are already gone): "None so far.", "Nothing that I hit today.",
+ *  "No. All good, thanks!". None of them can carry a report of their own. */
+const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing',
+  'all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'everything', 'works', 'worked']);
 const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
@@ -258,7 +260,12 @@ function isFormQuestion(item) {
  * carry their reasons so a reviewer can override; nothing is dropped silently.
  */
 function classify(rawItem) {
-  const item = rewriteAnsweredLabels(rawItem);   // kosmos#9949: "Is anything broken? No." reads as "nothing wrong."
+  const raw = String(rawItem == null ? '' : rawItem);
+  const item = rewriteAnsweredLabels(raw);   // kosmos#9949: "Is anything broken? No." reads as "nothing wrong."
+  if (item !== raw) {
+    // Rewritten only when the item is nothing but such answers and scope words: a clean report, whatever its length.
+    return { score: 0, reasons: ['reports that nothing was wrong'] };
+  }
   const norm = normalize(item);
   const words = norm ? norm.split(' ') : [];
   const content = [...tokens(item)];
