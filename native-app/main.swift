@@ -2430,8 +2430,13 @@ final class VoiceBridge: NSObject, WKScriptMessageHandler {
         activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.recheckAfterSettings()
         }
+        VoiceBridge.live.add(self)
     }
     deinit { if let o = activeObserver { NotificationCenter.default.removeObserver(o) } }
+    /// kosmos#10116 review 3: the app's own word on dictation, whatever version the page it shows is: the microphone is
+    /// running or about to. A restart onto an update waits for it.
+    private static let live = NSHashTable<VoiceBridge>.weakObjects()
+    static var anyListening: Bool { live.allObjects.contains { $0.engine != nil || $0.pending } }
 
     /// #5481: the exact System Settings pane for a denied permission, or nil for anything else (a WHITELIST: the page
     /// names a pane, never a URL). PURE, so --kosmos-app-voice-selftest drives it.
@@ -4176,8 +4181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                also restarts onto it by itself, but only once the person is away (connectRestartStep). This overturns
                "never restart unasked" (#4382), which assumed a restart here would cut a person off: on a connect computer
                nothing runs here, and the page says whether anything would be lost. */
-            showInstalledOffer(v)
             startConnectRestart(to: v)
+            showInstalledOffer(v)
         case .unknown where asked:
             // The person pressed Update and the release host could not be reached: say so, keep the offer.
             showUpdateOffer(offeredUpdate, note: "Kosmos could not reach its update server. Check your internet connection and try again.")
@@ -4192,8 +4197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                    && Self.freshAppURL(theirs: v) != nil:
             // What is on disk is newer than what is running, and an app carrying it is there: an install this app
             // did not see finish (another run of it started it, or a relaunch failed). Offer the Restart.
-            showInstalledOffer(v)
             startConnectRestart(to: v)   // kosmos#10116: and restart onto it once the person is away
+            showInstalledOffer(v)
         case .current, .board, .refused:
             // A later look finds the installed version current; an installed update still waits for Restart.
             if let v = installedUpdate { showInstalledOffer(v) } else { showUpdateOffer(nil) }
@@ -4203,16 +4208,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The bar and the menu item, once a new version is installed and waits for a restart.
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
-        showUpdateOffer(v, note: "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or press Restart now.", installed: true)
+        // review 3: the self-restart is promised only while its loop runs for this version.
+        let note = connectRestartFor == v
+            ? "Kosmos \(v) is installed. Kosmos can restart onto it by itself while you are away, or press Restart now."
+            : "Kosmos \(v) is installed. Restart Kosmos to start using it."
+        showUpdateOffer(v, note: note, installed: true)
     }
 
     /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
     private var connectRestartFor: String?
 
+    /// review 3: the window the person put away: hidden (closed while Kosmos stays running) or in the Dock.
+    private var connectWindowPutAway: Bool { guard let w = window else { return true }; return !w.isVisible || w.isMiniaturized }
+
     private func startConnectRestart(to v: String) {
         guard computerMode == .connect, connectRestartFor != v else { return }
+        /* review 3 (#1182): this process is the one a restart came back to, at the version it started from. Restarting again
+           cannot help and would repeat every few minutes, so only the offer stays. */
+        if let came = relaunchedAtVersion, came == runningAppVersion() {
+            logLine("#10116: this app came back from a restart at \(came); \(v) is offered, not restarted onto")
+            return
+        }
         connectRestartFor = v
-        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s and the page says nothing would be lost")
+        logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
     }
 
@@ -4230,7 +4248,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let idle = Self.systemIdleSeconds()
         // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
         if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
-                                   downloading: !downloadsInFlight.isEmpty) == .wait { again(); return }
+                                   downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
+                                   hidden: connectWindowPutAway) == .wait { again(); return }
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4244,7 +4263,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let target = Self.freshAppURL(theirs: v)
             let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: Self.systemIdleSeconds(),
                                                dialogOpen: self.ownDialogOpen, front: NSApp.isActive,
-                                               downloading: !self.downloadsInFlight.isEmpty)
+                                               downloading: !self.downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
+                                               hidden: self.connectWindowPutAway)
             guard step == .relaunchNow, let target else { again(); return }
             if let back = Self.connectReturnURL(web.url) {
                 UserDefaults.standard.set(["url": back, "at": Date().timeIntervalSince1970,
@@ -6677,11 +6697,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let connectRestartIdle: TimeInterval = 120
     static let connectRestartPoll: TimeInterval = 30
     static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool,
-                                   front: Bool = false, downloading: Bool = false) -> RelaunchStep {
+                                   front: Bool = false, downloading: Bool = false, listening: Bool = false,
+                                   hidden: Bool = false) -> RelaunchStep {
         /* review 2: with Kosmos in front the person may be reading a long thread without touching anything, so the wait is
            #9901's attended time (5 minutes), not 2; and a download of the app's own is never cut off. */
         let quiet = front ? max(connectRestartIdle, relaunchWhatsNewAttended) : connectRestartIdle
-        guard freshFound, !dialogOpen, !downloading, idleSeconds >= quiet else { return .wait }
+        /* review 3: dictation by the app's own word (an older page may not hold for it), and a window the person put away
+           (closed while Kosmos stays running, or minimised) is not brought back by an unattended restart: it waits until shown. */
+        guard freshFound, !dialogOpen, !downloading, !listening, !hidden, idleSeconds >= quiet else { return .wait }
         return page == .safe ? .relaunchNow : .wait
     }
     /* kosmos#10116: where the new window opens after such a restart, so the person comes back to the conversation they had
@@ -7085,6 +7108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                         return
                     }
                 }
+                // kosmos#10116 review 3: no loop runs for it now, so the bar stops promising a restart by itself.
+                if self.computerMode == .connect, self.installedUpdate == theirs { self.showInstalledOffer(theirs) }
                 let f = NSAlert()
                 f.messageText = "Kosmos could not open a new window"
                 f.informativeText = "This window is still working and still on version \(mine). "
@@ -10744,6 +10769,14 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     idleF(299, front: true, downloading: false, .wait, "#10116 review 2: Kosmos in front, still 4 min 59 s: maybe reading, wait")
     idleF(300, front: true, downloading: false, .relaunchNow, "#10116 review 2: Kosmos in front, 5 min untouched: restart")
     idleF(9999, front: false, downloading: true, .wait, "#10116 review 2: a download of the app's own is running: wait")
+    ran += 2
+    for (got, why) in [(AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, listening: true),
+                        "#10116 review 3: the app's microphone is on (an older page may not say so): wait"),
+                       (AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, hidden: true),
+                        "#10116 review 3: the window was put away: an unattended restart would bring it back, wait")] {
+        if got != .wait { bad += 1 }
+        print((got == .wait ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
+    }
     idle(false, .safe, 9999, false, .wait, "#10116: no app on disk carries it: wait")
     for (pg, name) in [(AppDelegate.PageSays.wouldLose, "would lose"), (.cannotTell, "cannot tell"), (.noReply, "no reply"),
                        (.hold, "hold"), (.holdWhatsNew, "What's New")] {
@@ -10775,7 +10808,7 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
     start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
     start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
-    let expected = 51
+    let expected = 53
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
