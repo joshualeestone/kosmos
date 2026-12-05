@@ -8852,12 +8852,11 @@ async function switchSettled(watch, back) {
   if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
   try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
 }
-/* kosmos#9948: whether the switch watch applies to this agent's runner: Claude Code, or a job that names none. */
 /* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
    it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
    gives a request 15 s of silence (BoardClient+App.swift), so it would read a watched switch as no answer at all. */
 function switchWatchWanted(body) { return !!(body && body.watch === true); }
-/* Fails closed (review round 11): a job that cannot be read, or is absent, is not taken for Claude Code; the switch then
+/* kosmos#9948: whether the switch watch applies to this agent's runner. Fails closed: a job that cannot be read, or is absent, is not taken for Claude Code; the switch then
    keeps the old words, as for any other runner. A job naming no runner is the historical Claude default. */
 function runsClaudeCode(name) {
   let job = null;
@@ -13360,7 +13359,7 @@ const server = http.createServer(async (req, res) => {
             provider: wrote.provider,
             restarted: ok,   // #5091: the page repaints Runs on from this, not from a sentence
             ...(pickedModel ? { model: pickedModel } : {}),   // #5429 review 2: the model was still written; say so
-            ...(settled ? { reached: settled.at } : {}),   // kosmos#9948 round 8: the watch ran, so its answer is sent here too
+            ...(settled ? { reached: settled.at } : {}),   // kosmos#9948: the watch ran, so its answer is sent here too
             because: wrote.because + (pickedModel && pickedModel.label ? ' It runs on ' + pickedModel.label + '.' : '') + modelMissWords + ' '
               /* #7467: when it did restart, the same conversation and notes sentences as the ordinary result (a Codex,
                  Gemini or Grok agent switched to Claude this way starts a new conversation); none when it keeps its own. */

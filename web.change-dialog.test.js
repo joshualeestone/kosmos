@@ -112,7 +112,7 @@ test('kosmos#9948: no wake hello unless the engine saw the prompt (or did not wa
   }
 });
 
-test('kosmos#9948 round 4: a "write handoff, then switch" that stops at a dialog says the handoff is still to be read', async () => {
+test('kosmos#9948: a "write handoff, then switch" that stops at a dialog says the handoff is still to be read', async () => {
   const script = page.scriptOf(CURRENT_PAGE);
   const fn = lift(script, 'async function changeProviderNow(');
   assert.match(fn, /const handoffLeft = \(!greet && restarted && how && how\.viaAlt\)/, 'the handoff line is not decided by greet and viaAlt');
