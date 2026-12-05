@@ -1,7 +1,7 @@
 # kosmos#8046 slice 3: the native chat, on an emulator
 
-Retaken 2026-12-05 after review round 7 (the build of commit 834d1f6f2a plus that round's changes, committed with them; rounds 8 to 27 were checked
-against these four states by reading their diffs, not retaken: none changes what these states draw), on a read-only boot of the `moto-g-play-2024-api35` AVD (port 5590, never kosmos718), from the debug
+Retaken 2026-12-05 after review round 7 (the build of commit 834d1f6f2a plus that round's changes, committed with them; the build of commit 43a9282ca4,
+after review round 28, drew all eight again and matched them pixel for pixel below the status bar, the loading dots aside), on a read-only boot of the `moto-g-play-2024-api35` AVD (port 5590, never kosmos718), from the debug
 build's `ChatFixtureActivity`, which draws `ChatScreen` over fixed rows (no Mac involved):
 
     adb shell am start -n io.kosmos.app/.chat.ChatFixtureActivity --es show <conversation|empty|loading|failed>
