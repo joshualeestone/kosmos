@@ -263,10 +263,9 @@ test('#8734 item 3: the Windows CLI says the refusal in the board\'s words', asy
   assert.equal(isClosed(n), false);
 });
 
-/* kosmos#10147: a task marked built only because it turned out not to be needed has a way to close apart from done: a
-   refusal over a built mark alone names --replaced-by, which closes it as replaced and works over any built mark (the
+/* kosmos#10147: a refusal over a built mark alone names --replaced-by, which is not refused over any built mark (the
    agent's own, another agent's, the person's). A met check or a recorded run is real work: no such way is named. */
-test('#10147: a built task refused never-run is pointed at --replaced-by, and that closes it as replaced, not done', async () => {
+test('#10147: a built task refused never-run is pointed at --replaced-by, and following it closes the task as replaced', async () => {
   const close = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(pid)}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const cover = newTask('The older task that covers it');
   const way = /was marked built, so it ran: it cannot be closed as never run\. Close it without --not-run if the work was done, or with --replaced-by <task-number> if another task covers it$/;

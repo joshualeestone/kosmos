@@ -16,7 +16,7 @@ ruling out the card's case (older work already covered it). So an agent marked i
 ## Change
 - engine/projects.js: two lines in the tasks part of the managed block, after the built lines.
 - install/kosmos and tools/windows/kosmos-cli.js: `--replaced-by` help says "another task, older or newer, covers it";
-  `--not-run` adds "(withdrawn: never needed)".
+  `--not-run` adds "(for example withdrawn)".
 - engine/tasks.test.js: three assertions on the taught lines.
 - engine/tasks.js: `--not-run` on an open task refused only for a built mark now also names `--replaced-by <task-number>`
   ("if another task covers it"). Before, the refusal pointed only at a plain close, which reads as done. The replaced path
@@ -31,6 +31,10 @@ ruling out the card's case (older work already covered it). So an agent marked i
 A task never needed that no other task covers, already marked built, still has no clean close: --not-run is refused
 and a plain close reads as done. After this change agents are taught not to mark such a task built, so that case should
 not arise; if it does, the person-side control (below) or a reasoned clear is the answer, not this refusal.
+
+A built task closed with --replaced-by reads Replaced on its own row, but #8736 counts it as done, then superseded: a
+parent's done-count and the person's digest count it as finished. Only a task never marked built and then replaced (or
+closed --not-run) counts as not run. That is why the taught line says not to mark such a task built.
 
 Also: that the reporting agent missed the states because nobody taught them, not because the board's task page lacks a way
 for a PERSON to close a task as replaced or not run. The card's "on the task page" half is not touched here.
