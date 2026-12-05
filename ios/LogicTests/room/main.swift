@@ -118,6 +118,10 @@ let overlapPage = Board.RoomPage(rows: Array(rows.suffix(3)), olderCount: 7, old
 let kept = Board.refreshRoom(rows, older: (2, "c-old"), page: overlapPage)
 check(kept.rows.count == rows.count && kept.older.cursor == "c-old", "CONTROL: an overlapping page merges and the older cursor stays")
 check(Board.refreshRoom(nil, older: nil, page: away).older.cursor == "2026-10-22T16:00:00.000Z|0", "a first read takes the page's cursor")
+check(Board.roomRowsDropped(before: rows, after: gap.rows), "kosmos#9644 slice 2: a page that replaced the rows shown is a drop, for the new list")
+check(!Board.roomRowsDropped(before: rows, after: kept.rows), "CONTROL: an overlapping page that only adds is not a drop")
+check(!Board.roomRowsDropped(before: nil, after: gap.rows) && !Board.roomRowsDropped(before: [], after: gap.rows), "CONTROL: a first read is not a drop")
+check(Board.roomRowsDropped(before: rows, after: Array(rows.dropFirst())), "the first rows archived is a drop")
 
 section("rows above the newest page stay current")
 let silentPage = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m3","text":"x","at":"2026-10-22T15:03:00.000Z"},{"kind":"post","id":"m4","text":"y","at":"2026-10-22T15:04:00.000Z"}],"unanswered":{},"olderCount":2,"olderCursor":"c"}"#.utf8), names: names)!

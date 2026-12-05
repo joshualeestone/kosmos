@@ -1219,7 +1219,7 @@ struct RoomView: View {
             case "end": return AnyView(Color.clear.frame(height: 8).accessibilityHidden(true))
             default: return AnyView(EmptyView())   // an id with no cell draws nothing, never a gap
             }
-        }, newest: roomNewest, landing: roomLandings, atEnd: { now in
+        }, newest: roomNewest, dropped: store.dropped[project.id] ?? 0, landing: roomLandings, atEnd: { now in   // dropped: kosmos#9644 slice 2
             atBottom = now; endShown = now; holdAtEnd = now
             if now && !rows.isEmpty { settledAtBottom = true }
         }, atTop: { now in
