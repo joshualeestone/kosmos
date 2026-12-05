@@ -142,7 +142,31 @@ function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f
   return null;
 }
 
-function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now } = {}) {
+/* Review 7: whether the entry the default row reads EXISTS: true, false (proven absent), or null (cannot tell). The
+ * date read returns null for a missing entry, a timed-out dialog and a denied read alike, so dropping the default on
+ * that null was a false ok when the read failed. Only a proven absence drops it. On macOS this reads the item's
+ * attributes only (`security find-generic-password -s` without -w: no secret, no ACL), with the same 5 s cap; exit 44
+ * is "could not be found". Measured on the fleet Mac 12-05: 25 ms present (exit 0), 29 ms absent (exit 44), no
+ * dialog. Its output (the item's attributes) is discarded. Off macOS: the credentials file the read would use. */
+function entryExistsDefault(ccd, { platform = process.platform } = {}) {
+  const service = le.serviceNameFor(ccd);
+  if (platform === 'darwin') {
+    try {
+      require('child_process').execFileSync('security', ['find-generic-password', '-s', service], { timeout: 5000, stdio: 'ignore' });
+      return true;
+    } catch (e) {
+      return e && e.status === 44 ? false : null;
+    }
+  }
+  const path = require('path');
+  const dir = ccd || path.join(require('os').homedir(), '.claude');
+  try { require('fs').lstatSync(path.join(dir, '.credentials.json')); return true; } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+}
+
+function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now, entryExists } = {}) {
+  // A caller with a stand-in readCred (a test) never reaches the real keychain through entryExists either: without
+  // its own entryExists, absence cannot be proven there and the row is kept.
+  const exists = entryExists || (readCred ? () => null : entryExistsDefault);
   const accounts = [];
   for (const r of rows) {
     if (r.pinUnknown) {   // review 5: which entry agents read is unknown, so no date can be called theirs
@@ -157,7 +181,7 @@ function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, read
     let at = times.refreshExpiresAt;
     if (at != null && (at < 0 || at > MAX_DATE_MS)) at = null;   // review 2: 1e300 threw and hid every other row
     if (at == null) {
-      if (r.dropIfUnreadable) continue;
+      if (r.dropIfUnreadable && exists(r.ccd) === false) continue;   // only a proven absence (review 7)
       accounts.push({ account: r.account, isDefault: r.isDefault, endsAt: null, daysLeft: null, state: 'unreadable', readMs });
       continue;
     }
@@ -199,11 +223,11 @@ function parseArgs(argv) {
 /* out, err, list and readCred are seams (a test must never read the real keychain: on macOS loginexpiry reads it
  * even under node --test). */
 function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t), list = () => require('./accounts').list(),
-  pinned = pinnedDefault, readCred, now, realHome } = {}) {
+  pinned = pinnedDefault, readCred, now, realHome, entryExists } = {}) {
   let opts;
   try { opts = parseArgs(argv); } catch (e) { err('signin-dates: ' + e.message); err('usage: signindates.js [--json] [--warn-days N]   (N 0 to 60, default 3)'); return 64; }
   let report;
-  try { report = readSigninDates({ rows: rowsToRead(list(), { pinned: pinned(), ...(realHome !== undefined ? { realHome } : {}) }), warnDays: opts.warnDays, readCred, ...(now != null ? { now } : {}) }); } catch (e) {
+  try { report = readSigninDates({ rows: rowsToRead(list(), { pinned: pinned(), ...(realHome !== undefined ? { realHome } : {}) }), warnDays: opts.warnDays, readCred, entryExists, ...(now != null ? { now } : {}) }); } catch (e) {
     err('signin-dates: could not read the accounts (' + String((e && e.code) || 'error') + ')');   // never e.message: it can hold a path
     return 2;
   }
@@ -215,4 +239,4 @@ function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t)
  *   ~/.local/share/kosmos/runtime/bin/node ~/.local/share/kosmos/app/engine/signindates.js --json */
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { rowsToRead, readSigninDates, exitCodeFor, textOf, parseArgs, main, pinnedDefault };
+module.exports = { rowsToRead, readSigninDates, exitCodeFor, textOf, parseArgs, main, pinnedDefault, entryExistsDefault };
