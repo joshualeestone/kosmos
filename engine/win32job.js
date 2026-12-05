@@ -116,11 +116,15 @@ let runFn = null;
  * unaffected either way.
  */
 const TASK_SPEC_CACHE = new Map();
-/* kosmos#9403 review 4: moves on every forget (and the runner swap's clear), so an async read in flight across a
-   re-registration does not remember the definition it read before the /Create (cachedTaskSpecAsync). */
-let SPEC_GENERATION = 0;
+/* kosmos#9403 review 4: moves on every forget, so an async read in flight across a re-registration does not remember the
+   definition it read before it (cachedTaskSpecAsync). Per task (review 5: one shared counter let any other agent's
+   forget drop this one's read), plus one for the runner swap's whole-cache clear. */
+const SPEC_GENERATION = new Map();
+let SPEC_CLEARS = 0;
+const specGeneration = (tn) => SPEC_CLEARS + ':' + (SPEC_GENERATION.get(tn) || 0);
 function forgetTaskSpec(name, worldId) {
-  SPEC_GENERATION += 1;
+  const tn = taskName(name, worldId);
+  SPEC_GENERATION.set(tn, (SPEC_GENERATION.get(tn) || 0) + 1);
   TASK_SPEC_CACHE.delete(taskName(name, worldId));
   SWITCH_SEEN.delete(taskName(name, worldId));   // kosmos#8417: switchedOffNames' remembered switch, the same rule
 }
@@ -147,7 +151,7 @@ function rememberTaskSpec(name, worldId, answer) {
 function setRunner(fn) {
   runFn = typeof fn === 'function' ? fn : null;
   TASK_SPEC_CACHE.clear();
-  SPEC_GENERATION += 1;
+  SPEC_CLEARS += 1;
   PRESENCE_MEMO.clear();
   READS_GENERATION += 1;   // kosmos#9403: a read in flight across a seam reset is not stored after it
   FOLDER_MEMO.at = null;
@@ -1443,11 +1447,11 @@ async function cachedTaskSpecAsync(name, worldId) {
   const tn = taskName(name, worldId);
   const remembered = TASK_SPEC_CACHE.get(tn);
   if (remembered) return remembered;
-  const generation = SPEC_GENERATION;
+  const generation = specGeneration(tn);
   const answer = taskSpec(name, worldId, taskXmlFromQuery(await runAsync(['/Query', '/TN', tn, '/XML'])));
   const now = TASK_SPEC_CACHE.get(tn);
   if (now) return now;
-  return generation === SPEC_GENERATION ? rememberTaskSpec(name, worldId, answer) : answer;
+  return generation === specGeneration(tn) ? rememberTaskSpec(name, worldId, answer) : answer;
 }
 
 /* What a task's definition means when it says nothing about whether it is switched
