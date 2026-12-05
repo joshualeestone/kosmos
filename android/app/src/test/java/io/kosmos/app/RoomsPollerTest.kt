@@ -466,6 +466,7 @@ class RoomsPollerTest {
         assertTrue("an answer that is not one of the door's", io.kosmos.app.rooms.roomsPressStillOwes("null"))
     }
 
+    /** The pure decision only; MainActivity feeds it webView.url when a native list's cover changes (not tested here). */
     @Test fun aRoomOpenedOnTheBoardBeforeTheListCoveredItIsMovedOff() {
         val room = "https://studio.kosmosplus.com/?tab=projects&project=spring"
         assertTrue("the list first covers a room page", io.kosmos.app.rooms.roomsShownOwesReload(false, true, room))

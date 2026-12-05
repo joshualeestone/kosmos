@@ -85,13 +85,14 @@ fun roomsPressStillOwes(result: String?): Boolean =
     AppTabs.answer(result?.removeSurrounding("\""), null) != AppTabs.DoorAnswer.OPENED
 
 /**
- * The Projects list has just come up over the WebView ([wasShown] false, [shown] true) while the board's last page was a
- * room ([lastPage] carries project=, as the board's own address does for a room): the person opened it there (after a
- * hand-back's sign-in, or before the Mac first answered), and it would stay loaded under the list, so its reload is owed.
+ * A native list has just come up over the WebView ([wasShown] false, [shown] true) while the board is on a room ([page],
+ * the WebView's current address, carries project=, as the board's own address does for a room): opened there by the
+ * person (after a hand-back's sign-in, or before the Mac first answered) or by a tapped notification. It would stay
+ * loaded under the list, so its reload is owed.
  */
-fun roomsShownOwesReload(wasShown: Boolean, shown: Boolean, lastPage: String?): Boolean {
-    if (wasShown || !shown || lastPage == null) return false
-    val query = runCatching { java.net.URI(lastPage).rawQuery }.getOrNull() ?: return false
+fun roomsShownOwesReload(wasShown: Boolean, shown: Boolean, page: String?): Boolean {
+    if (wasShown || !shown || page == null) return false
+    val query = runCatching { java.net.URI(page).rawQuery }.getOrNull() ?: return false
     return query.split('&').any { it.startsWith("project=") && it.length > "project=".length }
 }
 

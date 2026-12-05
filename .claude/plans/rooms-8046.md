@@ -121,8 +121,12 @@ Mac. The plan's device list below is what still needs a phone.
 - Merge review 4 (pre-existing, fixed here): a tab press cleared the owed reload when its script was sent, so a press
   the board refused (a dialog over the page, the tabs inert) left a room page under the list; it is now cleared only
   when the door answers "opened" (roomsPressStillOwes). And a room the person opened on the board itself, after a
-  hand-back's sign-in or before the Mac first answered, stayed loaded when the list first covered it; that list
-  coming up over a room page (project= in the last settled address) now owes the reload (roomsShownOwesReload).
+  hand-back's sign-in or before the Mac first answered, stayed loaded when the list first covered it; any native list
+  (Projects or Agents) coming up over a room page now owes the reload (roomsShownOwesReload, review 5: from the
+  WebView's current address, since the board shows a room through history.replaceState, which fires no page load;
+  and under the Agents list too, where a tapped notification's room page could otherwise stay).
+- Not fixed (review 5 nit): two tab presses inside one door round trip can make the first's late refusal owe a reload
+  the second already made unneeded; the cost is one extra hidden reload under the list.
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
   the grace ends and the room closes (the Agents tab's same grace; no message in between).
 - Back on the Projects list with no room open falls to the Activity's default, as it did when the tab was the board
