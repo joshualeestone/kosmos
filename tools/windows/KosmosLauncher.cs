@@ -3666,6 +3666,31 @@ class KosmosLauncher
         + "</style></head><body>Kosmos could not sign you in to your own Kosmos, so this window is not showing it.<br>"
         + "If Kosmos is starting or restarting, open Kosmos from the Start menu again in a minute.</body></html>";
 
+    // #9979: what the window shows when its own check got NO ANSWER in time from a listener on the board's port: a
+    // board busy starting (measured on the Windows box after an update's swap: its first status snapshot held its loop
+    // 46 s, and the window said it could not sign you in, then signed in by itself a minute later). Nothing about the
+    // sign-in was wrong, so the window says what is true, keeps looking on the badge timer (RecoverBoard), and signs in
+    // once the board proves. Nothing signed-in loads until then, so a squatter that stalls the check gains nothing but
+    // this page; after StillStartingPatienceMs of no answers the window says it could not sign you in after all.
+    internal const string StillStartingPage =
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosmos</title><style>"
+        + "html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;text-align:center;"
+        + "font:15px 'Segoe UI',sans-serif;color:#555;background:#fafafa;padding:0 2em}"
+        + "@media (prefers-color-scheme:dark){body{color:#bbb;background:#1e1e1e}}"
+        + "</style></head><body>Kosmos is busy (starting, or just updated) and has not answered this window yet.<br>"
+        + "It shows here by itself as soon as it answers.</body></html>";
+    // #9979: how long the window says "still starting" before it says it could not sign you in. The measured stall was
+    // 46 s; three minutes is several times that, and well short of leaving a person waiting on a board that is gone.
+    internal const int StillStartingPatienceMs = 180000;
+
+    // #9979: the page for a check of the window's own that failed. Only no answer in time, for less than the patience,
+    // is "still starting"; every other way (a listener that answered without proving, a token that cannot be read,
+    // nothing listening past the full check's wait) is a refusal, as before.
+    internal static bool ShowsStillStarting(ReuseCheck why, long noAnswerForMs)
+    {
+        return why == ReuseCheck.NoAnswer && noAnswerForMs >= 0 && noAnswerForMs < StillStartingPatienceMs;
+    }
+
     const string BrowserUnknownMessage =
         "Kosmos took too long to confirm it was reaching your own Kosmos. If no Kosmos page opened in your browser, open Kosmos from the Start menu again in a minute.";
 
@@ -4608,6 +4633,8 @@ class BoardWindowForm : System.Windows.Forms.Form
     bool recheckRefused;
     bool recoveryInFlight;
     int autoRecoveries;
+    // #9979: since when the window's own checks have had no answer, while it shows StillStartingPage (null otherwise).
+    Stopwatch stillStartingFor;
 
     // Set when this PC could not host the window after all: RunBoardWindow then opens the browser.
     internal string RuntimeProblem;
@@ -4934,7 +4961,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     // #6882: the opener proved the board for this sign-in a moment ago (signInLoadApproved).
                     if (fresh != null && fresh.Contains("?boot=")) signInLoadApproved = true;
                     if (fresh != null && fresh.Contains("?boot=") && webView != null) webView.Navigate(KosmosLauncher.WithModeQuery(KosmosLauncher.SignInAgainAddress(fresh, keepPage, port), mode));
-                    else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed();
+                    else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed(check);
                 }));
             }
             catch { /* the window closed meanwhile */ }
@@ -4986,7 +5013,9 @@ class BoardWindowForm : System.Windows.Forms.Form
     // #6882: a check before reusing the sign-in failed. The window shows why (NotConfirmedPage, as when the opener
     // refuses) and forgets the board's address, so nothing reloads it; opening Kosmos again from the Start menu starts over from the
     // opener (SignInAgain's not-confirmed branch), which proves the board before it signs in.
-    void ShowNotConfirmed()
+    // #9979: `why` is the check that failed: no answer in time shows StillStartingPage (RecoverBoard keeps looking and
+    // changes the words after StillStartingPatienceMs); anything else shows NotConfirmedPage, as before.
+    void ShowNotConfirmed(KosmosLauncher.ReuseCheck why)
     {
         if (mode == KosmosLauncher.ComputerMode.Connect || boardNotConfirmed || webView == null) return;
         boardNotConfirmed = true;
@@ -4997,6 +5026,28 @@ class BoardWindowForm : System.Windows.Forms.Form
         navigationApproved = null;
         signInLoadApproved = false;
         recheckRefused = true;
+        boardVisit++;
+        // Only while RecoverBoard will still look: past its cap nothing signs the window in by itself, so the page would
+        // promise what does not happen.
+        if (KosmosLauncher.ShowsStillStarting(why, 0) && autoRecoveries < KosmosLauncher.AutoRecoveriesLimit)
+        {
+            stillStartingFor = Stopwatch.StartNew();
+            webView.NavigateToString(KosmosLauncher.StillStartingPage);
+        }
+        else
+        {
+            stillStartingFor = null;
+            webView.NavigateToString(KosmosLauncher.NotConfirmedPage);
+        }
+    }
+
+    // #9979: the window was saying "still starting" and a later look says otherwise (an answer that did not prove, or
+    // no answer for longer than the patience): it says it could not sign you in after all. Still not on the board, so
+    // RecoverBoard keeps looking as it does under NotConfirmedPage.
+    void StopSayingStillStarting()
+    {
+        stillStartingFor = null;
+        if (webView == null || !boardNotConfirmed) return;
         boardVisit++;
         webView.NavigateToString(KosmosLauncher.NotConfirmedPage);
     }
@@ -5020,6 +5071,11 @@ class BoardWindowForm : System.Windows.Forms.Form
                 BeginInvoke(new Action(() =>
                 {
                     recoveryInFlight = false;
+                    // #9979: still not proving while the window says "still starting": change the words once it is
+                    // not (an answer that did not prove) or no longer (past the patience) only that.
+                    if (visit == boardVisit && boardNotConfirmed && recheckRefused && !signingInAgain && stillStartingFor != null
+                        && !KosmosLauncher.MayNavigateSignedIn(check) && !KosmosLauncher.ShowsStillStarting(check, stillStartingFor.ElapsedMilliseconds))
+                    { StopSayingStillStarting(); return; }
                     if (visit != boardVisit || !boardNotConfirmed || !recheckRefused || signingInAgain || !KosmosLauncher.MayNavigateSignedIn(check)) return;
                     autoRecoveries++;
                     SignInAgain();
@@ -5039,7 +5095,7 @@ class BoardWindowForm : System.Windows.Forms.Form
         ThreadPool.QueueUserWorkItem(unused =>
         {
             KosmosLauncher.ReuseCheck check = KosmosLauncher.CheckBoardPatiently(boardPort, KosmosLauncher.ReuseProofTimeoutMs, KosmosLauncher.ReuseWaitForBoardMs);
-            try { BeginInvoke(new Action(() => { if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed(); })); }
+            try { BeginInvoke(new Action(() => { if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed(check); })); }
             catch { /* the window closed meanwhile */ }
         });
     }
@@ -5075,7 +5131,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     // The navigation waiting now came on a later visit than this check was made for: check for it.
                     if (visit != boardVisit) { CheckNavigationAgain(waiting); return; }
                     navigationWaiting = null;
-                    if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(); return; }
+                    if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(check); return; }
                     // The page on screen (a reload, whatever its fragment says now): Reload, since a Navigate to the
                     // document on screen is taken as a move within the page and loads nothing (the page's sign-out sets
                     // /#signed-out and reloads). What loads is the address on screen, so that is the approved one: its
@@ -5114,7 +5170,7 @@ class BoardWindowForm : System.Windows.Forms.Form
                     bool show = KosmosLauncher.WatchShowsNotConfirmed(check, watchNoAnswers);
                     watchNoAnswers = check == KosmosLauncher.ReuseCheck.NoAnswer ? watchNoAnswers + 1 : 0;
                     // Only a board page polls the board: a Kosmos Plus page opened in this window (#5492) is left alone.
-                    if (show && BoardPageOnScreen() != null) ShowNotConfirmed();
+                    if (show && BoardPageOnScreen() != null) ShowNotConfirmed(check);
                 }));
             }
             catch { /* the window closed meanwhile */ }
@@ -5196,7 +5252,7 @@ class BoardWindowForm : System.Windows.Forms.Form
             signInLoadApproved = false;
             KosmosLauncher.NavigationStep step = checkedAlready ? KosmosLauncher.NavigationStep.Go
                 : KosmosLauncher.NavigationDecision(KosmosLauncher.CheckBoardBeforeReuse(port, KosmosLauncher.ReuseQuickCheckMs));
-            if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(ShowNotConfirmed)); return; }
+            if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(() => ShowNotConfirmed(KosmosLauncher.ReuseCheck.NotProven))); return; }   // #9979: Refuse is only an answer that did not prove
             if (step == KosmosLauncher.NavigationStep.CheckAgain) { string waiting = uri; BeginInvoke(new Action(() => CheckNavigationAgain(waiting))); return; }
             args.put_Cancel(0);
             navigationWaiting = null;   // a newer board navigation went: the one waiting is replaced by it
