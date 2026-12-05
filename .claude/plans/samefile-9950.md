@@ -35,6 +35,19 @@ The agent doing the second write is told nothing. This tells it, at the write.
 - **Older CLI / board**: `--hook` is a 4th positional argument, which an older CLI ignores. An older board ignores
   `as=hook` and answers JSON, which the CLI's prefix check drops.
 
+## Cost before the answer, measured
+With `as=hook` the writer can now be looked up before the hook gets its answer (only when another agent's entry for the
+file is recent). Measured 2026-12-05 on this Mac's real data (34 agents), `undo.agentFor` cold: 75 ms on the first call
+of a fresh process (module loading included), then 25-28 ms; warm (its 60 s cache): 0.03 ms. While the undo switch is
+on, `undo.keep` already calls it before the answer on main, so the cache is warm and nothing is added. The hook's cap
+is 3 s.
+
+## Known false negatives (the quiet direction, on purpose)
+- The earlier write is confirmed by the file's modification time (writerOf's window). If something else changes the
+  file after it (a formatter, a person, a program Kosmos does not see), the time no longer matches and nothing is said.
+- A writer Kosmos cannot name (no token, no session it knows) is told nothing, and is not recorded either.
+- Two writes inside the same agent's REWRITE_MS are one write to the record, as before.
+
 ## Rejected
 - A new route or a second request per edit: one more round trip on every edit for a rare case.
 - Refusing or pausing the write (a lock): the card asks for a signal, and 7989 settled "a notice, not a lock".
