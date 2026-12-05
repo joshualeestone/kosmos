@@ -34159,6 +34159,9 @@ if (require.main === module) {
      itself is platform-agnostic and unit-tested with injected inputs. */
   if (process.platform === 'win32') {
     require('./engine/status').setPaneSource(require('./engine/win32roster').make());
+    /* kosmos#9998: the first snapshot after a start (an update's swap restarts the board) must not take the roster's
+       cold, synchronous read: keep the shared list warm in the background for the first minutes. */
+    try { require('./engine/win32roster').cachedRun.warm(); } catch { /* the first snapshot reads it as before */ }
     /* kosmos#8640 (Windows): and the delete guard's folder check, which on Windows reads what processes work in
        (status.setWin32FolderSource says what it sees and what it cannot). */
     require('./engine/status').setWin32FolderSource(true);

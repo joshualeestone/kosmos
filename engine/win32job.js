@@ -655,6 +655,8 @@ function sandboxBootPath(env) {
    changes what a test sees, never what reaches Task Scheduler. */
 let sandboxGuardForced = false;
 function setSandboxGuard(on) { sandboxGuardForced = on === true; forgetReads(); }   // a roster read under the old setting does not outlive it
+/* kosmos#9998: is this board sandboxed (guardBoot), so that its task listing shows only the tasks it made? */
+function sandboxed() { return guardBoot() !== null; }
 function guardBoot() {
   if (sandboxGuardForced) return sandboxBootPath();
   /* Skipped ONLY where nothing could reach Task Scheduler: a stand-in runner, or a test run, the very predicate run()
@@ -1525,6 +1527,7 @@ function configDirFor(name) {
 }
 
 module.exports = {
+  sandboxed /* kosmos#9998 */,
   TASK_PREFIX, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,

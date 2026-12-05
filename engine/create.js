@@ -877,6 +877,17 @@ function jobPresence(name, platform, worldId) {
   if (plat === 'win32') {
     /* require at CALL time, matching win32RegisterJob below: this module is
        required by half the engine and win32job pulls in the anchor. */
+    /* kosmos#9998: this Kosmos's own agents are answered from ONE listing of its task folder (win32job.list, the same
+       read and the same short memo the snapshot's "switched off" sentence uses, forgotten the moment Kosmos changes a
+       task), not one schtasks /Query per agent: a snapshot asks this of every agent, and on a slow machine right after an
+       update's swap those per-agent queries held the board's only thread for 9 s. A listing that could not be read, or
+       another world's task, or a sandboxed board (whose listing shows only the tasks it made), asks by name as before. */
+    if (worldId === undefined) {
+      let l = null;
+      try { const job = require('./win32job'); if (!job.sandboxed()) l = job.list(); } catch { l = null; }
+      // Task Scheduler's names are case-blind (a /Query by name finds agent-ava as agent-Ava), so the listing is too.
+      if (l && l.known) { const want = String(name).toLowerCase(); return [...l.names].some((n) => String(n).toLowerCase() === want) ? 'yes' : 'no'; }
+    }
     let p;
     try { p = require('./win32job').presence(name, worldId); } catch { return 'unknown'; }
     if (!p.known) return 'unknown';

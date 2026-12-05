@@ -148,6 +148,10 @@ function defaultRunAsync(cb) {
    served while a fresh one is fetched in the background. */
 const FRESH_MS = 2000;
 const STALE_MS = 30000;
+/* kosmos#9998: how long, and how often, cachedRun.warm reads the list in the background after the board starts.
+   WARM_EVERY_MS + READ_TIMEOUT_MS < STALE_MS, so a warmed list is never too old to serve (pinned by its test). */
+const WARM_MS = 120000;
+const WARM_EVERY_MS = 10000;
 
 /**
  * `claude agents --json`, read ONCE for everybody and kept for a moment.
@@ -220,6 +224,23 @@ function makeCachedRun(opts) {
     return cache.value;
   }
   cachedRun.forget = () => { cache = null; };
+  /* kosmos#9998: keep the list warm for the board's first minutes. Measured on the Windows box after an update's swap
+     (0.8.47's real press): the boot read was older than staleMs by the first snapshot, so that snapshot took the cold,
+     synchronous path and held the board's only thread for the whole READ_TIMEOUT_MS (15 s) on a slow, just-swapped
+     machine. A background read (kick: one at a time, never a second reader) now starts at once and every `everyMs`
+     until `forMs` has passed. everyMs plus a read that takes all of READ_TIMEOUT_MS stays under staleMs, so in that
+     window a snapshot always finds a list it may serve. After it, the cache works as before (a page that polls keeps
+     it fresh). The timer never keeps the process alive. `setTimer`/`clearTimer` are seams. */
+  cachedRun.warm = ({ forMs = WARM_MS, everyMs = WARM_EVERY_MS, setTimer = setInterval, clearTimer = clearInterval } = {}) => {
+    const started = now();
+    kick();
+    const timer = setTimer(() => {
+      if (now() - started >= forMs) { clearTimer(timer); return; }
+      kick();
+    }, everyMs);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    return timer;
+  };
   /* kosmos#8652: a fresh read WITHOUT blocking the board's thread, for a caller that must see a session that has
      only just started (the first message to a new or restored agent). Resolves once a background read has landed
      (joining one already in flight); the next cachedRun() serves it. Never rejects. */
@@ -358,4 +379,4 @@ function rowLine(name, runner, columns) {
   return COLUMNS.map((c) => (Object.prototype.hasOwnProperty.call(value, c.key) ? value[c.key] : '')).join('\t');
 }
 
-module.exports = { WIN32_ROW_KEYS, rowLine, make, defaultRun, defaultRunAsync, makeCachedRun, cachedRun, FRESH_MS, STALE_MS, HOLD_MS, WIN32_COMMAND, isWin32Pane, flat, problemOf };
+module.exports = { WARM_MS, WARM_EVERY_MS, READ_TIMEOUT_MS, WIN32_ROW_KEYS, rowLine, make, defaultRun, defaultRunAsync, makeCachedRun, cachedRun, FRESH_MS, STALE_MS, HOLD_MS, WIN32_COMMAND, isWin32Pane, flat, problemOf };
