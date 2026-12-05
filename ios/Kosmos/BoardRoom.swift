@@ -813,6 +813,7 @@ extension Board {
         "stuck_auth": ("Kosmos has seen it unable to sign in for a while. It cannot work until its account is reconnected.", "Open"),
         "stuck_rate": ("Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.", "Open"),
         "own_bound": ("Kosmos could not get it going, and stopped trying. Open it to see what it shows.", "Open"),
+        "delivery_stall": ("Messages sent to it are not getting through. Open it to see what it shows.", "Open"),   // kosmos#10057: the board's PJ_NEEDS_WHY.delivery_stall (kosmos#10009)
         "other": ("Kosmos needs you to look at it.", "Open"),
     ]
     struct NeedsRow: Equatable, Identifiable {

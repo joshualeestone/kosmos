@@ -1019,6 +1019,9 @@ function needsYouReason(m, projectId) {
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason -- the agent's own question, trust,
   // crash loop, stuck error and connection-gave-up all win the wording first (aligned with pjAlsoWhy ordering).
   if (m.ownBound && m.ownBound.raised === true) return 'own_bound';
+  /* kosmos#10009 review 3: a stalled delivery is named, so the project says what its row says ("Messages stuck") and a
+     dismissal of it does not also hide a later, different condition worded 'other'. */
+  if (m.deliveryStall) return 'delivery_stall';
   return 'other';   // needsPerson learned a condition this list has not: still counted, worded generally
 }
 
@@ -1205,6 +1208,11 @@ function describe(project, roster, all) {
       state: (card && card.isNamedOurs) ? card.state : 'unknown',
       /* #4006: its needs_you is a restart that did not come back, not a question (the thread must not claim one). */
       restartFailed: Boolean(card && card.isNamedOurs && card.disruption && card.disruption.failed === true),
+      /* kosmos#10009: a stalled delivery ("Messages stuck", engine/deliverystreak.js) reads red on the member's row as on
+         its own page, so it is judged here like every other red: status.needsPerson counts it (needsYouReason 'delivery_stall'), so it
+         lights the Issue pill in a live room, is quieted in a silent one (#6341), and can be dismissed. Same tied gate as
+         `state`. */
+      deliveryStall: (card && card.isNamedOurs && card.deliveryStall) || null,
       /* #4034: which program runs it, so the project thread can find a Gemini question box (chat.questionIn). Same
          tied gate as `state`: a pane we cannot tie to this name is not known to be this agent's program. */
       runner: (card && card.isNamedOurs && typeof card.runner === 'string' && card.runner) ? card.runner : null,
@@ -1347,7 +1355,10 @@ function describe(project, roster, all) {
       // for another project in a room silent for a day: the page lists none of them.
       : why === null && quiet.dismissed[m.sessionName] === 'elsewhere' ? { reason: 'elsewhere', because: 'dismissed' }
         : why === null && quiet.paused ? { reason: 'elsewhere', because: 'paused' }
-          : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' } : null;
+          : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' }
+            /* kosmos#10009 review 5: a member the live roster lacks (a stopped agent, on the board poll only) is drawn from its
+               board card on the page now, red included, so a room silent for a day quiets it there too. */
+            : why === null && !m.present && !quiet.live ? { reason: 'elsewhere', because: 'inactive' } : null;
   }
   /* #6341: a dismissal lasts while its reason stands. Once the member's reason has been gone or different for
      NEEDS_GONE_MS (review 1: not on one flickering read), it is dropped, so the same reason coming back later (a new
@@ -3337,7 +3348,7 @@ function cleanParent(value, childId) {
 /* 'elsewhere' is a row the page lists after the counted ones (#5692: red here, but its need is not about this project);
    it is dismissed as a whole, and stands while the member has no counted reason here. */
 // stuck_rate is not here: out of usage is never a project's reason (Josh 19:47), so no page shows it to dismiss.
-const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'other', 'elsewhere'];
+const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'delivery_stall', 'other', 'elsewhere'];
 function dismissNeeds(projectId, sessionName, reason) {
   if (typeof sessionName !== 'string' || !sessionName) throw new Error('say which agent to dismiss');
   // A question's key carries its words ('question:<words>', or #7931 'question-held:<words>' for a held one, under the

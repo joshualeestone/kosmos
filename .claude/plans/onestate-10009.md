@@ -1,0 +1,26 @@
+# onestate-10009: one agent state that the agent's page and a project's members both use
+
+**Posture:** production
+
+## Finished looks like
+1. A project's member row and the agent's own page show the same state word and state class for the same agent at the same moment, read once from the board poll's card (agentStateOf), with the projects poll's reading used only when there is no card or the board reading is more than 15 s behind it.
+2. The project's own rules still hold: #6341 quieting (paused, dismissed, silent room), #5688 (a counted red row is red), #3212/#3991 (a member we cannot reach keeps its "?" badge and screen-reader sentence), #8719 (an untied window is flagged and never red here), #7916 (held only by the engine's rule).
+3. The member rows repaint on the board poll, the same tick that repaints the agent's page.
+4. A test drives both views from one reading.
+
+## Measured (main)
+The member row read /api/projects on its own 5 s timer, from its own snapshot, and dropped the fields that name a state exactly (deliveryStall, neverTurned, reportsMissing, disruption.cause, modelName); stopped agents (on /api/status only) read "We cannot see this agent". The browser check's fixtures differ in 10 of 14 agents on main.
+
+## Shape (decided)
+- Page: agentStateOf (the card, with the stale-sample rule), memberWithOneState (the card's ONE_STATE_FIELDS laid over the member; the projects poll's needsYouHere/needsYouKey kept only while it agrees on the counted reason, else the member is pjPending and the needs-you notice waits for the next projects poll; an untied window is quiet and borrows neither its words nor a project; a member not on the live roster keeps the engine's quiet), memberPresent and boardReadingStale (one presence and freshness rule for the row and the notice), pjRepaintOnBoardPoll (paintOneProject and the Settings members list, from the board poll's tick).
+- Engine: members carry deliveryStall (tie-gated) and needsYouReason names it 'delivery_stall', so "Messages stuck" is counted, quieted and dismissed like any other red; a member not on the live roster is quieted in a room silent for a day.
+Rejected: repainting only the member rows and notice (it fights the #3923/#5688/#762 source pins that expect them in paintOneProject); quieting every out-of-step row (a stopped agent never comes in step, so it would be calm for good while its page is red).
+
+Weakest part: a board poll that regularly answers more than ~15 s late can make a row alternate between the two readings, and the board-poll repaint doubles the project page's repaint rate; both carded as #10059 (the review loop stopped at its 8-round cap). The iPhone's wording for delivery_stall is #10057.
+
+## Tests
+- web.onestate-10009.test.js (12): every branch of memberWithOneState and memberPresent, lifted from the page, on real fleet cards and real projects.list member rows; arms fail on the earlier rounds' pages.
+- engine/projects-stall-10009.test.js (5): deliveryStall carried and tie-gated, quieted in a silent room, its own reason with a dismissal that holds and hides nothing else, an off-roster member quieted in a silent room; each fails without the engine change.
+- docs/browser-checks/render-onestate-10009.js (gated): fourteen agents painted through the board poll's own repaint into the real #pj-one-agents and the agent page's pill, plus the notice; pins that tick calls the repaint. Control: main's page has 10 apart.
+- The #3991 source pin in web.pill-remembered-3958.test.js now requires the stopped-member dot condition.
+- 983 related tests pass (pjMember, pjNeedsNotice, paintDetailState, NEEDS_REASONS and engine projects suites, fixture-discipline, engine.reachable).

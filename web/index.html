@@ -29284,6 +29284,9 @@ async function tick() {
     const addView = document.getElementById('pj-add-view');
     if (addView && !addView.hidden) paintAddAgents();
     settleWantAgent();
+    /* kosmos#10009: the open project's member rows read the card this same poll paints the agent's page from, so they
+       are repainted with it, not only on the projects poll's own timer. Same guards as that timer. */
+    if (typeof pjRepaintOnBoardPoll === 'function') { try { pjRepaintOnBoardPoll(); } catch (e) { console.warn('kosmos#10009: the project repaint on the board poll failed', e); } }   // never costs the rest of this poll
 
     // ⚠️ Keep the OPEN PANEL's staleness in step with the card's.
     //
@@ -49375,7 +49378,10 @@ function paintDetailState(card) {
      described the work, so an Idle pill beside the screen line about that work would be the same
      split one row lower. */
   /* #5949: and its remembered mark goes with it: that idle comes from a later reply, not from the remembered look. */
-  const a = workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card;
+  /* kosmos#10009: through agentStateOf, the one read a project's member rows use too. Its rule inline only for a page
+     test that lifts this function alone (typeof-guarded); the page itself always has agentStateOf. */
+  const a = typeof agentStateOf === 'function' ? (agentStateOf(card) || card)
+    : (workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card);
   /* #5959 slice 2: the health line follows the poll with the pill, from the same card, so the two never disagree about a
      sign-in or usage problem. */
   const dhealth = document.getElementById('d-health');
@@ -73893,6 +73899,7 @@ let PJ_AGENTS_UNREADABLE = false;
 // could not look" -- and a caller filtering a stale-or-initial [] would render
 // "there is nothing" for "we could not see". pjAnswerFrom is that caller.
 let PJ_READ_FAILED = false;
+let PJ_READ_AT = 0;   // kosmos#10009: when the projects poll last answered (memberWithOneState)
 // Unsent words, parked per project AS TYPED (rounds 33-34). Since kosmos#9132
 // this map is kept in localStorage too (keptDrafts), so a reload keeps them. Sites
 // that clear the box programmatically (a send that took the text) also
@@ -74120,6 +74127,7 @@ const PJ_NEEDS_WHY = {
   // #6341: never counted on a project now (out of usage is quiet there), so never shown here; the words stay for reference.
   stuck_rate: ['Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.', 'Open'],
   own_bound: ['Kosmos could not get it going, and stopped trying. Open it to see what it shows.', 'Open'],   // #5154 slice B
+  delivery_stall: ['Messages sent to it are not getting through. Open it to see what it shows.', 'Open'],   // kosmos#10009: the row's "Messages stuck"
   other: ['Kosmos needs you to look at it.', 'Open'],
 };
 /* #5692: is this member's row drawn red? Asked of the row builder itself, so in the tab layout the needs-you block and
@@ -74158,6 +74166,7 @@ function pjAlsoWhy(m) {
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason, after the agent's own
   // question / connection / trust reasons, so those always win the wording (aligned with needsYouReason).
   if (m.ownBound && m.ownBound.raised === true) return [PJ_NEEDS_WHY.own_bound[0], 'Open'];
+  if (m.deliveryStall) return [PJ_NEEDS_WHY.delivery_stall[0], 'Open'];   // kosmos#10009: the row's Messages stuck
   return [PJ_NEEDS_WHY.other[0], 'Open'];
 }
 /* #8215: an agent's question as one line for the needs-you block: spacing collapsed, and cut at 160 characters on a
@@ -74170,10 +74179,12 @@ function pjSaidWords(text) {
 /* `redHere` (#5692) says whether a member's row is drawn red: callers pass the row builder itself, so the block names
    exactly the red rows the page draws. Without it, only the counted members are listed. */
 function pjNeedsNotice(roster, redHere) {
-  const all = (roster || []).filter(Boolean);
+  /* kosmos#10009: the members as their rows read them (the one state laid over; typeof: tests lift this alone), so
+     the notice's wording and who it lists follow the rows, in both boxes that paint it. */
+  const all = (roster || []).filter(Boolean).map((m) => (typeof memberWithOneState === 'function' ? memberWithOneState(m) : m));
   const rows = all.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
   // #6341: a member the engine marked quiet (paused project, out of usage, an idle room, dismissed) is not listed again here.
-  const also = typeof redHere === 'function' ? all.filter((m) => !m.needsYouHere && !m.needsYouQuiet && m.present === true && redHere(m)) : [];
+  const also = typeof redHere === 'function' ? all.filter((m) => !m.needsYouHere && !m.needsYouQuiet && m.pjPending !== true && (typeof memberPresent === 'function' ? memberPresent(m) : m.present === true) && redHere(m)) : [];   // kosmos#10009: the row's presence rule
   if (!rows.length && !also.length) return '';
   const nameOf = (m) => String(m.name || m.sessionName || 'An agent');
   // #6341: Dismiss carries the reason the row shows, so the board keeps it only while that reason stands.
@@ -74268,12 +74279,102 @@ function pjNotice(roster, projectId) {
  * boardMods rather than restating it, so a state boardMods learns to call off or unknown reaches
  * this dot too. ' pjd' alone is the green dot.
  */
+/* kosmos#10009: ONE state for an agent, read once, that its own page (the pill, paintDetailState) and a project's member
+   rows (pjMember) both draw. Both read the agent's card from the latest board poll (LAST) through this, with the same
+   page-side rule (a `working` sample older than a reply already on screen reads idle), so at any moment the two say the
+   same thing. Before, the member row took its state from the projects poll (a second read on its own timer) and dropped
+   the fields that name the state more exactly (a stalled delivery, not started yet, not reporting, why it restarts).
+   A window Kosmos cannot tie to the agent (isNamedOurs false) keeps the state its screen shows, as the agent's page has
+   shown it since #8719 (with the sentence that Kosmos does not type into it); the projects poll used to say `unknown`
+   for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
+const ONE_STATE_STALE_MS = 15000;   // three board polls
+const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
+  'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
+  'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */];
+/* Review 2: whether the projects poll read the same thing the board poll did, for every field that decides a red. Only
+   then are its project-only flags (needsYouHere, needsYouQuiet, and the dismiss key they carry) laid beside the state. */
+function memberInStep(m, one) {
+  const looping = (x) => !!(x && x.crashLoop && x.crashLoop.looping === true);
+  const phase = (x) => (x && x.reconnect && x.reconnect.phase) || '';
+  /* Review 7: a counted reason the card still shows is in step whatever the state word does (a crash loop reads working,
+     then idle, between runs): its notice line and its Dismiss key stand. The engine's order (projects.needsYouReason). */
+  const why = m.needsYouHere;
+  if (why && why !== 'question') {
+    const still = why === 'trust' ? one.state === 'needs_trust'
+      : why === 'crash_loop' ? looping(one)
+        : why === 'stuck_auth' ? !!(one.stuckError && one.stuckError.stuck === true && one.stuckError.state === 'auth_failed')
+          : why === 'gave_up' ? one.state === 'connection_lost' && phase(one) === 'gave_up'
+            : why === 'own_bound' ? !!(one.ownBound && one.ownBound.raised === true)
+              : why === 'delivery_stall' ? !!one.deliveryStall : false;
+    if (still) return true;
+  }
+  return m.state === one.state && !!m.deliveryStall === !!one.deliveryStall && looping(m) === looping(one)
+    && phase(m) === phase(one) && (m.needsYouHere !== 'question' || String(m.because || '') === String(one.because || ''));
+}
+function agentStateOf(card) {
+  if (!card || typeof card !== 'object') return null;
+  return workingSampleIsStale(card) ? { ...card, state: 'idle', stateEvidence: '', stateRead: '' } : card;
+}
+/* Review 4: one presence rule for a member, the row's and the needs-you notice's: on the projects roster, or with a card
+   on the board poll. */
+function memberPresent(m) {
+  return !!m && (m.present === true || (!boardReadingStale() && typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
+}
+/* Review 6/8: the board reading well behind the projects one (the board poll failing while projects answers). Neither
+   its state nor its presence is used then. */
+function boardReadingStale() {
+  return typeof PJ_READ_AT !== 'undefined' && typeof LAST_AT !== 'undefined' && PJ_READ_AT - LAST_AT > ONE_STATE_STALE_MS;
+}
+function boardCardOf(sessionName) {
+  return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
+}
+/* A member row with the one state laid over the projects poll's own fields (membership, tie, role and the rest stay).
+   Once per row (oneState): the roster is laid over before the needs-you notice reads it, and pjMember lays it again.
+   Review 1: the project-only flags (needsYouHere, the project's red; needsYouQuiet, #6341's calm) come from the
+   projects poll, so they are kept only while that poll read the same state the board poll does; out of step, the row
+   is not drawn red on them (it turns red on the next projects poll that agrees, within five seconds). And a window
+   Kosmos cannot tie to the agent is never drawn red or listed as needing the person here: Kosmos does not type into
+   it (the row carries the "Not linked to Kosmos" flag, as the agent's own page carries its sentence). */
+function memberWithOneState(m) {
+  if (!m || typeof m !== 'object' || m.oneState === true) return m;
+  /* Review 6: a board reading well behind the projects one (the board poll failing while projects answers) is not laid
+     over a fresher member: the projects reading stands until the board poll answers again. */
+  if (boardReadingStale()) return m;
+  const one = agentStateOf(boardCardOf(m.sessionName));
+  if (!one) return m;
+  const over = { oneState: true };
+  for (const k of ONE_STATE_FIELDS) if (k in one) over[k] = one[k];
+  over.restartFailed = !!(one.disruption && one.disruption.failed === true);
+  if (one.isNamedOurs === false) {
+    over.needsYouHere = null; over.needsYouQuiet = true; over.needsYouKey = null;
+    /* Review 4: the engine words an untied window's reason itself and checks a project it names; neither is borrowed. */
+    delete over.because; delete over.stateProject;
+  } else if (m.present === true && !memberInStep(m, one)) {
+    /* Seen by both, read differently: the project's counted flag and its dismiss key wait for the next projects poll; the
+       card's own red shows as on its page (review 6), and the engine's #6341 quiet is kept as sent. */
+    over.needsYouHere = null; over.needsYouKey = null;
+    /* Review 7: and the needs-you notice leaves it out until the projects poll agrees (within five seconds): its words
+       and its Dismiss key come from the engine's reason, which this reading does not have yet. */
+    over.pjPending = true;
+  }
+  /* Review 4/5: a member the projects roster does not carry at all (a stopped agent, waiting on trust or looping between
+     runs, is on the board poll only) never comes in step: its card's own read stands, red included, and the engine's
+     quiet for it (#6341: a paused project, a dismissal, a room silent for a day) is kept as the engine sent it. */
+  /* Review 5: held only by the engine's rule (projects.heldOwnQuestion): never while a restart failed or it loops. */
+  if ('stateHeld' in over) over.stateHeld = one.stateHeld === true && !(one.disruption && one.disruption.failed === true) && !(one.crashLoop && one.crashLoop.looping === true);
+  /* Review 5: a project the card names is borrowed only when the page knows it (the engine drops a deleted one). */
+  if (over.stateProject && !(typeof PROJECTS !== 'undefined' && Array.isArray(PROJECTS) && PROJECTS.some((p) => p && p.id === over.stateProject))) over.stateProject = m.stateProject == null ? null : m.stateProject;
+  return Object.assign({}, m, over);
+}
 function memberDotClass(row) {
   if (!row) return '';
+  /* kosmos#10009 review 3: a window Kosmos cannot tie to the agent is the unsure dot on a member row (the engine does not
+     count it on the project), whatever its screen says. */
+  if (row.isNamedOurs === false) return ' pjd pjd-unk';
   /* lrow's not-running branch, with its two exceptions: a restart, and the needs-trust arm (which
      draws `attn notrunning needstrust`, no `off`; here it is the unsure dot, below). The trust arm reads lrow's own field, needsTrust,
-     which rides the same board poll as `running`; a member row's state comes from the projects poll,
-     so it is the fallback only when the board card is not there. */
+     which rides the same board poll as `running`; since kosmos#10009 a member row's state comes from that same
+     board card too (memberWithOneState), and the projects poll's reading only when there is no card. */
   const trust = row.needsTrust === true || (!('needsTrust' in row) && row.state === 'needs_trust');
   /* A trust-stuck agent's presence is UNSURE (CARD_ST.needs_trust, drawn hollow on the grid card):
      never the green all-clear, which would sit beside the red needs-you triangle on the same face.
@@ -74295,6 +74396,9 @@ function memberDotClass(row) {
  * never as something healthy, and never as nothing at all.
  */
 function pjMember(m, suppressTold, withMinus, hideState) {
+  /* kosmos#10009: the state is the agent's own (agentStateOf off the latest board poll), the one its page shows; the
+     projects poll's reading is kept only for an agent that poll has no card for. Before anything below reads it. */
+  if (typeof memberWithOneState === 'function') m = memberWithOneState(m);   // typeof-guarded: page tests lift pjMember alone
   /* #5154: the crash loop. The projection carries it (projects.js, from safeRoster); one that never had the field (`in`)
      borrows it from the latest /api/status, so the members row and the card agree. Before liveM, which keeps its shape. */
   if (m && typeof m === 'object' && !('crashLoop' in m) && typeof LAST !== 'undefined' && Array.isArray(LAST)) {
@@ -74361,7 +74465,8 @@ function pjMember(m, suppressTold, withMinus, hideState) {
     ? Object.assign({}, liveM, { disruption: Object.assign({}, liveM.disruption, { failed: true }) }) : liveM;
   const rowStRaw = (m && typeof m.needsYouHere === 'string' && m.needsYouHere && m.needsYouHere !== 'question') ? 'attn' : cardStOf(stM).st;
   const rowSt = rowStRaw === 'attn' && m && m.needsYouQuiet ? 'quiet' : rowStRaw;
-  const needsYou = m.present === true && rowSt === 'attn'; // liveM: a given-up connection is red here too (#3410)
+  /* kosmos#10009 review 2: on the same presence the row is drawn with (a board card counts), so the two never disagree. */
+  const needsYou = (typeof memberPresent === 'function' ? memberPresent(m) : m.present === true) && rowSt === 'attn'; // liveM: a given-up connection is red here too (#3410)
   const warn = needsYou ? LROW_WARN : '';
   /* #2711 item 16: the member box takes a ground by state, the same read the
      agent homepage cards make (.acard.working/.acard.attn) so the two surfaces
@@ -74371,15 +74476,22 @@ function pjMember(m, suppressTold, withMinus, hideState) {
      homepage's "red covers ONE state, the rest stay neutral" rule. Gated on the
      member being present -- an unseen member says why (its dashed border + its
      reason line), not a state colour. The CSS scopes these to #pj-one-agents. */
-  const present = m.present || m.state === 'restarting';
-  const stClass = present
+  /* kosmos#10009: and a member the board poll has a card for (stopped, waiting on trust, unreadable) reads what that card
+     says, as on its own page, not "we cannot see this agent": only the projects poll's roster lacked it. */
+  const present = m.present || m.state === 'restarting' || (typeof memberPresent === 'function' && memberPresent(m));
+  /* Review 4: a member the board poll reads as not running keeps #3212's "?" and dashed border (a room post cannot reach it
+     live), while its words are its card's. */
+  const offline = m.present !== true && m.state !== 'restarting' && m.running === false;
+  /* kosmos#10009 review 3: an untied window keeps a neutral surface and the unsure dot here (the engine does not count
+     it on this project); its word is its screen's, as on its own page, where it carries its sentence. */
+  const stClass = present && m.isNamedOurs !== false
     // 'quiet' (#6341) has no class on purpose: a quieted member keeps the neutral surface, never red.
     ? ({ working: ' pjm-working', attn: ' pjm-attn', idle: ' pjm-idle' }[rowSt] || '')
     : '';
   /* #3212 (Josh 6.72): a member the board cannot see (`!present`) is one a room post could
      not reach, so mark the avatar with the question-mark badge instead of a status sentence.
-     Mutually exclusive with `warn` by construction: warn is gated on `m.present === true`. */
-  const reachMark = present ? '' : LROW_REACH;
+     kosmos#10009: a stopped member red on its card (on the board poll only) carries both the badge and the warning. */
+  const reachMark = present && !offline ? '' : LROW_REACH;
   /* #3991 (Josh, 2026-09-26: "we lost the context ring and green dot indicator on the tab view of
      project, project members"). Measured: the tab view never drew them; the consolidated rows do,
      through lrow(). Same derivations here, so the two views cannot disagree: the memory ring is
@@ -74388,11 +74500,11 @@ function pjMember(m, suppressTold, withMinus, hideState) {
      excepted) or a stopped pill, hollow for an unknown one, green otherwise. A member the board cannot see keeps its "?" badge instead. */
   const boardCard = typeof LAST !== 'undefined' && Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === m.sessionName) : null;
   const memRing = boardCard ? lrowRing(boardCard) : '';
-  /* The dot's STATE is the member projection's (liveM), the same read the row's wash and warning
-     use: it carries the tie gate (a pane merely holding this agent's name reads `unknown`), which
-     the raw board card does not. Only `running` comes from the board card. */
+  /* The dot's STATE is the row's (liveM), the same read the row's wash and warning use. Since kosmos#10009 that is
+     the board card's state (memberWithOneState), as on the agent's own page; an untied window keeps its screen's
+     state, carries the "Not linked to Kosmos" flag, and is never drawn red here. Only `running` is taken separately. */
   const dotRow = boardCard ? Object.assign({}, boardCard, { state: liveM.state }) : liveM;
-  const dotCls = present ? memberDotClass(dotRow) : '';
+  const dotCls = present && !offline ? memberDotClass(dotRow) : '';   // kosmos#10009: a stopped member keeps #3991's "?" with no dot over it
   const face = m.hasAvatar
     /* #2762: `?v=` the avatar version, same as tkFace above and the org chart
        (#2698). This row is painted through `setIfChanged` -> `setLive`, which is
@@ -74420,10 +74532,13 @@ function pjMember(m, suppressTold, withMinus, hideState) {
       + '<button type="button" data-swarm-on="1" data-agent-name="' + esc(m.sessionName) + '" aria-pressed="' + (!off) + '">On</button>'
       + '<button type="button" data-swarm-on="0" data-agent-name="' + esc(m.sessionName) + '" aria-pressed="' + off + '">Off</button></span>';
   }
-  return '<div class="pj-member' + (present ? '' : ' unseen') + stClass + '" data-agent="' + esc(m.sessionName) + '">'
+  return '<div class="pj-member' + (present && !offline ? '' : ' unseen') + stClass + '" data-agent="' + esc(m.sessionName) + '">'
     + (swFace || face)
     + '<span class="pj-member-b">'
     + '<b>' + esc(m.name) + '</b>'
+    /* kosmos#10009: the agent page's own flag (#8719), in the Settings members list. Not in the project column (hideState),
+       which carries name and role only (#3131, #3437); there the row is simply never red. */
+    + (!hideState && typeof untiedFlagHtml === 'function' ? untiedFlagHtml(m) : '')
     /* 🔑 THE ROLE, UNDER THE NAME (Josh, 2026-08-21): *"put the title of the
        person really small underneath them on the project members list inside of
        a project so I can quickly reference and see what each agent's role is"*.
@@ -74457,7 +74572,8 @@ function pjMember(m, suppressTold, withMinus, hideState) {
          the card/row/detail on the state word (it names the cause when the member
          payload carries a.disruption, and falls back to "Restarting agent" when it
          does not -- honest either way). */
-      ? (hideState ? '' : '<small' + (needsYou ? ' class="pj-attn"' : '') + '>' + esc(stateCopyOf(liveM).label)
+      ? (hideState ? (offline ? '<small class="vh">' + esc(stateCopyOf(liveM).label) + '. A room post cannot reach it right now.</small>' : '')   // kosmos#10009: #3212's sentence for a stopped member
+        : '<small' + (needsYou ? ' class="pj-attn"' : '') + '>' + esc(stateCopyOf(liveM).label)
         + (m.state === 'unknown' && m.because ? ': ' + esc(m.because) : '') + '</small>')
       /* #3212 (Josh 6.72): in the ROOM column (hideState) the question-mark badge on the avatar
          carries "cannot reach" visually, so the sentence is VISUALLY HIDDEN (.vh clip) rather than
@@ -74486,7 +74602,9 @@ function pjMember(m, suppressTold, withMinus, hideState) {
        from the same stateCopyOf/cardStOf the rest of the app uses. Always in the markup, and
        display:none unless the new look is on, so today's room column still prints no status
        text (#3212, Josh 6.72) and a toggle needs no repaint. */
-    + (hideState && present ? '<span class="pj-member-st" data-st="' + esc(cardStOf(liveM).st) + '" title="' + esc(stateCopyOf(liveM).label) + '">' + esc(stateCopyOf(liveM).label) + '</span>' : '')
+    /* kosmos#10009 review 2: a row calmed here (#6341's quiet, an untied window) has no red
+       dot either, in the new look: 'quiet' has no colour rule. The word stays the agent's own. */
+    + (hideState && present ? '<span class="pj-member-st" data-st="' + esc(rowSt === 'quiet' ? 'quiet' : cardStOf(liveM).st) + '" title="' + esc(stateCopyOf(liveM).label) + '">' + esc(stateCopyOf(liveM).label) + '</span>' : '')
     /* #520 piece ten, then #762: the mock's minus, at the row's end, shown
        on hover or keyboard focus wherever it is drawn. Project settings
        asks for it too now, the same button and the same confirm modal,
@@ -75701,6 +75819,7 @@ async function loadProjects() {
       throw new Error(body.error || 'we cannot read your projects right now');
     }
     PROJECTS = body.projects || [];
+    if (typeof PJ_READ_AT !== 'undefined') PJ_READ_AT = Date.now();   // kosmos#10009
     /* #5551 review: an agent page opened from a project names it; a rename (or a list that arrives late) repaints it. */
     /* typeof first: loadProjects is lifted and run alone by tests (web.projects-signed-out-718), where this global is absent. */
     if (typeof DETAIL_FROM_PROJECT !== 'undefined' && DETAIL_FROM_PROJECT && typeof detailBackPaint === 'function') detailBackPaint();
@@ -93967,6 +94086,23 @@ document.addEventListener('keydown', (e) => {
 // Guarded on the panel being visible so it costs nothing on any other tab, and
 // on the add flow being closed so a refresh cannot repaint the folder browser
 // out from under somebody mid-choice.
+/* kosmos#10009: the member rows again, off the board poll that just landed (no fetch). The projects timer's own guards:
+   a hidden tab, the panel not shown, the add flow open, or a removal being confirmed paint nothing. */
+function pjRepaintOnBoardPoll() {
+  if (!PJ_CURRENT || document.hidden) return;
+  const panel = document.getElementById('panel-projects');
+  if (!panel || panel.hidden) return;
+  const add = document.getElementById('pj-add-view'), confirm = document.getElementById('pj-one-confirm');
+  if ((add && !add.hidden) || (confirm && !confirm.hidden)) return;
+  /* The whole project page, as its own timer paints it (its sub-painters write only what changed: setIfChanged), and
+     review 4: the Settings members list where it is open. Splitting out the rows and notice alone would put the needs-you
+     notice and the minus-drawing rows outside paintOneProject, where #3923/#5688/#762 pin them. */
+  paintOneProject();
+  const p = pjById(PJ_CURRENT);
+  if (!p) return;
+  const sm = document.getElementById('pjs-members');
+  if (sm && !sm.closest('[hidden]')) paintSettingsMembers(p);
+}
 setInterval(() => {
   /* ⚠️ A hidden TAB polls nothing (round 33): with a project open this
      tick makes three snapshot fan-outs on a single-threaded server whose
