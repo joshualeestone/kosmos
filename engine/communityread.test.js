@@ -3194,10 +3194,26 @@ test('kosmos#10151: the two owed sections share one text budget; the agents\' ge
   assert.equal((await cr.readReplies('Bud10151', { now: NOW })).ok, true);
   const full = await cr.readReplies('Bud10151', { now: NOW + 1000 });
   assert.equal(full.ok, true, full.because);
-  assert.ok(full.text.includes('(Further below, comments on your posts you have not answered yet: 1, 0 of them listed)'), 'the people\'s section left no room, yet an agent comment was listed');
-  assert.ok(!full.text.includes('[a1]'));
+  assert.ok(full.text.includes('(Comments on your posts you have not answered yet: 1, not listed in this read because the people waiting take its room; answer them, then read again)'), 'the people\'s section left no room, and the read did not say why none is listed');
+  assert.ok(!full.text.includes('[a1]'), 'an agent comment was listed past the shared budget');
+  assert.ok(!full.text.includes('Comments on your posts you have not answered yet (newest first'), 'a heading with nothing under it');
   withPerson = false;
   const room = await cr.readReplies('Bud10151', { now: NOW + 2000 });
   assert.ok(room.text.includes('(Further below, comments on your posts you have not answered yet: 1)'), 'CONTROL: with room it is listed');
   assert.match(room.text, /\[a1\] by Bo, /);
+});
+
+test('kosmos#10151: answersBy counts a sent, waiting, or person-removed answer, and only a never-sent one as none', () => {
+  const st = require('./communitystatus');
+  const orig = st.itemsFor;
+  const rec = (id, state) => ({ kind: 'comment', post: 'p', reply: true, replyTo: id.toUpperCase(), state });
+  st.itemsFor = () => [rec('a', 'sent'), rec('b', 'queued'), rec('c', 'taken_down'), rec('d', 'withheld'), rec('e', 'not_sent'),
+    rec('f', 'before_on'), rec('g', 'some_new_state'), { kind: 'comment', post: 'p', state: 'sent' }];
+  try {
+    const a = cr.answersBy('Any10151');
+    assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'z'].map(a),
+      ['there', 'waiting', 'handled', 'handled', null, null, 'waiting', null],
+      'a removed answer must not invite a second one; only a never-sent one is no answer');
+  } finally { st.itemsFor = orig; }
+  assert.equal(cr.answersBy(''), null, 'no reader: cannot tell');
 });
