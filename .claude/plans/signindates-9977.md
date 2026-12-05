@@ -8,8 +8,10 @@ status.computeLoginAdvisories) covers only accounts an agent runs on, and the ga
 
 ## What
 - `engine/signindates.js`: for every non-API-key row `accounts.list()` gives, the refresh-token end date, dates only.
-  The default row reads the bare keychain entry (CLAUDE_CONFIG_DIR unset), any other row its folder's entry (#2129),
-  which is what an agent made from that row reads. `--json` schema 1, `--warn-days N` (default 3). Exit 0 ok,
+  Each row reads the entry its agents and the gate's probe read (#2129, #3417): the default the bare entry, or the
+  tmux server's pinned folder (asked through a tmux that can talk to the live server), and only when it is the real
+  ~/.claude, as create.claudeProbeDir; any other row its folder's entry, read once. Unlisted-and-unreadable default:
+  no row. Names: AI Models labels, else row.<n>. `--json` schema 1, `--warn-days N` (default 3). Exit 0 ok,
   3 soon (under N x 24 h) or ended, 2 cannot tell, 64 bad argument. `main()` so the installed app (engine/, no
   tools/) runs it.
 - `tools/signin-dates.js`: the same command from a checkout.
@@ -19,7 +21,7 @@ status.computeLoginAdvisories) covers only accounts an agent runs on, and the ga
 ## Privacy condition (Splinter, 09:26, because it ships to every user)
 The reader runs only when a person or our own job calls it. Nothing in the product calls it, and its output never
 leaves the machine: not in the daily feedback report, the coordinator or a diagnostics bundle. Pinned by a test: no
-file in the repo requires engine/signindates except tools/signin-dates.js and test files. The PR says so in one
+file in the repo (every type) names signindates except the reader, tools/signin-dates.js, tests and .claude/. The PR says so in one
 sentence.
 
 ## Decided, rejected, weakest premise
@@ -32,7 +34,7 @@ sentence.
   turns it into "unreadable". That was measured with a stand-in that never answers: 5002 to 5004 ms, exit 2.
 
 ## Proof so far
-- tools.signin-dates-9977.test.js: 8 tests, plus engine.reachable and tmpscope-first green.
+- tools.signin-dates-9977.test.js: 19 tests (29 with engine.reachable and tmpscope-first), all green at 7fdc09dc95.
 - pre-pr on 87332fe504: one red (tmpscope-first, the new test file), fixed in e3f431746d.
 
 ## Review rounds
