@@ -272,3 +272,141 @@ test('observe: lostSince is set when a drop begins and kept while it lasts', () 
   const recovered = { ...first, evidence: null, sweeps: 0 };
   assert.equal(heal.observe(recovered, 'e1', 5000).lostSince, 5000, 'a new drop after a recovery starts fresh');
 });
+
+/* kosmos#9486 slice 4: the board passes the sweeps' shared reading (a promise) as roster(). */
+test('kosmos#9486: a promise roster is awaited, the tick is busy while it waits, and a failed reading skips', async () => {
+  let release;
+  const reading = new Promise((r) => { release = r; });
+  let swept = 0;
+  const book = new Map();
+  const tick = heal.makeTick({ allowed: () => true, env: {}, book, now: () => 1000, DELIVERY,
+    probe: async () => true, deliver: () => ({ state: DELIVERY.PLACED }), roster: () => { swept += 1; return reading; } });
+  const first = tick();
+  assert.ok(first && typeof first.then === 'function', 'a promise roster did not start a tick');
+  assert.equal(tick(), null, 'a second tick started while the reading was still on its way');
+  assert.equal(swept, 1);
+  release(lost());
+  await first;
+  assert.equal(book.size, 1, 'the awaited rows did not reach the sweep');
+  assert.ok(tick(), 'after the reading answered, the next tick runs');
+  // A reading that could not read (null) skips the tick and leaves the book alone.
+  const t2 = heal.makeTick({ allowed: () => true, env: {}, book, DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: () => Promise.resolve(null) });
+  assert.equal(await t2(), null);
+  assert.equal(book.size, 1, 'an unreadable reading wiped the loop guard');
+  // A rejected reading and a throwing clock skip the tick without leaving it busy.
+  const t3 = heal.makeTick({ allowed: () => true, env: {}, book: new Map(), DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: () => Promise.reject(new Error('x')) });
+  assert.equal(await t3(), null);
+  assert.ok(t3(), 'a rejected reading left the tick stuck busy');
+  let n = 0;
+  const t4 = heal.makeTick({ allowed: () => true, env: {}, book: new Map(), DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: async () => [], now: () => { n += 1; if (n === 1) throw new Error('clock'); return 1000; } });
+  assert.equal(await t4(), null);
+  assert.ok(t4(), 'a throwing clock left the tick stuck busy');
+});
+
+/* kosmos#9486 slice 4 review 1: the decision is made on the shared reading; before a retry is sent the sweep reads the
+   cards again (fresh), once a sweep and only when it would send, and sends only to an agent still lost the same way,
+   addressed from the fresh cards. Real cards on both sides. */
+test('kosmos#9486: an agent recovered on the fresh read gets no retry and spends no try', async () => {
+  const h = harness();
+  const stale = lost();
+  await sweep(h, stale, 1000);   // the first lost sweep
+  const recovered = working();
+  assert.equal(recovered[0].sessionName, stale[0].sessionName, 'precondition: the same session on both reads');
+  let reads = 0;
+  const { results } = await heal.sweepOnce({ roster: stale, book: h.book, now: 61000, probe: h.probe, deliver: h.deliver, DELIVERY,
+    fresh: () => { reads += 1; return recovered; } });
+  assert.equal(results[0].act, 'wait', 'a recovered agent was planned a retry from the shared reading');
+  assert.match(results[0].because, /fresh read no longer shows the same lost connection/);
+  assert.equal(h.sent.length, 0, 'a retry was typed into an agent that had recovered');
+  assert.deepEqual(h.book.get(stale[0].sessionName).nudges, [], 'a held retry was counted as a try');
+  assert.equal(reads, 1);
+});
+
+test('kosmos#9486: still lost on the fresh read: one retry, addressed from the fresh cards; a failed fresh read sends nothing', async () => {
+  const h = harness();
+  const rows = lost();
+  await sweep(h, rows, 1000);
+  const freshRows = lost();
+  let given = null;
+  const { results } = await heal.sweepOnce({ roster: rows, book: h.book, now: 61000, probe: h.probe, DELIVERY,
+    deliver: (s, t, r) => { given = r; return { state: DELIVERY.PLACED }; }, fresh: async () => freshRows });
+  assert.equal(results[0].act, 'nudge');
+  assert.equal(given, freshRows, 'the retry was addressed from the shared reading, not the fresh cards');
+  // A different error line on the fresh read is a change, not the same lost connection: held.
+  const h2 = harness();
+  await sweep(h2, rows, 1000);
+  await heal.sweepOnce({ roster: rows, book: h2.book, now: 61000, probe: h2.probe, deliver: h2.deliver, DELIVERY, fresh: () => other(2) });
+  assert.equal(h2.sent.length, 0, 'a changed error line was treated as the same lost connection');
+  // A fresh read that throws or reads no list sends nothing and counts nothing.
+  for (const fresh of [() => { throw new Error('tmux'); }, () => null]) {
+    const h3 = harness();
+    await sweep(h3, rows, 1000);
+    const out = await heal.sweepOnce({ roster: rows, book: h3.book, now: 61000, probe: h3.probe, deliver: h3.deliver, DELIVERY, fresh });
+    assert.equal(h3.sent.length, 0, 'a retry went out without a fresh read');
+    assert.deepEqual(h3.book.get(rows[0].sessionName).nudges, []);
+    assert.match(out.results[0].because, /could not be read again/);
+  }
+  // Nothing to send: fresh() is never asked.
+  const h4 = harness();
+  let quiet = 0;
+  await heal.sweepOnce({ roster: rows, book: h4.book, now: 1000, probe: h4.probe, deliver: h4.deliver, DELIVERY, fresh: () => { quiet += 1; return rows; } });
+  assert.equal(quiet, 0, 'the cards were read again with no retry to send');
+});
+
+test('kosmos#9486: several agents to retry in one sweep read the cards once', async () => {
+  const two = fleet.install([fleet.agent('mara', { screen: WEDGED, state: 'connection_lost' }), fleet.agent('juno', { screen: WEDGED, state: 'connection_lost' })]).agents;
+  assert.equal(two.filter((c) => c.state === 'connection_lost').length, 2, 'precondition: two lost agents');
+  const h = harness();
+  await sweep(h, two, 1000);
+  let reads = 0;
+  await heal.sweepOnce({ roster: two, book: h.book, now: 61000, probe: h.probe, deliver: h.deliver, DELIVERY, fresh: () => { reads += 1; return two; } });
+  assert.equal(h.sent.length, 2, 'precondition: both were retried');
+  assert.equal(reads, 1, 'the cards were read once per retry, not once a sweep');
+});
+
+test('kosmos#9486: the tick asks its gate again after the reading, and passes fresh() to the sweep', async () => {
+  let allowed = true;
+  let release;
+  const reading = new Promise((r) => { release = r; });
+  const book = new Map();
+  await heal.sweepOnce({ roster: lost(), book, now: 1000, probe: async () => true, deliver: () => ({ state: DELIVERY.PLACED }), DELIVERY });
+  const sent = [];
+  let freshReads = 0;
+  const deps = { allowed: () => allowed, env: {}, book, now: () => 61000, DELIVERY, probe: async () => true,
+    deliver: (s) => { sent.push(s); return { state: DELIVERY.PLACED }; }, roster: () => reading, fresh: () => { freshReads += 1; return lost(); } };
+  const tick = heal.makeTick(deps);
+  const first = tick();
+  allowed = false;   // live execution switched off while the reading was on its way
+  release(lost());
+  await first;
+  assert.deepEqual(sent, [], 'the tick sent after its gate closed during the wait');
+  allowed = true;
+  await heal.makeTick({ ...deps, roster: async () => lost() })();
+  assert.equal(sent.length, 1, 'CONTROL: with the gate open the same tick sends');
+  assert.equal(freshReads, 1, 'the tick did not pass fresh() to the sweep');
+});
+
+test('kosmos#9486 reviews 3-4: a card that could not be read is no reading; one read from an older screen still counts', async () => {
+  const h = harness();
+  const rows = lost();
+  // The producer's own shapes for those two cards (status.stateReadFields): unknown + 'unreadable', and a held screen.
+  const unread = [{ ...rows[0], state: 'unknown', stateEvidence: null, stateRead: 'unreadable' }];
+  const held = [{ ...rows[0], screenRead: 'remembered' }];
+  await sweep(h, rows, 1000);                 // lost, sweep 1
+  await sweep(h, unread, 31000);              // missed its gather: not a recovery
+  const e = h.book.get(rows[0].sessionName);
+  assert.equal(e.sweeps, 1, 'an unreadable card reset the run of lost sweeps');
+  assert.equal(e.evidence, rows[0].stateEvidence);
+  // Review 4: a card read from an older screen still shows the lost connection: it counts (the fresh check guards the send).
+  const { results } = await sweep(h, held, 61000);
+  assert.equal(h.book.get(rows[0].sessionName).nudges.length, 1, 'a card read from an older screen did not count as a lost sweep');
+  assert.equal(results[0].act, 'nudge', 'a pane that missed one gather never reached its retry');
+  // CONTROL: a real recovered reading still resets it.
+  const h2 = harness();
+  await sweep(h2, rows, 1000);
+  await sweep(h2, working(), 31000);
+  assert.equal(h2.book.get(rows[0].sessionName).sweeps, 0);
+});

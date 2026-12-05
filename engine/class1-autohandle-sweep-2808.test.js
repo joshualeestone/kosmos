@@ -289,3 +289,61 @@ test('#6173 review 2: an agent an account move holds is left to the move: no tru
     assert.ok(d.calls.some((c) => c[0] === 'restart' && c[1] === b.keyOf.notmoved), 'the control: an agent no move holds is still handled');
   } finally { b.restore(); }
 });
+
+/* kosmos#9486 slice 4: the board decides on the sweeps' shared reading (up to its TTL old) and passes fresh(), the
+   cards read NOW; an agent is handled only if its fresh card still plans trust-and-restart. Real cards on both sides. */
+test('kosmos#9486: a trust dialog gone on the fresh read is not handled, and no attempt is counted', () => {
+  const stale = installBoard([{ name: 'gone', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  let staleRows; let key;
+  try { staleRows = stale.agents; key = stale.keyOf.gone; } finally { stale.restore(); }
+  const now = installBoard([{ name: 'gone', paneState: 'idle' }]);   // the person answered it meanwhile
+  try {
+    const card = now.agents.find((c) => c.sessionName === key);
+    assert.ok(card, 'precondition: the same session is on the fresh read (else this passes for the wrong reason)');
+    assert.notEqual(card.state, 'needs_you', 'precondition: the fresh card no longer shows the dialog');
+    const d = fakeDeps();
+    const attempts = new Map();
+    let reads = 0;
+    const { results } = class1.sweepOnce({ roster: staleRows, fresh: () => { reads += 1; return now.agents; }, attempts, now: 1e6, ...d });
+    const r = results.find((x) => x.session === key);
+    assert.equal(r.act, 'wait', 'an agent whose dialog was already answered was handled from the shared reading');
+    assert.match(r.because, /fresh read no longer shows the dialog/);
+    assert.deepEqual(d.calls, [], 'a trust write or a restart happened');
+    assert.equal(attempts.size, 0, 'a held agent was counted as an attempt');
+    assert.equal(reads, 1);
+  } finally { now.restore(); }
+});
+
+test('kosmos#9486: still at the dialog on the fresh read: handled; a failed fresh read holds; nothing to handle reads nothing', () => {
+  const b = installBoard([
+    { name: 'still', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+    { name: 'also', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+    { name: 'calm', paneState: 'idle' },
+  ]);
+  try {
+    let reads = 0;
+    const d = fakeDeps();
+    class1.sweepOnce({ roster: b.agents, fresh: () => { reads += 1; return b.agents; }, attempts: new Map(), now: 1e6, ...d });
+    assert.deepEqual(d.calls.filter((c) => c[0] === 'restart').map((c) => c[1]).sort(), [b.keyOf.also, b.keyOf.still].sort());
+    assert.equal(reads, 1, 'the cards were read again for each agent, not once a sweep');
+    // A fresh read that throws, or answers no list, holds every handle.
+    for (const fresh of [() => { throw new Error('tmux'); }, () => null]) {
+      const d2 = fakeDeps();
+      const attempts = new Map();
+      const { results } = class1.sweepOnce({ roster: b.agents, fresh, attempts, now: 1e6, ...d2 });
+      assert.deepEqual(d2.calls, [], 'a handle went ahead without a fresh read');
+      assert.equal(attempts.size, 0);
+      assert.match(results.find((x) => x.session === b.keyOf.still).because, /could not be read again/);
+    }
+    // Review 3: fresh() answering a promise holds every handle, and says why (this sweep is synchronous).
+    const d3 = fakeDeps();
+    const { results: r3 } = class1.sweepOnce({ roster: b.agents, fresh: async () => b.agents, attempts: new Map(), now: 1e6, ...d3 });
+    assert.deepEqual(d3.calls, []);
+    assert.match(r3.find((x) => x.session === b.keyOf.still).because, /answered a promise/);
+    // Nobody to handle: fresh() is never asked.
+    let quiet = 0;
+    const calm = b.agents.filter((c) => c.sessionName === b.keyOf.calm);
+    class1.sweepOnce({ roster: calm, fresh: () => { quiet += 1; return calm; }, attempts: new Map(), now: 1e6, ...fakeDeps() });
+    assert.equal(quiet, 0, 'the cards were read again with nothing to handle');
+  } finally { b.restore(); }
+});

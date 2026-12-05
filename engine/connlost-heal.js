@@ -74,12 +74,13 @@ function observe(prev, evidence, now) {
 
 /*
  * One sweep. o = { roster, book (Map session -> entry), now, probe: () => Promise<boolean>,
- * deliver: (session, text, roster) => result, DELIVERY, log }. Returns { results }.
+ * deliver: (session, text, roster) => result, DELIVERY, log, fresh }. Returns { results }.
+ * fresh (optional, kosmos#9486 slice 4): () => the cards read now (a promise is fine); see below.
  * The probe runs at most once per sweep, and only when some agent is ready to be nudged.
  */
 async function sweepOnce(o) {
   const book = (o && o.book instanceof Map) ? o.book : new Map();
-  // An unreadable roster (safeRoster returns null when the snapshot fails) is NOT an empty fleet:
+  // An unreadable roster (null when the snapshot or the shared reading fails) is NOT an empty fleet:
   // treating it as one would prune every entry, wiping the nudge history and escalations.
   if (!o || !Array.isArray(o.roster)) return { results: [], skipped: 'roster unreadable' };
   const roster = o.roster;
@@ -89,11 +90,25 @@ async function sweepOnce(o) {
   const seen = new Set();
   let probed = false;
   let probeOk = false;
+  /* kosmos#9486 slice 4: the board decides on the sweeps' shared reading (up to its TTL old). Before a retry is sent,
+     fresh() reads the cards NOW, at most once a sweep and only when one would be sent; the agent gets the retry only
+     if its fresh card still shows the same lost connection, and the line is addressed from those fresh cards. A fresh
+     read that fails sends nothing and counts no try. Absent, the roster is used as before. */
+  const freshOf = typeof o.fresh === 'function' ? o.fresh : null;
+  let freshRows;   // undefined: not read yet this sweep
   for (const agent of roster) {
     const session = agent && agent.sessionName;
     if (!session) continue;
     seen.add(session);
     const display = agent.name || session;
+    /* kosmos#9486 slice 4 review 3: a card whose screen could not be read this time (stateRead 'unreadable', state
+       unknown: the shared reading gives it to a pane that missed its gather) is NO reading: neither a recovery nor
+       another lost sweep. Its entry is left as it was (and kept, as seen), so a pane that misses some gathers under
+       load still reaches MIN_SWEEPS on the readings that did land. Review 4: a card read from a slightly older screen
+       (screenRead 'remembered', common on the shared reading under load) DOES count: it still shows the lost
+       connection and its evidence, and the fresh() check below confirms it on a live read before anything is sent.
+       Asked with `in`, as status.stateIsRemembered does: most cards carry no such field. */
+    if ('stateRead' in agent && agent.stateRead === 'unreadable') continue;
     if (agent.state !== 'connection_lost' || typeof agent.stateEvidence !== 'string' || !agent.stateEvidence) {
       const prev = book.get(session);
       if (!prev) continue;
@@ -122,11 +137,21 @@ async function sweepOnce(o) {
       }
       continue;
     }
+    let sendRoster = roster;
+    if (freshOf) {
+      if (freshRows === undefined) { try { freshRows = await freshOf(); } catch { freshRows = null; } }
+      const now2 = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
+      if (!now2 || now2.state !== 'connection_lost' || now2.stateEvidence !== agent.stateEvidence) {
+        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the same lost connection' : 'the cards could not be read again before sending' });
+        continue;
+      }
+      sendRoster = freshRows;
+    }
     // Count the attempt whatever happens, so a nudge that fails still moves toward escalation.
     entry.nudges = (Array.isArray(entry.nudges) ? entry.nudges : []).concat(now);
     entry.sweeps = 0; // the next nudge needs a fresh run of unchanged sweeps
     let state = null;
-    try { const r = o.deliver(session, NUDGE_TEXT, roster); state = r && r.state; }
+    try { const r = o.deliver(session, NUDGE_TEXT, sendRoster); state = r && r.state; }
     catch (err) { state = 'threw: ' + String((err && err.message) || err); }
     const delivered = !!(o.DELIVERY && state === o.DELIVERY.PLACED); // unconfirmed/could_not are not claimed as delivered
     results.push({ session, name: display, act: 'nudge', delivered, because: plan.because, delivery: state });
@@ -161,7 +186,8 @@ function healEnabled(allowed, env) {
 /* The server's per-tick wrapper, separate so its gating is testable: nothing runs unless live
    execution is allowed and the brake is off, a tick never overlaps a slow previous one, and an
    unreadable roster skips the tick. deps = { allowed, env, roster, probe, deliver, DELIVERY, log,
-   book, now }. Returns a function; each call returns the in-flight promise or null. */
+   book, now }; roster() may answer a promise (kosmos#9486 slice 4), and the tick is busy while it waits; fresh is passed to
+   sweepOnce. Returns a function; each call returns the in-flight promise or null. */
 function makeTick(deps) {
   let busy = false;
   return function tick() {
@@ -172,14 +198,30 @@ function makeTick(deps) {
     if (busy) return null;                                                  // a slow probe must not overlap
     let roster;
     try { roster = deps.roster(); } catch { return null; }
+    /* kosmos#9486 slice 4: the board passes the sweeps' shared reading, a promise. The tick is busy from here, so a
+       slow reading never lets a second tick start beside it; a reading that is not a list (could not read) skips. */
+    if (roster && typeof roster.then === 'function') {
+      busy = true;
+      return Promise.resolve(roster)
+        .then((rows) => {
+          if (!Array.isArray(rows)) return null;
+          // The gate and the brake again: either can change while the reading was awaited (as the class-1 sweep does).
+          if (!healEnabled(deps.allowed() === true, deps.env)) return null;
+          return sweep(rows, deps.now ? deps.now() : Date.now());
+        }, () => null)
+        .catch(() => null)   // a throwing clock: this tick is skipped, the next one runs
+        .finally(() => { busy = false; });
+    }
     if (!Array.isArray(roster)) return null;
     const now = deps.now ? deps.now() : Date.now(); // before busy, so a throw here cannot wedge it
     busy = true;
+    return sweep(roster, now).finally(() => { busy = false; });
+  }
+  function sweep(roster, now) {
     return sweepOnce({
       roster, book: deps.book, now,
-      probe: deps.probe, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log,
-    }).catch((err) => { if (deps.log) { try { deps.log({ name: '-', session: '-', act: 'sweep-error', because: String((err && err.message) || err) }); } catch { /* never breaks */ } } return null; })
-      .finally(() => { busy = false; });
+      probe: deps.probe, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log, fresh: deps.fresh,
+    }).catch((err) => { if (deps.log) { try { deps.log({ name: '-', session: '-', act: 'sweep-error', because: String((err && err.message) || err) }); } catch { /* never breaks */ } } return null; });
   }
 }
 

@@ -275,8 +275,9 @@ function sweepClass1(names, deps, now, opts) {
 
 /*
  * #2808 class-1 (c) ARMED: adapt a board snapshot/roster agent card to the `standing`
- * shape planClass1Handle wants. The armed sweep reads the RECONCILED roster (status.js
- * snapshot / safeRoster).
+ * shape planClass1Handle wants. The armed sweep reads the RECONCILED roster: the board passes
+ * the sweeps' shared reading (sweepRosterWait, kosmos#9486) and re-checks with safeRoster()
+ * through sweepOnce's fresh() before it acts.
  *
  * WHAT COUNTS AS CLASS-1 HERE (#4169: ONE signal, the trust-dialog scrape):
  *  1. `stateReportedBy === 'auto'` - a prompt the lifecycle hook SELF-REPORTED (a tool-permission
@@ -305,8 +306,10 @@ function sweepClass1(names, deps, now, opts) {
  *
  * STALENESS (#4169 closed the old limit): a stale by:'auto' report used to be handled, because
  * reconcileReport does not decay a reported needs_you (rule 6). A by:'auto' report alone is no
- * longer class-1, so a stale one is left alone; the trust-DIALOG scrape that remains has no
- * staleness problem, since the screen shows the dialog right now.
+ * longer class-1, so a stale one is left alone. The trust-DIALOG scrape that remains comes from
+ * the sweeps' shared reading (up to 20 s old, or a remembered screen; kosmos#9486), so it CAN
+ * be stale: sweepOnce's fresh() plans the agent again from a live read before anything is done.
+ * Do not drop the board's `fresh:` line on the belief that the scrape is always live.
  */
 function standingFromAgent(agent, isTrustDialogEvidence) {
   const rawBy = (agent && agent.stateReportedBy) || null;
@@ -412,8 +415,10 @@ function pruneAttempts(attempts, now, opts) {
  * the key for the executor AND the loop-guard Map; the display `name` is for logging only.
  *
  * @param {object} o
- *   - roster: reconciled agent cards (safeRoster()); each needs `sessionName`, `state`,
+ *   - roster: reconciled agent cards (the board passes the sweeps' shared reading, kosmos#9486); each needs `sessionName`, `state`,
  *     `stateReportedBy`, `stateEvidence` (and `name` for logs).
+ *   - fresh(): optional; the cards read NOW, SYNCHRONOUSLY (kosmos#9486 slice 4; a promise holds every handle). When given, an agent is handled only if its fresh
+ *     card still plans trust-and-restart; read at most once a sweep, and only when an agent would be handled.
  *   - attempts: Map<sessionName, number[]> carried across ticks.
  *   - now, opts: forwarded to the planner / recordAttempt / pruneAttempts.
  *   - trustAgentFolder(sessionName), restart(sessionName, cause), RESTARTED: executor deps.
@@ -432,6 +437,12 @@ function sweepOnce(o) {
   const deps = { trustAgentFolder: o && o.trustAgentFolder, restart: o && o.restart, RESTARTED: o && o.RESTARTED };
   const log = (o && typeof o.log === 'function') ? o.log : null;
   const heldByMove = o && o.heldByMove;   // #6173: remove.heldByMove
+  /* kosmos#9486 slice 4: the board decides on the sweeps' shared reading, which can be up to its TTL old. Before an
+     agent is handled, fresh() reads the cards NOW (at most once a sweep, only when something would be handled) and the
+     agent is planned again from its fresh card: handled only if that plan is still trust-and-restart. A fresh read
+     that fails holds it (no attempt counted). Absent, the roster is acted on as before. */
+  const freshOf = (o && typeof o.fresh === 'function') ? o.fresh : null;
+  let freshRows;   // undefined: not read yet this sweep
   const results = [];
   for (const agent of roster) {
     const session = agent && agent.sessionName;   // the KEY the executor + loop-guard use
@@ -453,6 +464,20 @@ function sweepOnce(o) {
     if (typeof heldByMove === 'function' && heldByMove(session)) {
       results.push({ session, name: display, act: 'wait', because: 'an account move will restart it' });
       continue;
+    }
+    if (freshOf) {
+      if (freshRows === undefined) {
+        try { freshRows = freshOf(); } catch { freshRows = null; }
+        // Review 3: this sweep is synchronous; a promise here would hold every handle without a word, so it is named.
+        if (freshRows && typeof freshRows.then === 'function') freshRows = 'promise';
+      }
+      const now2 = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
+      let again = null;
+      try { again = now2 ? planClass1Handle(standingFromAgent(now2, isTrustDialogEvidence), book.get(session) || [], now, opts) : null; } catch { again = null; }
+      if (!again || again.act !== 'trust-and-restart') {
+        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting' });
+        continue;
+      }
     }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being

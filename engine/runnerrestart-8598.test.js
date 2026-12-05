@@ -393,3 +393,97 @@ test('kosmos#8593: hasCodexAgent, shared with the runner-upgrade sweep, is true 
   assert.equal(hasCodexAgent([]), false, 'empty');
   assert.equal(hasCodexAgent(null), false, 'no roster');
 });
+
+/* kosmos#9486 slice 4: the board passes the sweeps' shared reading (a promise, up to its TTL old) as roster(), and a
+   fresh read made off the board's thread as fresh(), for the check just before a restart. */
+test('kosmos#9486: a roster() that answers a promise is awaited: restarted at the second idle pass, as before', async () => {
+  const { o, restarted } = opts({ roster: async () => [ALPHA] });
+  await rr.passOnce(o);
+  assert.deepEqual(restarted, []);
+  assert.deepEqual((await rr.passOnce(o)).map((d) => d.act), ['restarted']);
+  assert.deepEqual(restarted, [ALPHA.sessionName]);
+});
+
+test('kosmos#9486: the check just before a restart reads fresh(), not the shared roster', async () => {
+  let rosterReads = 0; let freshReads = 0;
+  const { o, restarted } = opts({
+    roster: async () => { rosterReads += 1; return [ALPHA]; },   // the shared reading still says idle
+    fresh: async () => { freshReads += 1; return [ALPHA_BUSY]; },   // but the agent went back to work
+  });
+  const out = await twice(o);
+  assert.deepEqual(restarted, [], 'a stale shared reading restarted an agent that is working');
+  assert.deepEqual(out.map((d) => d.act), ['not-idle']);
+  assert.equal(freshReads, 1, 'the just-before check did not read fresh()');
+  assert.equal(rosterReads, 2, 'roster() was asked for the just-before check as well');
+  // Control: fresh() saying idle lets the same restart through.
+  const { o: o2, restarted: r2 } = opts({ roster: async () => [ALPHA], fresh: async () => [ALPHA] });
+  await twice(o2);
+  assert.deepEqual(r2, [ALPHA.sessionName]);
+});
+
+test('kosmos#9486: the board tick awaits a promise roster and hands fresh() to the pass', async () => {
+  const stamp = { from: '0.149.1', to: '0.169.0', at: Date.now() - 600 * 1000 };
+  const runnersStub = {
+    resolveBin: () => ({ managed: true, present: true }), upgradeStamp: () => stamp, installedVersion: () => '0.169.0',
+    managedRoot: () => path.join(path.sep, 'k', 'runners'), installing: () => false,
+  };
+  const make = (freshCard) => {
+    const calls = [];
+    const tick = rr.makeTick({
+      run: async (cmd) => (cmd === 'ps' ? `  1000     1   01:00:00 ${LINK} --dangerously-bypass-approvals-and-sandbox` : paneLine(ALPHA.session, '0.0', 1000)),
+      roster: async () => [ALPHA], fresh: async () => [freshCard], isIdle: idle, runners: runnersStub,
+      removal: { heldByMove: () => false, restartAsync: async (s) => { calls.push(s); return { outcome: 'restarted' }; }, OUTCOME: { RESTARTED: 'restarted' } },
+      allowed: () => true, platform: 'darwin', tmuxBin: 'tmux', write: () => {}, warn: () => {},
+    });
+    return { tick, calls };
+  };
+  const idleNow = make(ALPHA);
+  await idleNow.tick(); await idleNow.tick();
+  assert.deepEqual(idleNow.calls, [ALPHA.sessionName], 'a promise roster was not awaited (no Codex card seen)');
+  const busyNow = make(ALPHA_BUSY);
+  await busyNow.tick(); await busyNow.tick();
+  assert.deepEqual(busyNow.calls, [], 'the tick did not pass fresh() to the pass');
+});
+
+test('kosmos#9486 review 1: the gate closing while the fresh read is awaited stops the restart and spends no try', async () => {
+  let open = true;
+  const { o, restarted } = opts({ allowed: () => open, roster: async () => [ALPHA], fresh: async () => { open = false; return [ALPHA]; } });
+  await rr.passOnce(o);   // first idle pass: no restart, so no fresh read yet
+  open = true;
+  await rr.passOnce(o);   // second pass: fresh() closes the gate as it reads
+  assert.deepEqual(restarted, [], 'a restart went ahead after live execution was switched off during the wait');
+  assert.equal(o.tried.size, 0, 'a try was spent on a restart the gate stopped');
+  // CONTROL: the gate stays open, the same pass restarts.
+  const { o: o2, restarted: r2 } = opts({ roster: async () => [ALPHA], fresh: async () => [ALPHA] });
+  await twice(o2);
+  assert.deepEqual(r2, [ALPHA.sessionName]);
+});
+
+test('kosmos#9486 review 2: a move that starts holding the agent during the fresh read stops the restart', async () => {
+  let held = false;
+  const { o, restarted } = opts({ heldByMove: () => held, roster: async () => [ALPHA], fresh: async () => { held = true; return [ALPHA]; } });
+  await rr.passOnce(o);
+  const acts = await rr.passOnce(o);
+  assert.deepEqual(restarted, [], 'restarted an agent an account move held by then (the move restarts it itself)');
+  assert.deepEqual(acts.map((a) => a.act), ['held-by-move']);
+  assert.equal(o.tried.size, 0, 'a try was spent on a held agent');
+});
+
+test('kosmos#9486 review 2: the board tick asks roster() once and both passes use that reading', async () => {
+  const stamp = { from: '0.149.1', to: '0.169.0', at: Date.now() - 600 * 1000 };
+  let reads = 0;
+  const tick = rr.makeTick({
+    run: async (cmd) => (cmd === 'ps' ? `  1000     1   01:00:00 ${LINK} --dangerously-bypass-approvals-and-sandbox` : paneLine(ALPHA.session, '0.0', 1000)),
+    roster: async () => { reads += 1; return [ALPHA]; }, fresh: async () => [ALPHA], isIdle: idle,
+    runners: { resolveBin: () => ({ managed: true, present: true, bin: LINK }), upgradeStamp: () => stamp, installedVersion: () => '0.169.0',
+      managedRoot: () => path.join(path.sep, 'k', 'runners'), installing: () => false, codexCanRun: () => true,
+      legacyCodexVersion: () => null, manifestFor: () => ({ version: '0.169.0' }) },
+    removal: { heldByMove: () => false, restartAsync: async () => ({ outcome: 'restarted' }), OUTCOME: { RESTARTED: 'restarted' } },
+    allowed: () => true, platform: 'darwin', tmuxBin: 'tmux', write: () => {}, warn: () => {},
+  });
+  const runnersForPin = { resolveBin: () => ({ managed: true, present: true, bin: LINK }), installedVersion: () => '0.169.0',
+    managedRoot: () => path.join(path.sep, 'k', 'runners'), installing: () => false };
+  assert.ok(rr.pinnedState(runnersForPin), 'precondition: a pinned Codex, so the second pass (legacyPassOnce) runs too');
+  await tick();
+  assert.equal(reads, 1, 'the tick asked for the shared reading ' + reads + ' times (a pass may start a new round mid-tick)');
+});

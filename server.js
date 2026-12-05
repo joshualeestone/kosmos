@@ -3444,7 +3444,10 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    round only as the reading is about to age out (its TTL less twice the last round's time, 4 to 10 s), about one per
    16 s. Nobody asking: nothing runs. After a round that could not read, the poll waits SWEEP_ROSTER_FAILED_WAIT_MS
    before the next, so a tmux that is down is not asked back to back.
-   Sends still read a fresh safeRoster() (above), and those stay synchronous in this slice. */
+   Sends still read a fresh safeRoster() (above). kosmos#9486 slice 4 moved three more minute sweeps onto the awaited
+   reading: class-1, the connection-lost heal and the runner restart. Each reads the cards again just before it acts
+   (class-1 and connlost through safeRoster(), once a sweep and only when they would act; runner restart off the
+   thread, safeRosterUnheld({ after: true })). */
 const SWEEP_ROSTER_POLL_MS = 2 * 1000;   // a look only (no tmux); must be shorter than the margin
 const SWEEP_ROSTER_MARGIN_MIN_MS = 4 * 1000;
 const SWEEP_ROSTER_MARGIN_MAX_MS = 10 * 1000;
@@ -32548,7 +32551,8 @@ function start(port = PORT) {
           require('node:child_process').execFile(cmd, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024 },
             (err, out) => resolve(err ? null : String(out || '')));
         }),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),   // kosmos#9486 slice 4: the sweeps' shared reading, awaited, never a blocking read
+        fresh: () => safeRosterUnheld({ after: true }),   // kosmos#9486 slice 4: the just-before check reads NOW, off the thread
         isIdle: (c) => require('./engine/agentnudge').nudgeableCard(c),
         // kosmos#9374: the agent's job model, to tell an agent its older Codex refuses from one it serves.
         modelOf: (session) => create.plannedModelOf(session),
@@ -32565,15 +32569,25 @@ function start(port = PORT) {
       const runnerRestartSweep = setInterval(() => { runnerRestartTick(); }, 60 * 1000);
       if (runnerRestartSweep && typeof runnerRestartSweep.unref === 'function') runnerRestartSweep.unref();
       const class1Attempts = new Map();
-      const class1Sweep = setInterval(() => {
+      const class1Sweep = setInterval(async () => {
         // 🛑 LOAD-BEARING, DO NOT REMOVE: this is the ONLY gate on create.trustAgentFolder's
         // real config write (it does not self-gate the way remove.restart does). It makes the
         // whole sweep inert under `node --test` and before the board's live-execution opt-in.
         if (!liveExecution.liveExecutionAllowed()) return; // inert under test / before opt-in
         if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return; // operator brake
+        /* kosmos#9486 slice 4: the sweeps' shared reading, awaited (it was a blocking roster read every minute, the
+           largest caller on the [loop-held] lines of 12-04). It can be up to its TTL old, so sweepOnce reads the cards
+           again (fresh, below) before it handles anyone, and handles only an agent still at the dialog. */
+        let rows = null;
+        try { rows = await sweepRosterWait(); } catch { rows = null; }
+        if (!Array.isArray(rows)) return;   // could not read: skip this minute, never "no agents"
+        // The same two gates again: either can change while the reading was awaited.
+        if (!liveExecution.liveExecutionAllowed()) return;
+        if (process.env.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1') return;
         try {
           class1autohandle.sweepOnce({
-            roster: safeRoster(),
+            roster: rows,
+            fresh: () => safeRoster(),   // only when someone would be handled, at most once a sweep
             attempts: class1Attempts,
             now: Date.now(),
             trustAgentFolder: create.trustAgentFolder,
@@ -32617,12 +32631,16 @@ function start(port = PORT) {
          AGENT_WORKFORCE_CONNLOST_HEAL_OFF=1, own ~1-min timer, unref'd, best-effort. */
       const connlostTick = connlostHeal.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),   // kosmos#9486 slice 4: the sweeps' shared reading, awaited, never a blocking read
         book: CONNLOST_BOOK,
         probe: () => connlostHeal.probeApi(),
         /* Plain deliver, not deliverAutomatic: it counts a try before delivering (connlost-heal.js), so a quota hold
            would spend its budget (#4588 PR B review 2). For the same reason the Gemini cap (#4588 ask 3) does not hold
            it: a reconnect line to a lost agent is let through. */
+        /* kosmos#9486 slice 4: the decision reads the shared reading (up to its TTL old). Before a retry is sent, the
+           sweep reads the cards NOW (fresh, once a sweep, only when it would send), sends only to an agent still lost
+           the same way, and addresses the line from those fresh cards (the `r` deliver is given). */
+        fresh: () => safeRoster(),
         deliver: (session, text, r) => chat.deliver(session, text, r, undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => process.stdout.write(`connlost-heal: ${r.name} (${r.session}) ${r.act}${r.act === 'nudge' ? ' delivery=' + (r.delivery || '?') : ''} - ${r.because}\n`),
