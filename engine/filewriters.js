@@ -165,6 +165,47 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
   } catch { return false; }
 }
 
+/* kosmos#9950: how recent another agent's write of a file must be for the next writer to be told, at its own write, that
+   it is replacing it. "A few minutes", the card's words, with room for a slow turn. */
+const RECENT_OTHER_MS = 10 * 60 * 1000;
+/* kosmos#9950: the OTHER agent that wrote `file` within RECENT_OTHER_MS, for the agent about to write it now, or null.
+   Asked by the keep route BEFORE noteWrite records this write, so the record still holds the previous writer. `who` may
+   be a function (as noteWrite), called only once there is a recent entry to compare it with. Named only when the
+   recorded agent is a session name, is not `who`, and the file's modification time agrees with that record (writerOf:
+   the record is made before an edit, and an edit the person refused never landed). Never throws. */
+function recentOther(file, who, { now = Date.now(), projects } = {}) {
+  try {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
+    const abs = resolved(file);
+    const at = projectOfResolved(abs, Array.isArray(projects) ? rootsOf(projects) : projectRoots(now));
+    if (!at || at.name === NOTICES_KEY) return null;
+    const entry = readRecord(at.projectId)[at.name];
+    if (!entry || typeof entry !== 'object' || typeof entry.agent !== 'string' || !SESSION_NAME_RE.test(entry.agent)) return null;
+    const since = now - Date.parse(entry.at);
+    if (!(since >= 0 && since <= RECENT_OTHER_MS)) return null;
+    if (typeof who === 'function') who = who();
+    if (typeof who !== 'string' || !who || who === entry.agent) return null;
+    const st = fs.lstatSync(abs);
+    if (!st.isFile() || !writerOf(entry, new Date(st.mtimeMs).toISOString())) return null;
+    return { projectId: at.projectId, name: at.name, agent: entry.agent, at: entry.at, ago: since };
+  } catch { return null; }
+}
+/* kosmos#9950: what the writer is told. Spoken to the agent about to write; the other agent is a session name (checked
+   in recentOther), which is also what `kosmos msg` takes. */
+function recentOtherText({ name, agent, ago }) {
+  const mins = Math.floor(ago / 60000);
+  const when = mins < 1 ? 'less than a minute ago' : mins === 1 ? '1 minute ago' : mins + ' minutes ago';
+  return 'Kosmos: another agent, ' + agent + ', wrote ' + quotedName(name) + ' in this project ' + when + ', and you are '
+    + 'writing it now. If you are both doing the same piece of work, one of you is replacing the other\'s. Read the file '
+    + 'and check with ' + agent + ' (kosmos msg ' + agent + ') before you go on. A notice, not a lock: your write was not '
+    + 'stopped.';
+}
+/* kosmos#9950: the report hook's PreToolUse answer for it, as one line of JSON, or '' when there is nothing to say. */
+function recentOtherHook(found) {
+  if (!found) return '';
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: recentOtherText(found) } });
+}
+
 /* The file's name is an agent's choice (or an archive's), so it is quoted, cut, its brackets (fullwidth and CJK ones too)
    made round, and invisible characters (tag characters, variation selectors, fillers) removed: a name must never spell
    a marker in a line that speaks in Kosmos's voice (as the room's text view does for an outside row, server.js, kind
@@ -346,4 +387,5 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX };
+module.exports = { about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
+  recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */ };
