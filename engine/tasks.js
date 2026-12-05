@@ -3384,7 +3384,9 @@ function lastActivityOf(projectId, task, readAlready) {
  * New input is a message on the task (`said`), a change to its title or detail (`edited`), or a change to what done
  * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). Marking it built
  * again clears this by itself: a mark that changes anything but what it waits on restamps `builtAt`, and the same mark
- * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). Nothing else
+ * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). The one exception:
+ * a mark that changes ONLY what it waits on (a wait-only correction, kosmos#8934) keeps `builtAt` and so does not
+ * clear this; the builder's next mark does. Nothing else
  * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
  *
  * Only input the board can prove did not come from the builder counts, and the builder is the LATEST marker only: the
