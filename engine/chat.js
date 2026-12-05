@@ -4683,6 +4683,65 @@ function withAccountRow(messages, agentName, problem) {
   }]);
 }
 
+/**
+ * kosmos#9398 slice 4: Kosmos's own line under a first message that a just-started agent never picked up. Measured on
+ * one computer: about one first message in nine to a Claude agent a few seconds old is recorded placed and never taken
+ * (slices 1 to 3 log it and press Enter again only when the box shows exactly that line; 11-30 and 12-02 each left one
+ * lost). Until this, the person's bubble read as delivered and nothing told them.
+ *
+ * Like withAccountRow it is NOT stored and changes no delivery: it is derived on every read from two facts the board
+ * already holds, so it clears itself the moment either stops being true:
+ *   - `neverTurned`: the agent reported its start and has never reported a turn (selfreport.turnTakenOf === false).
+ *     The caller decides it, and passes true only for an agent whose prompt hook would have said so (a Claude agent),
+ *     with no question on its screen and no account problem (each of those has its own line and its own remedy);
+ *   - the LAST thing in the conversation is the person's own message, recorded placed, FIRST_LINE_WAIT_MS or more ago
+ *     (longer than the watch of slice 2 runs, so a line that watch recovers never shows this).
+ * It says only what is known (not picked up) and the remedy that is safe either way: a second send to an agent that has
+ * taken no turn either goes, or is refused with its own sentence when the box still holds the first.
+ * `now` is a time in ms, for tests. Never throws.
+ */
+const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
+const FIRST_LINE_WAIT_MS = 120 * 1000;
+const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent had only just started, and a first message sometimes does not get through. Send it again.';
+/* Whether the caller may pass `neverTurned: true`. `turnTaken` is selfreport.turnTakenOf's answer for this agent: only
+   false (it reported its start and no turn since) counts; null (its record cannot say) and true do not. Only a Claude
+   agent of ours (composerReadable: the one whose prompt hook reports a turn the moment a message is taken), with no
+   question on its screen and no account problem. Any doubt is false. */
+function firstLineNeverTaken(card, question, accountProblem, turnTaken) {
+  return !!card && typeof card.sessionName === 'string' && !!card.sessionName && composerReadable(card)
+    && !question && !accountProblem && turnTaken === false;
+}
+function withFirstLineRow(messages, agentName, opts) {
+  const list = Array.isArray(messages) ? messages : [];
+  try {
+    const o = opts || {};
+    if (o.neverTurned !== true) return list;
+    let last = null;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const m = list[i];
+      if (!m || m.kind === 'kosmos') continue;   // Kosmos's other derived lines (a kept draft) are not part of the talk
+      last = m;
+      break;
+    }
+    /* The person's own stored message: no sender (absent means the person; a reader may stamp kind 'operator'), a
+       placed delivery, and words, not a menu answer (`wire`: a digit typed at a dialog is not a message to pick up). A
+       question row, or an agent's own row, last means the agent is there and talking: nothing to say. */
+    if (!last || last.from || (last.kind && last.kind !== 'operator') || (typeof last.wire === 'string' && last.wire)) return list;
+    if (!last.delivery || last.delivery.state !== DELIVERY.PLACED) return list;
+    const sentMs = Date.parse(last.at);
+    const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
+    if (!Number.isFinite(sentMs) || nowMs - sentMs < FIRST_LINE_WAIT_MS) return list;
+    return list.concat([{
+      id: FIRST_LINE_ROW_ID_PREFIX + String(agentName),
+      at: null,
+      text: FIRST_LINE_NOT_TAKEN,
+      from: null,
+      delivery: null,
+      kind: 'kosmos',
+    }]);
+  } catch { return list; }
+}
+
 function appendMessage(projectId, agent, entry, bornAt) {
   // ⚠️ EVERYTHING from the read to the rename happens inside the lock. Holding
   // it for the write alone would not help: the loss is in the gap between the
@@ -5867,6 +5926,7 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
+  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_NOT_TAKEN,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
