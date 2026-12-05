@@ -412,8 +412,8 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
   - **Where the record goes:** `<dir>/win-staging-<sha256>.json`, where `<dir>` is
     `$KOSMOS_WIN_VERIFY_DIR`, else `%LOCALAPPDATA%\Kosmos\release-verify`, else
     `$HOME/.local/state/kosmos/release-verify`.
-  - **Its shape:** `{version, sha256, source_sha, checks: [{id, label, by, result, detail}], at,
-    result}`. Every required check is listed once. `by` is fixed per check (`automated` or
+  - **Its shape:** `{version, sha256, source_sha, setup_sha256, checks: [{id, label, by, result, detail}], at,
+    result}`. `setup_sha256` is the staged installer's sha256, or `none` (kosmos#7890). Every required check is listed once. `by` is fixed per check (`automated` or
     `operator`). `result` is `pass` only when every check passed.
   - **V1 (automated, read-only):**
     - Fetches `latest-win-staging.json` from the release base (`KOSMOS_RELEASE_BASE`, else the
@@ -423,10 +423,20 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
     - `sha`: the computed sha256, the pointer's and the `.sha256` sidecar's must agree.
     - `manifest`: the zip's own `manifest.json` must name the pointer's version, `win32`, the arch
       and a clean 40-hex `source_sha`. That commit becomes the record's `source_sha`.
+    - `setup` (kosmos#7890): the installer staged with the build, `setup-<version>.ps1` and its
+      `.sha256` at the bucket's root (`KOSMOS_WIN_SETUP_BASE`, else `https://dl.chaoskosmos.com`; the
+      site does not serve that name). The script must hash to the sha its sidecar names, and the
+      sidecar must name that file. That sha becomes `setup_sha256`. Neither staged passes as `none`
+      (setup.ps1 then stays as it is at the promote); half a pair, a mismatch or an empty script fails.
     - If the host cannot be reached, a transfer times out, or the host answers 408, 429 or 5xx,
       the result is "cannot tell" (exit 2). No record is written.
   - **V2 (operator-attested):** `install` (Explorer unpack plus `Kosmos.exe`), `z-checks`
-    (`kosmos-scripts\e2e-zip.js`, Z0-Z6), `multiline` and `msg`.
+    (`kosmos-scripts\e2e-zip.js`, Z0-Z6), `multiline`, `msg` and `installer`.
+    - **`installer` runs on GitHub, never on the box** (kosmos#7890): `gh workflow run
+      win-setup-staged.yml -f version=<v> -f setup_sha=<the setup_sha256 V1 printed>`. It runs the staged
+      script on two fresh Windows runners, as a file and through `irm | iex`, with the staging
+      channel, and checks that version installed and the board answered. The box has one Kosmos,
+      which the installer would replace. With no script staged, attest `installer=pass`.
     - **Get Josh's go before running the build.** Running it moves `engine-path` (which the box's
       logon tasks run) onto the scratch folder, and `e2e-zip.js` drives the board on the live
       port. The checklist has you note `engine-path` first, put the box back afterwards

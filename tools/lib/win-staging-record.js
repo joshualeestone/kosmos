@@ -33,6 +33,9 @@ const REQUIRED_CHECKS = Object.freeze([
     label: 'V1 the staged zip hashes to the staging pointer sha256 and to its .sha256 sidecar' }),
   Object.freeze({ id: 'manifest', by: 'automated',
     label: 'V1 the zip manifest.json names the pointer version and a clean source commit' }),
+  // kosmos#7890: the installer staged with this build (setup-<v>.ps1 at the bucket's root), or none.
+  Object.freeze({ id: 'setup', by: 'automated',
+    label: 'V1 the staged setup-<version>.ps1 hashes to the sha its .sha256 sidecar names, or no installer was staged' }),
   Object.freeze({ id: 'install', by: 'operator',
     label: 'V2 unpacked through Explorer (Mark of the Web set) into a scratch folder; Kosmos.exe ran and the board serves this version' }),
   Object.freeze({ id: 'z-checks', by: 'operator',
@@ -41,6 +44,9 @@ const REQUIRED_CHECKS = Object.freeze([
     label: "V2 multiline-check.js: the agent's two-line answer lands on the board intact" }),
   Object.freeze({ id: 'msg', by: 'operator',
     label: 'V2 msg-check.js: an agent-to-agent message is delivered' }),
+  // kosmos#7890: run on fresh GitHub Windows runners (win-setup-staged.yml), never on the release box, which has one Kosmos.
+  Object.freeze({ id: 'installer', by: 'operator',
+    label: 'V2 win-setup-staged.yml: the staged setup-<version>.ps1, run as a file and through irm | iex on fresh Windows runners, installed this version and the board answered' }),
 ]);
 const CHECK_RESULTS = Object.freeze(['pass', 'fail', 'not-run']);
 const CHECK_PERFORMERS = Object.freeze(['automated', 'operator']);
@@ -51,6 +57,8 @@ const RECORD_SHA256 = /^[0-9a-f]{64}$/;
     passes the manifest check only on such a commit, so a pass record naming anything else was not
     written by it. */
 const SOURCE_COMMIT = /^[0-9a-f]{40}$/;
+/** kosmos#7890: the staged installer's sha256, or `none` when the build was staged without one. */
+const SETUP_SHA256 = /^(?:[0-9a-f]{64}|none)$/;
 
 /** Where records live on this box. KOSMOS_WIN_VERIFY_DIR (tests, or a record copied to the
     promoting box) wins; on Windows it is beside the Kosmos anchor (%LOCALAPPDATA%\Kosmos); on any
@@ -78,7 +86,7 @@ function deriveRecordResult(checks) {
  * a check it does not name is recorded `not-run`. `by` and `label` always come from
  * REQUIRED_CHECKS, never from the caller.
  */
-function buildRecord({ version, sha256, sourceSha, checkResults, at }) {
+function buildRecord({ version, sha256, sourceSha, setupSha, checkResults, at }) {
   const checks = REQUIRED_CHECKS.map((required) => {
     const given = (checkResults && checkResults[required.id]) || {};
     const result = CHECK_RESULTS.includes(given.result) ? given.result : 'not-run';
@@ -86,7 +94,7 @@ function buildRecord({ version, sha256, sourceSha, checkResults, at }) {
     if (given.detail) check.detail = String(given.detail);
     return check;
   });
-  return { version, sha256, source_sha: sourceSha, checks, at, result: deriveRecordResult(checks) };
+  return { version, sha256, source_sha: sourceSha, setup_sha256: setupSha, checks, at, result: deriveRecordResult(checks) };
 }
 
 /**
@@ -101,6 +109,9 @@ function validateRecord(record, { version, sha256 }) {
   if (record.version !== version) problems.push(`its version (${record.version}) is not the pointer version ${version}`);
   if (typeof record.source_sha !== 'string' || !record.source_sha) problems.push('it names no source_sha');
   else if (record.result === 'pass' && !SOURCE_COMMIT.test(record.source_sha)) problems.push(`it says pass, but its source_sha ${JSON.stringify(record.source_sha)} is not a commit`);
+  if (record.result === 'pass' && !SETUP_SHA256.test(String(record.setup_sha256))) {
+    problems.push(`it says pass, but its setup_sha256 ${JSON.stringify(record.setup_sha256)} is neither a sha256 nor none`);
+  }
   if (typeof record.at !== 'string' || !record.at) problems.push('it names no time (at)');
   if (!RECORD_RESULTS.includes(record.result)) problems.push(`its result is ${JSON.stringify(record.result)}, not pass or fail`);
   if (!Array.isArray(record.checks) || record.checks.length === 0) {
@@ -130,6 +141,6 @@ function summarizeChecks(checks) {
 }
 
 module.exports = {
-  REQUIRED_CHECKS, CHECK_RESULTS, CHECK_PERFORMERS, RECORD_SHA256, SOURCE_COMMIT,
+  REQUIRED_CHECKS, CHECK_RESULTS, CHECK_PERFORMERS, RECORD_SHA256, SOURCE_COMMIT, SETUP_SHA256,
   recordDirectory, recordFileName, recordPath, deriveRecordResult, buildRecord, validateRecord, summarizeChecks,
 };

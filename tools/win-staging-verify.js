@@ -57,10 +57,16 @@ const MANIFEST_MAX_BYTES = 64 * 1024;
 const SMALL_FETCH_TIMEOUT_MS = 30 * 1000;
 /** The whole zip download, start to last byte: minutes on a slow line, never forever. */
 const ZIP_FETCH_TIMEOUT_MS = 10 * 60 * 1000;
+/** kosmos#7890: the installer script is about 28 KB; 1 MiB is room for any honest one. */
+const SETUP_MAX_BYTES = 1024 * 1024;
 const DEFAULT_CAPS = Object.freeze({
   pointerBytes: POINTER_MAX_BYTES, sidecarBytes: SIDECAR_MAX_BYTES, zipBytes: ZIP_MAX_BYTES,
   manifestBytes: MANIFEST_MAX_BYTES, smallTimeoutMs: SMALL_FETCH_TIMEOUT_MS, zipTimeoutMs: ZIP_FETCH_TIMEOUT_MS,
+  setupBytes: SETUP_MAX_BYTES,
 });
+/** kosmos#7890: where publish-r2.ps1 stages setup-<version>.ps1. The site does not serve that name (its /dist
+    answers 404 for it), so it is read at the bucket's own root. KOSMOS_WIN_SETUP_BASE is for tests. */
+const DEFAULT_SETUP_BASE = 'https://dl.chaoskosmos.com';
 /** The arch build-kosmos-windows.sh builds by default (KOSMOS_WIN_ARCH overrides it there too). */
 const DEFAULT_WINDOWS_ARCH = 'x64';
 /** The arch becomes part of the temp zip's file name, so it is a plain token (x64, arm64). */
@@ -126,7 +132,7 @@ async function fetchWithCaps(url, { fetchImpl, maxBytes, timeoutMs, log, sink })
     }
     if (!response.ok) {
       if (response.body) await response.body.cancel().catch(() => {});
-      return { ok: false, transient: isTransientHttpStatus(response.status), error: `${url} answered HTTP ${response.status}` };
+      return { ok: false, status: response.status, transient: isTransientHttpStatus(response.status), error: `${url} answered HTTP ${response.status}` };
     }
     const declaredLength = Number(response.headers.get('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
@@ -258,7 +264,7 @@ function checkBuildManifest(zipFile, pointer, arch, maxBytes) {
  * sourceSha, checkResults: {sha, manifest}}.
  */
 async function verifyStagedBuild({
-  base, fetchImpl = globalThis.fetch, arch = DEFAULT_WINDOWS_ARCH, tmpRoot = os.tmpdir(), caps = DEFAULT_CAPS, log = () => {},
+  base, setupBase = DEFAULT_SETUP_BASE, fetchImpl = globalThis.fetch, arch = DEFAULT_WINDOWS_ARCH, tmpRoot = os.tmpdir(), caps = DEFAULT_CAPS, log = () => {},
   exitProcess = (code) => process.exit(code), interruptSignals = INTERRUPT_SIGNALS,
 }) {
   const pointerUrl = `${base}/${update.pointerFor('win32', 'staging')}`;
@@ -316,7 +322,12 @@ async function verifyStagedBuild({
       return { verdict: 'cannot-tell', reason: `the saved zip holds ${savedBytes} bytes, but ${zipFetch.total} bytes were hashed` };
     }
 
-    const checked = { verdict: 'checked', pointer, pointerUrl, sourceSha: UNKNOWN_SOURCE, checkResults: {} };
+    const checked = { verdict: 'checked', pointer, pointerUrl, sourceSha: UNKNOWN_SOURCE, setupSha: 'none', checkResults: {} };
+    // kosmos#7890: the staged installer is checked whatever the zip's result, so a fail names every problem at once.
+    const setup = await checkStagedSetup({ setupBase, version: pointer.version, fetchImpl, caps, log });
+    if (setup.transient) return { verdict: 'cannot-tell', reason: setup.transient };
+    checked.checkResults.setup = { result: setup.result, detail: setup.detail };
+    checked.setupSha = setup.setupSha;
     if (!zipFetch.ok) {
       checked.checkResults.sha = { result: 'fail', detail: zipFetch.error };
       checked.checkResults.manifest = { result: 'not-run', detail: 'the staged zip could not be downloaded' };
@@ -343,6 +354,35 @@ async function verifyStagedBuild({
   }
 }
 
+/**
+ * kosmos#7890: the `setup` check. The installer staged with this build, setup-<version>.ps1 and its .sha256 at the
+ * bucket's root, must hash to the sha its sidecar names, and the sidecar must name that file. A build staged with
+ * neither has no installer (setup.ps1 is then left as it is at promote, #7883): that passes, as `none`.
+ * Returns {result, detail, setupSha} or, for an answer that says nothing about the build, {transient: reason}.
+ */
+async function checkStagedSetup({ setupBase, version, fetchImpl, caps, log }) {
+  const name = `setup-${version}.ps1`;
+  const url = `${setupBase}/${name}`;
+  const script = await fetchWithCaps(url, { fetchImpl, maxBytes: caps.setupBytes, timeoutMs: caps.smallTimeoutMs, log });
+  if (!script.ok && script.transient) return { transient: script.error };
+  const side = await fetchWithCaps(`${url}.sha256`, { fetchImpl, maxBytes: caps.sidecarBytes, timeoutMs: caps.smallTimeoutMs, log });
+  if (!side.ok && side.transient) return { transient: side.error };
+  if (!script.ok && script.status === 404 && !side.ok && side.status === 404) {
+    return { result: 'pass', detail: `no ${name} was staged with this build, so setup.ps1 stays as it is at promote`, setupSha: 'none' };
+  }
+  const fail = (why) => ({ result: 'fail', detail: why, setupSha: 'none' });
+  if (!script.ok) return fail(script.error);
+  if (!side.ok) return fail(side.error);
+  if (script.bytes.length === 0) return fail(`${url} is empty`);
+  const fields = side.bytes.toString('utf8').trim().split(/\s+/);
+  const named = (fields[0] || '').toLowerCase();
+  const computed = sha256Hex(script.bytes);
+  if (!/^[0-9a-f]{64}$/.test(named)) return fail(`${url}.sha256 names no sha256 (${JSON.stringify((fields[0] || '').slice(0, 80))})`);
+  if (fields[1] !== name) return fail(`${url}.sha256 names the file ${JSON.stringify(String(fields[1] || '').slice(0, 80))}, not ${name}`);
+  if (named !== computed) return fail(`${name} hashes to ${computed}, not the ${named} its sidecar names`);
+  return { result: 'pass', detail: `${name} (${script.bytes.length} bytes) hashes to ${computed}, which its sidecar names`, setupSha: computed };
+}
+
 const OPERATOR_CHECK_IDS = recordSpec.REQUIRED_CHECKS.filter((check) => check.by === 'operator').map((check) => check.id);
 
 /** `--attest <id>=pass|fail` values -> {attestations: {id: result}, errors}. Only operator checks
@@ -364,7 +404,7 @@ function parseAttestations(values) {
 }
 
 /** The V2 checklist a person runs on the Windows box, on the same bytes V1 verified. */
-function operatorChecklist({ base, pointer }) {
+function operatorChecklist({ base, pointer, setupSha = 'none' }) {
   const enginePathFile = '"$env:LOCALAPPDATA\\Kosmos\\runtime\\engine-path"';
   return [
     `V2 - the operator checks, on the bytes V1 just verified: ${pointer.version}, sha256 ${pointer.sha256}.`,
@@ -391,6 +431,13 @@ function operatorChecklist({ base, pointer }) {
     '     otherwise run Kosmos.exe from the install it named. Then, in that same window,',
     `       (Get-Content ${enginePathFile} -Raw).Trim() -eq $enginePathBefore`,
     '     must print True.',
+    // kosmos#7890: the installer, on fresh GitHub runners: running it here would replace this box's one Kosmos.
+    ...(setupSha === 'none'
+      ? [`  7. installer: no setup-${pointer.version}.ps1 was staged with this build (setup.ps1 stays as it is at promote),`,
+        '     so there is no installer to run: attest installer=pass.']
+      : [`  7. installer (NOT on this box): gh workflow run win-setup-staged.yml --repo joshualeestone/kosmos -f version=${pointer.version} -f setup_sha=${setupSha}`,
+        `     It runs the staged setup-${pointer.version}.ps1 on two fresh Windows runners, as a file and through irm | iex,`,
+        `     and checks ${pointer.version} installed and the board answered. Both jobs must pass; put the run's id in your notes.`]),
     'Then record each answer: replace every <pass|fail>. Nothing counts as passed unless you attest',
     'it, and --for-sha binds the answers to this build (a pointer that has moved since is refused):',
     `  node tools/win-staging-verify.js --yes --for-sha ${pointer.sha256} ${OPERATOR_CHECK_IDS.map((id) => `--attest ${id}=<pass|fail>`).join(' ')}`,
@@ -503,7 +550,8 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
   const arch = env.KOSMOS_WIN_ARCH || DEFAULT_WINDOWS_ARCH;
   if (!WINDOWS_ARCH.test(arch)) { stderr(`win-staging-verify: KOSMOS_WIN_ARCH ${JSON.stringify(arch)} is not an arch like x64\n${USAGE}`); return 3; }
   const log = (line) => stderr(`win-staging-verify: ${line}`);
-  const verification = await verifyStagedBuild({ base, fetchImpl, arch, tmpRoot, caps, log });
+  const setupBase = String(env.KOSMOS_WIN_SETUP_BASE || DEFAULT_SETUP_BASE).replace(/\/+$/, '');
+  const verification = await verifyStagedBuild({ base, setupBase, fetchImpl, arch, tmpRoot, caps, log });
   if (verification.verdict === 'cannot-tell') {
     stderr(`win-staging-verify: CANNOT TELL - ${verification.reason}. No record was written.`);
     return 2;
@@ -517,13 +565,13 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
   for (const [id, result] of Object.entries(attestations)) checkResults[id] = { result, detail: `attested by the operator (--attest ${id}=${result})` };
   const record = recordSpec.buildRecord({
     version: verification.pointer.version, sha256: verification.pointer.sha256, sourceSha: verification.sourceSha,
-    checkResults, at: now().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    setupSha: verification.setupSha, checkResults, at: now().toISOString().replace(/\.\d{3}Z$/, 'Z'),
   });
   const failed = record.checks.filter((check) => check.result === 'fail').map((check) => check.id);
   const notRun = record.checks.filter((check) => check.result === 'not-run').map((check) => check.id);
   const undecided = record.result === 'fail' && failed.length === 0;
   printSummary(stdout, verification, record);
-  if (notRun.some((id) => OPERATOR_CHECK_IDS.includes(id))) stdout(`\n${operatorChecklist({ base, pointer: verification.pointer })}\n`);
+  if (notRun.some((id) => OPERATOR_CHECK_IDS.includes(id))) stdout(`\n${operatorChecklist({ base, pointer: verification.pointer, setupSha: verification.setupSha })}\n`);
 
   const file = recordSpec.recordPath(env, record.sha256);
   const verdictCode = record.result === 'pass' ? 0 : (undecided ? 2 : 1);
@@ -567,7 +615,7 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
 }
 
 module.exports = {
-  DEFAULT_CAPS, fetchWithCaps, readZipEntry, checkBuildManifest, verifyStagedBuild,
+  DEFAULT_CAPS, DEFAULT_SETUP_BASE, fetchWithCaps, readZipEntry, checkBuildManifest, checkStagedSetup, verifyStagedBuild,
   parseAttestations, operatorChecklist, writeRecordAtomically, promoteCommand, main,
 };
 

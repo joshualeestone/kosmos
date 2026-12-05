@@ -71,7 +71,7 @@ write_record() {
     const checkResults = {};
     for (const check of spec.REQUIRED_CHECKS) checkResults[check.id] = { result: "pass" };
     if (want === "fail") checkResults["z-checks"] = { result: "fail" };
-    const record = spec.buildRecord({ version, sha256, sourceSha, checkResults, at: "2026-09-12T16:10:00Z" });
+    const record = spec.buildRecord({ version, sha256, sourceSha, setupSha: "none", checkResults, at: "2026-09-12T16:10:00Z" });
     if (want !== "pass" && want !== "fail") record.result = want;
     require("node:fs").writeFileSync(file, JSON.stringify(record) + "\n");
   ' "$RECORD_SPEC" "$1/win-staging-$3.json" "$2" "$3" "$SOURCE_SHA" "$4"
