@@ -1451,7 +1451,7 @@ struct ChatView: View {
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
     private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
-        if onScreen.isEmpty, visible, count > 0, squeezed {   // kosmos#9955: a look again comes when the list has height (diagViewport)
+        if onScreen.isEmpty, visible, count > 0, squeezed {   // kosmos#9955: a look again comes when the squeeze ends (squeezeChanged)
             if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
@@ -1489,8 +1489,6 @@ struct ChatView: View {
         diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
     }
 
-    // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
-    // (a delayed re-check that met the squeeze returned without one).
     // kosmos#9955: called after each write that can start or end a squeeze, with the value read just before it. Two handlers
     // for one event (two lists' readers, two will-shows) see the first one's write, so a change is acted on once whichever
     // runs first; were it twice, a second look is harmless.
@@ -1499,6 +1497,8 @@ struct ChatView: View {
         if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }
     }
 
+    // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
+    // (a delayed re-check that met the squeeze returned without one). It needs an active app: one that left gave up the look.
     private func lookAfterSqueeze(tries: Int = 0) {
         if tries == 0 { openCount.squeezeEnded() }   // the blank clock restarts
         let chatAt = epoch
@@ -1557,7 +1557,7 @@ struct ChatView: View {
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
     // set off screen, so this check can miss a blank.
     private func diagCheckUIKit(count: Int, newest: [String]) {
-        if onScreen.isEmpty, visible, count > 0, !diagDone, squeezed {   // kosmos#9955: a look again comes when the list has height (diagViewport)
+        if onScreen.isEmpty, visible, count > 0, !diagDone, squeezed {   // kosmos#9955: a look again comes when the squeeze ends (squeezeChanged)
             if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
@@ -1907,7 +1907,7 @@ struct ChatView: View {
         // The epoch this chat holds, not the client's now: a change not yet seen here means this count is another computer's.
         guard epoch == client.chatEpoch else { openCount.reset(); return }
         // A search with no matches, and unsent messages filling the screen, draw no rows either.
-        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty) || squeezed   // kosmos#9955
+        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)   // a squeeze is judged by openCount (kosmos#9955)
         guard let body = openCount.finish(hasRows: !(thread?.rows.isEmpty ?? true), excused: excused, app: app) else { return }
         // kosmos#8221 slice 6: a UIKit-list showing goes to its own path and the board counts it apart from the lazy list's.
         // Its rows report through row() inside reused hosted cells; measured faithful 11-08 (plan uikitlist-s6-8221, step 1).

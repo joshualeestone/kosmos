@@ -39,17 +39,18 @@ list also has no height. The call sites are SwiftUI views with no unit test; the
 
 The two chat readers of diagViewport belong to the uikit and the lazy list, and only one is mounted (ChatView: the
 conversation body picks one).
-6. The board's count of blanks per build (ChatOpenCount): a showing closed while squeezed is excused, and the blank
-   clock starts again when a squeeze ends (squeezeEnded), so a squeeze is never counted as a blank, and a blank that
-   outlasts it by 3 s still is. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
+6. The board's count of blanks per build (ChatOpenCount): see step 7. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
    screen, a hardware keyboard with the software one hidden, covers nothing), as AttachMenu reads it.
 7. The look after a squeeze waits for the list's height: at 0.6 s, if the list still has none, it looks again, up to
    three looks (1.8 s); past that a list with no height and no keyboard is treated as the fault it is.
-   ChatOpenCount hears the squeeze start (squeezeStarted) and, at its end, restarts only a blank clock that began
-   during it; a blank already running when the keyboard rose keeps its clock (tested both ways).
+   ChatOpenCount owns the whole judgement: it hears the squeeze start (squeezeStarted); a blank that began during it, or
+   up to 1 s before it is reported (squeezeSlack: rows can leave in the layout pass first), is not counted if closed
+   during the squeeze, and restarts its clock when it ends. A blank already running when the keyboard rose keeps its
+   clock either way. The squeeze survives reset, so a showing that opens squeezed is judged the same.
+   Out of scope: settledPutBack's past-the-end arm writes an offset on a squeezed list (no rebuild, no count).
    Verified by: the logic tests (the rules, with controls) and a compile; the call sites are SwiftUI views with no unit
    test here, and the simulator is not run on this Mac. The iPhone UI jobs in CI run the chat and room with the keyboard.
 8. A squeeze also ends on a will-show whose frame covers nothing (a hardware keyboard taking over), in the chat and the
-   room. The room's look after a squeeze waits for an active app and uses its own 1 s wait before a rebuild. The chat's
+   room. The room's look after a squeeze needs an active app (one that left gives the look up; the ring still shows a real blank) and uses its own 1 s wait before a rebuild. The chat's
    "keyboard N" in the diagnostic and the shift report's keyboard flag now read the cover (0 for a frame below the
    screen), not the raw frame height.

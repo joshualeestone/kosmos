@@ -6601,6 +6601,19 @@ do {
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == true, "a blank that began before the squeeze keeps its clock and counts")
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 10)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == true, "CONTROL: an end with no start heard restarts nothing")
+    // The rows leave in the layout pass just before the size change reports the squeeze (0.2 s): still the squeeze's blank.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 9.8); plain.squeezeStarted(now: t0 + 10); plain.squeezeEnded(now: t0 + 20)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 21)?["closedBlank"] as? Bool) == false, "rows leaving 0.2 s before the squeeze is reported are the squeeze's")
+    // Closed during the squeeze: the squeeze's blank is not counted, one already running is.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeStarted(now: t0 + 2); plain.rows(empty: true, now: t0 + 2)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 30)?["closedBlank"] as? Bool) == false, "closed during the squeeze that blanked it: not counted")
+    plain.squeezeEnded(now: t0 + 31)
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeStarted(now: t0 + 10)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == true, "CONTROL: closed during a squeeze, a blank already running before it counts")
+    plain.squeezeEnded(now: t0 + 13)
+    // A showing that opens squeezed (the squeeze outlives the previous showing's reset).
+    plain.squeezeStarted(now: t0); plain.reset(); plain.shown(rowsDrawn: false, now: t0 + 1); plain.squeezeEnded(now: t0 + 20)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 21)?["closedBlank"] as? Bool) == false, "a showing that opens squeezed restarts its clock when the squeeze ends")
     check(Board.keyboardCover(frameHeight: 309, frameMinY: 121, screenHeight: 430) == 309, "a keyboard on screen covers its height (Josh's landscape 309)")
     check(Board.keyboardCover(frameHeight: 336, frameMinY: 430, screenHeight: 430) == 0 && Board.keyboardCover(frameHeight: 0, frameMinY: 100, screenHeight: 430) == 0,
           "CONTROL: a frame below the screen (hardware keyboard) or with no height covers nothing")

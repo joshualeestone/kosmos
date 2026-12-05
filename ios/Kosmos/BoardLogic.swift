@@ -1117,21 +1117,26 @@ enum Board {
             if !empty { blankSince = nil } else if blankSince == nil { blankSince = now }
         }
         // kosmos#9955: a list the keyboard left no height draws no rows for that reason. A blank that began during the squeeze
-        // starts its clock again when the squeeze ends, so it counts only if it outlasts the squeeze by closedBlankAfter; a
-        // blank already running when the squeeze began keeps its clock.
+        // (or up to squeezeSlack before it is reported: the rows can leave in the layout pass just before the size change)
+        // is the squeeze's: closed during it, it is not counted, and when it ends its clock starts again, so it counts only
+        // if it outlasts the squeeze by closedBlankAfter. A blank already running when the keyboard rose keeps its clock.
+        // The squeeze outlives a showing (reset keeps it), so a showing that opens squeezed is judged the same way.
+        static let squeezeSlack: Double = 1
         private var squeezedAt: Date?
+        private func duringSqueeze(_ blank: Date) -> Bool { squeezedAt.map { blank >= $0.addingTimeInterval(-Self.squeezeSlack) } ?? false }
         func squeezeStarted(now: Date = Date()) { squeezedAt = now }
         func squeezeEnded(now: Date = Date()) {
-            if let blank = blankSince, let squeeze = squeezedAt, blank >= squeeze { blankSince = now }
+            if let blank = blankSince, duringSqueeze(blank) { blankSince = now }
             squeezedAt = nil
         }
-        func reset() { shownAt = nil; blankSince = nil; rebuilds = 0; squeezedAt = nil }
+        func reset() { shownAt = nil; blankSince = nil; rebuilds = 0 }
         // Ends the showing. nil when there is nothing to count: not shown, or a chat with no messages. excused: the caller
         // knows why no rows are drawn, so this is not a blank.
         func finish(hasRows: Bool, excused: Bool, app: String, now: Date = Date()) -> [String: Any]? {
             defer { reset() }
             guard shownAt != nil, hasRows else { return nil }
-            let closedBlank = !excused && (blankSince.map { now.timeIntervalSince($0) >= Self.closedBlankAfter } ?? false)
+            let squeezeBlank = blankSince.map(duringSqueeze) ?? false   // closed during the squeeze that blanked it
+            let closedBlank = !excused && !squeezeBlank && (blankSince.map { now.timeIntervalSince($0) >= Self.closedBlankAfter } ?? false)
             return ["app": app, "rebuilds": rebuilds, "closedBlank": closedBlank]
         }
     }

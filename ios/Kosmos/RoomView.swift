@@ -426,7 +426,7 @@ struct RoomView: View {
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         // Review 7: !visible is a room under its own info page (sent from the background), which no one can see go blank.
-        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty) || roomSqueezed   // kosmos#9955
+        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)   // a squeeze is judged by openCount (kosmos#9955)
         guard countEpoch == client.chatEpoch else { openCount.reset(); return }   // review 1: another computer's now
         guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
         let client = self.client, sentAt = countEpoch
