@@ -23831,11 +23831,20 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#6717: text Kosmos moved out of the agent's input box, as Kosmos lines at their time (never sent). */
     let stuckDrafts = [];
     try { stuckDrafts = require('./engine/unsentdrafts').list((card && card.sessionName) || name); } catch { stuckDrafts = []; }
+    /* kosmos#9398 slice 4: Kosmos's line under a first message a just-started agent never picked up. Only for a Claude
+       agent of ours that reported its start and no turn since (its prompt hook would have said so), and only when
+       neither other line applies: a question on its screen is answered there, an account problem has its own remedy.
+       Any doubt (no card, a record that cannot say) is no line. */
+    const accountProblem = accountProblemOf(card);
+    let firstLineNeverTaken = false;
+    try {
+      firstLineNeverTaken = chat.firstLineNeverTaken(card, question, accountProblem, card && card.sessionName ? selfreport.turnTakenOf(card.sessionName) : null);
+    } catch { firstLineNeverTaken = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */
-      ? chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
-        (card && card.sessionName) || name, accountProblemOf(card))
+      ? chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
+        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken })
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.

@@ -1,0 +1,114 @@
+'use strict';
+
+/**
+ * kosmos#9398 slice 4, through the route the page and the iPhone read (GET /api/agent/<name>/thread): a first message
+ * that a just-started Claude agent never picked up gets one Kosmos line under it, and the line is gone the moment the
+ * agent reports a turn. The agent's turn record is the real one (engine/selfreport.js, written as its hooks write it).
+ *
+ *   node --test server.firstline-9398.test.js
+ */
+require('./test-support/tmpscope');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-firstline-9398-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-such-claude');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const app = require('./server');
+const { start, server } = app;
+const status = require('./engine/status');
+const create = require('./engine/create');
+const chat = require('./engine/chat');
+const selfreport = require('./engine/selfreport');
+const fleet = require('./test-support/fleet');
+
+/* nova: started, never took a turn. tess: started and took a turn. rex: a Codex agent, started, no turn reported.
+   quin: never reported anything (no hooks), so its record cannot say. */
+const NAMES = ['nova', 'tess', 'rex', 'quin', 'late'];
+let base;
+const OLD = 5 * 60 * 1000;
+const said = (ms, extra = {}) => ({ at: new Date(Date.now() - ms).toISOString(), text: 'Please draft the welcome note', delivery: { state: 'placed', because: null }, ...extra });
+const hook = (who, state, because) => assert.equal(selfreport.record(who, { state, because, auto: true }).recorded, true, who + ' ' + state);
+
+test.before(async () => {
+  status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, ...(n === 'rex' ? { runner: 'codex' } : {}) })).join('\n') + '\n');
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const n of NAMES) fs.mkdirSync(create.workerDir(n), { recursive: true });
+});
+test.after(() => {
+  status.setPaneSource(null);
+  try { server.close(); } catch { /* already down */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+async function thread(name) {
+  const res = await fetch(base + '/api/agent/' + name + '/thread');
+  assert.equal(res.status, 200, name + ' thread: ' + res.status);
+  return (await res.json()).messages;
+}
+const firstLines = (rows) => rows.filter((m) => m && String(m.id || '').startsWith('kosmos-firstline:'));
+const put = (name, row) => assert.equal(chat.appendMessage(chat.DIRECT, name, row).recorded, true, 'could not stage a message for ' + name);
+
+test('#9398 the line shows for a started Claude agent that never took a turn, and goes when it takes one', async () => {
+  hook('nova', 'started', 'session started');
+  assert.equal(selfreport.turnTakenOf('nova'), false, 'the staging is wrong: nova should read as started with no turn');
+  put('nova', said(OLD));
+  const before = await thread('nova');
+  const line = firstLines(before);
+  assert.equal(line.length, 1, 'exactly one line: ' + JSON.stringify(before));
+  assert.equal(before[before.length - 1].id, 'kosmos-firstline:nova', 'it is the last row');
+  assert.equal(line[0].text, chat.FIRST_LINE_NOT_TAKEN);
+  assert.equal(line[0].kind, 'kosmos');
+  assert.equal(line[0].at, null);
+  assert.equal(line[0].from, null);
+  const own = before.filter((m) => m && !m.from && m.kind !== 'kosmos');
+  assert.equal(own.length, 1);
+  assert.equal(own[0].delivery.state, 'placed', 'the message keeps the delivery it was given');
+  // Read twice: derived, so still exactly one, and nothing was stored.
+  assert.equal(firstLines(await thread('nova')).length, 1);
+  assert.ok(!chat.readThread(chat.DIRECT, 'nova').messages.some((m) => String((m && m.id) || '').startsWith('kosmos-firstline:')), 'the line was stored');
+
+  // The agent picks a message up: its prompt hook reports a turn. The line goes by itself.
+  hook('nova', 'working', 'answering a prompt');
+  assert.equal(firstLines(await thread('nova')).length, 0, 'the line stayed after the agent took a turn');
+});
+
+test('#9398 CONTROLS: an agent that has taken a turn, a fresh message, another provider, and a record that cannot say', async () => {
+  hook('tess', 'started', 'session started');
+  hook('tess', 'working', 'answering a prompt');
+  hook('tess', 'idle', 'finished responding');
+  put('tess', said(OLD));
+  assert.equal(firstLines(await thread('tess')).length, 0, 'an agent that has worked got the line');
+
+  // Started and never turned, but the message is seconds old: the watch that presses Enter again is still running.
+  hook('late', 'started', 'session started');
+  put('late', said(5000));
+  assert.equal(firstLines(await thread('late')).length, 0, 'a message five seconds old got the line');
+
+  // A Codex agent: its turns are not reported by a prompt hook the same way, so the board cannot say this of it.
+  hook('rex', 'started', 'session started');
+  put('rex', said(OLD));
+  assert.equal(firstLines(await thread('rex')).length, 0, 'an agent of another provider got the line');
+
+  // No report at all: the record cannot say whether it ever took a turn.
+  assert.equal(selfreport.turnTakenOf('quin'), null, 'the staging is wrong: quin should have no record');
+  put('quin', said(OLD));
+  assert.equal(firstLines(await thread('quin')).length, 0, 'an agent with no start report got the line');
+});
