@@ -111,9 +111,13 @@ test('kosmos#9950: the real `kosmos keep-copy ... --hook` prints the notice for 
   const file = path.join(folder, 'deck notes.md');
   const { execFile } = require('node:child_process');
   const port = String(server.address().port);
-  const cli = (tok) => new Promise((resolve) => execFile('bash', [path.join(__dirname, 'install', 'kosmos'), 'keep-copy', file, folder, 's-cli', '--hook'],
+  // kosmos#3628: a killed or unstarted CLI has no numeric exit code, and fails the test rather than reading as one.
+  const cli = (tok) => new Promise((resolve, reject) => execFile('bash', [path.join(__dirname, 'install', 'kosmos'), 'keep-copy', file, folder, 's-cli', '--hook'],
     { env: { ...process.env, KOSMOS_PORT: port, KOSMOS_HOME: HOME, TMUX_PANE: '', KOSMOS_AGENT_TOKEN: tok }, timeout: 20000 },
-    (err, stdout) => resolve({ code: err ? err.code : 0, stdout })));
+    (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '). ' + (stderr || ''))); return; }
+      resolve({ code: err ? err.code : 0, stdout });
+    }));
   const a = await cli(amy);
   assert.deepEqual(a, { code: 0, stdout: '' }, 'the first writer was told something');
   await new Promise((done) => setTimeout(done, 50));
