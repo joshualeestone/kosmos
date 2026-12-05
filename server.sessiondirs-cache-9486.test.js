@@ -153,3 +153,24 @@ test('kosmos#9486 slice 13 review 1: a session nobody asks about is forgotten, o
   assert.equal(sd.kept().has('gone'), false, 'a session not asked about for FORGET_MS is still kept');
   assert.equal(sd.kept().has('a'), true, 'CONTROL: a session still asked about was forgotten');
 });
+
+test('kosmos#9486 slice 13 review 2: a fresh unknown replaces a kept folder, and is read again on the next call, not a TTL later', async () => {
+  sd.reset();
+  const { calls, read } = heldReads();
+  sd.cached(['a'], 0, read);
+  await Promise.resolve();
+  calls[0].resolve(new Map([['a', '/x']]));
+  await sd.round();
+  sd.cached(['a'], sd.TTL_MS, read);   // aged: read again, and tmux could not be read this time
+  await Promise.resolve();
+  calls[1].resolve(new Map([['a', null]]));
+  await sd.round();
+  assert.deepEqual([...sd.cached(['a'], sd.TTL_MS + 1, read)], [['a', null]], 'a kept folder was held over a fresh unknown');
+  await Promise.resolve();
+  assert.equal(calls.length, 3, 'an unknown was kept for a TTL instead of read again on the next call');
+  calls[2].resolve(new Map([['a', '/x']]));
+  await sd.round();
+  assert.deepEqual([...sd.cached(['a'], sd.TTL_MS + 2, read)], [['a', '/x']], 'CONTROL: the next good read is kept');
+  await Promise.resolve();
+  assert.equal(calls.length, 3, 'CONTROL: a folder just read is not read again');
+});
