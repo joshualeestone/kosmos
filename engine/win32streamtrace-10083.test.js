@@ -28,7 +28,10 @@ function setup() {
 }
 const LOST = { lost: ['k1'] };
 /** The recorded lines, without the trace-on line that opens each run of the flag. */
-function linesOf(file) { return fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call !== 'trace-on'); }
+function linesOf(file) {
+  return fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call !== 'trace-on')
+    .map((l) => { const { sup, ...rest } = l; return rest; });   // the supervisor tag has its own test
+}
 const SECRET = 'the words a person wrote, never to be kept';
 const assistant = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: SECRET }, { type: 'text', text: SECRET }] }, session_id: 'abc' };
 
@@ -110,7 +113,7 @@ test('shapeOf survives odd events', () => {
 test('stops at its cap with one last line; a deleted file starts over once the flag is back', () => {
   const s = setup();
   fs.writeFileSync(s.flag, '');
-  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 200 });
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 400 });
   for (let i = 0; i < 20; i += 1) p.wrote();
   const lines = linesOf(s.file);
   assert.strictEqual(lines[lines.length - 1].call, 'trace-full');
@@ -125,7 +128,7 @@ test('stops at its cap with one last line; a deleted file starts over once the f
 test('a full file deleted while the flag stays on starts over at the next check', () => {
   const s = setup();
   fs.writeFileSync(s.flag, '');
-  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 200 });
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 400 });
   for (let i = 0; i < 20; i += 1) p.wrote();
   assert.match(fs.readFileSync(s.file, 'utf8'), /trace-full/);
   fs.rmSync(s.file);
@@ -298,4 +301,52 @@ test('a file deleted while on starts with its own trace-on line', () => {
   s.clock.step(FLAG_CHECK_MS);
   p.wrote();
   assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8').split('\n')[0]).call, 'trace-on');
+});
+
+test('each line says which supervisor made it, and each record why it began', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const a = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  const b = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });   // a second supervisor, overlapping
+  a.started(1, 'x'); b.started(2, 'y'); a.stopped();
+  fs.rmSync(s.flag); s.clock.step(FLAG_CHECK_MS); a.wrote();
+  fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); a.wrote();
+  fs.rmSync(s.file); s.clock.step(FLAG_CHECK_MS); a.wrote();
+  const all = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(all.every((l) => typeof l.sup === 'string' && l.sup.startsWith(process.pid + '.')));
+  assert.deepStrictEqual(all.map((l) => [l.call, l.why]), [['trace-on', 'file'], ['wrote', undefined]]);
+});
+
+test('the record of an overlap keeps the two supervisors apart', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const a = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  const b = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  a.started(1, 'x'); b.started(2, 'y'); a.stopped(); b.wrote();
+  const all = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const sups = [...new Set(all.map((l) => l.sup))];
+  assert.strictEqual(sups.length, 2);
+  assert.deepStrictEqual(all.filter((l) => l.sup === sups[0]).map((l) => [l.call, l.why]), [['trace-on', 'process'], ['started', undefined], ['stopped', undefined]]);
+  assert.deepStrictEqual(all.filter((l) => l.sup === sups[1]).map((l) => [l.call, l.why]), [['trace-on', 'process'], ['started', undefined], ['wrote', undefined]]);
+});
+
+test('turned off then on again: the new record says flag', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.wrote();
+  fs.rmSync(s.flag); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  const why = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call === 'trace-on').map((l) => l.why);
+  assert.deepStrictEqual(why, ['process', 'flag']);
+});
+
+test('an event that throws while it is shaped still reaches the publisher', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const calls = [];
+  const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
+  const e = { type: 'assistant', get message() { throw new Error('boom'); } };
+  p.event(e);
+  assert.strictEqual(calls[0][1], e);
 });

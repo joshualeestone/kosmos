@@ -8,8 +8,8 @@
  * store.safeKey gives it (the same key as its win32-state file); nothing creates the folder, so make it
  * too. The flag is looked at no more than every FLAG_CHECK_MS, so it can be turned on and off while the
  * agent runs, with no restart. While on, every call into the publisher is appended to `<key>.jsonl`
- * beside it: the time, which call, and for a stream event only its shape (type, subtype, whether it is
- * a subagent's, the stop reason, the kinds of its content blocks, is_error). Never a message's words, a
+ * beside it: the time, which call, which supervisor made it (`sup`, a number per supervisor process), and for a stream
+ * event only its shape (see shapeOf, and "What a record holds" in .claude/plans/trace-10083.md). Never a message's words, a
  * tool's input or output, or a session, message or tool id (a tool call is a small number instead; the process id is
  * kept): nothing a person wrote or an agent read ever reaches the file. While on, the tool-call numbers are held in
  * memory for the life of the process: fine for a capture of hours or days, not to leave on for weeks.
@@ -17,18 +17,24 @@
  * The per-turn runners (codex, Gemini, Grok: win32codexsup) feed the same publisher some `result`
  * events of their own making, so on those agents a `result` line is not always one the runner streamed.
  *
- * The file stops growing at MAX_BYTES (one last line says so); delete it, or the flag, to start over.
+ * The file stops growing at MAX_BYTES (one last line says so). Delete the file to start over; deleting the flag only
+ * stops the record (a full file stays full until it is deleted or cut).
  * Nothing here can stop the publisher: every trace failure is swallowed, and the call goes through.
  * With the flag off, a call costs one clock read (and a file check every FLAG_CHECK_MS) and nothing else. With it on,
- * each call is one synchronous append on the supervisor's own thread: fine for a capture of hours, not to leave on.
+ * each call is one synchronous append on the supervisor's own thread: fine for a capture of hours, not to leave on. A
+ * line's time is read just before its append and the publisher reads its own clock just after, so on a slow disk they
+ * differ by one append: far inside the publisher's shortest window (QUEUE_TAKE_MS, 2 s).
  *
- * Replaying: start from a `started` line (a `trace-on` line marks where the record begins; one turned on mid-process
- * has calls already open that it never saw). Two supervisors overlapping on one agent (a moment during a restart)
- * would interleave in the same file; the times still order them.
+ * Replaying: one publisher per `sup` (a new supervisor process starts a fresh publisher, nothing carried; a child
+ * restart inside one supervisor keeps its publisher), from a `started` line. A `trace-on` line marks where a record
+ * begins and says why (`process`, `flag` turned on, or `file` deleted or cut); one begun mid-process has calls
+ * already open that it never saw. What the publisher decided is not here: the agent's task log has each
+ * `message-unstarted` line, to check a replay against.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
+let supSeq = 0;   // with the process id, tells this supervisor's tracers from another's in one file
 
 const FLAG_CHECK_MS = 10 * 1000;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -122,6 +128,10 @@ function traced(name, publisher, opts) {
   }
   let lastKey = null;   // the session id last started or rekeyed with, kept here only to say whether a rekey changed it
   let wasOn = false;
+  let begun = false;    // whether this tracer has begun a record yet (its first is `process`)
+  let shrunk = false;   // the file was deleted or cut since the last check
+  supSeq += 1;
+  const sup = process.pid + '.' + supSeq;
   function fileOf() { return path.join(dir(), key + '.jsonl'); }
   function enabled() {
     const t = now();
@@ -135,11 +145,15 @@ function traced(name, publisher, opts) {
            the marker, usually a little under the cap) is full for this one too. */
         if (full && now_ < fullAt) full = false;
         if (!full && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
-        if (now_ < size) wasOn = false;   // deleted or cut: the new file gets its own trace-on line
+        if (now_ < size) { wasOn = false; shrunk = true; }   // deleted or cut: the new file gets its own trace-on line
         size = now_;
         /* Turned on (or this process started with it on): said once, so a replay knows where the record begins. It goes
            through the same room check as every other line. */
-        if (!wasOn && !full) { wasOn = true; write({ t: new Date(t).toISOString(), call: 'trace-on' }); }
+        if (!wasOn && !full) {
+          wasOn = true;
+          write({ t: new Date(t).toISOString(), sup, call: 'trace-on', why: !begun ? 'process' : (shrunk ? 'file' : 'flag') });
+          begun = true; shrunk = false;
+        }
       }
       if (!on) wasOn = false;
     }
@@ -162,7 +176,7 @@ function traced(name, publisher, opts) {
     try {
       if (full) return;
       const line = JSON.stringify(obj) + '\n';
-      const marker = JSON.stringify({ t: obj.t, call: 'trace-full' }) + '\n';
+      const marker = JSON.stringify({ t: obj.t, sup: obj.sup, call: 'trace-full' }) + '\n';
       const bytes = Buffer.byteLength(line);
       if (size + bytes + Buffer.byteLength(marker) > maxBytes) {
         if (size + Buffer.byteLength(marker) <= maxBytes) { fs.appendFileSync(fileOf(), marker); size += Buffer.byteLength(marker); }
@@ -176,7 +190,7 @@ function traced(name, publisher, opts) {
   function record(call, extra) {
     try {
       if (!enabled() || full) return;
-      write({ t: new Date(now()).toISOString(), call, ...(typeof extra === 'function' ? extra() : extra || {}) });
+      write({ t: new Date(now()).toISOString(), sup, call, ...(typeof extra === 'function' ? extra() : extra || {}) });
     } catch { /* a trace that cannot be written changes nothing else */ }
   }
   const wrapped = Object.create(null);
