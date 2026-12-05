@@ -1153,7 +1153,7 @@ async function verbPost(ctx, args) {
     const nobodyHint = ' To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).';   // kosmos#8569: a named member is reached even when switched off
     ctx.out(nobody ? 'Posted to ' + project + '.' + (why ? '' : ' It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person can still read it in the room.' + nobodyHint)
       : quiet && why ? 'Posted to ' + project + '.'
-      : quiet && outs.every((o) => o === 'quiet') ? 'Posted to ' + project + '. It woke no agent: it addresses no member. The person can still read it in the room.' + hint
+      : quiet && outs.every((o) => o === 'quiet') ? 'Posted to ' + project + '. It woke no agent on this computer: it addresses no member. The person can still read it in the room.' + hint
         : quiet ? 'Posted to ' + project + '. It reached only the members it addresses; the others can read it in the room.' + hint
           : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
