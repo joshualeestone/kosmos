@@ -3,21 +3,30 @@
 **Card:** kosmos#7817 (Josh 11-02: "every time the box wraps to a new line the conversation behind it jumps").
 
 ## Finished looks like
-`ChatOpensAtNewestUITests.testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen` fails if the newest message moves
-against the box as the box grows line by line, and its after-send assertion holds for a sent message taller than the
-space between the bar and the box.
+`ChatOpensAtNewestUITests.testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen`, on the UIKit list (the list a
+phone opens since kosmos#9857), fails if the newest message moves against the box as the box grows, read after every
+three words so each wrap is read, and its after-send assertion holds for a sent message taller than the space between
+the bar and the box.
+
+Run it: `TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UIKITLIST=1 xcodebuild test ... -only-testing:KosmosUITests/ChatOpensAtNewestUITests/testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen`.
+Without TEST_RUNNER_KOSMOS_UIKITLIST=1 it opens the lazy list, which no phone opens now: there the gaps are printed and
+not asked.
 
 ## What changes (test only, no app code)
-1. After each piece typed, read the gap between the newest message's bottom and the box's top; every gap must equal the
-   first within 2 pt. Before, the check asked only that the newest was somewhere on screen once the box had grown.
+1. Type the same text three words at a time and, after each, check the newest still exists and read the gap between its
+   bottom and the box's top; on the UIKit arm every gap must equal the first within 2 pt. Before, the check asked only
+   that the newest was somewhere on screen once the box had grown.
 2. After the send: the sent message is 12 lines, taller than the space once "Dana is working" sits under it, so its top
    is under the bar by design. Asked instead: its bottom on screen, just above the box (no more than 120 pt between, the
-   working row and the time), and its whole frame only when it fits.
+   working row and the time), and its whole frame only when it fits. The after-send gap is printed; the 120 is checked
+   against the measured value from the next run (recorded below). On the 17e the "fits" branch does not run (12 lines
+   never fit); it is for a larger screen.
 
 ## Evidence (card comments 12-04 23:09 to 12-05 00:46)
-- Main, new list, iPhone 17e, iOS 26.5: 4 of 4 pass, gap 62 pt after every line; 0 blank frames in 2742.
-- Control: the old lazy list blanks about 1 s on the first wrap (13 blank stretches). Moot for the product: #9930 removes
-  the switch back to it.
+- UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5: 4 of 4 pass, gap 62 pt at every read (then
+  once per long piece); recorded frames: 0 blank frames in 2742.
+- Lazy list, same phone, recorded frames: blanks about 1 s on the first wrap (13 blank stretches). No phone opens it now
+  (kosmos#9857), which is why the gap is asked on the UIKit arm only.
 
 ## Weakest premise
 XCUITest frame reads are slower than the screen; a jump shorter than a read would pass. The frames above are the
