@@ -424,6 +424,22 @@ class ChatPollerTest {
         assertEquals(1, m.asked.count { it.method == "POST" })
     }
 
+    @Test fun aMessageLeftFailedByAnEndedSessionCanBeSentAfterSigningInAgain() = runBlocking {
+        val placed = BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json)
+        val m = Mac(thread(), BoardReply(0, null), BoardReply(401, null), thread(), placed)
+        val p = poller(m)
+        p.readOnce()
+        p.send("hi")                                        // no answer: failed
+        val id = p.state.value.pending.single().id
+        p.retryPending(id)                                  // its read finds the session ended: nothing sent
+        assertTrue(p.state.value.signedOut)
+        assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
+        p.reopen()                                          // signed in again, the chat opened again
+        p.retryPending(id)                                  // reads (not there), then sends
+        assertEquals(Chat.PendingState.Taken, p.state.value.pending.single().state)
+        assertEquals(2, m.asked.count { it.method == "POST" })
+    }
+
     @Test fun reopeningClearsAnEndedSessionFromBefore() = runBlocking {
         val p = poller(Mac(BoardReply(401, null)))
         p.readOnce()
