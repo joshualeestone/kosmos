@@ -89,7 +89,9 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   /* kosmos#10116 overturns "never restart unasked" for a connect computer: the offer is shown, and the app restarts onto it
      by itself only once the person is away and the page says nothing would be lost (connectRestartStep, in the update
      selftest). Never at once: no relaunch in this branch. */
-  assert.match(unasked, /^case \.updated\(let v\):\n(\s+(\/\/|\/\*|\*|[A-Za-z"(]).*\n)*?\s+showInstalledOffer\(v\)\n\s+startConnectRestart\(to: v\)\n\s+case /,
+  /* Comments stripped first, so only code is matched: exactly these two statements, nothing in between (review 1). */
+  const unaskedCode = unasked.slice(0, unasked.indexOf('\n        case ', 5)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  assert.match(unaskedCode, /^case \.updated\(let v\):\s*showInstalledOffer\(v\)\s*startConnectRestart\(to: v\)\s*$/,
     'an install nobody asked for must offer the restart and leave the restart to the idle rule');
   assert.doesNotMatch(unasked.slice(0, unasked.indexOf('\n        case ', 5)), /relaunch\(/, 'an install nobody asked for restarts at once');
   assert.equal((done.match(/relaunchAfterUpdate\(/g) || []).length, 1, 'a second path restarts the app from a look');
@@ -128,7 +130,7 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   assert.match(start, /NSWorkspace\.didWakeNotification/, 'a Mac that slept through its daily look waits another day');
   assert.match(start, /Date\(\)\.timeIntervalSince\(last\) < Self\.updateLookInterval \{ return \}/, 'every wake looks, not only an overdue one');
   const installed = body('private func showInstalledOffer(_ v: String)');
-  assert.match(installed, /installedUpdate = v\n\s+showUpdateOffer\(v, note: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\.", installed: true\)/);
+  assert.match(installed, /installedUpdate = v\n\s+showUpdateOffer\(v, note: "Kosmos \\\(v\) is installed\. Kosmos restarts onto it by itself while you are away, or press Restart now\.", installed: true\)/);
   const relaunch = body('private func relaunchAfterUpdate(to v: String)');
   assert.match(relaunch, /guard let target = Self\.freshAppURL\(theirs: v\) else \{/, 'the relaunch is not aimed at the copy that carries the new version');
   assert.match(relaunch, /relaunch\(mine: runningAppVersion\(\) \?\? "unknown", theirs: v, target: target, waited: 0, asked: true, askedBefore: true\)/);

@@ -4200,7 +4200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The bar and the menu item, once a new version is installed and waits for a restart.
     private func showInstalledOffer(_ v: String) {
         installedUpdate = v
-        showUpdateOffer(v, note: "Kosmos \(v) is installed. Restart Kosmos to start using it.", installed: true)
+        showUpdateOffer(v, note: "Kosmos \(v) is installed. Kosmos restarts onto it by itself while you are away, or press Restart now.", installed: true)
     }
 
     /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
@@ -4214,8 +4214,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     private func stepConnectRestart(to v: String) {
-        /* Stops for good when this computer leaves connect, when a newer install replaced v (its own loop takes over), or when
-           the offer is gone (a Restart the person pressed is already under way). */
+        /* Stops for good when this computer leaves connect, or when the offer for v is gone (a newer install replaced it and its
+           own loop takes over, or a look took it away). A Restart the person presses does not stop this loop: the idle check,
+           read again just before any restart, is what keeps the two from both restarting. */
         guard computerMode == .connect, connectRestartFor == v, installedUpdate == v else {
             if connectRestartFor == v { connectRestartFor = nil }
             return
@@ -4231,7 +4232,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let decide = { [weak self] (page: PageSays) in
             guard !decided, let self else { return }
             decided = true
-            guard self.connectRestartFor == v, self.installedUpdate == v, self.computerMode == .connect else { return }
+            guard self.connectRestartFor == v, self.installedUpdate == v, self.computerMode == .connect else {
+                // review 1: let go of v, or a later install answer for the same version could never start a loop for it again
+                if self.connectRestartFor == v { self.connectRestartFor = nil }
+                return
+            }
             let target = Self.freshAppURL(theirs: v)
             let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: Self.systemIdleSeconds(),
                                                dialogOpen: self.ownDialogOpen)
@@ -6677,6 +6682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard let url, isKosmosPlusURL(url), url.host?.lowercased() != kosmosPlusSignIn.host,
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         parts.query = nil
+        // review 1: a computer-switch ticket rides in the fragment (#kpt=, #8118); a fragment carrying one is not kept.
+        if let frag = parts.fragment, frag.range(of: "kpt=", options: .caseInsensitive) != nil { parts.fragment = nil }
         guard let kept = parts.url, isKosmosPlusURL(kept) else { return nil }
         return kept.absoluteString
     }
@@ -7047,12 +7054,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 // kosmos#9901: no new process will show the carried What's New, and this window still has it open.
                 UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
+                UserDefaults.standard.removeObject(forKey: Self.connectReturnKey)   // kosmos#10116: likewise the page to return to
                 /* #4347: nobody asked for a silent restart, so a failure is tried again quietly. Nothing reopened,
                    so the #1182 marker is cleared; after silentRelaunchFailureLimit the person is told, below. */
                 if !asked {
                     self.relaunchedAtVersion = nil
                     self.silentRelaunchFailures += 1
                     if self.silentRelaunchFailures < Self.silentRelaunchFailureLimit {
+                        /* kosmos#10116 review 1: on a connect computer stepRelaunch stops at once, so the try again is the
+                           connect loop's, which asks again whether the person is away and the page safe. */
+                        if self.computerMode == .connect { self.startConnectRestart(to: theirs); return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) {
                             // A failure nobody saw is not a question anybody was asked: carry the real value.
                             self.stepRelaunch(mine: mine, theirs: theirs, since: ProcessInfo.processInfo.systemUptime, freshSince: ProcessInfo.processInfo.systemUptime,
@@ -10727,6 +10738,8 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     back("https://login.kosmosplus.com/computers", nil, "#10116: the sign-in host is not kept (it is where a launch goes anyway)")
     back("https://evil.example.com/", nil, "#10116: a page that is not Kosmos+ is never kept")
     back("http://mini.kosmosplus.com/", nil, "#10116: not https: never kept")
+    back("https://mini.kosmosplus.com/#kpt=abc", "https://mini.kosmosplus.com/", "#10116 review 1: a fragment with a ticket is dropped")
+    back("https://mini.kosmosplus.com/#/chat/x&KPT=abc", "https://mini.kosmosplus.com/", "#10116 review 1: in any case, anywhere in it")
     func start(_ rec: Any?, _ now: TimeInterval, _ pid: Int, _ expect: Bool, _ why: String) {
         ran += 1
         let got = AppDelegate.connectReturnStart(record: rec, now: now, myPid: pid) != nil
@@ -10738,7 +10751,7 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
     start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
     start(["url": "https://evil.example.com/", "at": 1000.0, "pid": 7], 1300, 8, false, "#10116: a record naming another site: not used")
-    let expected = 44
+    let expected = 46
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
