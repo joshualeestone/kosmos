@@ -1,0 +1,342 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.Agents
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.Chat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.TimeZone
+
+/** kosmos#8046 slice 3: the native chat's pure logic, pinned to the iPhone's (ios/LogicTests "native chat" cases). */
+class ChatLogicTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val cookie = "abc.DEF-123_x"
+    private val utc = TimeZone.getTimeZone("UTC")
+    private val json = "application/json"
+
+    private fun ms(iso: String) = Agents.isoDate(iso)!!
+
+    // MARK: requests
+
+    @Test fun threadRequestCarriesTheMacSessionAndSameOrigin() {
+        val r = Chat.threadRequest(mac, "dana", cookie, tail = 30)!!
+        assertEquals("GET", r.method)
+        assertEquals("https://studio.kosmosplus.com/api/agent/dana/thread?tail=30", r.url)
+        assertEquals("same-origin", r.headers["Sec-Fetch-Site"])
+        assertEquals("__Host-kosmos_tunnel_session=$cookie", r.headers["Cookie"])
+        assertEquals("application/json", r.headers["Accept"])
+        assertNull(r.headers["If-None-Match"])
+    }
+
+    @Test fun threadRequestCapsTailAndNamesTheTag() {
+        assertTrue(Chat.threadRequest(mac, "dana", cookie, tail = 999)!!.url.endsWith("?tail=200"))
+        assertTrue(Chat.threadRequest(mac, "dana", cookie, tail = 0)!!.url.endsWith("?tail=1"))
+        val r = Chat.threadRequest(mac, "dana", cookie, tag = "W/\"7\"")!!
+        assertEquals("https://studio.kosmosplus.com/api/agent/dana/thread", r.url)
+        assertEquals("W/\"7\"", r.headers["If-None-Match"])
+    }
+
+    @Test fun noRequestForARefusedNameOrNoSession() {
+        assertNull(Chat.threadRequest(mac, "Dana", cookie))
+        assertNull(Chat.threadRequest(mac, "../x", cookie))
+        assertNull(Chat.threadRequest(mac, "dana", null))
+        assertNull(Chat.threadRequest(mac, "dana", "bad cookie;"))
+        assertNull(Chat.sendRequest(mac, "dana", null, "hi"))
+        assertNull(Chat.seenRequest(mac, "-x", cookie))
+    }
+
+    @Test fun threadAskFirstPageThenWholeWindowThenTag() {
+        assertEquals(30 to null, Chat.threadAsk(fullRead = false, showing = false, tag = "t"))
+        assertEquals(null to null, Chat.threadAsk(fullRead = false, showing = true, tag = "t"))
+        assertEquals(null to "t", Chat.threadAsk(fullRead = true, showing = true, tag = "t"))
+    }
+
+    @Test fun sendRequestTrimsAndRefusesBlankOrTooLong() {
+        val r = Chat.sendRequest(mac, "dana", cookie, "  hello\n")!!
+        assertEquals("POST", r.method)
+        assertEquals(mapOf("text" to "hello"), r.body)
+        assertEquals("application/json", r.headers["Content-Type"])
+        assertNull(Chat.sendRequest(mac, "dana", cookie, " \n\t "))
+        assertNull(Chat.sendRequest(mac, "dana", cookie, "a".repeat(10_001)))
+        assertTrue(Chat.sendRequest(mac, "dana", cookie, "a".repeat(10_000)) != null)
+    }
+
+    @Test fun theLimitCountsUtf16AfterFoldingWhitespace() {
+        // An emoji is two UTF-16 units, as the board counts it.
+        assertFalse(Chat.fitsBoard("😀".repeat(5_001)))
+        assertTrue(Chat.fitsBoard("😀".repeat(5_000)))
+        // Runs of whitespace count as one space.
+        assertTrue(Chat.fitsBoard("a" + " ".repeat(20_000) + "b"))
+        assertEquals("This message is too long to send. Shorten it or send it in two.", Chat.sendBlocked("a".repeat(10_001)))
+        assertNull(Chat.sendBlocked("   "))
+        assertNull(Chat.sendBlocked("hi"))
+    }
+
+    @Test fun aDenyOnlyPermissionMustBeWellFormedLikeTheIPhones() {
+        assertTrue(Chat.denyOnly(mapOf("n" to 2, "label" to "No", "asked" to "Run it?")))
+        assertTrue(Chat.denyOnly(mapOf("n" to 2.0, "label" to "No", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(emptyMap<String, Any>()))
+        assertFalse(Chat.denyOnly(false))
+        assertFalse(Chat.denyOnly(mapOf("n" to 10, "label" to "No", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(mapOf("n" to 2, "label" to "", "asked" to "Run it?")))
+        assertFalse(Chat.denyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
+    }
+
+    @Test fun newestAtIsTheNewestByDateNotTheLastListed() {
+        val rows = Chat.parseRows(listOf(mapOf("at" to "2026-12-05T10:00:05Z", "text" to "b"),
+            mapOf("at" to "2026-12-05T09:00:00Z", "text" to "a", "kind" to "kosmos")))
+        assertEquals("2026-12-05T10:00:05Z", Chat.newestAt(rows))
+    }
+
+    @Test fun aBareUrlEndsAtANoBreakSpaceAsOnADevice() {
+        assertEquals(listOf("https://example.com/a"), Chat.links("see https://example.com/a\u00A0now"))
+    }
+
+    @Test fun noBreakSpacesFoldLikeTheBoardsWhitespace() {
+        assertEquals("a b", Chat.sameWords("a\u00A0\u00A0b"))
+        assertFalse(Chat.fitsBoard("\u00A0\u2003"))
+        assertNull(Chat.sendBlocked("\u00A0"))
+    }
+
+    @Test fun retryRequestSendsTheRowsWordsAndItsAt() {
+        val r = Chat.retryRequest(mac, "dana", cookie, "hello  there", "2026-12-05T10:00:00.000Z")!!
+        assertEquals(mapOf("text" to "hello  there", "retry_of" to "2026-12-05T10:00:00.000Z"), r.body)
+        assertNull(Chat.retryRequest(mac, "dana", cookie, "x", ""))
+    }
+
+    // MARK: reading
+
+    private fun row(vararg kv: Pair<String, Any?>) = mapOf(*kv)
+
+    @Test fun whoSaidIt() {
+        val rows = Chat.parseRows(listOf(
+            row("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            row("at" to "2026-12-05T10:01:00Z", "text" to "hello", "from" to "dana"),
+            row("at" to "2026-12-05T10:02:00Z", "text" to "Dana started", "kind" to "kosmos"),
+            row("text" to "Can I?", "kind" to "question"),
+            row("at" to "2026-12-05T10:03:00Z"),
+        ))
+        assertEquals(listOf(Chat.Who.PERSON, Chat.Who.AGENT, Chat.Who.KOSMOS, Chat.Who.AGENT), rows.map { it.who })
+        assertEquals(Chat.WayThrough.QUESTION, rows[3].wayThrough)
+    }
+
+    @Test fun idsAreStableAndDistinctForRowsSharingATime() {
+        val rows = Chat.parseRows(listOf(
+            row("at" to "t", "text" to "a"), row("at" to "t", "text" to "b"), row("id" to "m1", "text" to "c"),
+        ))
+        assertEquals(listOf("t||#0", "t||#1", "id|m1#0"), rows.map { it.id })
+    }
+
+    @Test fun deliveryWordsUnderThePersonsRows() {
+        fun d(state: String, extra: Map<String, Any?> = emptyMap()) =
+            Chat.parseRows(listOf(row("at" to "2026-12-05T10:00:00Z", "text" to "x", "delivery" to mapOf("state" to state) + extra)))[0]
+        assertNull(d("placed").notSent)
+        assertEquals("Waiting to send", d("held").notSent)
+        assertEquals("Not confirmed", d("unconfirmed").notSent)
+        assertEquals("Message failed to deliver", d("could_not").notSent)
+        assertEquals("Not sent", d("could_not", mapOf("duplicateOf" to "y")).notSent)
+        val failed = d("could_not", mapOf("because" to "dana is not running", "retryable" to true))
+        assertEquals("dana is not running", failed.because)
+        assertTrue(failed.canSendAgain)
+        assertFalse(d("could_not", mapOf("retryable" to false)).canSendAgain)
+        // An agent's row never carries the person's delivery words.
+        assertNull(Chat.parseRows(listOf(row("text" to "x", "from" to "dana", "delivery" to mapOf("state" to "held"))))[0].notSent)
+    }
+
+    @Test fun aRowWithAWireOrAReplyCannotBeSentAgain() {
+        val base = mapOf("at" to "2026-12-05T10:00:00Z", "text" to "x", "delivery" to mapOf("state" to "could_not", "retryable" to true))
+        assertFalse(Chat.parseRows(listOf(base + ("wire" to "menu")))[0].canSendAgain)
+        assertFalse(Chat.parseRows(listOf(base + ("replyTo" to "2026-12-05T09:00:00Z")))[0].canSendAgain)
+        assertFalse(Chat.parseRows(listOf(base + ("attachments" to listOf("f1"))))[0].canSendAgain)
+        // A draft with files reads as a draft, and is still never sent again (the iPhone's attachments.isEmpty); a plain
+        // draft-free row is the control.
+        assertTrue(Chat.parseRows(listOf(base))[0].canSendAgain)
+        val draftWithFiles = Chat.parseRows(listOf(base + ("draft" to true) + ("attachments" to listOf("f1"))))[0]
+        assertEquals(Chat.WayThrough.DRAFT, draftWithFiles.wayThrough)
+        assertFalse(draftWithFiles.canSendAgain)
+    }
+
+    @Test fun readingAnAnswer() {
+        val got = Chat.readThread(BoardReply(200, mapOf("messages" to listOf(row("text" to "hi")), "olderCount" to 4), contentType = json, etag = "e1"))
+        assertTrue(got is Chat.ThreadRead.Got)
+        got as Chat.ThreadRead.Got
+        assertEquals(4, got.thread.olderCount)
+        assertEquals("e1", got.etag)
+        assertEquals(Chat.ThreadRead.Unchanged, Chat.readThread(BoardReply(304, null)))
+        assertEquals(Chat.ThreadRead.SignedOut, Chat.readThread(BoardReply(401, null)))
+        assertEquals(Chat.ThreadRead.SignedOut, Chat.readThread(BoardReply(200, null, contentType = "text/html; charset=utf-8")))
+        assertEquals(Chat.ThreadRead.NoAnswer, Chat.readThread(BoardReply(502, mapOf("error" to "bad gateway"))))
+        assertEquals(Chat.ThreadRead.NoAnswer, Chat.readThread(BoardReply(0, null)))
+        assertEquals(Chat.ThreadRead.Refused("No such agent"), Chat.readThread(BoardReply(404, mapOf("error" to "No such agent"), contentType = json)))
+        assertEquals(Chat.ThreadRead.Refused("Its history is unreadable"), Chat.readThread(BoardReply(200,
+            mapOf("historyUnfilable" to true, "historyBecause" to "Its history is unreadable", "messages" to emptyList<Any>()), contentType = json)))
+    }
+
+    // MARK: layout
+
+    @Test fun runsTimesAndDayLines() {
+        val rows = Chat.parseRows(listOf(
+            row("at" to "2026-12-04T09:00:00Z", "text" to "a"),
+            row("at" to "2026-12-05T09:00:00Z", "text" to "b"),
+            row("at" to "2026-12-05T09:01:00Z", "text" to "c"),
+            row("at" to "2026-12-05T09:02:00Z", "text" to "d", "from" to "dana"),
+            row("at" to "2026-12-05T09:03:00Z", "text" to "Dana stopped", "kind" to "kosmos"),
+            row("at" to "2026-12-05T09:04:00Z", "text" to "e", "from" to "dana"),
+        ))
+        val items = Chat.items(rows, now = ms("2026-12-05T12:00:00Z"), zone = utc)
+        val shape = items.map {
+            when (it) {
+                is Chat.Item.Day -> "day:" + it.label
+                is Chat.Item.Message -> it.row.text + (if (it.firstOfRun) "<" else "") + (if (it.lastOfRun) ">" else "")
+            }
+        }
+        assertEquals(listOf("day:Yesterday", "a<>", "day:Today", "b<", "c>", "d<>", "Dana stopped<>", "e<>"), shape)
+    }
+
+    @Test fun dayLineWording() {
+        val now = ms("2026-12-05T12:00:00Z")
+        assertEquals("Today", Chat.dayLine(ms("2026-12-05T00:00:00Z"), now, utc))
+        assertEquals("Yesterday", Chat.dayLine(ms("2026-12-04T23:59:00Z"), now, utc))
+        assertEquals("Wednesday 2 December", Chat.dayLine(ms("2026-12-02T10:00:00Z"), now, utc))
+        assertEquals("Friday 5 December 2025", Chat.dayLine(ms("2025-12-05T10:00:00Z"), now, utc))
+        // Yesterday across a new year.
+        assertEquals("Yesterday", Chat.dayLine(ms("2026-12-31T10:00:00Z"), ms("2027-01-01T10:00:00Z"), utc))
+    }
+
+    // MARK: sending
+
+    @Test fun whatASendsAnswerMeans() {
+        fun r(state: String, recorded: Boolean, extra: Map<String, Any?> = emptyMap()) = Chat.sendResult(BoardReply(200,
+            mapOf("delivery" to mapOf("state" to state, "at" to "A") + extra, "recorded" to recorded), contentType = json))
+        assertEquals(Chat.SendResult.Kept("A"), r("placed", true))
+        assertEquals(Chat.SendResult.KeptUndelivered("A", "Waiting to send"), r("held", true))
+        assertEquals(Chat.SendResult.KeptUndelivered("A", "Not confirmed"), r("unconfirmed", true))
+        assertEquals(Chat.SendResult.KeptUndelivered("A", "Message failed to deliver"), r("could_not", true))
+        assertEquals(Chat.SendResult.KeptUndelivered("A", "Not sent"), r("could_not", true, mapOf("duplicateOf" to "B")))
+        assertEquals(Chat.SendResult.Taken, r("placed", false))
+        assertEquals(Chat.SendResult.Unconfirmed, r("unconfirmed", false))
+        assertEquals(Chat.SendResult.Refused("not running"), r("could_not", false, mapOf("because" to "not running")))
+        assertEquals(Chat.SendResult.NoAnswer, Chat.sendResult(BoardReply(500, mapOf("error" to "x"))))
+        assertEquals(Chat.SendResult.NoAnswer, Chat.sendResult(BoardReply(0, null)))
+        assertEquals(Chat.SendResult.Refused("Too long"), Chat.sendResult(BoardReply(400, mapOf("error" to "Too long"), contentType = json)))
+    }
+
+    private fun thread(vararg rows: Map<String, Any?>) = Chat.Thread(Chat.parseRows(rows.toList()), 0)
+
+    @Test fun aKeptSendSettlesByItsAt() {
+        val p = Chat.Pending("p1", "hi", ms("2026-12-05T10:00:00Z"), Chat.PendingState.Kept("2026-12-05T10:00:01.000Z"))
+        assertEquals(listOf(p), Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:02.000Z", "text" to "hi"))))
+        assertTrue(Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:01.000Z", "text" to "other words"))).isEmpty())
+    }
+
+    @Test fun aTakenSendSettlesBySameWordsWithinAMinute() {
+        val sent = ms("2026-12-05T10:00:00Z")
+        val p = Chat.Pending("p1", "hello   there", sent, Chat.PendingState.Taken)
+        assertTrue(Chat.settled(listOf(p), thread(row("at" to "2026-12-05T09:59:30Z", "text" to "hello there"))).isEmpty())
+        assertEquals(1, Chat.settled(listOf(p), thread(row("at" to "2026-12-05T09:58:00Z", "text" to "hello there"))).size)
+        // The agent's words never settle the person's send.
+        assertEquals(1, Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:01Z", "text" to "hello there", "from" to "dana"))).size)
+    }
+
+    @Test fun eachRowSettlesOneSendAndAtMatchesComeFirst() {
+        val sent = ms("2026-12-05T10:00:00Z")
+        val kept = Chat.Pending("p1", "ok", sent, Chat.PendingState.Kept("2026-12-05T10:00:05Z"))
+        val taken = Chat.Pending("p2", "ok", sent, Chat.PendingState.Taken)
+        val left = Chat.settled(listOf(taken, kept), thread(row("at" to "2026-12-05T10:00:05Z", "text" to "ok")))
+        assertEquals(listOf("p2"), left.map { it.id })
+    }
+
+    @Test fun aSendingOrRefusedMessageStays() {
+        val sent = ms("2026-12-05T10:00:00Z")
+        val sending = Chat.Pending("p1", "ok", sent)
+        val refused = Chat.Pending("p2", "ok", sent, Chat.PendingState.Failed("not running"))
+        val t = thread(row("at" to "2026-12-05T10:00:05Z", "text" to "ok"))
+        assertEquals(2, Chat.settled(listOf(sending, refused), t).size)
+        // No answer at all: it may have arrived, and the same words clear it.
+        assertTrue(Chat.settled(listOf(Chat.Pending("p3", "ok", sent, Chat.PendingState.Failed(null))), t).isEmpty())
+    }
+
+    @Test fun aRowMustBeNewerThanWhatWasShownAtSending() {
+        val p = Chat.Pending("p1", "ok", ms("2026-12-05T10:00:00Z"), Chat.PendingState.Taken, after = "2026-12-05T10:00:00Z")
+        // An earlier "ok" never stands in for this one; but a newer row that is not it means it was never written down.
+        assertEquals(1, Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:00Z", "text" to "ok"))).size)
+        assertTrue(Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:09Z", "text" to "ok"))).isEmpty())
+        assertTrue(Chat.settled(listOf(p), thread(row("at" to "2026-12-05T10:00:09Z", "text" to "later", "from" to "dana"))).isEmpty())
+        val unconfirmed = p.copy(state = Chat.PendingState.Unconfirmed)
+        assertEquals(1, Chat.settled(listOf(unconfirmed), thread(row("at" to "2026-12-05T10:00:09Z", "text" to "later", "from" to "dana"))).size)
+    }
+
+    @Test fun notSentLine() {
+        assertEquals("Not sent. Tap to try again." to true, Chat.notSentLine(true, "Dana"))
+        assertEquals("Not sent. Dana isn't running on your computer." to false, Chat.notSentLine(false, "Dana"))
+    }
+
+    // MARK: the failed line
+
+    private val failedRow = Chat.parseRows(listOf(row("at" to "A", "text" to "x",
+        "delivery" to mapOf("state" to "could_not", "retryable" to true, "because" to "dana was busy"))))[0]
+
+    @Test fun failedLineOnTheNewestOnly() {
+        val line = Chat.failedLine(failedRow, "A", flying = false)!!
+        assertEquals("Message failed to deliver, try again.", line.text)
+        assertTrue(line.canRetry)
+        assertEquals("Dana was busy.", line.because)
+        val older = Chat.failedLine(failedRow, "B", flying = false)!!
+        assertEquals("Message failed to deliver.", older.text)
+        assertFalse(older.canRetry)
+        val flying = Chat.failedLine(failedRow, "A", flying = true)!!
+        assertEquals("Message failed to deliver, sending….", flying.text)
+        assertFalse(flying.canRetry)
+        assertNull(Chat.failedLine(Chat.parseRows(listOf(row("at" to "A", "text" to "x")))[0], "A", false))
+    }
+
+    @Test fun whatTryAgainSays() {
+        assertEquals(Chat.RetrySaid(Chat.retryNoAnswer, true), Chat.retryResult(BoardReply(0, null)))
+        assertEquals(Chat.RetrySaid("Sent.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")))))
+        assertEquals(Chat.RetrySaid("That message changed.", true), Chat.retryResult(BoardReply(409, mapOf("error" to "that message changed"))))
+        assertEquals(Chat.RetrySaid("Message failed to deliver.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "could_not")))))
+    }
+
+    @Test fun wordingIsTheIphones() {
+        assertEquals("No messages with Dana yet", Chat.emptyTitle("Dana"))
+        assertEquals("Say hello, or give Dana something to do.", Chat.emptyHint("Dana"))
+        assertEquals("Message Dana", Chat.placeholder("Dana"))
+        assertEquals("Dana isn't answering", Chat.notAnswering("Dana"))
+        assertEquals("Loading the conversation…", Chat.loadingLine)
+        assertEquals("Dana asked you something. Reply here or on your computer.", Chat.wayThroughLine(Chat.WayThrough.QUESTION, "Dana", true))
+        assertEquals("A file. Open it on your computer's board", Chat.wayThroughLine(Chat.WayThrough.ATTACHMENT, "Dana", false))
+    }
+
+    // MARK: links
+
+    @Test fun onlyWebLinksStayLinks() {
+        assertEquals(listOf("https://example.com/a"), Chat.links("see https://example.com/a."))
+        assertEquals(listOf("https://kosmos.app"), Chat.links("[the site](https://kosmos.app) and [call](tel:123) and [x](javascript:alert(1))"))
+        assertEquals(emptyList<String>(), Chat.links("mailto:a@b.c and http:// alone"))
+        val spans = Chat.spans("[call](tel:123)")
+        assertEquals(listOf(Chat.Span.Text("call")), spans)
+    }
+
+    @Test fun inlineMarkdownKeepsLineBreaksAndOnlyDoubleTildesStrike() {
+        val spans = Chat.spans("**Done**\nat ~20% of it (~\$65k), `npm test` and ~~old~~")
+        assertEquals(listOf(
+            Chat.Span.Text("Done", bold = true),
+            Chat.Span.Text("\nat ~20% of it (~\$65k), "),
+            Chat.Span.Text("npm test", code = true),
+            Chat.Span.Text(" and "),
+            Chat.Span.Text("old", strike = true),
+        ), spans)
+    }
+
+    @Test fun sentence() {
+        assertEquals("", Chat.sentence("  "))
+        assertEquals("Hi.", Chat.sentence("hi"))
+        assertEquals("Why?", Chat.sentence("why?"))
+        // A first character outside the BMP is kept whole, never half a surrogate pair.
+        assertEquals("\uD83D\uDE00 done.", Chat.sentence("\uD83D\uDE00 done"))
+    }
+}
