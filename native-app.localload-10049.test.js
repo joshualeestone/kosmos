@@ -26,7 +26,10 @@ test('#10049: the rules go on the real window, and follow the board address', ()
     'the main window is made without the rules, so a computer with no board of its own never gets them');
   const apply = SRC.slice(SRC.indexOf('fileprivate func applyLocalLoadRules()'));
   const fn = apply.slice(0, apply.indexOf('\n    }\n') + 6);
-  assert.match(fn, /encodedContentRuleList: localLoadRules\(board: board\)/, 'the window gets other rules than the ones the selftest reads');
+  assert.match(fn, /let text = localLoadRules\(board: board\)[\s\S]*?encodedContentRuleList: text\)/, 'the window gets other rules than the ones the selftest reads');
+  assert.match(fn, /if text == localLoadRulesText \{ return \}/, 'the same board set again recompiles the rules');
+  assert.match(fn, /if let old = localLoadRuleList \{ webView\.configuration\.userContentController\.remove\(old\); localLoadRuleList = nil \}\n\s+WKContentRuleListStore/,
+    'the last board\'s rules stay on while the new ones compile, and refuse the new board its own page');
   assert.match(fn, /asked == self\.localLoadRulesAsked/, 'a slow compile for an old address can replace a newer one');
   assert.match(fn, /if let old = self\.localLoadRuleList \{ controller\.remove\(old\) \}/, 'old rules stay on the window');
   assert.match(fn, /controller\.add\(list\)/, 'the compiled rules are never put on the window');
@@ -49,12 +52,26 @@ test('#10049: a frame inside the page is refused by the delegate too', () => {
     'the frame check comes after the guard that allows every frame');
 });
 
+test('#10049: a new window nobody clicked for is not handed to the browser; every rule allows a user@ part', () => {
+  const at = SRC.indexOf('createWebViewWith configuration: WKWebViewConfiguration');
+  const fn = SRC.slice(at, SRC.indexOf('THE REFUSAL SPEAKS', at));
+  assert.match(fn, /navigationAction\.navigationType != \.linkActivated,\n\s+isOtherLocalLoad\(url, board: badgeOrigin\) \{\n[^\n]*\n\s+return nil/,
+    'a form the page submits to a new window reaches the browser');
+  assert.ok(fn.indexOf('isOtherLocalLoad(') < fn.indexOf('NSWorkspace.shared.open(url)'), 'the check comes after the browser is opened');
+  assert.equal((SRC.match(/browserOpenForSelftest = /g) || []).length, 1, 'something outside the selftest takes over the browser hand-off');
+  assert.equal((SRC.match(/frameCheckOffForSelftest = true/g) || []).length, 1, 'the frame check is turned off somewhere besides the one selftest arm');
+  const rules = SRC.slice(SRC.indexOf('func localLoadRules('), SRC.indexOf('/// #6411: PURE', SRC.indexOf('func localLoadRules(')));
+  assert.equal((rules.match(/\"action\":\{\"type\":\"block\"\}/g) || []).length, 4);
+  assert.equal((rules.match(/\^\[a-z\]\+:\/\/\(\[\^\/\?#\]\*@\)\?/g) || []).length, 4, 'a rule does not allow a user@ part in front of the host, so such an address gets through');
+});
+
 test('#10049: the live selftest counts its rows and has its control, and the bundle build reads it as a gate', () => {
   const hatch = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
   assert.ok(hatch.length > 1000, 'the --kosmos-app-localload-selftest hatch is gone');
-  assert.match(hatch, /let expected = 30[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
-  for (const row of ['CONTROL, local loads allowed: ', 'delegate alone: a frame', 'rules put on a showing page: ', 'a page loaded under the rules: ', 'with no board of its own, a load to the old board']) {
+  assert.match(hatch, /let expected = 38[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
+  for (const row of ['CONTROL, local loads allowed: ', 'delegate alone: a frame', 'the rules alone, put on a showing page: ', 'a page loaded under the rules: ', 'with no board of its own, a load to the old board',
+    'a new window nobody clicked for', 'a board set after none loads its own page straight away']) {
     assert.ok(hatch.includes('"' + row), 'the selftest no longer checks: ' + row);
   }
   assert.match(hatch, /d\.webView = web/, 'the hatch does not wire webView as the app does, so no rules would be put on it');

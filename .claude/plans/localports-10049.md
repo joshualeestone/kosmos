@@ -5,8 +5,8 @@ privately and is not repeated here; this plan says what the app does after the c
 
 ## Outcome
 
-In the macOS app, a page in the board window cannot load anything from another port on this computer. The board's
-own address still loads. A link the person clicks to an app of their own on this computer still opens, in their own
+In the macOS app, a page in the board window cannot load anything from another port on this computer, written as
+an address of this computer in any spelling (see "What it does not cover"). The board's own address still loads. A link the person clicks to an app of their own on this computer still opens, in their own
 browser, as it does today (decided on the card; Josh can overrule it in a sentence).
 
 Not in this slice: a plain browser. That half is a change to the page's own policy in server.js, which #10048 is
@@ -22,6 +22,8 @@ changing now; it follows once that has merged.
   lose to a newer one.
 - `decidePolicyFor`: a frame inside the page is not taken to another port on this computer. The rules refuse that
   too; the delegate's check is a second hold and writes the log line.
+- A new window nobody clicked for (a form the page submits itself to a new window) to another port on this
+  computer is no longer handed to the person's browser. This was so on main before this card; review 1 found it.
 - `AppDelegate.localLoadsAllowedForSelftest`: set only by the download selftest (whose stand-in for "another site"
   is localhost on the board's own port, which this change refuses to load at all) and by the new selftest's control
   arm.
@@ -34,9 +36,23 @@ changing now; it follows once that has merged.
 - The rules arrive a moment after the window is made (the compile is not instant). Measured: rules put on a page
   that is already showing apply to what it loads next, so nothing waits for them. In that moment the page has not
   yet shown anything a message carries.
+- When the board's address changes, the last board's rules come off at once and the new ones go on when compiled
+  (about a quarter of a second with none). Rejected: leaving the old ones on meanwhile. Review 1 measured that
+  they refuse the new board its own page, 5 times of 5. Also rejected: holding the board's load back until the
+  compile ends, which puts a wait and a new failure path in front of every start.
+- Setting the same board again (a reload) compiles nothing.
 - A bracketed IPv6 address is refused whatever it is. The board window has no use for one.
 - The board's own address is let through only as plain 127.0.0.1 and its port, which is what the app loads. The
   same port spelled another way is not the board's address and is refused.
+
+## What it does not cover
+
+- A name that merely resolves to this computer (some other DNS name, this computer's own network name or
+  address). These are rules on the text of an address. The board's cookie is kept for 127.0.0.1 alone, so such a
+  load does not carry it. The Windows window states the same limit.
+- A board the app was pointed at by a name other than plain 127.0.0.1 (the KOSMOS_URL override with localhost,
+  say) gets no way through and is refused whole. Every use in the repo is 127.0.0.1.
+- A ws:// address on the board's own port is refused too. The page opens none today.
 
 ## Weakest premise
 
@@ -48,9 +64,12 @@ compiles them differently the app logs it and runs without them; it does not bre
 
 - `--kosmos-app-mode-selftest`: 24 new rows (353): which hosts are this computer (6 controls), which loads are
   refused (2 controls), the rules with a board, with none, and with a board address that is not plain 127.0.0.1.
-- `--kosmos-app-localload-selftest`, new, 30 rows, in a real web view with the app's own delegate and two local
-  listeners. The first 8 rows are a control with local loads allowed: every load must arrive. Then: the delegate's
-  check alone; the rules put on a page already showing; a page loaded under the rules; no board of its own.
+- `--kosmos-app-localload-selftest`, new, 38 rows, in a real web view with the app's own delegate and two local
+  listeners. The first 10 rows are a control with local loads allowed: every load must arrive, and the new window
+  must reach the browser hand-off (which the selftest takes over, so nothing opens). Then: the delegate's check
+  alone; the rules alone (the delegate's frame check off) put on a page already showing; a page loaded under both;
+  no board of its own; a board set again and loaded in the same breath. One of the loads carries a `user@` part,
+  which got past the first version of the rules (review 1, measured).
 - The bundle build runs it as a gate (tools/build-kosmos-bundle.sh), reading a timeout or a short run before any
   verdict.
 - `native-app.localload-10049.test.js` reads the source for the wiring no selftest can see is missing.
