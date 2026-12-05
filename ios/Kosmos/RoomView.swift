@@ -1027,7 +1027,9 @@ struct RoomView: View {
             // is alive, so it is set again here for the list that is coming (review 7).
             .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil }
             .onChange(of: archiveShown != nil) { shown in
-                guard roomUIKit else { return }
+                // Only when this list was (or will be) the one showing: under a filtering search the old list is already up
+                // and its own handler places the reader (review 9).
+                guard roomUIKit, !searching else { return }
                 if shown {
                     // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
                     // settled (the old list's end marker, or a second).
@@ -1077,7 +1079,9 @@ struct RoomView: View {
         let sends = store.pending[project.id] ?? []
         let cursor = store.older[project.id]?.cursor
         let read = store.rows[project.id] != nil
-        let top: [String] = (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
+        // Before the room's first read: the dots, so a slow first read is a room loading, never an empty screen (review 9).
+        let first: [String] = read || store.roomFailed.contains(project.id) ? [] : ["first-read"]
+        let top: [String] = first + (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
@@ -1105,6 +1109,8 @@ struct RoomView: View {
                     .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
             case "archiveBoundary": return AnyView(archiveBoundary)
             case "empty": return AnyView(emptyRoom)
+            case "first-read":
+                return AnyView(HStack { Spacer(); SweepDots(label: "Loading", framesPerSecond: 15, stillWhenReduced: true); Spacer() }.padding(.top, 24))
             case "room-failed":
                 return AnyView(Text("We cannot read this room right now. What is shown may be behind.")
                     .font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity).padding(.top, 8))
@@ -1122,7 +1128,7 @@ struct RoomView: View {
         }, topRead: { now, seen in
             // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
             guard seen >= roomLandings else { return }
-            roomLandingHold = false   // the list has said where the top is after the landing
+            if !roomOlderLoading { roomLandingHold = false }   // a new post's reading during a page's load is not after the landing (review 9)   // the list has said where the top is after the landing
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")

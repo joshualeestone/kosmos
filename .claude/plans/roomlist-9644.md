@@ -177,3 +177,8 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R8 WARNING fixed: flashed, adding, addFailed and fileStates were read only inside hosted cells, built outside the room's body, so SwiftUI might not redraw on a change (the reply flash never clearing). threadUIKit's body now reads them, and ChatList's apply reconfigures the visible cells on every update. The chat's conversationUIKit reads fileStates the same way: a follow-up card, not this slice.
 - R8 NIT accepted: the line cells have no 3 pt vertical padding (visual, up to 6 pt tighter than the old list's spacing).
 - R8 NIT accepted: the one-second settle after a search is put away does not check `visible` (harmless, settles off screen).
+- R9 WARNING fixed: the choice's archive handler stands down under a filtering search (the old list is already up and places the reader itself), so one change no longer runs two handlers in an undefined order.
+- R9 WARNING fixed: a top reading during a page's load (a new post's apply) no longer releases the landing hold.
+- R9 WARNING fixed: before the room's first read the new list shows the loading dots, never an empty screen.
+- R9 WARNING accepted (as R2 C2): the checks keep the post on its way; the swap to the computer's row is not staged.
+- R9 CONVENTION/NITs accepted: as R4, R5 and R7 (refused jumps, layout inside the update, two builds per swap).

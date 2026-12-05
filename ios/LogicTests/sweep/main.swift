@@ -139,8 +139,8 @@ do {
         check(!text.isEmpty && text.contains(site.has), site.what + " (" + site.file + ")")
     }
     let room = repoText("ios/Kosmos/RoomView.swift")
-    check(room.components(separatedBy: "HStack { Spacer(); SweepDots(label: \"Loading\", framesPerSecond: 15, stillWhenReduced: true); Spacer() }").count == 4,
-          "a room loading earlier posts, live on either list (kosmos#9644) and in its archive: the dots, 15 a second in the thread (RoomView.swift)")
+    check(room.components(separatedBy: "HStack { Spacer(); SweepDots(label: \"Loading\", framesPerSecond: 15, stillWhenReduced: true); Spacer() }").count == 5,
+          "a room loading earlier posts, live on either list (kosmos#9644) and in its archive, and the new list's first read: the dots, 15 a second in the thread (RoomView.swift)")
     // Josh 11-05 18:33: "only use the dots spinner in the mobile app and scrub any other instances". The guard: no app
     // source draws the orb or the system's spinner, so neither can come back unnoticed (KosmosOrb.swift itself excepted).
     // Josh 2026-11-06 18:14 put the orb back on three whole-screen waits only, drawn through WaitOrb (KosmosOrb.swift): its
