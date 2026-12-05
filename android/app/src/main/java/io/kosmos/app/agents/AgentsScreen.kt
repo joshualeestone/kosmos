@@ -355,14 +355,15 @@ private fun NotifyAskCard(ask: NotifyAsk, p: AgentsPalette) {
             modifier = Modifier.semantics { heading() })
         Text("Kosmos will notify you when an agent sends you a message or needs something from you.", color = p.secondary,
             fontSize = 15.sp)
+        val wide = if (stacked) Modifier.fillMaxWidth() else Modifier
         val allow: @Composable () -> Unit = {
             // The app's tint is ink (near-white in dark), so the label takes the card colour to stay readable.
-            Button(onClick = ask.allow, colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.card)) {
+            Button(onClick = ask.allow, modifier = wide, colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.card)) {
                 Text("Turn on notifications")
             }
         }
         val notNow: @Composable () -> Unit = {
-            OutlinedButton(onClick = ask.notNow, colors = ButtonDefaults.outlinedButtonColors(contentColor = p.primary)) {
+            OutlinedButton(onClick = ask.notNow, modifier = wide, colors = ButtonDefaults.outlinedButtonColors(contentColor = p.primary)) {
                 Text("Not now")
             }
         }

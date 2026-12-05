@@ -17,6 +17,7 @@ puts the list under its own bars.
 | notice-after-allow | the test notice ("Dana needs you", "on Newsletter") in the shade after Allow |
 | ask-360dp-text-default | a 360dp-wide screen (720x1600 at 320dpi) at the default text size: the buttons side by side |
 | ask-360dp-text-1.3 | the same screen at text size 1.3 (Android's Largest): the buttons wrap onto two lines, neither squeezed |
+| ask-360dp-text-1.5 | the same screen at text size 1.5: the buttons stacked, each full width |
 | settings-after-refused-twice | the third tap after two refusals: Android shows no box, so Kosmos's notification settings open |
 
 What the run measured, in order, on fresh installs:

@@ -38,6 +38,8 @@ agents-8046 worktree during the CI-jump hold; not yet on origin).
   every visit.
 - `AgentsScreen`: the card above the list, with the iPhone's words (kosmos#9671) and its two buttons, side by side or
   wrapping onto two lines when they do not fit (a 360dp phone at a larger text size), stacked full width at the largest.
+  `rememberNotifyAsk` runs in AgentsHost outside the list's `if`, so Android's answer still lands when a board page or
+  another tab covers the list while the box is up.
   `rationaleBefore` is kept across a recreation, so a rotation with the box up does not misread a second refusal.
 - Debug only: `src/debug` `AgentsFixtureActivity` draws the Agents list over fixed rows with the real ask, and with
   `--ez notice true` posts one test notice through `PushNotices.show`. It exists because the device check cannot sign
@@ -74,3 +76,5 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
   crash (the steps are in the evidence README).
 - After the iteration 3 fixes: Gradle exit 0, 319 tests, 0 failures, 0 errors, 0 skipped; on a 360dp screen the buttons
   sit side by side at the default text size and wrap at 1.3, no crash (shots in the evidence folder).
+- After the iteration 4 fixes: Gradle exit 0, 319 tests, 0 failures, 0 errors, 0 skipped; at text size 1.5 the buttons
+  stack full width, no crash.

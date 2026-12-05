@@ -103,6 +103,9 @@ fun AgentsHost(
         }
     }
 
+    // Outside the list's `if`, so Android's answer still arrives (and the settings fallback still runs) when a board page or
+    // another tab covers the list while its box is up.
+    val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
     if (Agents.listShown(agentsTab, state)) {
         AgentsScreen(
             feed = state.feed,
@@ -112,7 +115,7 @@ fun AgentsHost(
             onOpen = { agent -> poller.openChat(agent.session)?.let(onEffect) },
             onRetry = { runs++ },
             modifier = modifier,
-            notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed)),
+            notifyAsk = notifyAsk,
         )
     }
 }
@@ -137,7 +140,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-        // No activity to ask: treat the refusal as an answer rather than open the settings on a guess.
+        // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
+        // answer rather than open the settings on a guess.
         if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
             runCatching {
                 context.startActivity(
