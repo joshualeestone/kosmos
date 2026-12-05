@@ -183,3 +183,24 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
   folder). Kept, as the safe direction, and stated in the header with the exit codes.
 - NIT: the stale "full-size executable" comment is removed; the --probe-tmux comment now sits on probeTmux.
 - NIT: network endpoints are out of scope, now said in the header.
+
+### PigeonPete's loop, round 6 (Opus, blind): one BLOCKER, four WARNINGs, four NITs
+- BLOCKER (measured): insideOwn trusted any folder under a sandbox variable, and never checked the variable itself, so
+  AGENT_WORKFORCE_LAUNCH at the real home (or DATA at /) made the real Claude and GitHub folders "own": exit 0. A sandbox
+  folder is now own only when it is not the profile or around it, and not the same as, around or inside a product
+  folder (data, workers, projects, launch, anchor, task files, the agent roots); each other one is a flagged
+  `own:<VAR>` row. TMUX_TMPDIR=/tmp is tmux's default socket folder, so never own. Tests separate each check (a launch
+  folder inside the real data folder; the profile check alone, via the exported trustedOwn, with no product folders);
+  mutants red for each.
+- WARNING (accepted): with both names set (AGENT_WORKFORCE_CODEX_HOME and CODEX_HOME), only the first was judged, but a
+  program the board starts reads the vendor's itself. Every name set is judged now; test updated, mutant red.
+- WARNING (accepted): the runners folder was a note. It is now a row: from an installed copy (runtime/bin/node and
+  app/server.js beside the engine, engine/runners.js managedRoot's own test) it is the install's and flagged; from a
+  checkout it is under the home and judged like a setting. The installed arm is untested (it needs an installed
+  layout around this file); reasoned from the same two checks as the engine.
+- WARNING (accepted): the only exit-0 test ran on a Linux host. report(..., 'linux') with a full sandbox now asserts
+  Isolated and exit 0 on any host.
+- WARNING (accepted): insideOwn used the host's platform; it takes report's platform now.
+- NITs (accepted): the exit-code comment, the header's taskFilePath claim, the rootsFor comment (parameters, "pure"),
+  and the shadowed `real` (renamed `outside`).
+- Live: product exit 1, NOT A SANDBOX; LAUNCH at the real home exit 1 with the own: row; no spawn, no write (logger).

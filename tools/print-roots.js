@@ -15,7 +15,7 @@
  * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
  *
  * Read-only: it asks the engine's own pure resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
- * win32job.taskFilePath, the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
+ * the Windows task-file folder (as engine/win32job.js builds it), the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
  * no task, so it is safe to run beside a live board.
  *
  * Each folder is also resolved with every AGENT_WORKFORCE_* variable removed (the product's own folders). A folder that
@@ -85,8 +85,8 @@ function withoutSandbox(env) {
   return e;
 }
 
-/* The folders for one environment. Pure: reads only `env`, `platform` and `accountHome` (the home the board's own
-   os.homedir() would answer under this environment; the product's profile for the real baseline). */
+/* The folders for one environment, from `env`, `platform`, `osHome` (the home the board's own os.homedir() would answer
+   under this environment) and `profile` (the account's own). Read-only: the engine's resolvers, and existence checks. */
 function rootsFor(env, platform = process.platform, osHome = os.homedir(), profile = accountProfile()) {
   /* Review 1: each folder with the home the ENGINE uses for it, not one home for all. store and create (data, agents'
      folders, the Mac launch folder) take AGENT_WORKFORCE_HOME, else os.homedir(); projects.projectsRoot, the board's
@@ -147,10 +147,19 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   /* Round 4: every other folder or file setting the board honours. Each one set is judged like the board's Claude folder:
      real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge. */
   for (const [names, label, where] of SETTING_FOLDERS) {
-    const k = names.find((n) => env[n]);
-    if (!k) continue;
+    for (const k of names.filter((n) => env[n])) {   // round 6: every name set, since a program the board starts may read the other
     const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
     parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
+    }
+  }
+  /* Round 6: where the board installs agent programs with no AGENT_WORKFORCE_RUNNERS_DIR (engine/runners.js managedRoot):
+     the install folder when this engine is an installed copy, else under the home. Read-only: two existence checks. */
+  if (!env.AGENT_WORKFORCE_RUNNERS_DIR) {
+    const installHome = path.resolve(ENGINE, '..', '..');
+    const installed = fs.existsSync(path.join(installHome, 'runtime', 'bin', 'node')) && fs.existsSync(path.join(installHome, 'app', 'server.js'));
+    out.push({ key: 'runners', label: 'where the board installs agent programs', tree: false, installed,
+      value: installed ? path.join(installHome, 'runners') : (platform === 'win32' ? path.win32 : path.posix).join(osHome, '.local', 'share', 'kosmos', 'runners'),
+      source: installed ? 'no AGENT_WORKFORCE_RUNNERS_DIR, and this is an installed copy (engine/runners.js)' : 'no AGENT_WORKFORCE_RUNNERS_DIR (engine/runners.js: under the home)' });
   }
   /* Review 4: the board's OWN home (os.homedir(): USERPROFILE on Windows, HOME elsewhere), which it reads whatever
      AGENT_WORKFORCE_HOME says: the import scan (discover.defaultScanRoots) walks it, and the agents' Claude-folder
@@ -228,12 +237,40 @@ function relation(a, b, platform = process.platform) {
    folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
 /* Whether a folder sits in one of the sandbox's own folders: as set, and as they were before a named Kosmos moved them
    (worlds.preWorldEnv), compared as relation() reads folders (links resolved, case folded on a Mac). */
-function insideOwn(dir, env, before = env) {
+function insideOwn(dir, env, before = env, platform = process.platform) {
   if (!dir) return false;
-  const own = SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean);
-  return own.some((d) => { const r = relation(dir, d); return r === 'same' || r === 'inside'; });
+  return ownFolders(env, before, platform).some((d) => { const r = relation(dir, d, platform); return r === 'same' || r === 'inside'; });
 }
-function ownSocketDir(env, before = env) { return insideOwn(env.TMUX_TMPDIR, env, before); }
+/* Round 6 (PigeonPete's loop): a sandbox folder counts as the sandbox's own only when it is away from the real install:
+   not the account's profile or around it, and not the same as, around, or inside one of the product's own folders. A
+   sandbox variable set at the real home (or at /) would otherwise make everything under it "own". The rest are
+   reported as flagged rows by untrustedOwn(). */
+const REAL_ANCHOR_KEYS = new Set(['data', 'workers', 'projects', 'launch', 'anchor', 'taskfiles', 'claude', 'agent-data', 'agent-workers', 'agent-projects']);
+function realAnchors(env, platform) {
+  const real = rootsFor(withoutSandbox(env), platform, accountProfile())
+    .filter((r) => REAL_ANCHOR_KEYS.has(r.key) && typeof r.value === 'string' && !/^unresolved \(/.test(r.value)).map((r) => r.value);
+  return { profile: accountProfile(), real };
+}
+function trustedOwn(d, anchors, platform) {
+  const p = relation(d, anchors.profile, platform);
+  if (p === 'same' || p === 'around') return false;
+  return !anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)));
+}
+function ownFolders(env, before = env, platform = process.platform) {
+  const anchors = realAnchors(env, platform);
+  return [...new Set(SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean))].filter((d) => trustedOwn(d, anchors, platform));
+}
+function untrustedOwn(env, before = env, platform = process.platform) {
+  const anchors = realAnchors(env, platform);
+  return SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
+    .filter(([, d]) => !trustedOwn(d, anchors, platform));
+}
+/* tmux's own default socket folder is /tmp (TMUX_TMPDIR unset): a TMUX_TMPDIR there is the person's real server even
+   when /tmp is a sandbox folder. */
+function ownSocketDir(env, before = env) {
+  if (!env.TMUX_TMPDIR || samePath(env.TMUX_TMPDIR, '/tmp')) return false;
+  return insideOwn(env.TMUX_TMPDIR, env, before);
+}
 /* Review 8: the Mac/Linux launcher marks a tmux it picked itself (KOSMOS_TMUX_BIN_PICKED=1, and PICKED_AS names the
    value it picked): the engine/status.js rule, and install/kosmos re-picks the REAL tmux whenever the marker is set. */
 function cliRepicks(env) { return env.KOSMOS_TMUX_BIN_PICKED === '1'; }
@@ -349,7 +386,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform)
       : r.key === 'board-home' ? (() => { const x = relation(r.value, productValue, platform); return x === 'inside' ? null : x; })()
       : (samePath(r.value, productValue, platform) ? 'same' : null);
-    if (r.key === 'board-claude' || r.key.startsWith('set:')) { const real = !insideOwn(r.value, env, base); return { ...r, realInstall: real, relation: real ? 'outside the sandbox' : null }; }
+    if (r.key === 'board-claude' || r.key.startsWith('set:') || (r.key === 'runners' && !r.installed)) { const outside = !insideOwn(r.value, env, base, platform); return { ...r, realInstall: outside, relation: outside ? 'outside the sandbox' : null }; }
     return { ...r, realInstall: Boolean(rel), relation: rel };
   });
   const baseRows = inherited ? rootsFor(base, platform, homeUnder) : null;
@@ -373,6 +410,10 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   // A folder that could not be resolved is never counted as isolated: it cannot be told (exit 2).
   const unresolved = (r) => /^unresolved \(/.test(String(r.value));
   const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
+  // Round 6: a sandbox folder set at, around or inside the real install is itself a real-install folder.
+  if (sandboxed) for (const [k, d] of untrustedOwn(env, base, platform)) {
+    flagged.push({ key: 'own:' + k, label: 'a sandbox folder (' + k + ') that is, holds, or sits in the real install\'s folders', value: d, source: k });
+  }
   const unknown = sandboxed ? rows.filter((r) => !r.realInstall && unresolved(r)) : [];
   /* macOS: every board registers its agents in the account's one gui/<uid> domain, so only the label keeps a sandbox's
      agents apart from the real ones. engine/create.js launchScopeFor decides it, with the inputs a live board reads. */
@@ -416,7 +457,6 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   if (sandboxed && (!env.PORT || Number(env.PORT) === 16180)) {
     flagged.push({ key: 'port', label: 'the port the board listens on', value: '16180, the real board\'s', source: env.PORT ? 'PORT' : 'no PORT (server.js: PORT, else 16180)' });
   }
-  if (sandboxed) notes.push('Started from the installed app rather than this checkout, the board installs agent programs in the real install\'s runners folder whatever these say (engine/runners.js managedRoot).');
   let tmux = null;
   if (sandboxed && platform !== 'win32') {
     tmux = tmuxVerdict(env, opts.probeTmux ? (opts.probe || probeTmux) : null, base);
@@ -427,7 +467,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
 
-/* 0 isolated (or the product's own), 1 a real folder or server, 2 cannot tell. */
+/* 0 isolated, 1 a real folder or server (or no sandbox at all), 2 cannot tell. */
 /* Round 5: 0 means Isolated and nothing else, so `print-roots && start-board` can never start on the real install. */
 function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : r.unknown && r.unknown.length ? 2 : 0; }
 
@@ -457,4 +497,4 @@ if (require.main === module) {
   process.exitCode = exitCodeOf(r);
 }
 
-module.exports = { rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = { trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
