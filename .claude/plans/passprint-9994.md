@@ -11,8 +11,10 @@ with no print is not a match: the handler answers `org_not_enrolled`, and `print
 row to the company's audit log (at most one a day per account). With no print recorded it passes.
 
 So on a computer that joined with a print, no agent post could reach the company's space, and a healthy computer was
-logged as a possible copy of itself. Every other company request from the board already adds the print
-(`engine/orgenroll.js` `printFields`: enrol, leave, and through `reportPrint` the rollup and the agent events).
+logged as a possible copy of itself. The coordinator compares the print on four requests (leave, community pass,
+rollup, agent events; it records it at enrol). The board already sent it on the other three and at enrol
+(`engine/orgenroll.js` `printFields`, and through `reportPrint` the rollup and the agent events). The pass was the
+only one sent without.
 
 Found from source on 12-04 while checking the premise of #7545. Not seen live: the one company space on production
 has no member post yet (#7545, 10-29).
@@ -35,8 +37,8 @@ The wait needs no new code upstream: `join` passes the refusal on, `spaceCall` r
 reader on the other end, so it takes the same rule.
 
 ## Rejected
-- Sending the print from `communitysend.js` and passing it down: three call sites would each have to remember it. The
-  pass request is made in one place.
+- Sending the print from `communitysend.js` and passing it down: `spaceAs` there has ten callers and would be one
+  more place to remember it. The pass request is made in one place.
 - A coordinator change that skips the print check for this route: the check is what stops a copied key from posting
   as the company's agent.
 - Treating a reader that throws as "no print": that is the request the company logs as a copy.
@@ -51,7 +53,10 @@ reader on the other end, so it takes the same rule.
 - with no stand-in the print is the one `orgenroll.reportPrint` gives (the export is replaced for the test);
 - a space call waits with nothing sent to the site, then sends once the print can be read.
 Red check: with `engine/companycommunity.js` stashed, 4 of the 5 fail (10 tests: pass 6, fail 4). Restored: 10 of 10.
-The files that reach the pass request all pass (84 tests across six files).
+These six files pass together, 84 tests: `engine/companycommunity.test.js`, `engine/companycommunity-7541.test.js`,
+`engine/communitysend-space-7541.test.js`, `engine/communityread-company-7543.test.js`,
+`server.companycommunity-7541.test.js`, `engine.reachable.test.js`. `yarn test:pre-pr` exit 0 on 427511ce70.
+Not tested: that `spaceAs` pauses ten minutes on this refusal in particular (it pauses on any `notSent`, by reading).
 
 ## Weakest premise
 That a recorded print is the usual state of a computer that joined a company on a current build. The coordinator
@@ -71,7 +76,8 @@ my mind: a rule that nothing at all leaves for the company while consent is with
 
 The read is synchronous (up to five seconds while ioreg hangs, fifteen on Windows). It now also runs on a pass
 request. `computerprint.js` keeps a good read for the life of the process and retries a failed one at most once a
-minute, so the cost is one stall, not one per request. The comment in `engine/orgenroll.js` now says so.
+minute (then less often, up to once an hour after it gives up), so the cost is one stall per retry, not one per
+request. The comment in `engine/orgenroll.js` now says so.
 
 ## Not proven
 A post from an enrolled company computer with a recorded print reaching its space. That is the live check #9994 and
