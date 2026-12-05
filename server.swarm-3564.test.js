@@ -295,11 +295,11 @@ test('kosmos#9486: the limit tick decides on the shared reading, and its keys go
     const fresh = () => { freshReads += 1; return board.agents; };
 
     /* No reading: the tick is skipped, nothing paused, nothing read fresh. */
-    assert.equal(await tick(async () => null, fresh), null);
+    assert.equal(await tick(async () => null, fresh, () => Date.now(), () => Date.now()), null);
     assert.equal(freshReads, 0);
     assert.equal(swarm.settingsOf(store.readProfile('hive9')).active, true, 'a tick with no reading paused a swarm');
 
-    const did = await tick(async () => shared, fresh);
+    const did = await tick(async () => shared, fresh, () => Date.now(), () => Date.now());
     assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive9', 'paused']], JSON.stringify(did));
     assert.equal(freshReads, 1, 'the stop chord and the Escape share ONE fresh read');
     const keys = calls.filter((a) => a[0] === 'send-keys');
@@ -311,7 +311,7 @@ test('kosmos#9486: the limit tick decides on the shared reading, and its keys go
 
     /* Nothing over its limit: no fresh read at all (calm9 alone, hive9 already paused). */
     calls.length = 0;
-    await tick(async () => shared, fresh);
+    await tick(async () => shared, fresh, () => Date.now(), () => Date.now());
     assert.equal(freshReads, 1, 'a tick that paused nobody read fresh');
     assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0);
   } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
@@ -336,4 +336,48 @@ test('kosmos#9486: a fresh read that fails falls back to the shared reading for 
     const keys = calls.filter((a) => a[0] === 'send-keys');
     assert.ok(keys.length > 0 && keys.every((a) => a.join(' ').includes(own.target)), JSON.stringify(keys));
   } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+/* kosmos#9486 slice 5 review 1: a reading taken before local midnight carries yesterday's tokensToday, which must not be
+   judged against the new day (a swarm switched back on over its limit yesterday would be paused for all of today). */
+test('kosmos#9486: a tick whose reading predates local midnight is skipped; the same reading after midnight is judged', async () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  const now = Date.now();
+  const day0 = swarm.startOfDay(now);
+  const yesterday = new Date(day0 - 12 * 3600e3).toISOString().slice(0, 10);
+  lead('hive11', { ...swarm.birthProfile({ dailyTokenLimit: 1000 }) });
+  const s = swarm.settingsOf(store.readProfile('hive11'));
+  store.writeProfile('hive11', { swarm: { ...s, limitOverrideDay: yesterday } });
+  const board = fleetMod.install([fleetMod.agent('hive11', { state: 'idle' })]);
+  chat.setRunner(() => ({ ran: true, spawnFailed: false, status: 0, out: '', err: '' }));
+  chat.setDryRun(false);
+  try {
+    const shared = board.agents.map((c) => ({ ...c, swarm: { tokensToday: 5000 } }));
+    const at = () => day0 + 3000;   // three seconds into the day
+    assert.equal(await tick(async () => shared, () => board.agents, at, () => day0 - 5000), null, 'a reading from before midnight was judged');
+    assert.equal(swarm.settingsOf(store.readProfile('hive11')).active, true, 'a pre-midnight reading paused the swarm');
+    /* Time unknown: the first 20 s of the day are skipped too. */
+    assert.equal(await tick(async () => shared, () => board.agents, at, () => NaN), null);
+    assert.equal(swarm.settingsOf(store.readProfile('hive11')).active, true);
+    /* Control: the same reading taken after midnight is judged (over its limit, no override today: paused). */
+    const did = await tick(async () => shared, () => board.agents, at, () => day0 + 1000);
+    assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive11', 'paused']], JSON.stringify(did));
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+test('kosmos#9486: a tick still waiting on its reading is not joined by the next', async () => {
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  let release;
+  let reads = 0;
+  const slow = () => { reads += 1; return new Promise((r) => { release = r; }); };
+  const first = tick(slow, () => [], () => Date.now(), () => Date.now());
+  assert.equal(await tick(slow, () => [], () => Date.now(), () => Date.now()), null, 'a second tick joined the first');
+  assert.equal(reads, 1, 'the second tick asked for a reading of its own');
+  release(null);
+  assert.equal(await first, null);
+  /* The flag is cleared: the next tick reads again. */
+  assert.equal(await tick(async () => { reads += 1; return null; }, () => [], () => Date.now(), () => Date.now()), null);
+  assert.equal(reads, 2);
 });
