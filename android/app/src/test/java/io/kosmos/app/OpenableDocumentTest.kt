@@ -3,6 +3,7 @@ package io.kosmos.app
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.shell.OpenableDocument
 import io.kosmos.app.shell.OpenableDocuments
@@ -50,10 +51,12 @@ class OpenableDocumentTest {
         assertFalse(openable(Intent("android.provider.action.PICK_IMAGES")).hasCategory(Intent.CATEGORY_OPENABLE))
         // On this SDK the photo picker exists, so the photo contract still sends its own action, unchanged.
         val photo = OpenablePhoto().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-        assertFalse(photo.action == Intent.ACTION_OPEN_DOCUMENT)
+        assertEquals(MediaStore.ACTION_PICK_IMAGES, photo.action)
+        assertEquals("image/*", photo.type)
         assertFalse(photo.hasCategory(Intent.CATEGORY_OPENABLE))
         val photos = OpenablePhotos().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-        assertFalse(photos.action == Intent.ACTION_OPEN_DOCUMENT)
+        assertEquals(MediaStore.ACTION_PICK_IMAGES, photos.action)
+        assertTrue(photos.hasExtra(MediaStore.EXTRA_PICK_IMAGES_MAX))
         assertFalse(photos.hasCategory(Intent.CATEGORY_OPENABLE))
     }
 

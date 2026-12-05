@@ -76,7 +76,8 @@ class FileChooserLogicTest {
             FileChooserLogic.pickerFor(arrayOf("image/png", "image/jpeg"), FileChooserLogic.MODE_OPEN))
         assertEquals(Picker.Documents(listOf(ANY), false), FileChooserLogic.pickerFor(null, FileChooserLogic.MODE_OPEN))
         // Any mode other than several files (a folder, a save) picks one.
-        assertFalse(FileChooserLogic.pickerFor(arrayOf(""), 2).multiple)
+        val openFolder = 2 // FileChooserParams.MODE_OPEN_FOLDER, which the platform keeps hidden
+        assertFalse(FileChooserLogic.pickerFor(arrayOf(""), openFolder).multiple)
     }
 
     @Test fun aTypeThePhotoPickerDoesNotShowGoesToDocuments() {
@@ -135,6 +136,22 @@ class FileChooserLogicTest {
         assertFalse(pick("image/*", multiple = false).multiple)
         assertTrue(pick("application/pdf", multiple = true).multiple)
         assertFalse(pick("application/pdf", multiple = false).multiple)
+    }
+
+    @Test fun aCallbackThatRefusesItsAnswerBreaksNothing() {
+        // A page whose WebView is gone may throw on its answer: the refusal is dropped, and the next chooser still waits.
+        val one = FileChooserLogic.OneAnswer<String>()
+        val got = mutableListOf<String?>()
+        one.begin { throw IllegalStateException("gone") }
+        one.begin { got.add(it) }
+        assertTrue(one.isWaiting)
+        one.answer(null)
+        assertEquals(listOf<String?>(null), got)
+        // show() over a refusing earlier callback still opens and returns true.
+        one.begin { throw IllegalStateException("gone") }
+        val opened = mutableListOf<Picker>()
+        assertTrue(FileChooserLogic.show(one, Picker.Documents(listOf(ANY), false), { got.add(it) }) { opened.add(it) })
+        assertEquals(1, opened.size)
     }
 
     @Test fun everyChooserIsAnsweredExactlyOnce() {

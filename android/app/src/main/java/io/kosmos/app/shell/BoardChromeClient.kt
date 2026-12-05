@@ -53,13 +53,9 @@ fun rememberBoardChromeClient(): WebChromeClient {
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     // Leaving the composition unregisters the launchers, so a picker still open could never answer: answer the page
-    // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser. The WebView may be
-    // torn down by then; a late answer that throws must not escape the dispose, so it is logged and dropped.
-    DisposableEffect(pending) {
-        onDispose {
-            try { pending.answer(null) } catch (e: RuntimeException) { Log.w(TAG, "chooser answer on dispose refused", e) }
-        }
-    }
+    // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser. A WebView already torn
+    // down may refuse it; OneAnswer drops that refusal. Keyed on Unit: a dispose hook, nothing to restart on.
+    DisposableEffect(Unit) { onDispose { pending.answer(null) } }
     val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
 
     return remember {

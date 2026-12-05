@@ -54,7 +54,7 @@ object FileChooserLogic {
      * picker with nothing to choose (an SVG, say), the same dead end as a filter that hides the right file. A wildcard
      * (any image, any video) is always the photo picker.
      */
-    val PHOTO_TYPES = setOf(
+    internal val PHOTO_TYPES = setOf(
         "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif",
         "video/mp4", "video/3gpp", "video/webm", "video/quicktime",
     )
@@ -95,7 +95,7 @@ object FileChooserLogic {
      * Spellings a page may write that Android never reports, mapped to the type it does report, so a filter on one is
      * not a filter that matches nothing.
      */
-    val ALIASES = mapOf(
+    internal val ALIASES = mapOf(
         "image/jpg" to "image/jpeg", "image/pjpeg" to "image/jpeg", "image/x-png" to "image/png",
         "video/mov" to "video/quicktime",
     )
@@ -132,7 +132,9 @@ object FileChooserLogic {
         fun answer(value: T?) {
             val cb = waiting ?: return
             waiting = null
-            cb(value)
+            // A callback whose WebView is already gone may refuse the answer; that refusal is dropped here, so neither
+            // a new chooser (begin) nor a dispose can be broken by an earlier page's callback.
+            try { cb(value) } catch (e: RuntimeException) { }
         }
     }
 
@@ -144,8 +146,7 @@ object FileChooserLogic {
      * second answer after it would be refused.
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
-        // Outside the try: begin() answers an earlier callback, which cannot throw while OneAnswer is the only thing that
-        // answers the WebView's callback (a second answer is what Chromium refuses).
+        // begin() answers any earlier callback; OneAnswer.answer drops a refusal from it, so this cannot throw.
         pending.begin(answer)
         try {
             open(picker)

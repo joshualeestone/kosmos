@@ -57,6 +57,8 @@ instructions import, the org chart.
   never left waiting (iter 4). A late answer that throws there is logged and dropped, never escaping the dispose; the dispose
   path is reasoned, not tested, and is named among the wiring's untested parts (iter 12). The four contracts are
   remembered once per composition (iter 12).
+- OneAnswer.answer drops a refusal from a callback whose WebView is gone, so neither a new chooser nor a dispose
+  can be broken by an earlier page's callback; tested with a callback that throws (iter 14).
 - A folder or save chooser opens the single-file picker; the board has none (iter 6).
 - The wiring file is `shell/BoardChromeClient.kt`, named for what it installs (iter 6).
 - The document picker asks only for openable files (CATEGORY_OPENABLE), which androidx's OpenDocument does not add (read
