@@ -8,9 +8,11 @@ callers in engine/remove.js kept only whether the stop worked, so the person rea
 - `sessionOps('win32')` (engine/remove.js) keeps a person-facing reason for the last close that failed, chosen by flags
   win32stop now sets on its failures:
   - `ownPid` (the refusal): its sentence, reworded for a non-technical reader: "Kosmos found the wrong program listed
-    for it and did not close anything; if this keeps happening, close and reopen Kosmos".
+    for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing
+    back in" (the Windows wording web/index.html already uses).
   - `windowsRefused` (taskkill failed with a reason from Windows, such as access denied): "Windows would not let us
-    close it". `taskkillUnclear` (a timeout, or no reason): "We asked Windows to close it and did not get a clear
+    close it". `childRefused` (with /T, only something in its tree was refused): "Windows would not let us close part
+    of it", and "may still be going". `taskkillUnclear` (a timeout, or no reason): "We asked Windows to close it and did not get a clear
     answer", and "may still be going". taskkill's own text stays in the board log.
   - `stillRunning` (the look-again found it): no sentence, since "still going" already says it.
   - `unknown` (the running agents could not be read): "We could not check what is running on this computer", and the
@@ -33,7 +35,8 @@ callers in engine/remove.js kept only whether the stop worked, so the person rea
 - taskkill fails (removal and async restart): the plain line, no ERROR/PID text.
 - Still there after the kill: "still going" once.
 - The running agents could not be read (removal and async restart): "may still be" (red with the `unknown` flag removed).
-- A taskkill timeout: not called a refusal, "may still be going".
+- A taskkill timeout (removal and async restart): not called a refusal, "may still be".
+- With /T, only a child refused: "part of it", "may still be going".
 - closeWhy: none, a reason with and without its own full stop.
 
 ## Not covered

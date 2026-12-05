@@ -952,10 +952,11 @@ function sessionOps(platform, tmuxBin) {
     const begin = () => { ops.because = null; ops.unsure = true; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
-      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.ownPid === true);
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true);
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
         : r.ownPid || r.unknown ? r.because   // win32stop's own sentences, written for a person
         : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
+        : r.childRefused ? 'Windows would not let us close part of it'
         : r.taskkillUnclear ? 'we asked Windows to close it and did not get a clear answer'
         : null;
       return Boolean(r && r.ok);

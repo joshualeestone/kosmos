@@ -609,7 +609,7 @@ test('#9549: a sandboxed board refuses to put back a task it did not create, and
    this the callers kept only whether the stop worked, so the person read a bare "could not". Each has a control: the
    same call with the pid not ours closes the window, so the sentence comes from the refusal and nothing else. */
 const OWN_PID = /Kosmos found the wrong program listed for it/;
-test('kosmos#7451: a removal whose stop is refused as our own pid says why, and the agent is reported still going', () => {
+test('kosmos#7451: a removal whose stop is refused as our own pid says why, and that it MAY still be going', () => {
   const name = 'winownrm';
   recordRemote();
   boardShowsLive(name);
@@ -621,8 +621,8 @@ test('kosmos#7451: a removal whose stop is refused as our own pid says why, and 
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /we could not shut it down, so it may still be going\. Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, close and reopen Kosmos\./);
-    assert.match(out.because, /close and reopen Kosmos\. You can put it back/, 'the reason is its own sentence, then the way back');
+    assert.match(out.because, /we could not shut it down, so it may still be going\. Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in\./);
+    assert.match(out.because, /signing back in\. You can put it back/, 'the reason is its own sentence, then the way back');
     assert.deepEqual(killed, [], 'a refused stop still ran taskkill');
   } finally {
     stop.setOwnPids(null);
@@ -663,7 +663,7 @@ test('kosmos#7451: an async restart whose stop is refused as our own pid says wh
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
     assert.match(out.because, /could not close winownrs's window, so it may still be running the older instructions\. Kosmos found the wrong program listed for it/);
-    assert.match(out.because, /close and reopen Kosmos\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
+    assert.match(out.because, /signing back in\. \S/, 'the reason is its own sentence, before the restart\'s closing words');
     assert.deepEqual(calls.filter((c) => /taskkill|\/End\b|\/Run\b/.test(c)), [], 'a refused stop still ended or ran something');
   } finally {
     stop.setOwnPids(null);
@@ -826,7 +826,7 @@ test('kosmos#7451: a taskkill that answers with no reason (a timeout) is not cal
   }
 });
 
-test('kosmos#7451: with /T, a child refused while our own pid gave no reason is unclear, not a refusal', () => {
+test('kosmos#7451: with /T, a child refused while our own pid gave no reason is part of it, and MAY', () => {
   const name = 'winchildrefused';
   recordRemote();
   boardShowsLive(name);
@@ -837,8 +837,8 @@ test('kosmos#7451: with /T, a child refused while our own pid gave no reason is 
   remove.setDryRun(false);
   try {
     const out = remove.remove(name, { platform: 'win32' });
-    assert.match(out.because, /so it may still be going\. We asked Windows to close it and did not get a clear answer\. /);
-    assert.doesNotMatch(out.because, /would not let us/);
+    assert.match(out.because, /so it may still be going\. Windows would not let us close part of it\. /);
+    assert.doesNotMatch(out.because, /would not let us close it\b/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
