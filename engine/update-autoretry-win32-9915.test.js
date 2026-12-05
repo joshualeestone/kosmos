@@ -128,3 +128,15 @@ test('kosmos#9915 (Windows) review 1: an Update the person presses leaves no aut
     assert.equal(fs.existsSync(b.record), false, 'a pressed update was recorded as an automatic attempt');
   } finally { clear(); }
 });
+
+test('kosmos#9915 (Windows) review 3: no record, and no folder, under an install root that does not exist (a test\'s made-up root)', async () => {
+  try {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'autoretry-win32-9915-missing-'));
+    roots.push(parent);
+    const missing = path.join(parent, 'not-installed', 'Kosmos');   // absolute, creatable, and not there
+    const b = boardLife(missing);
+    await update.refresh(); await settle();
+    assert.equal(b.begins.length, 1, 'control: the attempt did not start');
+    assert.equal(fs.existsSync(path.join(parent, 'not-installed')), false, 'the record write created a made-up install folder');
+  } finally { clear(); }
+});
