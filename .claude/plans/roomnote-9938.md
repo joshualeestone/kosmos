@@ -4,9 +4,9 @@
 Both CLIs (install/kosmos for the Mac, tools/windows/kosmos-cli.js) answer a room post that woke nobody with
 "It woke no one", which an agent reads as "nobody will see this" while the person is reading the room live.
 - "It woke no one: it addresses no member, so it is only in the room." becomes
-  "It woke no agent: it addresses no member. The person still sees it in the room."
+  "It woke no agent: it addresses no member. The person can still read it in the room."
 - "It woke no one on this computer: no other member ... is on this computer)." becomes
-  "It woke no agent on this computer: ... is on this computer). The person still sees it in the room."
+  "It woke no agent on this computer: ... is on this computer). The person can still read it in the room."
 The hints after each are unchanged. Tests that pin the exact text are updated in both test files.
 
 ## Decisions
@@ -24,3 +24,10 @@ computer the post is sent there as well, and the person here still sees it.
 ## Tests
 cli.post-ambiguous-4653.test.js and tools.windows-kosmos-cli-ambig-4653.test.js pin the new text exactly.
 Every test that reads either CLI and mentions a post reply or the CLI text: 58 files, 1694 pass, 0 fail.
+
+## Review ledger
+| round | model | finding | outcome |
+|---|---|---|---|
+| 1 | Sonnet | WARNING: "still sees it" asserts the person is reading | FIXED: "can still read it in the room" (what is available, not what they do) |
+| 1 | Sonnet | WARNING: a room shared with another computer | NO CHANGE: this computer's person can read it; the first half already says "on this computer" |
+| 1 | Sonnet | NIT: engine notes still say "woke no one" | NOT HERE: each already says where the post is or who sees it |

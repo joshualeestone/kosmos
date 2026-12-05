@@ -55,7 +55,7 @@ test('kosmos#7246 slice 2: a post that left members quiet says so and how to add
 
 test('kosmos#7246 round 5: a post that woke no one says so, and a folded retry of a quiet post never says everyone has it', async () => {
   const none = await post({ state: 'placed', outcomes: { mara: 'quiet', april: 'quiet' } });
-  assert.equal(none.out[0], 'Posted to proj. It woke no agent: it addresses no member. The person still sees it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+  assert.equal(none.out[0], 'Posted to proj. It woke no agent: it addresses no member. The person can still read it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
   const dup = await post({ state: 'placed', outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
   assert.match(dup.out[0], /It reached only the members it addresses/);
   const dupAll = await post({ state: 'placed', outcomes: { mara: 'placed' }, duplicate: true });
@@ -116,7 +116,7 @@ test('kosmos#8566: a post addressed to a name no member has prints the verdict, 
 
 test('kosmos#8569: a post that reached nobody (every other member switched off here) never says everyone has it', async () => {
   const none = await post({ state: 'placed', id: 'm1', outcomes: {} });
-  assert.deepEqual(none.out, ['Posted to proj. It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person still sees it in the room. To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).']);
+  assert.deepEqual(none.out, ['Posted to proj. It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person can still read it in the room. To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).']);
   const dup = await post({ state: 'placed', id: 'm1', outcomes: {}, duplicate: true });
   assert.deepEqual(dup.out, none.out, 'a folded retry of a post that reached nobody says the same, never everyone');
   const paused = await post({ state: 'placed', id: 'm1', outcomes: {}, because: 'the room is paused' });
