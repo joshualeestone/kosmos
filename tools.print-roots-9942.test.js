@@ -35,7 +35,7 @@ function sandboxEnv(dir) {
   const home = path.join(dir, 'home');
   return {
     ...base,
-    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home,
+    HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999',
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
     AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: a stub, as a whole sandbox has
     TMUX_TMPDIR: path.join(dir, 'data', 'tmux'),   // PigeonPete: and its own socket folder, the one thing that decides its server without running anything
@@ -406,9 +406,11 @@ test('kosmos#9942 (PigeonPete round 3): the Claude folder the board itself reads
     assert.ok(r.flagged.some((x) => x.key === 'board-claude' && x.value === realish), k + ': ' + JSON.stringify(r.flagged));
     assert.equal(roots.exitCodeOf(r), 1, k);
   }
-  // AGENT_WORKFORCE_CONFIG_ROOT wins over CLAUDE_CONFIG_DIR, as engine/status.js configRoots reads them.
+  // AGENT_WORKFORCE_CONFIG_ROOT wins over CLAUDE_CONFIG_DIR only in engine/status.js configRoots (the board-claude row);
+  // trust.js, orgchartfile.js and status.js read CLAUDE_CONFIG_DIR directly, so a real one is flagged anyway (round 9).
   const both = roots.report({ ...sb, CLAUDE_CONFIG_DIR: realish, AGENT_WORKFORCE_CONFIG_ROOT: path.join(dir, 'home', '.claude') });
-  assert.ok(!both.flagged.some((x) => x.key === 'board-claude'), JSON.stringify(both.flagged));
+  assert.ok(!both.flagged.some((x) => x.key === 'board-claude'), 'configRoots\' pick is the sandbox\'s: ' + JSON.stringify(both.flagged));
+  assert.ok(both.flagged.some((x) => x.key === 'set:CLAUDE_CONFIG_DIR'), 'a real CLAUDE_CONFIG_DIR behind a sandbox config root passed');
   const own = roots.report({ ...sb, CLAUDE_CONFIG_DIR: path.join(dir, 'home', '.claude') });
   assert.ok(!own.flagged.some((x) => x.key === 'board-claude'), 'CONTROL: a Claude folder inside the sandbox flagged');
   assert.equal(iso(own), 0);
@@ -574,10 +576,34 @@ test('kosmos#9942 (PigeonPete round 8): a sign-in in the environment, KOSMOS_POR
   assert.ok(!JSON.stringify(tok).includes('zz9942secretvalue'), 'the token value was printed');
   for (const k of roots.SIGNIN_VARS) assert.ok(lin({ [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
   assert.ok(lin({ KOSMOS_PORT: '17181' }).flagged.some((x) => x.key === 'port'), 'KOSMOS_PORT on this account\'s board passed');
-  assert.ok(lin({ KOSMOS_TMUX_BIN_PICKED: '1' }).flagged.some((x) => x.key === 'port'), 'started through kosmos, with no KOSMOS_PORT, it listens on this account\'s port');
+  const noKp = { ...sb }; delete noKp.KOSMOS_PORT;
+  assert.ok(roots.report(noKp, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'port'), 'with no KOSMOS_PORT, started through kosmos it listens on this account\'s port');
   assert.ok(!lin({ KOSMOS_PORT: '17999' }).flagged.some((x) => x.key === 'port'), 'CONTROL: a KOSMOS_PORT of its own flagged');
   const half = { ...sb }; delete half.AGENT_WORKFORCE_TMUX_BIN;
   const r = roots.report(half, 'linux', { uid: 1000 });
   assert.equal(Boolean(r.sandboxAudit && r.sandboxAudit.partial), true, 'premise: the engine calls it a half sandbox');
   assert.equal(roots.exitCodeOf(r), 2, 'a board the engine refuses to start read Isolated: ' + JSON.stringify({ f: r.flagged.map((x) => x.key), u: r.unknown.map((x) => x.key) }));
+});
+
+test('kosmos#9942 (PigeonPete round 9): the tool run as a person runs it starts no process and writes no file anywhere', { skip: WIN ? 'the same code path; spawning node there is slow' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const pre = path.join(dir, 'log.js'), out = path.join(dir, 'log.txt');
+  fs.writeFileSync(pre, `const cp = require('node:child_process'), fs = require('node:fs'), fd = fs.openSync(${JSON.stringify(out)}, 'a'), ap = (_o, t) => fs.writeSync(fd, t);   // opened before any wrapping
+for (const k of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) { const o = cp[k]; cp[k] = function (...a) { ap(0, 'SPAWN ' + a[0] + '\\n'); return o.apply(this, a); }; }
+for (const k of ['writeFileSync', 'appendFileSync', 'mkdirSync', 'renameSync', 'unlinkSync', 'rmSync', 'writeFile', 'mkdir', 'copyFileSync', 'symlinkSync']) { const o = fs[k]; fs[k] = function (...a) { ap(0, 'WRITE ' + k + ' ' + a[0] + '\\n'); return o.apply(this, a); }; }
+const oo = fs.openSync; fs.openSync = function (...a) { if (/[wa+]/.test(String(a[1] || ''))) ap(0, 'WRITE openSync ' + a[0] + '\\n'); return oo.apply(this, a); };`);
+  fs.writeFileSync(out, '');
+  const run = (e) => require('node:child_process').spawnSync(process.execPath, ['-r', pre, path.join(__dirname, 'tools', 'print-roots.js')], { env: e, encoding: 'utf8' });
+  const sb = run(sandboxEnv(dir));
+  assert.match(sb.stdout, /^Kosmos folders for this environment/, 'the tool did not run: ' + sb.stderr);
+  assert.equal(fs.readFileSync(out, 'utf8'), '', 'the tool spawned or wrote');
+  run(roots.withoutSandbox(base));
+  assert.equal(fs.readFileSync(out, 'utf8'), '', 'the product run spawned or wrote');
+  // CONTROL: the same logger records a script that does write and spawn.
+  const doer = path.join(dir, 'doer.js');
+  fs.writeFileSync(doer, `require('node:fs').writeFileSync(${JSON.stringify(path.join(dir, 'x.txt'))}, 'x'); require('node:child_process').spawnSync(${JSON.stringify(process.execPath)}, ['--version']);`);
+  require('node:child_process').spawnSync(process.execPath, ['-r', pre, doer], { encoding: 'utf8' });
+  const log = fs.readFileSync(out, 'utf8');
+  assert.match(log, /WRITE writeFileSync .*x\.txt/, 'CONTROL: the logger missed a write: ' + log);
+  assert.match(log, /SPAWN /, 'CONTROL: the logger missed a spawn: ' + log);
 });

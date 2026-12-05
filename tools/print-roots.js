@@ -42,10 +42,13 @@ const store = require(path.join(ENGINE, 'store'));
 
 /* Round 4 (PigeonPete's loop): settings that point the board at a folder or file of the person's (each read where named). */
 const SETTING_FOLDERS = [
-  // [names, first set wins as in the engine], what it is, where it is read.
+  // [names (every one set is judged: a program the board starts may read the other)], what it is, where it is read.
   [['AGENT_WORKFORCE_CLAUDE_CONFIG'], 'the Claude config file trust settings are written to', 'engine/trust.js'],
   [['AGENT_WORKFORCE_CLAUDE_SETTINGS'], 'the Claude settings file', 'engine/trust.js, engine/win32uninstall.js'],
   [['AGENT_WORKFORCE_CLAUDE_CONFIG_DIR'], 'the Claude folder a connection is made in', 'engine/connect.js'],
+  // Round 9: read directly, whatever AGENT_WORKFORCE_CONFIG_ROOT says (the board-claude row is only configRoots' pick).
+  [['CLAUDE_CONFIG_DIR'], 'the Claude folder trust entries and settings are written to', 'engine/trust.js, engine/orgchartfile.js, engine/status.js'],
+  [['GEMINI_CLI_TRUSTED_FOLDERS_PATH'], 'the Gemini trusted-folders file', 'engine/geminidirs.js'],
   [['AGENT_WORKFORCE_SKILLS_DIR'], 'the skills folder Remove deletes from', 'engine/skills.js'],
   [['AGENT_WORKFORCE_CODEX_HOME', 'CODEX_HOME'], 'the Codex folder', 'engine/codexupdate.js, engine/create.js'],
   [['AGENT_WORKFORCE_GEMINI_HOME', 'GEMINI_CLI_HOME'], 'the Gemini folder', 'engine/create.js, engine/geminisession.js'],
@@ -237,8 +240,6 @@ function relation(a, b, platform = process.platform) {
   return null;
 }
 
-/* Review 7: a TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own
-   folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
 /* Whether a folder sits in one of the sandbox's own folders: as set, and as they were before a named Kosmos moved them
    (worlds.preWorldEnv), compared as relation() reads folders (links resolved, case folded on a Mac). */
 function insideOwn(dir, env, before = env, platform = process.platform) {
@@ -278,7 +279,9 @@ function untrustedOwn(env, before = env, platform = process.platform) {
   return SANDBOX_VARS.flatMap((k) => [[k, env[k]], [k, before[k]]]).filter(([, d], i, all) => d && all.findIndex(([k2, d2]) => d2 === d) === i)
     .filter(([, d]) => !trustedOwn(d, anchors, platform));
 }
-/* tmux's own default socket folder is /tmp (TMUX_TMPDIR unset): a TMUX_TMPDIR there is the person's real server even
+/* A TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own folders; one
+   inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. tmux's own
+   default socket folder is /tmp (TMUX_TMPDIR unset): a TMUX_TMPDIR there is the person's real server even
    when /tmp is a sandbox folder. */
 function ownSocketDir(env, before = env) {
   if (!env.TMUX_TMPDIR || samePath(env.TMUX_TMPDIR, '/tmp')) return false;
@@ -478,9 +481,9 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* Round 8: KOSMOS_PORT is what the agents and the kosmos command use (install/kosmos: PORT=KOSMOS_PORT, else this
        account's port, so a board started through it listens there whatever PORT says). */
     const own = Number.isInteger(uid) && uid !== 501 && platform !== 'win32' ? 16180 + 1 + (uid % 3999) : 16180;
-    const ports = [listens, calls];
-    if (env.KOSMOS_PORT) ports.push(Number(env.KOSMOS_PORT));
-    if (cliRepicks(env)) ports.push(Number(env.KOSMOS_PORT) || own);
+    /* Round 9: which way the board is started cannot be read, so both are judged: `node server.js` listens on PORT, and
+       the kosmos command on KOSMOS_PORT, else this account's port, whatever PORT says. */
+    const ports = [listens, calls, Number(env.KOSMOS_PORT) || own];
     const hit = ports.find((n) => real.has(n));
     if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
       source: (env.PORT ? 'PORT=' + env.PORT : 'no PORT') + (env.KOSMOS_PORT ? ', KOSMOS_PORT=' + env.KOSMOS_PORT : '') + ' (server.js listens on PORT, else 16180; agents call PORT, else 16180; install/kosmos: this account\'s board on ' + [...real].join(' or ') + ')' });
@@ -490,7 +493,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      reads CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY. One inherited from the person's shell is their real sign-in,
      whatever folders the sandbox moved. The value is never printed. */
   if (sandboxed) for (const k of SIGNIN_VARS) {
-    if (env[k]) flagged.push({ key: 'token:' + k, label: 'a sign-in its agents get from the environment (' + k + ')', value: 'set (not shown)', source: k });
+    if (env[k]) flagged.push({ key: 'token:' + k, label: 'a sign-in in the environment (' + k + '): gh, Claude Code and the agent supervisor read it from the process that starts them', value: 'set (not shown)', source: k });
   }
   let tmux = null;
   if (sandboxed && platform !== 'win32') {
@@ -507,8 +510,8 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
 
-/* 0 isolated, 1 a real folder or server (or no sandbox at all), 2 cannot tell. */
-/* Round 5: 0 means Isolated and nothing else, so `print-roots && start-board` can never start on the real install. */
+/* 0 Isolated and nothing else, so `print-roots && start-board` can never start on the real install; 1 a real folder or
+   server, or no sandbox at all; 2 cannot tell. */
 function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : r.unknown && r.unknown.length ? 2 : 0; }
 
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
@@ -525,7 +528,7 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
     const n = r.flagged.length;
     const u = (r.unknown || []).length;
     write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above).'
-      : u ? 'CANNOT TELL: ' + u + (u === 1 ? ' of these' : ' of these') + ' could not be decided (marked above); nothing is called isolated.'
+      : u ? 'CANNOT TELL: ' + u + ' of these' + ' could not be decided (marked above); nothing is called isolated.'
       : 'Isolated: none of these folders is the real install\'s.');
   } else write('NOT A SANDBOX: no sandbox setting is set, so these are the real install\'s own folders.');
 }
