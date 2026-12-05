@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: chat-8046
-diff_hash: d12de36d3456b6c2e12d37facb01baef2c0620a1514d796b57829a3b084287a3
+diff_hash: 06922dbf09598bf7b423eda96e593e0f295bbdb6ffe71f2af2f51799c7903290
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T14:28:43Z
-iterations: 28
+timestamp: 2026-12-05T20:25:38Z
+iterations: 30
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 28
+**Iterations:** 30 (28 on the slice, then 2 on the merge of agents-8046 at 8a4193c625)
 **Converged:** Yes (iteration 28: zero new BLOCKERs, WARNINGs or CONVENTIONs after deduplication)
 **Total findings (new, per the reviewers' tags):** 174 (0 BLOCKERs, 61 WARNINGs, 5 CONVENTIONs, 108 NITs)
 **Fixed:** every WARNING and CONVENTION not listed under Deferred/Kept below | **Deferred/Kept:** listed below | **Asked (awaiting user):** 0
@@ -27,6 +27,12 @@ origin/main...HEAD as the gate computes it. Reviewer models alternated: odd iter
   each shot matched the committed evidence pixel for pixel below the status bar, except the animated loading dots.
 - Repo validation helper (type-check, lint-fix, test:pre-pr 485 tests / 484 pass / 0 fail / 1 skipped, build):
   PASSED, recorded clean for hash d12de36d3456; subdir CLAUDE.md audit passed.
+
+**After the merge of agents-8046 at 8a4193c625 (merge 08a620176e, plan update 9316ffbf50):** the slice's own diff
+against the new base is byte-identical to its diff against 6b18263d70. Gradle through tools/queued-heavy.sh on the
+merged head: exit 0, 386 tests, 0 failures, 0 errors, 0 skipped (386 = `@Test` count). Repo validation helper on the
+merged head: PASSED (test:pre-pr 485 / 484 pass / 0 fail / 1 skipped), recorded clean for hash 06922dbf0959; subdir
+audit passed.
 
 Rounds 11 to 27 were written during the 0.8.48 cut's hold on heavy work, so they were validated together at the end
 (the 13.W1 line below); rounds 1 to 10 were each validated with Gradle as they went.
@@ -242,6 +248,19 @@ Self-generated counts are 0 except where a finding cites a line written by an ea
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
 **Converged** - every WARNING deduplicated (validation, clear(), Try again parity); one cosmetic NIT left.
+
+#### Iteration 29 (merge round)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 5 NITs
+**Self-generated:** 0
+- [WARNING] chat-8046.md:120 - Verified covered 43a9282ca4, not the merged head --> FIXED (9316ffbf50: Gradle on the merged head recorded)
+- [CONVENTION] chat-8046.md:7 - Base section still named 6b18263d70 --> FIXED (9316ffbf50)
+- [NIT] macHeaders duplicates Agents.macRequest's headers; signed-out with a shown thread when the host stays composed; `blocked` not keyed on the agent; no-op onClick on a sent bubble; exported debug fixture (left; the host and keying belong to the wiring step)
+
+#### Iteration 30 (merge round)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs after deduplication
+**Converged** - its WARNINGs were the clear() caller (ledger #1) and [words](url) showing only the words (iPhone and board parity, also Raiden's review NIT); its CONVENTION was the proof file being committed (the established pattern on the 8046 branches); its NITs repeat parenthesised URLs and the deliberate seen 4xx rule.
 
 ### Final Ledger (deferred and kept items)
 
