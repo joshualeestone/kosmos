@@ -96,6 +96,23 @@ check(!Updates.Auto.noAnswer("x").isOn && !Updates.Auto.unreadOff("x").isOn && U
 check(page.contains("paintSwitch('auto-toggle', unread ? null : r.on === true);"), "the page shows no switch (null) when unread, a real Off otherwise")
 check(U.autoRefused(status: 403, data: json(#"{"error":"\#(stepSaid)"}"#)) == stepSaid && U.autoRefused(status: 400, data: json("x")) == W.autoSaveFailed, "a refused save: the computer's sentence, else the page's")
 
+// kosmos#10026: the board's sentence, when it does not update its install, takes the hint's place.
+let heldSaid = "This board does not update Kosmos here."
+check(U.autoHeld(status: 200, data: json(#"{"on":true,"heldHere":"This board does not update Kosmos here."}"#)) == .said(heldSaid), "a board that does not update its install: its sentence")
+check(U.autoHeld(status: 200, data: json(#"{"on":true}"#)) == .none && U.autoHeld(status: 200, data: json(#"{"on":true,"heldHere":""}"#)) == .none
+      && U.autoHeld(status: 200, data: json(#"{"on":true,"heldHere":7}"#)) == .none, "none, an empty one or one that is not text: no sentence")
+check(U.autoHeld(status: 200, data: json(#"{"ok":false,"on":false,"heldHere":"This board does not update Kosmos here."}"#)) == .said(heldSaid), "a saved setting it could not read still carries the sentence, as the page")
+check(U.autoHeld(status: 500, data: json(#"{"heldHere":"x"}"#)) == .unknown && U.autoHeld(status: 0, data: nil) == .unknown && U.autoHeld(status: 200, data: json("[]")) == .unknown, "no readable answer says nothing about it")
+check(U.heldAfter(.said(heldSaid), had: nil) == heldSaid && U.heldAfter(.none, had: heldSaid) == nil, "an answer sets it, and an answer without it takes it away")
+check(U.heldAfter(.unknown, had: heldSaid) == heldSaid && U.heldAfter(.unknown, had: nil) == nil, "a failed read leaves the caption as it was (never the false hint back)")
+check(U.heldAfter(U.autoHeld(status: 200, data: Data("saved".utf8)), had: heldSaid) == heldSaid && U.heldAfter(U.autoHeld(status: 200, data: nil), had: heldSaid) == heldSaid,
+      "a save answered 200 with a body that is not JSON keeps the sentence (the phone is stricter than the page here)")
+check(page.contains("const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';")
+      && page.contains("if (!unread && autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }"),
+      "the page's rule is the one these checks copy: a sentence only from a read answer, and an unread one changes nothing")
+check(U.autoCaption(bare, held: heldSaid) == heldSaid && U.autoCaption(bare, held: nil) == W.autoHint && U.autoCaption(st(#"{"cloudMachine":true}"#), held: nil) == W.autoHintCloud, "the caption: the board's sentence in place of the hint, else the hint")
+check(U.autoCaption(bare, held: U.heldAfter(.unknown, had: nil)) == W.autoHint, "before any readable answer there is no sentence to keep: the hint, as on the page")
+
 section("installing")
 check(U.started(status: 200, data: json(#"{"ok":true,"startedAt":"S9","updating":"0.8.22"}"#)) == .started(myStart: "S9", updating: "0.8.22"), "started, with the attempt's start and the version it fetches")
 check(U.started(status: 202, data: json("{}")) == .started(myStart: nil, updating: nil), "started with no start time")
