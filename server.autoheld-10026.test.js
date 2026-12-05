@@ -45,9 +45,9 @@ function standInInstall(pid) {
   if (pid !== null) fs.writeFileSync(path.join(root, 'board.pid'), pid);
   return root;
 }
-function installOwnedBy(pid) {
+function installOwnedBy(pid, plat = 'darwin', arch = 'arm64') {
   const root = standInInstall(pid);
-  update.setPlatform('darwin', 'arm64');
+  update.setPlatform(plat, arch);
   update.setInstalledRoot(() => root);
   update.setInstallOwnerCheckForTests(true);
 }
@@ -101,6 +101,19 @@ test('a save on a board that does not own its install is kept, and its answer ca
   const mine = await get();
   assert.equal(mine.body.on, true);
   assert.equal('heldHere' in mine.body, false);
+});
+
+/* Review 1: on Linux the board never installs on its own, and on a Kosmos Cloud computer this switch turns the nightly
+   update off (engine/cloudnightly.js reads it and asks no owner). "No effect here" would be false there, so a Linux
+   board says nothing even when board.pid names another process. The Mac arm above, same pid, is the control. */
+test('a Linux board whose install another board owns sends no heldHere', async () => {
+  installOwnedBy(OTHER_PID, 'linux', 'x64');
+  assert.equal(update.autoHeldHere(), null);
+  const r = await get();
+  assert.equal(r.status, 200);
+  assert.equal('heldHere' in r.body, false);
+  installOwnedBy(OTHER_PID);   // the same install on a Mac: held
+  assert.equal((await get()).body.heldHere, SENTENCE);
 });
 
 /* The page: the real paintSwitch and autoPaint, on stand-in elements. */
