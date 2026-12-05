@@ -361,7 +361,7 @@ for (const [name, anchor] of [['#4624 idle flush', 'roomhold.flushOnIdle(who, {'
 
 test('#4588 B pin: the quota-held room retry runs in the minute sweep beside sweepUnanswered, for antigravity cards only', () => {
   const at = CODE.indexOf('roomhold.flushReleased(r, {');
-  const sweep = CODE.lastIndexOf('messages.sweepUnanswered(safeRoster())', at);
+  const sweep = CODE.lastIndexOf('messages.sweepUnanswered(() => safeRoster())', at);   // kosmos#9486: read only when a nudge is due
   assert.ok(sweep > -1 && at - sweep < 400, 'the retry is not in the nudge sweep\'s minute timer');
   assert.match(windowAfter('roomhold.flushReleased(r, {'), /isAgy:\s*\(c\)\s*=>\s*c\.runner === 'antigravity'/);
 });
