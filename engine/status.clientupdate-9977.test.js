@@ -11,8 +11,9 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
 const U = { running: '2.1.336', installed: '2.1.337' };
 
 test('a restart clears the line at once, and a late read for the old pid is dropped', async () => {
-  let pid = '100'; const reads = []; let release;
-  st.setClientUpdateSeamsForTests({ platform: 'darwin', pidOf: () => pid, read: async (p) => { reads.push(p); if (p === '100') return U; await new Promise((r) => { release = r; }); return U; } });
+  let pid = '100'; const reads = []; const release = new Map();
+  let dead = new Set();
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', alive: (p) => !dead.has(p), pidOf: () => pid, read: async (p) => { reads.push(p); if (p === '100' || p === '400') return U; await new Promise((r) => { release.set(p, r); }); return U; } });
   try {
     const panes = [pane('ann')];
     if (!require('./status').computeClientUpdates) throw new Error('premise: exported');
@@ -30,8 +31,15 @@ test('a restart clears the line at once, and a late read for the old pid is drop
     await tick();
     assert.deepEqual(reads, ['100', '200'], 'the new pid was read at once, not after the TTL');
     pid = '300'; t += 1000;   // and again, before 200's read lands
-    look(); release(); await tick();
+    look(); await tick();
+    assert.deepEqual(reads, ['100', '200', '300'], 'review 2: the new pid waited for the old pid\'s read');
+    release.get('200')(); await tick();
     assert.deepEqual(look(), [], 'a read that landed for pid 200 was shown for pid 300');
+    // Review 2: the warm pid can be minutes old. A pid whose process is gone is unread, so the line goes at once.
+    pid = '400'; t += 1000; look(); await tick();
+    assert.deepEqual(look(), [{ ...U, agents: ['ann'] }], 'premise: pid 400 reads behind');
+    dead.add('400'); t += 1000;
+    assert.deepEqual(look(), [], 'a dead pid kept its line');
     pid = null; t += 1000;
     assert.deepEqual(look(), [], 'an unread pid says nothing');
   } finally { st.setClientUpdateSeamsForTests(null); }

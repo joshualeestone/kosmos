@@ -10251,13 +10251,16 @@ function win32JobCcd(name, readJob) {
    (engine/clientupdate.js, macOS only). A pane's leader is its Claude process, and the login notice's warm read above
    already has its pid (paneCcdReadWarm), so this asks tmux nothing of its own. Each reading is tied to the pid it was
    read from: when the pane's pid changes (a restart, which is how an update is taken) or cannot be read, the line goes
-   at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. The pid itself can
-   be one login TTL old, so a just-restarted agent can keep its line until that read lands (minutes, never longer).
+   at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. Review 2: the warm
+   pid can be one login TTL (5 min) plus a poll old, so a pid that no longer exists (process.kill 0: no process is
+   started) counts as unread too, which clears the line the moment the restarted agent's old process is gone. The map
+   fills only on the status page's snapshot (gathered), so on a board nobody is watching the first `kosmos agent list`
+   calls say nothing for a while: silence, never a false line.
    Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
    CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. */
 const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
 const clientUpdateWarm = new Map();   // target -> { at, asking, got, pid, seen }
-let clientUpdateSeams = null;         // tests: { platform, pidOf(target) -> pid | null, read(pid) -> Promise<update | null> }
+let clientUpdateSeams = null;         // tests: { platform, pidOf(target) -> pid | null, alive(pid) -> bool, read(pid) -> Promise<update | null> }
 function warmPaneLeaderPid(target) {
   const w = paneCcdWarm.get(target);
   return w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
@@ -10267,6 +10270,7 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
   if (!seams && paneSource) return [];
   if ((opts.platform || (seams && seams.platform) || process.platform) !== 'darwin') return [];   // the reader is macOS only
   const pidOf = seams ? seams.pidOf : warmPaneLeaderPid;
+  const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); } };
   const read = seams ? seams.read : (pid) => require('./clientupdate').readProcess(pid, (c, a) => shDetailAsync(c, a));
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
@@ -10275,17 +10279,18 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
   const readings = [];
   for (const p of ours) {
     const raw = pidOf(p.target);
-    const pid = /^\d+$/.test(String(raw || '')) ? String(raw) : null;
+    const pid = /^\d+$/.test(String(raw || '')) && alive(String(raw)) ? String(raw) : null;
     let e = clientUpdateWarm.get(p.target);
     if (!e) { e = { at: -Infinity, asking: false, got: null, pid, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
     e.seen = nowMs;
     if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; }   // restarted, or unread: nothing is known now
-    if (pid && !e.asking && nowMs - e.at >= CLIENT_UPDATE_TTL_MS) {
-      e.asking = true; e.at = nowMs;
+    // Review 2: a read still out for an OLD pid does not hold up the new pid's (its answer is dropped anyway).
+    if (pid && e.asking !== pid && nowMs - e.at >= CLIENT_UPDATE_TTL_MS) {
+      e.asking = pid; e.at = nowMs;
       const forPid = pid;
       Promise.resolve().then(() => read(forPid))
         .then((got) => { if (e.pid === forPid) e.got = got || null; }, () => { if (e.pid === forPid) e.got = null; })
-        .then(() => { e.asking = false; });
+        .then(() => { if (e.asking === forPid) e.asking = false; });
     }
     readings.push([p.name, e.got]);
   }
