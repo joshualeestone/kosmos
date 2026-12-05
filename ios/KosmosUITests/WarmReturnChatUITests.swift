@@ -10,9 +10,12 @@ import XCTest
 final class WarmReturnChatUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private func composer(_ app: XCUIApplication) -> XCUIElement {
-        // Cleo's own chat (the sample's), so a close followed by another chat opening still fails.
-        app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
+    private func composer(_ app: XCUIApplication, _ who: String = "cleo") -> XCUIElement {
+        // The named agent's own chat (the sample's Cleo unless told), so a close followed by another chat opening still
+        // fails. The app names the field "Message " and the session name with its first letter raised (AgentsView,
+        // KOSMOS_SAMPLE_OPEN). First simulator run of the "issue" return, 12-04: this looked for Cleo's field in Dana's chat
+        // and failed "the chat did not open" before any return, a fault of the test and no finding about the app.
+        app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message " + who.prefix(1).uppercased() + who.dropFirst())).firstMatch
     }
 
     private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
@@ -23,11 +26,11 @@ final class WarmReturnChatUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": open]
         if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
         app.launch()
-        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open")
+        XCTAssertTrue(composer(app, open).waitForExistence(timeout: 20), "the chat did not open")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 3)
         app.activate()
-        XCTAssertTrue(composer(app).waitForExistence(timeout: 10), "the chat was not there on the return")
+        XCTAssertTrue(composer(app, open).waitForExistence(timeout: 10), "the chat was not there on the return")
         // Josh's chat closed 2 s after the return; the flip ends at 1 s. Watched for 6 s.
         Thread.sleep(forTimeInterval: 6)
         // Review 3: the flip really happened, so the flip test cannot pass by not testing. For the plain return this is only a
@@ -35,7 +38,7 @@ final class WarmReturnChatUITests: XCTestCase {
         let fired = app.descendants(matching: .any)["sample-flip-fired"].exists
         XCTAssertEqual(fired, flip, flip ? "the sample flip (\(kind)) never happened on the return" : "a flip happened on a plain return")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = flip ? "after-return-flip" : "after-return"; a.lifetime = .keepAlways; add(a)
-        XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
+        XCTAssertTrue(composer(app, open).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
         if pageKept {
             // The mark is there at all (so its absence below means something): the page under the chat is reported.
             XCTAssertTrue(mark(app, "sample-page-under-chat").waitForExistence(timeout: 2), "the page under the open chat is not reported")
