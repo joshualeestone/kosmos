@@ -174,8 +174,8 @@ function ownSocketDir(env, before = env) {
   if (!t) return false;
   // PigeonPete: the sandbox's folders as set, and as they were before a named Kosmos moved them (worlds.preWorldEnv).
   const own = SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean);
-  const norm = (x) => path.posix.normalize(String(x)).replace(/\/+$/, '');
-  return own.some((d) => norm(t) === norm(d) || norm(t).startsWith(norm(d) + '/'));
+  // Round 1 (PigeonPete's loop): compared as relation() reads folders (links resolved, case folded on a Mac).
+  return own.some((d) => { const r = relation(t, d); return r === 'same' || r === 'inside'; });
 }
 /* Review 8: the Mac/Linux launcher marks a tmux it picked itself (KOSMOS_TMUX_BIN_PICKED=1, and PICKED_AS names the
    value it picked): the engine/status.js rule, and install/kosmos re-picks the REAL tmux whenever the marker is set. */
@@ -190,8 +190,10 @@ function launcherPick(env) {
    them apart, so this one does not try: it says 'unknown' unless what it can read decides it, and with probe set it
    ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
 function tmuxVerdict(env, probe = null, before = env) {
-  /* No AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js audit's own rule (tmuxInert false), whatever the socket folder. */
-  if (!env.AGENT_WORKFORCE_TMUX_BIN) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js counts tmux as the real fleet\'s (and refuses to start such a board)' };
+  /* No AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js audit's own verdict (tmuxInert false), whatever the socket folder. */
+  let inert = Boolean(env.AGENT_WORKFORCE_TMUX_BIN);
+  try { inert = require(path.join(ENGINE, 'sandbox')).audit(env).tmuxInert; } catch { /* the fallback above is the same rule */ }
+  if (!inert) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js counts tmux as the real fleet\'s (and refuses to start such a board)' };
   if (ownSocketDir(env, before)) return { verdict: 'isolated', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
   if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
   const bin = env.AGENT_WORKFORCE_TMUX_BIN;
@@ -206,15 +208,25 @@ function tmuxVerdict(env, probe = null, before = env) {
 /* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
    removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
    the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
-function probeTmux(env, run = require('node:child_process').spawnSync) {
-  const names = (r) => (r && r.status === 0 ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
+/* The real tmux to compare with: the first of the places the engine itself looks (engine/status.js and install/kosmos:
+   Homebrew, then /usr/local, then the system's), by absolute path, never through this environment's PATH, which a
+   sandbox may have pointed at its own stub (round 1 of PigeonPete's loop: the stub was compared with itself). */
+const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'];
+function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) {
+  const names = (r) => (r && r.status === 0 && !r.error ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
   const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
   const fmt = ['list-sessions', '-F', '#{session_name}'];
+  const realBin = places.find(exists);
+  if (!realBin) return { verdict: 'unknown', why: 'no real tmux in ' + places.join(', ') + ' to compare with' };
+  const same = (() => { try { return fs.realpathSync(realBin) === fs.realpathSync(env.AGENT_WORKFORCE_TMUX_BIN); } catch { return false; } })();
+  if (same) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN is the real tmux (' + realBin + ') on the default socket' };
   const mine = names(run(env.AGENT_WORKFORCE_TMUX_BIN, fmt, { env: e, encoding: 'utf8', timeout: 5000 }));
+  // Round 1: a probe that failed (an error, a timeout, a non-zero exit) looked at nothing, so it decides nothing.
+  if (mine === null) return { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN did not answer list-sessions, so it was not seen' };
   const realEnv = withoutSandbox(env); delete realEnv.TMUX; delete realEnv.TMUX_PANE; delete realEnv.TMUX_TMPDIR;
-  const real = names(run('tmux', fmt, { env: realEnv, encoding: 'utf8', timeout: 5000 }));
+  const real = names(run(realBin, fmt, { env: realEnv, encoding: 'utf8', timeout: 5000 }));
   if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
-  const shared = (mine || []).filter((n) => real.includes(n));
+  const shared = mine.filter((n) => real.includes(n));
   if (shared.length) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN lists the real server\'s sessions (' + shared.slice(0, 3).join(', ') + ')' };
   return { verdict: 'isolated', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
 }
@@ -230,7 +242,12 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   /* What the board's os.homedir() answers under `env` (USERPROFILE on Windows, HOME elsewhere), and the account's own
      profile for the product's baseline. */
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
-  const mine = rootsFor(env, platform, homeUnder);
+  /* Round 1 (PigeonPete's loop): a relative folder is read against whatever folder the board is started in, so it is
+     not decided here: it is unresolved, which is never isolated (dataRootFor already refuses one). */
+  const pj = platform === 'win32' ? path.win32 : path.posix;
+  const absolute = (rows) => rows.map((r) => (typeof r.value === 'string' && !/^unresolved \(/.test(r.value) && !pj.isAbsolute(r.value)
+    ? { ...r, value: 'unresolved (a relative path, read against the folder the board starts in: ' + r.value + ')' } : r));
+  const mine = absolute(rootsFor(env, platform, homeUnder));
   const real = rootsFor(withoutSandbox(env), platform, accountProfile());
   const rows = mine.map((r) => {
     const productValue = (real.find((x) => x.key === r.key) || {}).value;
@@ -302,4 +319,4 @@ if (require.main === module) {
   process.exitCode = exitCodeOf(r);
 }
 
-module.exports = { rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS };
+module.exports = { rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };

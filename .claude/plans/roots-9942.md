@@ -94,3 +94,19 @@ Rejected: the 64 KB rule with more exceptions (no right answer exists); running 
 Weakest premise: a socket folder inside the sandbox makes its server private even for a wrapper; a wrapper that names
 its own socket (-S) would defeat it. Measured live on this Mac: product exit 0; stub sandbox exit 2; --probe-tmux with
 the stub exit 0, with the real tmux exit 1 naming the shared sessions.
+
+### PigeonPete's loop, round 1 (Sonnet, blind): no BLOCKER; four WARNINGs fixed, one CONVENTION part fixed
+- WARNING (measured): a relative AGENT_WORKFORCE_WORKERS/PROJECTS/LAUNCH printed Isolated (it resolves against the
+  board's start folder). Now "unresolved (a relative path ...)", never isolated. Test; mutant red.
+- WARNING (measured): --probe-tmux found the "real" tmux through the sandbox's PATH, so a stub named tmux was compared
+  with itself. The real one now comes from the engine's own places by absolute path (status.js, install/kosmos), and a
+  stub that is that file is real. Tests; mutants red.
+- WARNING (measured): a probe that failed (exit 1, timeout) was read as finding nothing, so Isolated. Now cannot tell.
+- WARNING: the tests could not see those three (a stand-in keyed on the name "tmux", always status 0). Fixed with them;
+  the "quiet" arm now counts the probe's runs, with a control that the flag runs it.
+- CONVENTION, part fixed: linuxboard.js now calls linuxjob.sandboxedWithoutSystemdFor (a third copy gone); no tmux
+  program uses sandbox.audit's own tmuxInert. Deferred: the projects, agents' folder and systemd default rows are still
+  written from the engine's defaults (projectsRoot and defaultSystemdDir read process.env only; exporting env-taking
+  forms is a wider engine change than this card).
+- NIT fixed: the socket folder compares as relation() does (links, Mac case). NIT left: a corrupt world marker drops
+  the three roots, which is the engine's own rule (preWorldEnv), so the tool follows it.
