@@ -75,6 +75,10 @@ DEPS.homebrewPrefixes = [];   // review 12: this host's own Homebrew is not read
 // Review 8: this sandbox lives inside the system temp folder, which the guard treats as a per-run place; the guard is
 // given a temp folder of its own that does not hold the sandbox (one test passes another).
 DEPS.tmpDir = path.join(SANDBOX, 'tmp-fixed');
+// kosmos#10142: and none of the guard's fixed temp places (/tmp and its kin). On Linux the system temp folder IS /tmp, so
+// with them left in every sandbox folder read as a per-run place and 17 tests failed there. The tests about those
+// places pass their own list.
+DEPS.tempRoots = [];
 fs.mkdirSync(DEPS.tmpDir, { recursive: true });
 const create = require('./create');
 const jobfix = require('../test-support/jobfixture');   // review 1: the platform's own job file (a plist on macOS, a unit on Linux)
