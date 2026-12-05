@@ -143,14 +143,14 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
      cannot catch a regression that deletes or misorders the wiring at either call site.
      This pins it from source: both changeModelNow and changeProviderNow must call
      autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting) inside their
-     `if (restarted && say)` branch. `lift` captures each full body (verified: it reaches the call).
+     `if (greet && say)` branch (greet: a real restart not stopped at a question, kosmos#9948). `lift` captures each full body (verified: it reaches the call).
      A deleted or argument-swapped call reds here. The runtime guard/race behaviour of the
      helper itself is covered by docs/browser-checks/render-autohello-switch-2716.js. */
   for (const fn of ['changeModelNow', 'changeProviderNow']) {
     const body = lift(page.scriptOf(CURRENT_PAGE), 'async function ' + fn + '(');
     // Both require `say`: with no dialog there is no line to confirm.
     // #4008: two more arguments, what the agent is on now and the finished dialog's title.
-    assert.match(body, /if \(restarted && say\) autoHelloOnSwitchRestart\(forAgent, switchShown, provName, switchManual, switchWaiting, [^,]+, '(?:Changed|Switched) to ' \+ [^)]+\);/,
+    assert.match(body, /if \(greet && say\) autoHelloOnSwitchRestart\(forAgent, switchShown, provName, switchManual, switchWaiting, [^,]+, '(?:Changed|Switched) to ' \+ [^)]+\);/,
       fn + ' no longer wires autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, onWhat, doneTitle) on a real restart');
     /* And the waiting line the helper's content check compares against is the SAME string
        passed to say/tell -- built once as switchWaiting and handed to both -- so a reword
@@ -160,7 +160,9 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
       fn + ' no longer builds the manual line once as switchManual for the helper');
     assert.match(body, /const switchWaiting = 'Restarted on ' \+ provName \+ '\. Waking them…';/,
       fn + ' no longer builds the waiting line once as switchWaiting to share with say/tell and the helper');
-    assert.match(body, /(?:tell|say)\(restarted \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\), restarted, restarted\);/,
+    /* kosmos#9948: the greeting waits on a real restart that did NOT stop at a question on its screen. */
+    assert.match(body, /const greet = restarted && out\.reached !== 'dialog';/, fn + ' greets an agent the engine said is stopped at a question');
+    assert.match(body, /(?:tell|say)\(greet \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\), greet, greet\);/,
       fn + ' no longer paints switchWaiting, with the #4008 waking loader, on a real restart');
   }
 });

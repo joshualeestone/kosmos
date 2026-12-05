@@ -1912,6 +1912,15 @@ function captureAnsi(target) {
   if (ansiCapture) return ansiCapture(target);
   return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
 }
+/* kosmos#9948: the pid of the process a pane runs, '' when it cannot be read. A restart puts a new one there, so a screen
+   read under a different pid is the new session's, never the old one's last frame. Same seam as the capture. */
+let panePidRead = null;
+function setPanePidRead(fn) { panePidRead = typeof fn === 'function' ? fn : null; }
+function panePid(target) {
+  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const pid = String(got == null ? '' : got).trim();
+  return /^\d+$/.test(pid) ? pid : '';
+}
 /* What the plain capture shows after the live ❯ (the box), or '' for nothing, the placeholder or the queued hint:
    those are dim, and dim cannot be seen without colours, so only something else is read again with them. */
 const BOX_DIM_ALONE = /^(Try ".*"|Press up to edit queued messages)$/;
@@ -2812,6 +2821,15 @@ const TRUST_PROMPT_MARKER = /^[\s>│├└─*❯›]*Quick safety check:/;
 const CONSENT_PROMPT_CONFIRM = /^Enter to confirm/;
 const CONSENT_PROMPT_EXIT = /^No, exit$/;          // the destructive default, shared with trust
 const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, continue" / ...
+/* kosmos#9948: the highlighted row of a selection dialog: the selector glyph, a PLAIN space, then the option. Matched on
+   the trimmed RAW row (the chrome is still on). The live composer's glyph is followed by a NO-BREAK SPACE (composerText),
+   so an idle composer, empty or holding text, is never an option row; a slash menu's glyph is indented and never sits
+   over a confirm footer. Shape measured on Claude Code 2.1.337 (2026-12-04): its trust dialog draws "❯ No, exit" this
+   way over "Enter to confirm · Esc to cancel". */
+const CONSENT_PROMPT_SELECTED = /^\u276f \S/;
+/* kosmos#9948: the label for Claude Code's one-time question about its new auto-compact default. Its title row, read
+   from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
+const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted, before it reaches its prompt';
 /* kosmos#8039: the label for Claude Code's external imports question (in the list below). */
 const IMPORTS_BECAUSE = 'it is asking whether its instructions may import files from outside its folder';
 /* Headings that LABEL a recognised dialog for evidence + `because`. NOT the detection
@@ -2832,6 +2850,8 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
      a live dialog that has no "Yes" row of its own, which would keep this label. */
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
+  /* kosmos#9948: before the Bypass entry for the same reason as the imports one: its words can be anywhere on screen. */
+  { re: /^Autocompact now defaults to .{1,24} tokens$/, because: AUTOCOMPACT_BECAUSE },
   { re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
 ]);
 /* No "and the default answer exits" here: that is verified only for the LABELLED
@@ -5246,7 +5266,13 @@ function consentPrompt(tail) {
   const hasConfirm = rows.some((row) => CONSENT_PROMPT_CONFIRM.test(row));
   const hasExit = rows.some((row) => CONSENT_PROMPT_EXIT.test(row));
   const hasAccept = rows.some((row) => CONSENT_PROMPT_ACCEPT.test(row));
-  if (!((hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept)))) return null;
+  /* kosmos#9948: or a confirm footer as the LAST row with a highlighted option row above it, whatever the options say.
+     A provider's first-run notice (the auto-compact question) offers neither "Yes" nor "No, exit", so it read as
+     nothing at all while the agent sat behind it. Both rows are chrome every observed dialog of this family draws, and
+     the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count. */
+  const generic = CONSENT_PROMPT_CONFIRM.test(rows[last])
+    && raw.slice(0, last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
+  if (!((hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept)) || generic)) return null;
   const cap = (s) => (s.length > 240 ? cutUnits(s, 240) + '…' : s);
   let because = CONSENT_PROMPT_GENERIC_BECAUSE;
   let headingRow = null;
@@ -5268,6 +5294,14 @@ function consentPrompt(tail) {
     || rows.find((row) => CONSENT_PROMPT_CONFIRM.test(row))
     || rows[last];
   return { because, evidence: cap(evidence) };
+}
+
+/* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)
+   standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
+   caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
+function startupDialogIn(text) {
+  const plain = String(text == null ? '' : text).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+  return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
 }
 
 /* kosmos#8039: whether the live dialog on this screen is Claude Code's external imports question. A live consent dialog
@@ -11294,6 +11328,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
+  startupDialogIn, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,
