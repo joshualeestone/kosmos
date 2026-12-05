@@ -283,3 +283,26 @@ Round 10 is a whole-branch read of these fixes (a BLOCKER was open at 9).
 - NIT (accepted): the Windows junction arm could skip silently; a failed junction now fails the test.
 - NIT (declined): another account's board port on the same Linux machine is another person's install, not this one's.
 - Live: product exit 1; no spawn, no write.
+
+### PigeonPete's loop, round 11 (Sonnet, blind, whole branch): no BLOCKER; four WARNINGs, three NITs, one CONVENTION
+No BLOCKER, so this is the last fix round (review-usage rule 1); round 12 is the final whole-branch read covering
+these fixes (rule 4).
+- WARNING (measured, accepted): the tests inherited the runner's folder settings (CODEX_HOME, XDG_CONFIG_HOME ...):
+  nine went red in a pane with them set. The base now drops every SETTING_FOLDERS name and every KOSMOS_ name, and a
+  test asserts it. Mutant: red (10 fail) when run with CODEX_HOME set; it survives in a shell with none set, which is
+  the point of the fix, not a gap in the test.
+- WARNING (measured, accepted): sign-ins beyond the listed names (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the
+  token-door names). Any variable whose name ends in TOKEN, API_KEY, SECRET, SECRET_KEY or ACCESS_KEY is judged now,
+  never printed. Test with a control (TOKENIZER, KEYBOARD read Isolated); mutants (shape ignored, shape too wide) red.
+- WARNING (accepted as documentation): the tool judges the environment, not where the board's code runs from. The
+  header says so and names the installed-app case. A --board-dir option is a follow-up if wanted.
+- WARNING (accepted as wording, rule kept): an own-folder setting must sit inside the sandbox's data, workers,
+  projects, launch or home folder, not merely beside them; the row now says that and how to fix it. Stricter is the
+  safe direction.
+- NIT (accepted): a throw in the CLI now prints CANNOT TELL and exits 2 instead of an uncaught exit 1.
+- NIT (declined): the whole-process logger misses fs.promises and streams; the tool uses neither, and a mutant on the
+  covered calls is red.
+- NIT (declined): an unset KOSMOS_HOME is flagged even when the tester ran a sandbox's own launcher; safe direction,
+  and the fix (set it) is in the row.
+- CONVENTION (accepted): round and reviewer labels removed from the tool's comments; the history is here.
+- Live: product exit 1; no spawn, no write. Tests 35 pass (and 35 pass with CODEX_HOME, XDG_CONFIG_HOME, VERCEL_TOKEN set).
