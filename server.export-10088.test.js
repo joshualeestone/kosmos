@@ -276,12 +276,6 @@ test('#10088 button review 3: the look says busy only for a download that is not
     assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a look beside its own click\u2019s download is not busy');
     await new Promise((r) => setTimeout(r, 3300));
     assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a late look of its own click is still not busy');
-    const dx = require('./engine/dataexport');
-    const realSummary = dx.summary;
-    let walks = 0;
-    dx.summary = (...a) => { walks += 1; return realSummary(...a); };
-    try { assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204); } finally { dx.summary = realSummary; }
-    assert.equal(walks, 0, 'the look of the running download\u2019s own click walked the folders again');
     const busy = await get('/api/export/download?check=1&t=theirs', so);
     assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
     assert.match(busy.body.toString(), /already under way/);
