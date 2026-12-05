@@ -289,10 +289,10 @@ for (const name of names) {
   }
   const content = hasContent(name);
   const ent = entitled(name, agents, text);
-  /* #9975: the community markers hold either the rules or the stopped lines. An entitled agent counts only when its
-     section holds what this mode writes (the rules while on, the stopped lines in the form in force while stopped); the
-     wrong kind is not delivered. A carrier that is not entitled stays counted whatever it holds, so it reads STALE. A
-     file with two sections is left out of the count; entitled names it CANNOT TELL. Switch off, any carrier is STALE. */
+  /* #9975: the community markers hold either the rules or the stopped lines. While on, an entitled agent counts when its
+     section is not the stopped lines; the wording of the rules is not compared. While stopped, it counts when its section
+     is the stopped lines in the form in force. A carrier that is not entitled stays counted, so it reads STALE. A file
+     with two sections is not counted. Switch off, this is skipped and any carrier is STALE. */
   const cmode = name === 'community' ? communityMode() : null;
   if (ent && (cmode === 'on' || cmode === 'stopped-policy' || cmode === 'stopped-family')) {
     const cb = require(path.join(REPO, 'engine', 'communityblock.js'));

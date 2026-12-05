@@ -421,6 +421,17 @@ case "$row" in
   *) bad "community ON, a doubled section, misread: $row" ;;
 esac
 
+# A test seat with two community sections while ON: not entitled, but the refresh refuses the file, so it is named.
+mkdir -p "$T/cm-seatdup/a" "$T/cm-seatdup/zz-livecheck-s"
+cfile "$T/cm-seatdup/a/CLAUDE.md" rules
+cfile "$T/cm-seatdup/zz-livecheck-s/CLAUDE.md" rules
+cat "$T/cm-seatdup/a/CLAUDE.md" >> "$T/cm-seatdup/zz-livecheck-s/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seatdup")"
+case "$row" in
+  *"CANNOT TELL on zz-livecheck-s"*) ok "community ON: a test seat with two community sections is CANNOT TELL, not STALE" ;;
+  *) bad "community ON, a seat with a doubled section, misread: $row" ;;
+esac
+
 # A switch file that cannot be read is CANNOT TELL, never "nothing to deliver" (which would call every carrier STALE).
 BAD_HOME="$T/cm-bad-home"; mkdir -p "$(root_of "$BAD_HOME")"
 printf 'not json' > "$(root_of "$BAD_HOME")/community.json"
