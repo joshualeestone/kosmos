@@ -29,6 +29,12 @@ With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs e
 - tools/release.sh refuses KOSMOS_NODE_PLATFORM before the bump, as it does the sibling variables.
 - linux.yml now runs in a cut's home, the arm the split runs.
 
+## Review round 2 (decisions)
+- Not changed: --only with a shard and a platform. run-tests.sh refuses --only beside KOSMOS_TEST_PART, and a shard
+  needs KOSMOS_TEST_PART=node, so the three cannot meet.
+- Not changed: main never reusing a split run's verdict. Baron's condition on the card is that the full Mac run stays
+  on main. The closing measure has to count main's own runs: they are what the split costs the two Macs.
+
 ## Steps
 1. Per-file summary reporter and its wiring (done).
 2. Platform share in tools/node-shard.js and run-tests.sh (done).
