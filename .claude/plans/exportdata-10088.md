@@ -37,3 +37,11 @@ keeps its files but not its history; a later slice could offer "and my repositor
 - No ZIP64: past about 65,000 files or 3.5 GB the summary says one zip cannot hold it. A larger Cloud box needs a
   second slice (split archives, or ZIP64 in zipwrite).
 - A lapsed card powers the box off; keeping it on for the window is Josh's money call (relay #920 decision B).
+
+## Remote step-up (review 4)
+GET /api/export/download is in REMOTE_STEP_UP_EXACT and REMOTE_STEP_UP_OUTLIVES (server.stepuphere-8728.test.js pins
+the second list, updated here): a zip of everything is the largest thing a remote window can carry away, so a remote
+session must have signed in, or typed its code, recently. The board's other GET downloads (one folder, one agent) are
+not gated; this one is, because it is the whole Kosmos. The page's ?check=1 look is the same route, so it meets the
+step-up answer first, before the browser navigates. Weakest premise: a person downloading over a long remote session is
+asked again; that is the point.
