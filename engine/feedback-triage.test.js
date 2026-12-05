@@ -250,8 +250,17 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     assert.ok(c.score > 0, 'a real report fell below the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
     assert.match(c.reasons.join(' | '), new RegExp('names something to change or fix \\([^)]*\\b' + word + '\\b'), l);
   }
-  for (const l of ['I never had to restart the board today.', 'I did not have to restart anything.', 'The agent did nothing wrong all day.']) {
+  for (const l of ['I never had to restart the board today.', 'I did not have to restart anything.', 'The agent did nothing wrong all day.',
+    'No one had to restart the board today.', 'Nobody had to restart the board today.', 'I did nothing special today beyond two reviews.']) {
     assert.doesNotMatch(t.classify(l).reasons.join(' | '), /had to|does nothing/, 'control: a negated or praising phrase counted: ' + l);
+  }
+  /* Review 3: the answered form scores exactly as the same words written out. A gap with no problem word after a clean
+     opener is below the bar on BOTH forms (the #4415 clean rule, its own card); this keeps a fix to that rule from
+     reaching one form only. */
+  for (const gap of ['The settings page takes forever to load every morning.', 'Would love a way to pin a project to the top.',
+    'The export is missing on the phone.']) {
+    assert.equal(t.classify('Anything broken? No. ' + gap).score, t.classify('Nothing wrong. ' + gap).score, gap);
+    assert.equal(t.classify('Broken: nothing today. ' + gap).score, t.classify('Nothing wrong today. ' + gap).score, gap);
   }
   // Through the digest: a day of clean answers and one real report gives exactly one candidate.
   const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any errors? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});
