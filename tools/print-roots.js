@@ -457,7 +457,7 @@ function launcherPick(env) {
   return cliRepicks(env) && !!env.AGENT_WORKFORCE_TMUX_BIN && env.KOSMOS_TMUX_BIN_PICKED_AS === env.AGENT_WORKFORCE_TMUX_BIN;
 }
 
-/* which tmux server the board's agents would be on: 'own', 'real' or 'unknown'.
+/* which tmux server the board's agents would be on: 'real', 'unknown', or 'no-real-found' (no sign of the real server was found, never proof).
    No file test can tell a stub from a small wrapper that runs the real tmux (an asdf shim), so this does not try: it says 'unknown' unless what it can read decides it, and with probe set it
    ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
 function tmuxVerdict(env, probe = null, before = env) {
@@ -466,7 +466,7 @@ function tmuxVerdict(env, probe = null, before = env) {
   let inert = Boolean(env.AGENT_WORKFORCE_TMUX_BIN);
   try { inert = require(path.join(ENGINE, 'sandbox')).audit(env).tmuxInert; } catch { /* the fallback above is the same rule */ }
   // a socket folder of its own decides first: every tmux the board runs (its own, a re-picked one, a bare tmux) talks to it.
-  if (ownSocketDir(env, before)) return { verdict: 'own', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
+  if (ownSocketDir(env, before)) return { verdict: 'no-real-found', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
   if (!inert) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN and no socket folder of its own: the real tmux on the default socket (engine/sandbox.js refuses such a board unless told to start a half sandbox)' };
   if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
   /* judged by the FILE the board would run: a bare name is found on PATH (bin/agent-supervisor.sh
@@ -489,7 +489,7 @@ function tmuxVerdict(env, probe = null, before = env) {
   const pathNote = other ? { verdict: 'unknown', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), a program reading cannot judge (--probe-tmux asks AGENT_WORKFORCE_TMUX_BIN, not it)' } : null;
   if (!probe) return pathNote || { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program (' + binFile + '); reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
   const v = probe === probeTmux ? probeTmux(env, undefined, undefined, undefined, before) : probe(env);
-  return v.verdict === 'own' && pathNote ? pathNote : v;
+  return v.verdict === 'no-real-found' && pathNote ? pathNote : v;
 }
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const realOf = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
@@ -529,7 +529,7 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
   const shared = mine.filter((n) => real.includes(n));
   if (shared.length) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN lists the real server\'s sessions (' + shared.slice(0, 3).join(', ') + ')' };
-  return { verdict: 'own', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
+  return { verdict: 'no-real-found', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
 }
 
 function report(env = process.env, platform = process.platform, opts = {}) {
@@ -739,7 +739,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   let tmux = null;
   if (sandboxed && platform !== 'win32') {
     tmux = tmuxVerdict(env, opts.probeTmux ? (opts.probe || probeTmux) : null, base);
-    const row = { key: 'tmux', label: 'the agents\' terminal server (tmux)', value: tmux.verdict === 'real' ? 'the real one' : tmux.verdict === 'unknown' ? 'cannot tell' : 'its own', source: tmux.why };
+    const row = { key: 'tmux', label: 'the agents\' terminal server (tmux)', value: tmux.verdict === 'real' ? 'the real one' : tmux.verdict === 'unknown' ? 'cannot tell' : 'no sign of the real one found', source: tmux.why };
     if (tmux.verdict === 'real') flagged.push(row);
     else if (tmux.verdict === 'unknown') unknown.push(row);
   }
@@ -801,6 +801,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
    stop; 2 when it found nothing, which is NOT permission. Nothing may gate on 2 as a pass. Nine review rounds each
    found a way a search could miss something shared, so the tool cannot know it found everything. */
 function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : 2; }
+const NOT_PROOF = 'This is not proof of isolation: a search cannot know it found everything, so nothing may treat this as permission to start.';
 
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
@@ -818,14 +819,15 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
     const checks = r.rows.length + r.flagged.filter((f) => !r.rows.some((x) => x.key === f.key)).length
       + (r.unknown || []).filter((f) => !r.rows.some((x) => x.key === f.key)).length;
     write(n ? 'SHARED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above). Stop and fix them before starting a board with this environment.'
-      : 'NO SHARED FOLDER FOUND in ' + checks + ' checks' + (u ? ' (' + u + ' could not be decided, marked above)' : '') + '. This is not proof of isolation: a search cannot know it found everything, so nothing may treat this as permission to start.');
-  } else write('NOT A SANDBOX: no sandbox setting is set, so these are the real install\'s own folders.');
+      : 'NO SHARED FOLDER FOUND in ' + checks + ' checks' + (u ? ' (' + u + ' could not be decided, marked above)' : '') + '. ' + NOT_PROOF);
+  } else write('NOT A SANDBOX: no sandbox setting is set, so these are the real install\'s own folders. Stop: a board started with this environment runs on the real install.');
 }
 
 if (require.main === module) {
   try {
     const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux') });
-    if (process.argv.includes('--json')) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+    /* kosmos#10018: the JSON carries the same two outcomes as the text, so a caller never works out its own verdict from an empty list. */
+    if (process.argv.includes('--json')) process.stdout.write(JSON.stringify({ ...r, result: exitCodeOf(r) === 1 ? (r.sandboxed ? 'SHARED' : 'NOT A SANDBOX') : 'NO SHARED FOLDER FOUND', exit: exitCodeOf(r), notProof: NOT_PROOF }, null, 2) + '\n');
     else print(r);
     process.exitCode = exitCodeOf(r);
   } catch (e) {
