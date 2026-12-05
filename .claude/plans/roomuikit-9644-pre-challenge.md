@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 476c36a15d07d9c769a9f53866c8977358bb8e64701e29a7aa3cc81114ce1695
+diff_hash: 10ca106d6762ae7d7acf514161ac497293e7660a44818be16284bbf8ebdb0667
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T15:12:09Z
@@ -182,3 +182,6 @@ None.
 ### Strengths (across all iterations)
 - Each UI check first asserts which list drew the room, so a pass is never the other list's pass (iterations 6, 12).
 - Every Debug sample is fenced in #if DEBUG; Release differs only by the list choice and the Diagnostics row (iteration 12).
+
+
+**Re-hashed 12-05 14:37 after a TEST-ONLY change** (ios/KosmosUITests/RoomListUITests.swift): #9983's CI run 47555199800 showed, in its own screen recording, that the earlier-pages test flew past post 101 with fast swipes (now slow swipes, higher cap), and that the quick-posts test could not read a post that stayed on screen (its checks are unchanged; on that failure it now keeps the list's tree and the screen). No app code changed. Not reviewed by a blind round; run only on the hosted Mac.
