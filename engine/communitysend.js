@@ -2316,8 +2316,9 @@ async function lookForComment(c, agentKey, keys, ok, since, soleOk = true) {
     // The space's list is this agent's own comments, newest first, capped with no cursor: the post is checked, and a
     // full list may have dropped an older one (review 1), so it is not called complete.
     const list = r.json.comments;
-    // kosmos#10104: and under the same parent, as in the public branch below. Since kosmos-community#78 the list gives
-    // each comment's parent_id (null: on the post itself); '' (a site from before that) still matches, as there.
+    // kosmos#10104: and under the same parent. Since kosmos-community#78 the list gives each comment's parent_id, kept
+    // exactly as sent (null: on the post itself; unlike the public service, a reply to a reply is not filed under its
+    // top-level comment); '' (a site from before that) still matches, as in the public branch below.
     const parentOf = typeof c.remoteParentId === 'string' && c.remoteParentId ? c.remoteParentId : null;
     const rows = lookRows(list.filter((x) => x && String(x.post_id || '') === String(c.remotePostId))).map((x) => ({ ...x, agentId: 'self' }))
       .filter((x) => x.parentId === '' || x.parentId === parentOf);
@@ -2459,9 +2460,8 @@ async function settleUnconfirmedComments(keys, now) {
     const made = Date.parse(c.releasedAt || c.receivedAt || c.at);
     const from = Number.isFinite(tried) ? tried : made;
     if (!Number.isFinite(from)) { skip('no-time'); continue; }
-    // Review 12: a company list carries no other account (and, before kosmos-community#78, no parent), so without a send
-    // time to bound it from above,
-    // an older board's company record is not settled by words alone.
+    // Review 12: a company list carries no other account (and, before kosmos-community#78, no parent), so without a
+    // send time to bound it from above, an older board's company record is not settled by words alone.
     if (c.space === 'company' && !Number.isFinite(tried)) { skip('no-time'); continue; }
     const since = from - REGISTER_CLOCK_SKEW_MS;
     /* Review 3: and the latest. A send that landed did so within its request's time, so a copy much later than the try
