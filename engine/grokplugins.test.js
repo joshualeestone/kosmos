@@ -71,7 +71,8 @@ test('a file with other settings keeps them, byte for byte, and gains the table 
 test('a list already there keeps its names, in order, and gains the new ones; the rest of the table stays', () => {
   const before = '[plugins]\nenabled = ["own"]\ndisabled = ["theirs",\n  "odd]name", # a comment ] here\n]\n\n[other]\nk = 1\n';
   const r = grokplugins.mergeDisabled(before, ['a', 'theirs']);
-  assert.equal(r.text, '[plugins]\nenabled = ["own"]\ndisabled = ["theirs", "odd]name", "a"]\n\n[other]\nk = 1\n');
+  // Only the missing name goes in, after the last comma; the comment and the line breaks stay where they were.
+  assert.equal(r.text, '[plugins]\nenabled = ["own"]\ndisabled = ["theirs",\n  "odd]name", "a" # a comment ] here\n]\n\n[other]\nk = 1\n');
 });
 
 test('a table with no list gains one straight under its heading', () => {
@@ -106,6 +107,11 @@ test('a form this does not edit is refused with a reason, not guessed at', () =>
     ['plugins = { disabled = [] }\n', /dotted key or an inline table/],
     ['[plugins]\ndisabled = "a"\n', /not a list/],
     ['[plugins]\ndisabled = ["a",\n', /never closes/],
+    ['[[plugins]]\nname = "x"\n', /list of tables/],
+    ['[plugins]\ndisabled = ["a"]\ndisabled = ["b"]\n', /twice/],
+    ['[plugins]\ndisabled.x = 1\n', /not a list/],
+    ['k = "never closed\n', /could not be read/],
+    ['[plugins\n', /heading could not be read/],
     ['[plugins]\na = 1\n[x]\n[plugins]\n', /two \[plugins\] tables/],
   ]) {
     const r = grokplugins.mergeDisabled(text, ['z']);
@@ -121,7 +127,9 @@ test('a name with a quote or a backslash in it is written as a string TOML reads
 });
 
 test('ensureDisabled makes the folder and the file, and a second call writes nothing', () => {
-  const file = path.join(SANDBOX, `work-${++n}`, '.grok', 'config.toml');
+  const work = path.join(SANDBOX, `work-${++n}`);
+  fs.mkdirSync(work);
+  const file = path.join(work, '.grok', 'config.toml');
   assert.deepEqual(grokplugins.ensureDisabled(file, ['a']), { written: true, changed: true, count: 1 });
   assert.equal(fs.readFileSync(file, 'utf8'), '[plugins]\ndisabled = ["a"]\n');
   const mtime = fs.statSync(file).mtimeMs;
@@ -156,3 +164,106 @@ test('ensureDisabled says so when the path is a folder', () => {
   fs.mkdirSync(dir, { recursive: true });
   assert.deepEqual(grokplugins.ensureDisabled(dir, ['a']), { written: false, because: 'the config path is not a file' });
 });
+
+/* Review 1 (blind). The first editor worked line by line; each of these made it miss a name, drop one, or write a file
+   TOML rejects. */
+const parse = (text) => {   // the disabled list as a reader of the file would see it, by this module's own reader on a second pass
+  const again = grokplugins.mergeDisabled(text, []);
+  assert.equal(again.refused, undefined, 'what was written can be read back');
+  return text;
+};
+test('review 1: a name is added by membership, not by count (a doubled name hid a missing one)', () => {
+  const r = grokplugins.mergeDisabled('[plugins]\ndisabled = ["a", "a"]\n', ['b']);
+  assert.equal(r.changed, true);
+  assert.equal(r.text, '[plugins]\ndisabled = ["a", "a", "b"]\n');
+});
+test('review 1: a name that appears only in a comment is not disabled, so it is added', () => {
+  const r = grokplugins.mergeDisabled('[plugins]\ndisabled = ["a"] # not "discord"\n', ['discord']);
+  assert.equal(r.text, '[plugins]\ndisabled = ["a", "discord"] # not "discord"\n');
+});
+test('review 1: comments inside the list, with apostrophes, lose nothing and bring nothing back', () => {
+  const before = '[plugins]\ndisabled = [ # it\'s mine\n  "a", # don\'t drop\n  # "gone",\n  "b"\n]\n';
+  const r = grokplugins.mergeDisabled(before, ['z', 'a']);
+  assert.equal(r.text, '[plugins]\ndisabled = [ # it\'s mine\n  "a", # don\'t drop\n  # "gone",\n  "b", "z"\n]\n');
+  assert.equal(grokplugins.mergeDisabled(before, ['gone']).changed, true, 'a commented-out name is not in the list');
+});
+test('review 1: a nested list is not a table heading, and the one list is found after it', () => {
+  const before = '[plugins]\nmatrix = [\n  ["a"]\n]\ndisabled = ["x"]\n';
+  const r = grokplugins.mergeDisabled(before, ['z']);
+  assert.equal(r.text, '[plugins]\nmatrix = [\n  ["a"]\n]\ndisabled = ["x", "z"]\n');
+  assert.equal((r.text.match(/disabled =/g) || []).length, 1, 'no second key');
+});
+test('review 1: a dotted plugins key after a nested list at the top is still refused', () => {
+  assert.match(String(grokplugins.mergeDisabled('m = [\n  [1, 2]\n]\nplugins.disabled = []\n', ['z']).refused), /dotted key/);
+});
+test('review 1: a [plugins] line inside a multi-line string is text, not a table', () => {
+  const before = 'note = """\n[plugins]\ndisabled = ["fake"]\n"""\n';
+  const r = grokplugins.mergeDisabled(before, ['z']);
+  assert.equal(r.text, before + '\n[plugins]\ndisabled = ["z"]\n');
+  const lit = "note = '''\n[plugins]\n'''\n[plugins]\nk = 1\n";
+  assert.equal(grokplugins.mergeDisabled(lit, ['z']).text, "note = '''\n[plugins]\n'''\n[plugins]\ndisabled = [\"z\"]\nk = 1\n");
+});
+test('review 1: an empty list with a comment keeps the comment; mixed line endings are left as they are', () => {
+  assert.equal(grokplugins.mergeDisabled('[plugins]\ndisabled = [] # keep me\n', ['a']).text, '[plugins]\ndisabled = ["a"] # keep me\n');
+  const mixed = 'a = 1\r\n[plugins]\ndisabled = ["x"]\nb = 2\r\n';
+  assert.equal(grokplugins.mergeDisabled(mixed, ['z']).text, 'a = 1\r\n[plugins]\ndisabled = ["x", "z"]\nb = 2\r\n');
+});
+test('review 1: a list ending in a comma, a heading with no line break after it, a byte order mark', () => {
+  assert.equal(grokplugins.mergeDisabled('[plugins]\ndisabled = [\n  "a",\n]\n', ['b']).text, '[plugins]\ndisabled = [\n  "a", "b"\n]\n');
+  assert.equal(grokplugins.mergeDisabled('k = 1\n[plugins]', ['b']).text, 'k = 1\n[plugins]\ndisabled = ["b"]\n');
+  const bom = String.fromCharCode(0xfeff);
+  assert.equal(grokplugins.mergeDisabled(bom + '[plugins]\ndisabled = []\n', ['b']).text, bom + '[plugins]\ndisabled = ["b"]\n');
+});
+test('review 1: every text this writes reads back with the names in it, and a second pass changes nothing', () => {
+  for (const before of ['', 'k = 1', '[plugins]\n', '[plugins]\ndisabled = [ "a" , ]\n', '[a]\nx = { y = [1, 2], z = "}" }\n[plugins]\n# c\n',
+    '[plugins.sub]\ndisabled = ["not ours"]\n', 'x = [\n  { a = 1 },\n  { a = 2 },\n]\n[plugins]\ndisabled = [\'lit\']\n']) {
+    const r = grokplugins.mergeDisabled(before, ['p1', 'p2']);
+    assert.equal(r.refused, undefined, JSON.stringify(before));
+    parse(r.text);
+    const again = grokplugins.mergeDisabled(r.text, ['p2', 'p1']);
+    assert.equal(again.changed, false, JSON.stringify(r.text));
+    assert.equal(again.text, r.text);
+  }
+});
+test('review 1: a name TOML could not hold is left out and counted, never written', () => {
+  const del = 'bad' + String.fromCharCode(0x7f), half = 'bad' + String.fromCharCode(0xd800), nl = 'two\nlines';
+  assert.equal(grokplugins.mergeDisabled('', [del, half, nl, 'good']).text, '[plugins]\ndisabled = ["good"]\n');
+  const home = claudeHome({ enabled: { [del + '@m']: true, 'good@m': true } });
+  assert.deepEqual(grokplugins.claudePlugins([home], null, []), { names: ['good'], unread: [], skipped: 1 });
+});
+test('review 1: a settings file that is there and cannot be read is reported; one with a byte order mark is read', () => {
+  const home = claudeHome({ enabled: { 'a@m': true } });
+  fs.writeFileSync(path.join(home, 'settings.local.json'), '{ // a comment\n "enabledPlugins": { "hidden@m": true } }');
+  const got = grokplugins.claudePlugins([home], null, []);
+  assert.deepEqual(got.names, ['a']);
+  assert.deepEqual(got.unread, [path.join(home, 'settings.local.json')]);
+  const marked = claudeHome();
+  fs.writeFileSync(path.join(marked, 'settings.json'), String.fromCharCode(0xfeff) + JSON.stringify({ enabledPlugins: { 'b@m': true } }));
+  assert.deepEqual(grokplugins.claudePlugins([marked], null, []), { names: ['b'], unread: [], skipped: 0 });
+});
+test('review 1: a project\'s Claude settings ABOVE the work folder count, and so do the computer\'s managed settings', () => {
+  const top = path.join(SANDBOX, `project-${++n}`);
+  const work = path.join(top, 'agents', 'one');
+  fs.mkdirSync(path.join(top, '.claude'), { recursive: true });
+  fs.mkdirSync(work, { recursive: true });
+  fs.writeFileSync(path.join(top, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'from-above@m': true } }));
+  const managed = path.join(SANDBOX, `managed-${++n}.json`);
+  fs.writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'from-admin@m': true } }));
+  assert.deepEqual(grokplugins.claudePluginNames([], work, [managed]), ['from-above', 'from-admin']);
+});
+test('review 1: a config file that is a link is refused and both the link and its target stay as they were', { skip: process.platform === 'win32' ? 'links need rights on Windows' : false }, () => {
+  const work = path.join(SANDBOX, `work-${++n}`);
+  fs.mkdirSync(path.join(work, '.grok'), { recursive: true });
+  const target = path.join(work, 'elsewhere.toml');
+  fs.writeFileSync(target, 'k = 1\n');
+  fs.symlinkSync(target, path.join(work, '.grok', 'config.toml'));
+  assert.deepEqual(grokplugins.ensureDisabled(path.join(work, '.grok', 'config.toml'), ['a']), { written: false, because: 'the config path is a link' });
+  assert.equal(fs.readFileSync(target, 'utf8'), 'k = 1\n');
+  assert.equal(fs.lstatSync(path.join(work, '.grok', 'config.toml')).isSymbolicLink(), true);
+});
+test('review 1: a work folder that is not there is not made', () => {
+  const work = path.join(SANDBOX, `never-made-${++n}`);
+  assert.equal(grokplugins.ensureDisabled(path.join(work, '.grok', 'config.toml'), ['a']).written, false);
+  assert.equal(fs.existsSync(work), false);
+});
+

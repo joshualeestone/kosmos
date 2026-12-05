@@ -39,123 +39,273 @@ function bareName(key) {
   return (at > 0 ? s.slice(0, at) : s).trim();
 }
 
+/* A name this writes: 1 to 200 characters, none a control character, a DEL or half of a surrogate pair (a string TOML
+   would reject). Real plugin names are plain words; anything else is left out and counted. */
+function saneName(name) {
+  if (typeof name !== 'string' || name.length < 1 || name.length > 200) return false;
+  for (let k = 0; k < name.length; k++) {
+    const c = name.charCodeAt(k);
+    if (c < 0x20 || c === 0x7f || (c >= 0xd800 && c <= 0xdfff)) return false;
+  }
+  return true;
+}
+
+/* { ok, value }: ok false when the file is there and could not be read as JSON (a byte order mark is allowed). */
 function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  let raw;
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return { ok: !e || e.code === 'ENOENT' || e.code === 'ENOTDIR', value: null }; }
+  if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
+  try { return { ok: true, value: JSON.parse(raw) }; } catch { return { ok: false, value: null }; }
+}
+
+/* Where Claude Code keeps settings an administrator set for the whole computer. */
+function managedSettings() {
+  if (process.platform === 'darwin') return ['/Library/Application Support/ClaudeCode/managed-settings.json'];
+  if (process.platform === 'win32') return ['C:\\Program Files\\ClaudeCode\\managed-settings.json'];
+  return ['/etc/claude-code/managed-settings.json'];
 }
 
 /**
- * Every plugin name Claude Code knows in these places, sorted, each once. Enabled or not: a plugin switched off today
- * can be switched on between two launches, and naming one Grok would not have loaded costs nothing.
+ * { names, unread, skipped }. names: every plugin name Claude Code knows in these places, sorted, each once. Enabled
+ * or not: a plugin switched off today can be switched on between two launches, and naming one Grok would not have
+ * loaded costs nothing. unread: files that are there and could not be read (their plugins are NOT in names; the
+ * caller says so). skipped: how many names were left out as not writable (saneName).
  *   claudeHomes: folders holding settings.json, settings.local.json and plugins/installed_plugins.json
- *   workdir:     the agent's work folder (its .claude/settings.json and settings.local.json can enable plugins too)
+ *   workdir:     the agent's work folder. Its .claude/settings*.json can enable plugins, and so can the same files in
+ *                every folder above it (Claude Code reads a project's settings from above), and the managed settings.
  */
-function claudePluginNames(claudeHomes, workdir) {
-  const names = new Set();
+function claudePlugins(claudeHomes, workdir, managed = managedSettings()) {
+  const names = new Set(); const unread = []; let skipped = 0;
   const take = (obj) => {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
-    for (const k of Object.keys(obj)) { const n = bareName(k); if (n) names.add(n); }
-  };
-  const settingsIn = (dir) => {
-    for (const f of ['settings.json', 'settings.local.json']) {
-      const j = readJson(path.join(dir, f));
-      if (j) take(j.enabledPlugins);
+    for (const k of Object.keys(obj)) {
+      const nm = bareName(k);
+      if (!nm) continue;
+      if (saneName(nm)) names.add(nm); else skipped++;
     }
   };
+  const settings = (file) => {
+    const j = readJson(file);
+    if (!j.ok) unread.push(file);
+    else if (j.value) take(j.value.enabledPlugins);
+  };
+  const settingsIn = (dir) => { settings(path.join(dir, 'settings.json')); settings(path.join(dir, 'settings.local.json')); };
   for (const home of claudeHomes || []) {
     if (!home) continue;
     settingsIn(home);
-    const inst = readJson(path.join(home, 'plugins', 'installed_plugins.json'));
-    if (inst) take(inst.plugins);
+    const file = path.join(home, 'plugins', 'installed_plugins.json');
+    const inst = readJson(file);
+    if (!inst.ok) unread.push(file);
+    else if (inst.value) take(inst.value.plugins);
   }
-  if (workdir) settingsIn(path.join(workdir, '.claude'));
-  return [...names].sort();
-}
-
-/* The text of a TOML table header line, or null: "[plugins]" gives "plugins". An array-of-tables line gives null. */
-function tableName(line) {
-  const m = /^\s*\[([^\[\]]+)\]\s*(#.*)?$/.exec(line);
-  if (!m) return null;
-  return m[1].split('.').map((p) => p.trim().replace(/^(["'])(.*)\1$/, '$2')).join('.');
-}
-
-/* Where the array that opens on lines[i] ends: the index of its last line. Brackets inside strings do not count. */
-function arrayEnd(lines, i, from) {
-  let depth = 0; let seen = false;
-  for (let k = i; k < lines.length; k++) {
-    const s = k === i ? lines[k].slice(from) : lines[k];
-    let q = null;
-    for (let c = 0; c < s.length; c++) {
-      const ch = s[c];
-      if (q) { if (ch === '\\' && q === '"') c++; else if (ch === q) q = null; continue; }
-      if (ch === '"' || ch === "'") q = ch;
-      else if (ch === '#') break;
-      else if (ch === '[') { depth++; seen = true; }
-      else if (ch === ']') { depth--; if (seen && depth === 0) return k; }
+  if (workdir) {
+    let dir = path.resolve(workdir);
+    for (let up = 0; up < 64; up++) {
+      settingsIn(path.join(dir, '.claude'));
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
     }
   }
-  return -1;
+  for (const file of managed || []) settings(file);
+  return { names: [...names].sort(), unread, skipped };
 }
 
-function stringsIn(text) {
-  const out = [];
-  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'/g;
-  let m;
-  while ((m = re.exec(text))) {
-    if (m[1] !== undefined) { try { out.push(JSON.parse('"' + m[1] + '"')); } catch { out.push(m[1]); } } else out.push(m[2]);
+function claudePluginNames(claudeHomes, workdir, managed) {
+  return claudePlugins(claudeHomes, workdir, managed).names;
+}
+
+/* A name as a TOML basic string. JSON's escapes are TOML's for everything saneName lets through. */
+function tomlString(name) { return JSON.stringify(name); }
+
+/**
+ * A reader of TOML just deep enough to edit ONE list in place (review 1: the first version worked line by line, and a
+ * comment, a nested list or a multi-line string each made it miss a name, drop one, or write a file TOML rejects).
+ * It walks the file statement by statement and knows comments, the four kinds of string, lists and inline tables to
+ * any depth, and table headings. It finds the [plugins] table and its `disabled` list, reads the strings the list
+ * holds (and only those: a name in a comment is not disabled), and remembers where a new name can be put.
+ * Anything it cannot read is { refused }: the caller then writes nothing.
+ */
+function readToml(src) {
+  const n = src.length;
+  const refused = (why) => ({ refused: why });
+  const isNl = (k) => src[k] === '\n' || (src[k] === '\r' && src[k + 1] === '\n');
+  const ws = (k) => { while (k < n && (src[k] === ' ' || src[k] === '\t')) k++; return k; };
+  const comment = (k) => { while (k < n && !isNl(k)) k++; return k; };
+  /* After a string that opens at k: { end, text } (text decoded as far as this needs), or null. */
+  const str = (k) => {
+    const q = src[k];
+    if (src.startsWith(q + q + q, k)) {
+      let e = k + 3;
+      for (;;) {
+        e = src.indexOf(q + q + q, e);
+        if (e < 0) return null;
+        if (q === '"') { let b = 0; while (src[e - 1 - b] === '\\') b++; if (b % 2) { e++; continue; } }
+        while (src[e + 3] === q) e++;   // up to two more quotes may end the text itself
+        return { end: e + 3, text: src.slice(k + 3, e) };
+      }
+    }
+    let e = k + 1;
+    while (e < n && src[e] !== q) {
+      if (src[e] === '\n') return null;
+      e += (q === '"' && src[e] === '\\') ? 2 : 1;
+    }
+    if (e >= n) return null;
+    const body = src.slice(k + 1, e);
+    if (q === "'") return { end: e + 1, text: body };
+    try { return { end: e + 1, text: JSON.parse('"' + body + '"') }; } catch { return { end: e + 1, text: body }; }
+  };
+  /* A key at k: { parts, end }, or null. Bare or quoted parts, joined by dots. */
+  const key = (k) => {
+    const parts = [];
+    for (;;) {
+      k = ws(k);
+      if (src[k] === '"' || src[k] === "'") {
+        if (src.startsWith(src[k] + src[k] + src[k], k)) return null;
+        const s = str(k); if (!s) return null;
+        parts.push(s.text); k = s.end;
+      } else {
+        const m = /^[A-Za-z0-9_-]+/.exec(src.slice(k, k + 256));
+        if (!m) return null;
+        parts.push(m[0]); k += m[0].length;
+      }
+      k = ws(k);
+      if (src[k] !== '.') return { parts, end: k };
+      k++;
+    }
+  };
+  /* After the value at k, or -1. depth guards a file built to nest without end. */
+  const value = (k, depth) => {
+    if (depth > 64) return -1;
+    const c = src[k];
+    if (c === '"' || c === "'") { const s = str(k); return s ? s.end : -1; }
+    if (c === '[') { const a = list(k, depth + 1); return a ? a.end : -1; }
+    if (c === '{') {
+      k++;
+      for (;;) {
+        while (k < n && (src[k] === ' ' || src[k] === '\t' || src[k] === ',' || isNl(k) || src[k] === '\r' || src[k] === '\n')) k++;
+        if (k >= n) return -1;
+        if (src[k] === '}') return k + 1;
+        if (src[k] === '#') { k = comment(k); continue; }
+        const ky = key(k); if (!ky) return -1;
+        k = ws(ky.end); if (src[k] !== '=') return -1;
+        k = value(ws(k + 1), depth + 1); if (k < 0) return -1;
+      }
+    }
+    let e = k;
+    while (e < n && !isNl(e) && src[e] !== ',' && src[e] !== ']' && src[e] !== '}' && src[e] !== '#') e++;
+    return src.slice(k, e).trim() === '' ? -1 : e;
+  };
+  /* The list that opens at k: { end, strings, at, last }. at: where a new item goes. last: 'open' (nothing in the list
+     yet), 'value' (after an item) or 'comma' (after a comma). */
+  function list(k, depth) {
+    const strings = []; let at = k + 1; let last = 'open';
+    k++;
+    for (;;) {
+      while (k < n && (src[k] === ' ' || src[k] === '\t' || src[k] === '\r' || src[k] === '\n')) k++;
+      if (k >= n) return null;
+      if (src[k] === '#') { k = comment(k); continue; }
+      if (src[k] === ']') return { end: k + 1, strings, at, last };
+      if (src[k] === ',') { if (last !== 'value') return null; k++; at = k; last = 'comma'; continue; }
+      if (last === 'value') return null;   // two items with no comma between them
+      if (src[k] === '"' || src[k] === "'") {
+        const s = str(k); if (!s) return null;
+        strings.push(s.text); k = s.end;
+      } else {
+        k = value(k, depth); if (k < 0) return null;
+      }
+      at = k; last = 'value';
+    }
   }
-  return out;
+
+  let k = 0; let inPlugins = false; let tables = 0; let headEnd = -1; let disabled = null; let rootLevel = true;
+  const lineEnd = (e) => {   // after a statement: only blanks and a comment may follow on its line. Returns the next line's start, or -1.
+    e = ws(e);
+    if (src[e] === '#') e = comment(e);
+    if (e >= n) return n;
+    if (src[e] === '\r' && src[e + 1] === '\n') return e + 2;
+    if (src[e] === '\n') return e + 1;
+    return -1;
+  };
+  while (k < n) {
+    k = ws(k);
+    if (k >= n) break;
+    if (src[k] === '\n') { k++; continue; }
+    if (src[k] === '\r' && src[k + 1] === '\n') { k += 2; continue; }
+    if (src[k] === '#') { k = comment(k); continue; }
+    if (src[k] === '[') {
+      const many = src[k + 1] === '[';
+      const ky = key(k + (many ? 2 : 1));
+      if (!ky || !src.startsWith(many ? ']]' : ']', ky.end)) return refused('a table heading could not be read');
+      const next = lineEnd(ky.end + (many ? 2 : 1));
+      if (next < 0) return refused('a table heading could not be read');
+      const ours = ky.parts.length === 1 && ky.parts[0] === 'plugins';
+      if (ours && many) return refused('the file sets plugins as a list of tables');
+      inPlugins = ours; rootLevel = false;
+      if (ours) {
+        if (++tables > 1) return refused('the file has two [plugins] tables');
+        headEnd = next;
+      }
+      k = next; continue;
+    }
+    const ky = key(k);
+    if (!ky) return refused('a line could not be read');
+    let e = ws(ky.end);
+    if (src[e] !== '=') return refused('a line could not be read');
+    e = ws(e + 1);
+    const top = ky.parts[0];
+    if (rootLevel && top === 'plugins') return refused('the file sets plugins as a dotted key or an inline table');
+    if (inPlugins && top === 'disabled') {
+      if (ky.parts.length > 1) return refused('plugins.disabled is not a list');
+      if (disabled) return refused('the file sets plugins.disabled twice');
+      if (src[e] !== '[') return refused('plugins.disabled is not a list');
+      const a = list(e, 1);
+      if (!a) return refused('the plugins.disabled list never closes, or could not be read');
+      disabled = a; e = a.end;
+    } else {
+      e = value(e, 0);
+      if (e < 0) return refused('a value could not be read');
+    }
+    const next = lineEnd(e);
+    if (next < 0) return refused('a line could not be read');
+    k = next;
+  }
+  return { headEnd, disabled };
 }
 
 function listLine(names) {
-  return 'disabled = [' + names.map((n) => JSON.stringify(n)).join(', ') + ']';
+  return 'disabled = [' + names.map(tomlString).join(', ') + ']';
 }
 
 /**
- * `text` (a config.toml, or '' for none) with every name in `names` under [plugins] disabled, keeping the names and
- * everything else already there. Returns { text, changed } or { refused: 'why' } for a form this does not edit.
+ * `text` (a config.toml, or '' for none) with every name in `names` under [plugins] disabled. Only the missing names
+ * are put in, at one place; every other byte of the file stays (its comments, its line endings, its byte order mark).
+ * Returns { text, changed } or { refused: 'why' } for a file this cannot read or a form it does not edit.
  */
 function mergeDisabled(text, names) {
-  const src = String(text || '');
+  let src = String(text || '');
+  let bom = '';
+  if (src.charCodeAt(0) === 0xfeff) { bom = src[0]; src = src.slice(1); }
+  const want = [...new Set((names || []).filter(saneName))];
+  const r = readToml(src);
+  if (r.refused) return r;
   const eol = src.includes('\r\n') ? '\r\n' : '\n';
-  const lines = src === '' ? [] : src.split(/\r?\n/);
-  let table = '';
-  let head = -1; let end = lines.length;
-  for (let i = 0; i < lines.length; i++) {
-    const t = tableName(lines[i]);
-    if (t !== null) {
-      if (head >= 0 && end === lines.length) end = i;
-      table = t;
-      if (t === 'plugins') {
-        if (head >= 0) return { refused: 'the file has two [plugins] tables' };
-        head = i;
-      }
-      continue;
-    }
-    if (/^\s*\[\[/.test(lines[i])) { if (head >= 0 && end === lines.length) end = i; table = '[[]]'; continue; }
-    if (table === '' && /^\s*(plugins|"plugins"|'plugins')\s*(\.|=)/.test(lines[i])) {
-      return { refused: 'the file sets plugins as a dotted key or an inline table' };
-    }
+  if (r.disabled) {
+    const had = new Set(r.disabled.strings);
+    const missing = want.filter((nm) => !had.has(nm));
+    if (!missing.length) return { text: bom + src, changed: false };
+    const items = missing.map(tomlString).join(', ');
+    const put = r.disabled.last === 'value' ? ', ' + items : r.disabled.last === 'comma' ? ' ' + items : items;
+    return { text: bom + src.slice(0, r.disabled.at) + put + src.slice(r.disabled.at), changed: true };
   }
-  if (head < 0) {
-    if (!names.length) return { text: src, changed: false };
-    const body = src === '' || /\r?\n$/.test(src) ? src : src + eol;
-    return { text: body + (body === '' ? '' : eol) + '[plugins]' + eol + listLine(names) + eol, changed: true };
+  if (!want.length) return { text: bom + src, changed: false };
+  if (r.headEnd >= 0) {
+    const before = src.slice(0, r.headEnd);
+    const gap = before === '' || /\n$/.test(before) ? '' : eol;   // the heading was the file's last line, with no line break
+    return { text: bom + before + gap + listLine(want) + eol + src.slice(r.headEnd), changed: true };
   }
-  for (let i = head + 1; i < end; i++) {
-    const m = /^(\s*)(disabled|"disabled"|'disabled')\s*=\s*/.exec(lines[i]);
-    if (!m) continue;
-    if (lines[i][m[0].length] !== '[') return { refused: 'plugins.disabled is not a list' };
-    const last = arrayEnd(lines, i, m[0].length);
-    if (last < 0 || last >= end) return { refused: 'the plugins.disabled list never closes' };
-    const had = stringsIn(lines.slice(i, last + 1).join('\n').slice(m[0].length));
-    const all = [...new Set([...had, ...names])];
-    if (all.length === had.length) return { text: src, changed: false };
-    const out = [...lines.slice(0, i), m[1] + listLine(all), ...lines.slice(last + 1)];
-    return { text: out.join(eol), changed: true };
-  }
-  if (!names.length) return { text: src, changed: false };
-  const out = [...lines.slice(0, head + 1), listLine(names), ...lines.slice(head + 1)];
-  return { text: out.join(eol), changed: true };
+  const body = src === '' || /\n$/.test(src) ? src : src + eol;
+  return { text: bom + body + (body === '' ? '' : eol) + '[plugins]' + eol + listLine(want) + eol, changed: true };
 }
 
 /**
@@ -167,7 +317,10 @@ function ensureDisabled(configPath, names) {
   let text = '';
   let mode = null;   // a new file takes the umask default, as a person's own config file does
   try {
-    const st = fs.statSync(configPath);
+    /* lstat: a link is not followed. Writing through one would replace the link with a file and leave what it pointed
+       at unchanged, which reads as written and is not (review 1). */
+    const st = fs.lstatSync(configPath);
+    if (st.isSymbolicLink()) return { written: false, because: 'the config path is a link' };
     if (!st.isFile()) return { written: false, because: 'the config path is not a file' };
     mode = st.mode & 0o777;
     text = fs.readFileSync(configPath, 'utf8');
@@ -178,7 +331,8 @@ function ensureDisabled(configPath, names) {
   if (r.refused) return { written: false, because: r.refused };
   if (!r.changed) return { written: true, changed: false, count: names.length };
   try {
-    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    /* Only the .grok folder is made, never the work folder above it: an agent whose folder is gone gets no new one here. */
+    try { fs.mkdirSync(path.dirname(configPath)); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
     /* Through securewrite, as engine/groksettings.js writes its file: a temp name no other writer has, flushed before
        the rename, never an in-place write (the raw-write guard, kosmos#8718), and an existing file keeps its mode. */
     securewrite.writeSecret(configPath, r.text, mode, { atomicOnly: true, ownTempsOnly: true, umaskDefault: true });
@@ -188,14 +342,22 @@ function ensureDisabled(configPath, names) {
   return { written: true, changed: true, count: names.length };
 }
 
-module.exports = { bareName, claudePluginNames, mergeDisabled, ensureDisabled };
+module.exports = { bareName, saneName, claudePlugins, claudePluginNames, mergeDisabled, ensureDisabled };
 
 /* The supervisor's call: node grokplugins.js <workdir> <claude home> [<another claude home> ...]
-   Prints nothing when all is well; a reason on stderr, and exit 1, when the list could not be written. */
+   Prints nothing when all is well. On stderr, which the supervisor sends to the agent's log: a line for each Claude
+   settings file that is there and could not be read (the list is still written from the rest, exit 0), and the reason
+   when the list could not be written (exit 1). */
 if (require.main === module) {
   const [workdir, ...homes] = process.argv.slice(2);
-  if (!workdir) { process.stderr.write('kosmos#9897: no work folder given, so the Claude plugins were not named as off for Grok\n'); process.exit(1); }
-  const names = claudePluginNames(homes, workdir);
-  const r = ensureDisabled(path.join(workdir, '.grok', 'config.toml'), names);
-  if (!r.written) { process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: ' + r.because + '\n'); process.exit(1); }
+  const fail = (why) => { process.stderr.write('kosmos#9897: the Claude plugins were not named as off for Grok: ' + why + '\n'); process.exit(1); };
+  if (!workdir) fail('no work folder given');
+  let isDir = false;
+  try { isDir = fs.statSync(workdir).isDirectory(); } catch { /* not there */ }
+  if (!isDir) fail('the work folder is not there');
+  const found = claudePlugins(homes, workdir);
+  for (const file of found.unread) process.stderr.write('kosmos#9897: a Claude settings file could not be read, so plugins named only there are NOT off for Grok: ' + file + '\n');
+  if (found.skipped) process.stderr.write('kosmos#9897: ' + found.skipped + ' plugin name(s) were left out as not writable\n');
+  const r = ensureDisabled(path.join(workdir, '.grok', 'config.toml'), found.names);
+  if (!r.written) fail(r.because);
 }

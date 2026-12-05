@@ -1605,7 +1605,9 @@ if [ -z "$adopt" ]; then
     # knows NOW are written into this agent's own work folder before every launch (engine/grokplugins.js says what a
     # list of names cannot do). Best-effort, never blocks launch; the reason it failed goes to the agent log.
     if [ -n "$_eng" ] && [ -n "$NODE_BIN" ] && [ -f "$_eng/grokplugins.js" ]; then
-      "$NODE_BIN" "$_eng/grokplugins.js" "$WORKDIR" "$HOME/.claude" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"} \
+      # EFFECTIVE_CCD too (review 1): when this supervisor has no CLAUDE_CONFIG_DIR of its own, the pane is given the
+      # tmux server's (the #3417 pin above), and that is the Claude folder Grok would then read plugins from.
+      "$NODE_BIN" "$_eng/grokplugins.js" "$WORKDIR" "$HOME/.claude" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"} ${EFFECTIVE_CCD:+"$EFFECTIVE_CCD"} \
         || say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (see the line above)"
     else
       say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (the engine or node was not found)"
