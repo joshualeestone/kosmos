@@ -19,10 +19,11 @@ function grab(sig) {
 }
 
 function load({ narrow = false, fetch = null } = {}) {
-  const els = { 'tsk-day': { hidden: true, style: {}, offsetHeight: 0 }, 'tsk-day-body': { innerHTML: '' } };
+  const els = { 'tsk-day': { hidden: true, style: {}, getBoundingClientRect: () => ({ height: 0 }) }, 'tsk-day-body': { innerHTML: '' },
+    'tsk-bulk': { hidden: true }, 'tsk-bc': { textContent: '' } };
   const document = { getElementById: (id) => els[id] || null, activeElement: null };
   const window = { matchMedia: () => ({ matches: narrow }) };
-  const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false };
+  const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false, sel: new Set() };
   const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: Date.now() };   // a test that sets read directly sets a fresh one
   const sorted = [];
   // eslint-disable-next-line no-new-func
@@ -37,8 +38,9 @@ function load({ narrow = false, fetch = null } = {}) {
     + 'const PJ_NEEDS_WHY = { held: ["Held until you are back."] };\nconst TSK_DAY_REREAD_MS = 600000;\n'
     + 'function tskFocusMark() { return null; }\nfunction tskFocusRestore() {}\n'
     + grab('function tskDayFresh(') + '\n' + grab('function tskDayShown(') + '\n' + grab('function tskDayMore(') + '\n' + grab('function tskDayRow(') + '\n'
-    + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n' + grab('async function tskDayRead(') + '\n'
-    + 'return { tskDayPaint, tskDecisionCount, tskDayRead };')(document, window, TSK, TSK_DAY, fetch,
+    + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n' + grab('function tskDayHoldEnd(') + '\n'
+    + grab('async function tskDayRead(') + '\n' + grab('function tskPaintBulk(') + '\n'
+    + 'return { tskDayPaint, tskDecisionCount, tskDayRead, tskPaintBulk };')(document, window, TSK, TSK_DAY, fetch,
     (list, mode) => { sorted.push(mode); return list.slice().reverse(); });   // stand-in: the list's sort, visibly applied
   return { api, els, TSK, TSK_DAY, sorted };
 }
@@ -204,7 +206,7 @@ test('kosmos#9944: an open Tasks screen reads Finished again on a poll once the 
   panel.hidden = true; old();
   assert.equal(reads, 1, 'not while Tasks is hidden');
   // Read on arrival (or the first load), not on the reload after Close them, which would move the list (render-tasks-view-3559).
-  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n(  \/\*[\s\S]*?\*\/\n)?(  if \(arrival\) TSK_DAY\.minH = 0;.*\n)?  if \(arrival \|\| !TSK_DAY\.readAt\) tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
+  assert.match(PAGE, /async function tskLoad\(arrival\) \{\n(  \/\*[\s\S]*?\*\/\n)?(  if \(arrival\) \{ tskDayHoldEnd\(\);.*\n)?  if \(arrival \|\| !TSK_DAY\.readAt\) tskDayRead\(\)\.catch\(\(\) => \{\}\);/);
 });
 
 /* The Settings switch: the app icon switch's shape (web.waiting-badge-4025.test.js), run on the real functions. */
@@ -280,11 +282,13 @@ test('kosmos#9944: a save whose answer is lost re-reads with the save still held
 test('kosmos#9944: switching off in Settings hides the band from the next paint and drops an answer already on its way', () => {
   // eslint-disable-next-line no-new-func
   const TSK_DAY = { gen: 3, read: { ok: true, on: true, finished: [] }, readAt: 123 };
-  new Function('TSK_DAY', grab('function tskDaySwitched(') + '\ntskDaySwitched(false);')(TSK_DAY);
-  assert.deepEqual(TSK_DAY, { gen: 4, read: { on: false }, readAt: 0 });
+  const sw = (t, on) => new Function('TSK_DAY', 'document', grab('function tskDayHoldEnd(') + '\n' + grab('function tskDaySwitched(') + '\ntskDaySwitched(' + on + ');')(t, { getElementById: () => null });
+  TSK_DAY.hold = 300; TSK_DAY.pending = true;
+  sw(TSK_DAY, false);
+  assert.deepEqual(TSK_DAY, { gen: 4, read: { on: false }, readAt: 0, hold: 0, pending: false }, 'a held height and a waiting answer go too');
   const on = { gen: 0, read: { on: false }, readAt: 9 };
-  new Function('TSK_DAY', grab('function tskDaySwitched(') + '\ntskDaySwitched(true);')(on);
-  assert.deepEqual(on, { gen: 1, read: null, readAt: 0 }, 'on: read again, hidden until it answers');
+  sw(on, true);
+  assert.deepEqual(on, { gen: 1, read: null, readAt: 0, hold: 0, pending: false }, 'on: read again, hidden until it answers');
 });
 
 test('kosmos#9944: a good answer is never kept across midnight', async () => {
@@ -416,29 +420,37 @@ test('kosmos#9944: a read that could not read is tried again after 30 seconds, a
   assert.equal(reads, 1, 'CONTROL: a good read is not repeated after 31 seconds');
 });
 
-test('kosmos#9944: during a visit the band never gets shorter, so a row leaving it does not move the list (render-tasks-view-3559)', () => {
-  const { api, els, TSK, TSK_DAY } = load();
+test('kosmos#9944: during the reload after Close them the band keeps the height it had, and loses it on the next answer (render-tasks-view-3559)', async () => {
+  const { api, els, TSK, TSK_DAY } = load({ fetch: async () => ({ ok: true, json: async () => DAY([fin(1)]) }) });
   TSK.data = [];
   TSK_DAY.read = DAY([fin(1)]);
-  els['tsk-day'].offsetHeight = 300;
-  api.tskDayPaint([task(1), task(2)], []);
-  assert.equal(els['tsk-day'].style.minHeight, '300px');
-  els['tsk-day'].offsetHeight = 260;   // Close them took a task off Waiting
   api.tskDayPaint([task(1)], []);
-  assert.equal(els['tsk-day'].style.minHeight, '300px', 'the space stays');
-  els['tsk-day'].offsetHeight = 340;
-  api.tskDayPaint([task(1)], []);
-  assert.equal(els['tsk-day'].style.minHeight, '340px', 'CONTROL: it can grow');
-  assert.match(grab('async function tskLoad('), /if \(arrival\) TSK_DAY\.minH = 0;/, 'a new visit lays it out afresh');
+  assert.equal(els['tsk-day'].style.minHeight, '', 'CONTROL: no hold, the band takes its own height');
+  TSK_DAY.hold = 300;   // tskBulkClose took it as the person clicked
+  api.tskDayPaint([], []);
+  assert.equal(els['tsk-day'].style.minHeight, '300px', 'the reload after Close keeps the space');
+  await api.tskDayRead();   // an answer the person did not cause
+  assert.equal(TSK_DAY.hold, 0);
+  assert.equal(els['tsk-day'].style.minHeight, '', 'and then it lays out afresh');
+  const close = grab('async function tskBulkClose(');
+  assert.match(close, /TSK_DAY\.hold = box && !box\.hidden \? Math\.ceil\(box\.getBoundingClientRect\(\)\.height\) : 0;/, 'Close takes the height before it reloads');
+  assert.ok(close.indexOf('TSK_DAY.hold =') < close.indexOf("fetch('/api/tasks/close'"), 'taken before the close is sent');
+  assert.match(grab('async function tskLoad('), /if \(arrival\) \{ tskDayHoldEnd\(\); TSK_DAY\.pending = false; \}/, 'a new visit lays it out afresh');
+  assert.match(PAGE, /window\.addEventListener\('resize', \(\) => \{ if \(TSK_DAY\.hold\) tskDayHoldEnd\(\); \}\);/, 'a resize drops it');
 });
 
-test('kosmos#9944: an answer that lands while rows are ticked waits for the next paint', async () => {
+test('kosmos#9944: an answer that lands while rows are ticked is painted when the last tick goes', async () => {
   const { api, els, TSK, TSK_DAY } = load({ fetch: async () => ({ ok: true, json: async () => DAY([fin(1)]) }) });
   TSK.data = []; TSK.sel = new Set(['p1#1']);
   await api.tskDayRead();
   assert.equal(els['tsk-day'].hidden, true, 'not painted mid-selection');
-  assert.equal(TSK_DAY.read.ok, true, 'but kept for the next paint');
+  assert.equal(TSK_DAY.read.ok, true, 'but kept');
+  assert.equal(TSK_DAY.pending, true);
+  api.tskPaintBulk();
+  assert.equal(els['tsk-day'].hidden, true, 'CONTROL: still ticked, still waiting');
   TSK.sel.clear();
-  await api.tskDayRead();
-  assert.equal(els['tsk-day'].hidden, false, 'CONTROL: with nothing ticked it paints');
+  api.tskPaintBulk();   // the person unticked the last row by hand
+  assert.equal(els['tsk-day'].hidden, false, 'painted when the last tick goes');
+  assert.match(els['tsk-day-body'].innerHTML, /done 1/);
+  assert.equal(TSK_DAY.pending, false);
 });
