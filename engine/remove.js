@@ -2350,7 +2350,9 @@ function restoreInner(name, platform) {
     const existing = readRemovedForWrite();
     if (existing === UNREADABLE) return false;
     writeRemoved(existing.filter((r) => r.name !== clean));
-    return !isRemoved(clean);
+    // kosmos#10141 review 1: THIS record gone, exactly; isRemoved is caseless now, so another spelling's record (a pair
+    // made on Linux before #10141) would otherwise read as this restore failing.
+    return !readRemoved().some((r) => r.name === clean);
   });
 
   if (!forgotten) {
@@ -3046,7 +3048,7 @@ function forget(name) {
   const existing = readRemovedForWrite();
   if (existing === UNREADABLE) return false;
   writeRemoved(existing.filter((r) => r.name !== clean));
-  return !isRemoved(clean);
+  return !readRemoved().some((r) => r.name === clean);   // kosmos#10141 review 1: this record, exactly
 }
 
 module.exports = {
