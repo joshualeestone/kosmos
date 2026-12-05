@@ -98,9 +98,11 @@ sha256>`). If it was only put up and never signed, send nothing extra.
 
 ## Each release, step by step
 
-1. **Build** from a clean checkout of the commit the Mac release of this version was cut from: the
-   version commit the Mac cut pushed to `main` (`app.commit` in the Mac release's manifest,
-   `kosmos-<v>-arm64.manifest.json`). Not main's tip a merge later, and not a commit of your own: the
+1. **Build** from a clean checkout of the commit the Mac release of this version was cut from:
+   exactly the commit `app.commit` names in the Mac release's manifest,
+   `kosmos-<v>-arm64.manifest.json`. That is usually the `v<ver> -- version` commit, but not always
+   (0.8.23's Mac was frozen 80 commits after it), so read the manifest and do not guess. Not main's
+   tip a merge later, and not a commit of your own: the
    signing command signs only a package built from exactly that commit, and a dirty tree is flagged
    in the zip's manifest, which `win-staging-verify.js` and the signing command both refuse. A
    Windows-only version, with no Mac release of that number, cannot be signed by the command today
@@ -113,8 +115,7 @@ sha256>`). If it was only put up and never signed, send nothing extra.
    commit already has a file for its number, so there is nothing to edit. The `"also"` list
    (`{"version":"0.7.16","also":["0.7.13"],...}`) is for a Windows number the file does not name,
    which means a commit of your own: see the Windows-only limit in step 1 before making one (an
-   uncommitted edit also makes the tree dirty). Add it even when an earlier Windows number already shows these highlights: the
-   board does not open the same words twice, and the check stays on. A hotfix with nothing
+   uncommitted edit also makes the tree dirty). A hotfix with nothing
    to announce: `KOSMOS_CUT_NO_WHATS_NEW=1 bash tools/build-kosmos-windows.sh`. A highlight tagged
    `"platforms": ["mac"]` is not shown on Windows (#5224); if every highlight is Mac-only, this
    build stops: tag one for Windows, or set `KOSMOS_CUT_NO_WHATS_NEW=1`.
@@ -221,7 +222,7 @@ sha256>`). If it was only put up and never signed, send nothing extra.
    `node tools/whats-new-pool.js build <the next cut's version>`, merged to main. Until then the next
    Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod), unless that Windows build
    showed no What's New and is the very next version after `lastProdWin` (kosmos#9779). Say on the release
-   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. The commit this build was made from is the Mac cut's version commit, already on origin's main BEFORE promoting: the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
+   thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. The commit this build was made from is the one the Mac release's manifest names, which must be on origin's main BEFORE promoting (the signing command refuses it otherwise): the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
 
 ## A check that "decided nothing" (#7951)
 

@@ -28,8 +28,8 @@ TWO MODES.
   manifest of a build that is already up. So, before the stage: the same checks on the zip, then
   ONLY kosmos-<v>-win-x64.zip, its .sha256 and the UNSIGNED manifest (checked against the zip,
   file for file) are uploaded and read back. latest-win-staging.json, latest-win.json and the
-  alias are never touched. It prints the version and the manifest's sha256 to send the key
-  holder, who uploads kosmos-<v>-win-x64.manifest.json.sig beside it (or sends the file: pass it
+  alias are never touched. It prints the version, the manifest's sha256 and the zip's to send the
+  signer on the release Mac (tools/win-manifest-sign.js), who uploads kosmos-<v>-win-x64.manifest.json.sig beside it (or sends the file: pass it
   to the stage with -Sig <path>). The stage then takes the .sig from -Sig, from beside the zip,
   or from the bucket, in that order.
 
@@ -1038,7 +1038,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'Staging') {
     $script:AfterNote = ''
     if ($FakeDir) { Say "TEST TRANSPORT, NOTHING PUBLISHED:" }
     Say "UP FOR SIGNING: version $Version, manifest $ManifestName sha256 $ManifestSha (zip sha256 $Sha). No pointer was touched."
-    Say "Send the key holder the version and the manifest sha256 above. They sign it with tools/lib/manifest-sign.js and upload $ManifestName.sig beside it (or send the file). Then stage:"
+    Say "Send the signer on the release Mac the version, the manifest sha256 and the zip sha256 above. They sign it with tools/win-manifest-sign.js (kosmos#3725) and send the $ManifestName.sig file, or upload it beside the zip. Then stage:"
     Say "  pwsh tools/windows/publish-r2.ps1 -Zip $Zip   [-Sig <the .sig file, if it was sent rather than uploaded>]"
     Unlock-Publish
     exit 0
