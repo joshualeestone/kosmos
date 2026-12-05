@@ -187,7 +187,7 @@ function resolveFrom(map, name) {
 function end(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) {
-    if (found.noPid) return { ok: false, because: 'it is running, but we could not find which program it is', noPid: true };   // kosmos#10029
+    if (found.noPid) return { ok: false, because: 'we could not find which program on this computer it is', noPid: true };   // kosmos#10029
     return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   }
   // Nothing owned is running under that name: the end state we wanted.
@@ -410,7 +410,7 @@ function* endSteps(name, opts) {
      byName as before. The test seam (setLive) still answers directly, as it does for end(). */
   const found = liveFn ? resolve(name, opts)
     : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
-  if (found.unknown) return found.noPid ? { ok: false, because: 'it is running, but we could not find which program it is', noPid: true }   // kosmos#10029
+  if (found.unknown) return found.noPid ? { ok: false, because: 'we could not find which program on this computer it is', noPid: true }   // kosmos#10029
     : { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
