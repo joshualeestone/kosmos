@@ -660,3 +660,32 @@ test('kosmos#9942: a link under the sandbox\'s home to a real sign-in place, mor
     assert.equal(roots.tmuxVerdict({ ...noSock, AGENT_WORKFORCE_TMUX_BIN: path.join(alone, 'faketmux') }, says).verdict, 'isolated', 'CONTROL: a stub alone in its folder');
   }
 });
+
+test('kosmos#9942: a link deep inside a sign-in place, a link to nothing, more sign-in files, a home in the config trees', { skip: WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const lin = (e) => roots.report(e, 'linux', { uid: 1000 });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realcred-'));   // stands in for the real login
+  fs.writeFileSync(path.join(outside, 'cred.json'), '{}');
+  fs.mkdirSync(path.join(sb.HOME, '.claude'), { recursive: true });
+  const deep = path.join(sb.HOME, '.claude', '.credentials.json');
+  fs.symlinkSync(path.join(outside, 'cred.json'), deep);
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + deep), 'a link to the real credentials inside .claude passed');
+  fs.unlinkSync(deep);
+  fs.symlinkSync(path.join(outside, 'not-yet.json'), deep);
+  const dang = lin(sb);
+  assert.ok(dang.unknown.some((x) => x.key === 'link:' + deep) && roots.exitCodeOf(dang) === 2, 'a link to nothing read Isolated');
+  fs.unlinkSync(deep);
+  fs.writeFileSync(path.join(sb.HOME, 'mine.json'), '{}');
+  fs.symlinkSync(path.join(sb.HOME, 'mine.json'), deep);
+  assert.equal(roots.exitCodeOf(lin(sb)), 0, 'CONTROL: a link that stays inside the sandbox flagged');
+  const codex = path.join(sb.HOME, 'codexhome'); fs.mkdirSync(codex);
+  fs.symlinkSync(path.join(outside, 'cred.json'), path.join(codex, 'auth.json'));
+  assert.ok(lin({ ...sb, CODEX_HOME: codex }).flagged.some((x) => x.key === 'link:' + path.join(codex, 'auth.json')), 'a link inside a sandbox CODEX_HOME passed');
+  for (const k of ['KUBECONFIG', 'AWS_SHARED_CREDENTIALS_FILE', 'NETRC', 'XDG_RUNTIME_DIR']) {
+    assert.ok(lin({ ...sb, [k]: path.join(outside, 'x') }).flagged.some((x) => x.key === 'set:' + k), k + ' outside the sandbox passed');
+  }
+  for (const k of ['AWS_ACCESS_KEY_ID', 'GIT_SSH_COMMAND', 'AWS_PROFILE']) assert.ok(lin({ ...sb, [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
+  const trees = lin({ ...sb, HOME: path.join(roots.accountProfile(), '.ssh') });
+  assert.ok(trees.flagged.some((x) => x.key === 'own:HOME'), 'a HOME inside the account\'s config trees passed: ' + JSON.stringify(trees.flagged.map((x) => x.key)));
+});

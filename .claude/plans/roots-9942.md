@@ -331,3 +331,31 @@ The BLOCKER reopens the loop; round 13 is a whole-branch read of these fixes.
   forwarding.
 - CONVENTION (accepted): the test base's garbled comment and duplicate deletes merged; the settings loop indented.
 - Live: product exit 1; no spawn, no write. Tests 36 pass.
+
+### PigeonPete's loop, round 13 (Sonnet, blind, whole branch): one BLOCKER, three WARNINGs, three NITs
+Round 14 is a whole-branch read of these fixes.
+- BLOCKER (measured): the link check went one level deep, so a real .claude folder holding a link to the real
+  .credentials.json (or .codex/auth.json, .config/gh/hosts.yml) read Isolated, and so did a link to nothing yet, which
+  the first sign-in writes through. Every sign-in place under the sandbox's homes, and every folder setting the sandbox
+  points inside itself, is now walked (depth 5, at most 20000 entries, else cannot tell); a link landing outside is
+  flagged, a link to nothing is cannot tell. Tests (deep link, dangling, a link inside a sandbox CODEX_HOME, a link
+  staying inside as the control); mutants (no recursion, dangling ignored, settings not walked) red.
+- WARNING (measured, accepted): more sign-in files judged by location (AWS_SHARED_CREDENTIALS_FILE, AWS_CONFIG_FILE,
+  KUBECONFIG, DOCKER_CONFIG, NETRC, NPM_CONFIG_USERCONFIG, GNUPGHOME, CLOUDSDK_CONFIG, GIT_CONFIG_SYSTEM, the XDG cache,
+  state and runtime folders) and more names flagged when set (GIT_SSH_COMMAND, GIT_ASKPASS, SSH_ASKPASS,
+  GIT_CONFIG_COUNT, AWS_PROFILE; names ending in KEY_ID). Tests; mutant red.
+- DECIDED (the class this keeps finding): no list of credential names is complete, and four rounds have each found more.
+  The header now says what Isolated does not cover: a sign-in a tool reads by a name not listed, and ssh's own lookup of
+  the account's ~/.ssh through the passwd entry (WARNING 3: no environment shows it; it is stated, not guessed).
+  Weakest premise: a tester reads the exit code, not the header. What would change it: a walk board that needs ssh, in
+  which case the tool should check the passwd home's ~/.ssh for keys and say cannot tell.
+- WARNING (measured, accepted): a HOME inside the account's config trees (HOME=~/.ssh) was trusted, because the trees
+  list lacked .ssh. The trees are now every sign-in place's top folder, and a moved HOME that is not trusted is flagged
+  like a sandbox folder. Test; mutant red.
+- NIT (accepted): the header said --probe-tmux asks the configured tmux; it also runs the real one, and hands the
+  configured program this environment. Stated.
+- NIT (accepted as documentation): the runners row uses the tool's own location (as engine/runners.js does); the header
+  now says so (declined as a code change in round 8).
+- NIT (declined): the "base kept no runner setting" assertion can fail: with the strip removed and CODEX_HOME set it is
+  red (round 11's mutant). The logger gaps are as rounds 11 and 12.
+- Live: product exit 1, no spawn, no write, 0.03 s. Tests 37 pass.
