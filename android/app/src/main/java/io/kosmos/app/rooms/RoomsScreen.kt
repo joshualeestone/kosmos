@@ -342,6 +342,7 @@ fun RoomScreen(
             val canPost = !sending && text.isNotBlank()
             TextButton(
                 onClick = {
+                    if (sending || text.isBlank()) return@TextButton   // a second tap before the frame redraws
                     if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
                     val words = text
                     text = ""

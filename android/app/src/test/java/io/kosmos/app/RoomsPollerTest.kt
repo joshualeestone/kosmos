@@ -73,6 +73,28 @@ class RoomsPollerTest {
         assertFalse("signed in again: the list is back and the hand-back over", Rooms.listAfterRead(signedIn, mac, projects("a"), 0L).handBack)
     }
 
+    @Test fun aPostAnsweredAfterTheComputerChangedLeavesTheNewOneAlone() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val job = launch { p.submit(mac, "website", "for the first computer") }
+        withTimeout(5_000) { while (p.boxes.value["website"]?.sending != true) yield() }
+        p.macIs("https://other.kosmosplus.com/")
+        gate.complete(reply(mapOf("error" to "it is quiet hours"), 403))
+        job.join()
+        assertNull("the words are never given back into the other computer's box", p.drafts.value["website"])
+        assertNull(p.returned.value["website"])
+        assertNull("and its box says nothing about a post it never made", p.boxes.value["website"])
+    }
+
+    @Test fun aPostThatThrowsNeverLeavesTheBoxSending() = runBlocking {
+        val p = RoomsPoller({ error("the cookie jar is updating") }, { "tok" }, sleep = { yield() })
+        p.submit(mac, "spring", "hello")
+        assertFalse(p.boxes.value["spring"]?.sending == true)
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
+        assertEquals("the words come back", "hello", p.drafts.value["spring"])
+    }
+
     @Test fun anotherComputerDropsTheRoomAndItsWords() {
         val p = RoomsPoller({ awaitCancellation() }, { "tok" })
         p.macIs(mac)

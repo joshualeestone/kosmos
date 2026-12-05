@@ -60,7 +60,7 @@ class RoomsPoller(
     private var reads = 0
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
-    /** Reads [mac]'s projects every [Rooms.pollEveryMs] until cancelled (the tab hidden, a room opened, the app away). */
+    /** Reads [mac]'s projects every [Rooms.pollEveryMs] until cancelled (the tab hidden, the board page over it, the app away). */
     suspend fun runList(mac: String) {
         macIs(mac)
         while (coroutineContext.isActive) {
@@ -72,6 +72,8 @@ class RoomsPoller(
     }
 
     private var forMac: String? = null
+    /** Moves on with every change of computer, so an answer for the one before never lands in this one's state. */
+    private var macGen = 0
 
     /**
      * The board moved to another computer: its open room, and its unsent words and box lines, belonged to the one before,
@@ -80,6 +82,7 @@ class RoomsPoller(
     fun macIs(mac: String?) {
         if (mac == null || mac == forMac) return
         if (forMac != null) {
+            macGen++
             _room.value = null
             _drafts.value = emptyMap()
             _boxes.value = emptyMap()
@@ -159,17 +162,19 @@ class RoomsPoller(
         val state = _room.value ?: return
         if (!Rooms.canLoadOlder(state)) return
         val cursor = state.older!!.cursor!!
+        val gen = macGen
         _room.value = state.copy(loadingOlder = true, olderFailed = false)
         var landed = false
         try {
             val reply = Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) }
+            if (gen != macGen) return   // another computer meanwhile: this page is not its room's
             val current = _room.value ?: return
             if (current.project != state.project) return
             _room.value = Rooms.olderAfterRead(current, cursor, reply, names)
             landed = true
         } finally {
             // Cancelled or failed on the way: never leave the room marked as loading, or it could not load again.
-            if (!landed) _room.value?.takeIf { it.project == state.project && it.loadingOlder }?.let { _room.value = it.copy(loadingOlder = false) }
+            if (!landed && gen == macGen) _room.value?.takeIf { it.project == state.project && it.loadingOlder }?.let { _room.value = it.copy(loadingOlder = false) }
         }
     }
 
@@ -179,17 +184,25 @@ class RoomsPoller(
      * never loses the answer.
      */
     suspend fun submit(mac: String, project: String, words: String) {
-        if (_boxes.value[project]?.sending == true) return
+        if (_boxes.value[project]?.sending == true || words.isBlank()) return
+        val gen = macGen
         setDraft(project, "")
         setBox(project, Box(sending = true))
         val result = try {
             post(mac, project, words)
         } catch (e: CancellationException) {
             // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back.
-            giveBack(project, words)
-            setBox(project, Box(line = Rooms.unsureLine))
+            if (gen == macGen) {
+                giveBack(project, words)
+                setBox(project, Box(line = Rooms.unsureLine))
+            }
             throw e
+        } catch (e: Exception) {
+            // Anything else on the way (the cookie jar mid-update, say): it cannot be told, never a box stuck sending.
+            Rooms.PostResult.Unsure
         }
+        // Another computer meanwhile: its boxes started empty, and these words were for the one before.
+        if (gen != macGen) return
         val line = when (result) {
             is Rooms.PostResult.Posted -> result.note
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
