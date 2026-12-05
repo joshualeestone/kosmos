@@ -3766,6 +3766,37 @@ const SCREENS = [
   } },
   /* kosmos#8628 (Josh, 11-17): the memory rings in My Agents (#8303), open and folded, with the readings stubbed by
      myAgentsRings so a ring in each band is on screen. */
+  /* kosmos#10115 (Josh 12-05): My Agents rows are picture, star, name, the working dots, then the unread bubble at the far
+     right; an unfilled star is dimmed. The status read is stubbed for this screen only: four agents working (a short
+     name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
+     the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
+     star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
+  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
+    await page.route('**/api/status*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET') return await r.fallback();
+        let resp;
+        try { resp = await fetchBoard(r); } catch { return await r.fallback(); }
+        const j = await resp.json().catch(() => null);
+        if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
+        const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
+        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
+        if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
+        if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
+        if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
+        return await r.fulfill({ response: resp, json: j });
+      } catch { await r.abort().catch(() => {}); }
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
+    await newLook(page);
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(600);
+  }, after: async (page, data) => {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
+  } },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },
