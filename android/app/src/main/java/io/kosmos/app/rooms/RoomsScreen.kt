@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -278,7 +279,13 @@ fun RoomScreen(
     // to scroll to). After a failure only Try again reads it.
     val nothingDrawn = state.rows != null && rows.isEmpty()
     LaunchedEffect(atTop, nothingDrawn, state.older?.cursor) {
-        if ((atTop || nothingDrawn) && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder()
+        if (!(atTop || nothingDrawn) || state.olderFailed || !Rooms.canLoadOlder(state)) return@LaunchedEffect
+        // A page that just landed moved the cursor before the list laid it out, so atTop may still describe the list
+        // without it: wait one frame and look again, so no page is read past what the screen needs.
+        withFrameNanos { }
+        val info = listState.layoutInfo
+        val stillTop = nothingDrawn || (info.visibleItemsInfo.isNotEmpty() && info.visibleItemsInfo.last().index == info.totalItemsCount - 1)
+        if (stillTop) onLoadOlder()
     }
 
     // A newer post arrived: a list keyed by id stays on the row it showed, so the new one would land out of sight.

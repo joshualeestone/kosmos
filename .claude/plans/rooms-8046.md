@@ -90,6 +90,10 @@ Mac. The plan's device list below is what still needs a phone.
 - Reaching the top of the room reads the earlier page (the reversed list's far end); the spinner there and Try again.
 - A room whose session ends while open closes back to the list, whose next read then hands to the board page (both
   after the 15 s grace for 401s that the Agents list has).
+- Signing in again on the board page after a hand-back, switching tab, then back to Projects: until the list's next
+  read clears its ended flag, a Projects press does not drive the board to its Projects section (deliberate: never a
+  press into the gate's sign-in page).
+- Reaching the top reads exactly the pages the screen needs (one frame's wait, then the layout checked again).
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address
