@@ -109,3 +109,26 @@ test('review 2: a file written at or after the start (a resumed conversation, a 
   fs.utimesSync(f, b, b);
   assert.equal(status.repliedSinceStart('resumed', 'resumed', START, ROOT), false, 'CONTROL: untouched since before the start');
 });
+
+/* Review 3 (W2): a stale registry entry names an OLD file while the session writes another. transcriptFor takes the
+   registry's pick first, so a newer transcript beside it must make the reading "cannot be told". */
+test('review 3: a stale registry pick with a newer transcript beside it cannot be told', () => {
+  session('staled', 'old-id.jsonl', [reply(START - 3600000)], 3600);
+  const reg = path.join(SB, 'config', 'agent-registry');
+  fs.mkdirSync(reg, { recursive: true });
+  fs.writeFileSync(path.join(reg, 'staled_0.0.json'), JSON.stringify({ session_name: 'staled', session_id: 'old-id' }));
+  assert.equal(status.repliedSinceStart('staled', 'staled', START, ROOT), false, 'CONTROL: the registry pick alone, nothing newer beside it');
+  const other = session('staled', 'current.jsonl', [prompt(START + 3000)], 1);
+  const t = (START + 3000) / 1000;
+  fs.utimesSync(other, t, t);
+  assert.equal(status.repliedSinceStart('staled', 'staled', START, ROOT), null);
+});
+
+/* Review 3 (W1): "unset" only when the ps text shows an environment at all. */
+test('review 3: rootFromPsEnv reads the folder, the default only with an environment shown, else null', () => {
+  const home = require('node:os').homedir();
+  assert.equal(status.rootFromPsEnv('123 claude --model m HOME=/Users/a PATH=/bin CLAUDE_CONFIG_DIR=/Users/a/.claude-account-b'), '/Users/a/.claude-account-b');
+  assert.equal(status.rootFromPsEnv('123 claude --model m HOME=/Users/a PATH=/bin'), path.join(home, '.claude'), 'unset, with the environment shown');
+  assert.equal(status.rootFromPsEnv('123 claude --model m'), null, 'no environment shown: unreadable, never the default');
+  assert.equal(status.rootFromPsEnv(''), null);
+});
