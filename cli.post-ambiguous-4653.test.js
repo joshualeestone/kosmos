@@ -89,7 +89,7 @@ test('#4653: post words that quote the field name print nothing extra', { skip: 
 
 test('kosmos#7246 slice 2: install/kosmos says when a post left members quiet, and prints a because on a placed post', { skip: SKIP_POSIX_SHELL }, async () => {
   const quiet = await postAgainst({ state: 'placed', outcomes: { mara: 'placed', april: 'quiet' } });
-  assert.match(quiet.stdout, /Posted to proj\. It reached only the members it addresses; the others can read it in the room\. To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all\./);
+  assert.match(quiet.stdout, /Posted to proj\. It reached only the members it addresses; the others can read it in the room\. To wake an agent, start with 'YourName -> Their Name:', @-name them, or use @all; to answer the person, write plainly\./);
   // state, then because, as the route sends them (the CLI reads because at that position only).
   const paused = await postAgainst({ state: 'placed', because: 'your post is in the room, but it woke no one', outcomes: { mara: 'quiet' } });
   assert.match(paused.stdout, /Note: your post is in the room, but it woke no one\./);
@@ -104,7 +104,7 @@ test('kosmos#7246 slice 2: install/kosmos says when a post left members quiet, a
 
 test('kosmos#7246 round 5: a post that woke no agent says so (kosmos#9938: and that the person can still read it), and a folded retry of a quiet post never says everyone has it', { skip: SKIP_POSIX_SHELL }, async () => {
   const none = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'quiet', april: 'quiet' } });
-  assert.match(none.stdout, /Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To reach someone/);
+  assert.match(none.stdout, /Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To wake an agent/);
   const dup = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
   assert.match(dup.stdout, /It reached only the members it addresses/);
   assert.doesNotMatch(dup.stdout, /Everyone on it has it waiting/, 'a folded quiet post claimed everyone has it');
@@ -158,7 +158,7 @@ test('kosmos#7414: a post the room could not record says it is not in the room a
 const UNMATCHED = 'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). Members you can address: @kano, Sub-Zero (@subzero), @mara. If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because \'<what you need>\'. The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';   // kosmos#8699, kosmos#9871: as the engine sends it with no About-you name saved
 test('kosmos#8566: a post addressed to a name no member has prints the verdict, then which name and the members to address', { skip: SKIP_POSIX_SHELL }, async () => {
   const out = await postAgainst({ state: 'placed', because: null, outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
-  assert.match(out.stdout, /It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To reach someone[^\n]*\n/);
+  assert.match(out.stdout, /It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To wake an agent[^\n]*\n/);
   assert.ok(out.stdout.split('\n').map((l) => l.trim()).includes(UNMATCHED), out.stdout);
 });
 
