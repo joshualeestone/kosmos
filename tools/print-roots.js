@@ -2,7 +2,7 @@
 'use strict';
 /**
  * kosmos#9942: print every folder a board started with THIS environment would read and write, and where each comes
- * from, so a tester can see that a throwaway board is truly separate (or where it is not) BEFORE starting anything.
+ * from, so a tester can see which of them a throwaway board shares with the real install BEFORE starting anything.
  *
  *   node tools/print-roots.js            (run it with exactly the environment the board will get)
  *   node tools/print-roots.js --json
@@ -213,7 +213,7 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   /* the board's OWN home (os.homedir(): USERPROFILE on Windows, HOME elsewhere), which it reads whatever
      AGENT_WORKFORCE_HOME says: the import scan (discover.defaultScanRoots) walks it, and the agents' Claude-folder
      fallback (create.agentClaudeRoot) can read ~/.claude under it. A sandbox that moves AGENT_WORKFORCE_HOME but leaves
-     this home real is not isolated. */
+     this home real shares it. */
   add('board-home', "the board's own home (the import scan and the Claude-folder fallback read it)", osHome,
     platform === 'win32' ? 'USERPROFILE' : 'HOME');
   /* on Windows the agents run as scheduled tasks, which carry NO environment. They get the board's folders only
@@ -557,7 +557,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      profile for the product's baseline. */
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
   /* a relative folder is read against whatever folder the board is started in, so it is
-     not decided here: it is unresolved, which is never isolated (dataRootFor already refuses one). */
+     not decided here: it is unresolved, which is always marked (dataRootFor already refuses one). */
   const pj = platform === 'win32' ? path.win32 : path.posix;
   const absolute = (rows) => rows.map((r) => (typeof r.value === 'string' && !/^unresolved \(/.test(r.value) && !pj.isAbsolute(r.value)
     ? { ...r, value: 'unresolved (a relative path, read against the folder the board starts in: ' + r.value + ')' } : r));
@@ -592,7 +592,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   let sandboxVerdict = null;
   let auditFailed = null;
   try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch (e) { sandboxVerdict = null; auditFailed = String(e && e.message || e); }
-  // A folder that could not be resolved is never counted as isolated: it cannot be told (exit 2).
+  // A folder that could not be resolved is marked cannot tell, never left quiet.
   const unresolved = (r) => /^unresolved \(/.test(String(r.value));
   const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
   // a sandbox folder set at, around or inside the real install is itself a real-install folder.
