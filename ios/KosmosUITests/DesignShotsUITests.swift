@@ -88,7 +88,10 @@ final class DesignShotsUITests: XCTestCase {
         for dark in [false, true] {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_FILESTATE": "loading"], dark: dark)
             let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Launch checklist.pdf'")).firstMatch
-            XCTAssertTrue(card.waitForExistence(timeout: 30), "the file's card is not in Cleo's chat, so this would be a shot of no file")
+            // The chat opens at its newest message and the file is in its first: on a short screen the card can be above
+            // the top, where this list has no row for it. One pull down brings the start of the chat on screen.
+            if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "the file's card is not in Cleo's chat, so this would be a shot of no file")
             // The card's name is the same in every state; only its spoken value says it is loading (ChatFiles: "Opening").
             let loading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Opening'"), object: card)
             XCTAssertEqual(XCTWaiter.wait(for: [loading], timeout: 10), .completed,
