@@ -66753,7 +66753,7 @@ async function changeProviderNow(say, how) {
     // the hello does not land.
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';
     const greet = restarted && (out.reached === undefined || out.reached === 'prompt');   // kosmos#9948: as changeModelNow
-    /* kosmos#9948 round 4: with no hello there is no pickup either (a pickup typed into a startup dialog would answer
+    /* kosmos#9948: with no hello there is no pickup either (a pickup typed into a startup dialog would answer
        it; the board refuses it there anyway), so the line says the handoff still has to be read. */
     const handoffLeft = (!greet && restarted && how && how.viaAlt)
       ? ' Its handoff is written: once it is at its prompt, ask it to read its newest handoff before anything else.' : '';

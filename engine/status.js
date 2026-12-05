@@ -2855,11 +2855,11 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
   /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
      the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
-     nothing (review rounds 4 and 6). Before the Bypass entry, whose words can be anywhere on screen. */
+     nothing. Before the Bypass entry, whose words can be anywhere on screen. */
   { re: /^Autocompact now defaults to .{1,24} tokens$/, selected: /^(?:Use|Keep) \S/, because: AUTOCOMPACT_BECAUSE },
   /* `family`: only for a dialog let in by its own answer rows (`No, exit` / `Yes, ...`), never by kosmos#9948's generic
      rule alone: its words match anywhere, and a `bypass permissions on` footer or an agent's own sentence above an
-     unknown notice would otherwise label it with a default that exits (review round 6). */
+     unknown notice would otherwise label it with a default that exits. */
   { family: true, re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
 ]);
 /* No "and the default answer exits" here: that is verified only for the LABELLED
@@ -5326,7 +5326,7 @@ function startupDialogIn(text) {
   return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
 }
 
-/* kosmos#9948 (review round 10): startupDialogIn, or a numbered menu (`❯ 1. ...`) on a screen with no input box (the
+/* kosmos#9948: startupDialogIn, or a numbered menu (`❯ 1. ...`) on a screen with no input box (the
    consent rule leaves numbered rows to drawsOptionMenu). ONE reading shared by the switch's watch and the typing
    refusal on a just-started card, so the two never disagree about a screen. { because, evidence } or null. */
 function startupMenuIn(text) {

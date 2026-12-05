@@ -2662,7 +2662,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
     if (status.importsDialogIn(fresh.text)) return importsSentence(card, sessionName);
     /* kosmos#9948: and any other startup dialog, read in the same capture: a switched or restarted agent stopped at a
        provider's first-run notice reads idle and never-turned exactly like this. */
-    const dialog = status.startupMenuIn(fresh.text);   // review round 10: a numbered startup menu too, as the switch's watch reads
+    const dialog = status.startupMenuIn(fresh.text);   // a numbered startup menu too, read as the switch's watch reads it
     return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still

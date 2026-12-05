@@ -319,7 +319,7 @@ test('kosmos#8618 route: a switch to Claude takes a model\'s full id as well as 
   assert.equal(store.readProfile(other).provider, 'google', 'a refused switch changed the provider');
 });
 
-/* kosmos#9948 (review round 9): the route's watch end to end, not only its source. The pane's pid and colour capture are
+/* kosmos#9948: the route's watch end to end, not only its source. The pane's pid and colour capture are
    injected (status seams); the budget is set past the 3 s steady window, so 'prompt' and 'dialog' are both reachable.
    CONTROL inside: a screen that never changes from the OLD pid reads 'unsure', never 'prompt'. */
 test('kosmos#9948: a switch onto Claude says where the new session got to (dialog, prompt, and the old pid never counts)', { skip: SKIP_FAKE_RUNNER }, async () => {
@@ -353,7 +353,7 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
     assert.match(r.body.because, /did not see it reach its prompt within 5 seconds/);
 
-    // CONTROL (round 12): a caller that does not ask for the watch (the iPhone app gives a request 15 s) is answered at
+    // CONTROL: a caller that does not ask for the watch (the iPhone app gives a request 15 s) is answered at
     // once with today's words and no `reached`, even with the notice on screen.
     const d = born('srv-sm-9948d'); await switchTo(d, { provider: 'google' });
     status.setPanePidRead((() => { let i = 0; return () => (i++ === 0 ? '100' : '200'); })());

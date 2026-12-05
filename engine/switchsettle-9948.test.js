@@ -147,7 +147,7 @@ test('a just-started idle card behind the notice: refused, nothing typed', async
   });
 });
 
-test('round 10: a just-started idle card behind a NUMBERED startup menu is refused too (as the watch reads it)', async () => {
+test('a just-started idle card behind a NUMBERED startup menu is refused too (as the watch reads it)', async () => {
   const numbered = AUTOCOMPACT.replace('  \u276f Use 400K', '  \u276f 1. Use 400K').replace('    Keep 1M', '    2. Keep 1M');
   await card(numbered, { neverTurned: true }, async (board, calls) => {
     const v = await chat.deliverAsync('casey', 'hello', board.agents);
@@ -246,7 +246,7 @@ test('the newest dialog names it: an answered auto-compact heading above a live 
   assert.equal(status.startupDialogIn(other).because, status.AUTOCOMPACT_BECAUSE);
 });
 
-test('round 6: words above an unknown notice do not lend it a label', () => {
+test('words above an unknown notice do not lend it a label', () => {
   const said = ['\u23fa I turned on bypass permissions for this repo.', '', '  Something new', '  \u276f Sounds good', '    Turn it off', '', '  Enter to confirm \u00b7 Esc to cancel'].join('\n');
   const got = status.startupDialogIn(said);
   assert.ok(got, 'premise: the unknown notice is still a dialog');
@@ -259,7 +259,7 @@ test('round 6: words above an unknown notice do not lend it a label', () => {
   assert.equal(status.startupDialogIn(AUTOCOMPACT).because, status.AUTOCOMPACT_BECAUSE);
 });
 
-test('round 7: a picker over a confirm footer waits on Enter (needs_you, intended); quoted output above the box does not', () => {
+test('a picker over a confirm footer waits on Enter (needs_you, intended); quoted output above the box does not', () => {
   const picker = ['  Select model', '  \u276f Default (recommended) \u2714', '    Opus 5.5', '', '  Enter to confirm \u00b7 Esc to exit'].join('\n');
   assert.ok(status.startupDialogIn(picker), 'a picker left open waits on Enter, so a message must not be typed into it');
   // CONTROL: the same rows quoted in the agent's output, with its live input box drawn below, are not a dialog.
@@ -289,7 +289,7 @@ test('no watch at all (another runner, a Windows agent) keeps the old words', ()
 /* The routes, from source: a dry-run board restarts nothing, so the server tests (server.switch-model-5429 and the
    provider ones) never reach the watch. Both switch routes read the pane BEFORE their restart, settle AFTER it, word
    the start with startWords, and send `reached` for the page. */
-test('round 12: the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
+test('the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const page = read('web/index.html');
   assert.match(page, /body: JSON\.stringify\(\{ model: want, watch: true \}\)/, 'the page\'s model switch does not ask for the watch');
@@ -315,7 +315,7 @@ test('both switch routes watch the new session and say where it got to', () => {
     assert.match(after, /\.\.\.\(settled \? \{ reached: settled\.at \} : \{\}\)/, `the ${why} switch does not send reached`);
     assert.doesNotMatch(after.slice(0, after.indexOf('switchsettle.startWords(settled)')), /will look idle until you say something/, `the ${why} switch still says it unconditionally`);
   }
-  // Round 8: the provider route's account-not-applied partial sends the watch's answer too, and words a non-prompt start from it.
+  // The provider route's account-not-applied partial sends the watch's answer too, and words a non-prompt start from it.
   const partial = src.indexOf('if (wrote.outcome === create.OUTCOME.PARTIAL) {');
   assert.ok(partial > 0, 'CONTROL: the partial branch was not found');
   const branch = src.slice(partial, src.indexOf('return;', partial));
