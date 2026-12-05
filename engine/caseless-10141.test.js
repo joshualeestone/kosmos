@@ -83,3 +83,16 @@ test('kosmos#10141 review 4: an old capital record (Leo) beside a live folder le
   assert.match(out.because, /^there is already a folder for an agent called leo/, out.because);
   assert.equal(remove.removedOtherCase('Leo'), null, 'removedOtherCase answered the exact name');
 });
+
+test('kosmos#10141 review 5: a live Leo (folder and startup job) answers leo with the other-capitals sentence, not "no folder"', () => {
+  const root = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(nodePath.join(root, 'Leo'), { recursive: true });
+  const plist = create.plistPath('Leo');
+  fs.mkdirSync(nodePath.dirname(plist), { recursive: true });
+  fs.writeFileSync(plist, '<plist/>');
+  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  fs.rmSync(nodePath.join(root, 'Leo'), { recursive: true, force: true });
+  fs.rmSync(plist, { force: true });
+  assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
+  assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/, out.because);
+});

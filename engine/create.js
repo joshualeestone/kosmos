@@ -6695,7 +6695,18 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasJob) {   // review 4: with no folder of its own (another case's folder is not this job's)
+  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
+  /* Review 5: before the job arm, which on a case-folding disk would find Leo's job for leo and call it a job with no
+     folder. */
+  if (otherCaseFolder && !ownFolder) {   // review 3: read from the listing, so any disk answers it
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `there is already an agent folder called ${otherCaseFolder}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  if (hasJob) {   // review 4/5: no folder at all (an other-case folder was answered above)
     /* #4918 review 31: on Linux no page lists a leftover unit (the roster reads .plist files), so the advice is the
        command that frees the name, as the loaded-unit-with-no-file refusal gives. Quoted: a named world's \x2b. */
     const lj = jobPlatform === 'linux' ? require('./linuxjob') : null;
@@ -6719,15 +6730,6 @@ function createAgentInner(opts) {
     };
   }
 
-  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
-  if (otherCaseFolder) {   // review 3: read from the listing, so any disk answers it
-    return {
-      outcome: OUTCOME.REFUSED,
-      because: `there is already an agent folder called ${otherCaseFolder}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
-      field: 'name', // #2606
-      steps,
-    };
-  }
   /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
      refusals (review 4: an old capital record beside a live leo must not answer for leo); its
      own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
