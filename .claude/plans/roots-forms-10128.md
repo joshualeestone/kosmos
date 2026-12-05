@@ -67,3 +67,14 @@ it red on the first spelling.
   so it fails in the safe direction; a tester can point the variable at the drive path instead.
 - [NIT] Two comments on one line, and the export layout. Fixed.
 - [NIT] winUnmapped runs on the landing path too. Accepted: correct, and the cost is negligible.
+
+#### Iteration 4: Round 4 (Opus, blind, whole branch)
+- No BLOCKER, no WARNING. Converged. Six of seven mutants red; no false alarm on the reviewer's list (wsl.localhost,
+  wsl$, E:\a$\b, remote UNC); posix paths unchanged.
+- [NIT] The SystemRoot mapping had no test (the seventh mutant stayed green). Fixed: one assertion.
+- [NIT] \??\C:\ was not mapped in winLocalForm though landing() reads it. Fixed: mapped to \\?\ first.
+- [NIT] Rarer loopback spellings (decimal or hex 127.0.0.1, a trailing dot on an address, IPv4-in-IPv6, a zone id)
+  are accepted. Not added: the comment now says "the common loopback spellings"; same class as this computer's name.
+- [NIT] The name check still reads links on the raw spelling on a Windows host; the answer is right because it maps
+  what comes back. Accepted.
+- [NIT] The test comment over the refusal list was inexact. Fixed.
