@@ -168,6 +168,15 @@ if [ -n "$_RT_NODE_SHARD" ]; then
     exit 2
   fi
 fi
+# kosmos#10135: which platform's share of the node files a shard runs (tools/node-macos-only.txt): linux or mac, only
+# with a node shard, as KOSMOS_SHELL_PLATFORM is for test:shell. Unset runs every node file. Read once and unset.
+_RT_NODE_PLATFORM="${KOSMOS_NODE_PLATFORM:-}"; unset KOSMOS_NODE_PLATFORM
+if [ -n "$_RT_NODE_PLATFORM" ]; then
+  if [ -z "$_RT_NODE_SHARD" ] || { [ "$_RT_NODE_PLATFORM" != linux ] && [ "$_RT_NODE_PLATFORM" != mac ]; }; then
+    echo "run-tests: KOSMOS_NODE_PLATFORM must be linux or mac and only with KOSMOS_NODE_SHARD (got platform '$_RT_NODE_PLATFORM', shard '$_RT_NODE_SHARD')" >&2
+    exit 2
+  fi
+fi
 # #7100: KOSMOS_SHELL_PARALLEL=<n> runs test:shell as n shards at once on this computer (1 to 8; 1 is shard 1 of 1,
 # the one-at-a-time run). Not with KOSMOS_SHELL_SHARD (that runs one shard; CI runs the others). Unset is
 # kosmos_shell_parallel_default: 4 on a plain local run, 1 in CI, a CI shard or platform share, or the cut-env
@@ -257,6 +266,9 @@ fi
 # time (test-support/file-summary-reporter.js), for comparing a Linux run with a Mac one. Same placement rule as above,
 # spec stays the stdout reporter, and not on Windows for the same reason (chunks would each rewrite the file).
 _RT_FILE_SUMMARY="${KOSMOS_TEST_FILE_SUMMARY:-}"
+# Unset at once, as the failing-files path is: a test that starts run-tests.sh itself would inherit it, remove the
+# file this run's node already holds open, and leave the run with no summary (measured: linux run 47577272065).
+unset KOSMOS_TEST_FILE_SUMMARY
 # Its own array, set once: the failing-files array above is pinned to one assignment (kosmos#9703), so nothing is
 # appended to it. Spec is named here only when that array did not already name it (node would print the suite twice).
 _rt_summary_args=()
@@ -1162,12 +1174,12 @@ fi
 # kosmos#9526: this job's share of the files just counted. An empty share refuses: with no files a bare node --test runs
 # every test file itself.
 if [ -n "$_RT_NODE_SHARD" ]; then
-  _rt_shard_list="$(printf '%s\n' "${KOSMOS_TEST_FILES[@]}" | node "$REPO/tools/node-shard.js" "${_RT_NODE_SHARD%/*}" "${_RT_NODE_SHARD#*/}")" \
-    || { echo "run-tests: could not work out node shard $_RT_NODE_SHARD" >&2; exit 2; }
+  _rt_shard_list="$(printf '%s\n' "${KOSMOS_TEST_FILES[@]}" | node "$REPO/tools/node-shard.js" "${_RT_NODE_SHARD%/*}" "${_RT_NODE_SHARD#*/}" ${_RT_NODE_PLATFORM:+"$_RT_NODE_PLATFORM"})" \
+    || { echo "run-tests: could not work out node shard $_RT_NODE_SHARD${_RT_NODE_PLATFORM:+ ($_RT_NODE_PLATFORM)}" >&2; exit 2; }
   KOSMOS_TEST_FILES=()
   while IFS= read -r _rt_f; do [ -n "$_rt_f" ] && KOSMOS_TEST_FILES+=("$_rt_f"); done <<< "$_rt_shard_list"
-  [ "${#KOSMOS_TEST_FILES[@]}" -gt 0 ] || { echo "run-tests: node shard $_RT_NODE_SHARD has no files" >&2; exit 2; }
-  echo "run-tests: node shard $_RT_NODE_SHARD: ${#KOSMOS_TEST_FILES[@]} of $_considered test files (kosmos#9526)" >&2
+  [ "${#KOSMOS_TEST_FILES[@]}" -gt 0 ] || { echo "run-tests: node shard $_RT_NODE_SHARD${_RT_NODE_PLATFORM:+ ($_RT_NODE_PLATFORM)} has no files" >&2; exit 2; }
+  echo "run-tests: node shard $_RT_NODE_SHARD${_RT_NODE_PLATFORM:+ ($_RT_NODE_PLATFORM share, tools/node-macos-only.txt, kosmos#10135)}: ${#KOSMOS_TEST_FILES[@]} of $_considered test files (kosmos#9526)" >&2
 fi
 
 # --- #3011: snapshot the real ~/Library/LaunchAgents before the suite runs ----

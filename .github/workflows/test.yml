@@ -106,6 +106,7 @@ jobs:
       mac_runner: ${{ steps.decide.outputs.mac_runner }}
       shell1_runner: ${{ steps.decide.outputs.shell1_runner }}
       shell2_runner: ${{ steps.decide.outputs.shell2_runner }}
+      suite_matrix: ${{ steps.decide.outputs.suite_matrix }}
     steps:
       # Full history without PAST file contents (only the checked-out tree's files download): the
       # decider diffs trees (--raw needs no blobs), and the one blob `git show` reads is fetched on
@@ -128,6 +129,8 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
           MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
+          # kosmos#10135: `on` runs a pull request's Mac-free node files on hosted ubuntu (see the end of this step).
+          NODE_SPLIT: ${{ vars.KOSMOS_CI_NODE_SPLIT }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
           # would run tests side by side, sharing tmux, ports and launchd), and (2) someone has read what each shell
@@ -195,6 +198,21 @@ jobs:
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
             echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2 and 2/2 count), so both shell shards stay on ubuntu-latest"
           fi
+          # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
+          # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
+          # the files tools/node-macos-only.txt lists run on a Mac, in one. Measured on #10135: under 3 percent of the
+          # node test files need a Mac, and the two self-hosted Macs had 105 jobs queued. A push to main is never
+          # split: every node file runs on a Mac there, so a file sorted into the wrong list is caught on main, and
+          # the release cut runs the whole suite on a Mac itself. The variable is the kill switch: anything but `on`,
+          # unset included, is the full Mac shape. No matrix printed (no node here, or an older tree) is that shape
+          # too: the suite job falls back to its own copy of it.
+          split=off
+          if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
+          m="$(node tools/ci-suite-matrix.js "$split" 2>/dev/null)" || m=""
+          case "$m" in
+            '['*']') echo "suite_matrix=$m" >> "$GITHUB_OUTPUT"; echo "node split: $split" ;;
+            *) echo "node split: no matrix printed, so the suite takes its full Mac shape" ;;
+          esac
 
   # #4317: the suite runs as parallel jobs, so no one job sits near its limit. On main the one job
   # took 24-28 min (the node part 517 s and test:shell 1,021 s when timed apart on this runner,
@@ -210,33 +228,18 @@ jobs:
     # #5488: !cancelled() so a failed or timed-out scope job still runs the suite (fail toward testing).
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.reuse == '' }}
-    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
+    name: suite (${{ matrix.part }}${{ matrix.node_platform == 'linux' && format(' linux {0}', matrix.node_shard) || (matrix.platform == 'mac' || matrix.node_platform == 'mac') && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one; one job was
-          # cut at 45 min on a hosted Mac. node_shard, not shard: shard is the shell shard's.
-          - part: node
-            shard: ''
-            node_shard: '1/3'
-          - part: node
-            shard: ''
-            node_shard: '2/3'
-          - part: node
-            shard: ''
-            node_shard: '3/3'
-          # #6791: the Linux-safe test:shell commands in two shards, and the macOS-only ones (tools/shell-macos-only.txt)
-          # in one job of their own. tools.shell-shard-4317.test.js pins this shape.
-          - part: shell
-            shard: '1/2'
-            platform: linux
-          - part: shell
-            shard: '2/2'
-            platform: linux
-          - part: shell
-            shard: '1/1'
-            platform: mac
+        # kosmos#10135: the list comes from scope (tools/ci-suite-matrix.js): the full shape below, or on a pull request
+        # with KOSMOS_CI_NODE_SPLIT `on` the split shape (node linux 1/3 to 3/3 on ubuntu, one node macOS job, the same
+        # shell jobs). The literal here is the full shape again, used when scope gave none (it failed or timed out):
+        # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one (one job was
+        # cut at 45 min on a hosted Mac; node_shard, not shard: shard is the shell shard's), and #6791: the Linux-safe
+        # test:shell commands in two shards and the macOS-only ones (tools/shell-macos-only.txt) in one job of their
+        # own. tools.shell-shard-4317.test.js and tools.node-platform-10135.test.js pin this literal to the generator.
+        include: ${{ fromJSON(needs.scope.outputs.suite_matrix || '[{"part":"node","shard":"","node_shard":"1/3","node_platform":""},{"part":"node","shard":"","node_shard":"2/3","node_platform":""},{"part":"node","shard":"","node_shard":"3/3","node_platform":""},{"part":"shell","shard":"1/2","platform":"linux"},{"part":"shell","shard":"2/2","platform":"linux"},{"part":"shell","shard":"1/1","platform":"mac"}]') }}
     # 🛑 The NODE part: macOS, NOT ubuntu. This is a macOS app's suite and it is not portable to
     # Linux: measured on ubuntu-latest, ~40 tests fail on platform assumptions the
     # product legitimately makes -- `/tmp` is a symlink on macOS but not on Linux,
@@ -263,7 +266,7 @@ jobs:
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could
@@ -385,6 +388,7 @@ jobs:
           KOSMOS_TEST_PART: ${{ matrix.part }}
           KOSMOS_SHELL_SHARD: ${{ matrix.shard }}
           KOSMOS_NODE_SHARD: ${{ matrix.node_shard }}
+          KOSMOS_NODE_PLATFORM: ${{ matrix.node_platform }}   # kosmos#10135: linux, mac, or empty for every node file
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
           # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
@@ -413,7 +417,7 @@ jobs:
           elapsed=$(( $(date +%s) - ${SUITE_T0:?the clock step did not run, so this job cannot say how close it came to its limit} ))
           limit=$(( SUITE_TIMEOUT_MIN * 60 ))
           pct=$(( elapsed * 100 / limit ))
-          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
+          name="${{ matrix.part }}${{ matrix.node_platform == 'linux' && format(' linux {0}', matrix.node_shard) || (matrix.platform == 'mac' || matrix.node_platform == 'mac') && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
           line="suite ($name): $((elapsed / 60))m $((elapsed % 60))s of ${SUITE_TIMEOUT_MIN} min (${pct}%)"
           echo "$line"
           if [ "$pct" -ge 70 ]; then
