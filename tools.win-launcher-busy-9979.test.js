@@ -72,7 +72,7 @@ test('#9979: a failed check of the window\'s own says "busy" only while RecoverB
 test('#9979: RecoverBoard changes the words once a look says it is not busy after all, or past the patience; and signs in once it proves', () => {
   const back = method('void RecoverBoard()');
   inOrder(back, ['KosmosLauncher.CheckBoardBeforeReuse(boardPort, KosmosLauncher.ReuseProofTimeoutMs)', 'recoveryInFlight = false;',
-    'stillStartingFor != null', '!KosmosLauncher.MayNavigateSignedIn(check) && !KosmosLauncher.ShowsStillStarting(check, stillStartingFor.ElapsedMilliseconds)',
+    'stillStartingFor != null', 'KosmosLauncher.StopsSayingBusy(check, stillStartingFor.ElapsedMilliseconds)',
     '{ StopSayingStillStarting(); return; }',
     'if (visit != boardVisit || !boardNotConfirmed || !recheckRefused || signingInAgain || !KosmosLauncher.MayNavigateSignedIn(check)) return;',
     'autoRecoveries++;', 'SignInAgain();'], 'RecoverBoard');
@@ -96,7 +96,7 @@ test('#9979: every refusal of the window\'s own passes the check that failed, an
 
 test('#9979: the busy page says what is true and what will happen, with no em dash; the refusal page is unchanged', () => {
   const busy = constText('StillStartingPage');
-  assert.match(busy, /Kosmos is busy \(starting, or just updated\) and has not answered this window yet\./);
+  assert.match(busy, /Kosmos is busy and has not answered this window yet\./);   // review 1: also shown for a stall mid-session
   assert.match(busy, /It shows here by itself as soon as it answers\./);
   assert.doesNotMatch(busy, /could not sign you in/, 'the busy page still says the sign-in failed');
   assert.doesNotMatch(busy, /\u2014|\\u2014/, 'an em dash');
@@ -114,6 +114,9 @@ class BusyProbe {
       Console.Write(c + ":");
       foreach (long ms in new long[] { 0, 46083, KosmosLauncher.StillStartingPatienceMs - 1, KosmosLauncher.StillStartingPatienceMs, -1 })
         Console.Write(KosmosLauncher.ShowsStillStarting(c, ms) ? "1" : "0");
+      Console.Write("|");
+      foreach (long ms in new long[] { 0, 46083, KosmosLauncher.StillStartingPatienceMs - 1, KosmosLauncher.StillStartingPatienceMs, -1 })
+        Console.Write(KosmosLauncher.StopsSayingBusy(c, ms) ? "1" : "0");
       Console.Write("\\n");
     }
     return 0;
@@ -132,14 +135,15 @@ test('#9979: the rule, over every way a check can come out and the patience\'s e
     assert.equal(built.status, 0, 'the probe did not compile: ' + built.stdout + built.stderr);
     const ran = spawnSync(out, [], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
     assert.equal(ran.status, 0, ran.stderr);
-    // at 0 ms | at the measured 46 s | just under the patience | at the patience | a negative time (never "busy")
+    // Each half: at 0 ms | at the measured 46 s | just under the patience | at the patience | a negative time.
+    // Left: shown as busy (ShowsStillStarting). Right: once busy, a later look ends the busy words (StopsSayingBusy).
     assert.equal(ran.stdout.replace(/\r/g, ''), [
-      'Proved:00000',
-      'NotEnforcing:00000',
-      'NoListener:00000',        // nothing on the port past the full check's wait: the refusal, as before
-      'NoAnswer:11100',          // held open: busy, until the patience runs out
-      'NotProven:00000',         // an answer that is not the proof: refused at once
-      'TokenUnreadable:00000',
+      'Proved:00000|00000',            // a proof signs in; it never changes the words
+      'NotEnforcing:00000|00000',
+      'NoListener:00000|00011',        // first: the refusal, as before; once busy, a board restarting stays busy to the patience (review 1)
+      'NoAnswer:11100|00011',          // held open: busy, until the patience runs out
+      'NotProven:00000|11111',         // an answer that is not the proof: refused at once, busy or not
+      'TokenUnreadable:00000|00011',   // a token held for a moment: busy to the patience
     ].join('\n') + '\n');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
