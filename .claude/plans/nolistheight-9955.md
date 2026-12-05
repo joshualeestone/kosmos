@@ -35,3 +35,7 @@ the logic tests pin the rule, and the app was compiled with the change.
 
 The two chat readers of diagViewport belong to the uikit and the lazy list, and only one is mounted (ChatView: the
 conversation body picks one).
+6. The board's count of blanks per build (ChatOpenCount): a showing closed while squeezed is excused, and the blank
+   clock starts again when a squeeze ends (squeezeEnded), so a squeeze is never counted as a blank, and a blank that
+   outlasts it by 3 s still is. "Keyboard up" is Board.keyboardCover: a will-show end frame on screen (below the
+   screen, a hardware keyboard with the software one hidden, covers nothing), as AttachMenu reads it.

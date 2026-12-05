@@ -6588,6 +6588,16 @@ do {
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rebuilt(now: t0 + 20)
     let rebuiltBlank = plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)
     check((rebuiltBlank?["closedBlank"] as? Bool) == true, "a rebuilt list that drew no row by close is blank")
+    // kosmos#9955: rows left as the keyboard squeezed the list (t0 + 2); the squeeze ended at t0 + 20.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 21)?["closedBlank"] as? Bool) == false, "a list closed 1 s after a squeeze ended is not a blank")
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 20)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)?["closedBlank"] as? Bool) == true, "CONTROL: still blank 4 s after the squeeze ended is a blank")
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeEnded(now: t0 + 20); plain.rows(empty: true, now: t0 + 30)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 30.1)?["closedBlank"] as? Bool) == false, "CONTROL: a squeeze ending with rows drawn starts no blank clock")
+    check(Board.keyboardCover(frameHeight: 309, frameMinY: 121, screenHeight: 430) == 309, "a keyboard on screen covers its height (Josh's landscape 309)")
+    check(Board.keyboardCover(frameHeight: 336, frameMinY: 430, screenHeight: 430) == 0 && Board.keyboardCover(frameHeight: 0, frameMinY: 100, screenHeight: 430) == 0,
+          "CONTROL: a frame below the screen (hardware keyboard) or with no height covers nothing")
     // kosmos#8221 slice 6: the list is named by the path, never the body, which stays the same three fields.
     let mac = URL(string: "http://127.0.0.1:7777")!
     let body: [String: Any] = ["app": "0.1.0 (53)", "rebuilds": 0, "closedBlank": false]

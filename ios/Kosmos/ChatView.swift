@@ -798,8 +798,8 @@ struct ChatView: View {
                 .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() } }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
-            // kosmos#9955: kept on screen or not, so a keyboard already up as the chat appears counts as squeezing its list.
-            diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+            // kosmos#9955: kept on screen or not, so a keyboard that rose while this chat was kept alive off screen counts.
+            diagKeyboard = CGFloat(Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))
             guard visible else { return }
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
@@ -1171,7 +1171,7 @@ struct ChatView: View {
                     kbSettleTick &+= 1
                     // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
                     // say "keep" for the chat on screen, as the handler below that acts on it requires.
-                    diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0   // kosmos#9955: on screen or not
+                    diagKeyboard = CGFloat(Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))   // kosmos#9955: on screen or not
                     guard visible else { keepNewestInView = false; return }
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
@@ -1490,6 +1490,7 @@ struct ChatView: View {
     // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
     // (a delayed re-check that met the squeeze returned without one).
     private func lookAfterSqueeze() {
+        openCount.squeezeEnded()   // the blank clock restarts
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if epoch == chatAt, visible, onScreen.isEmpty { diagTick &+= 1 } }
     }
@@ -1884,7 +1885,7 @@ struct ChatView: View {
         // The epoch this chat holds, not the client's now: a change not yet seen here means this count is another computer's.
         guard epoch == client.chatEpoch else { openCount.reset(); return }
         // A search with no matches, and unsent messages filling the screen, draw no rows either.
-        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)
+        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty) || squeezed   // kosmos#9955
         guard let body = openCount.finish(hasRows: !(thread?.rows.isEmpty ?? true), excused: excused, app: app) else { return }
         // kosmos#8221 slice 6: a UIKit-list showing goes to its own path and the board counts it apart from the lazy list's.
         // Its rows report through row() inside reused hosted cells; measured faithful 11-08 (plan uikitlist-s6-8221, step 1).

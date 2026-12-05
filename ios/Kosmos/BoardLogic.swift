@@ -1025,8 +1025,12 @@ enum Board {
         return true
     }
     // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): a list the keyboard leaves under 1 pt can show no row.
-    // "Keyboard up" is a will-show end frame above 0 pt; a hardware keyboard's shortcut bar counts too, so a list that collapses
-    // with one attached reads as squeezed (rare on iPhone, and the ring and the look after the squeeze still cover it).
+    // The height a will-show end frame takes from the screen: 0 for a frame that sits below it (a hardware keyboard with
+    // the software one hidden), as AttachMenu reads it. A shortcut bar still counts, so a list that collapses with one up
+    // is skipped until the keyboard goes down, when the look after the squeeze checks it.
+    static func keyboardCover(frameHeight: Double, frameMinY: Double, screenHeight: Double) -> Double {
+        frameHeight > 0 && frameMinY < screenHeight ? frameHeight : 0
+    }
     static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
     // The squeeze ending, by the list growing or the keyboard going down: the chat then looks at the list again.
     static func squeezeEnded(before: Bool, after: Bool) -> Bool { before && !after }
@@ -1112,6 +1116,9 @@ enum Board {
         func rows(empty: Bool, now: Date = Date()) {
             if !empty { blankSince = nil } else if blankSince == nil { blankSince = now }
         }
+        // kosmos#9955: a list the keyboard left no height drew no rows for that reason; its blank clock starts again when the
+        // squeeze ends, so only a blank that outlasts it by closedBlankAfter counts.
+        func squeezeEnded(now: Date = Date()) { if blankSince != nil { blankSince = now } }
         func reset() { shownAt = nil; blankSince = nil; rebuilds = 0 }
         // Ends the showing. nil when there is nothing to count: not shown, or a chat with no messages. excused: the caller
         // knows why no rows are drawn, so this is not a blank.

@@ -426,7 +426,7 @@ struct RoomView: View {
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         // Review 7: !visible is a room under its own info page (sent from the background), which no one can see go blank.
-        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
+        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty) || roomSqueezed   // kosmos#9955
         guard countEpoch == client.chatEpoch else { openCount.reset(); return }   // review 1: another computer's now
         guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
         let client = self.client, sentAt = countEpoch
@@ -935,7 +935,7 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
-            if roomSqueezed {   // kosmos#9955: the look after the squeeze checks it
+            if visible, roomSqueezed {   // kosmos#9955: the look after the squeeze checks it (off screen, roomBlankRebuilds declines)
                 if ChatView.diagRing.last?.contains("room: keyboard leaves the list no height") != true { ChatView.trace("room: keyboard leaves the list no height, not rebuilt") }
                 return
             }
@@ -1165,13 +1165,13 @@ struct RoomView: View {
                 if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }
             }
             // kosmos#9955: a squeeze ended (the keyboard went down, or the list grew back): one look at a room with no post drawn.
-            .onChange(of: roomSqueezeEnded) { _ in if roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) } }
+            .onChange(of: roomSqueezeEnded) { _ in openCount.squeezeEnded(); if roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) } }
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
                 keepNewestOnKeyboard = visible && holdAtEnd && !searchMode
-                roomKeyboardUp = ((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0) > 0   // kosmos#9955, as the chat reads it
+                roomKeyboardUp = Board.keyboardCover(frameHeight: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0), frameMinY: Double((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)) > 0   // kosmos#9955, as the chat reads it
                 #if DEBUG
                 // kosmos#7645 review 4: what decided it, so a lost newest post can be read from the trace (the Debug file only:
                 // ring false keeps it out of the shareable diagnostic, where it would push a scroll event out, review 5).
