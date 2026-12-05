@@ -61,6 +61,10 @@ changing now; it follows once that has merged.
 - A board the app was pointed at by a name other than plain 127.0.0.1 (the KOSMOS_URL override with localhost,
   say) gets no way through and is refused whole. Every use in the repo is 127.0.0.1.
 - A ws:// address on the board's own port is refused too. The page opens none today.
+- A board on port 80 would be refused its own page (the web view drops ":80" from the address and the rule that
+  lets the board through names its port). Not a configuration the app uses.
+- A page script that opens a new window to another local port from inside the person's click (window.open in a
+  click handler) is refused without a word. The board page makes no such call.
 
 ## Weakest premise
 

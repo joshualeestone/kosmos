@@ -7981,7 +7981,6 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                     row(!arrived("frame", "delegate"), "delegate alone: a frame's load to another port does not arrive")
                     row(!arrived("form", "delegate"), "delegate alone: a form posted into a frame does not arrive")
                     row(arrived("img", "delegate"), "CONTROL: an image still arrives there, so it is the rules that stop the rest below")
-                    // 3. The rules, put on a page that is already showing.
                     row(!browser.contains("/blank-delegate"), "a new window nobody clicked for, to another port, is not handed to the browser")
                     browser = []
                     // 3. The rules ALONE (the delegate's frame check is off for this arm), put on a page already showing.
