@@ -30933,10 +30933,10 @@ function macNoticeAppPresent() {
   try { const m = window.webkit && window.webkit.messageHandlers; return !!(m && (m.kosmosNotify || m.kosmosBadge)); } catch { return false; }
 }
 const MAC_NOTICE_STATE_WORDS = {
-  old: 'Kosmos on this Mac is an older version that cannot show notifications. Quit Kosmos and open it again; if this line is still here, update Kosmos under Updates.',
-  ask: 'macOS has not asked yet whether Kosmos may show notifications on this Mac.',
+  old: 'Kosmos on this computer is an older version that cannot show notifications. Quit Kosmos and open it again; if this line is still here, update Kosmos under Updates.',
+  ask: 'macOS has not asked yet whether Kosmos may show notifications on this computer.',
   quiet: 'macOS lets Kosmos notify, but its alerts are off or set to None, so nothing appears on screen.',
-  allowed: 'macOS shows notifications from Kosmos on this Mac.',
+  allowed: 'macOS shows notifications from Kosmos on this computer.',
 };
 function macNoticeStatePaint(state, on) {
   const line = document.getElementById('mn-state');
@@ -30968,9 +30968,9 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     if (typeof macNoticeStatePaint === 'function') macNoticeStatePaint(own || 'unknown', typeof on === 'boolean' ? on : null);
   });
 }
-for (const [id, msg] of [['mn-ask', { ask: 'permission' }], ['mn-open', { open: 'settings' }], ['mn-test', { test: true }]]) {
+for (const [id, said] of [['mn-ask', { ask: 'permission' }], ['mn-open', { open: 'settings' }], ['mn-test', { test: true }]]) {
   const b = document.getElementById(id);
-  if (b) b.addEventListener('click', () => { const h = macNoticeHandler(); if (h) try { h.postMessage(msg); } catch { /* the app answers or not; the box keeps its last state */ } });
+  if (b) b.addEventListener('click', () => { const h = macNoticeHandler(); if (h) try { h.postMessage(said); } catch { /* the app answers or not; the box keeps its last state */ } });
 }
 document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener('click', () => {
   const tog = document.getElementById('mn-toggle');
