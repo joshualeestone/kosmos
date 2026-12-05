@@ -14,9 +14,12 @@
  *      into a temp file while hashing it (capped in bytes and time; the temp file is deleted) and
  *      fetch its .sha256. The computed sha must equal the pointer's and the sidecar's. The zip's
  *      manifest.json must name the pointer's version and a clean source commit (the record's
- *      source_sha).
+ *      source_sha). kosmos#7890 `setup`: the installer staged with the build (setup-<version>.ps1 and its
+ *      .sha256 at the bucket's root, KOSMOS_WIN_SETUP_BASE for tests) must hash to the sha its sidecar names;
+ *      none staged passes as `none`. That sha is the record's setup_sha256.
  *   V2 (OPERATOR-ATTESTED in this slice): the Explorer unpack plus Z0-Z6, multiline and msg
- *      checks. Automating a second install beside the live Kosmos risks the box's logon tasks
+ *      checks, and (kosmos#7890) `installer`, run on fresh GitHub runners by win-setup-staged.yml, never here;
+ *      its answer is bound to the installer's sha with --for-setup-sha. Automating a second install beside the live Kosmos risks the box's logon tasks
  *      and engine-path, so a person runs them from the printed checklist and records each answer
  *      with --attest <id>=pass|fail. A check nobody attested is `not-run`, never `pass`. The
  *      answers name the build they were given on (--for-sha <sha256>, required with --attest),
@@ -33,7 +36,8 @@
  *   node tools/win-staging-verify.js                      # V1 now, and the V2 checklist
  *   node tools/win-staging-verify.js --yes --for-sha <the sha256 the checklist named> \
  *        --attest install=<pass|fail> --attest z-checks=<pass|fail> \
- *        --attest multiline=<pass|fail> --attest msg=<pass|fail>   # V1 again, then write the record
+ *        --for-setup-sha <the installer sha it named> --attest multiline=<pass|fail> --attest msg=<pass|fail> \
+ *        --attest installer=<pass|fail>                         # V1 again, then write the record
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -323,7 +327,8 @@ async function verifyStagedBuild({
     }
 
     const checked = { verdict: 'checked', pointer, pointerUrl, sourceSha: UNKNOWN_SOURCE, setupSha: 'none', checkResults: {} };
-    // kosmos#7890: the staged installer is checked whatever the zip's result, so a fail names every problem at once.
+    // kosmos#7890: the staged installer is checked whatever the zip's result. An answer that says nothing (408, 429,
+    // 5xx, a timeout) ends the run as cannot tell even when the zip has failed: no record is written, so run again.
     const setup = await checkStagedSetup({ setupBase, version: pointer.version, fetchImpl, caps, log });
     if (setup.transient) return { verdict: 'cannot-tell', reason: setup.transient };
     checked.checkResults.setup = { result: setup.result, detail: setup.detail };
@@ -368,7 +373,7 @@ async function checkStagedSetup({ setupBase, version, fetchImpl, caps, log }) {
   const side = await fetchWithCaps(`${url}.sha256`, { fetchImpl, maxBytes: caps.sidecarBytes, timeoutMs: caps.smallTimeoutMs, log });
   if (!side.ok && side.transient) return { transient: side.error };
   if (!script.ok && script.status === 404 && !side.ok && side.status === 404) {
-    return { result: 'pass', detail: `no ${name} was staged with this build, so setup.ps1 stays as it is at promote`, setupSha: 'none' };
+    return { result: 'pass', detail: `no ${name} was staged with this build (${url} and its .sha256 answer 404), so setup.ps1 stays as it is at promote`, setupSha: 'none' };
   }
   const fail = (why) => ({ result: 'fail', detail: why, setupSha: 'none' });
   if (!script.ok) return fail(script.error);
@@ -380,7 +385,7 @@ async function checkStagedSetup({ setupBase, version, fetchImpl, caps, log }) {
   if (!/^[0-9a-f]{64}$/.test(named)) return fail(`${url}.sha256 names no sha256 (${JSON.stringify((fields[0] || '').slice(0, 80))})`);
   if (fields[1] !== name) return fail(`${url}.sha256 names the file ${JSON.stringify(String(fields[1] || '').slice(0, 80))}, not ${name}`);
   if (named !== computed) return fail(`${name} hashes to ${computed}, not the ${named} its sidecar names`);
-  return { result: 'pass', detail: `${name} (${script.bytes.length} bytes) hashes to ${computed}, which its sidecar names`, setupSha: computed };
+  return { result: 'pass', detail: `${url} (${script.bytes.length} bytes) hashes to ${computed}, which its sidecar names`, setupSha: computed };
 }
 
 const OPERATOR_CHECK_IDS = recordSpec.REQUIRED_CHECKS.filter((check) => check.by === 'operator').map((check) => check.id);
@@ -435,12 +440,12 @@ function operatorChecklist({ base, pointer, setupSha = 'none' }) {
     ...(setupSha === 'none'
       ? [`  7. installer: no setup-${pointer.version}.ps1 was staged with this build (setup.ps1 stays as it is at promote),`,
         '     so there is no installer to run: attest installer=pass.']
-      : [`  7. installer (NOT on this box): gh workflow run win-setup-staged.yml --repo joshualeestone/kosmos -f version=${pointer.version} -f setup_sha=${setupSha}`,
+      : [`  7. installer (NOT on this box): gh workflow run win-setup-staged.yml --repo joshualeestone/kosmos -f version=${pointer.version} -f zip_sha=${pointer.sha256} -f setup_sha=${setupSha}`,
         `     It runs the staged setup-${pointer.version}.ps1 on two fresh Windows runners, as a file and through irm | iex,`,
         `     and checks ${pointer.version} installed and the board answered. Both jobs must pass; put the run's id in your notes.`]),
     'Then record each answer: replace every <pass|fail>. Nothing counts as passed unless you attest',
     'it, and --for-sha binds the answers to this build (a pointer that has moved since is refused):',
-    `  node tools/win-staging-verify.js --yes --for-sha ${pointer.sha256} ${OPERATOR_CHECK_IDS.map((id) => `--attest ${id}=<pass|fail>`).join(' ')}`,
+    `  node tools/win-staging-verify.js --yes --for-sha ${pointer.sha256} --for-setup-sha ${setupSha} ${OPERATOR_CHECK_IDS.map((id) => `--attest ${id}=<pass|fail>`).join(' ')}`,
   ].join('\n');
 }
 
@@ -512,10 +517,12 @@ function printSummary(out, verification, record) {
 }
 
 const USAGE = [
-  'usage: node tools/win-staging-verify.js [--yes] [--for-sha <sha256> --attest <check>=pass|fail ...] [--force-rewrite]',
+  'usage: node tools/win-staging-verify.js [--yes] [--for-sha <sha256> [--for-setup-sha <sha256|none>] --attest <check>=pass|fail ...] [--force-rewrite]',
   '  --attest needs --for-sha: the sha256 of the build the checks were run on (the checklist names it).',
+  '  --attest installer=... also needs --for-setup-sha: the installer sha the workflow ran (the checklist names it).',
   `  operator checks: ${OPERATOR_CHECK_IDS.join(', ')}`,
-  '  KOSMOS_RELEASE_BASE overrides the release base; KOSMOS_WIN_VERIFY_DIR the record directory.',
+  '  KOSMOS_RELEASE_BASE overrides the release base; KOSMOS_WIN_SETUP_BASE where setup-<version>.ps1 is read',
+  `  (default ${DEFAULT_SETUP_BASE}); KOSMOS_WIN_VERIFY_DIR the record directory.`,
 ].join('\n');
 
 async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, stdout = (line) => process.stdout.write(`${line}\n`), stderr = (line) => process.stderr.write(`${line}\n`), now = () => new Date(), tmpRoot = os.tmpdir(), caps = DEFAULT_CAPS, base = update.releaseBase() } = {}) {
@@ -526,6 +533,7 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
       attest: { type: 'string', multiple: true, default: [] },
       'force-rewrite': { type: 'boolean', default: false },
       'for-sha': { type: 'string' },
+      'for-setup-sha': { type: 'string' },
       help: { type: 'boolean', default: false },
     } }));
   } catch (error) {
@@ -547,6 +555,17 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
     return 3;
   }
 
+  // kosmos#7890: the installer answer counts only for the installer it was given on, as --for-sha does for the zip.
+  const forSetupSha = options['for-setup-sha'] === undefined ? null : String(options['for-setup-sha']).toLowerCase();
+  if (forSetupSha !== null && !recordSpec.SETUP_SHA256.test(forSetupSha)) {
+    stderr(`win-staging-verify: --for-setup-sha ${JSON.stringify(options['for-setup-sha'])} is not a sha256 (64 hex) or none\n${USAGE}`);
+    return 3;
+  }
+  if ('installer' in attestations && forSetupSha === null) {
+    stderr(`win-staging-verify: --attest installer needs --for-setup-sha <the installer sha the workflow ran, or none>; the checklist prints it.\n${USAGE}`);
+    return 3;
+  }
+
   const arch = env.KOSMOS_WIN_ARCH || DEFAULT_WINDOWS_ARCH;
   if (!WINDOWS_ARCH.test(arch)) { stderr(`win-staging-verify: KOSMOS_WIN_ARCH ${JSON.stringify(arch)} is not an arch like x64\n${USAGE}`); return 3; }
   const log = (line) => stderr(`win-staging-verify: ${line}`);
@@ -558,6 +577,11 @@ async function main(argv, { env = process.env, fetchImpl = globalThis.fetch, std
   }
   if (forSha !== null && verification.pointer.sha256 !== forSha) {
     stderr(`win-staging-verify: REFUSING - the staging pointer now names ${verification.pointer.version} (${verification.pointer.sha256}), not the build these answers are for (${forSha}). It moved after the checklist was run; run the checklist on the new build. No record was written.`);
+    return 3;
+  }
+
+  if (forSetupSha !== null && verification.setupSha !== forSetupSha) {
+    stderr(`win-staging-verify: REFUSING - the staged installer is now ${verification.setupSha}, not the ${forSetupSha} the installer answer is for. It was re-staged after the workflow ran: run the checklist's installer step again. Nothing was written.`);
     return 3;
   }
 

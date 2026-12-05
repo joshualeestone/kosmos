@@ -37,7 +37,7 @@ const SOURCE = 'f120a6e22a94359b073c93aab8cd04ffda975a54';
 const OPERATOR_IDS = spec.REQUIRED_CHECKS.filter((check) => check.by === 'operator').map((check) => check.id);
 const AUTOMATED_IDS = spec.REQUIRED_CHECKS.filter((check) => check.by === 'automated').map((check) => check.id);
 /** The answers for the build `sha` names: every operator check `result`, except `overrides`. */
-const attestFor = (sha, result, overrides = {}) => ['--for-sha', sha, ...OPERATOR_IDS.flatMap((id) => ['--attest', `${id}=${overrides[id] || result}`])];
+const attestFor = (sha, result, overrides = {}, setupSha = 'none') => ['--for-sha', sha, '--for-setup-sha', setupSha, ...OPERATOR_IDS.flatMap((id) => ['--attest', `${id}=${overrides[id] || result}`])];
 
 const TEST_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'win-staging-verify-test-')));
 test.after(() => fs.rmSync(TEST_ROOT, { recursive: true, force: true }));
@@ -674,6 +674,9 @@ test('#7890 V1 setup: half a pair, a mismatch, a sidecar naming another file, or
     ['other name', withSetup(release, { sidecar: `${sha256(SETUP_BYTES)}  setup.ps1\n` }), /names the file "setup\.ps1"/],
     ['no sha', withSetup(release, { sidecar: 'nonsense\n' }), /names no sha256/],
     ['empty', withSetup(release, { script: Buffer.alloc(0), sidecar: `${sha256('')}  ${SETUP_NAME}\n` }), /is empty/],
+    // Only a 404 for BOTH means none was staged: both refused (403) is a fail, never `none`.
+    ['both 403', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 }, [`/${SETUP_NAME}.sha256`]: { body: 'no', status: 403 } }, /answered HTTP 403/],
+    ['script 403', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 } }, /answered HTTP 403/],
   ];
   for (const [label, routes, why] of arms) {
     const result = await verifyAgainst(routes);
@@ -683,13 +686,16 @@ test('#7890 V1 setup: half a pair, a mismatch, a sidecar naming another file, or
   }
 });
 
-test('#7890 V1 setup: a 5xx for the script is cannot-tell, not a fail', async () => {
+test('#7890 V1 setup: a 5xx for the script or for its sidecar is cannot-tell, not a fail and not none', async () => {
   const release = stagedRelease(buildZip());
-  const routes = withSetup(release);
-  routes[`/${SETUP_NAME}`] = { body: 'busy', status: 503 };
-  const result = await verifyAgainst(routes);
-  assert.equal(result.verdict, 'cannot-tell');
-  assert.match(result.reason, /HTTP 503/);
+  const onScript = withSetup(release);
+  onScript[`/${SETUP_NAME}`] = { body: 'busy', status: 503 };
+  const onSidecar = { ...release.routes, [`/${SETUP_NAME}.sha256`]: { body: 'busy', status: 503 } };   // script 404
+  for (const [label, routes] of [['script', onScript], ['sidecar', onSidecar]]) {
+    const result = await verifyAgainst(routes);
+    assert.equal(result.verdict, 'cannot-tell', label);
+    assert.match(result.reason, /HTTP 503/, label);
+  }
 });
 
 test('#7890 the record carries setup_sha256, the checklist names the workflow with it, and the real gate passes it', async () => {
@@ -697,8 +703,18 @@ test('#7890 the record carries setup_sha256, the checklist names the workflow wi
   await withServer(withSetup(release), async (host) => {
     const env = isolatedEnv(host.base);
     const dry = await runWriter([], env);
-    assert.match(dry.stdout, new RegExp(`gh workflow run win-setup-staged\\.yml .* -f version=${VERSION.replace(/\./g, '\\.')} -f setup_sha=${sha256(SETUP_BYTES)}`));
-    const wrote = await runWriter(['--yes', ...attestFor(release.sha, 'pass')], env);
+    assert.match(dry.stdout, new RegExp(`gh workflow run win-setup-staged\\.yml .* -f version=${VERSION.replace(/\./g, '\\.')} -f zip_sha=${release.sha} -f setup_sha=${sha256(SETUP_BYTES)}`));
+    assert.match(dry.stdout, new RegExp(`--for-setup-sha ${sha256(SETUP_BYTES)}`), 'the record command binds the installer answer to its sha');
+    // An installer answer given on another installer (re-staged since) is refused, and nothing is written.
+    const stale = await runWriter(['--yes', ...attestFor(release.sha, 'pass', {}, 'e'.repeat(64))], env);
+    assert.equal(stale.status, 3, stale.out);
+    assert.match(stale.stderr, /the staged installer is now [0-9a-f]{64}, not the e{64}/);
+    assert.deepEqual(listDir(env.KOSMOS_WIN_VERIFY_DIR), []);
+    // An installer answer with no installer sha is a usage error.
+    const bare = await runWriter(['--yes', '--for-sha', release.sha, '--attest', 'installer=pass'], env);
+    assert.equal(bare.status, 3, bare.out);
+    assert.match(bare.stderr, /--attest installer needs --for-setup-sha/);
+    const wrote = await runWriter(['--yes', ...attestFor(release.sha, 'pass', {}, sha256(SETUP_BYTES))], env);
     assert.equal(wrote.status, 0, wrote.out);
     const record = readRecord(spec.recordPath(env, release.sha));
     assert.equal(record.setup_sha256, sha256(SETUP_BYTES));
@@ -733,5 +749,11 @@ test('#7890 win-setup-staged.yml runs only when started by hand', () => {
   const triggers = on[1].split('\n').filter((line) => /^  [a-z_]+:/.test(line)).map((line) => line.trim().replace(/:$/, ''));
   assert.deepEqual(triggers, ['workflow_dispatch']);
   assert.match(yml, /KOSMOS_UPDATE_CHANNEL: staging/);
-  assert.match(yml, /irm \$url \| iex/);
+  assert.match(yml, /\$s = irm \$env:SETUP_URL/);
+  assert.match(yml, /\$s \| iex/);
+  for (const input of ['version', 'zip_sha', 'setup_sha']) assert.match(yml, new RegExp(`\\n      ${input}:\\n`), `input ${input}`);
+  // Inputs reach the scripts only through env, never pasted into a run: block (a crafted input could run code).
+  const uses = yml.split('\n').filter((line) => line.includes('${{ inputs.'));
+  assert.equal(uses.length, 3, uses.join('\n'));
+  for (const line of uses) assert.match(line, /^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$/, line);
 });

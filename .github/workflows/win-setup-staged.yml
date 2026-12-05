@@ -1,6 +1,6 @@
 # kosmos#7890: the V2 `installer` check of tools/win-staging-verify.js. Runs the STAGED setup-<version>.ps1 (the
 # bucket's own copy, which -Promote turns into setup.ps1) on fresh Windows runners, as an Intune-style file and through
-# irm | iex, with the staging channel, and checks the staged version installed and the board answered. It runs only
+# irm | iex, with the staging channel, and checks the staged build installed and the board answered. It runs only
 # when someone starts it (the checklist prints the command), never on a push or a pull request, and it runs on
 # GitHub's runners because the release box has one Kosmos that the installer would replace.
 name: win-setup-staged
@@ -9,6 +9,9 @@ on:
     inputs:
       version:
         description: "The staged version (x.y.z), as the checklist names it"
+        required: true
+      zip_sha:
+        description: "The sha256 of the staged zip that V1 verified, as the checklist names it"
         required: true
       setup_sha:
         description: "The sha256 of setup-<version>.ps1 that V1 verified, as the checklist names it"
@@ -28,45 +31,66 @@ jobs:
       matrix:
         route: [file, iex]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       KOSMOS_UPDATE_CHANNEL: staging
       WANT_VERSION: ${{ inputs.version }}
+      WANT_ZIP_SHA: ${{ inputs.zip_sha }}
       WANT_SHA: ${{ inputs.setup_sha }}
       ROUTE: ${{ matrix.route }}
     steps:
-      - name: Check the inputs
+      - name: Check the inputs, and that staging still names the zip V1 verified
         shell: powershell
         run: |
-          if ($env:WANT_VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { "version '$env:WANT_VERSION' is not x.y.z"; exit 1 }
-          if ($env:WANT_SHA -notmatch '^[0-9a-f]{64}$') { "setup_sha is not a sha256 (64 lower-case hex)"; exit 1 }
+          if ($env:WANT_VERSION -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "version '$env:WANT_VERSION' is not x.y.z"; exit 1 }
+          if ($env:WANT_ZIP_SHA -cnotmatch '^[0-9a-f]{64}\z') { "zip_sha is not a sha256 (64 lower-case hex)"; exit 1 }
+          if ($env:WANT_SHA -cnotmatch '^[0-9a-f]{64}\z') { "setup_sha is not a sha256 (64 lower-case hex)"; exit 1 }
+          # setup.ps1 installs what this pointer names, so it must be the zip V1 verified.
+          $p = (Invoke-WebRequest -Uri 'https://installkosmos.com/dist/latest-win-staging.json' -UseBasicParsing).Content
+          if ($p -is [byte[]]) { $p = [Text.Encoding]::UTF8.GetString($p) }
+          $p = $p | ConvertFrom-Json
+          if ($p.version -cne $env:WANT_VERSION -or $p.sha256 -cne $env:WANT_ZIP_SHA) { "FAIL: staging now names $($p.version) $($p.sha256), not $($env:WANT_VERSION) $($env:WANT_ZIP_SHA)"; exit 1 }
+          "staging names $($p.version) $($p.sha256), the zip V1 verified"
       - name: Run the staged installer
         shell: powershell
         run: |
           $url = "https://dl.chaoskosmos.com/setup-$($env:WANT_VERSION).ps1"
-          $f = Join-Path $env:RUNNER_TEMP "setup-$($env:WANT_VERSION).ps1"
-          Invoke-WebRequest -Uri $url -OutFile $f -UseBasicParsing
-          $got = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-          if ($got -ne $env:WANT_SHA) { "FAIL: $url hashes to $got, not the $($env:WANT_SHA) V1 verified"; exit 1 }
-          "installer sha256 $got (the one V1 verified)"
           if ($env:ROUTE -eq 'file') {
+            $f = Join-Path $env:RUNNER_TEMP "setup-$($env:WANT_VERSION).ps1"
+            Invoke-WebRequest -Uri $url -OutFile $f -UseBasicParsing
+            $got = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            if ($got -cne $env:WANT_SHA) { "FAIL: $url hashes to $got, not the $($env:WANT_SHA) V1 verified"; exit 1 }
+            "installer sha256 $got (the one V1 verified)"
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
             if ($LASTEXITCODE -ne 0) { "FAIL: the installer run as a file exited $LASTEXITCODE"; exit 1 }
           } else {
-            # As a person runs it. setup-<version>.ps1 is create-only in the bucket (publish-r2.ps1 never replaces it),
-            # so this fetch is the bytes hashed above.
-            irm $url | iex
+            # As a person pastes it, in a child PowerShell (not this step's script file). The text irm returns is
+            # hashed before iex runs it, so the job runs exactly what V1 verified (setup.ps1 is ASCII, so its text
+            # and its bytes hash the same).
+            $child = @'
+          $s = irm $env:SETUP_URL
+          $got = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s))).Replace('-', '').ToLower()
+          if ($got -cne $env:WANT_SHA) { "FAIL: $env:SETUP_URL hashes to $got, not the $env:WANT_SHA V1 verified"; exit 1 }
+          "installer sha256 $got (the one V1 verified)"
+          $s | iex
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          '@
+            $env:SETUP_URL = $url
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $child
+            if ($LASTEXITCODE -ne 0) { "FAIL: irm | iex exited $LASTEXITCODE"; exit 1 }
           }
-      - name: Check the staged version installed and the board answers
+      - name: Check the staged build installed and the board answers
         shell: powershell
         run: |
           $ok = $false
-          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
-            try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:16180/' -UseBasicParsing -TimeoutSec 5; $ok = $r.StatusCode -eq 200 } catch { Start-Sleep -Seconds 5 }
+          $deadline = (Get-Date).AddMinutes(5)
+          while (-not $ok -and (Get-Date) -lt $deadline) {
+            try { $ok = (Invoke-WebRequest -Uri 'http://127.0.0.1:16180/' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { }
+            if (-not $ok) { Start-Sleep -Seconds 5 }
           }
-          if (-not $ok) { "FAIL: the board did not answer on 127.0.0.1:16180 within 5 minutes"; exit 1 }
+          if (-not $ok) { "FAIL: the board did not answer 200 on 127.0.0.1:16180 within 5 minutes"; exit 1 }
           $m = Join-Path $env:LOCALAPPDATA 'Programs\Kosmos\manifest.json'
           if (-not (Test-Path -LiteralPath $m)) { "FAIL: no installed manifest at $m"; exit 1 }
           $v = (Get-Content -LiteralPath $m -Raw | ConvertFrom-Json).version
-          if ($v -ne $env:WANT_VERSION) { "FAIL: installed $v, not the staged $($env:WANT_VERSION)"; exit 1 }
-          "PASS ($($env:ROUTE)): installed $v and the board answered"
+          if ($v -cne $env:WANT_VERSION) { "FAIL: installed $v, not the staged $($env:WANT_VERSION)"; exit 1 }
+          "PASS ($($env:ROUTE)): installed $v from the zip V1 verified, and the board answered"
