@@ -129,7 +129,6 @@ function samePath(a, b, platform = process.platform) {
 }
 
 function report(env = process.env, platform = process.platform) {
-  const sandboxed = SANDBOX_VARS.some((k) => env[k]);
   /* What the board's os.homedir() answers under `env` (USERPROFILE on Windows, HOME elsewhere), and the account's own
      profile for the product's baseline. */
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
@@ -139,14 +138,22 @@ function report(env = process.env, platform = process.platform) {
     const productValue = (real.find((x) => x.key === r.key) || {}).value;
     return { ...r, realInstall: samePath(r.value, productValue, platform) };
   });
+  /* Review 3: sandboxed when any AGENT_WORKFORCE_* is set OR any folder already differs from the product's (a sandbox
+     that moves only USERPROFILE, APPDATA or LOCALAPPDATA sets none of them, and its agents still use the real folders). */
+  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall);
   const notes = [];
   if (platform === 'win32') {
-    notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them.');
+    notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
     if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
   }
   let sandboxVerdict = null;
-  try { const a = require(path.join(ENGINE, 'sandbox')).audit(env); sandboxVerdict = a; } catch { sandboxVerdict = null; }
+  try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }
   const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
+  /* Review 3: the agents' terminal server (Mac/Linux): sandbox.audit's own verdict that tmux is not inert counts as a
+     shared real folder, so a sandbox on the real tmux server is never called isolated. */
+  if (sandboxed && platform !== 'win32' && sandboxVerdict && sandboxVerdict.tmuxInert === false) {
+    flagged.push({ key: 'tmux', label: 'the agents\' terminal server (tmux)', value: 'the real one', source: 'engine/sandbox.js audit: AGENT_WORKFORCE_TMUX_BIN is not a stub' });
+  }
   return { platform, sandboxed, rows, flagged, notes, sandboxAudit: sandboxVerdict };
 }
 
@@ -156,6 +163,7 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
     const flag = r.sandboxed && row.realInstall ? '   <-- the REAL install\'s' : '';
     write('  ' + row.label + ': ' + row.value + '  [' + row.source + ']' + flag);
   }
+  for (const f of r.flagged) if (!r.rows.includes(f)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- the REAL install\'s');
   for (const n of r.notes) write('  note: ' + n);
   if (r.sandboxed) {
     const n = r.flagged.length;

@@ -31,3 +31,11 @@ Tests: 8/8.
 - BLOCKER (fixed): Windows agents run as tasks with NO environment; they get the board's folders only through the roots file (DATA, PROJECTS, WORKERS, AGENT_WORKFORCE_HOME), written only when AGENT_WORKFORCE_DATA is set. The tool now lists the agents' own data, folders and projects as their tasks resolve them, and flags them; test with a no-DATA sandbox (all three flagged) and a full one (none).
 - BLOCKER (fixed): Mac/Linux agents' Claude folder is (AGENT_WORKFORCE_HOME, else HOME)/.claude; the board's CLAUDE_CONFIG_DIR is not passed to a default-account agent (plist/unit). Test (runs off Windows).
 Tests: 9 pass, 1 skipped on Windows (the Mac/Linux arm).
+
+## Review round 3 (blind)
+- BLOCKER (fixed): a sandbox that moves only USERPROFILE/APPDATA/LOCALAPPDATA (no AGENT_WORKFORCE_*) read as "the product's own" and exit 0, while its agents use the real folders. Now sandboxed = any AGENT_WORKFORCE_* OR any folder differing from the product's; test added (Windows).
+- WARNING (fixed): sandbox.audit's tmux verdict now counts: on Mac/Linux a sandbox without AGENT_WORKFORCE_TMUX_BIN is flagged (the real tmux server); test added (Mac/Linux, runs on Mac CI). The test helper's full sandbox now carries a tmux stub, as a whole sandbox has.
+- NIT (fixed): the Windows note warns that a sandbox agent with a real agent's name replaces that agent's task (default world).
+- NIT (open): no agent-side data/projects rows on Mac/Linux (their verdict follows the claude row's home).
+- Limit: the Mac/Linux arms cannot be simulated on Windows (the real baseline is the account's Windows profile); they are verified only on Mac/Linux CI.
+Tests on this box: 10 pass, 2 skipped (Mac/Linux arms).
