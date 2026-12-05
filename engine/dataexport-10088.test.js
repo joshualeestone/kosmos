@@ -142,9 +142,12 @@ test('#10088: a stop that arrives as an event (a timer, as the response\'s close
     fs.mkdirSync(many);
     // gzip magic: each is read and skipped by the scan, so nothing is written between them.
     for (let i = 0; i < 4000; i++) fs.writeFileSync(path.join(many, `f${i}.bin`), Buffer.from([0x1f, 0x8b, 8, 0, i & 255]));
-    let stop = false;
-    setTimeout(() => { stop = true; }, 0);
-    await assert.rejects(dataexport.writeExport(w.input, async () => {}, { aborted: () => stop }), /stopped/);
+    // The timer is armed when the loop first asks (the walk before it yields too, so a timer armed earlier would fire
+    // before the loop and prove nothing): only a loop that lets the event loop turn can see it.
+    let stop = false, armed = false, asked = 0;
+    const aborted = () => { asked += 1; if (!armed) { armed = true; setTimeout(() => { stop = true; }, 0); } return stop; };
+    await assert.rejects(dataexport.writeExport(w.input, async () => {}, { aborted }), /stopped/);
+    assert.ok(asked < 4000, `it stopped partway (asked ${asked} times), not at the end`);
     const { res } = await zipOf(w.input, { aborted: () => false });
     assert.ok(res.skipped >= 4000, 'CONTROL: unstopped, the run goes through every file');
   } finally { w.done(); }
