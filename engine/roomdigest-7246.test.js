@@ -175,3 +175,24 @@ test('#7246 review 3: a digest time that cannot be written to disk still holds t
     assert.equal(typed.length, 2, 'the next digest did not come after the hour');
   } finally { fs.rmSync(file, { recursive: true, force: true }); }
 });
+
+/* kosmos#9486 slice 12: the board's minute sweep takes the digest's snapshot only when roomhold.anyHeld() says some
+   member holds a post. That is safe only if a digest can tell nothing while none is held, which is pinned here. */
+test('kosmos#9486 slice 12: with no post held a due digest tells nothing; with one held, anyHeld is true and it is told', async () => {
+  const { typed, deliver } = harness();
+  const board = fleet.install([fleet.agent('kay', { state: 'idle' })]);
+  try {
+    const report = { found: true, state: 'idle', by: 'auto', at: new Date(T0).toISOString() };
+    const opts = { readReport: () => report, now: T0, decayMs: 15 * MIN, deliver, DELIVERY: D, shownOf: () => 'Big Room',
+      modeOf: () => 'digest', addressable: () => ({ ok: true }) };
+    for (const p of roomhold.heldProjects('kay')) roomhold.take('kay', p);
+    if (roomhold.anyHeld()) for (const f of fs.readdirSync(roomhold.dir())) if (/^[a-z0-9_-]+\.json$/.test(f)) fs.rmSync(path.join(roomhold.dir(), f));
+    assert.equal(roomhold.anyHeld(), false, 'CONTROL: nothing is held');
+    assert.deepEqual(await roomhold.flushDigests(board.agents, opts), [], 'a digest was made with no post held');
+    assert.equal(typed.length, 0);
+    roomhold.hold('kay', 'big', 'm1');
+    assert.equal(roomhold.anyHeld(), true, 'a post held for a digest is not seen by the gate');
+    const done = await roomhold.flushDigests(board.agents, opts);
+    assert.deepEqual(done.map((d) => [d.name, d.projectId]), [['kay', 'big']], 'CONTROL: with a post held, the due digest is told');
+  } finally { board.restore(); }
+});

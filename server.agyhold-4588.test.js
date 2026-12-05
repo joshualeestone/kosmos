@@ -387,3 +387,13 @@ test('kosmos#9486: the minute sweep takes flushReleased\'s snapshot only when a 
   assert.match(CODE.slice(gate, at), /^if \(!roomhold\.anyHeld\(\)\) throw null;[^\n]*\n\s*const r = safeRoster\(\);\s*$/, 'something sits between the gate and the snapshot');
   assert.match(CODE.slice(gate - 40, gate), /try \{\s*$/, 'the check is outside the try');
 });
+
+test('kosmos#9486 slice 12: the minute sweep takes flushDigests\' snapshot only when a member holds a post', () => {
+  const at = CODE.indexOf('roomhold.flushDigests(r, {');
+  assert.ok(at > 0, 'CONTROL: the digest flush was not found');
+  const gate = CODE.lastIndexOf('if (!roomhold.anyHeld()) throw null;', at);
+  assert.ok(gate > -1 && at - gate < 200, 'the digest snapshot is not behind roomhold.anyHeld()');
+  assert.match(CODE.slice(gate, at), /^if \(!roomhold\.anyHeld\(\)\) throw null;[^\n]*\n\s*const r = safeRoster\(\);\s*$/, 'something sits between the gate and the snapshot');
+  assert.match(CODE.slice(gate - 40, gate), /try \{\s*$/, 'the check is outside the try');
+  assert.equal((CODE.match(/if \(!roomhold\.anyHeld\(\)\) throw null;/g) || []).length, 2, 'CONTROL: one gate each for flushReleased and flushDigests');
+});

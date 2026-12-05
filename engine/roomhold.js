@@ -749,8 +749,9 @@ async function flushDigests(roster, { readReport, now, decayMs, deliver, shownOf
   return out;
 }
 
-/* kosmos#9486: does any member hold a post at all? flushReleased tells nothing unless one does (every path starts from
-   heldIn), so the board's minute sweep asks this first and takes its whole-board snapshot only then. A held file is
+/* kosmos#9486: does any member hold a post at all? flushReleased and flushDigests tell nothing unless one does (every
+   path starts from heldIn or heldProjects), so the board's minute sweep asks this first and takes each of their
+   whole-board snapshots only then. A held file is
    `<safeKey>.json`, and safeKey strips dots, so the `.told.json` files are never counted. Read the same way
    heldProjects reads them. A directory that cannot be listed (other than missing) answers true: the sweep then reads,
    as it always did. While nothing is held, the tidying flushReleased does on the way (stale .cap / .paused notes, the

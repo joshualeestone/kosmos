@@ -32477,7 +32477,10 @@ function start(port = PORT) {
           }).catch(() => { /* the posts stay held for the next minute */ });
         } catch { /* the posts stay held for the next minute */ }
         /* #7246: a big room's hourly digest, for members not in a turn (engine/roomhold.js flushDigests). */
+        /* kosmos#9486: only when a member holds a post (roomhold.anyHeld), as for flushReleased above: a digest is made
+           of held posts (every path starts from heldProjects), so with none it tells nothing and the snapshot is wasted. */
         try {
+          if (!roomhold.anyHeld()) throw null;   // nothing held: no snapshot (the catch below is the skip)
           const r = safeRoster();
           roomhold.flushDigests(r, {
             readReport: (n) => selfreport.read(n), now: Date.now(), decayMs: require('./engine/status').REPORT_WORKING_DECAY_MS,
