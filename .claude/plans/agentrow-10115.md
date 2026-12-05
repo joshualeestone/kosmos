@@ -42,7 +42,8 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   1.8), dark at 40% (2 red), no hover rule (4 red). NIT 1 comment numbers aligned; NIT 2 margin-inline; NIT 3 (dot
   color in dark) left for the design reviewer.
 - 12-05 12:55 Josh asked for flat rows (edge to edge, no rounding, no gaps). Rounded since f19928ce65 (11-09, #8303).
-  Shots of both sets plus an 11-09 BEFORE are in the folder; the CSS waits for his pick.
+  Shots of both sets plus an 11-09 BEFORE are in the folder. Decided FLAT (Splinter 15:11, on Josh's 12:55 words; commit
+  b0e3b97e1f, rounded is one revert of it).
 - Round 2 (opus, blind, whole branch): no BLOCKER. W1 a "99+" bubble covered the dots by 3px: the bubble room is 40px
   and the check's working row carries 150 unread. W2 the star's touch area took clicks on the role line and 10px into
   the row above: inset -4px all round, and a hit test pins both. W3 two "dimmed" assertions compared one color written
@@ -86,5 +87,16 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   3.14, as measured: fixed. NIT 2 the shot screen's comment said four agents working, three are: fixed. NIT 3 a
   needs-you row's red wash is not in the measurement: it passes today (3.58 to 3.76:1 by the reviewer's probe); left.
   NIT 4 the dark dots in My Agents are brighter than the Working pill's dots beside them: for the design reviewer.
-- Open before the PR: Josh's pick between rounded and flat rows. If he picks flat, the flat style moves from the shot
-  tool into index.html, which is a change to what is drawn, so it gets a review round and fresh shots of its own.
+- Flat is in index.html (b0e3b97e1f): the list loses its side padding, rows are square with 16px sides, and a 1px
+  --k-rule hairline separates adjacent rows (Josh: "weren't supposed to all be touching"). Mona: yes, as shot; in light
+  the hairline between two working rows nearly vanishes into the green, accepted. Fresh shots taken; round 7 below.
+
+#### Iteration 7: Round 7 (Opus, blind, whole branch, after the flat commit)
+- [WARNING] Dark .lrow:hover and .lrow.attn (shared rules, specificity 0,4,0) recoloured one row's top divider only. Fixed: a (0,5,0) rule keeps the divider on hover, attn, working and current rows; it sets the whole top border, so the consolidated layout's `.lrow.attn { border: 0 }` cannot drop it either.
+- [WARNING] The working pulse reaches 1px past a row; with the list's side padding gone, an always-shown scrollbar would appear sideways. Fixed: overflow-x: hidden on the list.
+- [NIT] The plan still said the CSS waited for a pick. Fixed (this section).
+- [NIT] No browser check pins the flat rows. Not added: a browser check needs its own gated run, and the shots plus Mona's review cover it now; recorded here as the open gap.
+- [NIT] Header 12px against rows 16px. Fixed: the header uses 16px.
+- [NIT] The open agent's outline meets the column border and the divider (2px edges). Accepted, as shot and reviewed.
+- [NIT] The unread bubble sat 4px from the edge. Moved to 8px.
+- [NIT] Dark: the open agent's fill is darker than other working rows (earlier commit). Accepted; it marks the open agent.
