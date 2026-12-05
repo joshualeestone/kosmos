@@ -35,9 +35,9 @@ test('readProcess: launcher resolved through its link against the mapped binary'
   assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude\n', lsof: lsof.replace('2.1.336', '2.1.337') }), real), null, 'CONTROL: current');
   assert.equal(await cu.readProcess('123', run({ ps: '-zsh\n', lsof }), real), null, 'a shell is not read');
   assert.equal(await cu.readProcess('123', run({ ps: '/bin/zsh\n', lsof }), real), null, 'a launcher that is not a version says nothing');
-  assert.equal(await cu.readProcess('123', async () => ({ ran: true, status: 1, out: '' }), real), null, 'a process gone says nothing');
+  assert.equal(await cu.readProcess('123', async () => ({ ran: true, status: 1, out: '' }), real), undefined, 'a process ps could not read is unread (asked again sooner), not "nothing waiting"');
   assert.equal(await cu.readProcess('12;3', run({ ps: '/Users/x/.local/bin/claude', lsof }), real), null, 'not a pid');
-  assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude', lsof }), () => { throw new Error('ENOENT'); }), null, 'an unresolvable launcher');
+  assert.equal(await cu.readProcess('123', run({ ps: '/Users/x/.local/bin/claude', lsof }), () => { throw new Error('ENOENT'); }), undefined, 'an unresolvable launcher is unread (asked again sooner)');
 });
 
 test('readProcess asks ps and lsof by their macOS paths with the arguments that print the launcher and the mapped binary', async () => {
