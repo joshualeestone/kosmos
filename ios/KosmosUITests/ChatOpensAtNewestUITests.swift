@@ -173,10 +173,10 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         // kosmos#7817, 12-04 on iOS 26.5 (17e): the sent message is the four pieces typed, 12 lines, taller than the room
         // between the bar and the box once "Dana is working" sits under it, so its top is under the bar by design (the
         // screenshot shows the chat at its newest). Asked instead: its bottom on screen just above the box, with no more
-        // than the working row and the time between them.
+        // than the working row and the time between them (measured 62 pt on the UIKit arm, 12-05; 90 allows for that row).
         let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
         print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY))")
-        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40 && boxTop - g.maxY <= 120,
+        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40 && boxTop - g.maxY <= 90,
                       "the sent message's end is not on screen just above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
     }
 }
