@@ -4454,7 +4454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         // kosmos#10049: "Open Link" on a link with no new window arrives here, not as a new window. It is this
         // navigation; the menu pick must not stay on for a new window the page asks for next (review 4, measured).
-        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame != nil {
+        // A page's own click() (no button) does not end it: that would let the page cancel the person's pick.
+        if navigationAction.navigationType == .linkActivated, navigationAction.buttonNumber != 0, navigationAction.targetFrame != nil {
             (webView as? KosmosWKWebView)?.personPickedOpenLinkUntil = .distantPast
         }
         /* #5167: a download the page asked for (`<a download>`: #4930's attachments, #5165's Files lists
@@ -5819,7 +5820,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         // kosmos#10049: read and ended here, before any return below, so one pick is one window on every path.
-        let pickedFromMenu = ((webView as? KosmosWKWebView)?.personPickedOpenLinkUntil ?? .distantPast) > Date()
+        // The menu's own new window arrives as "other"; a page's form or click arrives as a form or a link (measured),
+        // so a pick that opened nothing (a link that goes nowhere) cannot be ridden by what the page asks for next.
+        let pickedFromMenu = navigationAction.navigationType == .other
+            && ((webView as? KosmosWKWebView)?.personPickedOpenLinkUntil ?? .distantPast) > Date()
         (webView as? KosmosWKWebView)?.personPickedOpenLinkUntil = .distantPast   // one pick, one window
         guard let url = navigationAction.request.url else {
             logLine("createWebViewWith: a target=_blank navigation carried no URL")
@@ -8060,8 +8064,8 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     /// A real right-click on a link to the other port that fills the top of the page, picking `item` from the menu.
-    func menuPick(_ name: String, item: String, blank: Bool = true, then: @escaping () -> Void) {
-        let o = "http://127.0.0.1:\(ports["other"] ?? 0)/\(name)"
+    func menuPick(_ name: String, item: String, blank: Bool = true, href: String? = nil, tries: Int = 60, then: @escaping () -> Void) {
+        let o = href ?? "http://127.0.0.1:\(ports["other"] ?? 0)/\(name)"
         let make = "var a=document.createElement('a');a.href='\(o)';a.textContent='XXXXXXXX';" + (blank ? "a.target='_blank';" : "") + "var old=document.getElementById('mp');if(old)old.remove();a.id='mp';a.style.cssText='position:fixed;left:0;top:0;width:400px;height:200px;display:block;background:#ccc;z-index:9';document.body.appendChild(a);1"
         win.makeFirstResponder(web)
         web.evaluateJavaScript(make) { _, _ in
@@ -8076,7 +8080,7 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                 if tries == 0 || browser.contains("/\(name)") { KosmosWKWebView.menuPickForSelftest = nil; then(); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries - 1) }
             }
-            poll(60)
+            poll(tries)
         }
     }
     /// Fires the page's loads tagged `tag`, waits for `settled` (something this arm expects to arrive) and then two
@@ -8096,7 +8100,7 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     func finish() {
-        let expected = 46   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none, 1 from another page, 7 links
+        let expected = 47   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none, 1 from another page, 8 links
         if ran != expected { print("\nlocalload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
         if bad > 0 { print("\nlocalload-check: \(bad) row(s) wrong"); exit(1) }
         print("\nlocalload-check: all good (\(ran) rows)"); exit(0)
@@ -8174,7 +8178,15 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                                                                                             web.evaluateJavaScript(ride) { _, _ in
                                                                                                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                                                                                                     row(!browser.contains("/ride"), "and a new window the page asks for right after that pick is not")
-                                                                                                    finish()
+                                                                                                    // A pick that opens nothing (the link goes nowhere) is still on 0.3 s later.
+                                                                                                    menuPick("menu-nowhere", item: "WKMenuItemIdentifierOpenLink", blank: false, href: "javascript:void(0)", tries: 3) {
+                                                                                                        web.evaluateJavaScript(ride.replacingOccurrences(of: "/ride", with: "/second-ride")) { _, _ in
+                                                                                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                                                                                                row(!browser.contains("/second-ride"), "nor one it asks for after a pick that opened nothing")
+                                                                                                                finish()
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
                                                                                                 }
                                                                                             }
                                                                                         }
