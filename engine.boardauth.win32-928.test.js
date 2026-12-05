@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope');
 /* relay#928: the token check on Windows. engine/boardauth.js tokenEnforced() checks the board token on every Windows
    board, a fully sandboxed one included; only the Windows test runners' sentence (TEST_TOKEN_OFF) turns it off there,
    and only on a fully sandboxed board. Off Windows the rule is enforced() as before.
