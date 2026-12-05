@@ -246,7 +246,7 @@ test('#10088: a file over MAX_FILE never counts against what one zip holds (it i
 
 function stubWorker(dir, body) {
   const f = path.join(dir, `stub-${Math.random().toString(16).slice(2)}.js`);
-  fs.writeFileSync(f, `'use strict';\nconst { parentPort } = require('node:worker_threads');\n${body}\n`);
+  fs.writeFileSync(f, `'use strict';\nconst { parentPort } = require('node:worker_threads');\nparentPort.postMessage({ ready: true });\n${body}\n`);
   return f;
 }
 
@@ -271,5 +271,36 @@ test('#10088: a worker that dies mid-file fails closed for that file, and never 
     assert.deepEqual(scanned, [], 'nothing was scanned on this thread');
     assert.ok(!files.has('Kosmos/workers/ada/notes.md'));
     assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /notes\.md: it could not be checked/);
+  } finally { w.done(); }
+});
+
+test('#10088: a worker that errors (as an out-of-memory one does) never hands later files to this thread', async () => {
+  const w = world();
+  try {
+    const throws = stubWorker(w.root, "parentPort.on('message', () => { throw new Error('as an OOM'); });");
+    const scanned = [];
+    const scan = Object.assign({}, require('./backupscan'), { scanFile: (rel, buf) => { scanned.push(rel); return require('./backupscan').scanFile(rel, buf); } });
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: throws, backupscan: scan });
+    assert.deepEqual(scanned, [], 'nothing was scanned on this thread');
+    assert.ok(files.has('Kosmos/LEFT-OUT.txt'), 'CONTROL: the export finished');
+    assert.ok(!files.has('Kosmos/workers/ada/CLAUDE.md'), 'a file no worker checked is left out');
+  } finally { w.done(); }
+});
+
+test('#10088: a worker that never answers is ended after the wait, and the download finishes', async () => {
+  const w = world();
+  try {
+    const silent = stubWorker(w.root, "parentPort.on('message', () => {});");
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: silent, scanWaitMs: 50 });
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /it could not be checked/);
+  } finally { w.done(); }
+});
+
+test('#10088: LEFT-OUT.txt names the kind of credential replaced, never its value', async () => {
+  const w = world();
+  try {
+    const left = (await zipOf(w.input)).files.get('Kosmos/LEFT-OUT.txt').toString();
+    assert.match(left, /workers\/ada\/notes\.md \([a-z][^)]*\)/);
+    assert.ok(!left.includes(KEY));
   } finally { w.done(); }
 });

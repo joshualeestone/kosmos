@@ -6505,7 +6505,7 @@ let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session signs in again, and
   // recently (REMOTE_STEP_UP_OUTLIVES). The page's ?check=1 look is the same route, so it meets the same answer first.
-  'GET /api/export/download',
+  'GET /api/export/download', 'HEAD /api/export/download',
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
   // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
@@ -9202,9 +9202,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    // A keyed download (DL_KEY_REQS) is the page's own: its key was minted by a board-token POST for this exact address,
-    // and a keyed navigation carries neither Sec-Fetch-Site nor Origin, so isViaScreen alone would refuse it.
-    if (!isViaScreen(req) && !DL_KEY_REQS.has(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    // Not a download-key route yet (DL_KEY_ROUTES): the page's button adds it, and with it a DL_KEY_REQS pass here, since a
+    // keyed navigation carries neither Sec-Fetch-Site nor Origin and isViaScreen alone refuses it.
+    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     let input;

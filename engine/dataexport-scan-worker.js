@@ -4,6 +4,9 @@
    and the caller then scans on its own thread (the same answer, only slower). Nothing else is done here. */
 const { parentPort } = require('node:worker_threads');
 const { scanFile } = require('./backupscan');
+// Started means the scanner loaded: a worker that fails before this line is one that cannot start, and the caller
+// scans on its own thread instead.
+parentPort.postMessage({ ready: true });
 
 parentPort.on('message', (m) => {
   const id = m && m.id;
