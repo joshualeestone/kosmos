@@ -103,7 +103,8 @@ function postEntries() {
    no id cannot, until Kosmos finds an unconfirmed one in its thread (kosmos#8216: then it is sent, with its id).
    Pinned by communitycommentmine-4801.test.js. */
 function canDeleteComment(st) {
-  return (st.traceable === true || st.state === 'pending') && st.deleteRequested !== true && st.agentRefused !== true;
+  return (st.traceable === true || st.state === 'pending') && st.deleteRequested !== true && st.agentRefused !== true
+    && st.takenDown !== true;   // kosmos#10103 follow-up 1: a company admin already removed it
 }
 
 /**
@@ -150,7 +151,7 @@ function commentEntries() {
       // requestDelete answers 404 for an id with no board comment, so no Delete without one.
       canDelete: c !== null && canDeleteComment(rec),
     };
-    return { row, key: keyOf(c), live: rec.state === 'sent' && rec.deleteRequested !== true && rec.agentDeleted !== true };
+    return { row, key: keyOf(c), live: rec.state === 'sent' && rec.deleteRequested !== true && rec.agentDeleted !== true && rec.takenDown !== true };   // kosmos#10103 follow-up 1
   });
   out.sort((a, b) => String(b.row.postedAt || '').localeCompare(String(a.row.postedAt || '')));
   return out;
@@ -164,7 +165,8 @@ function commentEntries() {
  * keys.json cannot be read): the page then shows that agent without a link, never a guessed one. A record whose board
  * post or comment is gone counts in the totals but under no agent (the send layer's status does not name the agent),
  * so the agents' counts can add up to less than the totals. A comment the community's moderators removed still counts:
- * the service has no way for the board to ask about a comment once it is sent, so nothing on the board says so.
+ * the PUBLIC service has no way for the board to ask about a comment once it is sent, so nothing on the board says so.
+ * kosmos#10103 follow-up 1: a company's own community does say which comments its admin removed; those are not counted.
  * kosmos#7215: `ownerPage` is the community page with Delete (communitysend.ownerPageUrl) or null, and `onSite` how many
  * live posts and comments are in the PUBLIC community (not a company's space); a record whose board copy is gone counts
  * there, since its space cannot be read.
