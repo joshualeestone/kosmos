@@ -97,6 +97,9 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   worded with the generic sentence in the switch, where the card may name it more exactly (an approval, a question):
   the switch's job is only to say "it stopped at a question, answer it first".
 - The model route's watch is pinned by source and by the shared helpers; the provider route is driven end to end.
+- The watch runs only when the job the switch wrote names Claude Code; a job that cannot be read is not watched.
+- Two switches of one agent at once (two CLI calls; the page disables its button) can each watch the other's restart;
+  each answer is still about a new session, never the old frame. Not guarded.
 - A dialog drawn inside a box border (`│ ❯ ... │`) does not meet the generic rule; the watch then says 'unsure'.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 - After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written
