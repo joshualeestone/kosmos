@@ -4694,6 +4694,7 @@ async function startBoard() {
       AGENT_WORKFORCE_DATA: roots.DATA, AGENT_WORKFORCE_WORKERS: roots.WORKERS,
       AGENT_WORKFORCE_LAUNCH: roots.LAUNCH, AGENT_WORKFORCE_PROJECTS: roots.PROJECTS,
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh'),
+      AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1',   // relay#928: this tool's throwaway board, on Windows, is called by its own page with no token
       AGENT_WORKFORCE_FAKE_PANES: path.join(roots.DATA, 'fake-panes'),
       AGENT_WORKFORCE_FAKE_SESSIONS: path.join(roots.DATA, 'fake-sessions'),
       AGENT_WORKFORCE_FAKE_SCREEN: path.join(roots.DATA, 'fake-screen') },

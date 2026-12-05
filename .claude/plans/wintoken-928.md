@@ -33,6 +33,9 @@ builds a fresh env for a spawned board would now meet a refusal on Windows. The 
 Mutant: `tokenEnforced` returning `enforced(env)` (today's rule) turns the first test red.
 Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoard` where they found `boardAuthState.on`.
 
+- Leaving a throwaway's data folder without the Windows folder ACL: the ACL step stays on real boards only. A
+  throwaway's token is as private as the folder it was put in; that is the tester's choice of folder.
+
 ## Review rounds
 #### Iteration 1: Round 1 (Sonnet, blind)
 - [WARNING] A Windows test that builds a fresh env for a spawned board meets a refusal; a person running one file by hand on Windows, outside the runners, also lacks the sentence. Accepted as the stated premise: the PR's Windows CI names any offender, and by hand the fix is to set the sentence as the runners do.
@@ -40,3 +43,12 @@ Updated pins: store.mode-hardening-1760 and win32rootacl-8439 now find `realBoar
 - [NIT] Two comments still said a fixture never checks the token. Fixed in server.js and boardauth.js.
 - [NIT] The boot test guessed a second token path the board never writes. Removed; the one path is store.ROOT.
 - [NIT] x2: no finding (token written on a throwaway; the control arm discriminates).
+#### Iteration 2: Round 2 (Opus, blind)
+- [BLOCKER] server.asbrow-4405 and server.guide-on-connect-3660 start a board with a hand-built env, so the sentence never reached it: 403s on Windows. Fixed: both pass the sentence. New guard test: every Windows-selected file that starts a sandboxed board with a hand-built env must pass it (control: it fails with the sentence removed from asbrow).
+- [WARNING] mobile-shots.js seals its board's env and its page sends no token, so on Windows its board would refuse every call. Fixed: it passes the sentence (its board is the tool's own throwaway).
+- [WARNING] windows-tests.js set the sentence unconditionally. Fixed: a value already set wins, like the locale line.
+- [NIT] boot(): a failed start leaked the board and the temp folder; no windowsHide. Fixed.
+- [NIT] Two more comments still said a fixture never checks the token (boardauth.js header, server.js gate). Fixed.
+- [NIT] A missing semicolon in the 1760 pin. Fixed.
+- [NIT] The throwaway's folder ACL: recorded under Rejected.
+- [NIT] The Windows arms rely on a readable roster for 404: a 409 there fails loudly in both arms, not falsely green. Accepted.

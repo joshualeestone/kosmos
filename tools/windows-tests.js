@@ -665,7 +665,7 @@ function main() {
   if (!process.env.AGENT_WORKFORCE_PERSON_LOCALE) process.env.AGENT_WORKFORCE_PERSON_LOCALE = 'en';
   /* relay#928: a sandboxed test board on Windows checks the board token unless this says otherwise (engine/boardauth.js
      tokenEnforced); the tests' boards are throwaway and call themselves without one. */
-  process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS = '1';
+  if (!process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS) process.env.AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS = '1';   // a value already set wins (=0 runs with the check on)
   const env = childEnv();
   const line = schedulerLine();
   if (line) console.log('windows-tests: ' + line);

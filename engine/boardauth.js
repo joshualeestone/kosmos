@@ -29,12 +29,13 @@
  * is not yet in place. `ownerOnlyModeIsEnforced()` is the honest per-platform
  * answer; do not reason about this boundary without it.
  *
- * 🔑 ENFORCED ONLY WHEN THE BOARD IS NOT FULLY SANDBOXED. `engine/sandbox.js`'s
+ * 🔑 OFF OF WINDOWS, ENFORCED ONLY WHEN THE BOARD IS NOT FULLY SANDBOXED (on Windows always, unless the test
+ * runners' sentence is set: relay#928, tokenEnforced() below). `engine/sandbox.js`'s
  * boot audit means a running board is EITHER fully-live (prod) OR fully-sandboxed
  * (a test / browser-check fixture), never partial. A fully-sandboxed board holds
  * no real user data and no attacker cares about it, so leaving it unauthenticated
- * is safe -- and it means the whole test + browser-check suite needs no token and
- * no change. This is NOT a naive fail-open: the disable is gated on the board
+ * is safe -- and it means the test + browser-check suite needs no token (on Windows, the runners set
+ * the sentence). This is NOT a naive fail-open: the disable is gated on the board
  * having ALL of its real data / launch / workers / projects redirected and tmux
  * stubbed, which the real installer provably never does. The guard is decided at
  * the victim board's OWN boot, from the victim's OWN (non-sandboxed) env, so an

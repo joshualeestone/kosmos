@@ -9060,8 +9060,8 @@ const server = http.createServer(async (req, res) => {
      public bundle for every install and carry no account data, so leaving them
      reachable keeps the install flow and `healthy()` (which matches on the
      public page) working without a token, on new and old boards alike. Off
-     entirely on a fully-sandboxed fixture board, so the test + browser-check
-     suite is unchanged. */
+     entirely on a fully-sandboxed fixture board (on Windows only with the test runners' sentence, relay#928),
+     so the test + browser-check suite is unchanged. */
   if (boardAuthState.on) {
     // A valid ?token= on a nav (from `kosmos open` / the native app) sets the
     // cookie and redirects to the clean URL; runs on every route so the operator

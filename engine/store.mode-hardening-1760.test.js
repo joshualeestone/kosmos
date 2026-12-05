@@ -90,7 +90,7 @@ test('#1760: an existing 0644 log (an upgraded install) is tightened by secureLo
 test('#1760: the board calls secureRoot and secureLog at start, for a real board', () => {
   // A source check: the call sits in the board-start block, gated like removal.reapplyAtBoardStart.
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf('removal.reapplyAtBoardStart({ enforcing: realBoard });')   // relay#928: a real board, not the token check;
+  const at = src.indexOf('removal.reapplyAtBoardStart({ enforcing: realBoard });');   // relay#928: a real board, not the token check
   assert.ok(at > 0, 'the board-start block moved');
   const after = src.slice(at, at + 1500);
   assert.match(after, /if \(realBoard\) \{\s*try \{[\s\S]*store\.secureRoot\(\)[\s\S]*messages\.secureLog\(\)[\s\S]*\} catch/);
