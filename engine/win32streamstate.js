@@ -845,7 +845,7 @@ function publisher(name, opts) {
      what the reader decided after it (a main turn open; its messages ready, queued, behind, reported). Bounded at
      TRACE_MAX, in memory, per process; written out only when a report is made (missedStart), for the diagnostics file. */
   let trace = [];
-  let traceCut = false;
+  let droppedThrough = -Infinity;   // review 4 W1: the latest time of any entry the ring let go
   function readerFlags() {
     const waiting = current.msgs.filter((m) => m.startedAt === null);
     return {
@@ -883,11 +883,17 @@ function publisher(name, opts) {
       if (prev && entry.kind !== 'wrote' && sameShape(prev, entry)) { prev.n = (prev.n || 1) + 1; prev.last = entry.at; return; }
       trace.push(entry);
       if (trace.length > TRACE_MAX) {
-        /* Review 3 W1: the writes are what a report is about, so the oldest entry that is not a write goes first; a flood
-           of events (a subagent's alternating calls do not fold) can never push the reported write out. */
-        const drop = trace.findIndex((x) => x.kind !== 'wrote');
-        trace.splice(drop === -1 ? 0 : drop, 1);
-        traceCut = true;
+        /* Review 3 W1: a write whose message has not started is what a report would be about, so it is kept while it
+           waits and the oldest other entry goes; a flood (a subagent's alternating calls do not fold) cannot push it out.
+           Review 4 B1: only while it waits: a write that ran is an ordinary entry, or a long-lived process's finished
+           writes would fill the ring and every new event would go at once. Never the entry just pushed. */
+        const waiting = new Set(current.msgs.filter((m) => m.startedAt === null).map((m) => m.key));
+        let drop = trace.findIndex((x, n) => n < trace.length - 1 && !(x.kind === 'wrote' && waiting.has(x.key)));
+        if (drop === -1) drop = 0;
+        const gone = trace.splice(drop, 1)[0];
+        // Review 4 W1: the latest time anything left, so a gap in the middle is seen, not only one at the head.
+        const goneAt = Date.parse(gone.last || gone.at);
+        if (!(droppedThrough >= goneAt)) droppedThrough = goneAt;
       }
     } catch { /* a trace is never what costs the card its state */ }
   }
@@ -902,7 +908,7 @@ function publisher(name, opts) {
       // Cut when the window reaches back past this trace: entries dropped from the ring, or (review 2 N4) a report
       // carried from an earlier process, whose events this one never saw.
       const carried = Date.parse(report.since) < Date.parse(current.startedAt);
-      const cut = carried || (traceCut && (!trace.length || Date.parse(trace[0].at) > from));
+      const cut = carried || droppedThrough >= from;
       return { made: new Date(nowMs()).toISOString(), pid: current.pid, since: report.since, count: report.count,
         deadlineMs: startDeadlineMs, ...(cut ? { cut: true } : {}), entries };
     } catch { return null; }
@@ -1084,7 +1090,7 @@ function publisher(name, opts) {
         if (was) clear(was.pid);
         return;
       }
-      trace = []; traceCut = false;   // kosmos#10083: a trace is one process's
+      trace = []; droppedThrough = -Infinity;   // kosmos#10083: a trace is one process's
       current = { pid, sessionId, startedAt: new Date(nowMs()).toISOString(), state: IDLE, limit: null, auth: null, reachedModel: false, step: null, stepSince: null, queued: 0, open: new Map(), startDue: null, unstarted: null, reportAt: null, wroteAfterReport: false, opened: false, needsWrite: false, reportRan: false, clearArmedFor: null, msgs: [], mainTurnOpen: false, lastResultAt: null /* kosmos#9649: this process's own */, restarted: null };
       note({ kind: 'started' });   // kosmos#10083 review 1 W5
       /* kosmos#8979: a restart the supervisor said it was making is this process's record until a turn ends well. */
