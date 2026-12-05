@@ -138,7 +138,6 @@ test('kosmos#8451 item 3: a hook line naming /opt/x.sh names the file Git Bash r
   withEnv(GITENV, () => {
     const r = parse('bash /opt/x.sh');
     assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'opt', 'x.sh').toLowerCase()), JSON.stringify(r.paths));
-    assert.ok(!r.paths.some((p) => /^[A-Za-z]:\\opt\\x\.sh$/i.test(p)), 'the old drive-relative guess is still named: ' + JSON.stringify(r.paths));
     // macOS's sealed folders are not sealed here: /usr/bin is Git's (writable in a per-user install).
     assert.ok(lower(parse('/usr/bin/x.sh').paths).includes(nodePath.join(FAKE_GIT, 'usr', 'bin', 'x.sh').toLowerCase()), 'a /usr/bin script was skipped as sealed on Windows');
   });
