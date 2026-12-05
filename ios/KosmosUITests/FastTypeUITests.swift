@@ -1,0 +1,85 @@
+import XCTest
+
+// kosmos#10145: does a box lose or double a key when a line is typed at full speed? ComposerSendUITests' room case once
+// read "Rom one\nRoom twoo" (PR #9935's run 47459399494), and on main the room case went red or flaky 2 times in 15 UIKit
+// runs while the chat case never did. The lead: the lost key was key 2, the moment the first letter brings the Post
+// button in place of the microphone and the room's box lays itself out again.
+//
+// This is a measurement, not part of the sample run: it needs TEST_RUNNER_KOSMOS_UI_PLUS=1 and TEST_RUNNER_KOSMOS_FASTTYPE=1,
+// and runs alone: xcodebuild test ... -only-testing:KosmosUITests/FastTypeUITests
+// Each test types the same line 20 times into an empty box, one typeText each, and fails with how many came out wrong and
+// at which character each first went wrong. Room wrong and chat right on the same run points at the room's box; both
+// wrong at about the same rate points at XCTest's typing; wrong answers clustered at character 2 point at the Post swap.
+final class FastTypeUITests: XCTestCase {
+    private let line = "The quick brown fox jumps over a lazy dog"
+    private let rounds = 20
+
+    override func setUp() { super.setUp(); continueAfterFailure = false }
+
+    private func launch(_ env: [String: String]) throws -> XCUIApplication {
+        let e = ProcessInfo.processInfo.environment
+        guard e["KOSMOS_UI_PLUS"] == "1", e["KOSMOS_FASTTYPE"] == "1" else {
+            throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1 and TEST_RUNNER_KOSMOS_FASTTYPE=1")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment = env
+        UIKitListArm.set(app)
+        app.launch()
+        return app
+    }
+
+    func testARoomBoxKeepsEveryKeyAtFullSpeed() throws {
+        let app = try launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
+        let field = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "no room message box")
+        measure(app, field, where: "room")
+    }
+
+    func testAChatBoxKeepsEveryKeyAtFullSpeed() throws {
+        let app = try launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"])
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "no chat message box")
+        measure(app, field, where: "chat")
+    }
+
+    private func text(_ field: XCUIElement) -> String { (field.value as? String) ?? "" }
+
+    // The first character where `got` differs from the line, counted from 1 (past the end when one is a prefix).
+    private func firstDifference(_ got: String) -> Int {
+        let a = Array(line), b = Array(got)
+        for i in 0..<min(a.count, b.count) where a[i] != b[i] { return i + 1 }
+        return min(a.count, b.count) + 1
+    }
+
+    private func measure(_ app: XCUIApplication, _ field: XCUIElement, where place: String) {
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
+        var wrong: [String] = []
+        for round in 1...rounds {
+            field.typeText(line)
+            // Settled: the box reads the line, or 2 s pass and what it reads then is the answer.
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(field) == self.line }, object: nil)
+            if XCTWaiter().wait(for: [settled], timeout: 2) != .completed {
+                let got = text(field)
+                wrong.append("round \(round): char \(firstDifference(got)), \(got.debugDescription)")
+            }
+            clear(field)
+        }
+        let report = "\(place): \(wrong.count) of \(rounds) lines came out wrong" + (wrong.isEmpty ? "" : "\n" + wrong.joined(separator: "\n"))
+        let a = XCTAttachment(string: report); a.name = "fasttype \(place)"; a.lifetime = .keepAlways; add(a)
+        XCTAssertTrue(wrong.isEmpty, report)
+    }
+
+    // Empty the box, one delete at a time, so the clearing cannot itself race. A box holding nothing can read its
+    // placeholder, so the check is that none of the line's words are left; a stray letter left over shows up as the
+    // next round's first difference.
+    private func clear(_ field: XCUIElement) {
+        for _ in 0..<(text(field).count + 5) { field.typeText(XCUIKeyboardKey.delete.rawValue) }
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let t = self.text(field); return !t.contains("quick") && !t.contains("lazy") && !t.contains("dog")
+        }, object: nil)
+        if XCTWaiter().wait(for: [gone], timeout: 5) != .completed {
+            XCTFail("the box did not empty between rounds (it reads \(text(field).debugDescription))")
+        }
+    }
+}
