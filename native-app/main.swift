@@ -2256,10 +2256,15 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// kosmos#9827 slice 2: the page asked whether this Mac is in use and can show a notice; answered by an event.
-    func tellPagePresence() {
+    /// Whether a person is at this Mac now: touched in the last 2 minutes and not locked.
+    func macInUseNow() -> Bool {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let locked = ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool) ?? false
-        let use = Self.macInUse(idleSeconds: idle, screenLocked: locked)
+        return Self.macInUse(idleSeconds: idle, screenLocked: locked)
+    }
+
+    func tellPagePresence() {
+        let use = macInUseNow()
         let on = macNoticesOn
         let send: (Bool) -> Void = { show in
             self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-presence', { detail: { use: \(use ? "true" : "false"), show: \(show ? "true" : "false") } }))", completionHandler: nil)
@@ -2274,7 +2279,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// kosmos#9827 slice 2: this Mac showed the message (or has it in front), so the board need not send it to the phone.
+    /// Review 2: said only by a Mac a person is at. Another Mac viewing the same board (Josh's mini, idle or locked, while
+    /// he works on his laptop) also posts its notice and macOS takes it, but nobody sees it; its "shown" would drop the
+    /// phone push that the Mac in use, whose own notice failed, still needs.
     func tellPageShown(_ session: String) {
+        guard macInUseNow() else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: ["session": session]),
               let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-shown', { detail: \(json) }))", completionHandler: nil)
