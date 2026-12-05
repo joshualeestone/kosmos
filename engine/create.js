@@ -884,7 +884,7 @@ function jobPresence(name, platform, worldId) {
        another world's task, or a sandboxed board (whose listing shows only the tasks it made), asks by name as before. */
     if (worldId === undefined) {
       let l = null;
-      try { const job = require('./win32job'); if (!job.sandboxed()) l = job.list(); } catch { l = null; }
+      try { l = require('./win32job').listForPresence(); } catch { l = null; }
       // Task Scheduler's names are case-blind (a /Query by name finds agent-ava as agent-Ava), so the listing is too.
       /* Review 1 (measured): only a YES is taken from the listing. A listing can come back ok and empty of tasks this
          account cannot see ("INFO: There are no scheduled tasks presently available at your access level"), where the
