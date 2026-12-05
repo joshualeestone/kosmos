@@ -36,7 +36,13 @@ class BoardWebViewClient(
     private val isOnline: () -> Boolean,
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
+    private val onMainFrameStarted: (String?) -> Unit = {},
 ) : WebViewClient() {
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        onMainFrameStarted(url) // kosmos#8046 text size: the zoom for this page's origin
+    }
 
     private val coordinatorHost: String? = runCatching { Uri.parse(coordinatorOrigin).host }.getOrNull()
 
@@ -118,4 +124,85 @@ class BoardSessionScripts(
         }
         return true
     }
+}
+
+/**
+ * kosmos#8046 text size: the app's text size on board pages (TextSizeLogic.pageScript), at document start under the
+ * relay domain (TextSizeLogic.scriptOrigins) and, on a step, on the page shown now. Holds its one ScriptHandler, so a step replaces it. Kept apart
+ * from [BoardSessionScripts] so a session change and a size change never remove each other's scripts.
+ */
+class BoardTextSizeScript(
+    private val webView: WebView,
+    private val coordinatorOrigin: String,
+    /** Whether this WebView can run document-start scripts. Passed in so a test does not depend on what the feature
+     *  check does in Robolectric's sandbox (review 7); a check that throws counts as no. */
+    private val documentStart: () -> Boolean = {
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false)
+    },
+    /** The page's load progress; passed in because Robolectric's WebView does not keep one (review 11). */
+    private val progress: () -> Int = { webView.progress },
+) {
+    private var handler: ScriptHandler? = null
+    private var applied: Double? = null
+    /** Whether the page shown now sizes its text in rem (the probe after load); assumed until it answers. */
+    private var remPage = true
+    /** Counts main-frame loads, so a probe answer that arrives after the next load has started is dropped (review 6). */
+    private var load = 0
+
+    /** Arms the size for every later load, and puts it on the page shown now (the style on a rem board page, the zoom
+     *  on any other). The same factor twice does nothing (the launch arms it, then the first effect run repeats it).
+     *  At the launch no page is shown yet, so the zoom is the factor until the board's load starts and sets 100. */
+    fun apply(factor: Double) {
+        if (applied == factor) return
+        applied = factor
+        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
+        val script = TextSizeLogic.pageScript(factor, coordinatorOrigin)
+        val origins = TextSizeLogic.scriptOrigins(coordinatorOrigin)
+        if (origins.isNotEmpty() && documentStart()) {
+            handler?.remove()
+            handler = WebViewCompat.addDocumentStartJavaScript(webView, script, origins)
+        }
+        if (remPage && TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
+    }
+
+    /** A main-frame load starts: its zoom follows its origin (review 3), as a rem page until the probe says otherwise. */
+    fun started(url: String?, factor: Double) {
+        load++
+        remPage = true
+        webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor)
+    }
+
+    /** After a page on the board's origin finishes: ask whether it sizes its text in rem (review 5). If it does not
+     *  (an older Mac's board, the sign-in step), take the style off and let the zoom carry the factor. If it does and
+     *  the WebView has no document-start feature, put the style on now (review 1). */
+    fun afterLoad(factor: Double) {
+        if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) {
+            // A page the script's own host check let through that the shell's rule refuses (a punycode label, or one
+            // that starts or ends with '-'): its zoom already carries the factor, so the style comes off.
+            if (TextSizeLogic.inScriptRule(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
+            return
+        }
+        // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it; the
+        // next load's own finish asks again.
+        if (progress() < 100) return
+        if (applied == null) applied = factor   // defensive: the WebView's factory arms it before the first load
+        val asked = load
+        webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }
+    }
+
+    /** The probe's answer for load [asked]. Dropped when another load has started since; otherwise it uses the newest
+     *  factor (a step may have come while it was asked, review 6) and sets both the style and the zoom for what the
+     *  page is, so neither is left from an earlier answer: a rem answer always puts the style back on (an earlier
+     *  answer may have taken it off, review 7). Internal so the test can answer it by hand. */
+    internal fun probeAnswered(answer: String?, asked: Int) {
+        if (asked != load) return
+        val factor = applied ?: return
+        remPage = TextSizeLogic.isRemPage(answer)
+        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
+        if (!remPage) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
+        else webView.evaluateJavascript(TextSizeLogic.pageScript(factor, coordinatorOrigin), null)   // replaces its own element: idempotent
+    }
+
+    /** The load the next probe belongs to (for the test). */
+    internal val currentLoad: Int get() = load
 }
