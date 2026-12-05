@@ -171,7 +171,8 @@ function resolveFrom(map, name) {
   /* A live entry with no usable pid is an UNKNOWN too, not a miss: something
      owned IS running under this name and we have no way to end it, so saying
      "nothing to stop" would be the false-zero one layer down. */
-  if (!Number.isInteger(hit.pid) || hit.pid <= 0) return { unknown: true, found: false };
+  // kosmos#10029: `noPid` tells this apart from a list that could not be read (it WAS read, and it is running).
+  if (!Number.isInteger(hit.pid) || hit.pid <= 0) return { unknown: true, noPid: true, found: false };
   return { unknown: false, found: true, sessionId: hit.sessionId, pid: hit.pid };
 }
 
@@ -186,6 +187,7 @@ function resolveFrom(map, name) {
 function end(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) {
+    if (found.noPid) return { ok: false, because: 'it is running, but we could not find which program it is', noPid: true };   // kosmos#10029
     return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   }
   // Nothing owned is running under that name: the end state we wanted.
@@ -271,7 +273,7 @@ function finishKill(r, pid, sessionId) {
        A "no running instance" reason on our line is ours already gone, not a refusal: alone, taskkillSaid reads it as
        gone first, but beside a child's refusal (with /T) it reaches here, so `refused` skips it too (review 7). */
     const out = String((r && r.out) || '');
-    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i').test(out);
+    const refused = new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i').test(out);
     const childRefused = !refused && /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out);
     return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, childRefused,
       taskkillUnclear: !refused && !childRefused };
@@ -408,7 +410,8 @@ function* endSteps(name, opts) {
      byName as before. The test seam (setLive) still answers directly, as it does for end(). */
   const found = liveFn ? resolve(name, opts)
     : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
-  if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
+  if (found.unknown) return found.noPid ? { ok: false, because: 'it is running, but we could not find which program it is', noPid: true }   // kosmos#10029
+    : { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
