@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: trace-10083
-diff_hash: 5d16c2689e68245b5e7749abff245ee8eefd084450d83301e61b132d29384097
+diff_hash: 791907219a90c4510ac9230fedbbfda6843ba33d53e43e837555b9b881fedd6d
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by every test file that names win32supervisor, win32streamstate or win32streamtrace, plus the policy files, with the no-schtasks preload: 1293 pass, 0 fail)
 subdir_audit: passed
 timestamp: 2026-12-05T19:29:18Z
