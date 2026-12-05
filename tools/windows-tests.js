@@ -64,13 +64,14 @@ const cp = require('node:child_process');
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
 // (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
 // for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
-// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four, 29 with kosmos#9427's, 30 with kosmos#9753's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
+// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four, 29 with kosmos#9427's, 30 with kosmos#9753's, 31 with kosmos#9976's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
   'undo.ino-9435.test.js',   // kosmos#9753: its exact-id and hard-link arms, on NTFS (its injected collision left no Windows signal in its text)
   'trust-lock-3088.test.js',   // kosmos#9427: 12 processes on one lock met the mkdir EPERM there (no Windows signal in its text)
   // kosmos#8378: the last files the Windows job did not select that were red there, fixed (no Windows signal in their text)
   'autobalance-scoped-8862.test.js', 'automove-default-8846.test.js', 'backupstate-7746.test.js',
   'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
+  'kosmos-report-hook.exit-8014.test.js',   // kosmos#9976: the Windows hook's real-process exit, where #8014's crash was; it now reads the keep answer (no Windows signal in its text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
   'loginexpiry-file-9097.test.js',   // kosmos#9097: the off-macOS login file reader and the Windows warning, on a real Windows runner

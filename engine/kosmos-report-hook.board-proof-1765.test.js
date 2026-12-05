@@ -65,7 +65,7 @@ test('#1765 CONTROL: a board that holds the token gets the report and the keep, 
     const edit = io(board.url, evt('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'C:\\w\\a.md' }, cwd: 'C:\\w', session_id: 's' }));
     assert.equal(await hook.main(edit.io), 0);
     const sends = board.seen.filter((r) => !r.url.startsWith('/api/board-proof'));
-    assert.deepEqual(sends.map((r) => r.url).sort(), ['/api/report', '/api/undo/keep']);
+    assert.deepEqual(sends.map((r) => r.url).sort(), ['/api/report', '/api/undo/keep?as=hook']   /* kosmos#9976: asked as the hook */);
     assert.ok(sends.every((r) => r.headers['x-kosmos-board-token'] === BOARD && r.headers['x-kosmos-agent-token'] === AGENT));
     assert.equal(board.proofRequests().length, 2, 'proved before each of the two sends (kosmos#6464), not once for the process');
   } finally { await board.close(); }
@@ -271,7 +271,7 @@ test('kosmos#6464: a proven board that redirects the sends elsewhere: no token, 
     assert.equal(await hook.main(io(url, evt('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'C:\\w\\a.md' }, cwd: 'C:\\w', session_id: 's' })).io), 0);
     assert.equal(await hook.main(io(url, evt('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command: 'x' }, error: 'boom' })).io), 0);
     // The board really was sent each of the three (so the arm is about them), and redirected them.
-    assert.deepEqual(redirected.slice().sort(), ['POST /api/report', 'POST /api/toolfail', 'POST /api/undo/keep'], 'a send never reached the board, so this arm measures nothing for it');
+    assert.deepEqual(redirected.slice().sort(), ['POST /api/report', 'POST /api/toolfail', 'POST /api/undo/keep?as=hook'], 'a send never reached the board, so this arm measures nothing for it');
     assert.deepEqual(elsewhere.seen.map((r) => r.method + ' ' + r.url), [], 'a send followed the redirect');
   } finally { server.closeAllConnections(); server.close(); await elsewhere.close(); }
 });
