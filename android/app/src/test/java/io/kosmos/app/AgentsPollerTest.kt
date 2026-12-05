@@ -1,0 +1,100 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.Agents
+import io.kosmos.app.board.AgentsPoller
+import io.kosmos.app.board.BoardBytes
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * kosmos#8046 slice 2, review 1: the Agents tab's read loop (AgentsPoller) with scripted answers: the hand-back ends the
+ * loop with its effect, a cold launch on the gate page is never covered or reloaded, and a picture fetch cancelled with
+ * its run changes nothing while a real miss counts.
+ */
+class AgentsPollerTest {
+
+    private val host = "login.kosmosplus.com"
+    private val mac = "https://studio.kosmosplus.com/"
+    private val json = "application/json"
+
+    private fun list(vararg sessions: String, avatar: Boolean = false) = BoardReply(200, mapOf("agents" to sessions.map {
+        mapOf("sessionName" to it, "state" to "idle", "hasAvatar" to avatar, "avatarVer" to "1")
+    }), contentType = json)
+
+    /** Answers [script] in order, then waits until cancelled (a read in the air when the run ends). */
+    private fun scripted(vararg script: BoardReply): Pair<suspend (BoardRequest) -> BoardReply, MutableList<String>> {
+        val asked = mutableListOf<String>()
+        val left = ArrayDeque(script.toList())
+        val answer: suspend (BoardRequest) -> BoardReply = { r -> asked.add(r.url); left.removeFirstOrNull() ?: awaitCancellation() }
+        return answer to asked
+    }
+
+    private fun poller(
+        status: suspend (BoardRequest) -> BoardReply,
+        picture: suspend (BoardRequest) -> BoardBytes = { BoardBytes(404, null, null) },
+    ) = AgentsPoller(host, status, picture, cookie = { "tok" }, now = { 1L }, sleep = { yield() })
+
+    @Test fun theHandBackEndsTheLoopWithItsEffect() = runBlocking {
+        val (status, asked) = scripted(list("dana"), BoardReply(200, null, contentType = "text/html"))
+        val p = poller(status)
+        p.pageSettled(mac)
+        val effects = mutableListOf<Agents.Effect>()
+        p.run { effects.add(it) }   // returns by itself: the step ended the loop
+        assertEquals(listOf(Agents.Effect.ShowBoard), effects)
+        assertEquals("two reads, none after the hand-back", 2, asked.size)
+        assertEquals(mac + "api/status", asked[0])
+        assertTrue(p.state.value.boardOver)
+        assertNull(p.state.value.listMac)
+    }
+
+    @Test fun aColdLaunchOnTheGatePageIsNotCoveredUntilAListIsRead() = runBlocking {
+        val (status, asked) = scripted(BoardReply(401, null, contentType = json), BoardReply(401, null, contentType = json), list("dana"))
+        val p = poller(status)
+        p.pageSettled(mac)
+        val effects = mutableListOf<Agents.Effect>()
+        val job = launch { p.run { effects.add(it) } }
+        while (asked.size < 4) yield()   // the three scripted answers, and the fourth read waiting
+        assertTrue("no reload and no board page over the tabs", effects.isEmpty() && !p.state.value.boardOver)
+        assertEquals(mac, p.state.value.listMac)
+        assertTrue(Agents.listShown(true, p.state.value))
+        job.cancel(); job.join()
+    }
+
+    @Test fun aPictureFetchCancelledWithItsRunChangesNothing() = runBlocking {
+        val (status, _) = scripted(list("dana", avatar = true))
+        val gate = CompletableDeferred<BoardBytes>()
+        var pictureAsked = false
+        val p = poller(status, picture = { pictureAsked = true; gate.await() })
+        p.pageSettled(mac)
+        val job = launch { p.run { } }
+        while (!pictureAsked) yield()
+        job.cancel(); job.join()
+        gate.complete(BoardBytes(500, null, null))
+        yield()
+        val dana = p.state.value.feed.agents.single()
+        assertNull("a cancelled fetch is not a failure", p.state.value.pictures["dana"])
+        assertTrue("so it is asked again on the next run", Agents.pictureNeedsFetch(dana, p.state.value.pictures["dana"]))
+    }
+
+    @Test fun aRealPictureMissCounts() = runBlocking {
+        val (status, _) = scripted(list("dana", avatar = true))
+        var answered = false
+        val p = poller(status, picture = { answered = true; BoardBytes(500, null, null) })
+        p.pageSettled(mac)
+        val job = launch { p.run { } }
+        while (!answered || p.state.value.pictures["dana"] == null) yield()
+        assertEquals(1, p.state.value.pictures["dana"]!!.failures)
+        assertFalse(p.state.value.boardOver)
+        job.cancel(); job.join()
+    }
+}

@@ -8,13 +8,14 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -25,14 +26,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import io.kosmos.app.agents.AGENT_AVATAR_DP
 import io.kosmos.app.agents.AgentsScreen
+import io.kosmos.app.agents.decodeAvatar
 import io.kosmos.app.board.Agents
+import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
@@ -51,11 +59,6 @@ import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -121,19 +124,22 @@ private fun BoardHost(session: String?) {
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
 
-    // kosmos#8046 slice 2: the native Agents list. It reads the Mac the board page last settled on (Agents.nextMac),
-    // with the gate's session the WebView already holds for it (its cookie jar, where the sign-in's allow list put it),
-    // so no new store. A board page opened from it (an agent's chat, or the hand-back after the Mac ended the session)
-    // shows over the tabs with Close back to the list, as the iPhone's boardPage does while Today is off.
-    var mac by remember { mutableStateOf<String?>(null) }
-    var boardOver by remember { mutableStateOf(false) }
-    var feed by remember { mutableStateOf(Agents.Feed()) }
-    var pictures by remember { mutableStateOf<Map<String, Agents.Picture>>(emptyMap()) }
+    // kosmos#8046 slice 2: the native Agents list. Its decisions are Agents steps and its loop is AgentsPoller (both
+    // unit-tested); this is the wiring to the WebView, its cookie jar and the lifecycle.
+    val poller = remember {
+        val net = UrlBoardNet()
+        AgentsPoller(
+            coordinatorHost = coordinatorHost,
+            status = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+            picture = { r -> withContext(Dispatchers.IO) { net.fetchBytes(r) } },
+            cookie = { m -> Agents.macCookie(CookieManager.getInstance().getCookie(m)) },
+        )
+    }
+    val tabState by poller.state.collectAsState()
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
-        // No reading in the background: the app leaving the screen stops it, coming back starts a new run.
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> foreground = true
@@ -144,57 +150,35 @@ private fun BoardHost(session: String?) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val listShown = Agents.listShown(selected == AppTabs.Tab.AGENTS, boardOver, mac)
-    val polls = Agents.polls(listShown, foreground)
+    val agentsTab = selected == AppTabs.Tab.AGENTS
+    val listShown = Agents.listShown(agentsTab, tabState)
+    val polls = Agents.polls(agentsTab, tabState, foreground)
 
-    fun showBoard(url: String) {
-        loading = true
-        failure = null
-        webView?.loadUrl(url)
-        boardOver = true
+    fun applyEffect(effect: Agents.Effect?) {
+        if (effect is Agents.Effect.LoadBoard) {
+            loading = true
+            failure = null
+            webView?.loadUrl(effect.url)
+        }
     }
 
-    LaunchedEffect(mac, polls, runs) {
-        val origin = mac ?: return@LaunchedEffect
-        if (!polls) return@LaunchedEffect
-        feed = feed.start()
-        val net = UrlBoardNet()
-        coroutineScope {
-            var pictureJob: Job? = null
-            while (isActive) {
-                val cookie = Agents.macCookie(CookieManager.getInstance().getCookie(origin))
-                val request = Agents.statusRequest(origin, cookie)
-                // No session for this Mac in the jar is an ended session too: the board page signs in again.
-                val read = if (request == null) Agents.Read(feed, ended = true) else {
-                    val reply = withContext(Dispatchers.IO) { net.send(request) }
-                    Agents.read(feed, reply.status, reply.body, reply.contentType, System.currentTimeMillis())
-                }
-                feed = read.feed
-                if (read.ended) {
-                    // The Mac's session ended (a 401 past the grace, or the gate's page): hand back to the board page,
-                    // whose gate signs this phone in again; Close (or the Agents tab) starts a new run after it.
-                    showBoard(origin)
-                    break
-                }
-                // A picture the agent no longer has, or an agent gone, is dropped (dropPicturesNotListed).
-                val listed = feed.agents.associateBy { it.session }
-                pictures = pictures.filterKeys { listed[it]?.hasAvatar == true }
-                // Pictures load on their own, one batch at a time, never holding up the next read.
-                if (pictureJob?.isActive != true) {
-                    val wanted = feed.agents.filter { Agents.pictureNeedsFetch(it, pictures[it.session]) }
-                    if (wanted.isNotEmpty()) pictureJob = launch {
-                        for (agent in wanted) {
-                            val r = Agents.avatarRequest(origin, agent.session, cookie) ?: continue
-                            val got = withContext(Dispatchers.IO) { net.fetchBytes(r) }
-                            // Only an agent still listed with a picture, at this version, takes the answer.
-                            if (feed.agents.none { it.session == agent.session && it.hasAvatar && it.avatarVer == agent.avatarVer }) continue
-                            pictures = pictures + (agent.session to
-                                Agents.pictureAfter(pictures[agent.session], agent.avatarVer, got.status, got.contentType, got.bytes))
-                        }
-                    }
-                }
-                delay(Agents.pollEveryMs)
-            }
+    LaunchedEffect(Agents.target(tabState), polls, runs) {
+        if (polls) poller.run { applyEffect(it) }
+    }
+
+    BackHandler(enabled = Agents.backClosesBoard(agentsTab, tabState)) { poller.closeBoard() }
+
+    // Pictures decoded off the main thread, sized for the row, once per agent and picture version.
+    val density = LocalDensity.current.density
+    val images = remember { mutableStateMapOf<String, Pair<String, ImageBitmap>>() }
+    LaunchedEffect(tabState.pictures) {
+        val wanted = tabState.pictures.mapNotNull { (s, p) -> p.bytes?.let { b -> Triple(s, "$s#${p.bytesVer}", b) } }
+        val keep = wanted.map { it.first }.toSet()
+        images.keys.filter { it !in keep }.forEach { images.remove(it) }
+        for ((session, key, bytes) in wanted) {
+            if (images[session]?.first == key) continue
+            val bitmap = withContext(Dispatchers.Default) { decodeAvatar(bytes, (AGENT_AVATAR_DP * density).toInt()) }
+            if (bitmap == null) images.remove(session) else images[session] = key to bitmap
         }
     }
 
@@ -203,7 +187,7 @@ private fun BoardHost(session: String?) {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
-                boardOver = false
+                poller.closeBoard()
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
@@ -212,10 +196,10 @@ private fun BoardHost(session: String?) {
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            if (boardOver && selected == AppTabs.Tab.AGENTS) {
+            if (tabState.boardOver && agentsTab) {
                 // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { boardOver = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { poller.closeBoard() }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Close", modifier = Modifier.semantics { contentDescription = "Close this page" })
                     }
                 }
@@ -234,11 +218,7 @@ private fun BoardHost(session: String?) {
                                 isOnline = { isOnline(ctx) },
                                 onLoadFailure = { f, _ -> failure = f; loading = false },
                                 onMainFrameFinished = { loading = false },
-                                onPageUrl = { url ->
-                                    // Another computer: its agents and pictures are its own.
-                                    val next = Agents.nextMac(mac, url, coordinatorHost)
-                                    if (next != mac) { mac = next; feed = Agents.Feed(); pictures = emptyMap() }
-                                },
+                                onPageUrl = { url -> poller.pageSettled(url) },
                             )
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             BoardSessionScripts(this, coordinatorOrigin).apply(session)
@@ -267,10 +247,11 @@ private fun BoardHost(session: String?) {
 
                 if (listShown) {
                     AgentsScreen(
-                        feed = feed,
-                        pictures = pictures,
-                        // The agent's chat on the board (BoardClient.chatURL), in the one WebView, over the tabs.
-                        onOpen = { agent -> mac?.let { m -> Agents.chatUrl(m, agent.session, coordinatorHost)?.let { showBoard(it) } } },
+                        feed = tabState.feed,
+                        images = tabState.feed.agents.mapNotNull { a ->
+                            images[a.session]?.second?.takeIf { Agents.pictureShown(a, tabState.pictures[a.session]) != null }?.let { a.session to it }
+                        }.toMap(),
+                        onOpen = { agent -> applyEffect(poller.openChat(agent.session)) },
                         onRetry = { runs++ },
                     )
                 }

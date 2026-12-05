@@ -322,4 +322,25 @@ class AgentsLogicTest {
         assertNotNull("an earlier version's picture stays shown", Agents.pictureShown(d, v4miss))
         assertNull("a picture the agent no longer has is not shown", Agents.pictureShown(d.copy(hasAvatar = false), got))
     }
+
+    @Test fun sampleSizeKeepsBothSidesAtTheTarget() {
+        assertEquals("a picture already small is decoded whole", 1, Agents.sampleSize(100, 100, 120))
+        assertEquals(1, Agents.sampleSize(239, 4000, 120))
+        assertEquals(2, Agents.sampleSize(240, 4000, 120))
+        assertEquals("a 4032 x 3024 photo for a 120 px circle", 16, Agents.sampleSize(4032, 3024, 120))
+        assertEquals("the short side decides", 4, Agents.sampleSize(8000, 480, 120))
+        assertEquals("never zero or less", 1, Agents.sampleSize(0, 100, 120))
+        assertEquals(1, Agents.sampleSize(500, 500, 0))
+    }
+
+    @Test fun aPictureKeepsItsOwnVersionWhileANewerOneFails() {
+        val got = Agents.pictureAfter(null, "3", 200, "image/png", byteArrayOf(1))
+        assertEquals("3", got.bytesVer)
+        val miss = Agents.pictureAfter(got, "4", 500, null, null)
+        assertEquals("the shown bytes are still version 3", "3", miss.bytesVer)
+        val given = Agents.pictureAfter(Agents.pictureAfter(miss, "4", 500, null, null), "4", 500, null, null)
+        assertEquals("settled at 4 after three misses", "4", given.ver)
+        assertEquals("still showing version 3's bytes", "3", given.bytesVer)
+        assertNull(Agents.pictureAfter(null, "3", 404, null, null).bytesVer)
+    }
 }

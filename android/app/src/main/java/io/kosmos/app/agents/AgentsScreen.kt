@@ -28,11 +28,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,7 +65,8 @@ import io.kosmos.app.sweep.SweepDots
 @Composable
 fun AgentsScreen(
     feed: Agents.Feed,
-    pictures: Map<String, Agents.Picture>,
+    /** Each agent's picture, decoded off the main thread at the row's size (MainActivity), by session. */
+    images: Map<String, ImageBitmap>,
     onOpen: (Agents.Agent) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,7 +77,7 @@ fun AgentsScreen(
             Agents.Screen.REACHING -> Reaching(p)
             Agents.Screen.NO_AGENTS -> NoAgents(p)
             Agents.Screen.UNREACHABLE -> Unreachable(p, onRetry)
-            Agents.Screen.LIST -> AgentList(feed, pictures, p, onOpen)
+            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen)
         }
     }
 }
@@ -104,15 +105,16 @@ class AgentsPalette(
 
     fun presence(pr: Agents.Presence): Color = if (pr == Agents.Presence.ON) on else quiet
 
-    private fun pair(light: Long, darkHex: Long) = rgb(if (dark) darkHex else light)
+    private fun pair(light: Long, darkHex: Long) = pick(dark, light, darkHex)
 }
 
-private fun rgb(hex: Long) = Color(0xff000000 or hex)
+/** The light or the dark of a token pair, as an opaque colour. */
+private fun pick(dark: Boolean, light: Long, darkHex: Long) = Color(0xff000000 or (if (dark) darkHex else light))
 
 @Composable
 fun agentsPalette(): AgentsPalette {
     val dark = isSystemInDarkTheme()
-    fun pair(light: Long, darkHex: Long) = rgb(if (dark) darkHex else light)
+    fun pair(light: Long, darkHex: Long) = pick(dark, light, darkHex)
     return AgentsPalette(
         ground = pair(0xfaf9f7, 0x0c0d0f), card = pair(0xffffff, 0x17191c), primary = pair(0x14161a, 0xf5f5f4),
         secondary = pair(0x4a4f57, 0xa9adb3), separator = pair(0xe3e1dc, 0x2a2d31), avatarFill = pair(0xece7dd, 0x252529),
@@ -168,7 +170,7 @@ private fun Unreachable(p: AgentsPalette, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun AgentList(feed: Agents.Feed, pictures: Map<String, Agents.Picture>, p: AgentsPalette, onOpen: (Agents.Agent) -> Unit) {
+private fun AgentList(feed: Agents.Feed, images: Map<String, ImageBitmap>, p: AgentsPalette, onOpen: (Agents.Agent) -> Unit) {
     val stale = feed.stale
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
@@ -194,7 +196,7 @@ private fun AgentList(feed: Agents.Feed, pictures: Map<String, Agents.Picture>, 
                 bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
             )
             Column(modifier = Modifier.fillMaxWidth().clip(shape).background(p.card)) {
-                AgentRow(agent, Agents.pictureShown(agent, pictures[agent.session]), stale, p) { onOpen(agent) }
+                AgentRow(agent, images[agent.session], stale, p) { onOpen(agent) }
                 // The separator starts at the text: 16 + picture + 12 from the card edge.
                 if (!last) HorizontalDivider(modifier = Modifier.padding(start = 68.dp), color = p.separator, thickness = 0.5.dp)
             }
@@ -203,7 +205,7 @@ private fun AgentList(feed: Agents.Feed, pictures: Map<String, Agents.Picture>, 
 }
 
 @Composable
-private fun AgentRow(agent: Agents.Agent, picture: ByteArray?, stale: Boolean, p: AgentsPalette, onClick: () -> Unit) {
+private fun AgentRow(agent: Agents.Agent, picture: ImageBitmap?, stale: Boolean, p: AgentsPalette, onClick: () -> Unit) {
     // kosmos#7342: the pill's word (Issue on a red pill that would say Idle or Working); a list not updating keeps the
     // plain word, as its pill is grey.
     val word = if (stale) Agents.statusWord(agent) else Agents.pillWord(agent)
@@ -239,13 +241,12 @@ private fun AgentRow(agent: Agents.Agent, picture: ByteArray?, stale: Boolean, p
 /** The picture (or its first letter) with the presence dot (kosmos#7341): green while it runs, grey when stopped,
  *  hollow when Kosmos cannot tell (and on a list not updating). */
 @Composable
-private fun Avatar(name: String, picture: ByteArray?, presence: Agents.Presence, p: AgentsPalette) {
-    val image = remember(picture) { picture?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
-    Box(modifier = Modifier.size(40.dp)) {
+private fun Avatar(name: String, image: ImageBitmap?, presence: Agents.Presence, p: AgentsPalette) {
+    Box(modifier = Modifier.size(AGENT_AVATAR_DP.dp)) {
         if (image != null) {
-            Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape))
+            Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(AGENT_AVATAR_DP.dp).clip(CircleShape))
         } else {
-            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(p.avatarFill), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(AGENT_AVATAR_DP.dp).clip(CircleShape).background(p.avatarFill), contentAlignment = Alignment.Center) {
                 Text(name.take(1).uppercase(), color = p.avatarLetter, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -258,6 +259,21 @@ private fun Avatar(name: String, picture: ByteArray?, presence: Agents.Presence,
         }
     }
 }
+
+/** The picture's side in the row, in dp. */
+const val AGENT_AVATAR_DP = 40
+
+/**
+ * An agent's picture decoded for a [targetPx] circle: its size read first, then decoded at Agents.sampleSize, so a large
+ * photo is never decoded whole. Call it off the main thread. null when the bytes are not an image.
+ */
+fun decodeAvatar(bytes: ByteArray, targetPx: Int): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    val options = BitmapFactory.Options().apply { inSampleSize = Agents.sampleSize(bounds.outWidth, bounds.outHeight, targetPx) }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}.getOrNull()
 
 /** One status pill, 20 tall and fully round, 12 semibold with 8 sides (kosmos#7342). Working's three dots are drawn
  *  still: the board's moving wave (WorkingDots, kosmos#7427) is not ported in this slice. */

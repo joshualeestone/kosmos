@@ -1,0 +1,76 @@
+package io.kosmos.app.board
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * kosmos#8046 slice 2: the Agents tab's read loop (BoardClient.run and refresh, with fetchPictures), holding the tab's
+ * state (Agents.TabState). Every decision is a pure Agents step; this class only sequences them. Network calls go through
+ * [status] and [picture] (suspending; the app wraps the blocking UrlBoardNet in Dispatchers.IO) and waits through
+ * [sleep], so the JVM tests script every answer and skip the waits. All state changes are made on the caller's thread
+ * (the main thread in the app).
+ */
+class AgentsPoller(
+    private val coordinatorHost: String,
+    private val status: suspend (BoardRequest) -> BoardReply,
+    private val picture: suspend (BoardRequest) -> BoardBytes,
+    private val cookie: (mac: String) -> String?,
+    private val now: () -> Long = { System.currentTimeMillis() },
+    private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+) {
+    private val _state = MutableStateFlow(Agents.TabState())
+    val state: StateFlow<Agents.TabState> = _state
+
+    fun pageSettled(pageUrl: String?) { _state.value = Agents.pageSettled(_state.value, pageUrl, coordinatorHost) }
+
+    fun closeBoard() { _state.value = Agents.closeBoard(_state.value) }
+
+    /** A row tapped: the effect to apply to the WebView (its chat), or null. */
+    fun openChat(session: String): Agents.Effect? {
+        val step = Agents.openChat(_state.value, session, coordinatorHost)
+        _state.value = step.state
+        return step.effect
+    }
+
+    /**
+     * One run: reads every [Agents.pollEveryMs] until cancelled (the tab hidden, the app in the background, another Mac)
+     * or a step ends it (the hand-back, whose effect goes to [onEffect] first). Pictures load in a child job that never
+     * holds up a read; it is cancelled with the run, and a fetch cancelled part way changes nothing.
+     */
+    suspend fun run(onEffect: (Agents.Effect) -> Unit): Unit = coroutineScope {
+        _state.value = Agents.startRun(_state.value)
+        var pictures: Job? = null
+        while (isActive) {
+            val mac = Agents.target(_state.value) ?: break
+            val c = cookie(mac)
+            val reply = Agents.statusRequest(mac, c)?.let { status(it) }
+            ensureActive()
+            val step = Agents.afterRead(_state.value, mac, reply, now(), coordinatorHost)
+            _state.value = step.state
+            step.effect?.let(onEffect)
+            if (step.stop) break
+            if (pictures?.isActive != true && _state.value.listMac == mac) pictures = launchPictures(mac, c)
+            sleep(Agents.pollEveryMs)
+        }
+        pictures?.cancel()
+    }
+
+    private fun CoroutineScope.launchPictures(mac: String, cookie: String?): Job? {
+        val wanted = _state.value.feed.agents.filter { Agents.pictureNeedsFetch(it, _state.value.pictures[it.session]) }
+        if (wanted.isEmpty()) return null
+        return launch {
+            for (agent in wanted) {
+                val request = Agents.avatarRequest(mac, agent.session, cookie) ?: continue
+                val got = picture(request)
+                ensureActive()
+                _state.value = Agents.afterPicture(_state.value, mac, agent, got)
+            }
+        }
+    }
+}

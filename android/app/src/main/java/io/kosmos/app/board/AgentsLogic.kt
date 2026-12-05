@@ -516,8 +516,9 @@ object Agents {
             failedRefreshes = 0, unreachable = false)
     }
 
-    /** What one read did: the feed after it, and whether the Mac's session ended (hand back to the board page). */
-    data class Read(val feed: Feed, val ended: Boolean)
+    /** What one read did: the feed after it, whether the Mac's session ended (hand back to the board page), and whether
+     *  it read a list. */
+    data class Read(val feed: Feed, val ended: Boolean, val listed: Boolean = false)
 
     /**
      * BoardClient.refresh: a list read is shown (in a fresh order on a run's first read, else rows held still) and marks
@@ -531,7 +532,7 @@ object Agents {
         if (rows != null) {
             val agents = if (feed.resortNext) agentOrder(rows) else keepingOrder(feed.agents, rows, AgentSort.TALKED)
             return Read(feed.copy(agents = agents, fresh = true, listedThisRun = true, updatedAt = now, failedRefreshes = 0,
-                unreachable = false, unauthorizedSince = null, resortNext = false), ended = false)
+                unreachable = false, unauthorizedSince = null, resortNext = false), ended = false, listed = true)
         }
         if (sessionEnded(status, contentType)) {
             if (status == 401) {
@@ -552,10 +553,16 @@ object Agents {
     // MARK: pictures (BoardClient.fetchPictures, in memory only: kosmos#7677's kept pictures on disk are not ported)
 
     /**
-     * One agent's picture as held: [bytes] shown (of any version), [ver] the version settled (taken, a 404, or given up
-     * on), and the failures so far for [failingVer].
+     * One agent's picture as held: [bytes] shown, [bytesVer] the version those bytes are, [ver] the version settled
+     * (taken, a 404, or given up on), and the failures so far for [failingVer].
      */
-    class Picture(val bytes: ByteArray?, val ver: String?, val failingVer: String? = null, val failures: Int = 0)
+    class Picture(
+        val bytes: ByteArray?,
+        val ver: String?,
+        val failingVer: String? = null,
+        val failures: Int = 0,
+        val bytesVer: String? = if (bytes != null) ver else null,
+    )
 
     /** Whether to ask for an agent's picture: it has one, and nothing is settled for its version yet. */
     fun pictureNeedsFetch(agent: Agent, held: Picture?): Boolean =
@@ -572,26 +579,137 @@ object Agents {
         }
         if (status == 404) return Picture(null, ver)
         val failures = (if (held != null && held.failingVer == ver) held.failures else 0) + 1
-        if (failures >= 3) return Picture(held?.bytes, ver)
-        return Picture(held?.bytes, held?.ver, ver, failures)
+        if (failures >= 3) return Picture(held?.bytes, ver, bytesVer = held?.bytesVer)
+        return Picture(held?.bytes, held?.ver, ver, failures, bytesVer = held?.bytesVer)
     }
 
     /** A picture the agent no longer has is not shown, whatever was fetched before. */
     fun pictureShown(agent: Agent, held: Picture?): ByteArray? = if (agent.hasAvatar) held?.bytes else null
 
-    // MARK: the tab's wiring (MainActivity), kept here so its decisions are tested
+    /** Pictures of agents still listed with one; the rest are dropped (BoardClient.dropPicturesNotListed). */
+    fun prunePictures(pictures: Map<String, Picture>, agents: List<Agent>): Map<String, Picture> {
+        val listed = agents.associateBy { it.session }
+        return pictures.filterKeys { listed[it]?.hasAvatar == true }
+    }
 
-    /** The Mac the list reads from after a page settles: a board page on a Mac names it; any other page (the sign-in
-     *  page) leaves the one already known. */
+    /**
+     * The BitmapFactory inSampleSize for a picture of [width] x [height] drawn at [targetPx]: the largest power of two
+     * that keeps both sides at least [targetPx], so a 5 MB photo is never decoded at full size for a 40 dp circle.
+     */
+    fun sampleSize(width: Int, height: Int, targetPx: Int): Int {
+        if (width <= 0 || height <= 0 || targetPx <= 0) return 1
+        var size = 1
+        while (width / (size * 2) >= targetPx && height / (size * 2) >= targetPx) size *= 2
+        return size
+    }
+
+    // MARK: the tab's state (MainActivity's wiring and AgentsPoller), kept here so its decisions are tested
+
+    /** The Mac the board last settled on: a board page on a Mac names it; any other page (the sign-in page) leaves the
+     *  one already known. */
     fun nextMac(current: String?, pageUrl: String?, coordinatorHost: String): String? = macOrigin(pageUrl, coordinatorHost) ?: current
 
     /**
-     * The native list is drawn on the Agents tab once the board has reached a Mac, unless a board page (an agent's chat,
-     * or the hand-back after an ended session) is open over the tabs. Before a Mac is known the tab shows the board page
-     * as it did, since that is where signing in and choosing a computer happen.
+     * Everything the Agents tab decides with. [seenMac]: the Mac the board page last settled on. [listMac]: the Mac whose
+     * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
+     * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's chat, or the hand-back) is open over the
+     * tabs. [pageUrl]: the board page's address now.
      */
-    fun listShown(agentsTab: Boolean, boardOver: Boolean, mac: String?): Boolean = agentsTab && !boardOver && mac != null
+    data class TabState(
+        val seenMac: String? = null,
+        val listMac: String? = null,
+        val pageUrl: String? = null,
+        val feed: Feed = Feed(),
+        val pictures: Map<String, Picture> = emptyMap(),
+        val boardOver: Boolean = false,
+    )
 
-    /** No reading in the background: only while the list is on screen and the app is in front. */
-    fun polls(listShown: Boolean, foreground: Boolean): Boolean = listShown && foreground
+    /** What the wiring does to the board WebView after a step. */
+    sealed class Effect {
+        /** Load this address in the board WebView (it is open over the tabs). */
+        data class LoadBoard(val url: String) : Effect()
+        /** Show the board WebView as it is: it is already on this Mac (the gate's own page, or a board page), so a
+         *  sign-in in progress is not thrown away by a reload. */
+        object ShowBoard : Effect()
+    }
+
+    /** A step's result: the next state, what to do to the WebView (or nothing), and whether the read loop ends. */
+    data class Step(val state: TabState, val effect: Effect? = null, val stop: Boolean = false)
+
+    /** A board page settled at [pageUrl]. Another computer: its agents and pictures are its own, and its list is not
+     *  shown until it answers. */
+    fun pageSettled(state: TabState, pageUrl: String?, coordinatorHost: String): TabState {
+        val next = nextMac(state.seenMac, pageUrl, coordinatorHost)
+        if (next == state.seenMac) return state.copy(pageUrl = pageUrl)
+        return TabState(seenMac = next, pageUrl = pageUrl, boardOver = state.boardOver)
+    }
+
+    /** The Mac the read loop asks: the list's own, else the one the board is on. */
+    fun target(state: TabState): String? = state.listMac ?: state.seenMac
+
+    /** The native list is drawn on the Agents tab for a Mac that answered with a list, unless a board page is over it. */
+    fun listShown(agentsTab: Boolean, state: TabState): Boolean = agentsTab && !state.boardOver && state.listMac != null
+
+    /**
+     * The loop reads while the Agents tab is up with no board page over it and the app is in front: for the list's Mac,
+     * or, before one has answered, for the Mac the board page is on (the board page stays visible meanwhile).
+     */
+    fun polls(agentsTab: Boolean, state: TabState, foreground: Boolean): Boolean =
+        agentsTab && !state.boardOver && foreground && target(state) != null
+
+    /** A new run (the tab back on screen, the app back in front, Try again). */
+    fun startRun(state: TabState): TabState = state.copy(feed = state.feed.start())
+
+    /** A row tapped: its chat on the board, over the tabs (Effect.LoadBoard), or nothing for an address not a Mac's. */
+    fun openChat(state: TabState, session: String, coordinatorHost: String): Step {
+        val mac = state.listMac ?: return Step(state)
+        val url = chatUrl(mac, session, coordinatorHost) ?: return Step(state)
+        return Step(state.copy(boardOver = true), Effect.LoadBoard(url))
+    }
+
+    /** Close (the row over the board page, a tab press, or Back): the tab underneath again. */
+    fun closeBoard(state: TabState): TabState = state.copy(boardOver = false)
+
+    /**
+     * Android Back while a board page is open over the Agents tab closes it, back to the list, rather than walking the
+     * WebView's history (whose earlier entries are the board pages the list covered). Otherwise Back is not taken here.
+     */
+    fun backClosesBoard(agentsTab: Boolean, state: TabState): Boolean = agentsTab && state.boardOver
+
+    /**
+     * One /api/status answer for [mac] ([reply] null: no session for it in the jar). A list makes [mac] the list's Mac.
+     * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
+     * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
+     * hands back to the board page, over the tabs, and ends the loop: loaded afresh unless the WebView is already on that
+     * Mac. An answer for a Mac no longer the target is dropped.
+     */
+    fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long, coordinatorHost: String): Step {
+        if (target(state) != mac) return Step(state, stop = true)
+        val read = if (reply == null) Read(state.feed.copy(unauthorizedSince = null), ended = true)
+        else read(state.feed, reply.status, reply.body, reply.contentType, now)
+        if (!read.ended) {
+            val listed = read.listed
+            return Step(state.copy(
+                feed = read.feed,
+                listMac = if (listed) mac else state.listMac,
+                pictures = if (listed) prunePictures(state.pictures, read.feed.agents) else state.pictures,
+            ))
+        }
+        if (state.listMac == null) return Step(state.copy(feed = read.feed))
+        val onIt = macOrigin(state.pageUrl, coordinatorHost) == mac
+        return Step(
+            state.copy(listMac = null, feed = read.feed, boardOver = true),
+            if (onIt) Effect.ShowBoard else Effect.LoadBoard(mac),
+            stop = true,
+        )
+    }
+
+    /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and
+     *  the agent is still listed with a picture at that version. */
+    fun afterPicture(state: TabState, mac: String, agent: Agent, got: BoardBytes): TabState {
+        if (state.listMac != mac) return state
+        if (state.feed.agents.none { it.session == agent.session && it.hasAvatar && it.avatarVer == agent.avatarVer }) return state
+        val held = state.pictures[agent.session]
+        return state.copy(pictures = state.pictures + (agent.session to pictureAfter(held, agent.avatarVer, got.status, got.contentType, got.bytes)))
+    }
 }

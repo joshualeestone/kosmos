@@ -98,7 +98,7 @@ class AgentsFeedTest {
         assertFalse(cleared.ended)
     }
 
-    @Test fun theTabReadsTheMacTheBoardIsOnOnlyWhileShown() {
+    @Test fun nextMacFollowsTheBoardPage() {
         val host = "login.kosmosplus.com"
         assertEquals("https://studio.kosmosplus.com/", Agents.nextMac(null, "https://studio.kosmosplus.com/", host))
         assertEquals("the sign-in page keeps the Mac known", "https://studio.kosmosplus.com/",
@@ -106,12 +106,5 @@ class AgentsFeedTest {
         assertEquals("another computer replaces it", "https://laptop.kosmosplus.com/",
             Agents.nextMac("https://studio.kosmosplus.com/", "https://laptop.kosmosplus.com/?tab=detail&agent=a", host))
         assertEquals(null, Agents.nextMac(null, "https://login.kosmosplus.com/", host))
-        assertTrue(Agents.listShown(agentsTab = true, boardOver = false, mac = "https://studio.kosmosplus.com/"))
-        assertFalse("no Mac yet: the board page, as before", Agents.listShown(true, false, null))
-        assertFalse("a chat open over the tabs", Agents.listShown(true, true, "https://studio.kosmosplus.com/"))
-        assertFalse("another tab", Agents.listShown(false, false, "https://studio.kosmosplus.com/"))
-        assertTrue(Agents.polls(listShown = true, foreground = true))
-        assertFalse("not in the background", Agents.polls(true, false))
-        assertFalse(Agents.polls(false, true))
     }
 }
