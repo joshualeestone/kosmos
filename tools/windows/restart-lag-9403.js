@@ -51,7 +51,7 @@ for (const [fn, sync] of [['execFile', false], ['spawn', false], ['execFileSync'
   cp[fn] = function counted(file, args, ...rest) {
     const kind = kindOf(file, args);
     /* A synchronous read is the finding when there is one, so keep where it came from (engine frames only). */
-    const from = sync ? String(new Error().stack).split('\n').slice(2).filter((l) => /engine[\\/]/.test(l)).slice(0, 4)
+    const from = sync ? String(new Error().stack).split('\n').slice(2).filter((l) => /engine[\\/]/.test(l)).slice(0, 10)
       .map((l) => l.trim().replace(/^at /, '').replace(/\(.*[\\/](engine[\\/][^)]*)\)/, '($1)')).join(' < ') : '';
     calls.push({ kind, sync, from });
     return real.call(this, file, args, ...rest);
