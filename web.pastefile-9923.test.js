@@ -36,6 +36,9 @@ test('kosmos#9923: a phone file address is found the way the iPhone app finds it
     'file:///private/var/mobile/Library/SMS/x.pdf',
     'FILE:///var/containers/Shared/AppGroup/1/File Provider Storage/a.docx',
     'see this: file:///var/mobile/Containers/Data/x.png please',
+    'file:///var/mobile/Library/SMS/Attachments/ab/My%20Report.pdf',   // percent-encoded, as iOS writes a space
+    '(file:///var/mobile/Library/SMS/x.pdf)',
+    '<file:///private/var/containers/Bundle/Application/x/y.pdf>',
   ]) assert.equal(holds(s), true, s);
   for (const s of [
     'file:///Users/me/report.pdf',             // a computer's file address: the board's machine may reach it
@@ -43,6 +46,7 @@ test('kosmos#9923: a phone file address is found the way the iPhone app finds it
     'myfile:///var/mobile/x.pdf',               // not the scheme on its own
     '/var/mobile/Library/SMS/x.pdf',            // no scheme
     'https://example.com/var/mobile/x',
+    'file://localhost/var/mobile/x.pdf',        // a host in the address is not what iOS hands over
     '',
   ]) assert.equal(holds(s), false, 'CONTROL: ' + s);
   assert.equal(holds(null), false);
@@ -52,27 +56,46 @@ test('kosmos#9923: the first Send is held with the line; the same words again go
   const api = load();
   const el = { textContent: '' };
   const words = 'file:///var/mobile/Library/SMS/Attachments/a.pdf';
-  assert.equal(api.phoneFileHold('talk', words, el), true, 'held');
+  assert.equal(api.phoneFileHold('talk:april', words, el), true, 'held');
   assert.equal(el.textContent, api.PHONE_FILE_LINE);
   assert.match(api.PHONE_FILE_LINE, /not the file/);
-  assert.equal(api.phoneFileHold('talk', words, el), false, 'a second press on the same words sends them');
-  assert.equal(api.PHONE_FILE_WARNED.talk, null, 'and a send re-arms it');
-  assert.equal(api.phoneFileHold('talk', words, el), true, 'so the next such message is held again');
-  assert.equal(api.phoneFileHold('talk', words + ' (the report)', el), true, 'an edit is held again');
-  assert.equal(api.phoneFileHold('room', words + ' (the report)', el), true, 'the room keeps its own state');
+  assert.equal(api.phoneFileHold('talk:april', words, el), false, 'a second press on the same words sends them');
+  assert.equal(api.PHONE_FILE_WARNED['talk:april'], null, 'and a send re-arms it');
+  assert.equal(api.phoneFileHold('talk:april', words, el), true, 'so the next such message is held again');
+  assert.equal(api.phoneFileHold('talk:april', words + ' (the report)', el), true, 'an edit is held again');
+  assert.equal(api.phoneFileHold('room:p1', words + ' (the report)', el), true, 'the room keeps its own state');
+  assert.equal(api.phoneFileHold('talk:april', words, el), true, 'a line shown for one agent');
+  assert.equal(api.phoneFileHold('talk:mona', words, el), true, 'is not used up by another agent');
   el.textContent = 'untouched';
-  assert.equal(api.phoneFileHold('talk', 'hello', el), false, 'CONTROL: ordinary words go at once');
+  assert.equal(api.phoneFileHold('talk:april', 'hello', el), false, 'CONTROL: ordinary words go at once');
   assert.equal(el.textContent, 'untouched', 'and say nothing');
 });
 
-test('kosmos#9923: both composers ask before they send', () => {
+test('kosmos#9923: every box that sends words to an agent asks before it sends', () => {
+  const cases = [
+    ['async function sendTalk(', "phoneFileHold('talk:' + CURRENT.sessionName, text, document.getElementById('d-say-msg'))", 'TALK_SENDING = true'],
+    ['async function pjPostSend(', "if (phoneFileHold('room:' + PJ_CURRENT, text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }", 'PJ_POSTING = true'],
+    ['async function pjSend(', "if (phoneFileHold('thread:' + PJ_CURRENT, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }", "fetch("],
+    ['async function sendTerm(', "if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;", 'TERM_SENDING = true'],
+    ['async function tkSayPost(', "if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg)) return;", 'fetch('],
+  ];
+  for (const [sig, call, start] of cases) {
+    const body = grab(sig);
+    const at = body.indexOf(call);
+    assert.ok(at > 0, sig + ' holds it');
+    assert.ok(body.indexOf(start) > at, sig + ' before the send starts');
+    assert.ok(at > body.indexOf('const text = '), sig + ' on the words as they go');
+  }
   const talk = grab('async function sendTalk(');
-  const at = talk.indexOf("phoneFileHold('talk', text, document.getElementById('d-say-msg'))");
-  assert.ok(at > 0, 'the chat with an agent');
-  assert.ok(at < talk.indexOf('TALK_SENDING = true'), 'before the send starts');
+  assert.ok(talk.indexOf('phoneFileHold(') > talk.indexOf('dmChoiceBlocksSend('), 'after a choice in the air');
   const room = grab('async function pjPostSend(');
-  const r = room.indexOf("if (phoneFileHold('room', text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }");
-  assert.ok(r > 0, 'the room, read out too');
-  assert.ok(r < room.indexOf('PJ_POSTING = true'), 'before the post starts');
-  assert.ok(r > room.indexOf('const text = input.value;'), 'on the words as they go, after any file names are filled in');
+  assert.ok(room.indexOf('phoneFileHold(') > room.indexOf('const text = input.value;'), 'after file names are filled in');
+});
+
+test('kosmos#9923: the page holds no lookbehind, which iOS 16.0 to 16.3 cannot parse (one stops the whole script)', () => {
+  const scripts = PAGE.split('<script').slice(1).map((x) => x.slice(0, x.indexOf('</script>')));
+  assert.ok(scripts.join('').length > 100000, 'CONTROL: the page script was read');
+  const hits = scripts.join('\n').split('\n').filter((l) => /\(\?<[!=]/.test(l));
+  assert.deepEqual(hits, []);
+  assert.ok(/\(\?<[!=]/.test('/(?<!x)y/'), 'CONTROL: the probe finds one');
 });
