@@ -231,9 +231,10 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
-  # kosmos#7348, kosmos#8058: DesignShotsUITests (2), screenshots for a person's eye (a sent direct message; a file loading),
+  # kosmos#7348, kosmos#8058: DesignShotsUITests, screenshots for a person's eye (a sent direct message; a file loading),
   #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: a phone draws a chat on the UIKit list.
-  classes="$classes DesignShotsUITests:2"
+  # kosmos#9863: a third, a project room whose reads fail (KOSMOS_SAMPLE_ROOM_READFAIL).
+  classes="$classes DesignShotsUITests:3"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are

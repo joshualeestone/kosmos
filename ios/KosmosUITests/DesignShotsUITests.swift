@@ -14,13 +14,13 @@ final class DesignShotsUITests: XCTestCase {
     // XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named "dark" that came out light
     // would mislead whoever looks at it. So the kept picture is also read: the mean brightness of its top half (above
     // any keyboard, whose own appearance is the system's to choose) must be on the side its name says.
-    private func launch(_ env: [String: String], dark: Bool) -> XCUIApplication {
+    private func launch(_ env: [String: String], dark: Bool, chat: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-kosmos.boardTheme", dark ? "dark" : "light"]
         app.launchEnvironment = env
         UIKitListArm.set(app)
         app.launch()
-        UIKitListArm.assertDrawn(app)
+        if chat { UIKitListArm.assertDrawn(app) }   // a project room is not drawn by the chat's list
         return app
     }
 
@@ -99,6 +99,25 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(card.isHittable, "the loading card is not on screen")
             Thread.sleep(forTimeInterval: 1.0)   // the dots have drawn
             keep(app, "8058-file-loading", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#9863 (gap 3): what a project room says when its own reads start failing under it. KOSMOS_SAMPLE_ROOM_READFAIL=1
+    // lets the first read land and fails every later one (the room re-reads every 5 s), so the posts stay and the line
+    // under them appears. The posts must still be there with the line, or this would be a shot of an emptied room.
+    func testARoomThatCannotBeRead() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                              "KOSMOS_SAMPLE_ROOM_READFAIL": "1"], dark: dark, chat: false)
+            let post = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'start on 9 to 12 when they land'")).firstMatch
+            XCTAssertTrue(post.waitForExistence(timeout: 30), "the room's posts are not showing")
+            let line = app.staticTexts["We cannot read this room right now. What is shown may be behind."]
+            XCTAssertTrue(line.waitForExistence(timeout: 30), "the room never said it could not be read, so this would be a shot of a room that reads fine")
+            XCTAssertTrue(post.exists, "the posts went when the read failed")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "9863-room-cannot-be-read", dark: dark)
             app.terminate()
         }
     }
