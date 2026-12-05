@@ -23021,16 +23021,12 @@ const server = http.createServer(async (req, res) => {
       if (!caller.ok) { sendJson(res, 403, { error: caller.because }); return; }
       const me = caller.card.sessionName;
       const answercheck = require('./engine/answercheck');
+      const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
       if (pathname === '/api/agents/check') {
         // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). The rest are named, not asked.
         const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
-        const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
         const targets = others.filter(runs)
-          /* turnReports (#9496): whether this agent's turn ends are reported, which is what the check reads an answer
-             from. Claude Code's report hook marks them; so does the Windows per-turn supervisor for every runner
-             (engine/win32codexsup.js sends the same Stop). The other runners' bridges on a Mac or Linux mark none. */
-          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName,
-            turnReports: !create.isNonClaudeRunner(c.runner) || c.reachedByChannel === true }));
+          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName, turnReports: answercheck.turnReportsOf(c, create.isNonClaudeRunner) }));   // #9496
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });
@@ -23041,7 +23037,9 @@ const server = http.createServer(async (req, res) => {
       const readers = msgStatusReaders(roster, me);
       // Its own row only: a message the agent sent back may be an old one, kept and typed (or drained) just now.
       const byId = new Map(readers.rows.filter((r) => r && r.kind === 'message').map((r) => [r.id, r]));
-      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }));
+      // #9496: whether an asked agent is still a running agent window, from the roster just read.
+      const runsNow = (session) => { const c = roster.find((x) => x && x.sessionName === session); return Boolean(c) && runs(c); };
+      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }), runsNow);
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));

@@ -160,8 +160,7 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
   // [the Claude row, the Codex row, a row whose caller said nothing about its runner]
   const read = (hist, rows) => ac.view(out.id, 'writer', () => status('m1', { rows: rows || [msg], history: () => hist, sessionOf: (n) => n })).agents;
   const cannotSay = [null /* no history */, [] /* no turn marks */, [hb(-5), hb(4)], cut([hb(-600), hb(-5), hb(30)]) /* a long tail of idles or heartbeats */,
-    cut([end(5)]) /* does not reach back */, cut([hb(-5), start(1)]),
-    [end(-60), { state: 'blocked', at: ms(-10), by: 'auto' }], [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]];
+    cut([end(5)]) /* does not reach back */, cut([hb(-5), start(1)])];
   for (const hist of cannotSay) {
     const [cl, cx, old] = read(hist);
     for (const r of [cl, cx, old]) { assert.equal(r.kind, 'waiting', JSON.stringify(hist)); assert.match(r.words, /^cannot tell: /, JSON.stringify(hist) + ' -> ' + r.words); }
@@ -173,9 +172,44 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
   }
   // What the reader CAN say is the same for both: a Codex agent that some day reports its turns is read like any other.
   for (const [hist, kind, words] of [[[end(-60), start(1), end(3)], 'answered', /^answered$/],
-    [[end(-60), start(-5)], 'waiting', /was already in a turn/]]) {
+    ]) {
     for (const r of read(hist)) { assert.equal(r.kind, kind); assert.match(r.words, words); assert.equal(r.unsure, undefined); }
   }
+  // A wait Kosmos holds for the agent (a bridge reports a failed turn as a block; or its own question): an agent to
+  // look at, so a missing answer for every runner, never unknown.
+  const stop = (s) => ({ state: 'blocked', at: ms(s), by: 'auto' });
+  for (const hist of [[end(-60), stop(-10)], [{ state: 'started', at: ms(-600), by: 'auto' }, hb(1), stop(3)], [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]]) {
+    for (const r of read(hist)) { assert.equal(r.unsure, undefined, JSON.stringify(hist) + ' -> ' + JSON.stringify(r)); assert.equal(ac.lines([r], 30).code, 1); }
+  }
+  // A turn mark left from before its runner changed: a start with no end. A Claude agent is in that turn; the other is not known.
+  for (const hist of [[end(-60), start(-5)], [end(-60), start(1)]]) {
+    const [cl, cx] = read(hist);
+    assert.equal(cl.unsure, undefined); assert.match(cl.words, /was already in a turn|started its turn after 1 s/);
+    assert.equal(cx.unsure, true); assert.equal(ac.lines([cx], 30).code, 4);
+  }
+  // Its window is no longer a running agent: Kosmos can see that, so it is a missing answer; the Claude row is as it was.
+  const st = () => status('m1', { rows: [msg], history: () => null, sessionOf: (n) => n });
+  const [clGone, cxGone] = ac.view(out.id, 'writer', st, () => false).agents;
+  assert.equal(cxGone.unsure, undefined, 'an agent that stopped running is hidden as unknown');
+  assert.equal(clGone.unsure, undefined);
+  assert.equal(ac.view(out.id, 'writer', st, (n) => n !== 'cx').agents[1].unsure, undefined);
+  assert.equal(ac.view(out.id, 'writer', st, () => true).agents[1].unsure, true, 'the control: still running, so unknown');
+  assert.match(cxGone.words, /^no answer: it is no longer a running agent$/);
+  assert.match(clGone.words, /^cannot tell: there is no report history/, 'a Claude row is as it was');
+  // The same for the other two statuses such an agent reads as unknown, and an answer already seen stays an answer.
+  for (const hist of [[end(-60)], [end(-60), start(1)]]) {
+    const gone = ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }), () => false).agents[1];
+    assert.equal(gone.unsure, undefined, JSON.stringify(hist)); assert.match(gone.words, /no longer a running agent/);
+  }
+  assert.equal(ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => [end(-60), start(1), end(3)], sessionOf: (n) => n }), () => false).agents[1].kind, 'answered');
+  // Which cards report their turns: a Claude runner, and any Windows agent; a card with no runner recorded reads as Claude.
+  const nonClaude = require('./create').isNonClaudeRunner;
+  for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
+    [{ runner: 'gemini' }, false], [{ runner: 'grok' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
+    assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
+  }
+  // An unknown row with no words (a board of another version) still says why.
+  assert.equal(ac.lines([{ name: 'a', kind: 'waiting', unsure: true }], 30).lines[1], '  a  its turns are not reported to Kosmos');
   // "No turn seen to start": a missing answer for a Claude agent; for the other it is every healthy agent. The second
   // history is a Gemini or Grok agent on a Mac as its bridge reports it: a session mark, then rows with no turn words.
   const session = { state: 'started', at: ms(-600), by: 'auto' };

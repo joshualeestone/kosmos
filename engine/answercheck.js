@@ -90,7 +90,14 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
    by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
-function outcome(row, s) {
+const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
+function outcome(row, s, runsNow) {
+  const blind = row.turnReports === false;   // nothing reports this agent's turn ends
+  /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
+     no session end either), which is a missing answer. */
+  const notKnown = (words) => (typeof runsNow === 'function' && runsNow(row.session) === false
+    ? { kind: 'waiting', words: 'no answer: it is no longer a running agent' }
+    : { kind: 'waiting', unsure: true, words });
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
   if (!s || s.found !== true) return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
@@ -98,32 +105,38 @@ function outcome(row, s) {
   if (s.unsubmitted === true) return { kind: 'waiting', words: 'no answer: the message was left unsent in its input box' };
   switch (s.status) {
     case 'read_no_answer': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'answered' };
-    case 'reading': return { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
+    case 'reading': case 'in_turn':
+      // A turn mark from before its runner changed (a start with no end after it): not this runner's, so not known.
+      if (blind) return notKnown(NOT_REPORTED);
+      return s.status === 'in_turn' ? { kind: 'waiting', words: 'was already in a turn, and has not finished it' } : { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
     case 'maybe_read': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'finished the turn it was in' };
-    case 'in_turn': return { kind: 'waiting', words: 'was already in a turn, and has not finished it' };
     case 'not_yet':
       // No turn seen to start: for a runner that reports no turn ends that is every healthy agent (a bridge's session
       // mark alone makes the reader say this), so it is not known, and "has not started a turn" would be false.
-      if (row.turnReports === false) return { kind: 'waiting', unsure: true, words: 'cannot tell: its turns are not reported to Kosmos' };
+      if (blind) return notKnown(NOT_REPORTED);
       return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
-      return { kind: 'waiting', ...(row.turnReports === false ? { unsure: true } : {}), words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+      /* Unknown only where nothing else is known either: Kosmos does know of a question or a block standing for it (a
+         bridge reports a failed turn as a block), which is an agent to look at, so a missing answer, as before. */
+      if (blind && s.waitStanding !== true) return notKnown('cannot tell: ' + (oneLine(s.because) || 'its report history cannot say'));
+      return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
 /**
- * view(id, asker, statusOf) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
- * Only the agent that started a check reads it. `done`: nothing more can change by waiting.
+ * view(id, asker, statusOf, runsNow) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
+ * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
+ * given, says whether that agent is a running agent window right now (false: it is not).
  */
-function view(id, asker, statusOf) {
+function view(id, asker, statusOf, runsNow) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
   if (!c || c.asker !== asker) return { ok: false, status: 404, because: 'there is no answer check ' + (ID_RE.test(String(id || '')) ? id + ' ' : '') + 'started by you (a restart of the board forgets them)' };
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
@@ -143,12 +156,20 @@ function lines(agents, waitS, stopped) {
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
-  if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + oneLine(a.words).replace(/^cannot tell: /, '')));
+  if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + (oneLine(a.words).replace(/^cannot tell: /, '') || 'its turns are not reported to Kosmos')));
   out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
     + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
   return { lines: out, code: !rows.length || not.length ? 1 : (unsure.length ? 4 : 0) };
+}
+
+/* Whether a roster card's turn ends are reported, which is what an answer is read from (kosmos#9496). Claude Code's
+   report hook marks them. On Windows (`reachedByChannel`) the per-turn supervisor sends the same mark for the other
+   runners at a turn's ordinary end, though not at every one, so those agents are read as reporting: the side on which
+   a hung one stays a missing answer. The other runners' bridges on a Mac or Linux mark none. */
+function turnReportsOf(card, isNonClaudeRunner) {
+  return !isNonClaudeRunner(card && card.runner) || Boolean(card && card.reachedByChannel === true);
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */
@@ -161,4 +182,4 @@ function waitSeconds(v) {
 
 function resetForTests() { checks.clear(); starts = []; }
 
-module.exports = { start, view, lines, waitSeconds, pingText, resetForTests };
+module.exports = { start, view, lines, waitSeconds, pingText, turnReportsOf, resetForTests };
