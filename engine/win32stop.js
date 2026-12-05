@@ -268,9 +268,10 @@ function finishKill(r, pid, sessionId) {
        - `windowsRefused`: Windows gave a reason (access denied, say) on the line naming OUR pid.
        - `childRefused`: it gave one only for something in our tree (with /T; as reasonOf reads it, #9373).
        - `taskkillUnclear`: neither (a timeout, or no reason): we do not know whether it closed.
-       A "no running instance" reason never gets here: taskkillSaid reads it as gone first, so no lookahead for it. */
+       A "no running instance" reason on our line is ours already gone, not a refusal: alone, taskkillSaid reads it as
+       gone first, but beside a child's refusal (with /T) it reaches here, so `refused` skips it too (review 7). */
     const out = String((r && r.out) || '');
-    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: ', 'i').test(out);
+    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i').test(out);
     const childRefused = !refused && /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out);
     return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, childRefused,
       taskkillUnclear: !refused && !childRefused };

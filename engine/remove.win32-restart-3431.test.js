@@ -884,3 +884,22 @@ test('kosmos#7451: a refused close reads as MAY; a close that throws reads as MA
     reset(null);
   }
 });
+
+test('kosmos#7451: with /T, our pid already gone beside a child refused is part of it and MAY, never a refusal of ours', () => {
+  const name = 'winmixedgone';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\nReason: Access is denied.\nERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: There is no running instance of the task.' }));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.match(out.because, /so it may still be going\. Windows would not let us close part of it\. /);
+    assert.doesNotMatch(out.because, /is still going|would not let us close it\b/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
