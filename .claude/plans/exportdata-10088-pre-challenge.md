@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: exportdata-10088
-diff_hash: c3f509df632a84a5e89d042f14f983ffe6e3a9869711f0d111e6f50f5f6b8359
+diff_hash: baeb5b9b4158ca7b15ebcda58e69fa14719f864ff628f476db616f446d645b51
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T22:07:22Z
@@ -62,3 +62,6 @@ Rounds 1 to 5 (fixes in dd564da6d6, 7d1b34f765, e6b548cd91, cf8b212d52, 3a869253
 
 ### Strengths (across all iterations)
 - The export composes the backup's own lister, reader and scanner, so its per-file rules cannot drift from a backup's.
+
+## Addendum 2026-12-05 16:51 CST
+After the proof: two repo guards found on Windows shard 3 (engine.reachable NO_LITERAL_EXPORTS gains the scanner worker; the engine test requires tmpscope first, #9104). Test-only and guard-list lines; no product code changed. converged stays false (8-round cap).
