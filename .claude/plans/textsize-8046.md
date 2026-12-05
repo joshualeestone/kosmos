@@ -42,3 +42,11 @@ crowds, the fallback is one "Text size" row that opens the same panel.
   linear rule: consistent with each other, and larger than the system's own curve for big text at a large phone scale.
 - The glyphs are A- at 16 dp and A+ at 22 dp, fixed (Mona's icons are a small and a large A inside one 20 pt box).
 - A ?sec=text address still opens the board's own Text Size (the Mac's setting); only the ways into it are hidden.
+  There it is a dead control (the app's !important wins over its --text-scale). Deferred: reachable only by a typed
+  address, and hiding the section instead gives an empty page (review 1).
+- The preview matches a direct message's text size, not its colours (the app's theme) or always its line breaks (85% of
+  the panel, not of a conversation).
+- A board Settings page reached some other way (a notification) shows under Today, where the panel is not; the
+  Settings tab, one tap away, always has it.
+- The control's own glyphs and value label stay a fixed size at every step (Mona's design), also at a large phone scale.
+- The panel is at most 45% of the screen and scrolls inside itself past that, so the page under it always has room.

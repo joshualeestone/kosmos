@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +41,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -65,12 +67,14 @@ val LocalAppTextSize = staticCompositionLocalOf { AppTextSizeState(TextSizeLogic
 /** The app's own preferences, on this phone only. */
 private const val PREFS = "io.kosmos.app.settings"
 
-private fun loadStep(context: Context): Int {
+/** The saved step; anything unreadable (a value of another type throws in getInt) is the default, never a crash. */
+internal fun loadStep(context: Context): Int {
     val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    return TextSizeLogic.step(if (p.contains(TextSizeLogic.storeKey)) p.getInt(TextSizeLogic.storeKey, -1) else null)
+    val stored = runCatching { if (p.contains(TextSizeLogic.storeKey)) p.getInt(TextSizeLogic.storeKey, -1) else null }.getOrNull()
+    return TextSizeLogic.step(stored)
 }
 
-private fun saveStep(context: Context, step: Int) {
+internal fun saveStep(context: Context, step: Int) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(TextSizeLogic.storeKey, step).apply()
 }
 
@@ -114,9 +118,18 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
-    Column(modifier = modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    // Never more than 45% of the screen, scrolling inside itself past that, so the board's page under it always has
+    // room at the largest size, in landscape and on a small phone (review 2).
+    val most = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    Column(
+        modifier = modifier.fillMaxWidth().heightIn(max = most).background(colors.surface)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
         // A fixed size, so the row under it, and its two buttons, stay at one place on screen at every step (Mona Lisa).
-        Text("Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp), lineHeight = fixedSp(20.dp), color = colors.onSurfaceVariant)
+        Text(
+            "Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp), lineHeight = fixedSp(20.dp),
+            color = colors.onSurfaceVariant, modifier = Modifier.semantics { heading() },
+        )
 
         // 1. The control row: a fixed height, the two buttons pinned to its ends.
         Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,8 +157,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                 .clearAndSetSemantics {
-                    contentDescription = "Preview"
-                    stateDescription = TextSizeLogic.previewMine + " " + TextSizeLogic.previewAgent
+                    contentDescription = "Preview: " + TextSizeLogic.previewMine + " " + TextSizeLogic.previewAgent
                 },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -190,7 +202,9 @@ private fun StepButton(glyph: String, label: String, glyphSize: Dp, enabled: Boo
     }
 }
 
-/** The board's chat bubble (12 corner, 8 by 12 padding, 85% wide at most), in sp so it follows the factor. */
+/** The board's chat bubble's shape and text (12 corner, 8 by 12 padding, 13 on 18 in sp so it follows the factor).
+ *  Its colours are the app's theme, not the board's, and its width is 85% of the panel, not of a conversation: the
+ *  same text size as a direct message, not always the same line breaks (review 2). */
 @Composable
 private fun Bubble(text: String, mine: Boolean) {
     val colors = MaterialTheme.colorScheme

@@ -1,5 +1,6 @@
 package io.kosmos.app.shell
 
+import io.kosmos.app.signin.SignIn
 import java.util.Locale
 
 /**
@@ -96,13 +97,15 @@ object TextSizeLogic {
      *  ?sec=text address then shows the board's control rather than an empty page. */
     fun pageCss(factor: Double): String =
         "html { font-size: calc(100% * " + cssNumber(factor) + ") !important; } " +
-            "#s-nav [data-go=\"text\"], #pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"
+            "#s-nav [data-go=\"text\"] { display: none !important; } " +
+            // Its own rule: a WebView without :has() drops only this one, not the button's (review 2).
+            "#pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"
 
     /** Whether a page shown now gets the style on a step: only the board's own origin, the one the document-start
      *  script is allowed on (BoardSessionScripts allows no other). A Mac-hosted page is not reached, as markScript is not. */
     fun appliesTo(pageUrl: String?, coordinatorOrigin: String): Boolean {
-        val want = io.kosmos.app.signin.SignIn.pageOrigin(coordinatorOrigin) ?: return false
-        return pageUrl != null && io.kosmos.app.signin.SignIn.pageOrigin(pageUrl) == want
+        val want = SignIn.pageOrigin(coordinatorOrigin) ?: return false
+        return pageUrl != null && SignIn.pageOrigin(pageUrl) == want
     }
 
     /** The script that puts [pageCss] on the page: at document start (before the first paint) and again on each

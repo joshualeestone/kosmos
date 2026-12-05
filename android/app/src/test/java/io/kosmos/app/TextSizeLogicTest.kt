@@ -97,7 +97,11 @@ class TextSizeLogicTest {
         val css = TextSizeLogic.pageCss(1.25)
         assertTrue(css, css.contains("html { font-size: calc(100% * 1.25) !important; }"))
         assertFalse("the Mac's --text-scale does not multiply in", css.contains("--text-scale"))
-        assertTrue("its Settings button and the profile menu's copy are hidden", css.contains("#s-nav [data-go=\"text\"], #pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"))
+        assertTrue("its Settings button is hidden", css.contains("#s-nav [data-go=\"text\"] { display: none !important; }"))
+        assertTrue("and the profile menu's copy, in a rule of its own", css.contains("#pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"))
+        val rules = css.split("}").map { it.substringBefore("{") }
+        assertFalse("no rule mixes :has() with the button's selector (a WebView without :has drops the whole rule)",
+            rules.any { it.contains(":has(") && it.contains("#s-nav") })
         assertFalse("the section itself is left, so ?sec=text is not an empty page", css.contains("#s-sec-text"))
         val js = TextSizeLogic.pageScript(1.25)
         assertTrue("one style element, replaced on each step", js.contains("getElementById('kapp-textsize')"))
