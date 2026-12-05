@@ -116,7 +116,7 @@ test('#8669 follow-up: a blocked holder just seen at its prompt waits to settle,
   const seen = new Map();
   // The server's idleSince reads only a reported idle, so a blocked card settles on the sweep's own first sighting.
   let r = taskwake.sweep(w.o(only(p), { idleSince: () => null, idleSeen: seen }));
-  assert.equal(r.results[0].because, 'the holder has only just gone idle');
+  assert.equal(r.results[0].because, 'the holder has only just come to its prompt');
   r = taskwake.sweep(w.o(only(p), { idleSince: () => null, idleSeen: seen, now: Date.now() + 55e3 }));
   assert.equal(w.typed.length, 1, 'told once it has sat at the prompt past the settle time');
 });

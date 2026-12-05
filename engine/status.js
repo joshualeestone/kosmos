@@ -9680,7 +9680,9 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* kosmos#8669 follow-up: the agent's OWN blocked report (`kosmos report blocked`, by 'agent') over a screen at its
        prompt: the agent is waiting on something and no turn is running, so a task wake it set can be told to it
        (taskwake.sweep). Not the hook's automatic reports (by 'auto': the usage limit, a sign-in), whose agent cannot
-       answer, and its own field rather than screenState, which chat.limitReleased reads as the limit's release. */
+       answer, and its own field rather than screenState, which chat.limitReleased reads as the limit's release. The
+       limit and refusal tests below repeat what by 'agent' already rules out (both reports are automatic): kept so the
+       field stays off those cards if either report is ever sent another way. */
     const atPrompt = reported.by === 'agent' && !screen.limitReported && !refusedConv.conversationRefused
       && scraped && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
     return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv, ...atPrompt };
