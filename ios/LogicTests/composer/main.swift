@@ -127,5 +127,49 @@ do {
     check(!ComposerExtras.sendTakes(now: t0.addingTimeInterval(0.2), dictationEnded: t0), "a tap 0.2 s after dictation ended is refused (the second tap on Stop)")
     check(ComposerExtras.sendTakes(now: t0.addingTimeInterval(0.5), dictationEnded: t0), "and 0.5 s after it goes through")
 }
+section("kosmos#9923: a pasted file is read as its own bytes, and named")
+do {
+    // As Files put a copied PDF on the pasteboard on iOS 27 (measured, card 12-05): its private type first, then the PDF.
+    check(PastedFile.readType(["com.apple.DocumentManager.FINode.File", "com.adobe.pdf"]) == "com.adobe.pdf", "a PDF copied in Files is read as the PDF, past Files' private type")
+    check(PastedFile.holdsFile(["com.apple.DocumentManager.FINode.File", "com.adobe.pdf"]), "and the tray offers Paste for it")
+    check(PastedFile.readType(["public.png"]) == "public.png", "a copied picture is read as itself")
+    // CONTROLS: words and addresses stay words; the box takes those.
+    check(PastedFile.readType(["public.utf8-plain-text"]) == nil, "CONTROL: copied words are not a file")
+    check(PastedFile.readType(["public.file-url", "public.utf8-plain-text"]) == nil, "CONTROL: a file:// address is not the file")
+    check(PastedFile.readType(["public.url"]) == nil, "CONTROL: a web address is not a file")
+    check(PastedFile.readType(["com.apple.DocumentManager.FINode.File"]) == nil, "CONTROL: Files' private type alone is nothing to read")
+    check(PastedFile.readType(["public.html"]) == nil, "CONTROL: copied rich text (HTML) is words, not a file")
+    // Review 1: words copied in Safari or Mail carry a web archive too, which is data but is the same words.
+    check(PastedFile.readType(["public.rtf", "public.html", "com.apple.webarchive", "public.utf8-plain-text"]) == nil, "CONTROL: words copied in Safari are words (their web archive is not a file)")
+    check(PastedFile.readType(["com.apple.flat-rtfd", "public.rtf", "public.utf8-plain-text"]) == nil, "CONTROL: words copied with pictures (rtfd) are words")
+    // Review 4: the web archive and rtfd rule on its own, with no text type beside it to refuse first.
+    check(PastedFile.readType([PastedFile.filesMark]) == nil && PastedFile.readType([PastedFile.filesMark, "com.adobe.pdf"]) == "com.adobe.pdf",
+          "Files' mark is never the type read, known to this machine or not (review 7)")
+    check(PastedFile.readType(["com.apple.webarchive"]) == nil, "CONTROL: a web archive alone is words, not a file")
+    check(PastedFile.readType(["com.apple.flat-rtfd"]) == nil, "CONTROL: rtfd alone is words, not a file")
+    check(PastedFile.readType(["public.png", "public.utf8-plain-text"]) == nil, "CONTROL: a picture offered beside words is words (the box pastes them)")
+    check(PastedFile.readType([PastedFile.filesMark, "public.plain-text"]) == "public.plain-text", "a text file copied in Files is a file")
+    check(!PastedFile.holdsFile([]), "an empty pasteboard offers no Paste")
+    let t0 = Date(timeIntervalSince1970: 1_764_900_000)   // 2025-12-05 02:00:00 UTC
+    let utc = TimeZone(identifier: "UTC")!
+    check(PastedFile.name(suggested: "Contract draft.pdf", type: "com.adobe.pdf", at: t0) == "Contract draft.pdf", "the copying app's name is kept")
+    check(PastedFile.name(suggested: "Contract draft", type: "com.adobe.pdf", at: t0) == "Contract draft.pdf", "with the type's extension when it has none")
+    check(PastedFile.name(suggested: "Report v1.2", type: "com.adobe.pdf", at: t0) == "Report v1.2.pdf", "a dot in the name is not the extension (Report v1.2 is a PDF)")
+    check(PastedFile.name(suggested: "Scan.PDF", type: "com.adobe.pdf", at: t0) == "Scan.PDF", "a name already of the type keeps its own extension")
+    check(PastedFile.name(suggested: "  ", type: "public.png", at: t0, zone: utc) == "Pasted 2025-12-05 at 02.00.00.png", "no name: Pasted and the time")
+    check(PastedFile.name(suggested: nil, type: "public.png", at: t0, number: 2, zone: utc) == "Pasted 2025-12-05 at 02.00.00 (2).png", "the second of one paste is numbered")
+}
+section("kosmos#9923 review 5: one paste's plan, as the chat and the room both decide it")
+do {
+    let pdf = [PastedFile.filesMark, "com.adobe.pdf"], png = ["public.png"], words = ["public.utf8-plain-text"]
+    let limit = "A message can carry 10 files."
+    check(PastedFile.plan([pdf, png], waiting: 0, maxFiles: 10, limitLine: limit) == .init(take: [0, 1], line: nil), "two files, room for both: both, no line")
+    check(PastedFile.plan([pdf, words, png], waiting: 0, maxFiles: 10, limitLine: limit) == .init(take: [0, 2], line: PastedFile.partlyUnreadableLine), "words among files: the files, and the line says some could not be added")
+    check(PastedFile.plan([pdf, png, pdf], waiting: 8, maxFiles: 10, limitLine: limit) == .init(take: [0, 1], line: limit), "room for two of three: the first two, and the limit's words")
+    check(PastedFile.plan([pdf], waiting: 10, maxFiles: 10, limitLine: limit) == .init(take: [], line: limit), "no room: nothing read, the limit's words")
+    check(PastedFile.plan([words], waiting: 0, maxFiles: 10, limitLine: limit) == .init(take: [], line: PastedFile.wordsLine), "only words: nothing read, and it says to paste them in the box")
+    check(PastedFile.plan([["com.apple.DocumentManager.FINode.File"]], waiting: 0, maxFiles: 10, limitLine: limit) == .init(take: [], line: PastedFile.unreadableLine), "nothing readable and no words: could not read")
+    check(PastedFile.plan([pdf], waiting: 12, maxFiles: 10, limitLine: limit).take.isEmpty, "more waiting than the limit is no room, not a negative count")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

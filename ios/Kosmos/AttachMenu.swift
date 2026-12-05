@@ -270,8 +270,14 @@ struct PhotoTray: View {
     var onCameraTapped: () -> Void = {}
     // Told when the person answers iOS's camera prompt with Don't Allow, so the screen can say so.
     var onCameraDenied: () -> Void = {}
+    // kosmos#9923: a file or picture copied in another app, pasted through the system's own Paste button.
+    var onPaste: (([NSItemProvider]) -> Void)? = nil
     let onChoose: (AttachChoice) -> Void
     @State private var camera = PhotoTray.cameraNow
+    // Read on appear, on return to the app and when this app changes the pasteboard (an app beside this one on an iPad
+    // changing it is seen on the next of those). Never in an initial value, which runs on every redraw of the screen.
+    @State private var pasteHoldsFile = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     @Environment(\.displayScale) private var scale
 
@@ -303,7 +309,12 @@ struct PhotoTray: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             camera = Self.cameraNow
             model.refresh()
+            pasteHoldsFile = PastedFile.holdsFile(UIPasteboard.general.types)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification).receive(on: DispatchQueue.main)) { _ in
+            pasteHoldsFile = PastedFile.holdsFile(UIPasteboard.general.types)
+        }
+        .onAppear { pasteHoldsFile = PastedFile.holdsFile(UIPasteboard.general.types) }
     }
 
     private func lineView(_ line: Board.TrayLine) -> some View {
@@ -369,6 +380,30 @@ struct PhotoTray: View {
         HStack(spacing: 0) {
             rowButton(.photos)
             rowButton(.files)
+            // kosmos#9923: only while something copied is a file or a picture, and not at the limit (where Photos and Files
+            // stay, dimmed, with the limit's hint: iOS draws Paste's words and they cannot be dimmed, so it goes). The system's PasteButton, so the paste is
+            // the person's own and iOS never asks "Allow Paste".
+            if let onPaste, pasteHoldsFile, !atLimit {
+                // iOS draws its words and they cannot shrink as the row's others do, so at the accessibility sizes it is
+                // the icon alone (VoiceOver still hears Paste), and the row still fits (review 3).
+                Group {
+                    // Icon only from xxLarge (review 8): its words, unlike Photos' and Files', cannot shrink to fit.
+                    if typeSize >= .xxLarge {
+                        PasteButton(supportedContentTypes: [.data]) { providers in Self.deliver(providers, to: onPaste) }
+                            .labelStyle(.iconOnly)
+                    } else {
+                        PasteButton(supportedContentTypes: [.data]) { providers in Self.deliver(providers, to: onPaste) }
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+                    // iOS draws a PasteButton itself: its tint and its label's parts are what it takes (two buttons above, as
+                    // the two label styles are two types). The frame keeps the row's height; the place to tap is iOS's.
+                    .tint(Palette.primary)
+                    .padding(.horizontal, 6)
+                    .frame(minHeight: 48)
+                    .accessibilityHint("Adds the copied file to this message.")
+                    .accessibilityIdentifier("attach-paste")
+            }
         }
         .padding(.horizontal, 6)
         .background(Capsule().fill(Palette.card).shadow(color: Color.black.opacity(0.18), radius: 8, x: 0, y: 2))
@@ -393,6 +428,12 @@ struct PhotoTray: View {
         .buttonStyle(.plain)
         .disabled(off)
         .accessibilityHint(atLimit ? limitHint : "")
+    }
+
+    // kosmos#9923 review 6: the items are read as soon as they arrive, while the pasteboard is still the one pasted; on the
+    // main thread, where the screens add files.
+    private static func deliver(_ providers: [NSItemProvider], to onPaste: @escaping ([NSItemProvider]) -> Void) {
+        if Thread.isMainThread { onPaste(providers) } else { DispatchQueue.main.async { onPaste(providers) } }
     }
 
     fileprivate static var cameraNow: CameraState {
