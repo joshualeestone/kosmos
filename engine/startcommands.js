@@ -376,22 +376,31 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   return null;
 }
 const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
+/* Review 2: the key under which startCommandScripts hands every settings tier's values for those keys to the parser. A
+   NUL can never be a shell variable's name, so no $NAME in a line can read or set it. */
+const GIT_BASH_TIERS = '\0gitBashTiers';
 function gitBashPaths(p, { platform = process.platform, env = process.env, exists = fs.existsSync, vars = null } = {}) {
   if (platform !== 'win32' || !/^\/(?!\/)/.test(p)) return [path.normalize(p)];
   const w = path.win32;
   const q = path.posix.normalize(p);   // review 1: `..` first, as cygpath resolves it
   const drive = /^\/([A-Za-z])(?:\/(.*))?$/.exec(q);
   if (drive) return [w.normalize(drive[1].toUpperCase() + ':\\' + (drive[2] || ''))];
-  // The settings env's own values (Claude Code applies them before running a hook), and the board's.
+  // The settings env's own values (Claude Code applies them before running a hook), and the board's. Review 2: every
+  // value ANY settings tier gives each key (GIT_BASH_TIERS, set by startCommandScripts), not only one they agree on, and
+  // the settings PATH itself (vars.PATH is the PATH marker): naming a folder too many is harmless, missing one is a hole.
   const given = {};
-  for (const k of GIT_BASH_ENV_KEYS) if (vars && typeof vars[k] === 'string' && vars[k]) given[k] = vars[k];
-  const envs = Object.keys(given).length ? [{ ...env, ...given }, env] : [env];
+  for (const k of GIT_BASH_ENV_KEYS) if (vars && typeof vars[k] === 'string' && vars[k] && !vars[k].includes(PATH_MARK)) given[k] = vars[k];
+  const envs = [env];
+  if (Object.keys(given).length) envs.unshift({ ...env, ...given });
+  for (const o of (vars && Array.isArray(vars[GIT_BASH_TIERS]) ? vars[GIT_BASH_TIERS] : [])) envs.push({ ...env, ...o });
   const out = [];
   const add = (x) => { const n = w.normalize(x); if (!out.includes(n)) out.push(n); };
   const tmp = /^\/tmp(?:\/(.*))?$/.exec(q);
   if (tmp) {
     for (const e of envs) {
-      const temp = e.TMP || e.TEMP || (e.LOCALAPPDATA ? w.join(e.LOCALAPPDATA, 'Temp') : e.USERPROFILE ? w.join(e.USERPROFILE, 'AppData', 'Local', 'Temp') : require('os').tmpdir());
+      // Review 2, measured with a fresh mount table: neither set, /tmp is the profile folder itself (GetTempPath's order).
+      // While another process of the same Git is running, /tmp is that process's mount, so the board's env counts too.
+      const temp = e.TMP || e.TEMP || e.USERPROFILE || require('os').homedir();
       add(w.join(temp, tmp[1] || ''));
     }
     return out;
@@ -494,6 +503,20 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
      could be one the agent made in any subfolder: it is named. A server runs in the project folder (anchored). */
   let anchored = anchoredIn;
   let lastCwd = whereIn && whereIn.lastCwd ? whereIn.lastCwd : cwds[cwds.length - 1];   // where the line most recently cd'd to
+  /* kosmos#8451 review 2: the POSIX folders a cd moved to on Windows (cd /tmp), kept as Git Bash holds them, because bash
+     resolves a relative path from there in POSIX terms: `..` from a mount steps to / (Git's folder), not up the Windows
+     tree (measured: cd /tmp && cd .. is /). A relative word or cd after one is also joined to each of these and mapped. */
+  const posixCwds = whereIn && whereIn.posixCwds ? [...whereIn.posixCwds] : [];
+  const posixRel = (t) => {   // the Windows paths a relative word names from each POSIX folder (none off Windows)
+    const out = [];
+    for (const pc of posixCwds) for (const a of absOf(path.posix.join(pc, String(t).replace(/\\/g, '/')))) if (!out.includes(a)) out.push(a);
+    return out;
+  };
+  const posixCd = (t) => {   // a relative cd while POSIX folders are known: they move too, and their mapped folders join cwds
+    if (!posixCwds.length || path.isAbsolute(t)) return;
+    const next = posixCwds.map((pc) => path.posix.join(pc, String(t).replace(/\\/g, '/')));
+    for (const n of next) { if (!posixCwds.includes(n)) posixCwds.push(n); for (const a of absOf(n)) if (!cwds.includes(a)) cwds.push(a); }
+  };
   const pathDirs = pathDirsIn ? [...pathDirsIn] : [];   // review 6: folders a PATH= assignment put in front (review 23: carried into bash -c)
   const codePaths = [];  // review 7: the paths in an interpreter's code position, where a folder is code too
   const UNKNOWN_CWD = UNKNOWN_RUN_CWD;
@@ -501,7 +524,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (depth >= 3) { unsafe.push('commands nested too deep for Kosmos to read'); return; }   // review 8: named, not dropped
     const here = cmdCwd || lastCwd;
     const r = pathsOfWords(shellWords(line, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
-      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD });
+      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
     paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
   };
   let cwdReal = cwd;
@@ -556,9 +579,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       const to = absOf(t);
       if (!to.length) { cwdUnknown = true; cmdCwd = UNKNOWN_CWD; return; }
       for (const r of to) if (!cwds.includes(r)) cwds.push(r);
+      const pt = path.posix.normalize(t);
+      if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
       cmdCwd = to[0];
       return;
     }
+    posixCd(t);   // review 2
     for (const d of [...cwds]) { const r = path.resolve(d, t); if (!cwds.includes(r)) cwds.push(r); }
     cmdCwd = path.resolve(cmdCwd && cmdCwd !== UNKNOWN_CWD ? cmdCwd : lastCwd, t);
   };
@@ -625,11 +651,14 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
         const to = absOf(w.text);
         if (!to.length) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; continue; }
         for (const r of to) if (!cwds.includes(r)) cwds.push(r);
+        const pt = path.posix.normalize(w.text);
+        if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
         lastCwd = to[0];
         if (headsSeen === 1 && !scopes.length) anchorPending = true;
         continue;
       }
-      else if (!w.text.startsWith('-')) { for (const d of [...cwds]) { const t = path.resolve(d, w.text); if (!cwds.includes(t)) cwds.push(t); } lastCwd = path.resolve(lastCwd, w.text); if (path.isAbsolute(w.text) && headsSeen === 1 && !scopes.length) anchorPending = true; continue; }
+      // kosmos#8451 review 2: a relative cd moves the POSIX folders too (posixCd).
+      else if (!w.text.startsWith('-') && (posixCd(w.text), true)) { for (const d of [...cwds]) { const t = path.resolve(d, w.text); if (!cwds.includes(t)) cwds.push(t); } lastCwd = path.resolve(lastCwd, w.text); if (path.isAbsolute(w.text) && headsSeen === 1 && !scopes.length) anchorPending = true; continue; }
       else { cdNext = true; continue; }   // cd -P dir
     }
     let isHead = w.head;
@@ -768,9 +797,9 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     let ps = [];
     let relative = false;
     if (path.isAbsolute(text)) ps = /^\/dev(\/|$)/.test(text) ? [] : absOf(text);
-    else if (/^\.{0,2}\//.test(text) || (text.includes('/') && (runs || w.quoted || !/['"()=,:]/.test(text)))) { relative = true; ps = cwds.map((d) => path.resolve(d, text)); }   // a quoted or run-position word is the path itself
+    else if (/^\.{0,2}\//.test(text) || (text.includes('/') && (runs || w.quoted || !/['"()=,:]/.test(text)))) { relative = true; ps = cwds.map((d) => path.resolve(d, text)); for (const a of posixRel(text)) if (!ps.includes(a)) ps.push(a); }   // a quoted or run-position word is the path itself (#8451 review 2: and from a POSIX cd, as bash resolves it)
     else if (text.includes('/')) { for (const m of text.matchAll(INNER_ABS)) paths.push(...absOf(m[1])); continue; }
-    else if (runs && !isHead) { relative = true; ps = cwds.map((d) => path.join(d, text)); }   // bash check.sh: the agent could create it
+    else if (runs && !isHead) { relative = true; ps = cwds.map((d) => path.join(d, text)); for (const a of posixRel(text)) if (!ps.includes(a)) ps.push(a); }   // bash check.sh: the agent could create it
     if (relative && scriptWord && cwdUnknown) unsafe.push(`a script named from a folder a cd moved to that Kosmos cannot read (${text})`);
     // Review 11: where the script itself sits (not a later argument of an interpreter, such as a hook's mode word).
     if (relative && runs && !anchored && !cwdUnknown && scriptWord) unsafe.push(`a script named relative to the folder the session is in, which the agent can move into any of its own subfolders (${text}); name it by a full path or from $CLAUDE_PROJECT_DIR`);
@@ -1068,7 +1097,12 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   let login = {};
   try { const u = require('os').userInfo().username; login = { USER: u, LOGNAME: u }; } catch { login = {}; }
   const tmp = process.env.TMPDIR || require('os').tmpdir();
-  const baseVars = { ...settingsEnv, ...login, PATH: PATH_MARK, ...(home ? { HOME: home } : {}), CLAUDE_PROJECT_DIR: agentDir, ...(ownHome ? { CLAUDE_CONFIG_DIR: ownHome } : {}) };
+  /* kosmos#8451 review 2: every value any settings tier gives the keys that decide where Git Bash puts a POSIX path
+     (CLAUDE_CODE_GIT_BASH_PATH, TMP, TEMP, PATH), each tried on its own by gitBashPaths: tiers that disagree still name
+     every folder one of them would mean. */
+  const gitBashTiers = [];
+  for (const k of GIT_BASH_ENV_KEYS) for (const v of (envValues.get(k) || [])) if (v && v !== '\0not a string') gitBashTiers.push({ [k]: v });
+  const baseVars = { ...settingsEnv, ...login, PATH: PATH_MARK, ...(home ? { HOME: home } : {}), CLAUDE_PROJECT_DIR: agentDir, ...(ownHome ? { CLAUDE_CONFIG_DIR: ownHome } : {}), [GIT_BASH_TIERS]: gitBashTiers };
   const take = (cmds, vars, where) => {
     for (const c of cmds) {
       if (c.tooDeep) { unsafe.push(`a config nested too deep for Kosmos to read (in ${where})`); continue; }
@@ -1177,4 +1211,4 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   return { files, runFiles: files.filter((f) => runRaw.has(f)), pluginDirs: [...new Set(plugins.filter((p) => !p.envRoot).map((p) => p.dir))], envPluginDirs, unsafe: [...new Set(unsafe)] };
 }
 
-module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, GIT_BASH_CONVERTS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
+module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };

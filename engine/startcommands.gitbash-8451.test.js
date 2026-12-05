@@ -48,10 +48,20 @@ test('kosmos#8451 review 1: `..` is resolved before the mounts, as cygpath does'
   assert.deepEqual(win('/bin/../etc/x.sh'), [GIT + '\\etc\\x.sh']);
 });
 
-test('kosmos#8451 review 1: /tmp is TMP, else TEMP, else the profile\'s Temp (Git Bash\'s order, measured)', () => {
+test('kosmos#8451 review 1: /tmp is TMP, else TEMP, else the profile folder itself (Git Bash\'s order, measured)', () => {
   assert.deepEqual(win('/tmp/x', { TMP: 'C:\\a', TEMP: 'C:\\b' }), ['C:\\a\\x']);
   assert.deepEqual(win('/tmp/x', { TEMP: 'C:\\b' }), ['C:\\b\\x']);
-  assert.deepEqual(win('/tmp/x', { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }), ['C:\\Users\\me\\AppData\\Local\\Temp\\x']);
+  // Review 2, measured with a fresh mount table: neither set, /tmp is USERPROFILE itself, not its AppData\Local\Temp.
+  assert.deepEqual(win('/tmp/x', { USERPROFILE: 'C:\\UP', LOCALAPPDATA: 'C:\\LA' }), ['C:\\UP\\x']);
+});
+
+test('kosmos#8451 review 2: every settings tier\'s Git Bash, TMP and PATH are tried, not only a value they agree on', () => {
+  const tiers = { [sc.GIT_BASH_TIERS]: [{ CLAUDE_CODE_GIT_BASH_PATH: 'D:\\A\\bin\\bash.exe' }, { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\B\\bin\\bash.exe' }] };
+  const got = win('/opt/x', {}, is('D:\\A\\bin\\bash.exe', 'D:\\B\\bin\\bash.exe'), tiers);
+  assert.deepEqual(got.sort(), ['D:\\A\\opt\\x', 'D:\\B\\opt\\x']);
+  // a settings PATH reaches the git.exe-on-PATH step (vars.PATH itself is the PATH marker, never used as a PATH)
+  const viaPath = win('/opt/x', {}, is('E:\\P\\cmd\\git.exe', 'E:\\P\\bin\\bash.exe'), { PATH: '\u0000PATH', [sc.GIT_BASH_TIERS]: [{ PATH: 'E:\\P\\cmd' }] });
+  assert.deepEqual(viaPath, ['E:\\P\\opt\\x']);
 });
 
 test('kosmos#8451 review 1: Git\'s folder is found in Claude Code\'s own order, and not guessed when it cannot be', () => {
@@ -134,6 +144,17 @@ test('kosmos#8451 review 1: a PATH= folder and a cd are read as Git Bash reads t
     assert.ok(lower(c.paths).includes('c:\\work\\run.sh'), 'cd /c/work did not move to C:\\work: ' + JSON.stringify(c.paths));
     const t = parse('cd /tmp && bash x.sh');
     assert.ok(lower(t.paths).includes('c:\\tmp-of-test\\x.sh'), 'cd /tmp did not move to %TMP%: ' + JSON.stringify(t.paths));
+  });
+});
+
+test('kosmos#8451 review 2: a relative path after a POSIX cd is resolved as bash resolves it (.. from a mount is /)', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    const has = (line, want) => assert.ok(lower(parse(line).paths).includes(want.toLowerCase()), line + ' did not name ' + want + ': ' + JSON.stringify(parse(line).paths));
+    has('cd /tmp && bash ../opt/x.sh', nodePath.join(FAKE_GIT, 'opt', 'x.sh'));
+    has('cd /bin && bash ../etc/x.sh', nodePath.join(FAKE_GIT, 'etc', 'x.sh'));
+    has('cd /c && cd .. && bash opt/y.sh', nodePath.join(FAKE_GIT, 'opt', 'y.sh'));
+    // Control: the Windows reading is still named too (a relative path from a Windows folder).
+    has('cd /c/work && bash ./run.sh', 'C:\\work\\run.sh');
   });
 });
 
