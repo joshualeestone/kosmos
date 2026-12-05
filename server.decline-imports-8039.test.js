@@ -220,3 +220,15 @@ test('the thread offers the box only while the real dialog is on the screen', as
   const off = await (await fetch(base + '/api/agent/di-thread/thread')).json();
   assert.equal(off.importsAsk, false, 'CONTROL: no dialog, no box');
 });
+
+/* kosmos#10032: decline-imports answers a saved answer with an unfinished restart through the same helper as Trust &
+   Restart: the restart's reason starts its own sentence, without "Nothing was changed." (the answer WAS saved). */
+test('kosmos#10032: a saved answer whose restart did not finish reads as two sentences, without "Nothing was changed."', () => {
+  const { _savedThenWhyForTest: savedThenWhy } = require('./server');
+  const remove = require('./engine/remove');
+  const out = { outcome: 'partial', steps: [], because: `we could not close alice's window, so it may still be running the older instructions. ${remove.RESTART_MAY_HAVE_CLOSED}` };
+  assert.equal(savedThenWhy('Your answer is saved.', out),
+    `Your answer is saved. We could not close alice's window, so it may still be running the older instructions. ${remove.RESTART_MAY_HAVE_CLOSED}`);
+  assert.equal(savedThenWhy('Your answer is saved.', { outcome: 'refused', because: 'alice is not running. Nothing was changed.' }),
+    'Your answer is saved. alice is not running.', 'a name is never re-cased');
+});

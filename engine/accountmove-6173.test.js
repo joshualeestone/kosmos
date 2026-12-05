@@ -350,4 +350,7 @@ test('kosmos#10029: restartWhyAfterSave drops either closing sentence and repair
   assert.equal(remove.restartWhyAfterSave({ because: 'it was refused (code 5)' }), 'it was refused (code 5).');
   assert.equal(remove.restartWhyAfterSave({ because: 'spawn EPERM' }), 'spawn EPERM.', 'a thrown message gets its full stop');
   assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }, { keepNextStep: true }), 'x. ' + remove.RESTART_MAY_HAVE_CLOSED);
+  // kosmos#10032: a sandboxed board's own spelling goes too, with or without a next step kept.
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. Nothing has changed.' }), 'x.');
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. Nothing has changed.' }, { keepNextStep: true }), 'x.');
 });

@@ -985,7 +985,7 @@ function sessionOps(platform, tmuxBin) {
       try {
         while (!next.done) {
           const s = next.value;
-          if (s && Array.isArray(s.exec) && /^taskkill(\.exe)?$/i.test(String(s.exec[0]))) ops.mayHaveClosed = true;   // kosmos#10032
+          if (s && Array.isArray(s.exec) && /^taskkill(\.exe)?$/i.test(path.win32.basename(String(s.exec[0])))) ops.mayHaveClosed = true;   // kosmos#10032
           let back;
           try { back = yield s; } catch (err) { next = it.throw(err); continue; }
           next = it.next(back);
