@@ -659,6 +659,9 @@ function main() {
   const notTimed = shard ? untimed(files) : [];
   if (notTimed.length) console.log(`windows-tests: ${notTimed.length} file(s) not in tools/windows-test-times.json, placed by a guess at the table's mean time (rebuild it with tools/windows-test-times.js): ${notTimed.join(' ')}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
+  /* #5080: Windows reads the person's language from the registry as a sure read, so a run on a person's own Windows
+     computer pins English as every other runner does (run-tests.sh, windows-rest.js, windows.yml); a value already set wins. */
+  if (!process.env.AGENT_WORKFORCE_PERSON_LOCALE) process.env.AGENT_WORKFORCE_PERSON_LOCALE = 'en';
   const env = childEnv();
   const line = schedulerLine();
   if (line) console.log('windows-tests: ' + line);

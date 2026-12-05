@@ -21,6 +21,7 @@ test('#5080: the first entry of the Windows language list, and only the first', 
   assert.equal(pl.winPreferred(() => REG('')), null);
   assert.equal(pl.winPreferred(() => REG('qps-ploc\\0en-US')), null, 'a pseudo-locale is not a language a person reads');
   assert.equal(pl.winPreferred(() => REG('qaa\\0en-US')), null, 'nor is any private-use language');
+  for (const special of ['und', 'zxx', 'mul', 'mis']) assert.equal(pl.winPreferred(() => REG(special + '\\0en-US')), null, special);
   assert.equal(pl.winPreferred(() => REG('quz-PE\\0en-US')), 'qu-PE', 'CONTROL: Quechua (quz, canonical qu) is a real language, outside the private-use range');
   assert.equal(pl.winPreferred(() => REG('') + 'es-MX\r\n'), null, 'an empty value never takes the next line');
   assert.equal(pl.winPreferred(() => 'ERROR: The system was unable to find the specified registry key or value.'), null);

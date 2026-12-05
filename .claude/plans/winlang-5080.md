@@ -29,6 +29,6 @@ Windows now behaves as a Mac does, with Automatic chosen:
 - **List starts with English:** the first boot after the update removes language blocks from every agent. That includes a block that came in with pasted instructions, which a Windows create used to keep.
 - **List starts with another language:** the first boot adds a block to every agent, and each agent then owes a re-read.
 - **Failed read:** nothing changes, and the board now says so at boot, as on a Mac (server.js).
-- **The Windows CI job** sets AGENT_WORKFORCE_PERSON_LOCALE=en, as windows-rest.js does, so its tests do not depend on the runner image's language list.
+- **The Windows CI job** sets AGENT_WORKFORCE_PERSON_LOCALE=en, as windows-rest.js does, and tools/windows-tests.js sets it for each file unless it is already set (review 4: a run by hand on a person's Windows computer). So no test depends on the language list of the computer it runs on.
 - **Every boot reads the files:** with Automatic chosen and a sure read, every Windows boot reads every agent's instruction file, as a Mac boot already does. Before, an unsure read meant no file reads at boot.
 - **Release note:** worth one line: "On Windows, agents now start in the language at the top of your Windows language list."

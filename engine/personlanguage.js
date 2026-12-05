@@ -51,7 +51,7 @@ const STALE_SETTINGS_LINE = new RegExp('^The person who runs this computer reads
    data-root derivation, so a test data root isolates it. No file is Automatic (the computer's setting, as before). */
 const CHOICE_FILE = path.join(store.ROOT, 'agent-language.json');
 /* The fixed list the picker offers. Only Spanish and Portuguese were measured (#5050), in the variants #5050 named;
-   Automatic still covers any other language a Mac is set to, exactly as before the picker. */
+   Automatic still covers any other language a Mac or Windows computer is set to, exactly as before the picker. */
 const CHOICES = [
   { tag: 'en', name: 'English' },
   { tag: 'es-419', name: 'Spanish (Latin America)' },
@@ -119,8 +119,9 @@ function winPreferred(run, env) {
     const m = /^[ \t]*Languages[ \t]+REG_MULTI_SZ[ \t]+(\S.*?)[ \t\r]*$/m.exec(String(out));   // one line, never the next
     if (!m) return null;
     const first = m[1].split('\\0')[0].trim();
-    // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) is no language a person reads.
-    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) || /^q[a-t][a-z](-|$)/i.test(first)) return null;
+    // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) or a special code (und, zxx, mul,
+    // mis) is no language a person reads.
+    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) || /^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(first)) return null;
     return normalise(first);
   } catch { return null; }
 }
