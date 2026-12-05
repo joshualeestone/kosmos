@@ -231,7 +231,11 @@ const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retr
 /* kosmos#9947: a hash of each long line this board pasted into a pane (a notice of its own, or a person's long message it
    delivered: either is what the box held), kept 14 days (TYPED_KEEP_MS). On Mortals (12-04) four agents'
    boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
-   over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". A box whose text hashes to one of
+   over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". Read as the sweep reads them, three
+   drew 13 to 14 rows (Claude Code 2.1.331): a box that grew, not one that scrolled. Measured 12-04 on 2.1.337, a line
+   pasted as Kosmos pastes it grows too (600, 1,200, 2,400 characters drew 9, 17, 34 rows, its start on the prompt
+   row); 2.1.302 and 2.1.304 scrolled it at 7 (STUCK_ROWS_MAX). The fourth drew 6 rows and an empty one, read as 7, so
+   this leaves it: a blank row counted as a row is a separate fix. A box whose text hashes to one of
    these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).
    Only a box of more than STUCK_SCROLL_ROWS rows: a pasted line scrolls at that many rows, so a box drawing exactly
    that many may be a longer text showing only its end, and that end could be all of one of ours.
