@@ -122,7 +122,7 @@ function runSendTerm({ deliveryState, delivery, ok = true, errorBody, throws = f
   const paintTalk = async (sessionName, agentName) => { paintCalls.push({ sessionName, agentName }); };
   const make = new Function('CURRENT', 'document', 'fetch', 'paintTalk',
     'let TERM_SENDING = false;\nlet TERM_FLIGHT = null;\nlet TERM_DRAFTS = {};\n'
-    + lift(SCRIPT, 'placedWords') + '\n' + lift(SCRIPT, 'sendTerm') + '\nreturn sendTerm;');
+    + 'function phoneFileHold() { return false; }   // the kosmos#9923 hold is pinned in web.pastefile-9923.test.js\n' + lift(SCRIPT, 'placedWords') + '\n' + lift(SCRIPT, 'sendTerm') + '\nreturn sendTerm;');
   const sendTerm = make(current, document, fetch, paintTalk);
   return { sendTerm, els, getPosted: () => posted, getPosts: () => posts, getPaintCalls: () => paintCalls };
 }
