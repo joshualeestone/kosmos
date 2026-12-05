@@ -94,8 +94,8 @@ class ChatPoller(
 
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
      *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
-     *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354). */
-    /** [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
+     *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354).
+     *  [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
      *  its message on "sending" for the request's whole timeout. */
     suspend fun readOnce(markSeen: Boolean = false): Boolean {
         val n = ++readsStarted
@@ -282,7 +282,10 @@ class ChatPoller(
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the
         // read that brings the row as it now is (ChatView.tryAgain's retrySettling); a second tap there does nothing.
         try {
-            val said = Chat.retryResult(ask(request))
+            val reply = ask(request)
+            // An ended session hands back to sign in, as a send does, rather than saying the message was not sent again.
+            if (Agents.sessionEnded(reply.status, reply.contentType)) { _state.value = _state.value.copy(signedOut = true); return }
+            val said = Chat.retryResult(reply)
             if (said.refused) _state.value = _state.value.copy(note = said.said)
             readOnce()
         } finally {

@@ -495,6 +495,18 @@ class ChatPollerTest {
         assertTrue(p.state.value.pending.isEmpty())
     }
 
+    @Test fun retryRowOnAnEndedSessionHandsBackWithoutANote() = runBlocking {
+        val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
+        val m = Mac(failed, BoardReply(401, null))
+        val p = poller(m)
+        p.readOnce()
+        p.retryRow(p.state.value.thread!!.rows.single())
+        assertTrue(p.state.value.signedOut)
+        assertNull(p.state.value.note)
+        assertTrue(p.state.value.flying.isEmpty())
+    }
+
     @Test fun retryRowSendsRetryOfAndSaysARefusal() = runBlocking {
         val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
             "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
