@@ -359,6 +359,9 @@ struct RoomView: View {
             // shows the whole room, as the chat's search goes when it leaves the screen. A search that filtered settles the
             // scroll again, as putting it away does.
             if filteredInMode { settledAtBottom = false }
+            // kosmos#9644 slice 2 (review 2): the new list is not rebuilt when the search goes, so it is told to go to the newest
+            // here (filteredInMode is cleared below, before the searchMode handler could read it).
+            if filteredInMode && uikitShowing && !Self.sampleNoSearchBack { roomNewest &+= 1 }
             clears += 1   // a clear's delayed steps belong to this visit
             // kosmos#7365 slice 3c: the archive is a reading posture too: coming back shows the live room.
             if archiveView != nil { store.closeArchive(project.id); archiveWasShown = false }
@@ -409,6 +412,7 @@ struct RoomView: View {
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
             if filteredInMode { settledAtBottom = false }   // the next room settles as on opening, as onDisappear does
+            if filteredInMode && uikitShowing && !Self.sampleNoSearchBack { roomNewest &+= 1 }   // slice 2 (review 2), as onDisappear
             filteredInMode = false
             query = ""
             searchOpen = false
@@ -963,24 +967,24 @@ struct RoomView: View {
     // repairs: the old list's rebuild is the blank Josh sees, and nothing in this list lands by an estimate. Once per showing
     // (roomDiagDone, shared with the old list's report), after the looks (Board.diagCheckWaits) and ChatView.blankConfirm again,
     // so a list empty for an instant (a page landing, cells reconfigured) is never reported. Needs a post drawn in this showing,
-    // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search or the archive (the old list draws
-    // those), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
+    // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search (each keystroke takes cells away) or the
+    // archive (the old list draws it), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
     // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
     private func roomDiagCheckUIKit() {
         let posts = items.count
         let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
         let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
-        if roomDrawn.isEmpty, visible, uikitShowing, !roomDiagDone, roomScrolling {
+        if roomDrawn.isEmpty, visible, uikitShowing, !searchMode, !roomDiagDone, roomScrolling {
             guard !roomDiagRetrying else { return }
             roomDiagRetrying = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { roomDiagRetrying = false; roomDiagTick &+= 1 }
             return
         }
-        guard visible, uikitShowing, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
+        guard visible, uikitShowing, !searchMode, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
               roomEverDrew || settled else { return }
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm) {
-            guard at == roomListEpoch, visible, uikitShowing, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
+            guard at == roomListEpoch, visible, uikitShowing, !searchMode, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
                   !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomScrolling else { return }
             roomDiagDone = true
             ChatView.trace("room: no post drawn (uikit), reported, not repaired")   // before the report, so it carries it
@@ -1169,7 +1173,7 @@ struct RoomView: View {
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
             // Slice 2: a search that matches nothing says so (or, after a partial read, that matches may be in the part missed).
-            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query] : [])   // the words in its id, so each new query is a new cell (its sayOnce speaks it)
+            + (read && searching && shownRows.isEmpty && !rows.isEmpty ? ["no-match:" + query.trimmingCharacters(in: .whitespacesAndNewlines)] : [])   // the words in its id, so each new query is a new cell (its sayOnce speaks it)
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
         var seen = Set<String>()
@@ -1228,10 +1232,11 @@ struct RoomView: View {
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
         .onAppear {
-            guard archiveBackPending else { return }
+            // Review 2: only the list made for the current epoch (listAt is this body's), so the list being replaced, appearing
+            // in the same commit, never takes the flag before the new one is made.
+            guard archiveBackPending, listAt == roomListEpoch else { return }
             archiveBackPending = false
-            let at = roomListEpoch
-            DispatchQueue.main.async { guard at == roomListEpoch, uikitShowing else { return }; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1 }
+            DispatchQueue.main.async { guard listAt == roomListEpoch, uikitShowing else { return }; roomGoTo = "archiveBoundary"; roomGoToCount &+= 1 }
         }
         .kosmosTopFade(ground: Palette.chatGround)
         // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
