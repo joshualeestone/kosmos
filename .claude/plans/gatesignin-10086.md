@@ -20,8 +20,8 @@ Item 3 (the cut's pre-flight prints the sign-in dates) waits for the reader on b
 2. **Said twice.** `ACCOUNT_NOTE` is said at the top (`[anthropic] ...`) and again on its own line before the
    verdict. With a fallback: "SIGN-IN: this machine's usual Claude account (X) was not used: WHY. The Claude agent
    is made on Y instead." Without one: "The Claude agent is made on Y." A cannot-tell verdict after a fallback adds
-   "This machine's usual Claude sign-in is gone (X: WHY). Sign it in again and run the check again, or check by
-   hand."
+   "This machine's usual Claude account was not used (X: WHY). Sign it in again and run the check again, or check
+   by hand."
 3. **Exit class.** At the end of the window, a `needs_you` that is not the trust prompt and not a usage limit
    returned 1. For the Claude arm on a fallback account it now returns 2 (cannot-tell: a HOLD a hand check can
    pass). On the usual account it still returns 1.
@@ -73,9 +73,16 @@ still carries `isDefault`, which is all this change reads.
 - NITs fixed from both rounds: no account line when there is no Claude account (a case), "was not used" instead of
   "sign-in is gone" at the verdict, the test header's list. Kept: the account line is said twice on a pass too.
 
+## Review round 3 (opus)
+- WARNING: with no row marked default, the first row's reading decides whether the hold applies. Kept (the same
+  board decides it for a marked default too, so narrowing to a marked row would not remove the cost) and now said
+  in docs/staging-channel.md.
+- NITs fixed: the doc says when the SIGN-IN line appears and why a default listed later is not a fallback; a comment
+  at the hold says the same; the promote's HOLD line names the new cause; this plan's wording and case count.
+
 ## Tests (tools/test-staging-agent-online-check.sh)
 A new account fixture `claude-default-out` (the default row at state none, badge signed_out; a signed-in
-secondary; OpenAI), and nine cases:
+secondary; OpenAI), and nine cases at first (fifteen after review rounds 1 and 2, listed in those sections):
 - the default signed out, agent online: exit 0 and the SIGN-IN sentence at the top;
 - a first-run question on the fallback account: exit 2, the fallback words, no FAIL verdict;
 - the same: the verdict names the sign-in;
