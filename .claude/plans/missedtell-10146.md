@@ -8,7 +8,7 @@ down times) waits on the person in Needs Your Decision until it runs again, and 
 
 ## Rejected
 - A phone notification with words for a missed run: it needs a new kind at the coordinator (push.rs), and the relay is
-  frozen for the 0.8.49 cut. A later slice, when the coordinator can carry it.
+  frozen for the 0.8.49 cut. Filed as kosmos#10152, after the freeze.
 - Every missed run on a task with no reviewer: a miss while Kosmos ran is the owner agent's to answer (the nudge asks it),
   and putting each one on the person would fill Needs Your Decision with late agents.
 - One notice per wake: there is no notice object to group; Needs Your Decision is per task already.
@@ -19,7 +19,7 @@ with the rest (missedForPersonCount), since no agent's needs-you carries them ei
 
 ## Not done (later slices)
 - The card's second ask: a run that is late says so ("this is late") in the next run's words.
-- A project's summary count (the project tile's red) for these tasks.
+- A project's summary count (the project tile's red) for these tasks: kosmos#10153.
 
 ## Weakest premise
 That a down time from boardup is the right test for "nobody could have covered it": a board that ran while the agent
@@ -32,3 +32,10 @@ miss with Kosmos running that the person never heard about.
 - Tasks that repeat every few minutes are left out: boardup keeps any gap over three minutes as a down time, so a short
   sleep would flash them red for a run the owner's nudge restarts within minutes.
 - The down-time check runs first, so a board that has not been off answers at once on every status poll.
+
+## Review 2
+- Only a down time of an hour or more counts (LONG_DOWN_MS): a short nap put an hourly task on the person for a run its
+  owner's nudge restarts in minutes. A night asleep still counts.
+- The project tile not flagging these tasks (already true for person-reviewed misses) is kosmos#10153.
+- Deliberate: such a task stays on the person until it runs once. boardup keeps down times for 90 days, so a task nobody
+  runs again stays there that long; closing it, holding it or naming a reviewer also clears it.
