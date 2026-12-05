@@ -166,16 +166,30 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     const [cl, cx, old] = read(hist);
     for (const r of [cl, cx, old]) { assert.equal(r.kind, 'waiting', JSON.stringify(hist)); assert.match(r.words, /^cannot tell: /, JSON.stringify(hist) + ' -> ' + r.words); }
     assert.equal(cl.unsure, undefined, 'a Claude agent that may be hung is hidden as unknown: ' + JSON.stringify(hist));
-    assert.equal(old.unsure, undefined, 'a runner nobody named is treated as reporting no turns');
+    assert.equal(old.unsure, undefined, 'a row whose caller named no runner is marked unknown');
     assert.equal(cx.unsure, true, JSON.stringify(hist));
     assert.equal(ac.lines([cl], 30).code, 1);
     assert.equal(ac.lines([cx], 30).code, 4);
   }
   // What the reader CAN say is the same for both: a Codex agent that some day reports its turns is read like any other.
-  for (const [hist, kind, words] of [[[end(-60)], 'waiting', /^no answer: it has not started a turn/], [[end(-60), start(1), end(3)], 'answered', /^answered$/],
+  for (const [hist, kind, words] of [[[end(-60), start(1), end(3)], 'answered', /^answered$/],
     [[end(-60), start(-5)], 'waiting', /was already in a turn/]]) {
     for (const r of read(hist)) { assert.equal(r.kind, kind); assert.match(r.words, words); assert.equal(r.unsure, undefined); }
   }
+  // "No turn seen to start": a missing answer for a Claude agent; for the other it is every healthy agent. The second
+  // history is a Gemini or Grok agent on a Mac as its bridge reports it: a session mark, then rows with no turn words.
+  const session = { state: 'started', at: ms(-600), by: 'auto' };
+  const idle = (s) => ({ state: 'idle', at: ms(s), by: 'auto' });
+  for (const hist of [[end(-60)], [session, hb(-500), idle(-490), hb(1), idle(3)]]) {
+    const [cl, cx, old] = read(hist);
+    for (const r of [cl, old]) { assert.equal(r.unsure, undefined); assert.match(r.words, /^no answer: it has not started a turn/); assert.equal(ac.lines([r], 30).code, 1); }
+    assert.equal(cx.unsure, true, JSON.stringify(hist) + ' -> ' + JSON.stringify(cx));
+    assert.match(cx.words, /^cannot tell: its turns are not reported to Kosmos$/);
+    assert.equal(ac.lines([cx], 30).code, 4);
+  }
+  // What Kosmos does know about such an agent stays a missing answer: its session ended, or nothing could be typed.
+  const [, gone] = read([end(-60), { state: 'stopped', at: ms(4), by: 'auto' }]);
+  assert.equal(gone.unsure, undefined); assert.match(gone.words, /session stopped or restarted/);
   // A message record that cannot be read is not about the runner: a missing answer for both.
   for (const r of ac.view(out.id, 'writer', () => null).agents) assert.equal(r.unsure, undefined);
   for (const r of ac.view(out.id, 'writer', () => ({ found: false, because: 'gone' })).agents) assert.equal(r.unsure, undefined);

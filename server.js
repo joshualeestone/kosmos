@@ -23026,8 +23026,11 @@ const server = http.createServer(async (req, res) => {
         const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
         const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
         const targets = others.filter(runs)
-          // turnReports: only Claude Code's report hook marks a turn's end; the check cannot read an answer from any other runner (#9496).
-          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName, turnReports: !create.isNonClaudeRunner(c.runner) }));
+          /* turnReports (#9496): whether this agent's turn ends are reported, which is what the check reads an answer
+             from. Claude Code's report hook marks them; so does the Windows per-turn supervisor for every runner
+             (engine/win32codexsup.js sends the same Stop). The other runners' bridges on a Mac or Linux mark none. */
+          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName,
+            turnReports: !create.isNonClaudeRunner(c.runner) || c.reachedByChannel === true }));
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });
