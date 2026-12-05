@@ -1,8 +1,8 @@
 import XCTest
 
 // kosmos#9644 slice 1 (Josh 12-04 18:45 to 19:18, a project room on his phone: "every time I type something, everything goes
-// blank and it says Loading the conversation"): a project room on the chat's UIKit list (ChatList, KOSMOS_SAMPLE_ROOMLIST=1),
-// the default from this slice. The Spring catalogue room made long (150 posts). Each check first asserts the room really is
+// blank and it says Loading the conversation"): a project room on the chat's UIKit list, chosen here by
+// KOSMOS_SAMPLE_ROOMLIST=1 (a Release build keeps rooms on the old list until slice 2 turns this one on). The Spring catalogue room made long (150 posts). Each check first asserts the room really is
 // drawn by that list ("room-list-uikit"), so a pass here is never the old list's pass under another name. The UIKit arm only
 // (ui-sample.sh --uikit), as TenSendsUITests: the old list is the one that blanks, and this checks the list that replaces it.
 final class RoomListUITests: XCTestCase {
