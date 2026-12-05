@@ -65,9 +65,11 @@ const MAX_DATE_MS = Date.UTC(10000, 0, 1) - 1;        // the last ms of 9999: be
  * - The DEFAULT sign-in, read the way an agent made from the default row reads it (review 2, the #2129 class): when the
  *   tmux server carries a global CLAUDE_CONFIG_DIR (the #3417 pin, which the supervisor sets on every default-account
  *   pane and which create.claudeProbeDir, the release gate's probe, follows), that folder's entry; otherwise the bare
- *   one. `pinned` is sessionccd.globalClaudeDir(): a folder, '' (none), or null (tmux could not be asked: read as none,
- *   as claudeProbeDir does). It is read even when AI Models does not list it (review 1), and dropped only when it is
- *   both unlisted and unreadable: then there is no default sign-in at all (review 2), rather than a cannot-tell forever.
+ *   one. `pinned` is a folder, '' (none), or null (a tmux exists but could not be asked). Review 5: null is reported as
+ *   cannot tell (unreadable), never read as none: claudeProbeDir would read the bare entry there, but this tool's job is
+ *   never to say ok about an entry it cannot name. With a pin set, the bare entry is not reported: the gate follows
+ *   the pin. The default is read even when AI Models does not list it (review 1), and dropped only when it is
+ *   unreadable and its entry belongs to no listed row (review 4): then there is no default sign-in at all.
  * - Every other non-API-key row AI Models lists, by its folder. A row that reads the same keychain entry as the
  *   default (the pin names it) is not read twice.
  * Names are AI Models' own row labels, which a person on this machine already sees there. A label not in Kosmos's
@@ -75,7 +77,7 @@ const MAX_DATE_MS = Date.UTC(10000, 0, 1) - 1;        // the last ms of 9999: be
  * collide with one. */
 function realHomeDir() { try { return require('os').userInfo().homedir; } catch { return null; } }
 
-function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
+function rowsToRead(list, { pinned = '', realHome = realHomeDir() } = {}) {
   const rows = Array.isArray(list) ? list : [];
   /* Review 3, as create.claudeProbeDir: the pin (or the bare entry) applies only when the default row IS the person's
      real ~/.claude. A default row anywhere else (a sandboxed board) is read by its own folder. */
@@ -86,7 +88,8 @@ function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
   /* Dropped when unreadable only if the entry it reads belongs to no listed row (review 4: a pin naming a listed account
      made that account's row a duplicate, and an unreadable entry then dropped both, a false all-clear). */
   const listed = rows.some((a) => a && a.dir && !a.apiKey && (a.isDefault === true || le.serviceNameFor(a.dir) === defService));
-  const out = [{ account: 'default', isDefault: true, ccd: defCcd, dropIfUnreadable: !listed }];
+  const pinUnknown = realDef && pinned === null;
+  const out = [{ account: 'default', isDefault: true, ccd: defCcd, dropIfUnreadable: !listed && !pinUnknown, pinUnknown }];
   rows.forEach((a, i) => {
     if (!a || !a.dir || a.apiKey || a.isDefault) return;   // an API-key row has no sign-in to end (#2433)
     if (le.serviceNameFor(a.dir) === defService) return;    // the pinned default: already read above
@@ -102,7 +105,7 @@ function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
  * Kosmos's own copy beside this app, then PATH) is asked in turn: an answer, or tmux's own "unknown variable" / "no
  * server running", ends the search; anything else (a mismatch, not executable, a timeout) tries the next; none left
  * is null. stderr is captured, never printed. */
-const PIN_NONE = /unknown variable|no server running|error connecting to/i;
+const PIN_NONE = /unknown variable|no server running|error connecting to .*\(No such file or directory\)/i;   // review 5: not Permission denied
 function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } }, exec } = {}) {   // worst case about 5 s per distinct tmux
   const { execFileSync } = require('child_process');
   const path = require('path');
@@ -125,6 +128,7 @@ function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f
     } catch (e) {
       const said = String((e && e.stderr) || '');
       if (e && e.status === 1 && PIN_NONE.test(said)) return '';
+      if (bin === 'tmux' && e && e.code === 'ENOENT' && cands.length === 1) return '';   // no tmux anywhere: no server, no pin
       continue;   // could not ask through this one
     }
     return require('./sessionccd').globalClaudeDir({ run: () => got });
@@ -135,6 +139,10 @@ function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f
 function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now } = {}) {
   const accounts = [];
   for (const r of rows) {
+    if (r.pinUnknown) {   // review 5: which entry agents read is unknown, so no date can be called theirs
+      accounts.push({ account: r.account, isDefault: r.isDefault, endsAt: null, daysLeft: null, state: 'unreadable', readMs: 0 });
+      continue;
+    }
     const t0 = clock();
     const times = le.loginTimesFor(r.ccd, readCred ? { readCred } : {});
     const readMs = Math.max(0, clock() - t0);
