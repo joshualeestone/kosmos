@@ -245,6 +245,29 @@
    "id": "p23",
    "state": "sent",
    "title": "No kind field"
+  },
+  {
+   "id": "p24",
+   "kind": "post",
+   "state": "sent",
+   "takenDown": true,
+   "removedByCompanyAdmin": true,
+   "title": "Removed by a company admin"
+  },
+  {
+   "id": "c20",
+   "kind": "comment",
+   "state": "sent",
+   "company": true,
+   "removedByCompanyAdmin": true,
+   "text": "removed by a company admin"
+  },
+  {
+   "id": "c21",
+   "kind": "comment",
+   "state": "deleted",
+   "removedByCompanyAdmin": true,
+   "text": "removed, then deleted"
   }
  ]
 }
