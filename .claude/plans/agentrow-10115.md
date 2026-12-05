@@ -100,3 +100,9 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
 - [NIT] The open agent's outline meets the column border and the divider (2px edges). Accepted, as shot and reviewed.
 - [NIT] The unread bubble sat 4px from the edge. Moved to 8px.
 - [NIT] Dark: the open agent's fill is darker than other working rows (earlier commit). Accepted; it marks the open agent.
+
+#### Iteration 8: Round 8 (Sonnet, blind, whole branch)
+- [WARNING x2] (reasoned) The consolidated layout's shared .lrow rules outrank the flat rows and move the star. REJECTED, measured: `body.consolidated` is set only when the tab is agents or projects (index.html, the `cons` line in the tab switch), and My Agents shows only on tab detail (paintMyAgents), so the two never coexist. A consolidated-stubbed shot with and without restated rules was pixel-identical. The rules and the test screen added for it were reverted.
+- [NIT] A hidden first row would leave a divider on top. No display:none path exists in My Agents (the reviewer found none). Accepted as is.
+- Verified by the reviewer: the round 7 divider rule wins against every shared border rule; overflow-x: hidden clips nothing visible; the header fits the folded column.
+- Converged: no live BLOCKER or WARNING. Eight rounds, the limit.
