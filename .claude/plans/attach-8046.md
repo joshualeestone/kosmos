@@ -66,7 +66,8 @@ instructions import, the org chart.
   the SDK extension, with no fallback picker) androidx falls
   back to the same plain ACTION_OPEN_DOCUMENT (read from its bytecode). One function adds the category to that intent
   only (iter 8). The fallback branch is driven in a test by setting Build.VERSION.SDK_INT to 29, with the stock
-  contract as its control showing the branch is reached (iter 13).
+  contract as its control showing the branch is reached (iter 13). Its control: with OpenablePhoto's wrap removed, only that test
+  fails (5 run, 1 failed); restored.
 - An exact image or video type the photo picker does not index (an SVG) goes to the document picker filtered to the
   accept's types, since an empty photo picker is a dead end (PHOTO_TYPES, iter 9). The list is reasoned, not
   measured, and kept to types the picker plainly holds; a type left off only costs the filtered document picker (iter 10).
