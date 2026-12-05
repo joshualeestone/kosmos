@@ -48,6 +48,7 @@ function boot(box, extraEnv) {
       AGENT_WORKFORCE_CLAUDE_CONFIG: path.join(box.sb, 'claude-config.json'),
       AGENT_WORKFORCE_CLAUDE_BIN: require('./test-support/runnerstub').writeRunnerStub(path.join(box.sb, 'bin'), 'claude'),   // kosmos#8378: runnable on Windows too
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh'),
+      AGENT_WORKFORCE_BOARD_TOKEN_OFF_FOR_TESTS: '1',   // relay#928: a throwaway test board on Windows, which calls itself with no token
       AGENT_WORKFORCE_FAKE_PANES: path.join(box.sb, 'panes.txt'),
       AGENT_WORKFORCE_DRY_RUN: '1',
       /* #4253: this env is built by hand, so NODE_TEST_CONTEXT does not reach the

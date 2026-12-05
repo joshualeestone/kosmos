@@ -67,6 +67,26 @@ test('relay#928: every Windows test runner sets the sentence', () => {
   }
 });
 
+test('relay#928: a Windows-run test that builds its board environment by hand passes the sentence', () => {
+  // Round 2 found two such files the runners' sentence never reached (asbrow-4405, guide-on-connect-3660). A board started
+  // with a hand-built env (no spread of process.env) gets only what the file writes, so the file must write the sentence.
+  const wt = require('./tools/windows-tests.js');
+  const flat = (s) => s.replace(/\n/g, ' ');
+  const handBuilt = [];
+  for (const f of wt.selectTree(__dirname)) {
+    const p = path.isAbsolute(f) ? f : path.join(__dirname, f);
+    let t;
+    try { t = fs.readFileSync(p, 'utf8'); } catch { continue; }
+    const startsBoard = /spawn\w*\([^)]*server\.js/.test(flat(t)) || /\[[^\]]*server\.js'\)?\]/.test(t);
+    if (!startsBoard || !/AGENT_WORKFORCE_TMUX_BIN\s*:/.test(t)) continue;
+    if (/\.\.\.process\.env|\.\.\.env\b|Object\.assign\(\{\}, process\.env/.test(t)) continue;
+    handBuilt.push([path.relative(__dirname, p), t.includes(boardauth.TEST_TOKEN_OFF)]);
+  }
+  assert.ok(handBuilt.length >= 2, 'the scan must find the files it was written for: ' + JSON.stringify(handBuilt));
+  const missing = handBuilt.filter(([, has]) => !has).map(([f]) => f);
+  assert.deepEqual(missing, [], 'these Windows-run tests start a sandboxed board with a hand-built env and no ' + boardauth.TEST_TOKEN_OFF);
+});
+
 /* The boot arm: a real Windows board, fully sandboxed, started WITHOUT the sentence (as a person's throwaway is). A
    tokenless call to an agent route is refused; the same call with the board's own token gets past the check (404: no
    such agent). Then the CONTROL: the same board shape WITH the sentence answers the tokenless call past the check. */
@@ -95,6 +115,7 @@ async function boot(sb, extra) {
       KOSMOS_NO_OPEN: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   });
   let out = '';
   child.stdout.on('data', (c) => { out += c; });
@@ -102,7 +123,7 @@ async function boot(sb, extra) {
   const upAt = Date.now();
   while (!/Kosmos on http/.test(out)) {
     if (child.exitCode !== null) throw new Error('the board exited:\n' + out.slice(-2000));
-    if (Date.now() - upAt > 30000) throw new Error('the board did not report startup in time:\n' + out.slice(-2000));
+    if (Date.now() - upAt > 30000) { await stopBoard(child); throw new Error('the board did not report startup in time:\n' + out.slice(-2000)); }
     await new Promise((r) => setTimeout(r, 50));
   }
   const port = (out.match(/Kosmos on http:\/\/[^:\s]+:(\d+)/) || [])[1];
@@ -116,7 +137,8 @@ const REFUSED = [401, 403];
 
 test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call, and takes its own token', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928-'));
-  const b = await boot(sb, {});
+  let b;
+  try { b = await boot(sb, {}); } catch (e) { fs.rmSync(sb, { recursive: true, force: true }); throw e; }
   try {
     const bare = await compact(b.port);
     assert.ok(REFUSED.includes(bare), 'a tokenless compact must be refused, got ' + bare + '\n' + b.log().slice(-1500));
@@ -135,7 +157,8 @@ test('relay#928 (Windows): a fully sandboxed throwaway refuses a tokenless call,
 
 test('relay#928 (Windows) CONTROL: the same board with the test runners\' sentence answers a tokenless call', { skip: process.platform !== 'win32' }, async () => {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'wintoken-928c-'));
-  const b = await boot(sb, OFF);
+  let b;
+  try { b = await boot(sb, OFF); } catch (e) { fs.rmSync(sb, { recursive: true, force: true }); throw e; }
   try {
     const bare = await compact(b.port);
     assert.equal(bare, 404, 'with the sentence the tokenless call passes the check and meets "no such agent"');
