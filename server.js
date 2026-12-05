@@ -3994,6 +3994,7 @@ function accountMoveDeps() {
 function moveHandoffDeps(o = {}) {
   const startedAt = o.startedAt || ((n) => sessionStartForAsync(n));
   const rosterNow = o.roster || (() => safeRoster());
+  const rosterAfter = o.roster ? async () => o.roster() : async () => { try { return (await safeRosterUnheld({ after: true })) || []; } catch { return []; } };
   const before = new Map();   // name -> { start: its session's start when it was asked, at: when it was asked }
   const clean = (n) => create.cleanName(n) || n;
   /* Review 5: a pickup that did not land is said where the person reads this agent (its chat, as the automatic mover's
@@ -4042,10 +4043,11 @@ function moveHandoffDeps(o = {}) {
       }
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
-      /* Review 5: the card is read again after the awaited reads, so a message that arrived meanwhile is asked. */
-      if (await freshAndEmpty(card) && (chat.resolveCard(rosterNow(), name) || {}).state === 'idle') {
+      /* Review 5: the card is read again after the awaited reads, so a message that arrived meanwhile is asked. Review
+         6: from a fresh capture (safeRosterUnheld after), not the gather the first read used. */
+      if (await freshAndEmpty(card) && (chat.resolveCard(await rosterAfter(), name) || {}).state === 'idle') {
         // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
-        return { asked: false, why: 'it had not answered anything yet, so it had nothing to hand over.' };
+        return { asked: false, why: 'its current conversation had not started yet, so it had nothing to hand over.' };
       }
       const snap = handoffFileSnap(session);
       before.set(name, { start, at: Date.now() });

@@ -7282,7 +7282,6 @@ function newestReplyAt(text) {
 function rootFromPsEnv(text) {
   const t = String(text || '');
   const ccd = require('./loginexpiry').ccdFromPsEnv(t);
-  if (ccd === undefined) return null;
   if (ccd) return ccd;
   return /(^|\s)HOME=\S/.test(t) ? path.join(os.homedir(), '.claude') : null;
 }
@@ -7290,8 +7289,9 @@ function rootFromPsEnv(text) {
    `<config>/sessions/<pid>.json`: { root, sessionId }, or null when it cannot be read. The record follows the
    conversation the process holds, whatever led to it (measured 12-04 on 2.1.337: `/clear` gave it a new id, an
    in-session `/resume` put the resumed id back, and `--resume` starts with that id). The claude is the pane's first
-   process (the supervisor execs it) or a child of it (/recover-sessions types `claude --resume` into a shell). A record
-   counts only when it names this process and this pane (its `tmux` ends in the pane's id). Never throws. */
+   process (the supervisor execs it) or, when that process has no record, a child of it (/recover-sessions types
+   `claude --resume` into a shell). A record counts only when it is an interactive session's, names this process and
+   this pane (its `tmux` ends in the pane's id), and was written within two minutes of the process's start. */
 async function paneSessionReadAsync(target) {
   try {
     const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid} #{pane_id}']);
@@ -7304,28 +7304,34 @@ async function paneSessionReadAsync(target) {
       const e = await shDetailAsync('ps', ['eww', p]);
       if (!e.ran || e.status !== 0) continue;
       const root = rootFromPsEnv(e.out);
-      if (!root) continue;
+      if (!root) continue;   // a shell: macOS shows no environment for /bin/zsh, so its children are searched
+      const recFile = path.join(root, 'sessions', p + '.json');
+      /* Review 6: when the pane's own process has a record, it decides alone: its children can be a nested `claude -p`
+         a tool started, which inherits the pane and has a conversation of its own. Children are searched only when
+         the pane's process has none (a shell, as /recover-sessions leaves). */
+      const decides = p === pid && fs.existsSync(recFile);
       let rec;
-      try { rec = JSON.parse(fs.readFileSync(path.join(root, 'sessions', p + '.json'), 'utf8')); } catch { continue; }
-      if (!rec || String(rec.pid) !== p || typeof rec.sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(rec.sessionId)) continue;
-      if (!String(rec.tmux || '').endsWith('.' + paneId)) continue;
+      try { rec = JSON.parse(fs.readFileSync(recFile, 'utf8')); } catch { continue; }
+      const ok = rec && String(rec.pid) === p && rec.kind === 'interactive' && typeof rec.sessionId === 'string' && /^[A-Za-z0-9-]+$/.test(rec.sessionId)
+        && String(rec.tmux || '').endsWith('.' + paneId);
+      if (!ok) { if (decides) return null; continue; }
       /* Review 5: a record left by a dead process can name a reused pid (and pane ids restart with the tmux server):
          it counts only when it was written by THIS process, its startedAt within two minutes after the process's own
          start (measured: 1.5 s on this Mac). */
       const ls = await shDetailAsync('ps', ['-o', 'lstart=', '-p', p]);
       const procStartMs = ls.ran && ls.status === 0 ? Date.parse(String(ls.out).trim()) : NaN;
-      if (!Number.isFinite(procStartMs) || !Number.isFinite(rec.startedAt)) continue;
-      if (rec.startedAt < procStartMs - 1000 || rec.startedAt - procStartMs > 120000) continue;
+      if (!Number.isFinite(procStartMs) || !Number.isFinite(rec.startedAt)
+        || rec.startedAt < procStartMs - 1000 || rec.startedAt - procStartMs > 120000) { if (decides) return null; continue; }
       return { root, sessionId: rec.sessionId, procStartMs };
     }
     return null;
   } catch { return null; }
 }
-/* kosmos#9965 review 4: whether the conversation `sessionId` has answered anything: false when it has no transcript
-   under `root`'s projects (Claude Code writes none before the first message) or one with no real reply (hasReplied:
-   not an API error or a `<synthetic>` row), true when it has a reply (a resumed conversation's old replies count:
-   that session holds them), null when it cannot be told (no root or id, more than one file, the projects folder
-   unreadable, no file for a process older than a week, rows the reply test disagrees with). Never throws. */
+/* kosmos#9965: whether the conversation `sessionId` has begun: false when it has no transcript under `root`'s projects
+   (Claude Code writes none before the first message) and the process started within a week (an older one may have had
+   its transcript removed by Claude Code's 30-day cleanup); true when it has a real reply (hasReplied: not an API error
+   or a `<synthetic>` row; a resumed conversation's old replies count); null for everything else, including a
+   transcript with no reply yet (review 6: it holds the person's first message). Never throws. */
 const NO_FILE_TRUSTED_MS = 7 * 24 * 3600 * 1000;   // well inside Claude Code's 30-day transcript cleanup
 function conversationReplied(root, sessionId, opts = {}) {
   if (typeof root !== 'string' || !root || typeof sessionId !== 'string' || !/^[A-Za-z0-9-]+$/.test(sessionId)) return null;
@@ -7343,17 +7349,9 @@ function conversationReplied(root, sessionId, opts = {}) {
       return Number.isFinite(age) && age >= 0 && age < NO_FILE_TRUSTED_MS ? false : null;
     }
     if (found.length > 1) return null;
-    if (hasReplied(found[0], '', false)) return true;
-    /* Review 5: the reply test reads JSON spelling. A no from it is believed only when the rows, parsed, agree: an
-       assistant row with a real model that it did not see is a format it no longer reads, so cannot be told. */
-    for (const line of fs.readFileSync(found[0], 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      let row; try { row = JSON.parse(line); } catch { continue; }
-      const model = row && row.message && row.message.model;
-      if (row && (row.type === 'assistant' || (row.message && row.message.role === 'assistant')) && !row.isApiErrorMessage
-        && !(typeof model === 'string' && model.startsWith('<'))) return null;
-    }
-    return false;
+    /* Review 6: a transcript with no reply still holds the person's first message, which the session knows and the
+       next one would not: only no transcript at all is "nothing to hand over". */
+    return hasReplied(found[0], '', false) ? true : null;
   } catch { return null; }
 }
 
