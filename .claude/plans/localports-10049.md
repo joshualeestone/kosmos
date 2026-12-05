@@ -74,15 +74,19 @@ changing now; it follows once that has merged.
 - A page that runs script can lay an unseen link over the whole window, so the person's next real click anywhere
   is "their click" on it and opens their browser at that address. That follows from letting a real click through
   at all; what the page can no longer do is go there with no click.
-- A page's own window.open is the same kind of new window as the menu's. One arriving in the moment between
-  the person's pick and the web view acting on it would be taken for the pick. The page does see the right-click,
-  but the web view refuses a window.open that comes with no click before the app is asked (measured), and a form
-  or link the page makes is another kind and is never taken for the pick.
+- A page's own window.open is the same kind of new window as the menu's. While the rules are on the window they
+  refuse one to another port on this computer before the app is asked (review 6, measured from a right-click
+  handler, timers, a frame, a real key and a real click). A form or link the page makes is another kind and is
+  never taken for the pick.
+- If the rules did not compile (see Decisions; the app logs it and runs without them), a window.open the page
+  times after the person's right-click can be taken for the pick and reach the browser, and the person's own pick
+  is then refused (review 6, measured with the rules left off). The two lines that end a pick, at the next new
+  window and at the next link navigation, matter only in that state: with the rules on, removing either turns no
+  selftest row red, so no row proves them. Measured with the rules off: without the first, about 20 page windows
+  rode one pick; without the second, a page window 150 ms after an Open Link pick went through.
 - A link pressed through an accessibility tool (VoiceOver, Voice Control, Switch Control) is NOT measured. If
   the web view reports no button for it, as it does for a page's own click, such a press on a link to another
   port on this computer is refused where it used to open. Return on a focused link is measured and opens.
-- A page's own window.open with no click is stopped by the web view before the app is asked; that is the web
-  view's doing, not this change's.
 - The selftest compiles its rules under the same name as every other unbundled run on a computer (one folder,
   one identifier). Twelve runs at once showed no interference (review 3).
 - A board on port 80 would be refused its own page (the web view drops ":80" from the address and the rule that
@@ -114,7 +118,8 @@ compiles them differently the app logs it and runs without them; it does not bre
 - The bundle build runs it as a gate (tools/build-kosmos-bundle.sh), reading a timeout or a short run before any
   verdict.
 - `native-app.localload-10049.test.js` reads the source for the wiring no selftest can see is missing.
-- Mutations on a copy of the source; results in the proof file.
+- Mutations on a copy of the source, each aimed at one row; results in the proof file beside this plan
+  (localports-10049-pre-challenge.md), written when the review rounds end.
 - Every other `--kosmos-app-*-selftest` prints the same on this branch as on main.
 
 ## What would change my mind
