@@ -505,7 +505,8 @@ function pinnedState(runners) {
  * passed in, so it is tested without a board:
  *   run(cmd, args)  async; stdout, or null when the command failed
  *   roster()        the cards (may be a promise)        isIdle(card)  agentnudge.nudgeableCard
- *   fresh()         optional; the cards read now, for the check just before a restart (kosmos#9486 slice 4)
+ *   fresh()         the cards read now, for the check just before a restart (kosmos#9486 slice 4). Pass it: without
+ *                   it that check reuses the tick's own reading (review 4), so it cannot see a change since
  *   modelOf(session)  create.plannedModelOf: { id, isDefault } or null (kosmos#9374)
  *   setRunnerBin(session, bin)  create.setRunnerBin: { outcome: 'created' | 'refused', because } (kosmos#9374)
  *   runners         engine/runners    removal       engine/remove (restartAsync, heldByMove, OUTCOME)

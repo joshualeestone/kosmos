@@ -59,6 +59,15 @@ connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
 - Left (N3): class-1's escalate log, its log line's arm/prompt, and connlost's sticky escalated flag come from the
   shared reading. They only log or show; nothing acts on them. A follow-up if the page's "gave up" ever reads wrong.
 
+## Review 4
+- Taken (W1): review 3 also skipped a card read from an older screen (screenRead 'remembered'). On the shared
+  reading that is common under load (a pane's text older than 3 s), so the skip could starve the retry again. Only
+  an unreadable card (state unknown) is skipped now; a remembered card still showing the lost connection counts, and
+  the fresh() check confirms it on a live read before any send. The test pins both directions.
+- Taken (N2): makeTick's doc says to pass fresh(); without it the just-before check reuses the tick's reading.
+- Accepted, stated: runner restart's idle test (assigner.idleCard) refuses remembered cards, so on a loaded board a
+  Codex restart after an upgrade can wait more minutes than on main. The direction is safe (later, never wrong).
+
 ## Not in this branch, and why
 - The other minute sweeps on safeRoster() (unanswered sweep, room-hold flushes and digests, the limit queue,
   auto-handoff, first-reply nudge, feedback nudge): they all send, and each needs its own "decide on the shared
