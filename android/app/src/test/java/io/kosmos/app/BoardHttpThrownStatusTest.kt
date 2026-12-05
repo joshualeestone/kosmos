@@ -1,8 +1,11 @@
 package io.kosmos.app
 
 import io.kosmos.app.board.UrlBoardNet
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.IOException
 
 /**
@@ -21,5 +24,13 @@ class BoardHttpThrownStatusTest {
     @Test fun anyOtherIOExceptionIsNoAnswer() {
         assertEquals("CONTROL: a reset is no answer", 0, net.thrownStatus(IOException("Connection reset")))
         assertEquals(0, net.thrownStatus(IOException()))
+    }
+
+    // review 6: send caps a JSON body as fetchBytes caps a picture (the shared readCapped).
+    @Test fun aBodyOverTheCapIsNotRead() {
+        val at = ByteArray(40_000) { 1 }
+        assertArrayEquals("at the cap: read whole", at, net.readCapped(ByteArrayInputStream(at), 40_000))
+        assertNull("one byte over: refused", net.readCapped(ByteArrayInputStream(ByteArray(40_001)), 40_000))
+        assertEquals(5 * 1024 * 1024, net.maxBodyBytes)
     }
 }

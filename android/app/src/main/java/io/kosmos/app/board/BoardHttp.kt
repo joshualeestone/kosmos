@@ -92,7 +92,10 @@ class UrlBoardNet : BoardNet {
                 if (bytes != null) c.outputStream.use { it.write(bytes) }
                 val status = c.responseCode
                 val stream = if (status in 200..299) c.inputStream else c.errorStream
-                val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                // Over the cap: a failed read (no answer), never a part-read body.
+                if (c.contentLengthLong > maxBodyBytes) return BoardReply(0, null)
+                val answer = stream?.use { readCapped(it, maxBodyBytes) ?: return BoardReply(0, null) }
+                val text = answer?.toString(Charsets.UTF_8).orEmpty()
                 val cookies = c.headerFields.entries
                     .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
                     .flatMap { it.value }
@@ -115,6 +118,24 @@ class UrlBoardNet : BoardNet {
      * A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges found"): still a
      * 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer" (0). Shared by [send] and [fetchBytes].
      */
+    /** The cap on a JSON answer's body ([send]), as [fetchBytes] caps a picture. */
+    internal val maxBodyBytes = 5 * 1024 * 1024
+
+    /** [input] read whole, or null once it runs past [maxBytes] (the rest is not read). */
+    internal fun readCapped(input: java.io.InputStream, maxBytes: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     internal fun thrownStatus(e: java.io.IOException): Int =
         if (e.message?.contains("authentication challenge", ignoreCase = true) == true) 401 else 0
 
@@ -138,17 +159,7 @@ class UrlBoardNet : BoardNet {
             else {
                 var over = false
                 val data = if (status in 200..299) c.inputStream?.use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(16 * 1024)
-                    var total = 0
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        total += n
-                        if (total > maxBytes) { over = true; return@use null }
-                        out.write(buf, 0, n)
-                    }
-                    out.toByteArray()
+                    readCapped(input, maxBytes).also { if (it == null) over = true }
                 } else null
                 BoardBytes(status, c.contentType, data, oversize = over)
             }

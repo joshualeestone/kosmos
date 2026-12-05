@@ -268,4 +268,34 @@ class AgentsTabTest {
         val chat2 = Agents.openChat(relisted, "dana", host).state
         assertTrue(Agents.afterRead(chat2, mac, list("dana"), 5).state.boardOver)
     }
+
+    // review 6, finding 23: no cookie in the jar for one read is read as a 401: within the grace the list stays.
+    @Test fun aMissingCookieGetsThe401Grace() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 0).state
+        val blip = Agents.afterRead(s, mac, null, 1_000)
+        assertNull("one missed cookie: no hand-back", blip.effect)
+        assertTrue(Agents.listShown(true, blip.state))
+        val back = Agents.afterRead(blip.state, mac, list("dana"), 2_000).state
+        assertNull("the cookie back: the grace clock is cleared", back.feed.unauthorizedSince)
+        // Still missing past the grace: the session is gone, so it hands back.
+        val first = Agents.afterRead(back, mac, null, 3_000).state
+        val gone = Agents.afterRead(first, mac, null, 3_000 + Agents.unauthorizedGraceMs)
+        assertEquals(Effect.LoadBoard(mac), gone.effect)
+        assertTrue(gone.state.handBack)
+        // CONTROL: before any list in this run there is no grace, as with a 401.
+        val cold = Agents.afterRead(Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000), mac, null, 1)
+        assertNull(cold.effect)
+        assertNull(cold.state.listMac)
+    }
+
+    // review 6, finding 25: a tab press does not drive the board's tab JS on the hand-back's gate page.
+    @Test fun aTabPressClosingTheHandBackDoesNotPressTheBoard() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        assertTrue("no board page over the tabs: the press reaches the board", Agents.tabPressReachesBoard(s))
+        assertTrue("a chat over the tabs is a board page: it does", Agents.tabPressReachesBoard(Agents.openChat(s, "dana", host).state))
+        val handed = Agents.afterRead(s, mac, gatePage, 2).state
+        assertFalse("the hand-back is the gate's page: it does not", Agents.tabPressReachesBoard(handed))
+    }
 }

@@ -714,18 +714,25 @@ object Agents {
     fun backClosesBoard(agentsTab: Boolean, state: TabState): Boolean = agentsTab && state.boardOver
 
     /**
-     * One /api/status answer for [mac] ([reply] null: no session for it in the jar). A list makes [mac] the list's Mac.
+     * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the
+     * press: not when the page it closes is the hand-back, which is the gate's sign-in page with no board tabs to press.
+     */
+    fun tabPressReachesBoard(state: TabState): Boolean = !(state.boardOver && state.handBack)
+
+    /**
+     * One /api/status answer for [mac] ([reply] null: no session for it in the jar, read as a 401, so it gets the same
+     * grace). A list makes [mac] the list's Mac.
      * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
      * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
      * hands back to the board page, over the tabs: always loaded afresh, as the page under the list was hidden (nobody
      * was signing in on it) and its session has just ended. The loop goes on reading under the hand-back (an ended
      * session then changes nothing, so nothing reloads), and the first list read takes the hand-back down and shows the
      * list, as BoardClient.refresh does when the Mac answers again. A chat the person opened is never taken down by a
-     * read. An answer for a Mac no longer the target is dropped.
+     * read. An answer for a Mac no longer the target stops the run.
      */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
-        val read = if (reply == null) Read(state.feed.copy(unauthorizedSince = null), ended = true)
+        val read = if (reply == null) read(state.feed, 401, null, null, now)
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
         if (!read.ended) {
             val listed = read.listed

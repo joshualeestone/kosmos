@@ -124,11 +124,12 @@ private fun BoardHost(session: String?) {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
+                val reachesBoard = Agents.tabPressReachesBoard(tabState)
                 if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                if (reachesBoard) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
             }
         },
     ) { innerPadding ->

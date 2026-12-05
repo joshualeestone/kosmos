@@ -39,8 +39,9 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
 }
 
 /**
- * kosmos#8046 slice 2: the Agents tab over the board WebView. Runs the read loop while [Agents.polls], lets Android Back close a board page opened over the list, decodes the
- * pictures off the main thread, and draws the list when [Agents.listShown]. Always composed, list or not, because the
+ * kosmos#8046 slice 2: the Agents tab over the board WebView. Runs the read loop while [Agents.polls], lets Android
+ * Back close a board page opened over the list, decodes the pictures off the main thread, and draws the list when
+ * [Agents.listShown]. Always composed, list or not, because the
  * loop reads before any list is shown. [onEffect] applies a step's effect to the WebView. Its decisions are Agents
  * steps (unit-tested); this is lifecycle wiring, verified on a device.
  */
