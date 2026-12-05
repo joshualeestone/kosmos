@@ -838,3 +838,47 @@ test('kosmos#10018 review 3: on Windows a junction in the sandbox home\'s AppDat
   const r = roots.report(sb, 'win32');
   assert.ok(r.flagged.some((x) => x.key === 'link:' + path.join(roam, 'GitHub CLI')), 'a junction out from AppData passed: ' + JSON.stringify(r.flagged));
 });
+
+test('kosmos#10018 review 4: the Mac temp folder in any spelling, the caller temp folders, a Windows sandbox judged off Windows, Credential Manager', () => {
+  const posix = { profile: '/Users/t', real: [], trees: [], temp: null, temps: ['/somewhere/else'] };
+  for (const s of ['/var/folders/ab/cd1234/t/kosmos-grok', '/var//folders/ab/cd1234/T/kosmos-grok', '/var/./folders/ab/cd1234/T/kosmos-grok', '/VAR/folders/ab'])
+    assert.equal(roots.trustedOwn(s, posix, 'darwin'), false, s + ' was trusted');
+  if (MAC) {   // a link into the account temp folder is read where it lands (only on a Mac host, which can resolve it)
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-')));
+    const t = dir.match(/^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T/);
+    if (t) {
+      const lnk = path.join(os.homedir(), '.roots-9942-lnk-' + process.pid);
+      fs.symlinkSync(t[0], lnk);
+      try {
+        assert.equal(roots.trustedOwn(path.join(lnk, 'kosmos-grok'), posix, 'darwin'), false, 'a link into the temp folder was trusted');
+      } finally { fs.unlinkSync(lnk); }
+    }
+  }
+  // Caller temp folders: a company TEMP on Windows counts; a TMPDIR inside the sandbox does not make the sandbox a temp folder.
+  const w = roots.realAnchors({ ...base, TEMP: 'D:\\Temp', AGENT_WORKFORCE_DATA: 'D:\\sb\\data' }, 'win32');
+  assert.ok(w.temps.includes('D:\\Temp'), 'a company TEMP was left out: ' + JSON.stringify(w.temps));
+  assert.equal(roots.trustedOwn('D:\\Temp\\kosmos-agent-browser\\x', w, 'win32'), false, 'a kosmos folder in the company TEMP was trusted');
+  const l = roots.realAnchors({ ...base, TMPDIR: '/home/t/sbx/tmp', AGENT_WORKFORCE_HOME: '/home/t/sbx' }, 'linux');
+  assert.ok(!l.temps.includes('/home/t/sbx/tmp'), 'a TMPDIR inside the sandbox counted as a temp folder');
+  assert.ok(l.temps.includes('/tmp'), 'the fixed /tmp was dropped');
+  const l2 = roots.realAnchors({ ...base, TMPDIR: '/srv/tmp' }, 'linux');
+  assert.ok(l2.temps.includes('/srv/tmp'), 'CONTROL: a TMPDIR outside the sandbox was left out');
+  // A Windows sandbox judged from another host is cannot tell, never Isolated; Credential Manager is the account's.
+  if (!WIN) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+    const r = roots.report(sandboxEnv(dir), 'win32', { accountHasInstall: true });
+    assert.ok(r.unknown.some((x) => x.key === 'link-host'), 'judged off Windows, the links were not marked cannot tell');
+    assert.ok(r.flagged.some((x) => x.key === 'credman'), 'Credential Manager was not named');
+    assert.notEqual(roots.exitCodeOf(r), 0);
+    assert.ok(!roots.report(sandboxEnv(dir), 'win32', { accountHasInstall: false }).flagged.some((x) => x.key === 'credman'), 'CONTROL: credman flagged with no install on the account');
+    assert.ok(!roots.report(sandboxEnv(dir), 'linux', { uid: 1000 }).unknown.some((x) => x.key === 'link-host'), 'CONTROL: link-host on the host platform');
+  }
+});
+
+test('kosmos#10018 review 4: on Windows a junction in the sandbox AppData that stays inside the sandbox is not flagged (control)', { skip: !WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const roam = path.join(sb.USERPROFILE, 'AppData', 'Roaming'); fs.mkdirSync(path.join(sb.USERPROFILE, 'mine'), { recursive: true }); fs.mkdirSync(roam, { recursive: true });
+  fs.symlinkSync(path.join(sb.USERPROFILE, 'mine'), path.join(roam, 'GitHub CLI'), 'junction');
+  assert.ok(!roots.report(sb, 'win32').flagged.some((x) => String(x.key).startsWith('link:')), 'a junction that stays inside was flagged');
+});
