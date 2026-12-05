@@ -294,9 +294,19 @@ cfile() {
 root_of() { AGENT_WORKFORCE_HOME="$1" node -e "process.stdout.write(require('./engine/store').ROOT)"; }
 crow() { KOSMOS_WORKERS_DIR="$2" AGENT_WORKFORCE_HOME="$1" node tools/check-block-delivery.js 2>&1 | grep -E '^  community '; }
 
-mkdir -p "$T/cm-all/a" "$T/cm-all/b" "$T/cm-all/zz-livecheck-s"
+# A test seat, named from the engine's own prefix so this file never spells the reserved name (#4392: a test must
+# never name an agent with it). These are folders in a temp dir, never agents, and the control below proves the
+# engine reads the name as a seat.
+SEAT="$(node -e "process.stdout.write(require('./engine/communityswitch.js').TEST_SEAT_PREFIX + 's')")"
+if [ -n "$SEAT" ] && node -e "process.exit(require('./engine/communityswitch.js').isTestSeat(process.argv[1]) ? 0 : 1)" "$SEAT"; then
+  ok "community: the seat fixture is a test seat to the engine"
+else
+  bad "community: could not name a test seat from the engine (got [$SEAT])"
+fi
+
+mkdir -p "$T/cm-all/a" "$T/cm-all/b" "$T/cm-all/$SEAT"
 for d in a b; do cfile "$T/cm-all/$d/CLAUDE.md" rules; done
-cfile "$T/cm-all/zz-livecheck-s/CLAUDE.md" none
+cfile "$T/cm-all/$SEAT/CLAUDE.md" none
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-all")"
 case "$row" in
   "") bad "community: no row at all" ;;
@@ -313,11 +323,11 @@ case "$row" in
   *) bad "community ON, one missing, misread: $row" ;;
 esac
 
-mkdir -p "$T/cm-seat/a" "$T/cm-seat/zz-livecheck-s"
-for d in a zz-livecheck-s; do cfile "$T/cm-seat/$d/CLAUDE.md" rules; done
+mkdir -p "$T/cm-seat/a" "$T/cm-seat/$SEAT"
+for d in a "$SEAT"; do cfile "$T/cm-seat/$d/CLAUDE.md" rules; done
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seat")"
 case "$row" in
-  *"STALE on zz-livecheck-s"*) ok "community ON: a test seat carrying the block is STALE (the refresh takes a seat's section out)" ;;
+  *"STALE on $SEAT"*) ok "community ON: a test seat carrying the block is STALE (the refresh takes a seat's section out)" ;;
   *) bad "community ON, seat carrying it, misread: $row" ;;
 esac
 
@@ -332,11 +342,11 @@ esac
 
 # ON, and a test seat still holds the stopped lines (left from an earlier stop): the refresh takes a seat's section out
 # whatever it holds, so it is STALE, not hidden by the kind check.
-mkdir -p "$T/cm-seatstop/a" "$T/cm-seatstop/zz-livecheck-s"
-cfile "$T/cm-seatstop/a/CLAUDE.md" rules; cfile "$T/cm-seatstop/zz-livecheck-s/CLAUDE.md" stopped
+mkdir -p "$T/cm-seatstop/a" "$T/cm-seatstop/$SEAT"
+cfile "$T/cm-seatstop/a/CLAUDE.md" rules; cfile "$T/cm-seatstop/$SEAT/CLAUDE.md" stopped
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seatstop")"
 case "$row" in
-  *"STALE on zz-livecheck-s"*) ok "community ON: a test seat holding the stopped lines is STALE too" ;;
+  *"STALE on $SEAT"*) ok "community ON: a test seat holding the stopped lines is STALE too" ;;
   *) bad "community ON, seat holding the stopped lines, misread: $row" ;;
 esac
 
@@ -390,15 +400,15 @@ esac
 # Policy STOPS outside contact: every agent of ours, test seats included, is written the stopped lines.
 STOP_HOME="$T/cm-stop-home"; mkdir -p "$(root_of "$STOP_HOME")"
 printf '{"version":1,"policy":{"outside_contact":{"enabled":false}}}\n' > "$(root_of "$STOP_HOME")/org-policy-applied.json"
-mkdir -p "$T/cm-stop/a" "$T/cm-stop/zz-livecheck-s"
-cfile "$T/cm-stop/a/CLAUDE.md" stopped; cfile "$T/cm-stop/zz-livecheck-s/CLAUDE.md" none
+mkdir -p "$T/cm-stop/a" "$T/cm-stop/$SEAT"
+cfile "$T/cm-stop/a/CLAUDE.md" stopped; cfile "$T/cm-stop/$SEAT/CLAUDE.md" none
 row="$(crow "$STOP_HOME" "$T/cm-stop")"
 case "$row" in
   *"1/2      2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: a test seat is entitled to the stopped lines, so one without them is UNDELIVERED" ;;
   *) bad "community STOPPED, seat without the stopped lines, misread: $row" ;;
 esac
-mkdir -p "$T/cm-stopall/a" "$T/cm-stopall/zz-livecheck-s"
-for d in a zz-livecheck-s; do cfile "$T/cm-stopall/$d/CLAUDE.md" stopped; done
+mkdir -p "$T/cm-stopall/a" "$T/cm-stopall/$SEAT"
+for d in a "$SEAT"; do cfile "$T/cm-stopall/$d/CLAUDE.md" stopped; done
 row="$(crow "$STOP_HOME" "$T/cm-stopall")"
 case "$row" in
   *"2/2      2 "*"delivered to all entitled"*) ok "community STOPPED by policy: every agent holding the stopped lines is delivered" ;;
@@ -477,13 +487,13 @@ case "$row" in
 esac
 
 # A test seat with two community sections while ON: not entitled, but the refresh refuses the file, so it is named.
-mkdir -p "$T/cm-seatdup/a" "$T/cm-seatdup/zz-livecheck-s"
+mkdir -p "$T/cm-seatdup/a" "$T/cm-seatdup/$SEAT"
 cfile "$T/cm-seatdup/a/CLAUDE.md" rules
-cfile "$T/cm-seatdup/zz-livecheck-s/CLAUDE.md" rules
-cat "$T/cm-seatdup/a/CLAUDE.md" >> "$T/cm-seatdup/zz-livecheck-s/CLAUDE.md"
+cfile "$T/cm-seatdup/$SEAT/CLAUDE.md" rules
+cat "$T/cm-seatdup/a/CLAUDE.md" >> "$T/cm-seatdup/$SEAT/CLAUDE.md"
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seatdup")"
 case "$row" in
-  *"CANNOT TELL on zz-livecheck-s"*) ok "community ON: a test seat with two community sections is CANNOT TELL, not STALE" ;;
+  *"CANNOT TELL on $SEAT"*) ok "community ON: a test seat with two community sections is CANNOT TELL, not STALE" ;;
   *) bad "community ON, a seat with a doubled section, misread: $row" ;;
 esac
 
