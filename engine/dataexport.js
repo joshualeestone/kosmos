@@ -59,7 +59,12 @@ async function collect(input, deps) {
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
   const skipped = listed.skipped.map((s) => ({ path: s.path, why: s.why }));
-  return { ok: true, files: listed.files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
+  // Each file's root by the root's real path, as listRoots resolved it: a root's name can have several parts
+  // (agents/<id>, elsewhere/<slug>, a transcript root), so the first segment of the path is not it.
+  const nameOf = new Map();
+  for (const r of roots) { try { nameOf.set(p.fs.realpathSync(r.path), r.name); } catch { /* listRoots left it out */ } }
+  const files = listed.files.map((f) => Object.assign({}, f, { root: nameOf.get(f.rootReal) || f.path.split('/')[0] }));
+  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
 }
 
 /* What the page shows before the download: per root its file count and listed size, the totals, what is left out, and
@@ -70,7 +75,7 @@ async function summary(input, deps) {
   const per = new Map();
   let bytes = 0;
   for (const f of c.files) {
-    const name = f.path.split('/')[0];
+    const name = f.root;
     const r = per.get(name) || { name, files: 0, bytes: 0 };
     r.files += 1; r.bytes += f.size; bytes += f.size;
     per.set(name, r);
@@ -82,6 +87,12 @@ async function summary(input, deps) {
   const tooLarge = files > MAX_ENTRIES ? `more than ${MAX_ENTRIES} files, more than one download can hold`
     : bytes > MAX_BYTES ? 'more than 3.5 GB, more than one download can hold' : null;
   return { ok: true, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge };
+}
+
+/* The date as this computer's clock reads it (the file name and LEFT-OUT.txt), not UTC's. */
+function localDate(d) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
 function leftOutText(left, skipped, masked, extra, when) {
@@ -111,7 +122,8 @@ function leftOutText(left, skipped, masked, extra, when) {
   return Buffer.from(lines.join('\n') + '\n', 'utf8');
 }
 
-/* Writes the zip through put(buf) (a promise, the caller's backpressure). Resolves { files, skipped, masked } after the
+/* Writes the zip through put(buf) (a promise, the caller's backpressure). deps.aborted(), when given, is asked before each
+   file: a client gone while files are only being skipped (no put to fail) still stops the run. Resolves { files, skipped, masked } after the
    last byte; rejects when collect fails, put fails, or the zip would pass the format's limits. */
 async function writeExport(input, put, deps = {}) {
   const p = parts(deps);
@@ -134,6 +146,7 @@ async function writeExport(input, put, deps = {}) {
     count += 1;
   };
   for (const f of c.files) {
+    if (deps.aborted && deps.aborted()) throw new Error('the download was stopped');
     const name = `${TOP}/${f.path}`;
     let got;
     try { got = p.snap.readListed(p.fs, f.rootReal, f, p.snap.MAX_FILE); } catch { got = { why: 'a file that could not be read' }; }
@@ -146,7 +159,7 @@ async function writeExport(input, put, deps = {}) {
     await add(entry, d.data);
   }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, now.toISOString().slice(0, 10));
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);
@@ -154,4 +167,4 @@ async function writeExport(input, put, deps = {}) {
   return { files, skipped: skipped.length, masked: masked.length };
 }
 
-module.exports = { summary, writeExport, collect, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES };
+module.exports = { localDate, summary, writeExport, collect, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES };

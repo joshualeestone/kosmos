@@ -122,3 +122,29 @@ test('#10088: no workers folder, no export, said', async () => {
   assert.strictEqual(s.ok, false);
   assert.match(s.because, /workers/);
 });
+
+test('#10088: a root named in several parts (agents/<id>) is summed under its own name, not its first segment', async () => {
+  const w = world();
+  try {
+    const away = path.join(w.root, 'away', 'bo');
+    fs.mkdirSync(away, { recursive: true });
+    fs.writeFileSync(path.join(away, 'CLAUDE.md'), '# Bo\n');
+    w.input.agents.push({ id: 'bo', dir: away });
+    const s = await dataexport.summary(w.input);
+    const names = s.roots.map((r) => r.name).sort();
+    assert.ok(names.includes('agents/bo'), `agents/bo is a row of its own: ${names.join(', ')}`);
+    assert.ok(!names.includes('agents'), 'no row is named by a first segment alone');
+  } finally { w.done(); }
+});
+
+test('#10088: a download whose client is gone stops before the next file, even when nothing is being written', async () => {
+  const w = world();
+  try {
+    let asked = 0;
+    await assert.rejects(dataexport.writeExport(w.input, async () => {}, { aborted: () => { asked += 1; return true; } }), /stopped/);
+    assert.equal(asked, 1, 'it stopped at the first file');
+    // Control: not aborted, the same world exports.
+    const { res } = await zipOf(w.input, { aborted: () => false });
+    assert.ok(res.files >= 3);
+  } finally { w.done(); }
+});

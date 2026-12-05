@@ -88,14 +88,24 @@ test('#10088: the download is a zip of the work, with the key masked', async () 
   }
 });
 
-test('#10088: an agent token, or another website, is refused on both routes', async () => {
+test('#10088: an agent token, a request with no browser headers, or another website, is refused on both routes', async () => {
   for (const p of ['/api/export/summary', '/api/export/download']) {
     const agent = await get(p, { 'sec-fetch-site': 'same-origin', 'x-kosmos-agent-token': 'any' });
     assert.notEqual(agent.status, 200, `${p} answered an agent token`);
     assert.ok(!agent.body.includes(Buffer.from('three beds')), `${p} gave an agent the work`);
+    const bare = await get(p);
+    assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers (a process on this computer)`);
+    assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
     const cross = await get(p, { 'sec-fetch-site': 'cross-site' });
     assert.notEqual(cross.status, 200, `${p} answered another website`);
     assert.ok(!cross.body.includes(Buffer.from('three beds')), `${p} gave another website the work`);
   }
   assert.equal((await get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })).status, 200, 'CONTROL: the person is answered');
+});
+
+test('#10088: the page\'s look (?check=1) is answered, and a summary asked twice at once is one walk', async () => {
+  assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204);
+  const [a, b] = await Promise.all([get('/api/export/summary', { 'sec-fetch-site': 'same-origin' }), get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })]);
+  assert.equal(a.status, 200);
+  assert.deepEqual(JSON.parse(a.body.toString()), JSON.parse(b.body.toString()));
 });

@@ -7543,6 +7543,7 @@ const ZIP_CHUNK = 1024 * 1024;
 /* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
    backup's own (backuptick.inputsHere), a seam for the route's test. */
 let EXPORT_IN_FLIGHT = false;
+let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response
@@ -9182,41 +9183,46 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#10088: "Download my Kosmos" (engine/dataexport.js). GET /api/export/summary is what the page shows first: what
      goes in, by folder, with sizes, and what is left out. GET /api/export/download is the zip, streamed with no
      content-length (a masked file changes size; a cut zip has no central directory and does not open). Both are the
-     person's: refused to a request presenting an agent token, and cross-site (crossSiteRead). One export at a time. */
+     person's (isViaScreen, as every person-only route: refused to an agent token and to a request with no browser's
+     headers), and refused cross-site (crossSiteRead). One download at a time; summaries asked at once share one walk. */
   if (pathname === '/api/export/summary' && req.method === 'GET') {
-    if (presentedAgentToken(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
+    if (!isViaScreen(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }); return; }
-    require('./engine/dataexport').summary(input)
+    if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
+    EXPORT_SUMMARY
       .then((s) => sendJson(res, s.ok ? 200 : 409, s))
       .catch(() => sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }));
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    if (presentedAgentToken(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    if (!isViaScreen(req) && !DL_KEY_REQS.has(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
-    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
+    // The page's look beside the click is answered before the one-at-a-time check: that click's own download may
+    // already hold the place, and the look must not call it busy.
     if (isDownloadCheck(req)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
     const headers = {
       'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
-      'content-disposition': attachmentDisposition('Kosmos-' + new Date().toISOString().slice(0, 10) + '.zip'),
+      'content-disposition': attachmentDisposition('Kosmos-' + require('./engine/dataexport').localDate(new Date()) + '.zip'),
       'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
     };
     if (req.method === 'HEAD') { res.writeHead(200, headers); res.end(); return; }
     EXPORT_IN_FLIGHT = true;
-    let started = false;
+    let started = false, gone = false;
+    res.once('close', () => { gone = true; });
     const put = (buf) => {
       if (!started) { started = true; res.writeHead(200, headers); }
       return zipPut(res, buf);
     };
-    require('./engine/dataexport').writeExport(input, put)
+    require('./engine/dataexport').writeExport(input, put, { aborted: () => gone })
       .then(() => { if (!res.writableEnded) res.end(); })
       .catch((err) => {
         if (!started && !res.headersSent) { refuseDownload(req, res, String((err && err.message) || 'the download could not be made'), 409); return; }
