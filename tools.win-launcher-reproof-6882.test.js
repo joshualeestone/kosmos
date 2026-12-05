@@ -98,7 +98,7 @@ test('#6882: every navigation to the board is held until a check says its page m
     '|| (signInLoadApproved && KosmosLauncher.IsSignInLoad(uri));',
     'navigationApproved = null;', 'signInLoadApproved = false;',
     'KosmosLauncher.NavigationDecision(KosmosLauncher.CheckBoardBeforeReuse(port, KosmosLauncher.ReuseQuickCheckMs))',
-    'if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(ShowNotConfirmed)); return; }',
+    'if (step == KosmosLauncher.NavigationStep.Refuse) { BeginInvoke(new Action(() => ShowNotConfirmed(KosmosLauncher.ReuseCheck.NotProven))); return; }',
     'if (step == KosmosLauncher.NavigationStep.CheckAgain) { string waiting = uri; BeginInvoke(new Action(() => CheckNavigationAgain(waiting))); return; }',
     'args.put_Cancel(0);'], 'the navigation check');
   assert.equal((SOURCE.match(/put_Cancel\(0\)/g) || []).length, 1, 'something else lets a cancelled navigation go');
@@ -123,7 +123,7 @@ test('#6882: a navigation the quick check could not settle waits for the full ch
     // one that came on a later visit than this check is checked for itself, never dropped
     'if (visit != boardVisit) { CheckNavigationAgain(waiting); return; }',
     'navigationWaiting = null;',
-    'if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(); return; }',
+    'if (!KosmosLauncher.MayNavigateSignedIn(check)) { ShowNotConfirmed(check); return; }',
     // approved, or the re-issued navigation would meet a slow quick check again and wait for ever
     'webView.get_Source(out onScreen);', 'signInLoadApproved = KosmosLauncher.IsSignInLoad(waiting);',
     // a reload of the document on screen is a Reload (a Navigate to it would load nothing), approved as what loads
@@ -179,7 +179,7 @@ test('#6882: the window\'s own sign-in loads are approved once, as the opener pr
   inOrder(method('void NavigateToBoard()'), ['navigatedToBoard = true;', 'signInLoadApproved = true;', 'webView.Navigate(boardAddress);'], 'the first load');
   inOrder(method('internal void SignInAgain(string keepPage = null)'), ['if (fresh != null && fresh.Contains("?boot=")) signInLoadApproved = true;',
     'if (fresh != null && fresh.Contains("?boot=") && webView != null) webView.Navigate('], 'a sign-in again');
-  assert.match(method('void ShowNotConfirmed()'), /signInLoadApproved = false;/);
+  assert.match(method('void ShowNotConfirmed(KosmosLauncher.ReuseCheck why)'), /signInLoadApproved = false;/);
   assert.match(method('internal static bool IsSignInLoad(string uri)'), /return uri != null && \(uri\.Contains\("\?boot="\) \|\| uri\.Contains\("&boot="\)\);/);
 });
 
@@ -199,7 +199,7 @@ test('#6882: a board load that failed is checked, and a cancelled one is not tak
   'the failed board load');
   const later = method('void CheckThenShowNotConfirmed(Func<KosmosLauncher.ReuseCheck, bool> mayStay)');
   inOrder(later, ['int visit = boardVisit;', 'ThreadPool.QueueUserWorkItem', 'KosmosLauncher.ReuseProofTimeoutMs',
-    'if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed();'], 'the failed load\'s check');
+    'if (visit == boardVisit && navigatedToBoard && !mayStay(check)) ShowNotConfirmed(check);'], 'the failed load\'s check');
 });
 
 test('#6882: "open Kosmos again" with no signed-in address checks before it leaves the open page talking to the port', () => {
@@ -209,7 +209,7 @@ test('#6882: "open Kosmos again" with no signed-in address checks before it leav
     'BeginInvoke(', 'if (boardNotConfirmed || visit != boardVisit)',
     'if (fresh != null && fresh.Contains("?boot=") && webView != null) webView.Navigate(',
     // the page's own sign-in (#6512) is judged more patiently than a double-click
-    'else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed();'], 'the sign-in that named no address');
+    'else if (!KosmosLauncher.MayKeepPageOpen(check, keepPage != null)) ShowNotConfirmed(check);'], 'the sign-in that named no address');
   // The check is made on the sign-in's own thread, not the window's.
   assert.ok(again.indexOf('CheckBoardBeforeReuse') < again.indexOf('BeginInvoke('), 'the check runs on the window\'s thread');
   // A double-click while that sign-in is still out, with the window already showing why, is kept for its end.
@@ -233,7 +233,7 @@ test('#6882: the page\'s own polling is watched on the badge timer, per visit', 
     'watchInFlight = false;', 'if (visit != boardVisit) return;',
     'bool show = KosmosLauncher.WatchShowsNotConfirmed(check, watchNoAnswers);',
     'watchNoAnswers = check == KosmosLauncher.ReuseCheck.NoAnswer ? watchNoAnswers + 1 : 0;',
-    'if (show && BoardPageOnScreen() != null) ShowNotConfirmed();'], 'the watch');
+    'if (show && BoardPageOnScreen() != null) ShowNotConfirmed(check);'], 'the watch');
 });
 
 test('#6882: a window its own check took off the board comes back by itself once the board proves, capped until a board read works', () => {
@@ -243,7 +243,7 @@ test('#6882: a window its own check took off the board comes back by itself once
     'recoveryInFlight = false;', 'if (visit != boardVisit || !boardNotConfirmed || !recheckRefused || signingInAgain || !KosmosLauncher.MayNavigateSignedIn(check)) return;',
     'autoRecoveries++;', 'SignInAgain();'], 'RecoverBoard');
   // Only a refusal of the window's own (ShowNotConfirmed), never the opener's; cleared when the window starts over.
-  assert.match(method('void ShowNotConfirmed()'), /recheckRefused = true;/);
+  assert.match(method('void ShowNotConfirmed(KosmosLauncher.ReuseCheck why)'), /recheckRefused = true;/);
   assert.doesNotMatch(method('internal void BoardAddressResolved(string address)'), /recheckRefused/, 'the opener\'s refusal would retry itself');
   assert.match(method('internal void SignInAgain(string keepPage = null)'), /if \(boardNotConfirmed && !signingInAgain && resolveBoardAddress != null\)\s*\{[^}]*recheckRefused = false;/);
   assert.match(method('void RunAgentsHere()'), /recheckRefused = false;/);
@@ -253,7 +253,7 @@ test('#6882: a window its own check took off the board comes back by itself once
 });
 
 test('#6882: a failed check shows NotConfirmedPage and forgets the board, and every start or end of a visit moves the visit on', () => {
-  const show = method('void ShowNotConfirmed()');
+  const show = method('void ShowNotConfirmed(KosmosLauncher.ReuseCheck why)');
   inOrder(show, ['if (mode == KosmosLauncher.ComputerMode.Connect || boardNotConfirmed || webView == null) return;',
     'boardNotConfirmed = true;', 'navigatedToBoard = false;', 'boardAddress = null;', 'navigationWaiting = null;', 'navigationApproved = null;',
     'boardVisit++;', 'webView.NavigateToString(KosmosLauncher.NotConfirmedPage);'], 'ShowNotConfirmed');
