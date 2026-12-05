@@ -303,6 +303,14 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   assert.match(said, /was marked built, so it ran/, said);
   assert.doesNotMatch(said, /--clear/, 'an agent should not be told to take off the person\'s mark');
   assert.match(said, /the person marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it/, said);
+  // A closed task is told it stays closed, never offered a clear, even with a built mark left on its record.
+  const shut = newTask('Closed with a mark left');
+  tasks.close(pid, shut);
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === shut ? { ...x, builtAt: new Date().toISOString() } : x)) }));
+  r = await close(shut, { notRun: true });
+  assert.equal(r.status, 400);
+  const shutSaid = (await r.json()).error;
+  assert.match(shutSaid, /It stays closed as it is$/, shutSaid);
   // And that way works: replaced by another task, not closed as done.
   r = await close(theirs, { replacedBy: built });
   assert.equal(r.status, 200, await r.text());
