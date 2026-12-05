@@ -229,7 +229,7 @@ let unsentIdNext = 0;
 const UNSENT_KEEP_MS = 24 * 60 * 60 * 1000;
 const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retry (30 s)
 /* kosmos#9947: a hash of each long line this board pasted into a pane (a notice of its own, or a person's long message it
-   delivered: either is what the box held), kept for days. On Mortals (12-04) four agents'
+   delivered: either is what the box held), kept 14 days (TYPED_KEEP_MS). On Mortals (12-04) four agents'
    boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
    over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". A box whose text hashes to one of
    these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).

@@ -78,6 +78,12 @@
 | 6 | Opus | NIT: no test for an attached terminal on this path | FIXED: test with a detached control |
 | 6 | Opus | NIT: the comment reads as notices only; a person's long message is hashed too | FIXED: comment says both |
 | 6 | Opus | NIT: the scrolled-box test is held by two causes | FIXED: a note above it names which tests pin each |
+| 7 | Sonnet | WARNING: versions other than those measured may scroll differently | ALREADY RECORDED (premise 1); a row-count check cannot tell the cases apart (round 5) |
+| 7 | Sonnet | WARNING: a stale Kosmos line shown as a draft may read as the person's words | NO CHANGE: the draft row says "This text sat unsent in its input box ... It was not sent.", true for any text, and a Kosmos line names itself |
+| 7 | Sonnet | WARNING: a synchronous save on each long delivery | REJECTED (as round 4): the unsent store does the same at the same point |
+| 7 | Sonnet | NIT: "kept for days" does not say 14 | FIXED |
+| 7 | Sonnet | NIT: require per call; future-stamped entries | REJECTED (as rounds 2 and 3) |
+| 7 | Sonnet | NIT: the plan's wider-suite count is from before review | RERUN at final validation (below) |
 
 ## Tests
 engine/chat.stuckinput-6717.test.js alone: 46 (14 new); with rawwrites-8718: 48. Mutants: no check in the sweep, nothing recorded, every long box ours,
