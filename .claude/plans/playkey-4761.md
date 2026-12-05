@@ -16,4 +16,8 @@ Content change only: the template gains Play's fingerprint, the README names it.
 template with the live file (network in a unit test, and the site repo already owns that check).
 
 Weakest part: the per-address half (a person's own address, served by their Mac's connector) is evidenced by the
-10-13 device check only, not by a statements:list read of an address, since this computer has no Kosmos+ connection.
+10-13 device check, not by a statements:list read of an address (this computer has no Kosmos+ connection). That check
+is direct evidence, though: "Open my Kosmos" opens the person's own address, and a Play-signed copy can open it full
+screen only if that address lists Play's key.
+
+Also updated: docs/phone-push-go-live.md, which still said the site served the upload key only.
