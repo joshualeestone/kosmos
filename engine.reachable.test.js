@@ -388,6 +388,9 @@ const SEAMS_5548 = {
   // the reset of each agent's first-seen unsent text. Production captures with tmux and never clears the record.
   setAnsiCapture: 'engine/status.js',
   resetUnsentForTests: 'engine/status.js',
+  // kosmos#9948: the pane-pid read a switch's watch takes before and after its restart (server.switch-model-5429.test.js
+  // answers it, with the colour capture above, to drive the route end to end). Production reads the pid with tmux.
+  setPanePidRead: 'engine/status.js',
   // #5805 slice 2a: whether a kept message is being typed this moment, or was typed and its removal failed, so
   // engine/limitmsg-5805.test.js can see the claim and the done record; the sweep and Send now anyway read the sets
   // themselves (claimedNow / done), never these.
