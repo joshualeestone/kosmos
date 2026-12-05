@@ -104,10 +104,13 @@ class ChatPoller(
         val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
             else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(ask(request))
         coroutineContext.ensureActive()
-        if (n < readApplied) return false
+        // Dropped as older than one already applied: still a first page only while no whole window has landed, so the
+        // loop reads the whole window at once (kosmos#7810) whichever read it was that landed.
+        if (n < readApplied) return tail != null && _state.value.thread != null && !_state.value.fullRead
         readApplied = n
-        val shownNewest = s.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
-        val hadThread = s.thread != null
+        // The state as it is now (an overlapping read may have applied meanwhile), not as this read began.
+        val shownNewest = _state.value.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
+        val hadThread = _state.value.thread != null
         apply(read, wholeWindow = tail == null)
         // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
         // than the newest shown before, wherever it falls in the read (a Kosmos line or the person's own send can land

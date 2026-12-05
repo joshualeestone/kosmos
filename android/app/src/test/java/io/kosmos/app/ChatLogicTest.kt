@@ -86,6 +86,12 @@ class ChatLogicTest {
         assertFalse(Chat.denyOnly(mapOf("n" to 1.5, "label" to "No", "asked" to "Run it?")))
     }
 
+    @Test fun newestAtIsTheNewestByDateNotTheLastListed() {
+        val rows = Chat.parseRows(listOf(mapOf("at" to "2026-12-05T10:00:05Z", "text" to "b"),
+            mapOf("at" to "2026-12-05T09:00:00Z", "text" to "a", "kind" to "kosmos")))
+        assertEquals("2026-12-05T10:00:05Z", Chat.newestAt(rows))
+    }
+
     @Test fun aBareUrlEndsAtANoBreakSpaceAsOnADevice() {
         assertEquals(listOf("https://example.com/a"), Chat.links("see https://example.com/a\u00A0now"))
     }

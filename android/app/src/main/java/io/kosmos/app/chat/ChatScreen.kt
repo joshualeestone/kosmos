@@ -130,7 +130,8 @@ fun ChatScreen(
     // when the chat is next opened.
     val configuration = LocalConfiguration.current
     val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
-    fun time(ms: Long) = timeFormat.format(java.util.Date(ms))
+    // One function per format, so the rows taking it can skip recomposing while the person types.
+    val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by remember { mutableStateOf<String?>(null) }
 
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
@@ -139,7 +140,7 @@ fun ChatScreen(
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
                 // A refusal over a conversation already shown is said too, in the Mac's own words.
-                state.refused ?: Chat.notUpdatingLine(macName, state.lastChecked?.let(::time)),
+                state.refused?.let(Chat::sentence) ?: Chat.notUpdatingLine(macName, state.lastChecked?.let(time)),
                 color = p.secondary, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().background(p.banner).padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -147,7 +148,7 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val thread = state.thread
             when {
-                thread != null -> Conversation(name, thread, state, p, now, ::time, agentRunning, onRetryPending, onRetryRow, onDelete)
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete)
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -159,7 +160,7 @@ fun ChatScreen(
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
                     // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted.
                     for (pending in state.pending) key(pending.id) {
-                        SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,
+                        SentRow(pending, name, p, time, maxWidth, agentRunning, pending.id in state.retrying,
                             onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
                     }
                 }
@@ -170,7 +171,9 @@ fun ChatScreen(
             name = name, draft = draft, p = p, note = blocked ?: state.note,
             onDraft = { onDraft(it); blocked = null },
             onSend = {
-                val text = draft
+                // The box as it is now, not as this composition drew it: a second tap in the same frame finds it
+                // already emptied, so one message goes once.
+                val text = currentDraft()
                 val why = Chat.sendBlocked(text)
                 if (why != null) blocked = why
                 else if (Chat.sameWords(text).isNotEmpty()) {

@@ -437,7 +437,9 @@ object Chat {
     }
 
     /** The newest row time shown: what a new send must be matched after. */
-    fun newestAt(rows: List<Row>): String? = rows.lastOrNull { !it.atRaw.isNullOrEmpty() }?.atRaw
+    /** The newest row's time by date, as the iPhone's newestSeen (a row listed out of time order does not lower it). */
+    fun newestAt(rows: List<Row>): String? =
+        rows.filter { !it.atRaw.isNullOrEmpty() }.maxByOrNull { Agents.isoDate(it.atRaw) ?: Long.MIN_VALUE }?.atRaw
 
     /** The line under a phone-sent message that was not taken. */
     fun notSentLine(agentRunning: Boolean, name: String): Pair<String, Boolean> =
