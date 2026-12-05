@@ -825,8 +825,13 @@ if [ "$FAMILY" = mac ]; then
   # stands. KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run; KOSMOS_PROMOTE_RENDER_AUTO_CMD is the seam tests substitute.
   if [ "$RENDER_RC" = 2 ] && [ "${KOSMOS_PROMOTE_RENDER_AUTO:-1}" != 0 ]; then
     RENDER_AUTO_CMD="${KOSMOS_PROMOTE_RENDER_AUTO_CMD:-bash $(cd "$(dirname "$0")" && pwd)/board-render-auto.sh --pointer}"
-    echo "promote-channel: no board-renders record for $V; running it now: $RENDER_AUTO_CMD <snapshot>"
-    $RENDER_AUTO_CMD "$SNAP"; RENDER_AUTO_RC=$?
+    echo "promote-channel: no board-renders record for $V; running it now: $RENDER_AUTO_CMD <snapshot> --tarball $SITE/dist/$ARTIFACT"
+    # board-render-auto.sh traps INT and exits 2, which reads as "recorded nothing" and would let the promote go on
+    # after an operator's Ctrl-C. This trap notes the interrupt, and an interrupted run stops the promote.
+    RENDER_AUTO_INT=""; trap 'RENDER_AUTO_INT=1' INT
+    $RENDER_AUTO_CMD "$SNAP" --tarball "$SITE/dist/$ARTIFACT"; RENDER_AUTO_RC=$?
+    trap - INT
+    [ -z "$RENDER_AUTO_INT" ] || { echo "promote-channel: interrupted during board-render-auto; NOT promoting $V" >&2; exit 130; }
     echo "promote-channel: board-render-auto exit $RENDER_AUTO_RC; asking the board-renders gate again"
     RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
     [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
