@@ -3125,6 +3125,9 @@ function claudeQuestionReviewUp(lines) {
    select footer ending in it, so agent prose that merely ends in those words is not a footer. */
 const CLAUDE_PERMISSION_FOOTER = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to cancel(?:\s*·.*)?\s*$/;
 const CLAUDE_PERMISSION_QUESTION = /^\s*(?:Do you want to|Would you like to)\b/;
+/* kosmos#10034: the sensitive-file prompt's lasting option, which Claude Code 2.1.337 does not keep (see
+   claudePermissionPrompt). The whole label as joined, so a wrapped folder path still matches. */
+const SENSITIVE_ACCESS_OPTION = /^Yes, and always allow access to \S.* from this project\.?$/;
 /* kosmos#8952: Claude Code draws "↑ 37 more lines" when a prompt is taller than the window (a long command), and it can
    sit between the options and the footer. It is not part of any option: skipped when the options are read. */
 const CLAUDE_SCROLL_HINT = /^\s*[↑↓]\s*\d+\s+more\s+lines?\s*$/;
@@ -3201,7 +3204,15 @@ function claudePermissionPrompt(text) {
      or session (an allow rule, auto mode, accept edits), so they are marked `lasting`: the page asks once more before it
      sends one, and the POST refuses one sent without that confirmation (#6054 review 5's mis-tap guard, kept). */
   if (opts[0].label !== 'Yes' || opts.filter((o) => /^No\b/.test(o.label)).length !== 1) return null;
-  const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o : { ...o, lasting: true }));
+  /* kosmos#10034: the "sensitive file" prompt's "Yes, and always allow access to <folder>/.git from this project" is
+     not offered. Measured on Claude Code 2.1.337 (#6172's real look): pressed on the page OR straight on the agent's
+     own screen, the next command of the same kind asked again and no settings file was written, so the page's armed
+     sentence ("changes what the agent may do from now on") would be false. Yes and No are the whole truth there. The
+     option keeps its number on screen: 3 still means No, and a press of the left-out number is refused (it is in no
+     reading the routes accept). Other lasting kinds ("don't ask again for: ...", accept edits) are kept: not measured. */
+  const options = opts
+    .filter((o) => !SENSITIVE_ACCESS_OPTION.test(o.label))
+    .map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o : { ...o, lasting: true }));
   return { at: q, question: lines[q].trim(), options, count: opts.length, permission: true };
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a
