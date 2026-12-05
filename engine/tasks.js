@@ -1464,10 +1464,12 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            input, so it is recorded as any changed mark is: builtAt restamps (which clears the row's "New input") and
            the usual built row is written. The transcript is read only here, in the identical case. */
         /* Review 5: never for a wait-only correction (`correction`, kosmos#8934: the builder's own mark with only a wait
-           value, which borrows the stored note). Repeating the wait already set is not marking the work built again,
-           so it stays the no-op it was, as a correction that CHANGES the wait keeps builtAt below: neither clears
-           "New input", whatever value was typed. The transcript is not read for it. */
-        if (correction) { same = true; changed = t; throw NO_WRITE; }
+           value) of a mark that has a note or a file, which the correction borrows. Repeating the wait already set is
+           then not marking the work built again, so it stays the no-op it was, as a correction that CHANGES the wait
+           keeps builtAt below: neither clears "New input", whatever value was typed. The transcript is not read for it.
+           Review 6: when the mark has neither note nor file, the wait-only command IS the builder's whole mark, so
+           repeating it is the same mark again like any other, and falls through to the new-input check. */
+        if (correction && (t.builtNote || filesOf(t).length)) { same = true; changed = t; throw NO_WRITE; }
         let inputSince = null;
         try { inputSince = builtInputSinceOf(t, taskchat.read(projectId, t.number) || []); } catch { inputSince = null; }
         if (!inputSince) { same = true; changed = t; throw NO_WRITE; }
@@ -1492,7 +1494,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // And the builtAt it was written with, so a list an older board left behind is known as stale (filesOf).
         ...(files.length ? { builtFilesAt: waitsOnly && t.builtAt ? t.builtAt : stamp } : {}),
         // #7508: a mark without --commit keeps a commit already recorded (a checker's mark is not new work).
-        ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: who, landedAt: new Date().toISOString() } : {}),
+        ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: sameAgain && t.landedAt ? t.landedBy : who, landedAt: sameAgain && t.landedAt ? t.landedAt : new Date().toISOString() } : {}),   // kosmos#9945 review 6: the same mark again records no new commit
       };
       /* kosmos#9803: a replaced file marks every check report made before it (the first replacement each report saw is
          kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
@@ -3390,8 +3392,11 @@ function lastActivityOf(projectId, task, readAlready) {
  * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). Marking it built
  * again clears this by itself: a mark that changes anything but what it waits on restamps `builtAt`, and the same mark
  * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). The one exception:
- * the builder's mark with ONLY a wait value (a wait-only correction, kosmos#8934) keeps `builtAt` and so does not
- * clear this, whether it changes the wait or repeats the one already set; the builder's next plain mark does. Nothing else
+ * the builder's mark with ONLY a wait value, on a mark that has a note or a file (a wait-only correction,
+ * kosmos#8934), keeps `builtAt` and so does not clear this, whether it changes the wait or repeats the one already
+ * set; the builder's next plain mark does. When the mark has no note and no file, that wait-only command is the whole
+ * mark: repeated with the same wait it is the same mark again and clears this (with no new input it writes nothing);
+ * with a changed wait it is still a wait-only change and does not. Nothing else
  * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
  *
  * Only input the board can prove did not come from the builder counts, and the builder is the LATEST marker only: the
