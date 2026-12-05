@@ -70,9 +70,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             tap(intent)
         } else {
-            // Recreated (rotation): the tap already applied is kept, not read again from the intent.
+            // Recreated (rotation, theme change, restore after the process was killed): the tap was applied when it
+            // came, so it is neither read again from the intent nor restored. Restoring it reopened its page over the
+            // Agents list on every rotation, long after the person had closed it; the board's own state (and any page
+            // it was on) is not kept across a recreation either, so the app opens as a launch does. Only the count is
+            // kept, so the next tap still gets a new number.
             taps = savedInstanceState.getInt(KEY_TAPS)
-            savedInstanceState.getString(KEY_TAP_URL)?.let { pushTap = PushTap(it, savedInstanceState.getInt(KEY_TAP_SEQ)) }
         }
         setContent {
             MaterialTheme {
@@ -92,7 +95,6 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_TAPS, taps)
-        pushTap?.let { outState.putString(KEY_TAP_URL, it.url); outState.putInt(KEY_TAP_SEQ, it.seq) }
     }
 
     private fun tap(intent: android.content.Intent?) {
@@ -101,8 +103,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_TAPS = "io.kosmos.app.push.TAPS"
-        const val KEY_TAP_URL = "io.kosmos.app.push.TAP_URL"
-        const val KEY_TAP_SEQ = "io.kosmos.app.push.TAP_SEQ"
     }
 }
 

@@ -336,6 +336,7 @@ class AgentsTabTest {
         assertTrue("Close goes back to the list", Agents.listShown(true, Agents.closeBoard(tapped.state, agentsTab = true)))
         // Over the hand-back: the tapped page is the person's own, so a list read does not take it down.
         val handed = Agents.afterRead(Agents.afterRead(s, mac, list("dana"), 2).state, mac, gatePage, 3).state
+        assertTrue("the setup is a hand-back", handed.boardOver && handed.handBack)
         val overHandBack = Agents.pushTapped(handed, page, agentsTab = true).state
         assertFalse(overHandBack.handBack)
         assertTrue(Agents.afterRead(overHandBack, mac, list("dana"), 4).state.boardOver)
