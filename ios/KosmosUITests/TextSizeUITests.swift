@@ -39,9 +39,13 @@ final class TextSizeUITests: XCTestCase {
     }
 
     // The step is stored on the simulator, so a test that changed it leaves it for the next launch: start at the default.
+    // #10068: read the row first. A 3 s wait for Reset at the default failed, XCTest then spent seconds on triage, and on
+    // a loaded runner the value check after it timed out with the row reading the default. Off the default, Reset gets
+    // the same 10 s as tearDown.
     private func resetIfNeeded(_ app: XCUIApplication) {
+        if (element(app, "settings-text-size-row").value as? String) == "100% (default)" { return }
         let reset = element(app, "settings-text-size-reset")
-        if reset.waitForExistence(timeout: 3) { reset.tap() }
+        if reset.waitForExistence(timeout: 10) { reset.tap(); _ = reset.waitForNonExistence(timeout: 5) }
     }
 
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
@@ -55,7 +59,7 @@ final class TextSizeUITests: XCTestCase {
     }
 
     private func waitValue(_ row: XCUIElement, _ value: String) -> Bool {
-        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: 5) == .completed
+        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: 15) == .completed   // #10068: returns at the match, so only a miss pays the 15 s
     }
 
     func testTheRowIsOneStepperAndAStepGrowsThePreview() {
