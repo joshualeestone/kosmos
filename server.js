@@ -10219,7 +10219,8 @@ const server = http.createServer(async (req, res) => {
         const at = Date.now();
         let downsAt = [];
         try { downsAt = require('./engine/boardup').downs(at); } catch { downsAt = []; }
-        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt, asking);
+        // Review 7: only when the icon shows a count; off, counts.waiting is null and nothing reads it.
+        counts.missedForYou = waitingBadgeOn(badgeSettings) ? require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt, asking) : 0;
       } catch { counts.missedForYou = 0; }
       // kosmos#7788 review 5: tasks an agent held for the person are in Needs Your Decision with no agent asking.
       // Review 6: less those whose holder the needs-you count already carries (the same needsPerson rule).

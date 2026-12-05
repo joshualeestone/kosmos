@@ -123,9 +123,14 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
      a night asleep or a computer off for the afternoon still counts, measured whole across a brief wake (joinedDowns). */
   const long = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
   // Review 1 (cost): no such down time answers at once; a slot inside one is checked before the full missed-run walk.
-  // A slot inside one counts from the first unanswered slot with its grace passed, as missedRuns does (review 5: so no
-  // second walk). A closed task is left to the callers, which both skip it first.
-  return long.length > 0 && taskrepeat.missedWhileDown(t, now, long).count >= 1;
+  if (long.length === 0) return false;
+  /* Review 7: the LATEST missed run decides, the one the row's words name ("the latest due today at 9am. Kosmos was not
+     running then"). An earlier run missed in a sleep with later ones missed while Kosmos ran is the owner's to answer,
+     as any miss while Kosmos ran is; and the reason never outlives the sleep that caused it. A closed task is left to
+     the callers, which both skip it first. */
+  const missed = taskrepeat.missedRuns(t, now);
+  const last = missed && missed.lastAt;
+  return Number.isFinite(last) && long.some((d) => last >= d.from && last <= d.to);
 }
 
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),

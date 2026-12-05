@@ -63,7 +63,7 @@ test('#10146 review 1: nobody on it (the page reads it scheduled, never decision
 
 test('#10146 review 1: a task every few minutes is not put on the person, even for a long sleep', () => {
   const quarter = daily({ repeat: { every: 'minutes', n: 15 }, lastRunAt: iso(NOW - 4 * H) });
-  const sleep = [{ from: NOW - 3.5 * H, to: NOW - 2 * H }];   // 90 minutes, back two hours ago: both other rules pass
+  const sleep = [{ from: NOW - 2.5 * H, to: NOW - H }];   // 9:30 to 11:00, back an hour ago: the other rules pass
   assert.equal(taskrepeat.repeatProblem(quarter.repeat), null, 'CONTROL: a real every-15-minutes rule');
   assert.equal(mt.unreviewedMissedDown(quarter, NOW, sleep), false);
   assert.equal(mt.unreviewedMissedDown(daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 4 * H) }), NOW, sleep), true,
@@ -72,11 +72,12 @@ test('#10146 review 1: a task every few minutes is not put on the person, even f
 
 test('#10146 review 4: a sleep split by a brief wake is measured whole', () => {
   const M = 60 * 1000;
-  const split = [{ from: NOW - 4 * H, to: NOW - 4 * H + 42 * M }, { from: NOW - 4 * H + 43 * M, to: NOW - 4 * H + 85 * M }];
+  const END = NOW - H;   // 11am: the latest missed hourly run, the sleep's last minute
+  const split = [{ from: END - 85 * M, to: END - 43 * M }, { from: END - 42 * M, to: END }];
   const t = daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 4.5 * H) });
   assert.equal(mt.unreviewedMissedDown(t, NOW, split), true, 'two 42-minute pieces a minute apart were not one sleep');
-  assert.deepEqual(mt.joinedDowns(split), [{ from: NOW - 4 * H, to: NOW - 4 * H + 85 * M }]);
-  const apart = [split[0], { from: NOW - 4 * H + 60 * M, to: NOW - 4 * H + 102 * M }];   // up for 18 minutes between
+  assert.deepEqual(mt.joinedDowns(split), [{ from: END - 85 * M, to: END }]);
+  const apart = [{ from: END - 102 * M, to: END - 60 * M }, split[1]];   // up for 18 minutes between
   assert.equal(mt.joinedDowns(apart).length, 2, 'CONTROL: Kosmos up for 18 minutes between is two stops');
   assert.equal(mt.unreviewedMissedDown(t, NOW, apart), false, 'CONTROL: neither stop is an hour');
 });
@@ -106,4 +107,13 @@ test('#10146 review 3: just after waking the owner is told first; an hour later,
   const night = [{ from: NOW - 13 * H, to: NOW - 5 * 60 * 1000 }];   // 11pm to 11:55am: the 9am slot, woke 5 minutes ago
   assert.equal(mt.unreviewedMissedDown(daily({ lastRunAt: iso(NOW - D) }), NOW, night), false, 'red at the moment the owner is told');
   assert.equal(mt.unreviewedMissedDown(daily({ lastRunAt: iso(NOW - D) }), NOW + H, night), true, 'CONTROL: an hour after waking, not run');
+});
+
+test('#10146 review 7: only a latest missed run due while Kosmos was not running puts it on the person', () => {
+  const t = daily({ lastRunAt: iso(NOW - 3 * D) });   // missed Sunday, Monday and today at 9am
+  const sunday = [{ from: NOW - 2 * D - 4 * H, to: NOW - 2 * D }];   // asleep over Sunday's 9am only
+  assert.equal(taskrepeat.missedWhileDown(t, NOW, sunday).count, 1, 'CONTROL: one missed run fell in the sleep');
+  assert.equal(mt.unreviewedMissedDown(t, NOW, sunday), false, 'the latest run, missed while Kosmos ran, was said to be in a sleep');
+  const thisMorning = [{ from: NOW - 6 * H, to: NOW - 2 * H }];   // asleep over today's 9am
+  assert.equal(mt.unreviewedMissedDown(t, NOW, thisMorning), true, 'CONTROL: the latest run in the sleep');
 });
