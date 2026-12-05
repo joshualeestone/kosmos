@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  rebuildEvent: 'replay tool (kosmos#10083): engine/win32streamtrace.js turns a recorded event line back into a stream event, for replaying a captured false "Messages stuck" through the real publisher by hand (node, off the board); engine/win32streamtrace-10083.test.js records a scripted run and replays it with it. Production never replays, so nothing on a screen reaches it.',
   setReadForTests: 'test seam (kosmos#9450): engine/commitments.js reads a record through an lstat and a read retried on win32; engine/commitments-winread-9450.test.js stands in a platform, a refusing lstat or read, and a recording pause, to show a sharing refusal at a rename is ridden out on every platform. Production leaves the real calls in place.',
   typedForTests: 'test seam (kosmos#9947): engine/chat.js records a hash of each long line it pastes (rememberTyped) and matches a box against it (typedWhole); engine/chat.stuckinput-6717.test.js calls both to pin the length floor, the caps and expiry without a tmux pane',
   setRunningModelReaderForTests: 'test seam (kosmos#9916): engine/create.js setAccount reads the model a moving agent last ran from its transcripts; engine/create.test.js and create.switch-claude-5091.test.js stand a fixed reading in for it (or one that throws), to show which readings are carried. Production leaves the real reader in place.',

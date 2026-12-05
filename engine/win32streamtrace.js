@@ -25,7 +25,8 @@
  * line's time is read just before its append and the publisher reads its own clock just after, so on a slow disk they
  * differ by one append: far inside the publisher's shortest window (QUEUE_TAKE_MS, 2 s).
  *
- * Replaying: one publisher per `sup` (a new supervisor process starts a fresh publisher, nothing carried; a child
+ * Replaying: exact only up to a `trace-gap` line (a line a failed append lost). One publisher per `sup`, the tag
+ * holding the process id, its start time and a count (a new supervisor process starts a fresh publisher, nothing carried; a child
  * restart inside one supervisor keeps its publisher), from a `started` line. A `trace-on` line marks where a record
  * begins and says why (`process`, `flag` turned on, or `file` deleted or cut: lines made in the moments before the
  * next check notices a deletion can sit above that line); one begun mid-process has calls
@@ -36,6 +37,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
 let supSeq = 0;   // with the process id, tells this supervisor's tracers from another's in one file
+const PROC_START = Math.round(Date.now() - process.uptime() * 1000).toString(36);
 
 const FLAG_CHECK_MS = 10 * 1000;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -132,7 +134,10 @@ function traced(name, publisher, opts) {
   let calls = 0;        // every call into this wrapper, flag on or off: only a record begun before any is `process`
   let shrunk = false;   // the file was deleted or cut while the flag stayed on
   supSeq += 1;
-  const sup = process.pid + '.' + supSeq;
+  /* Windows reuses process ids, so the tag also carries when this process started: two supervisors in turn over a
+     capture of days never share one. */
+  const sup = process.pid + '.' + PROC_START + '.' + supSeq;
+  let dropped = 0;      // lines a failed append lost: said by a trace-gap line before the next one that is written
   /* The 10 s check runs on a clock that never steps back (a wall-clock correction must not hide a flag change); line
      times are wall-clock. A test's `now` drives both. */
   const mono = typeof o.now === 'function' ? o.now : () => performance.now();
@@ -186,7 +191,10 @@ function traced(name, publisher, opts) {
   function write(obj) {
     try {
       if (full) return;
-      const line = JSON.stringify(obj) + '\n';
+      /* A line a failed append lost (antivirus or an indexer holding the file, on Windows) is said before the next one
+         written, so a replay knows it is exact only up to that gap. */
+      const gap = dropped > 0 ? JSON.stringify({ t: obj.t, sup, call: 'trace-gap', dropped }) + '\n' : '';
+      const line = gap + JSON.stringify(obj) + '\n';
       const marker = JSON.stringify({ t: obj.t, sup: obj.sup, call: 'trace-full' }) + '\n';
       const bytes = Buffer.byteLength(line);
       if (size + bytes + Buffer.byteLength(marker) > maxBytes) {
@@ -204,8 +212,9 @@ function traced(name, publisher, opts) {
         full = true; fullAt = size;
         return;
       }
-      fs.appendFileSync(fileOf(), line);
+      try { fs.appendFileSync(fileOf(), line); } catch { dropped += 1; return; }
       size += bytes;
+      dropped = 0;
     } catch { /* a trace that cannot be written changes nothing else */ }
   }
   function record(call, extra) {

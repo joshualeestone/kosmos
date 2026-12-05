@@ -407,6 +407,7 @@ const meaning = (rec) => {
   if ('step' in r) r.step = !!r.step;   // the step's words (a tool's command) are never kept: only whether there is one
   if (r.limit) delete r.limit.since;
   if (r.auth) delete r.auth.since;
+  if (r.restarted) delete r.restarted.why;   // a restart's reason is the card's words, not kept
   return JSON.stringify(r);
 };
 
@@ -427,8 +428,17 @@ test('a recorded run replays through the real publisher to the same writes and r
   at(12, () => p.event({ type: 'result', subtype: 'success', is_error: false, result: SECRET }));
   at(20, () => p.wrote());    // into an idle agent: no turn ever opens for it
   at(400, () => p.event({ type: 'result', is_error: true, result: 'Invalid API key · Please run /login', api_error_status: 401 }));
+  at(405, () => p.event({ type: 'assistant', parent_tool_use_id: 'toolu_9', message: { content: [{ type: 'text', text: SECRET }] } }));   // a subagent's
+  at(406, () => p.event({ type: 'assistant', error: 'authentication_failed', message: { is_api_error_message: true, content: [{ type: 'text', text: SECRET }] } }));
   at(410, () => p.rekey('session-b'));
+  at(415, () => p.restarting());
   at(420, () => p.stopped());
+  at(425, () => p.started(101, 'session-c'));
+  at(426, () => p.wroteUntracked());
+  at(427, () => p.event({ type: 'system', subtype: 'init', session_id: 'session-c' }));
+  at(430, () => p.event({ type: 'result', subtype: 'success', is_error: false, result: SECRET }));
+  at(440, () => p.wrote());
+  at(800, () => p.stopped());
   assert.ok(live.reports.length >= 1, 'the run made a report to replay');
 
   const rep = realRun();
@@ -449,7 +459,17 @@ test('a recorded run replays through the real publisher to the same writes and r
 test('a nearly full file deleted between checks starts over with its own trace-on, never stuck full', () => {
   const s = setup();
   fs.writeFileSync(s.flag, '');
-  const max = 560;
+  /* Sized from the real lines: four lines and the trace-on (S0), then a cap the stale count reaches on the 2nd line
+     after the deletion while the marker still fits; so code that trusts the stale count writes the marker into the new
+     file and sticks full. */
+  const probe = setup();
+  fs.writeFileSync(probe.flag, '');
+  const q = traced('homer', fakePublisher([]), { now: probe.clock.now, dir: () => probe.dir });
+  for (let i = 0; i < 4; i += 1) q.wrote();
+  const S0 = fs.statSync(probe.file).size;
+  const L = Buffer.byteLength(fs.readFileSync(probe.file, 'utf8').trim().split('\n').pop()) + 1;
+  const M = L + 4;   // a marker line: "trace-full" is 5 characters longer than "wrote", less a little
+  const max = S0 + 2 * L + M + Math.floor(L / 2);
   const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: max });
   for (let i = 0; i < 4; i += 1) p.wrote();
   assert.ok(!/trace-full/.test(fs.readFileSync(s.file, 'utf8')), 'not full yet');
@@ -461,4 +481,28 @@ test('a nearly full file deleted between checks starts over with its own trace-o
   assert.ok(all.some((l) => l.call === 'trace-on' && l.why === 'file'), all.map((l) => l.call + ':' + l.why).join(','));
   assert.ok(!all.some((l) => l.call === 'trace-full'), 'not stuck full');
   assert.strictEqual(all.filter((l) => l.call === 'wrote').length, 6, all.map((l) => l.call).join(','));
+});
+
+test('a line a failed append lost is said by a trace-gap line before the next one written', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.wrote();
+  const real = fs.appendFileSync;
+  let fail = 2;
+  fs.appendFileSync = (...a) => { if (fail > 0) { fail -= 1; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } return real(...a); };
+  try { p.wrote(); p.wroteUntracked(); p.stopped(); } finally { fs.appendFileSync = real; }
+  const calls = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((l) => l.call + (l.dropped ? ':' + l.dropped : ''));
+  assert.deepStrictEqual(calls, ['trace-on', 'wrote', 'trace-gap:2', 'stopped']);
+});
+
+test('the supervisor tag carries the process start, so a reused process id is not the same supervisor', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir }).wrote();
+  const sup = JSON.parse(fs.readFileSync(s.file, 'utf8').split('\n')[0]).sup;
+  const [pid, start] = sup.split('.');
+  assert.strictEqual(pid, String(process.pid));
+  const ms = parseInt(start, 36);
+  assert.ok(Math.abs(ms - (Date.now() - process.uptime() * 1000)) < 5000, sup);
 });
