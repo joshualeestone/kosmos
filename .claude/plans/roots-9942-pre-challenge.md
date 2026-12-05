@@ -1,0 +1,39 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: roots-9942
+diff_hash: be7909f90dde876a1ac94f7774a52b33a5e5ebec38331c795122cff53b2a822f
+validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
+subdir_audit: passed
+timestamp: 2026-12-05T03:47:47Z
+iterations: 4
+converged: false
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 4 (fresh blind reviewer each round, given the code and the plan)
+**Converged:** No. Round 4 found no BLOCKER and no false clean on Windows; its one WARNING and three NITs were fixed and not re-reviewed.
+
+#### Iteration 1
+- [BLOCKER] one home for all rows; an AGENT_WORKFORCE_HOME-only sandbox read Isolated. FIXED, test added.
+- [BLOCKER] raw string compare missed a respelled real folder. FIXED (samePath), test added.
+- [WARNING] Linux unit folder; [WARNING] Windows agents' Claude folder; [WARNING] tests too kind. FIXED.
+
+#### Iteration 2
+- [BLOCKER] Windows agents run as tasks with no environment; their folders follow only the roots file. FIXED: agent-side rows, tests.
+- [BLOCKER] Mac/Linux agents' Claude folder ignores the board's CLAUDE_CONFIG_DIR. FIXED, test (Mac CI).
+
+#### Iteration 3
+- [BLOCKER] a sandbox moving only profile folders read as the product's own. FIXED, test.
+- [WARNING] shared tmux server not counted. FIXED via sandbox.audit, test (Mac CI).
+- [NIT] task-name collision warning added.
+
+#### Iteration 4
+- No issues found that give a false clean on Windows.
+- [WARNING] Mac/Linux: the board's own real HOME still read. FIXED: board-home row.
+- [NIT] relative data root threw; [NIT] case-sensitive strip. FIXED.
+
+### Validation actually run (this Windows box, no-schtasks preload)
+- tools.print-roots-9942.test.js: 10 pass, 2 skipped (the Mac/Linux arms, which run on Mac/Linux CI).
+- engine.reachable, fixture-discipline, no-name-refs-3071, windows-tests-1777: green.
