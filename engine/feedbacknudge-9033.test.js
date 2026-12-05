@@ -76,7 +76,7 @@ test('#9033 the planner asks only an agent with a day; one with none is passed o
   assert.equal(nudge.plan({ ...base }).act, 'nudge', 'CONTROL: no check given, as before');
 });
 
-test('#9033 the board\'s own tick reads the real day: an agent with nothing is not asked; once its person writes, it is', () => {
+test('#9033 the board\'s own tick reads the real day: an agent with nothing is not asked; once its person writes, it is', async () => {
   const cards = fleet.install([fleet.agent('cy')]).agents.map((c) => ({ ...c, lastWorked: { at: at(11), why: null } }));
   let sent = 0;
   const memAsked = () => { let d = null; let w = TODAY; let ws = cards.map((c) => c.sessionName);
@@ -84,11 +84,11 @@ test('#9033 the board\'s own tick reads the real day: an agent with nothing is n
   const deps = () => ({ allowed: () => true, env: {}, roster: () => cards, book: new Map(), now: () => EVENING,
     send: () => ({ on: true, ok: true }), hasReport: () => false, asked: memAsked(), labels: [], isGuide: () => false,
     deliver: () => { sent += 1; return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed', UNCONFIRMED: 'unconfirmed', COULD_NOT: 'could_not' } });
-  const first = nudge.makeTick(deps())();
+  const first = await nudge.makeTick(deps())();
   assert.equal(sent, 0, 'a brand-new agent with an empty day was asked: ' + JSON.stringify(first));
   assert.match(first.result.because, /has a day of their own/);
   chat.appendMessage(chat.DIRECT, cards[0].sessionName, { text: 'can you look at the invoice?', at: at(15), delivery: { state: 'placed' } });
-  nudge.makeTick(deps())();
+  await nudge.makeTick(deps())();
   assert.equal(sent, 1, 'CONTROL: with a word from its person today, it is asked');
 });
 

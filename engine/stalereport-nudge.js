@@ -26,6 +26,12 @@
  * restart allows three more).
  *
  * The planner is pure; the reads and the delivery are injected, so tests drive it without a pane.
+ *
+ * kosmos#9486 slice 11: the server's tick decides on the shared reading (sweepRosterWait, up to 20 s old) and reads the
+ * board fresh (`fresh`) once per sweep, only when a reminder is due. Its screen check, its line and its record use the
+ * fresh card, and only an agent the fresh card still shows waiting (the same rules, plan's included) is told. A fresh
+ * read that fails is "its screen could not be read" for that sweep: nothing typed, no try spent. Most sweeps tell
+ * nobody, so most take no blocking snapshot at all.
  */
 
 const selfreport = require('./selfreport');
@@ -137,6 +143,15 @@ function screenOpen(session, roster) {
   return null;
 }
 
+/* Whether a card could be told at all: ours, a Claude agent, not reached through a channel, not mid-turn (a later sweep
+   tells it, between turns), in a reminded state (a report is read only for such a card). The decision and the fresh
+   check (kosmos#9486 slice 11) both use it. */
+function askable(card) {
+  if (!card || !card.sessionName || card.isNamedOurs !== true || card.runner !== 'claude' || card.reachedByChannel === true) return false;
+  if (card.activeWhileWaiting === true) return false;
+  return REMINDED_STATES.includes(card.state);
+}
+
 function pauseNow(session) {
   return require('./swarm').pauseOf(require('./store').readProfile(session));
 }
@@ -153,11 +168,20 @@ function sweepOnce(o) {
     const pauseFor = typeof o.paused === 'function' ? o.paused : pauseNow;
     const log = typeof o.log === 'function' ? o.log : null;
     const say = (r) => { if (log) { try { log(r); } catch { /* never breaks a sweep */ } } };
+    /* kosmos#9486 slice 11: the fresh reading, taken at most once a sweep and only when a reminder is due. undefined:
+       not taken yet; null: taken and unreadable. Without `fresh` (the tests before slice 11), the given roster. */
+    let freshRoster;
+    const freshOnce = () => {
+      if (typeof o.fresh !== 'function') return o.roster;
+      if (freshRoster === undefined) {
+        try { freshRoster = o.fresh(); } catch { freshRoster = null; }
+        if (!Array.isArray(freshRoster)) freshRoster = null;
+      }
+      return freshRoster;
+    };
     for (const card of o.roster) {
       const session = card && card.sessionName;
-      if (!session || card.isNamedOurs !== true || card.runner !== 'claude' || card.reachedByChannel === true) continue;
-      if (card.activeWhileWaiting === true) continue;   // mid-turn: a later sweep tells it, between turns
-      if (!REMINDED_STATES.includes(card.state)) continue;   // read a report only for a card that could be reminded
+      if (!askable(card)) continue;
       let rep = null;
       try { rep = readReport(session); } catch { rep = null; }
       const entry = book.get(session);
@@ -169,10 +193,21 @@ function sweepOnce(o) {
       try { pz = pauseFor(session); } catch { pz = null; }
       if (pz && pz.paused === true) continue;
       const display = card.name || session;
+      /* kosmos#9486 slice 11: the decision above was on a reading up to 20 s old. Read fresh (once a sweep) and tell only
+         an agent the fresh card still shows waiting on this report; the screen check, the line and the record use it. */
+      const live = freshOnce();
+      let unreadNow = null;
+      if (live) {
+        const nowCard = live.find((c) => c && c.sessionName === session);
+        if (!askable(nowCard) || plan(nowCard, rep, entry, now, remindedAt).act !== 'nudge') continue;
+      } else {
+        unreadNow = 'its screen could not be read (the agents could not be read just before typing)';
+      }
       /* Something open on its screen (or no screen to read): nothing typed, no try spent, said once per report in the
          log, and a later sweep looks again. */
       let open = null;
-      try { open = screenFor(session, o.roster); } catch { open = 'its screen could not be read'; }
+      if (unreadNow) open = unreadNow;
+      else { try { open = screenFor(session, live); } catch { open = 'its screen could not be read'; } }
       if (open) {
         const why = p.because + '; not typed, ' + open;
         results.push({ session, name: display, act: 'screen', delivered: false, delivery: null, because: why });
@@ -185,7 +220,7 @@ function sweepOnce(o) {
       let state = null;
       let held = false;
       let heldBy = null;
-      try { const r = o.deliver(session, nudgeText(rep, p.ageMs), o.roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = (r && r.heldBy) || null; }
+      try { const r = o.deliver(session, nudgeText(rep, p.ageMs), live); state = r && r.state; held = Boolean(r && r.held === true); heldBy = (r && r.heldBy) || null; }
       catch (err) { state = 'threw: ' + String((err && err.message) || err); }
       /* Held (deliverAutomatic's holds, a backstop to screenOpen above; its menu hold reads the screen for a needs_you
          card, not a blocked one): nothing typed and no try spent. Logged once
@@ -206,7 +241,7 @@ function sweepOnce(o) {
       book.set(session, { forAt: runOf(rep), nudgedAt: mayHaveReached ? now : null, tries, delivery: state, heldSaidFor: entry && entry.heldSaidFor, screenSaidFor: entry && entry.screenSaidFor });
       if (mayHaveReached) {
         let kept = false;
-        try { kept = reminded.set(session, runOf(rep), new Set(o.roster.map((c) => c && c.sessionName).filter(Boolean)), now) !== false; } catch { kept = false; }
+        try { kept = reminded.set(session, runOf(rep), new Set(live.map((c) => c && c.sessionName).filter(Boolean)), now) !== false; } catch { kept = false; }
         if (!kept) say({ name: display, session, act: 'record', delivered, delivery: state, because: 'reminded, but the record of it could not be written, so a board restart may remind it again' });
       }
       const because = (!mayHaveReached && tries >= MAX_TRIES) ? p.because + '; nothing reached the pane in ' + tries + ' tries, so this report is left alone' : p.because;
@@ -222,19 +257,24 @@ function nudgeEnabled(allowed, env) {
   return allowed === true && (env || process.env).AGENT_WORKFORCE_STALEREPORT_NUDGE_OFF !== '1';
 }
 
-/* The server's per-tick wrapper, separate so its gating is testable. Never throws. */
+/* The server's per-tick wrapper, separate so its gating is testable. Never throws (the promise never rejects).
+   kosmos#9486 slice 11: async. `roster` may answer a promise (the shared reading), `fresh` is the read before typing; a
+   tick still waiting on its reading is not joined by the next, which answers null. */
 function makeTick(deps) {
-  return function tick() {
+  let busy = false;
+  return async function tick() {
+    if (busy) return null;
+    busy = true;
     try {
       if (!nudgeEnabled(deps.allowed() === true, deps.env)) return null;
-      const roster = deps.roster();
+      const roster = await deps.roster();
       if (!Array.isArray(roster)) return null;
       return sweepOnce({
-        roster, book: deps.book, now: deps.now ? deps.now() : Date.now(),
+        roster, fresh: deps.fresh, book: deps.book, now: deps.now ? deps.now() : Date.now(),
         report: deps.report, paused: deps.paused, reminded: deps.reminded, screen: deps.screen, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log,
       });
-    } catch { return null; }
+    } catch { return null; } finally { busy = false; }
   };
 }
 
-module.exports = { untilTimeOf: selfreport.untilTimeOf, plan, nudgeText, sweepOnce, makeTick, nudgeEnabled, remindedFile, screenOpen, MAX_TRIES, REMINDED_STATES, PRUNE_MS };
+module.exports = { untilTimeOf: selfreport.untilTimeOf, plan, nudgeText, sweepOnce, makeTick, askable, nudgeEnabled, remindedFile, screenOpen, MAX_TRIES, REMINDED_STATES, PRUNE_MS };
