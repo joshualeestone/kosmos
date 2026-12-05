@@ -6595,6 +6595,9 @@ do {
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 24)?["closedBlank"] as? Bool) == true, "CONTROL: still blank 4 s after the squeeze ended is a blank")
     plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.squeezeEnded(now: t0 + 20); plain.rows(empty: true, now: t0 + 30)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 30.1)?["closedBlank"] as? Bool) == false, "CONTROL: a squeeze ending with rows drawn starts no blank clock")
+    // Deferred on purpose (plan step 7): a blank already running when the squeeze ends restarts too, whatever began it.
+    plain.shown(rowsDrawn: false, now: t0); plain.rows(empty: false, now: t0 + 1); plain.rows(empty: true, now: t0 + 2); plain.squeezeEnded(now: t0 + 10)
+    check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 12)?["closedBlank"] as? Bool) == false, "a blank running before the squeeze, closed 2 s after it ends, is not counted (the deferred case)")
     check(Board.keyboardCover(frameHeight: 309, frameMinY: 121, screenHeight: 430) == 309, "a keyboard on screen covers its height (Josh's landscape 309)")
     check(Board.keyboardCover(frameHeight: 336, frameMinY: 430, screenHeight: 430) == 0 && Board.keyboardCover(frameHeight: 0, frameMinY: 100, screenHeight: 430) == 0,
           "CONTROL: a frame below the screen (hardware keyboard) or with no height covers nothing")

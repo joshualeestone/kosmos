@@ -798,7 +798,7 @@ struct ChatView: View {
                 .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() } }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
-            // kosmos#9955: kept on screen or not, so a keyboard that rose while this chat was kept alive off screen counts.
+            // kosmos#9955: recorded whether or not this chat is on screen, so a keyboard that rose while it was kept alive off screen counts.
             let before = squeezed; diagKeyboard = Self.keyboardCover(n)
             if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }   // a frame that now covers nothing ends it too
             guard visible else { return }
@@ -1170,10 +1170,10 @@ struct ChatView: View {
                     // kosmos#7420 review: a keyboard coming up cancels the looks a did-hide left, or one runs mid-animation on a passing
                     // reading and can spend a rebuild; its own did-show asks again once it is up.
                     kbSettleTick &+= 1
-                    // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
-                    // say "keep" for the chat on screen, as the handler below that acts on it requires.
                     let before = squeezed; diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
                     if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }   // a frame that now covers nothing ends it too
+                    // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
+                    // say "keep" for the chat on screen, as the handler below that acts on it requires.
                     guard visible else { keepNewestInView = false; return }
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)

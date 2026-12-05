@@ -7,14 +7,18 @@ read "list 814x0, keyboard 309") raises neither the "no message on screen" diagn
 still checked, since a collapse there is a fault.
 
 ## Decision
-One rule, Board.squeezedByKeyboard(listHeight:keyboardUp:), at four sites: the chat's two diagnostic arms (first look
-and delayed re-check), the chat's ring, and the room's ring. The chat reads diagViewport (the size the capture prints)
-and diagKeyboard; the room reads threadHeight and a keyboard flag set by will-show / will-hide.
+One pair of rules in BoardLogic, Board.squeezedByKeyboard(listHeight:keyboardUp:) and Board.squeezeEnded(before:after:),
+read wherever the app acts on a list with no row on screen: the chat's two diagnostic arms and their delayed re-checks,
+the keyboard-settled look's three rebuild arms, diagCapture's later-blank arm, both blank rings, roomBlankLook, and both
+blank counts (ChatOpenCount). "Keyboard up" is Board.keyboardCover, the end frame's height on screen, in the chat and the
+room alike. A squeeze ending, by any route, looks again.
 Rejected: keying on height alone (would silence a genuine collapse); a landscape layout change (see the card: about
 100 pt is left by the keyboard on a 15 Pro Max, so a cap buys a sliver of one bubble).
-Weakest premise: that diagViewport / threadHeight are the list's height at the moment of the check. Each is written
-by the list's own GeometryReader on every size change. The call sites themselves are not unit-tested (SwiftUI views);
-the logic tests pin the rule, and the app was compiled with the change.
+Weakest premise: that the list's height (diagViewport, threadHeight) and the keyboard value are current at each check.
+Each height is written by the list's own GeometryReader on every size change; the keyboard by will-show and will-hide.
+Known edges: a chat created with the keyboard already up reads no keyboard (checked as before); a chat kept alive off
+screen can hold a keyboard raised elsewhere until will-hide clears it, which errs toward skipping a check only if its
+list also has no height. The call sites are SwiftUI views with no unit test; the logic tests pin the rules.
 
 ## Steps
 1. BoardLogic.squeezedByKeyboard with logic tests and controls (no keyboard: still checked; any height: checked).
@@ -22,7 +26,7 @@ the logic tests pin the rule, and the app was compiled with the change.
    it; a squeeze ending (Board.squeezeEnded: the list growing, or the keyboard going down, which usually comes first)
    looks again 0.6 s later if no row is on screen. The keyboard value is cleared on will-hide whether or not the chat is
    on screen, so a stale value never reads as a squeeze.
-3. RoomView: roomKeyboardUp from will-show (end frame height above 0, as the chat) / will-hide; the ring skips a
+3. RoomView: roomKeyboardUp from will-show (Board.keyboardCover above 0, as the chat) / will-hide; the ring skips a
    squeezed list, and so does the keyboard hold's blank look (roomBlankLook: no rebuild, no #9644 report).
 4. ChatView's keyboard-settled look spends no rebuild on a squeezed list, at its look and in both delayed arms, and so
    does diagCapture's later-blank arm; the look after the squeeze checks it. Both lists' will-show handlers record
