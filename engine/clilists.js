@@ -147,10 +147,10 @@ function stateLines(a) {
   if (Number.isInteger(a.restartsLately)) lines.push('  restarted ' + a.restartsLately + ' times in the last half hour, stopping within minutes each time');
   if (typeof a.signinEndsAt === 'string') {   // kosmos#9977
     const acct = typeof a.signinAccount === 'string' && a.signinAccount ? ' (' + oneLine(a.signinAccount) + ')' : '';
-    const again = 'the person can sign in again in Settings, AI Models';
-    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + ': ' + again);
-    else if (typeof a.signinWorksUntil === 'string') lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + ': it stops at ' + when(a.signinWorksUntil) + ' unless ' + again);
-    else lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + ': it cannot work until ' + again);
+    const again = 'the person signs in again in Settings, AI Models';
+    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + '; after that it stops unless ' + again);
+    else if (typeof a.signinWorksUntil === 'string') lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it stops at ' + when(a.signinWorksUntil) + ' unless ' + again);
+    else lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + '; it cannot work until ' + again);
   }
   return lines;
 }
