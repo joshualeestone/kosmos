@@ -93,11 +93,27 @@ class FileChooserLogicTest {
         assertEquals(Picker.Photos(Media.IMAGES, "image/jpeg", false), pick("image/jpg"))
         assertEquals(Picker.Photos(Media.IMAGES, "image/png", false), pick("image/x-png, image/png"))
         assertEquals(Picker.Photos(Media.VIDEOS, "video/quicktime", false), pick("video/mov"))
-        // A token's parameters are dropped: kept, the filter would match no file.
-        assertEquals(Picker.Photos(Media.IMAGES, "image/png", false), pick("image/png;foo=bar"))
-        assertEquals(Picker.Documents(listOf("text/plain"), false), pick("text/plain; charset=utf-8"))
         // Every type the board's own picture inputs use is one the photo picker shows.
         listOf("image/png", "image/jpeg", "image/webp", "image/gif").forEach { assertTrue(it, it in FileChooserLogic.PHOTO_TYPES) }
+    }
+
+    /**
+     * A token's parameters are dropped before anything else reads it: kept, the filter would match no file. Whether
+     * the WebView ever hands such a token over is reasoned, not measured (the HTML spec allows none); this pins the
+     * shell's answer if it does.
+     */
+    @Test fun aTokensParametersAreDropped() {
+        // Every case is checked and every miss reported, so a control sees each line, not only the first to fail.
+        val cases = listOf(
+            "image/png;foo=bar" to Picker.Photos(Media.IMAGES, "image/png", false),
+            "text/plain; charset=utf-8" to Picker.Documents(listOf("text/plain"), false),
+            // Stripped before the alias map, so an alias with parameters still narrows to the reported type.
+            "image/jpg;q=1" to Picker.Photos(Media.IMAGES, "image/jpeg", false),
+            // A parameter with no type leaves a blank, which is dropped: no accept, every file.
+            ";charset=x" to Picker.Documents(listOf(ANY), false),
+        )
+        val missed = cases.filter { (accept, want) -> pick(accept) != want }.map { (accept, want) -> "$accept: wanted $want, got ${pick(accept)}" }
+        assertEquals("", missed.joinToString("\n"))
     }
 
     @Test fun noAcceptIsEveryFile() {

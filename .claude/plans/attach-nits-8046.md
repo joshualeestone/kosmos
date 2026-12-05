@@ -21,14 +21,19 @@ branches, so #10090 stays as reviewed and the nits come as their own small PR af
 - Parameters are dropped in `tokens()` (substringBefore ';'), before trimming and aliasing, so every later rule sees
   the bare type. Rejected: refusing such a token as malformed (unfiltered picker), which throws away a type the page
   stated correctly.
+- Whether the WebView ever hands over a token with parameters is reasoned, not measured (the HTML spec allows none);
+  the strip pins the shell's answer if it does. A quoted comma inside a parameter is not parsed: its stray piece is
+  not a media type, so that accept opens the unfiltered picker, which is the safe side.
 - The notification-tap case is documented, not fixed: the fix belongs after agents-8046 lands, since that changes
   how a tap loads the page (Liu Kang's review).
 
 ## Validation
 
-- Gradle `:app:testDebugUnitTest` through the heavy queue: 229 tests, 0 failures.
-- Control: with the strip removed, FileChooserLogicTest ran 15 and only aTypeThePhotoPickerDoesNotShowGoesToDocuments
-  failed; restored.
+- Gradle `:app:testDebugUnitTest` through the heavy queue (latest figure in the PR body).
+- Control: with the strip removed, only aTokensParametersAreDropped fails. It checks every case and reports every
+  miss, so the control shows each case it catches, not only the first. The parameter-only case (`;charset=x`) passes
+  either way: it pins the blank being dropped, not the strip. (The first control, at 54079f685a, put the lines inside
+  another test, where the first failing line hid the second; review round 1 caught that.)
 
 ## Status
 
