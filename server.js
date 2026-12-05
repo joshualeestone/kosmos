@@ -3377,6 +3377,7 @@ function communityValveWait(agentId, now = Date.now(), limit = communityCapFor(a
   const secs = Math.min(COMMUNITY_WINDOW_MS / 1000, Math.max(1, Math.ceil((freesAt - now) / 1000)));
   return { secs, mins: Math.max(1, Math.ceil(secs / 60)) };
 }
+// The 429 for a route whose communityValveTripped(agentId) just answered true; it does not check the valve itself.
 function communityValveRefusal(res, agentId, pausing) {
   const w = communityValveWait(agentId);
   if (!w) {
