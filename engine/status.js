@@ -2853,8 +2853,10 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
      a live dialog that has no "Yes" row of its own, which would keep this label. */
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
-  /* kosmos#9948: before the Bypass entry for the same reason as the imports one: its words can be anywhere on screen. */
-  { re: /^Autocompact now defaults to .{1,24} tokens$/, because: AUTOCOMPACT_BECAUSE },
+  /* kosmos#9948: before the Bypass entry, whose words can be anywhere on screen (an answered Bypass dialog above it).
+     `notBelow`: the newest dialog wins, so a leftover copy of this heading ABOVE a live Bypass dialog labels nothing
+     and the Bypass entry (with its "the default answer exits") takes it (review round 4). */
+  { re: /^Autocompact now defaults to .{1,24} tokens$/, notBelow: /Bypass Permissions/i, because: AUTOCOMPACT_BECAUSE },
   { re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
 ]);
 /* No "and the default answer exits" here: that is verified only for the LABELLED
@@ -5286,7 +5288,10 @@ function consentPrompt(tail) {
   for (const h of CONSENT_PROMPT_HEADINGS) {
     /* #6063: a heading that names its own answer row labels only the live dialog (see the list above). */
     let idx;
-    if (!h.accept) idx = rows.findIndex((row) => h.re.test(row));
+    if (!h.accept) {
+      idx = h.notBelow ? rows.map((row) => h.re.test(row)).lastIndexOf(true) : rows.findIndex((row) => h.re.test(row));
+      if (idx !== -1 && h.notBelow && rows.slice(idx + 1).some((row) => h.notBelow.test(row))) idx = -1;
+    }
     else if (lastAccept !== -1 && h.accept.test(rows[lastAccept])) idx = rows.slice(0, lastAccept).map((row) => h.re.test(row)).lastIndexOf(true);
     else idx = -1;
     if (idx !== -1) { because = h.because; headingRow = rows[idx]; break; }
@@ -5304,8 +5309,11 @@ function consentPrompt(tail) {
 /* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)
    standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
    caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
+/* A colour capture's escapes off (OSC, such as hyperlinks, and CSI): kosmos#9948's dialog reads take plain rows. */
+function stripEscapes(text) { return String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, ''); }
+
 function startupDialogIn(text) {
-  const plain = String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+  const plain = stripEscapes(text);
   return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
 }
 
@@ -11427,7 +11435,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,

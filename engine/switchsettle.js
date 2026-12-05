@@ -8,8 +8,8 @@
  * was not at its prompt but at a one-time question from Claude Code itself (its new auto-compact default), and a message
  * sent then would have answered that question instead. So the switch now watches the new session for a bounded time:
  *
- *   - 'prompt'  its input box is on screen, unchanged-looking, across STEADY_MS of reads (a box drawn for a moment before
- *               a dialog covers it is not a prompt);
+ *   - 'prompt'  its input box is on screen on every read across STEADY_MS (a box drawn for a moment before a dialog
+ *               covers it is not a prompt); the frames are not compared, only the box's presence;
  *   - 'dialog'  a startup dialog (status.startupDialogIn: trust, bypass, imports, the auto-compact notice, or one with no
  *               words of ours) stands where the box should be, on two reads in a row;
  *   - 'unsure'  neither within the budget (still starting, or a screen we cannot read), said as that.
@@ -24,7 +24,7 @@ const status = require('./status');
    drawsOptionMenu, so the watch asks it too. Read on the last 25 rows, trailing padding off, as classify reads them. */
 function numberedMenuIn(text) {
   if (status.composerText(text).ok) return null;
-  const plain = String(text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+  const plain = status.stripEscapes(text);
   const tail = plain.replace(/\s+$/, '').split('\n').slice(-25);
   if (!status.drawsOptionMenu(tail.join('\n'))) return null;
   return { because: status.CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
