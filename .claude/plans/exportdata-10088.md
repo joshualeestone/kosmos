@@ -90,6 +90,7 @@ Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design r
   in a browser that sends no Sec-Fetch-Site. It cannot read the zip; a current browser sends same-site and is refused.
   The fix that would close it is the Mac app marking its own downloads, at its next release.
 - The empty 204 for a refused download is only for the page's own (a ticket or the app's key on the address), so a
-  script with a sign-in still gets the sentence. The look of a click whose own download is running does not walk the
-  folders again. Over Kosmos+ in old Safari, dlKeyClick can hold the click up to 8 s for a key; the wait's minute
+  script with a sign-in still gets the sentence. The look walks the folders beside its own download's walk (two walks
+  per click on a large Kosmos): review 7 skipped it, review 8 showed that answered 204 before the download had passed
+  its own checks, so the skip was taken back. Over Kosmos+ in old Safari, dlKeyClick can hold the click up to 8 s for a key; the wait's minute
   starts at the click, so it is short by that much, which nothing depends on.
