@@ -28,7 +28,7 @@ final class RoomSlowArrivalUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_ROOM_LONG": String(Self.posts), "KOSMOS_SAMPLE_TRACE": "1",
-                                 "KOSMOS_SAMPLE_ROOM_84": "looks"].merging(more) { _, new in new }   // off in a person's build since build 85 (RoomView.build84)
+                                 "KOSMOS_SAMPLE_ROOM_84": "looks,report"].merging(more) { _, new in new }   // off in a person's build since build 85 (RoomView.build84)
         app.launch()
         return app
     }

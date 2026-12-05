@@ -231,7 +231,8 @@ final class RoomStore: ObservableObject {
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
             rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
-            rows[project]?.append(contentsOf: sampleKeptRows(project))   // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND stay across reads
+            let kept = sampleKeptRows(project)   // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND stay across reads
+            if !kept.isEmpty { rows[project]?.append(contentsOf: kept) }
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
@@ -739,7 +740,7 @@ final class RoomStore: ObservableObject {
     // kosmos#9644: the sample rows kept by KOSMOS_SAMPLE_ROOM_SEND and KOSMOS_SAMPLE_ROOM_ANSWER, by project, as the board's JSON.
     static var sampleKept: [String: [[String: Any]]] = [:]
     static func sampleRoomSeconds(_ name: String) -> Double? {
-        ProcessInfo.processInfo.environment[name].flatMap(Double.init).flatMap { $0 >= 0 ? $0 : nil }
+        ProcessInfo.processInfo.environment[name].flatMap(Double.init).flatMap { $0 >= 0 && $0 <= 3600 ? $0 : nil }
     }
     // kosmos#9644: when each sample room's first read lands under KOSMOS_SAMPLE_ROOM_SLOW (loadRoom).
     static var sampleSlowDue: [String: Date] = [:]
