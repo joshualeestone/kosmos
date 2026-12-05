@@ -90,6 +90,11 @@ A candidate is worth a card when it is:
 - **more than a fragment** - enough detail that someone who was not there can
   act on it.
 
+A line that says nothing went wrong is not actionable, however it is phrased: "nothing is
+broken", "no errors", and an answer to the form's own question such as "Is anything broken? No."
+or "Broken: nothing today" (kosmos#4415, kosmos#9949). The rest of such a line is still read, so
+"No, but the export is missing" stays a candidate.
+
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.
 
