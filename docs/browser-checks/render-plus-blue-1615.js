@@ -96,10 +96,12 @@ const GRADIENT_RE = /gradient/i;      /* the body ground is a radial-gradient on
         f.classList.add('bad'); const v = getComputedStyle(f).borderTopColor; f.classList.remove('bad'); return v;
       };
       /* #5531: the company join code is the one #plus-flow field, painted as the dark field (the control below checks it). */
-      const whiteFields = document.querySelectorAll('#plus-flow .tk-inp:not(select):not(#plus-org-code):not(#pb-restore-code)').length;   // every field but the known dark ones (review 17; kosmos#7404's restore field)
+      const whiteFields = document.querySelectorAll('#plus-flow .tk-inp:not(select):not(#plus-org-code):not(#pb-restore-code):not(#plus-org-adminkey-entry)').length;   // every field but the known dark ones (review 17; kosmos#7404's restore field; kosmos#7892's admin key entry)
       const orgField = document.getElementById('plus-org-code') ? getComputedStyle(document.getElementById('plus-org-code')).backgroundColor : 'no field';
       // kosmos#7404: the personal backup restore field is the same dark field (it takes the recovery code).
       const pbField = document.getElementById('pb-restore-code') ? getComputedStyle(document.getElementById('pb-restore-code')).backgroundColor : 'no field';
+      // kosmos#7892: the admin key's list entry (read only, in #plus-org) is the same dark field.
+      const adminKeyField = document.getElementById('plus-org-adminkey-entry') ? getComputedStyle(document.getElementById('plus-org-adminkey-entry')).backgroundColor : 'no field';
       const darkFieldDanger = painted(document.querySelector('#plus-state2 .tk-inp:not(select)'));
       const toastTone = () => { const t = document.createElement('div'); t.className = 'utoast'; document.body.appendChild(t); const v = getComputedStyle(t).getPropertyValue('--utone').trim().toLowerCase(); t.remove(); return v; };
       const enterToast = toastTone();
@@ -141,7 +143,7 @@ const GRADIENT_RE = /gradient/i;      /* the body ground is a radial-gradient on
       const offTabBg = bg();
       const offTabBgImg = bgImg();
 
-      return { enterMeaning, leaveMeaning, whiteFields, orgField, pbField, darkFieldDanger, enterToast, leaveToast,
+      return { enterMeaning, leaveMeaning, whiteFields, orgField, pbField, adminKeyField, darkFieldDanger, enterToast, leaveToast,
         enterActive, enterBg, enterBgImg, enterNavBg, mounted, starsSized, markSized,
         leaveActive, leaveBg, leaveBgImg, leaveNavBg, leaveMounted,
         reEnterActive, offTabActive, offTabBg, offTabBgImg,
@@ -168,6 +170,7 @@ const GRADIENT_RE = /gradient/i;      /* the body ground is a radial-gradient on
        mode they are the light ones again, so this read can tell the two apart. */
     // #4698: no white field is left in the pane; one coming back needs its error border checked here again.
     if (r.pbField !== 'rgb(22, 34, 62)') problems.push(label + ': kosmos#7404: the personal backup restore field is not the dark field: ' + r.pbField);
+    if (r.adminKeyField !== 'rgb(22, 34, 62)') problems.push(label + ': kosmos#7892: the admin key entry is not the dark field: ' + r.adminKeyField);
     if (r.orgField !== 'rgb(22, 34, 62)') problems.push(label + ': CONTROL (#5531): the company join code is not the dark field, so the white count proves nothing: ' + r.orgField);
     if (r.whiteFields !== 0) problems.push(label + ': a white field is back in #plus-flow (' + r.whiteFields + '); check its error border (light red, not coral)');
     if (r.darkFieldDanger !== 'rgb(232, 112, 94)') problems.push(label + ': #3796 a dark sign-in wizard field marked bad did not paint the coral border (got ' + r.darkFieldDanger + ')');
