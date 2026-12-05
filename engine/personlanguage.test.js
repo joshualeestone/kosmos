@@ -54,7 +54,8 @@ test('#5050: the language is read from the override, then the Mac preference, th
   assert.equal(pl.detect({ env: {}, platform: 'darwin', run: () => { throw new Error('no defaults'); }, intl: 'fr-FR' }), 'fr-FR');
   const asked = [];
   assert.equal(pl.detect({ env: {}, platform: 'win32', run: (cmd, args) => { asked.push(cmd); return mac(cmd, args); }, intl: 'pt-BR' }), 'pt-BR', 'a plist answer is not a registry answer');
-  assert.equal(asked.includes('/usr/bin/defaults'), false, 'defaults is never asked off a Mac (#5080: Windows asks reg.exe)');
+  assert.equal(asked.includes('/usr/bin/defaults'), false, 'defaults is never asked off a Mac');
+  assert.ok(asked.some((c) => /\\System32\\reg\.exe$/.test(c)), '#5080: Windows asks reg.exe');
   // The Mac's other spellings: underscores, a bare first entry, a script subtag.
   assert.equal(pl.macPreferred(() => '(\n    zh-Hans-CN,\n    en\n)\n'), 'zh-Hans-CN');
   assert.equal(pl.normalise('es_MX'), 'es-MX');

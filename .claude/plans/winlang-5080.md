@@ -15,7 +15,7 @@
   - the absolute reg.exe path and its arguments;
   - read order and sureness on win32 and off it;
   - a Windows-only arm that reads the real registry on the windows CI job.
-- `engine/personlanguage.test.js:190`: its win32 not-sure arm now passes a failing `run`. Without that, on the Windows CI runner the real registry would answer and the arm would go red.
+- `engine/personlanguage.test.js`: its win32 arms now pass a `run` (a failing one for the not-sure arm), so they never read a real registry when run on Windows by hand. The Windows CI job does not select that file (tools/windows-tests.js selects the new win-5080 file and create.test.js); the nightly windows-rest job runs it with English pinned.
 - Mutants: removing the win32 return gives 1 fail; taking the last entry instead of the first gives 2 fails.
 
 ## Whose registry (review 2)
@@ -30,4 +30,5 @@ Windows now behaves as a Mac does, with Automatic chosen:
 - **List starts with another language:** the first boot adds a block to every agent, and each agent then owes a re-read.
 - **Failed read:** nothing changes, and the board now says so at boot, as on a Mac (server.js).
 - **The Windows CI job** sets AGENT_WORKFORCE_PERSON_LOCALE=en, as windows-rest.js does, so its tests do not depend on the runner image's language list.
-- **Release note:** worth one line: "On Windows, agents now start in the language at the top of your Windows language list.
+- **Every boot reads the files:** with Automatic chosen and a sure read, every Windows boot reads every agent's instruction file, as a Mac boot already does. Before, an unsure read meant no file reads at boot.
+- **Release note:** worth one line: "On Windows, agents now start in the language at the top of your Windows language list."
