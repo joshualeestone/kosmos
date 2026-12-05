@@ -285,4 +285,12 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   r = await close(checked, { notRun: true });
   assert.equal(r.status, 400);
   assert.doesNotMatch((await r.json()).error, /--clear/, 'a met check is offered the clear-first way');
+  // The person's own built mark: an agent cannot take it off, so it is not told to.
+  const theirs = newTask('Built by the person');
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === theirs ? { ...x, builtAt: new Date().toISOString(), builtByPerson: true } : x)) }));
+  r = await close(theirs, { notRun: true });
+  assert.equal(r.status, 400);
+  const said = (await r.json()).error;
+  assert.match(said, /was marked built, so it ran/, said);
+  assert.doesNotMatch(said, /--clear/, 'an agent is told to take off the person\'s mark');
 });
