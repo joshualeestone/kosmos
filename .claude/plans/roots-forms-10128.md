@@ -55,3 +55,15 @@ it red on the first spelling.
 - [NIT] A SystemRoot written as \\?\E:\Win dropped its Temp. Fixed: SystemRoot goes through winLocalForm.
 - [NIT] landing's mapping also runs on Mac and Linux. Accepted: no realistic effect (reviewer).
 - Mutant: winUnmapped removed turns the new refusals red.
+
+#### Iteration 3: Round 3 (Sonnet, blind, whole branch)
+- No BLOCKER. Measured, no false alarm: localhost2, 127host, 127.0.0.1.example, Z:\a$\x, \\server\share$\x and a
+  remote \\?\UNC\ are all left as written and accepted.
+- [WARNING] (measured) Other loopback spellings passed: localhost., 127.1, the ipv6-literal.net name for ::1. Fixed:
+  one WIN_LOOPBACK pattern used by the mapping and the refusal; the test runs each, with localhost2 and 127host as
+  controls. This computer's own name stays a stated limit (Rejected).
+- [WARNING, low confidence] (reasoned) A sandbox folder that is a junction onto a volume (\??\Volume{guid}) is now
+  refused. Decided: refused on purpose. A volume path cannot be judged against the real folders without the disk,
+  so it fails in the safe direction; a tester can point the variable at the drive path instead.
+- [NIT] Two comments on one line, and the export layout. Fixed.
+- [NIT] winUnmapped runs on the landing path too. Accepted: correct, and the cost is negligible.

@@ -255,13 +255,16 @@ function realFromNearest(s) {
    its UNC form (\\?\UNC\localhost\C$\x) and this computer's administrative share (\\localhost\C$\x, \\127.0.0.1\C$\x).
    Each is read as the drive path it names (C:\x), so a folder written that way is matched like the plain one. Run after
    the separators are backslashes. A share on another computer, or one that is not a drive's admin share, is left as is. */
+/* every spelling of loopback as a share host (review 3: localhost., 127.1, ::1 as an ipv6-literal.net name). This
+   computer's own name is not here: a report for Windows written on another computer cannot know it (the plan's limits). */
+const WIN_LOOPBACK = '(?:localhost\\.?|127(?:\\.\\d{1,3}){1,3}|[0-]+1\\.ipv6-literal\\.net)';
 function winLocalForm(s) {
   let v = String(s);
   if (/^\\\\[?.]\\UNC\\/i.test(v)) v = '\\\\' + v.slice(8);   // \\?\UNC\ and the device form \\.\UNC\ (review 2)
   else if (/^\\\\[?.]\\[a-z]:(\\|$)/i.test(v)) v = v.slice(4);   // \\?\C: and the device form \\.\C: (review 1)
   // any loopback address reaches this computer's own shares (review 2: all of 127/8)
-  const share = /^\\\\(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3})\\([a-z])\$(\\.*)?$/i.exec(v);
-  if (share) v = share[2] + ':' + (share[3] || '\\');
+  const share = new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '\\\\([a-z])\\$(\\\\.*)?$', 'i').exec(v);
+  if (share) v = share[1] + ':' + (share[2] || '\\');
   if (/^[a-z]:$/i.test(v) && v !== String(s)) v += '\\';   // \\?\C: names the volume's root, not C: relative (review 2)
   return v;
 }
@@ -270,7 +273,7 @@ function winLocalForm(s) {
    written that way is never the sandbox's own. A share on another computer is not this: it is judged as written. */
 function winUnmapped(s) {
   const v = winLocalForm(String(s).replace(/\//g, '\\'));
-  return /^\\\\[?.]\\/.test(v) || /^\\\\(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3})(\\|$)/i.test(v);
+  return /^\\\\[?.]\\/.test(v) || new RegExp('^\\\\\\\\' + WIN_LOOPBACK + '(\\\\|$)', 'i').test(v);
 }
 
 /* one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
@@ -425,7 +428,9 @@ function landing(p, hops = 40) {
      is replaced by its target (an absolute target restarts at its root, a relative one continues from the real
      folder holding the link), and '..' steps up from the real folder, never by text. Once a piece does not exist,
      the rest is what mkdir would make, so it is joined by text. */
-  const strip = (s) => winLocalForm(String(s).replace(/^\\\?\?\\/, '\\\\?\\'));   // an unmapped \\?\Volume{} stays absolute, so it is never read as relative (review 2)   // Windows \\?\ and \??\ link targets, \\?\UNC and admin shares too (#10128)
+  // Windows \\?\ and \??\ link targets, \\?\UNC and admin shares (#10128); an unmapped \\?\Volume{} stays absolute, so it
+  // is never read as relative to the link's folder (review 2)
+  const strip = (s) => winLocalForm(String(s).replace(/^\\\?\?\\/, '\\\\?\\'));
   const split = (s) => String(s).split(/[\\/]+/).filter((x) => x !== '');
   const given = strip(p);
   const start = path.isAbsolute(given) ? given : process.cwd() + path.sep + given;   // never path.join: it folds '..' by text
@@ -936,5 +941,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  winLocalForm,
-  winUnmapped, realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+  winLocalForm, winUnmapped,
+  realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
