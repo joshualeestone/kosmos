@@ -70,6 +70,12 @@ let held = st(#"{"updateManual":{"version":"0.8.22","held":"\#(heldWhy)"},"updat
 check(held.manualHeld == heldWhy && held.manualCommand == nil && held.manualDownload == nil, "kosmos#9577: the held offer is read")
 check(U.card(held, asked: true) == U.Card(line: "Version 0.8.22 is out. " + heldWhy, button: "Check for Update", act: .check, disabled: false),
       "kosmos#9577: a held offer says the version and why, never Up to date, and offers only Check")
+// kosmos#9577 (review): the same after a real check. Check now answers with the offer under "manual"; the held offer
+// must be read from there too, or the card would fall to Up to date the moment someone presses Check for Update.
+let heldChecked = U.checked(held, status: 200, data: json(#"{"running":"0.8.21","offer":null,"reached":true,"readable":true,"manual":{"version":"0.8.22","held":"\#(heldWhy)"},"channel":"prod"}"#))
+check(heldChecked.map { U.card($0, asked: true).line } == "Version 0.8.22 is out. " + heldWhy, "kosmos#9577: after a check that still answers held, the card still says so")
+let heldGone = U.checked(held, status: 200, data: json(#"{"running":"0.8.21","offer":null,"reached":true,"readable":true,"manual":null,"channel":"prod"}"#))
+check(heldGone.map { U.card($0, asked: true).line } == "Up to date on the release channel.", "CONTROL: a check whose answer holds nothing clears the held offer, so the check's answer is what the line above read")
 check(U.card(st(#"{"updateManual":{"version":"0.8.22"},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod"}"#), asked: true).line == "Up to date on the release channel.",
       "CONTROL: a manual offer with no command, download or reason still falls to the look arms, so the line above is the held arm")
 check(U.card(st(#"{"updateLook":{"looked":false}}"#), asked: true) == U.Card(line: "Checking.", button: "Check for Update", act: .check, disabled: true), "a look under way: Checking., the button disabled")

@@ -53,10 +53,13 @@ final class UpdatesUITests: XCTestCase {
         shot(app, "updates-done")
     }
 
-    // kosmos#9577: a board that may not update the install it runs from sends a held offer (#9560). The card says the
-    // version is out and the board's reason, keeps Check for Update, and never reads Up to date, before or after a check.
+    // kosmos#9577: a board that may not update the install it runs from sends a held offer (#9560). The native card
+    // draws it: the version is out, the board's reason, Check for Update and no install question.
     // The test above is the control: the same screen without KOSMOS_SAMPLE_UPDATE=held reads "Version 0.8.22 is ready."
-    func testAHeldOfferSaysWhyAndNeverReadsUpToDate() {
+    // What this does NOT prove: that the sentence survives a real check. A sample build's check asks no board, and a
+    // tap that never landed would look the same. That half is the logic suite's (updates/main.swift: the check's answer
+    // read through Updates.checked, with its control).
+    func testAHeldOfferSaysWhyAndOffersNoInstall() {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account",
                                  "KOSMOS_SAMPLE_UPDATE": "held"]
@@ -81,7 +84,7 @@ final class UpdatesUITests: XCTestCase {
 
         button.tap()
         XCTAssertFalse(app.alerts["Update Kosmos?"].waitForExistence(timeout: 2), "a held offer asked to install")
-        XCTAssertEqual(app.staticTexts["updates-line"].label, held, "after a check the held offer no longer shows (Up to date?)")
+        XCTAssertEqual(app.staticTexts["updates-line"].label, held, "the held sentence left the screen after the button was pressed")
         XCTAssertEqual(app.buttons["updates-button"].label, "Check for Update")
         shot(app, "updates-held-checked")
     }
