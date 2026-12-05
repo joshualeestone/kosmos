@@ -27,7 +27,7 @@ test('keepHookLine passes on one PreToolUse hook JSON line and nothing else', ()
   assert.equal(hook.keepHookLine(NOTICE), NOTICE);
   assert.equal(hook.keepHookLine(NOTICE + '\n'), NOTICE, 'one trailing newline is the line\'s end');
   for (const t of ['', '{"kept":true,"recorded":true}', '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"x"}}',
-    NOTICE + '\n' + NOTICE, NOTICE.replace('"PreToolUse"', '"PreToolUse"\r'), ' ' + NOTICE, null, undefined]) {
+    NOTICE + '\n' + NOTICE, NOTICE.replace('"PreToolUse"', '"PreToolUse"\r'), ' ' + NOTICE, NOTICE.slice(0, -1), null, undefined]) {
     assert.equal(hook.keepHookLine(t), '', 'passed on: ' + JSON.stringify(t));
   }
 });
