@@ -1,0 +1,164 @@
+'use strict';
+/**
+ * kosmos#9987, a follow-up to #9915's Windows writer. On Windows an automatic attempt leaves its record
+ * (logs/install.auto) once begin() answers ok. When the helper then dies BEFORE it stops the board, the helper witness
+ * (armWindowsHelperWitness) ends the attempt with this board still alive, and before this change nothing removed the
+ * record: noteAutoEndedAlive returned at once on Windows. The next board start, however much later, read the record and
+ * logged "did not finish" about an attempt that may have been days old. Now the witness removes it and keeps the hour's
+ * hold in its own stamp (install.auto.failed), so a board restarted within the hour still holds.
+ *
+ * Harness as in update-autoretry-win32-9915.test.js: a "restart" is update.resetCache() with the install root kept on
+ * disk; begin() is the injected setWindowsInstaller seam; the witness window is setWindowsHelperWitnessMs. With no update
+ * journal in the update anchor (the sandbox's, set below), the witness reads the helper as never having begun the swap,
+ * which is the case on the card.
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+// Sandbox the data root (and so the Windows update anchor the witness reads its journal from) before requiring anything
+// that freezes it: without it the witness would read THIS machine's real update journal (update.win32-arm.test.js does the same).
+// Review 2: a named Kosmos's markers would take the sandbox root back out (worlds.preWorldEnv), and the anchor would be the REAL one.
+delete process.env.KOSMOS_PRE_WORLD_ROOTS; delete process.env.KOSMOS_WORLD;
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-autoalive-9987-data-'));
+const update = require('./update');
+const win32anchor = require('./win32anchor');
+const win32apply = require('./win32apply');
+const WIN_ONLY = process.platform !== 'win32' ? { skip: 'the win32 anchor path is not a real path on this host' } : {};
+
+let server;
+test.before(async () => {
+  server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ updates_paused: false })); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  process.env.KOSMOS_UPDATE_PAUSE_URL = `http://127.0.0.1:${server.address().port}/v1/meta`;
+});
+test.after(() => { server.close(); delete process.env.KOSMOS_UPDATE_PAUSE_URL; });
+
+const V = '99.0.0';
+const roots = [];
+function boardLife(root, answer = { ok: true, helperPid: 4242 }) {
+  root = root || fs.mkdtempSync(path.join(os.tmpdir(), 'autoalive-win32-9987-'));
+  if (!roots.includes(root)) roots.push(root);
+  const begins = [];
+  const said = [];
+  update.resetCache();
+  update.setPlatform('win32', 'x64');
+  update.setFetcher(async () => ({ ok: true, json: async () => ({ version: V, sha256: 'a'.repeat(64), versioned: 'kosmos-' + V + '-win-x64.zip' }) }));
+  update.setInstalledRoot(() => root);
+  update.setWindowsBundleRoot(() => root);
+  update.setAutoPref(() => ({ on: true, ok: true }));
+  update.setAutoLog((line) => said.push(line));
+  update.setWindowsInstaller(() => { begins.push(Date.now()); return answer; });
+  return { root, begins, said, record: path.join(root, 'logs', 'install.auto'), stamp: path.join(root, 'logs', 'install.auto.failed') };
+}
+function clear() {
+  update.setFetcher(null); update.setInstalledRoot(null); update.setWindowsBundleRoot(null); update.setAutoPref(null);
+  update.setWindowsInstaller(null); update.setAutoLog(null); update.setPlatform(null); update.setWindowsHelperWitnessMs(null);
+  update.resetCache();
+}
+test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); fs.rmSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true, force: true }); });
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('kosmos#9987 (Windows): a helper that dies before stopping the board leaves no record, and no later "did not finish"', async () => {
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const first = boardLife();
+    await update.refresh(); await settle();
+    assert.equal(first.begins.length, 1, 'control: the first look did not start the automatic update');
+    assert.equal(fs.existsSync(first.record), true, 'control: begin() answered ok and no record was written');
+    await wait(80); await settle();   // the witness fires: the helper never stopped this board
+    assert.equal(fs.existsSync(first.record), false, 'the record outlived the attempt the witness ended');
+    assert.ok(first.said.some((l) => /did not finish/.test(l) && /update-apply\.log/.test(l) && !/install\.log/.test(l)),
+      'no Windows line says the attempt ended with the board alive: ' + JSON.stringify(first.said));
+    // A later board start: no stale "did not finish" line.
+    const later = boardLife(first.root);
+    assert.equal(update.noteAutoUpdateAtBoot(), null, 'the next boot still reported the ended attempt');
+    assert.ok(!later.said.some((l) => /did not finish/.test(l)), 'a boot line still says the attempt did not finish: ' + JSON.stringify(later.said));
+  } finally { clear(); }
+});
+
+test('kosmos#9987 (Windows): a board restarted within the hour after that still holds the next automatic attempt', async () => {
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const first = boardLife();
+    await update.refresh(); await settle();
+    await wait(80); await settle();
+    assert.equal(fs.existsSync(first.stamp), true, 'the hour\'s hold was not kept for a later board life');
+    assert.equal(JSON.parse(fs.readFileSync(first.stamp, 'utf8')).to, V, 'the stamp does not name the version that did not land');
+    const next = boardLife(first.root);
+    await update.refresh(); await settle();
+    assert.equal(next.begins.length, 0, 'the restarted board started another automatic attempt within the hour');
+    assert.ok(next.said.some((l) => /automatic installs held until/.test(l)), 'no line says the automatic install is held: ' + JSON.stringify(next.said));
+  } finally { clear(); }
+});
+
+test('kosmos#9987 (Windows): after the hour the stamp is dropped and the next attempt starts (control)', async () => {
+  try {
+    const b = boardLife();
+    fs.mkdirSync(path.dirname(b.stamp), { recursive: true });
+    fs.writeFileSync(b.stamp, JSON.stringify({ to: V, at: new Date(Date.now() - 61 * 60 * 1000).toISOString() }) + '\n');
+    await update.refresh(); await settle();
+    assert.equal(b.begins.length, 1, 'a stamp older than the hour still held the next attempt');
+    assert.equal(fs.existsSync(b.stamp), false, 'a stamp older than the hour was kept');
+  } finally { clear(); }
+});
+
+test('kosmos#9987 (Windows): while the witness has not fired (the helper may still stop the board) the record stays (control)', async () => {
+  try {
+    update.setWindowsHelperWitnessMs(60 * 60 * 1000);
+    const b = boardLife();
+    await update.refresh(); await settle();
+    await wait(40); await settle();
+    assert.equal(fs.existsSync(b.record), true, 'the record was removed before the witness decided the helper had died');
+    assert.ok(!b.said.some((l) => /did not finish/.test(l)), 'a "did not finish" line before the witness fired');
+  } finally { clear(); }
+});
+
+/* Review 1: a VALID journal past 'staged' (written by win32apply's own writer, then advanced as runSteps does), so the
+   witness's "the swap began" branch is the one exercised; the unreadable-journal branch has its own test below. */
+test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps the record for the board the helper starts (control)', WIN_ONLY, async () => {
+  const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
+  const jp = win32apply.journalPathFor(anchor);
+  assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
+  const pointer = path.join(anchor, win32anchor.POINTER_NAME);
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    fs.mkdirSync(anchor, { recursive: true });
+    fs.writeFileSync(pointer, path.join(b.root, 'app', 'engine'));
+    win32apply.writeStagedJournal(jp, {
+      root: b.root, anchor,
+      prepared: { version: V, expectedIdentity: 'kosmos:default', sha256: 'ab'.repeat(32), runtimeChanged: false, stagedDir: path.join(b.root, '.kosmos-update', 'staged') },
+      fromVersion: require('../package.json').version, fromIdentity: 'kosmos:default', board: { pid: 1, port: 16180 }, now: Date.now(),
+    });
+    const j = JSON.parse(fs.readFileSync(jp, 'utf8')); j.phase = 'stopping'; fs.writeFileSync(jp, JSON.stringify(j));
+    const read = win32apply.readJournal(jp);
+    assert.equal(read.state, 'unfinished', 'control: the planted journal does not read as a valid unfinished journal');
+    assert.equal(read.journal.phase, 'stopping', 'control: the planted journal is not past staged');
+    await update.refresh(); await settle();
+    await wait(80); await settle();
+    assert.equal(b.begins.length, 1, 'control: the attempt did not start');
+    assert.equal(fs.existsSync(b.record), true, 'the record was removed while the swap was under way');
+  } finally { for (const f of [jp, pointer]) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } } clear(); }
+});
+
+test('kosmos#9987 (Windows): an unreadable journal (a swap may be under way) keeps the record too (control)', WIN_ONLY, async () => {
+  const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
+  const jp = win32apply.journalPathFor(anchor);
+  assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    fs.mkdirSync(path.dirname(jp), { recursive: true });
+    fs.writeFileSync(jp, 'not valid json {{{');
+    assert.equal(win32apply.readJournal(jp).state, 'unreadable', 'control: the planted journal is not read as unreadable');
+    await update.refresh(); await settle();
+    await wait(80); await settle();
+    assert.equal(b.begins.length, 1, 'control: the attempt did not start');
+    assert.equal(fs.existsSync(b.record), true, 'the record was removed while a journal was present but unreadable');
+  } finally { try { fs.rmSync(jp, { force: true }); } catch { /* none */ } clear(); }
+});
