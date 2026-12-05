@@ -504,6 +504,11 @@ function tmux(args) {
    code with neither, so spawnFailed. Never rejects. */
 function tmuxAsync(args) {
   if (runner || DRY_RUN) return Promise.resolve(tmux(args));
+  return tmuxExecAsync(args);
+}
+/* The real call alone (exported for a test that runs it against a fake tmux binary: the dry-run guard above keeps every
+   test away from it otherwise). */
+function tmuxExecAsync(args) {
   return new Promise((resolve) => {
     execFile(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }, (e, stdout, stderr) => {
       if (!e) { resolve({ ran: true, spawnFailed: false, status: 0, out: stdout || '', err: '' }); return; }
@@ -5994,7 +5999,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 
