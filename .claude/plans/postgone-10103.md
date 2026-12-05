@@ -44,5 +44,7 @@ takenDownBy "post_company_admin" or "post_author"). From then on:
 - engine/communitystatus.test.js: "admin" and "author" are compared-against values in stateOf, not states.
 - ios/LogicTests/mine: four rows (each reason, an unknown reason reads "In the community", and a deleted one keeps
   its post's reason).
-- Not tested: the page's two sentences in a browser (no check paints a comment
-  row of this kind); the iPhone row on a simulator or a phone.
+- docs/browser-checks/render-community-delete-4313.js paints four more comment rows: one a company admin removed
+  (follow-up 2's sentence, never painted before), one for each reason its post is gone, and a control with a reason
+  the page does not know. Run alone, headless, on this branch: all passed. No reviewer has read these rows.
+- Not tested: the iPhone row on a simulator or a phone.
