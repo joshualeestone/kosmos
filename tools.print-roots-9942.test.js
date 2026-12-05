@@ -782,6 +782,11 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.symlinkSync(outside, path.join(pkTop, '@scope', 'pkg'));
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(pkTop, '@scope', 'pkg')), 'a scoped package linked out of the sandbox passed');
   fs.rmSync(path.join(pkTop, '@scope'), { recursive: true });
+  // Review round 4, W2: .bin is the folder of links; one linked to a real global install is judged.
+  fs.mkdirSync(path.join(pkTop, '.bin'));
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(pkTop, '.bin', 'claude'));
+  assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(pkTop, '.bin', 'claude')), 'a .bin link out of the sandbox passed');
+  fs.rmSync(path.join(pkTop, '.bin'), { recursive: true });
   // Review round 2, W2: a workspace link from a package folder into the sandbox is followed, and a link out there flags.
   const ws = path.join(sb.HOME, 'src', 'kosmos'); fs.mkdirSync(ws, { recursive: true });
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(ws, 'auth.json'));
