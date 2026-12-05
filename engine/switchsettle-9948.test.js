@@ -190,6 +190,16 @@ function fakePane(frames) {
   };
 }
 
+test('a steady box spread over two new sessions (the pid changed again) does not add up to prompt', async () => {
+  // 2 s of box under pid 200, then a relaunch under 300 with the box for 2 s: never 3 s under one session.
+  const frames = [['200', IDLE], ['200', IDLE], ['200', IDLE], ['300', IDLE], ['300', IDLE], ['300', IDLE], ['300', '']];
+  const got = await settle.settle('=casey:0.0', '100', { ...fakePane(frames).opts, budgetMs: 6000 });
+  assert.equal(got.at, 'unsure', JSON.stringify(got));
+  // CONTROL: the same box kept for 3 s under the second pid does read prompt.
+  const kept = [['200', IDLE], ['300', IDLE], ['300', IDLE], ['300', IDLE], ['300', IDLE]];
+  assert.deepEqual(await settle.settle('=casey:0.0', '100', { ...fakePane(kept).opts, budgetMs: 6000 }), { at: 'prompt' });
+});
+
 test('the new session at a steady prompt reads prompt, and the switch says what it always said', async () => {
   const p = fakePane([['200', ''], ['200', IDLE], ['200', IDLE], ['200', IDLE], ['200', IDLE]]);
   const got = await settle.settle('=casey:0.0', '100', p.opts);

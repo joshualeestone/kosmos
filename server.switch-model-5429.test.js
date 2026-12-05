@@ -362,5 +362,19 @@ test('kosmos#9948: a switch onto Claude says where the new session got to (dialo
     try { r = await switchTo(d, { provider: 'anthropic' }); } finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
     assert.equal(r.body.reached, undefined, JSON.stringify(r.body));
     assert.ok(Date.now() - t0 < 4000, `an unwatched switch waited ${Date.now() - t0} ms`);
+
+    // The model route too, end to end: a model switch that asks for the watch says where the new session stopped.
+    const e = born('srv-sm-9948e');
+    status.setPanePidRead((() => { let i = 0; return () => (i++ === 0 ? '100' : '200'); })());
+    status.setAnsiCapture(() => NOTICE);
+    try {
+      const res = await fetch(base + '/api/agent/' + encodeURIComponent(e) + '/model', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'haiku', watch: true }),
+      });
+      r = { status: res.status, body: await res.json() };
+    } finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
+    assert.match(r.body.because, /stopped before its prompt: it is asking whether to keep its old setting/);
   } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = was; }
 });
