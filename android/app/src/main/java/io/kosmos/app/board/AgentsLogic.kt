@@ -740,6 +740,9 @@ object Agents {
     /** The list's key for the not-updating banner. */
     const val bannerKey = "banner:not-updating"
 
+    /** kosmos#10105: the notification ask's key, in its own space beside the rows' and the banner's. */
+    const val notifyAskKey = "ask:notifications"
+
     /**
      * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the
      * press: not when the page it closes is the hand-back, which is the gate's sign-in page with no board tabs to press.

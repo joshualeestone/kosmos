@@ -9,6 +9,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -187,7 +189,7 @@ private fun AgentList(
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
-        if (notifyAsk != null) item(key = NOTIFY_ASK_KEY) { NotifyAskCard(notifyAsk, p) }
+        if (notifyAsk != null) item(key = Agents.notifyAskKey) { NotifyAskCard(notifyAsk, p) }
         if (stale) {
             item(key = Agents.bannerKey) {
                 // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
@@ -334,12 +336,13 @@ internal fun firstLetter(name: String): String {
 /** kosmos#10105: the notification ask's two answers. [allow] shows Android's own box; [notNow] hides the ask for good. */
 class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
 
-private const val NOTIFY_ASK_KEY = "notify-ask"
-
 /**
  * kosmos#10105: the one ask for notification permission, with the iPhone's words (AgentsView.notifyAsk, kosmos#9671).
- * The buttons sit side by side, or stacked at large text sizes so neither label is squeezed (the iPhone's review 1).
+ * The buttons sit side by side, wrap onto two lines when they do not fit (a narrow phone, a larger text size), and stack
+ * full width at the largest text sizes, so neither label is squeezed (the iPhone's review 1). A plain Row would give the
+ * second button only what the first left over.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotifyAskCard(ask: NotifyAsk, p: AgentsPalette) {
     val stacked = LocalDensity.current.fontScale >= 1.5f
@@ -366,7 +369,9 @@ private fun NotifyAskCard(ask: NotifyAsk, p: AgentsPalette) {
         if (stacked) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { allow(); notNow() }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { allow(); notNow() }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                allow(); notNow()
+            }
         }
     }
 }

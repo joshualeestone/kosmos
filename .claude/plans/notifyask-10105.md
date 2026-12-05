@@ -27,13 +27,18 @@ agents-8046 worktree during the CI-jump hold; not yet on origin).
   be closed unanswered. So `PushLogic.afterAsk` reads Android's rationale flag before and after the request: allowed,
   or refused in the box (the flag true after a first refusal, or true before a second), ends it; refused with the flag
   false both times (no box, or none answered) opens the app's notification settings, where the switch is.
+- For Josh's eyes as a design call, not a code fix: closing Android's very first box without answering (Back, or a tap
+  outside) also opens the notification settings, since Android reports it exactly as it reports no box. The person
+  pressed Turn on notifications, so the settings are where that leads; a reviewer read it as pushy for a first-time
+  user. The alternative is to do nothing on that path and accept that a refused-for-good phone's button does nothing.
 - Known gap, accepted: asked is kept before the box shows, so if the process dies with the box up, or a build closes
   its box unanswered while leaving the flag set, the card is gone and only Android's settings turn notifications on
   (as on the iPhone after any refusal). Rejected:
   keeping the card until a real answer, because a refused-for-good phone would then show a button that does nothing,
   every visit.
 - `AgentsScreen`: the card above the list, with the iPhone's words (kosmos#9671) and its two buttons, side by side or
-  stacked at large text sizes.
+  wrapping onto two lines when they do not fit (a 360dp phone at a larger text size), stacked full width at the largest.
+  `rationaleBefore` is kept across a recreation, so a rotation with the box up does not misread a second refusal.
 - Debug only: `src/debug` `AgentsFixtureActivity` draws the Agents list over fixed rows with the real ask, and with
   `--ez notice true` posts one test notice through `PushNotices.show`. It exists because the device check cannot sign
   in (no emulator sign-ins with the review account, Liu Kang m8113).
@@ -67,3 +72,5 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
 - Commit 16b24b923a: Gradle exit 0, 318 tests, 0 failures, 0 errors, 0 skipped; on the emulator, two refusals in the box
   open no settings, the third tap (no box) and Back on the box open Kosmos's notification settings, Allow grants, no
   crash (the steps are in the evidence README).
+- After the iteration 3 fixes: Gradle exit 0, 319 tests, 0 failures, 0 errors, 0 skipped; on a 360dp screen the buttons
+  sit side by side at the default text size and wrap at 1.3, no crash (shots in the evidence folder).

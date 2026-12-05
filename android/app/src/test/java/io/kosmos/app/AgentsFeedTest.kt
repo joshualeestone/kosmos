@@ -118,4 +118,12 @@ class AgentsFeedTest {
             assertNotEquals(s, Agents.bannerKey, Agents.rowKey(s))
         }
     }
+
+    // kosmos#10105: the notification ask's key is neither the banner's nor any session's row key.
+    @Test fun noSessionCanTakeTheNotificationAsksKey() {
+        assertNotEquals(Agents.bannerKey, Agents.notifyAskKey)
+        for (s in listOf("notifications", "ask:notifications", Agents.notifyAskKey, "", "x")) {
+            assertNotEquals(s, Agents.notifyAskKey, Agents.rowKey(s))
+        }
+    }
 }

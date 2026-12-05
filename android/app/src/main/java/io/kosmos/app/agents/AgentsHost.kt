@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -131,7 +132,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var dismissed by remember { mutableStateOf(store.dismissed) }
     var granted by remember { mutableStateOf(notificationsGranted(context)) }
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
-    var rationaleBefore by remember { mutableStateOf(false) }
+    // Saveable: the box can outlive a recreation (rotation, dark mode), and a reset false would misread a second refusal.
+    var rationaleBefore by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
