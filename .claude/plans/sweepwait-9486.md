@@ -1,0 +1,41 @@
+# sweepwait-9486: kosmos#9486 slice 4, the minute sweeps that still block on safeRoster()
+
+Slice 3 (statuspoll2-9486) left these sweeps on a blocking safeRoster() and said to rank them by the caller tally once
+it shipped, rather than convert about 25 call sites blind. The tally shipped.
+
+## Measured first (12-04 22:52 CST, this Mac's running board, ~/.local/share/kosmos/logs/board.log)
+The newest [loop-held] line: 5187 ms held, 4127 ms in blocking commands, load 66.75, by
+- server.js:32490, 1749 ms over 23 calls: the class-1 sweep (`roster: safeRoster()`, read in the running build's file)
+- connlost-heal.js:174, 836 ms over 23: the connection-lost sweep
+- runnerrestart.js:511, 764 ms over 22: the runner restart sweep
+All three are once-a-minute sweeps. This branch moves exactly these three.
+
+## In this branch
+1. Runner restart (engine/runnerrestart.js): roster() is awaited (pass and tick), and a new optional fresh() seam does
+   the just-before-restart check. The board passes sweepRosterWait() and safeRosterUnheld({ after: true }).
+2. Connection-lost heal (engine/connlost-heal.js): the tick accepts a promise roster and stays busy while it waits. A
+   reading that is not a list, a rejected one, and a throwing clock each skip that tick without leaving it busy. The
+   plain-array path is unchanged. The board passes sweepRosterWait().
+   The send reads safeRoster() when it types (the slice-3 rule: sends read fresh). Only a sending tick pays that, at
+   most MAX_NUDGES per outage, and it is fresher than before, when the send used the roster read before the network
+   probe.
+3. Class-1 (engine/class1-autohandle.js): the board awaits sweepRosterWait(). sweepOnce takes an optional fresh() and
+   plans an agent again from its fresh card before writing trust or restarting. It is handled only if that plan is
+   still trust-and-restart. A failed fresh read holds it and counts no attempt. fresh() is read at most once a sweep,
+   only when someone would be handled. The load-bearing live-execution gate and the brake are checked again after the
+   wait.
+
+## Tests
+Runner restart, connlost and class-1 each have engine tests for the new path. The class-1 tests use real fleet cards
+on both sides. Each guard was removed once in a copy (never the worktree) and its test went red. The server wiring is
+pinned by source in server.sweeproster-unheld-9486.test.js, and each pin was checked to fail on its revert. The #4588
+connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
+
+## Not in this branch, and why
+- The other minute sweeps on safeRoster() (unanswered sweep, room-hold flushes and digests, the limit queue,
+  auto-handoff, first-reply nudge, feedback nudge): they all send, and each needs its own "decide on the shared
+  reading, read fresh at the send". Next by the tally, which now names whoever is largest once these three are gone.
+- runnerupgrade's codexAgents(): every 30 minutes, not a minute sweep, and absent from the tally.
+- Weakest premise: one [loop-held] line ranks the callers. The 4242 lines today include older builds' line numbers, so
+  only the newest line was read against the running build's file. What would change this: a tally over more lines
+  from 0.8.47 that ranks something else first.
