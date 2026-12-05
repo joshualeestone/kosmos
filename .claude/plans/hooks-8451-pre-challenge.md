@@ -20,7 +20,7 @@ converged: true
 - [BLOCKER] PATH= pieces and cd targets were not mapped. FIXED.
 - [WARNING] /tmp read TEMP before TMP. FIXED.
 - [WARNING] Git's folder not found in Claude Code's order, nor from the settings env. FIXED.
-- [WARNING]  not resolved before the mounts. FIXED.
+- [WARNING] a .. segment not resolved before the mounts. FIXED.
 
 #### Iteration 2
 - [WARNING] relative paths after a POSIX cd resolved Windows-style. FIXED (posixCwds).
@@ -35,7 +35,7 @@ converged: true
 
 #### Iteration 4
 - [WARNING] a test line pinned the opposite of review 3. FIXED.
-- [WARNING]  from a drive root into Git's folder. STATED LIMIT (per-user Git only).
+- [WARNING] a .. from a drive root into Git's folder. STATED LIMIT (per-user Git only).
 - [NIT] the finder reads git.exe only. STATED.
 
 #### Iteration 5
