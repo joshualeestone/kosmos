@@ -18,13 +18,21 @@ ruling out the card's case (older work already covered it). So an agent marked i
 - install/kosmos and tools/windows/kosmos-cli.js: `--replaced-by` help says "another task, older or newer, covers it";
   `--not-run` adds "(withdrawn: never needed)".
 - engine/tasks.test.js: three assertions on the taught lines.
-- engine/tasks.js: `--not-run` on a task with only a built mark is still refused (it may have been built), but the
-  refusal now also names the way to "never run": take the mark off (`task built ... --clear`), then `--not-run`. Without
-  it the refusal pointed only at a plain close, which reads as done. A met check or a recorded run gets no such advice.
-- cli.task-8734.test.js: that refusal, the clear-then-not-run path, and the met-check case.
+- engine/tasks.js: `--not-run` on an open task refused only for a built mark now also names `--replaced-by <task-number>`
+  ("if another task covers it"). Before, the refusal pointed only at a plain close, which reads as done. The replaced path
+  works over any built mark (the agent's own, another agent's, the person's) and keeps the whole record. A met check, a
+  recorded run, or an already-closed task gets no such advice. Review first tried "clear the mark, then --not-run"; three
+  rounds each found another record that clearing erases (a landed commit, delivered files, check reports and notes, a
+  colleague's mark), so clearing is never advised.
+- cli.task-8734.test.js: the advice for an agent's and the person's mark, that following it closes as replaced, no advice
+  for a met check or a recorded run, and a closed task's refusal unchanged.
 
 ## Weakest premise
-That the reporting agent missed the states because nobody taught them, not because the board's task page lacks a way
+A task never needed that no other task covers, already marked built, still has no clean close: --not-run is refused
+and a plain close reads as done. After this change agents are taught not to mark such a task built, so that case should
+not arise; if it does, the person-side control (below) or a reasoned clear is the answer, not this refusal.
+
+Also: that the reporting agent missed the states because nobody taught them, not because the board's task page lacks a way
 for a PERSON to close a task as replaced or not run. The card's "on the task page" half is not touched here.
 
 ## Not done

@@ -263,23 +263,30 @@ test('#8734 item 3: the Windows CLI says the refusal in the board\'s words', asy
   assert.equal(isClosed(n), false);
 });
 
-/* kosmos#10147: a task marked built only because it turned out not to be needed has a way to "never run": the refusal
-   names taking the mark off first, and after that --not-run closes it as never run. A met check is real work, so its
-   refusal does not offer that way. */
-test('#10147: a built task refused never-run is told to take the mark off first, and then it closes as never run', async () => {
+/* kosmos#10147: a task marked built only because it turned out not to be needed has a way to close apart from done: a
+   refusal over a built mark alone names --replaced-by, which closes it as replaced and works over any built mark (the
+   agent's own, another agent's, the person's). A met check or a recorded run is real work: no such way is named. */
+test('#10147: a built task refused never-run is pointed at --replaced-by, and that closes it as replaced, not done', async () => {
   const close = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(pid)}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const built = newTask('Built but never needed');
-  assert.ok(tasks.setBuilt(pid, built, { by: 'mara' }).ok);
-  let r = await close(built, { notRun: true });
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error, new RegExp('if it was never needed, take the built mark off first \\(kosmos task built ' + pid + ' ' + built + ' --clear\\), then close it with --not-run'));
-  assert.equal(isClosed(built), false);
-  assert.ok(tasks.clearBuilt(pid, built, { by: 'mara' }).ok);
-  r = await close(built, { notRun: true });
-  assert.equal(r.status, 200, await r.text());
-  const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), built);
-  assert.equal(t.closedUnrun, true, 'cleared then closed --not-run is not recorded as never run');
-  // Built AND a met check, a recorded run or a landed commit: real work, so clearing (which wipes those) is not offered.
+  const cover = newTask('The older task that covers it');
+  const way = /was marked built, so it ran: it cannot be closed as never run\. Close it without --not-run if the work was done, or with --replaced-by <task-number> if another task covers it$/;
+  const agents = newTask('Built by an agent');
+  assert.ok(tasks.setBuilt(pid, agents, { by: 'mara', note: 'withdrawn: the older task covers it' }).ok);
+  const persons = newTask('Built by the person');
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === persons ? { ...x, builtAt: new Date().toISOString(), builtByPerson: true } : x)) }));
+  for (const n of [agents, persons]) {
+    let r = await close(n, { notRun: true });
+    assert.equal(r.status, 400);
+    const said = (await r.json()).error;
+    assert.match(said, way, said);
+    assert.doesNotMatch(said, /--clear/, said);
+    assert.equal(isClosed(n), false);
+    r = await close(n, { replacedBy: cover });
+    assert.equal(r.status, 200, await r.text());
+    const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), n);
+    assert.equal(t.replacedBy, cover, 'the way named did not close it as replaced');
+  }
+  // Built AND a met check, or built AND a recorded run: real work, so the refusal names no other way.
   const checked = newTask('Built, check met');
   tasks.setDoneWhen(pid, checked, ['the page loads']);
   tasks.setCheckResult(pid, checked, 1, true, 'it loads', { by: 'mara' });
@@ -288,41 +295,19 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   const ranBuilt = newTask('Built, ran');
   assert.ok(tasks.setBuilt(pid, ranBuilt, { by: 'mara' }).ok);
   projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === ranBuilt ? { ...x, lastRunAt: new Date().toISOString() } : x)) }));
-  const landedBuilt = newTask('Built, commit landed');
-  assert.ok(tasks.setBuilt(pid, landedBuilt, { by: 'mara' }).ok);
-  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === landedBuilt ? { ...x, landedCommit: 'b'.repeat(40) } : x)) }));
-  for (const n of [checked, ranBuilt, landedBuilt]) {
+  for (const n of [checked, ranBuilt]) {
     assert.ok(tasks.byNumber(projects.readAll().find((p) => p.id === pid), n).builtAt, 'the fixture is not built');
-    r = await close(n, { notRun: true });
+    const r = await close(n, { notRun: true });
     assert.equal(r.status, 400);
-    assert.doesNotMatch((await r.json()).error, /--clear/, 'task ' + n + ' should not be offered the clear-first way');
+    const said = (await r.json()).error;
+    assert.match(said, /Close it without --not-run$/, 'task ' + n + ' should name no other way: ' + said);
   }
-  // The person's own built mark: an agent cannot take it off, so it is not told to.
-  const theirs = newTask('Built by the person');
-  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === theirs ? { ...x, builtAt: new Date().toISOString(), builtByPerson: true } : x)) }));
-  r = await close(theirs, { notRun: true });
-  assert.equal(r.status, 400);
-  const said = (await r.json()).error;
-  assert.match(said, /was marked built, so it ran/, said);
-  assert.doesNotMatch(said, /--clear/, 'an agent should not be told to take off the person\'s mark');
-  assert.match(said, /the person marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it/, said);
-  // Another agent's mark (its note is theirs): the closer is pointed at its author, never at clearing it; its own: a clear.
-  const maras = newTask('Built by mara');
-  assert.ok(tasks.setBuilt(pid, maras, { by: 'mara' }).ok);
-  assert.equal(tasks.byNumber(projects.readAll().find((p) => p.id === pid), maras).builtBy, 'mara', 'the fixture mark has no author');
-  assert.throws(() => tasks.close(pid, maras, { notRun: true, closedBy: 'rex' }),
-    (e) => /mara marked it built, so ask them to take that mark off, or close it with --replaced-by/.test(e.message) && !/--clear/.test(e.message));
-  assert.throws(() => tasks.close(pid, maras, { notRun: true, closedBy: 'mara' }), /--clear\), then close it with --not-run/);
-  // A closed task is told it stays closed, never offered a clear, even with a built mark left on its record.
+  // A closed task is told only that it stays closed, even with a built mark left on its record.
   const shut = newTask('Closed with a mark left');
   tasks.close(pid, shut);
   projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === shut ? { ...x, builtAt: new Date().toISOString() } : x)) }));
-  r = await close(shut, { notRun: true });
+  const r = await close(shut, { notRun: true });
   assert.equal(r.status, 400);
   const shutSaid = (await r.json()).error;
   assert.match(shutSaid, /It stays closed as it is$/, shutSaid);
-  // And that way works: replaced by another task, not closed as done.
-  r = await close(theirs, { replacedBy: built });
-  assert.equal(r.status, 200, await r.text());
-  assert.equal(tasks.byNumber(projects.readAll().find((p) => p.id === pid), theirs).replacedBy, built);
 });

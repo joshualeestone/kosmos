@@ -1759,18 +1759,14 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (notRun) {
       const { met, ran, built } = ranOnRecord(t);   // kosmos#8736: the one "it ran" test, shared with the replaced path
       if (met || ran || built) {
+        /* kosmos#10147: a task refused only for a built mark may have been marked built because it was not needed, and
+           a plain close reads as done. --replaced-by closes it apart from done and keeps everything on its record (the
+           replaced path does not refuse a built mark), so that is the way named; clearing the mark is not, as it takes
+           the mark's note, files, landed commit and check reports with it. */
+        const replacedWay = !before && !met && !ran ? ' if the work was done, or with --replaced-by <task-number> if another task covers it' : '';
         throw new Error('task ' + t.number + (met ? ' has ' + (met === 1 ? 'a check' : met + ' checks') + ' reported met'
           : ran ? ' has a run recorded on it' : ' was marked built')
-          + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run'
-          // kosmos#10147: a built mark alone may be a task marked built only because it was not needed. A plain close reads
-          // as done, so the way to "never run" is named too; over the person's own mark, which an agent cannot take off,
-          // asking them or --replaced-by; the same over another agent's mark (its note is theirs). Not for a met check, a
-          // recorded run or a landed commit: clearing wipes those.
-          + (met || ran || !t.builtAt || (typeof t.landedCommit === 'string' && t.landedCommit !== '') ? ''
-            : t.builtByPerson === true ? ' if the work was done; if it was never needed, the person marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it'
-            : typeof t.builtBy === 'string' && typeof said.closedBy === 'string' && t.builtBy !== said.closedBy
-              ? ' if the work was done; if it was never needed, ' + t.builtBy + ' marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it'
-              : ' if the work was done; if it was never needed, take the built mark off first (kosmos task built ' + projectId + ' ' + t.number + ' --clear), then close it with --not-run')));   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
+          + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run') + replacedWay);   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
       }
     }
     if (notRun && t.closedAt) changed.closedAt = t.closedAt;   // kosmos#8301: as for replaced, marking a closed task keeps when it finished
