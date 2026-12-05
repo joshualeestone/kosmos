@@ -116,16 +116,22 @@ const MSGS_MAX = 500;
 const TRACE_MAX = 400;
 /* kosmos#10083: the most content block types kept for one event (a type each, never the text). */
 const TRACE_BLOCKS_MAX = 8;
+/* The largest trace file traceFor reads: 400 entries of a few hundred bytes each, with room to spare. */
+const TRACE_FILE_MAX = 512 * 1024;
 
 function traceDir() { return path.join(store.ROOT, 'win32-state'); }
-function tracePath(name) { return path.join(traceDir(), store.safeKey(name) + '.stall-trace.json'); }
+function tracePath(name) { return path.join(traceDir(), store.safeKey(name) + '.stalltrace'); }   // not .json: liveNames reads every .json here as an agent
 
 /** kosmos#10083: the stall trace the publisher last wrote for `name` (see publisher's writeTrace), or null. Shapes and
     times only: what the reader saw and decided, for the diagnostics file. Never throws. */
 function traceFor(name) {
   try {
-    const t = JSON.parse(fs.readFileSync(tracePath(name), 'utf8'));
-    return t && typeof t === 'object' && Array.isArray(t.entries) ? t : null;
+    const p = tracePath(name);
+    if (fs.statSync(p).size > TRACE_FILE_MAX) return null;   // review 1 W7: never more than the publisher writes
+    const t = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!t || typeof t !== 'object' || !Array.isArray(t.entries)) return null;
+    if (t.entries.length > TRACE_MAX) t.entries = t.entries.slice(-TRACE_MAX);
+    return t;
   } catch { return null; }
 }
 
@@ -804,7 +810,11 @@ function publisher(name, opts) {
       const p = tracePath(name);
       const tmp = p + '.' + process.pid + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(t));
-      fs.renameSync(tmp, p);
+      try { fs.renameSync(tmp, p); } catch {
+        /* Review 1 W2: a rename onto a file being read fails on Windows. The old trace is another report's, so it goes
+           rather than stand in for this one; one more try, and the temp file never stays. */
+        try { fs.rmSync(p, { force: true }); fs.renameSync(tmp, p); } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ } }
+      }
     } catch { /* the report stands without its trace */ }
   };
   const startDeadlineMs = Number.isFinite(o.startDeadlineMs) && o.startDeadlineMs > 0 ? o.startDeadlineMs : START_DEADLINE_MS;
@@ -852,23 +862,38 @@ function publisher(name, opts) {
       behind: waiting.filter((m) => m.behind === true).length,
       reported: waiting.filter((m) => m.reported === true).length,
       due: !!current.startDue,
+      // Review 1 W5: the rest of what the reader's next decision reads.
+      openCalls: current.open.size,
+      opened: current.opened === true,
+      told: current.toldPending === true || current.inToldTurn === true,
+      state: current.state,
     };
+  }
+  /* Review 1 W4: a run of the same shape that changes nothing the reader decided is one entry, with its count and its
+     last time, so a flood (rate limit readings, a subagent's tool calls) cannot push the window's first events out. */
+  function sameShape(a, b) {
+    const { at: _a, after: aa, n: _n, last: _l, ...ra } = a;
+    const { at: _b, after: ba, ...rb } = b;
+    return JSON.stringify(ra) === JSON.stringify(rb) && JSON.stringify(aa) === JSON.stringify(ba);
   }
   function note(shape) {
     try {
-      trace.push({ at: new Date(nowMs()).toISOString(), ...shape, after: readerFlags() });
+      const entry = { at: new Date(nowMs()).toISOString(), ...shape, after: readerFlags() };
+      const prev = trace[trace.length - 1];
+      if (prev && entry.kind !== 'wrote' && sameShape(prev, entry)) { prev.n = (prev.n || 1) + 1; prev.last = entry.at; return; }
+      trace.push(entry);
       if (trace.length > TRACE_MAX) { trace.splice(0, trace.length - TRACE_MAX); traceCut = true; }
     } catch { /* a trace is never what costs the card its state */ }
   }
-  function writeTraceFor(report) {
+  function traceWindow(report) {
     try {
       // From a second before the oldest message in the report (which may be an earlier, merged report's) to now.
       const from = Date.parse(report.since) - 1000;
-      const entries = trace.filter((x) => Date.parse(x.at) >= from);
+      const entries = trace.filter((x) => Date.parse(x.last || x.at) >= from).map((x) => ({ ...x }));
       const cut = traceCut && (!trace.length || Date.parse(trace[0].at) > from);
-      writeTrace({ made: new Date(nowMs()).toISOString(), pid: current.pid, since: report.since, count: report.count,
-        deadlineMs: startDeadlineMs, ...(cut ? { cut: true } : {}), entries });
-    } catch { /* the report stands without its trace */ }
+      return { made: new Date(nowMs()).toISOString(), pid: current.pid, since: report.since, count: report.count,
+        deadlineMs: startDeadlineMs, ...(cut ? { cut: true } : {}), entries };
+    } catch { return null; }
   }
   function armStart() {
     const due = { at: new Date(nowMs()).toISOString() };
@@ -1019,13 +1044,14 @@ function publisher(name, opts) {
     const since = [prev && prev.since, waiting.length ? waiting[0].since : null, due.at].filter((x) => typeof x === 'string').sort()[0];
     current.unstarted = { since, count, ...(prev && prev.lost ? { lost: true } : {}) };
     note({ kind: 'deadline' });
-    writeTraceFor(current.unstarted);   // kosmos#10083
+    const traceOut = traceWindow(current.unstarted);   // kosmos#10083: taken now, written after the report is out (review 1 W1)
     current.reportAt = nowMs();   // review 5: fresh messages in the report get a fresh hold, merged or not
     current.wroteAfterReport = false;   // review 2: the write that did not start is now in the report, not after it
     current.queued = 0;
     setState(IDLE);
     flush();
     try { onUnstarted({ since, count, lost: !!(prev && prev.lost) }); } catch { /* the record is on disk; the log line is extra */ }
+    if (traceOut) { try { writeTrace(traceOut); } catch { /* the report stands without its trace */ } }
   }
 
   return {
@@ -1045,6 +1071,7 @@ function publisher(name, opts) {
       }
       trace = []; traceCut = false;   // kosmos#10083: a trace is one process's
       current = { pid, sessionId, startedAt: new Date(nowMs()).toISOString(), state: IDLE, limit: null, auth: null, reachedModel: false, step: null, stepSince: null, queued: 0, open: new Map(), startDue: null, unstarted: null, reportAt: null, wroteAfterReport: false, opened: false, needsWrite: false, reportRan: false, clearArmedFor: null, msgs: [], mainTurnOpen: false, lastResultAt: null /* kosmos#9649: this process's own */, restarted: null };
+      note({ kind: 'started' });   // kosmos#10083 review 1 W5
       /* kosmos#8979: a restart the supervisor said it was making is this process's record until a turn ends well. */
       if (restartOnStop) { current.restarted = { at: restartOnStop.at || current.startedAt, why: restartOnStop.why }; restartOnStop = null; }
       /* kosmos#8951: messages the previous process took in and never ran are this agent's still: said on the new
@@ -1248,6 +1275,7 @@ function publisher(name, opts) {
     wroteUntracked() {
       if (!current || current.mainTurnOpen === true) return;
       current.toldPending = true;
+      note({ kind: 'told' });   // kosmos#10083 review 1 W5
     },
     /** A message reached the agent's stdin. */
     wrote() {
