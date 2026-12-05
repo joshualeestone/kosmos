@@ -70,14 +70,16 @@ class TextSizeLogicTest {
         assertFalse("the last position, not the cap", TextSizeLogic.showsCapNote(1f, 4))
         assertTrue("the cap", TextSizeLogic.showsCapNote(1.6f, 3))
         assertTrue("a phone already above the cap", TextSizeLogic.showsCapNote(2.2f, 4))
+        assertTrue("the last position, capped (1.5 x 1.375 = 2.06 draws 2.0, shown as 133%)", TextSizeLogic.showsCapNote(1.5f, 4))
+        assertEquals("133%", TextSizeLogic.shown(1.5f, 4))
         assertTrue(TextSizeLogic.showsCapNote(2.2f, 0))
     }
 
     @Test fun resetShowsAwayFromTheDefaultAndTalkBackSaysTheValue() {
         assertFalse(TextSizeLogic.showsReset(1))
         for (s in listOf(0, 2, 3, 4)) assertTrue("step $s", TextSizeLogic.showsReset(s))
-        assertEquals("Text size, 112.5 percent", TextSizeLogic.spoken(2))
-        assertEquals("Text size, 100 percent", TextSizeLogic.spoken(1))
+        assertEquals("Text size, 112.5 percent", TextSizeLogic.spokenShown(1f, 2))
+        assertEquals("Text size, 100 percent", TextSizeLogic.spokenShown(1f, 1))
     }
 
     @Test fun theCssNumberIsAPlainDecimalInAnyLocale() {
@@ -134,6 +136,17 @@ class TextSizeLogicTest {
         assertEquals("Text size, 137.5 percent", TextSizeLogic.spokenShown(1f, 4))
         assertEquals("above the cap a larger step draws the phone's own", "100%", TextSizeLogic.shown(2.2f, 3))
         assertEquals("smaller is never capped", "87.5%", TextSizeLogic.shown(2.2f, 0))
+    }
+
+    @Test fun aPxPageGetsTheFactorAsItsZoomEvenOnTheBoardsOrigin() {
+        val o = "https://login.kosmosplus.com"
+        assertEquals("a rem board page: the style carries it", 100, TextSizeLogic.zoomFor("https://login.kosmosplus.com/", o, 1.25))
+        assertEquals("an older Mac's px board, or the sign-in step", 125, TextSizeLogic.zoomFor("https://login.kosmosplus.com/", o, 1.25, remPage = false))
+        assertTrue(TextSizeLogic.isRemPage("true"))
+        assertFalse("the probe's answer for a page with no Text Size section", TextSizeLogic.isRemPage("false"))
+        assertFalse("no answer is not a rem page", TextSizeLogic.isRemPage(null))
+        assertTrue("the probe asks for the section 0.8.41 added", TextSizeLogic.remProbe.contains("getElementById('s-sec-text')"))
+        assertTrue("and the removal takes the app's own style element", TextSizeLogic.removeScript.contains("getElementById('kapp-textsize')"))
     }
 
     @Test fun theLabelGrowsWithTheSettingButStopsAtTheCap() {

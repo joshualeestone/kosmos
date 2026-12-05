@@ -123,8 +123,10 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     // The heading and the value grow with the setting, up to 1.35 times, so the label never wraps; the glyphs stay fixed.
     val grow = TextSizeLogic.labelScale(ts.factor).toFloat()
-    // After Reset the row it was on goes away: focus moves to the plus, as on the board (review 3), once the redrawn
-    // row has it on; at a phone scale where the plus stays off, to the minus (review 4).
+    // After Reset the row it was on goes away: keyboard focus moves to the plus, as on the board (review 3), once the
+    // redrawn row has it on; at a phone scale where the plus stays off, to the minus (review 4). Only with a keyboard
+    // or D-pad: in touch mode a clickable takes no focus (review 5). TalkBack hears the new value from the label's
+    // live region; its own focus is not moved.
     val plusFocus = remember { FocusRequester() }
     val minusFocus = remember { FocusRequester() }
     var focusAfterReset by remember { mutableStateOf(false) }
@@ -142,11 +144,12 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
         modifier = Modifier.fillMaxWidth().background(colors.surface).then(modifier).heightIn(max = most)
             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        // A fixed size, so the row under it, and its two buttons, stay at one place on screen at every step (Mona Lisa).
-        Text(
+        // The heading grows with the setting, inside a slot of its largest height, so the row under it and its two
+        // buttons stay at one place on screen at every step (Mona Lisa; review 5).
+        Box(modifier = Modifier.height((20 * TextSizeLogic.labelGrowsTo).dp), contentAlignment = Alignment.BottomStart) { Text(
             "Text size", style = MaterialTheme.typography.titleSmall, fontSize = fixedSp(14.dp * grow), lineHeight = fixedSp(20.dp * grow),
             color = colors.onSurfaceVariant, modifier = Modifier.semantics { heading() },
-        )
+        ) }
 
         // 1. The control row: a fixed height, the two buttons pinned to its ends.
         Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {

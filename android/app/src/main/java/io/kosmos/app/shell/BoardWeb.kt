@@ -137,30 +137,44 @@ class BoardTextSizeScript(
 ) {
     private var handler: ScriptHandler? = null
     private var applied: Double? = null
+    /** Whether the page shown now sizes its text in rem (the probe after load); assumed until it answers. */
+    private var remPage = true
 
-    /** Arms the size for every later load, and puts it on the page shown now (the style on the board's origin, the
-     *  zoom elsewhere). The same factor twice does nothing (the launch arms it, then the first effect run repeats it). */
+    /** Arms the size for every later load, and puts it on the page shown now (the style on a rem board page, the zoom
+     *  on any other). The same factor twice does nothing (the launch arms it, then the first effect run repeats it).
+     *  At the launch no page is shown yet, so the zoom is the factor until the board's load starts and sets 100. */
     fun apply(factor: Double) {
         if (applied == factor) return
         applied = factor
-        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor)
+        webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
         val script = TextSizeLogic.pageScript(factor)
         val origin = SignIn.pageOrigin(coordinatorOrigin)
         if (origin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             handler?.remove()
             handler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
         }
-        if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
+        if (remPage && TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
     }
 
-    /** A main-frame load starts: its zoom follows its origin (review 3). */
+    /** A main-frame load starts: its zoom follows its origin (review 3), as a rem page until the probe says otherwise. */
     fun started(url: String?, factor: Double) {
+        remPage = true
         webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor)
     }
 
-    /** After a page finishes: only a WebView with no document-start feature needs the size put on again (review 1). */
+    /** After a page on the board's origin finishes: ask whether it sizes its text in rem (review 5). If it does not
+     *  (an older Mac's board, the sign-in step), take the style off and let the zoom carry the factor. If it does and
+     *  the WebView has no document-start feature, put the style on now (review 1). */
     fun afterLoad(factor: Double) {
-        if (handler != null) return
-        if (TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)
+        if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) return
+        webView.evaluateJavascript(TextSizeLogic.remProbe) { answer ->
+            remPage = TextSizeLogic.isRemPage(answer)
+            if (!remPage) {
+                webView.evaluateJavascript(TextSizeLogic.removeScript, null)
+                webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage = false)
+            } else if (handler == null) {
+                webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)
+            }
+        }
     }
 }

@@ -77,15 +77,11 @@ object TextSizeLogic {
     /** Mona Lisa's second footer sentence: shown when the cap, not the last position, keeps the plus off, and on a
      *  phone already above the cap. */
     fun showsCapNote(phoneScale: Float, step: Int): Boolean =
-        phone(phoneScale) > largestTotal || (largerStep(phoneScale, step) == null && step(step) < steps.lastIndex)
+        phone(phoneScale) > largestTotal || (largerStep(phoneScale, step) == null && step(step) < steps.lastIndex) ||
+            shown(phoneScale, step) != labels[step(step)]   // the last position, capped: its odd number needs the reason
 
     const val footer = "Makes the text larger or smaller everywhere in Kosmos on this phone. It starts from your phone's own text size."
     const val capNote = "This is the largest size Kosmos can show for now."
-
-    fun label(step: Int): String = labels[step(step)]
-
-    /** What TalkBack says after a step: "Text size, 112.5 percent". */
-    fun spoken(step: Int): String = "Text size, " + labels[step(step)].substringBefore("%") + " percent"
 
     /** The label to show: the step's own, unless the cap draws less than it names, then the size actually drawn
      *  against the phone's own, as a whole percentage (review 4: at a phone scale of 1.8, "137.5%" drew 111%). */
@@ -95,7 +91,7 @@ object TextSizeLogic {
         return if (Math.abs(drawn - steps[s]) < 1e-9) labels[s] else Math.round(drawn * 100).toString() + "%"
     }
 
-    /** TalkBack's words for [shown]. */
+    /** TalkBack's words for [shown]: "Text size, 112.5 percent". */
     fun spokenShown(phoneScale: Float, step: Int): String =
         "Text size, " + shown(phoneScale, step).substringBefore("%") + " percent"
 
@@ -124,8 +120,15 @@ object TextSizeLogic {
      *  counted once), and the factor itself anywhere else (a Mac-hosted board page), which the style does not reach.
      *  Setting it, not leaving the default, counts the phone's scale exactly once whatever the WebView's default is
      *  (review 3: a zoom pinned at 100 everywhere would have dropped the phone's own size on those pages). */
-    fun zoomFor(pageUrl: String?, coordinatorOrigin: String, factor: Double): Int =
-        if (appliesTo(pageUrl, coordinatorOrigin)) 100 else Math.round(factor * 100).toInt()
+    fun zoomFor(pageUrl: String?, coordinatorOrigin: String, factor: Double, remPage: Boolean = true): Int =
+        if (remPage && appliesTo(pageUrl, coordinatorOrigin)) 100 else Math.round(factor * 100).toInt()
+
+    /** Review 5: the root rule reaches only a board that sizes its text in rem (0.8.41 and later, which also has the
+     *  board's own Text Size section). An older Mac's board, or another page on the origin (the sign-in step), is px:
+     *  there the style comes off and the zoom carries the factor, so the phone's own size is never lost. */
+    const val remProbe = "(function () { return !!document.getElementById('s-sec-text'); })()"
+    fun isRemPage(probeAnswer: String?): Boolean = probeAnswer?.trim() == "true"
+    const val removeScript = "(function () { var s = document.getElementById('kapp-textsize'); if (s) s.remove(); })()"
 
     /** The control's value label and heading grow with the setting up to this much, then stop, so the label never
      *  wraps (the iPhone caps it at xxxLarge, about 1.35 times; only the two glyphs are fixed, Mona Lisa on #9832). */

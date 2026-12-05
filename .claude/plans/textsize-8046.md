@@ -20,14 +20,19 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   key and meaning).
 
 ## Built
-- shell/TextSizeLogic.kt: pure (steps, factor, cap, dead-tap rule, cap note, labels, spoken value, page CSS and script,
-  origin check).
-- shell/TextSizePanel.kt: AppTextSize (root), TextSizePanel (Mona Lisa's order), the bubble at 13 on 18 in sp.
-- shell/BoardWeb.kt: BoardTextSizeScript, its own ScriptHandler, kept apart from BoardSessionScripts.
+- shell/TextSizeLogic.kt: pure (steps, factor, cap, dead-tap rule, cap note, shown label and spoken value, page CSS and
+  script, the rem probe, zoom per page, origin check).
+- shell/TextSizePanel.kt: AppTextSize (root, LinearDensity), TextSizePanel (Mona Lisa's order), the bubble at 13 on 18.
+- shell/BoardWeb.kt: BoardTextSizeScript, its own ScriptHandler (kept apart from BoardSessionScripts); the zoom per
+  main-frame start; after each board-origin load a probe for the rem board (0.8.41+): a px page gets the style taken
+  off and the factor as its zoom; a rem page with no document-start feature gets the style put on then.
+- BoardWebViewClient gains onMainFrameStarted (default no-op).
 - MainActivity.kt (shared with agents-8046 and attach-8046), only: AppTextSize around MaterialTheme in onCreate; in
-  BoardHost the factor and script state, Scaffold topBar on the Settings tab, textZoom = 100, the script armed in the
-  WebView factory and re-applied on main-frame finish (for WebViews with no document-start feature).
-- TextSizeLogicTest.kt: the logic, plus a guard that the board still has what the app copies and hides.
+  BoardHost the factor and script state, Scaffold topBar on the Settings tab, the script armed in the WebView factory,
+  onMainFrameStarted and onMainFrameFinished calling it.
+- Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest and BoardTextSizeScriptTest
+  (Robolectric: the saved step, the zoom lifecycle).
+- After Reset, keyboard focus moves to the plus (or the minus); TalkBack hears the value from the live region.
 
 ## Weakest part
 The panel takes the top of the Settings tab above a page that scrolls by itself. If Mona's review of the shots says it
