@@ -11913,13 +11913,15 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    star and dots never shrink, and a row with an unread bubble keeps the bubble's room on the right. */
 .myagents-list .lrow > .lname { padding-right: 0; }
 .myagents-list .lrow[data-has-msgs] > .lname { padding-right: 30px; }
-.myagents-list .lrow > .lname .astar { position: static; order: -1; flex: none; transform: none; width: 22px; height: 20px; margin-left: -4px; margin-right: -2px; }
+.myagents-list .lrow > .lname .astar { position: relative; top: auto; right: auto; order: -1; flex: none; transform: none; width: 26px; height: 20px; margin-inline: -6px -2px; }
+/* the star's touch area reaches past its box, as in the rail (::before is the #8705 burst, so ::after) */
+.myagents-list .lrow > .lname .astar::after { content: ''; position: absolute; inset: -12px -4px; }
 .myagents-list .lrow > .lname .lwork { display: inline-flex; flex: none; order: 1; align-self: center; height: 10px; }
 /* kosmos#10115 done-when 8 (Josh 12:50: the unfilled stars "almost look like a bright silver outline star"): an unfilled
    star is dimmed toward the ground so it reads as unselected, kept at 3:1 or more against the row (measured in the
    design shots); hover and keyboard focus bring it back to full ink. The gold star is unchanged. */
-/* Measured in the shots against the deepest green of a working row: light 74% is about 3.1:1 (66% was 2.7), dark 66%
-   is 3.1 to 3.4:1. */
+/* Measured in the shots against the deepest green of a working row: light 74% is 3.4:1 (66% was 2.7),
+   4.0:1 on a row not working; dark 66% is 3.1:1 and 3.4:1. The browser check holds every row at 3:1 or more. */
 .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 74%, var(--k-bg)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); } }
 :root[data-theme="dark"] .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }

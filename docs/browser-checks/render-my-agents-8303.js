@@ -297,6 +297,39 @@ const read = () => {
       ok(t + ' #10115 the unfilled star takes the --star-off token, not the muted ink', /color-mix/.test(row10115.token) && row10115.offColor === row10115.probe && row10115.offColor !== row10115.nameColor, JSON.stringify(row10115));
       ok(t + ' #10115 the filled star is still the bright gold', /^rgb/.test(row10115.onColor || '') && row10115.onColor !== row10115.offColor, JSON.stringify(row10115));
 
+      const contrast = await page.evaluate(() => {
+        // Done-when 8: every unfilled star at 3:1 or more against its own row (the row's wash composited over its ground).
+        const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return /^color\(srgb/.test(c) ? { r: m[0] * 255, g: m[1] * 255, b: m[2] * 255, a: m[3] === undefined ? 1 : m[3] } : { r: m[0], g: m[1], b: m[2], a: m[3] === undefined ? 1 : m[3] }; };
+        const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const over = (top, base) => ({ r: top.r * top.a + base.r * (1 - top.a), g: top.g * top.a + base.g * (1 - top.a), b: top.b * top.a + base.b * (1 - top.a), a: 1 });
+        const LAST0 = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context };
+        LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 };
+        paintMyAgents();
+        const out = [];
+        for (const row of document.querySelectorAll('#my-agents-list .lrow')) {
+          const star = row.querySelector('.astar:not(.on)'); if (!star) continue;
+          const cs = getComputedStyle(row);
+          let ground = rgb(cs.backgroundColor);
+          if (ground.a < 1) ground = over(ground, rgb(getComputedStyle(document.body).backgroundColor));
+          const wash = (cs.backgroundImage.match(/(rgba?|color)\([^)]*\)/) || [])[0];
+          const bg = wash ? over(rgb(wash), ground) : ground;
+          const fg = over(rgb(getComputedStyle(star).color), bg);
+          const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+          out.push({ agent: row.dataset.agent, working: row.classList.contains('working'), ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 });
+        }
+        LAST[0].running = LAST0.r; LAST[0].state = LAST0.s; LAST[0].context = LAST0.c;
+        paintMyAgents();
+        return out;
+      });
+      ok(t + ' #10115 PRECONDITION: a working row and a row not working were measured', contrast.some((c) => c.working) && contrast.some((c) => !c.working), JSON.stringify(contrast));
+      ok(t + ' #10115 every unfilled star is at 3:1 or more against its row', contrast.length > 0 && contrast.every((c) => c.ratio >= 3), JSON.stringify(contrast));
+      const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
+      const before = await star.evaluate((el) => getComputedStyle(el).color);
+      await star.hover();
+      const hovered = await star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove(); return { now: getComputedStyle(el).color, ink }; });
+      await page.mouse.move(0, 0);
+      ok(t + ' #10115 hovering an unfilled star brings back full ink', hovered.now === hovered.ink && before !== hovered.ink, JSON.stringify({ before, hovered }));
+
       const boardList = await page.evaluate(() => {
         // The board's own list row carries the same span; it must not show there.
         const d = document.createElement('div'); d.className = 'lrow working'; d.innerHTML = '<div class="lname"><b>x</b>' + LROW_WORK + '</div>';

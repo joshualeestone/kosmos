@@ -35,3 +35,11 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   phone and board control).
 
 ## Review rounds
+- Round 1 (sonnet, blind): no BLOCKER. W1 the static star moved the #8705 burst's sparks to the name cell: star is now
+  position: relative. W2 the star was 22px: back to 26px, plus a ::after touch area (::before is the burst). W3 the
+  check could pass with done-when 8 broken: it now measures every unfilled star against its own row (wash over ground)
+  in light and dark and requires 3:1, and hovers a star and requires full ink. Mutants: light at 40% (2 red, ratio
+  1.8), dark at 40% (2 red), no hover rule (4 red). NIT 1 comment numbers aligned; NIT 2 margin-inline; NIT 3 (dot
+  color in dark) left for the design reviewer.
+- 12-05 12:55 Josh asked for flat rows (edge to edge, no rounding, no gaps). Rounded since f19928ce65 (11-09, #8303).
+  Shots of both sets plus an 11-09 BEFORE are in the folder; the CSS waits for his pick.
