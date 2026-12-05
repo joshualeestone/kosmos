@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 10ca106d6762ae7d7acf514161ac497293e7660a44818be16284bbf8ebdb0667
+diff_hash: 617a15b48a95b9e87e121f0e25a62d25c0aef827952a8203b1b56a7a55dce8ae
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T15:12:09Z
@@ -185,3 +185,6 @@ None.
 
 
 **Re-hashed 12-05 14:37 after a TEST-ONLY change** (ios/KosmosUITests/RoomListUITests.swift): #9983's CI run 47555199800 showed, in its own screen recording, that the earlier-pages test flew past post 101 with fast swipes (now slow swipes, higher cap), and that the quick-posts test could not read a post that stayed on screen (its checks are unchanged; on that failure it now keeps the list's tree and the screen). No app code changed. Not reviewed by a blind round; run only on the hosted Mac.
+
+
+**Re-hashed 12-05 15:04 after a second TEST-ONLY change** (ios/KosmosUITests/RoomQuickSendsUITests.swift): the first time an agent's words read left of where they started, the quick-sends test keeps the screen, the element read (label and frame) and the tree. Its check is unchanged. Type-checked with the other UI tests against the simulator SDK; unrun. No app code changed.
