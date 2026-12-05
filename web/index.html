@@ -17021,7 +17021,10 @@ window.kosmosMeasureScrollbarWidth();
           box-shadow:0 8px 24px rgba(0,0,0,.10),inset 0 1px 0 rgba(255,255,255,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
         .s7-tapp{width:34px;height:34px;border-radius:8px;background:linear-gradient(160deg,#d5d3ce,#a9a7a2);
           box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.12)}
-        .s7-tapp.s7-tk{background:transparent;box-shadow:0 3px 10px rgba(0,0,0,.28);display:grid;place-items:center;position:relative;z-index:2}
+        /* kosmos#10010: a light shadow. The running mark hangs 2 to 6px under this tile, inside its shadow; the old 0 3px 10px
+           .28 darkened the ground there to about 199 grey and held the light mark to about 2.5:1. A Windows taskbar icon has
+           no drop shadow of its own, so a small one still lifts the tile without sitting under the mark. */
+        .s7-tapp.s7-tk{background:transparent;box-shadow:0 1px 3px rgba(0,0,0,.2);display:grid;place-items:center;position:relative;z-index:2}
         /* kosmos#10010: #firstrun is in the selector because #firstrun .fc-k (42px, the header icon) outranks a
            class-only rule: the icon spilled out of its 34px tile and the running mark was drawn over it, gold on gold. */
         #firstrun .s7-tapp.s7-tk .fc-k{width:34px;height:34px;flex:0 0 34px;border-radius:8px;display:block}
