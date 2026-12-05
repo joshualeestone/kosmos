@@ -215,7 +215,9 @@ test('#570 a live session with NO USABLE PID is an unknown, not a miss', () => {
 
   const r = win32stop.end('pigeonpete');
   assert.equal(r.ok, false);
-  assert.match(r.because, /could not check/);
+  // kosmos#10029: the list WAS read and it is running, so it is not "could not check" (that is an unread list).
+  assert.equal(r.noPid, true);
+  assert.match(r.because, /^it is running, but we could not find which program it is$/);
   assert.deepEqual(kills, [], 'and we do not shell a kill at "undefined"');
 });
 

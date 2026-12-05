@@ -948,13 +948,18 @@ function sessionOps(platform, tmuxBin) {
        clear answer), so the answer says it MAY still be. `begin` resets both before every close, failing toward
        "may" until `keep` reads a result: a close that throws (caught by the caller's step) never reads as "is still".
        A caller that reuses one sessionOps (worldstarts.js) therefore never reads an earlier agent's reason. */
-    const ops = { win32: true, because: null, unsure: false };
-    const begin = () => { ops.because = null; ops.unsure = true; };
+    /* kosmos#10029: `unread`: the list of running agents could not be read, so no close was even tried. */
+    /* `mayHaveClosed`: taskkill may have landed (no clear answer, or only part of its tree refused), so a restart
+       cannot say "Nothing was changed". True from `begin` until `keep` reads a result, so a close that throws says so. */
+    const ops = { win32: true, because: null, unsure: false, unread: false, mayHaveClosed: false };
+    const begin = () => { ops.because = null; ops.unsure = true; ops.unread = false; ops.mayHaveClosed = true; };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
       ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true || r.childRefused === true || r.ownPid === true);
+      ops.unread = failed && r.unknown === true;
+      ops.mayHaveClosed = failed && (r.taskkillUnclear === true || r.childRefused === true);
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
-        : r.ownPid || r.unknown ? r.because   // win32stop's own sentences, written for a person
+        : r.ownPid || r.unknown || r.noPid ? r.because   // win32stop's own sentences, written for a person
         : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
         : r.childRefused ? 'Windows would not let us close part of it'
         : r.taskkillUnclear ? 'we asked Windows to close it and did not get a clear answer'
@@ -2006,7 +2011,9 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
       return {
         outcome: OUTCOME.PARTIAL,
         // kosmos#7451: why, when the platform said (Windows); the Mac's tmux close gives no reason and reads as before.
-        because: `${didToJob} we could not shut it down, so it ${sops.unsure ? 'may still be' : 'is still'} going. ${closeWhy(sops)}`
+        // kosmos#10029: when the list could not be read, no close was tried, so it does not say "could not shut it down".
+        because: (sops.unread ? `${didToJob} we could not check what is running on this computer, so it may still be going. `
+          : `${didToJob} we could not shut it down, so it ${sops.unsure ? 'may still be' : 'is still'} going. ${closeWhy(sops)}`)
           + recordAndSay(false),
         steps,
       };
@@ -2495,6 +2502,7 @@ function restore(name, opts) {
 /* #7470: the restart's own "nothing changed" sentence, one spelling, so a caller that saved something before
    restarting (a provider or model switch) can leave it out: there, something WAS changed. */
 const RESTART_CHANGED_NOTHING = 'Nothing was changed.';
+const RESTART_MAY_HAVE_CLOSED = 'If it did close, it starts again by itself; if it still has the older instructions after that, restart it again.';   // kosmos#10029
 /**
  * Start an agent's session over, so it reads its instructions again.
  *
@@ -2667,8 +2675,11 @@ function* restartSteps(name, cause, platform, startIfDead) {
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
-      because: `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`   // kosmos#7451
-        + RESTART_CHANGED_NOTHING,
+      because: (sops.unread ? `we could not check what is running on this computer, so ${shown} may still be running the older instructions. `
+        : `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`)   // kosmos#7451
+        /* kosmos#10029: when the close may have landed, and the supervisor then starts a fresh session by itself (the
+           mechanism a restart rests on), so "Nothing was changed" could be false. switchRestartWhy keeps this tail. */
+        + (sops.mayHaveClosed ? RESTART_MAY_HAVE_CLOSED : RESTART_CHANGED_NOTHING),
     };
   }
 
@@ -3050,6 +3061,7 @@ module.exports = {
   reapplyRemovedDisables,
   reapplyAtBoardStart,
   RESTART_CHANGED_NOTHING,   // #7470
+  RESTART_MAY_HAVE_CLOSED,   // kosmos#10029
   closeWhy,   // kosmos#7451, tests
   plan,
   resolve,   // #8109: the same, saying when two or more agents answer to the name

@@ -779,8 +779,9 @@ test('kosmos#7451: a removal that could not read what is running says it MAY sti
   try {
     const out = remove.remove(name, { platform: 'win32' });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /we could not shut it down, so it may still be going\. We could not check what is running on this computer\. /);
-    assert.doesNotMatch(out.because, /is still going/);
+    // kosmos#10029: no close was tried, so it does not say "could not shut it down".
+    assert.match(out.because, /^we stopped winunknown from starting again, but we could not check what is running on this computer, so it may still be going\. You can put it back/);
+    assert.doesNotMatch(out.because, /is still going|shut it down/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
@@ -799,7 +800,8 @@ test('kosmos#7451: an async restart that could not read what is running says it 
   try {
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
-    assert.match(out.because, /so it may still be running the older instructions\. We could not check what is running on this computer\. /);
+    // kosmos#10029: no close was tried, so it does not say "could not close", and "Nothing was changed" is true.
+    assert.match(out.because, /^we could not check what is running on this computer, so winrsunknown may still be running the older instructions\. Nothing was changed\./);
   } finally {
     stop.setOwnPids(null);
     reset(name);
@@ -898,6 +900,67 @@ test('kosmos#7451: with /T, our pid already gone beside a child refused is part 
     const out = remove.remove(name, { platform: 'win32' });
     assert.match(out.because, /so it may still be going\. Windows would not let us close part of it\. /);
     assert.doesNotMatch(out.because, /is still going|would not let us close it\b/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+/* kosmos#10029: the restart's closing words follow what we know about the close. */
+test('kosmos#10029: an async restart whose taskkill gave no clear answer does not say "Nothing was changed"', async () => {
+  const name = 'winrsmay';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: null, stdout: '', stderr: 'it did not answer within its time limit' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_MAY_HAVE_CLOSED), out.because);
+    assert.doesNotMatch(out.because, /Nothing was changed/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029 control: a refused own-pid restart closed nothing, so it still says "Nothing was changed"', async () => {
+  const name = 'winrsown2';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => [4242]);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_CHANGED_NOTHING), out.because);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: a running agent with no usable pid says it is running, not that the list was unread', () => {
+  const name = 'winnopid';
+  recordRemote();
+  boardShowsLive(name);
+  stop.setLive(() => new Map([[name, { sessionId: 's', pid: undefined, status: 'busy' }]]));
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /we could not shut it down, so it is still going\. It is running, but we could not find which program it is\. /);
+    assert.doesNotMatch(out.because, /could not check/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
