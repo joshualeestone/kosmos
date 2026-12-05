@@ -2502,7 +2502,11 @@ function restore(name, opts) {
 /* #7470: the restart's own "nothing changed" sentence, one spelling, so a caller that saved something before
    restarting (a provider or model switch) can leave it out: there, something WAS changed. */
 const RESTART_CHANGED_NOTHING = 'Nothing was changed.';
-const RESTART_MAY_HAVE_CLOSED = 'If it did close, it starts again by itself; if it still has the older instructions after that, restart it again.';   // kosmos#10029
+/* kosmos#10029: said in place of RESTART_CHANGED_NOTHING when the close may have landed. It promises nothing about what
+   happens next, on purpose: a claude agent's supervisor resumes the same session with the command line it started with,
+   and a codex agent's recorded pid IS its supervisor, which nothing restarts until the next logon or board start
+   (win32live.js, win32supervisor.js). Restart starts a stopped agent too, so pressing it again is right in every case. */
+const RESTART_MAY_HAVE_CLOSED = 'It may have closed anyway, so restart it again in a moment to be sure it is running.';
 /**
  * Start an agent's session over, so it reads its instructions again.
  *
@@ -2677,8 +2681,8 @@ function* restartSteps(name, cause, platform, startIfDead) {
       steps,
       because: (sops.unread ? `we could not check what is running on this computer, so ${shown} may still be running the older instructions. `
         : `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`)   // kosmos#7451
-        /* kosmos#10029: when the close may have landed, and the supervisor then starts a fresh session by itself (the
-           mechanism a restart rests on), so "Nothing was changed" could be false. switchRestartWhy keeps this tail. */
+        /* kosmos#10029: when the close may have landed, "Nothing was changed" could be false: the agent may be stopped
+           (and not restarted, for a codex agent) or resumed on its old command line. switchRestartWhy keeps this tail. */
         + (sops.mayHaveClosed ? RESTART_MAY_HAVE_CLOSED : RESTART_CHANGED_NOTHING),
     };
   }
