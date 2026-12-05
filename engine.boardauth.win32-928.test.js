@@ -80,9 +80,13 @@ test('relay#928: a Windows-run test that builds its board environment by hand pa
     const startsBoard = /spawn\w*\([^)]*server\.js/.test(flat(t)) || /\[[^\]]*server\.js'\)?\]/.test(t);
     if (!startsBoard || !/AGENT_WORKFORCE_TMUX_BIN\s*:/.test(t)) continue;
     if (/\.\.\.process\.env|\.\.\.env\b|Object\.assign\(\{\}, process\.env/.test(t)) continue;
-    handBuilt.push([path.relative(__dirname, p), t.includes(boardauth.TEST_TOKEN_OFF)]);
+    handBuilt.push([path.relative(__dirname, p).split(path.sep).join('/'), new RegExp(boardauth.TEST_TOKEN_OFF + "\\s*:\\s*'1'").test(t)]);
   }
-  assert.ok(handBuilt.length >= 2, 'the scan must find the files it was written for: ' + JSON.stringify(handBuilt));
+  // The scanner's own control: the two files round 2 found must be among what it sees (if one is refactored to spread
+  // process.env, take it off this list).
+  for (const known of ['server.asbrow-4405.test.js', 'server.guide-on-connect-3660.test.js']) {
+    assert.ok(handBuilt.some(([f]) => f === known), 'the scan no longer sees ' + known + ': ' + JSON.stringify(handBuilt));
+  }
   const missing = handBuilt.filter(([, has]) => !has).map(([f]) => f);
   assert.deepEqual(missing, [], 'these Windows-run tests start a sandboxed board with a hand-built env and no ' + boardauth.TEST_TOKEN_OFF);
 });
