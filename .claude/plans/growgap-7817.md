@@ -19,7 +19,8 @@ not asked.
 2. After the send: the sent message is 12 lines, taller than the space between the bar and the box, so its top is under
    the bar by design. Asked instead: its bottom on screen, just above the box (no more than 90 pt between). Measured
    12-05 on the UIKit arm: 62 pt, the same as before the send, so the list keeps its usual space under the newest; 90
-   allows a line's change in that space without letting the message slide a line behind the box. The working row's
+   allows a line's change in that space without letting the message slide a line behind the box; a working row drawn
+   between them adds its own height; the 90 is asked on the UIKit arm only. The working row's
    frame is printed beside it (an earlier version of this plan assumed the row sat in that gap; the equal 62s say not). A whole-message check for a message that fits was dropped: on the 17e 12 lines never fit, so it
    could never run.
 
