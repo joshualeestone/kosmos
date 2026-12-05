@@ -14,9 +14,12 @@ The two cards then get the pictures for Josh; they close on his look, not on thi
 
 - ios/KosmosUITests/DesignShotsUITests.swift: two checks, UIKit arm only. Each asserts only that the screen it
   photographs is the one named (the send settled and the box emptied; the file's card is on screen and its spoken
-  value is "Opening"), and that a picture named light or dark is on that side by its mean brightness. Light and dark
-  come from the board's own theme at launch (-kosmos.boardTheme), the way FailureScreensUITests does it: the
-  simulator's own appearance switch changed nothing on CI (review 1).
+  value is "Opening"), and that a picture named light or dark is on that side by the mean brightness of its top half.
+  Light and dark come from the board's own theme at launch (-kosmos.boardTheme); the simulator's own appearance
+  switch changed nothing on CI (review 1).
+- ios/Kosmos/ContentView.swift (Debug only): a sample launch applies the stored theme when the app's view appears.
+  Without it the theme is applied only when a web board is made, and a sample launch makes none (review 2), so
+  both dark pictures would have been light and the job red.
 - ios/tools/export-design-shots.sh: copies the screenshots kept under a name starting "design-shot-" out of a result
   bundle. Exits 0 with none; 1 only when the bundle or the tool cannot be read.
 - ios/tools/ui-sample.sh: UI_SAMPLE_SHOTS=<folder> runs that after the run, whatever the verdict, and never changes
@@ -44,7 +47,11 @@ The two cards then get the pictures for Josh; they close on his look, not on thi
 
 - That the first file card of Cleo's chat is on screen when the chat opens (a row off screen does not exist on this
   list); the check fails with that reason if not.
-- The brightness limits (under 0.4 for dark, over 0.6 for light) are my estimate, not measured on these screens.
+- That the theme applied at appear reaches the chat and the room (it sets every window's appearance, as the board's
+  own message does), and what the keyboard's own appearance is.
+- The brightness limits (under 0.4 for dark, over 0.6 for light): review 2 worked them out from the app's colours
+  as about 0.03 to 0.08 dark and 0.93 to 0.97 light with no keyboard in the part read. Not measured.
+- A failed check is tried once more by the runner, so a failed run's pictures also come out with -2 names.
 
 - That either check passes on a simulator, and that the pictures show what the names say. The first CI run is that
   check; I read the four pictures before giving them to anyone.

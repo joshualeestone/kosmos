@@ -9,10 +9,11 @@ import XCTest
 final class DesignShotsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    // Each pass launches with the board's own theme set (-kosmos.boardTheme, applied to every window at start), as
-    // FailureScreensUITests does: XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named
-    // "dark" that came out light would mislead whoever looks at it. So the kept picture is also read: its mean
-    // brightness must be on the side its name says, or the check fails and says which.
+    // Each pass launches with the board's own theme set (-kosmos.boardTheme). A sample launch draws no web board, so
+    // ContentView applies the stored theme itself when it appears (a Debug build, sample launches only).
+    // XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named "dark" that came out light
+    // would mislead whoever looks at it. So the kept picture is also read: the mean brightness of its top half (above
+    // any keyboard, whose own appearance is the system's to choose) must be on the side its name says.
     private func launch(_ env: [String: String], dark: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-kosmos.boardTheme", dark ? "dark" : "light"]
@@ -23,15 +24,21 @@ final class DesignShotsUITests: XCTestCase {
         return app
     }
 
-    /// The whole picture's mean brightness, 0 (black) to 1 (white), read through a 1x1 sRGB bitmap.
+    /// The mean brightness of the picture's top half, 0 (black) to 1 (white): drawn into a 16 by 16 sRGB bitmap and
+    /// averaged here, so no single pixel stands for the screen.
     private func brightness(_ image: UIImage) -> CGFloat? {
-        guard let cg = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        var px = [UInt8](repeating: 0, count: 4)
-        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+        guard let whole = image.cgImage, whole.height >= 2,
+              let cg = whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: whole.height / 2)),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let n = 16
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.interpolationQuality = .medium
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return (0.2126 * CGFloat(px[0]) + 0.7152 * CGFloat(px[1]) + 0.0722 * CGFloat(px[2])) / 255
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var sum: CGFloat = 0
+        for i in 0..<(n * n) { sum += 0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2]) }
+        return sum / CGFloat(n * n) / 255
     }
 
     private func keep(_ app: XCUIApplication, _ name: String, dark: Bool) {
