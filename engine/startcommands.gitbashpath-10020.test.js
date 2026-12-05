@@ -1,13 +1,15 @@
 'use strict';
 require('../test-support/tmpscope');
 /**
- * kosmos#10020: on Windows, Claude Code runs every hook in the bash CLAUDE_CODE_GIT_BASH_PATH names when a settings env
- * sets it. Before this, the start-time guard named neither that program nor what it loads, so a value pointing into a
+ * kosmos#10020: on Windows, Claude Code runs every hook (and each start's login shell) in the bash CLAUDE_CODE_GIT_BASH_PATH
+ * names when a settings env sets it. Before this, the start-time guard said nothing about it, so a value pointing into a
  * folder the agent can write let the agent replace the shell every hook runs in.
  *
- * Measured on the Windows box (12-05): Git for Windows' bin\bash.exe is a 47 KB launcher that starts ..\usr\bin\bash.exe,
- * which loads msys-2.0.dll (and other msys-*.dll) from usr\bin. Windows environment names are case-blind, and Node's
- * process.env reads claude_code_git_bash_path as CLAUDE_CODE_GIT_BASH_PATH.
+ * Measured on the Windows box (12-05, review 1 of the fix): a bash install runs much more than its own file, all from its
+ * own folder: the launcher's usr\bin\bash.exe, msys-2.0.dll, a non-KnownDLL Windows DLL (CRYPTBASE.DLL) placed beside it,
+ * the login shell's etc\profile and profile.d, mingw64\bin first on PATH, Cygwin's cyg*.dll. So an install outside the
+ * folders a standard account cannot write is reported (the guard then says it is not whole); one under Program Files or
+ * Windows needs nothing. Any spelling of the key counts (Windows environment names are case-blind).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,25 +18,27 @@ const os = require('node:os');
 const nodePath = require('node:path');
 const sc = require('./startcommands');
 
-const none = () => { throw Object.assign(new Error('no folder'), { code: 'ENOENT' }); };
+const ENV = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', SystemRoot: 'C:\\Windows' };
+const asIs = (p) => p;
+const un = (v, env = ENV) => sc.gitBashUnprotected(v, env, asIs);
 
-test('kosmos#10020: the launcher, the bash it starts, sh, and the msys runtime are all named', () => {
-  const got = sc.gitBashProgramFiles('D:\\PortableGit\\bin\\bash.exe', none);
-  for (const want of ['D:\\PortableGit\\bin\\bash.exe', 'D:\\PortableGit\\usr\\bin\\bash.exe', 'D:\\PortableGit\\usr\\bin\\sh.exe', 'D:\\PortableGit\\usr\\bin\\msys-2.0.dll']) {
-    assert.ok(got.includes(want), want + ' is not named: ' + JSON.stringify(got));
-  }
+test('kosmos#10020: a bash under Program Files, Program Files (x86) or Windows is protected; any other is not', () => {
+  assert.equal(un('C:\\Program Files\\Git\\bin\\bash.exe'), null);
+  assert.equal(un('C:\\Program Files\\Git\\usr\\bin\\bash.exe'), null);
+  assert.equal(un('C:\\program files (x86)\\Git\\bin\\sh.exe'), null, 'case');
+  assert.equal(un('C:\\Windows\\System32\\bash.exe'), null);
+  assert.equal(un('D:\\PortableGit\\bin\\bash.exe'), 'D:\\PortableGit');
+  assert.equal(un('D:\\PortableGit\\usr\\bin\\bash.exe'), 'D:\\PortableGit', 'usr\\bin names the same install');
+  assert.equal(un('C:\\msys64\\usr\\bin\\bash.exe'), 'C:\\msys64');
+  assert.equal(un('C:\\cygwin64\\bin\\bash.exe'), 'C:\\cygwin64');
+  // Not fooled by a name that only starts like a protected folder.
+  assert.equal(un('C:\\Program Files Evil\\Git\\bin\\bash.exe'), 'C:\\Program Files Evil\\Git');
+  // A relative value: Claude Code ignores it, nothing to say.
+  assert.equal(un('bin\\bash.exe'), null);
 });
 
-test('kosmos#10020: a value naming usr\\bin\\bash.exe directly names the runtime beside it; every msys-*.dll listed there is named', () => {
-  const got = sc.gitBashProgramFiles('D:\\G\\usr\\bin\\bash.exe', () => ['bash.exe', 'msys-2.0.dll', 'msys-readline7.dll', 'MSYS-intl-8.DLL', 'other.dll']);
-  assert.ok(got.includes('D:\\G\\usr\\bin\\msys-readline7.dll') && got.includes('D:\\G\\usr\\bin\\MSYS-intl-8.DLL'), JSON.stringify(got));
-  assert.ok(!got.some((f) => /other\.dll$/i.test(f)), 'a dll that is not msys runtime was named');
-  assert.equal(got.filter((f) => /msys-2\.0\.dll$/i.test(f)).length, 1, 'msys-2.0.dll named twice');
-});
-
-test('kosmos#10020 (control): a relative value names nothing (Claude Code uses only an absolute one)', () => {
-  assert.deepEqual(sc.gitBashProgramFiles('bin\\bash.exe', none), []);
-  assert.deepEqual(sc.gitBashProgramFiles('', none), []);
+test('kosmos#10020: a protected folder named only through the environment counts (another system drive)', () => {
+  assert.equal(un('E:\\Apps\\Git\\bin\\bash.exe', { ProgramFiles: 'E:\\Apps' }), null);
 });
 
 /* ---- through startCommandScripts, on Windows -------------------------------------------------------------- */
@@ -44,24 +48,26 @@ function scan(env) {
   const home = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10020-home-'));
   try {
     fs.mkdirSync(nodePath.join(agent, '.claude'), { recursive: true });
-    const settings = env ? { env: env(agent) } : {};
-    fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.json'), JSON.stringify(settings));
+    fs.writeFileSync(nodePath.join(agent, '.claude', 'settings.json'), JSON.stringify(env ? { env: env(agent) } : {}));
     const r = sc.startCommandScripts(agent, { homes: [home], home, platform: 'win32' });
-    return { agent, files: r.files.map((f) => f.toLowerCase()), unsafe: r.unsafe };
+    return { agent, unsafe: r.unsafe };
   } finally { fs.rmSync(agent, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
 }
+const says = (r) => r.unsafe.some((u) => /the bash every hook runs in .* cannot protect/i.test(u));
 
-test('kosmos#10020: a settings env value in any spelling has its bash, the bash it starts and its runtime named, before they exist', WIN_ONLY, () => {
+test('kosmos#10020: a settings env bash in a folder the agent could write is reported, in any spelling of the key, before it exists', WIN_ONLY, () => {
   for (const key of ['CLAUDE_CODE_GIT_BASH_PATH', 'claude_code_git_bash_path', 'Claude_Code_Git_Bash_Path']) {
     const r = scan((agent) => ({ [key]: nodePath.join(agent, 'PortableGit', 'bin', 'bash.exe') }));
-    for (const rel of [['bin', 'bash.exe'], ['usr', 'bin', 'bash.exe'], ['usr', 'bin', 'msys-2.0.dll']]) {
-      const want = nodePath.join(r.agent, 'PortableGit', ...rel).toLowerCase();
-      assert.ok(r.files.includes(want), key + ': ' + want + ' is not named: ' + JSON.stringify(r.files.filter((f) => /portablegit/.test(f))));
-    }
+    assert.ok(says(r), key + ': not reported: ' + JSON.stringify(r.unsafe));
   }
 });
 
-test('kosmos#10020 (control): with no such value, no Git Bash file is named', WIN_ONLY, () => {
-  const r = scan(null);
-  assert.ok(!r.files.some((f) => /msys-2\.0\.dll$|\\usr\\bin\\bash\.exe$/.test(f)), JSON.stringify(r.files));
+test('kosmos#10020: a value that is not a plain path is reported', WIN_ONLY, () => {
+  const r = scan(() => ({ CLAUDE_CODE_GIT_BASH_PATH: ['C:\\agent\\PG\\bin\\bash.exe'] }));
+  assert.ok(r.unsafe.some((u) => /CLAUDE_CODE_GIT_BASH_PATH \(not a plain path/.test(u)), JSON.stringify(r.unsafe));
+});
+
+test('kosmos#10020 (controls): a Program Files Git, and no value at all, say nothing', WIN_ONLY, () => {
+  assert.ok(!says(scan(() => ({ CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe' }))));
+  assert.ok(!says(scan(null)));
 });

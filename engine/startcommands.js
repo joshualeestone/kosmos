@@ -383,25 +383,26 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   }
   return null;
 }
-/* kosmos#10020: the files the bash a CLAUDE_CODE_GIT_BASH_PATH value names really runs, on Windows. Git for Windows'
-   <git>\bin\bash.exe (and sh.exe) is a small launcher that starts <git>\usr\bin\bash.exe, which loads msys-2.0.dll and
-   other msys-*.dll from that same folder (measured on the Windows box: bin\bash.exe is 47 KB and names
-   "..\usr\bin\bash.exe"; usr\bin holds bash.exe and msys-2.0.dll). So: the value itself, the usr\bin bash and sh, and
-   every msys-*.dll there (msys-2.0.dll when the folder cannot be listed, say because it does not exist yet). Claude Code
-   uses only an absolute value, so a relative one names nothing here. `readdir` and the platform's path rules are fixed
-   to Windows; `readdir` is a seam. */
-function gitBashProgramFiles(v, readdir = (d) => fs.readdirSync(d)) {
+/* kosmos#10020: can the guard protect the bash a CLAUDE_CODE_GIT_BASH_PATH value names, on Windows? A bash install runs
+   far more than its own file at every hook and every start, all from inside its own folder (measured on the Windows box,
+   review 1): Git's bin\bash.exe launcher starts usr\bin\bash.exe, which loads msys-2.0.dll beside it and even a Windows
+   DLL that is not a KnownDLL (CRYPTBASE.DLL) from that folder first; the login shell Claude Code runs at each start reads
+   <root>\etc\profile, etc\profile.d\*.sh and etc\bash.bashrc; the launcher puts <root>\mingw64\bin and usr\bin first on
+   PATH; Cygwin loads cyg*.dll from its own bin. None of that can be named file by file. So an install the agent cannot
+   write (under Program Files, Program Files (x86) or Windows, where a standard non-admin account cannot write) needs no
+   names, and any other is reported as one the guard cannot cover: the caller says it is not whole (fail closed).
+   Returns null when protected (or a relative value, which Claude Code ignores), else the sentence's folder. `env` and
+   `real` are seams. */
+function gitBashUnprotected(v, env = process.env, real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } }) {
   const w = path.win32;
-  if (typeof v !== 'string' || !w.isAbsolute(v)) return [];
-  const bash = w.normalize(v);
-  const dir = w.dirname(bash);
-  const usrBin = /[\\/]usr[\\/]bin$/i.test(dir) ? dir : w.join(w.dirname(dir), 'usr', 'bin');
-  const out = [bash, w.join(usrBin, 'bash.exe'), w.join(usrBin, 'sh.exe')];
-  let dlls = [];
-  try { dlls = readdir(usrBin).filter((n) => /^msys-.*\.dll$/i.test(n)); } catch { dlls = []; }
-  if (!dlls.some((n) => n.toLowerCase() === 'msys-2.0.dll')) dlls.push('msys-2.0.dll');
-  for (const n of dlls) out.push(w.join(usrBin, n));
-  return [...new Set(out)];
+  if (typeof v !== 'string' || !w.isAbsolute(v)) return null;
+  const dir = w.dirname(w.normalize(v));
+  const root = /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : w.dirname(dir);
+  const norm = (p) => w.normalize(real(w.normalize(p))).replace(/[\\/]+$/, '').toLowerCase();
+  const here = norm(root);
+  const safe = [envGet(env, 'ProgramFiles'), envGet(env, 'ProgramFiles(x86)'), envGet(env, 'ProgramW6432'), envGet(env, 'SystemRoot'),
+    'C:\\Program Files', 'C:\\Program Files (x86)', 'C:\\Windows'].filter(Boolean).map(norm);
+  return safe.some((s) => here === s || here.startsWith(s + '\\')) ? null : root;
 }
 
 const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
@@ -1204,15 +1205,19 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   /* Review 11: CLAUDE_CODE_SHELL_PREFIX in a settings env is a command Claude Code puts in front of every hook. */
   if (settingsEnv.CLAUDE_CODE_SHELL_PREFIX !== undefined) take([{ line: settingsEnv.CLAUDE_CODE_SHELL_PREFIX }], baseVars, 'the settings env (CLAUDE_CODE_SHELL_PREFIX)');
   else if (envValues.has('CLAUDE_CODE_SHELL_PREFIX')) unsafe.push('CLAUDE_CODE_SHELL_PREFIX (set two ways in the settings env, so the program every hook runs through is unknown)');
-  /* kosmos#10020: on Windows, CLAUDE_CODE_GIT_BASH_PATH in a settings env is the bash every hook runs IN. Each value any
-     tier gives the key, in any spelling (Windows environment names are case-blind, and Claude Code applies its settings
-     env that way), has the files that bash runs named as programs: gitBashProgramFiles. Named whether or not they exist
-     yet: the agent could create them, and Claude Code would then use them. */
+  /* kosmos#10020: on Windows, CLAUDE_CODE_GIT_BASH_PATH in a settings env is the bash every hook (and the start's login
+     shell) runs IN. Each value any tier gives the key, in any spelling (Windows environment names are case-blind, and
+     Claude Code applies its settings env that way), is checked with gitBashUnprotected; one the guard cannot protect is
+     reported, whether or not it exists yet. A value that is not a string is reported too (Claude Code may still read
+     one), as CLAUDE_CODE_SHELL_PREFIX's is. */
   if ((platform || process.platform) === 'win32') {
-    for (const t of gitBashTiers) {
-      const v = envGet(t, 'CLAUDE_CODE_GIT_BASH_PATH');
-      if (typeof v !== 'string' || !v) continue;
-      for (const f of gitBashProgramFiles(v)) take([{ exec: true, program: f, args: [] }], baseVars, 'the settings env (CLAUDE_CODE_GIT_BASH_PATH)');
+    for (const [k, vs] of envValues) {
+      if (k.toLowerCase() !== 'claude_code_git_bash_path') continue;
+      for (const v of vs) {
+        if (v === '\0not a string') { unsafe.push(`${k} (not a plain path in the settings env, so the bash every hook runs in is unknown)`); continue; }
+        const root = gitBashUnprotected(v);
+        if (root) unsafe.push(`the bash every hook runs in (${k} ${v}) is installed in ${root}, which Kosmos cannot protect: its programs, libraries and start files there cannot all be named; use a Git installed under Program Files, or remove the setting`);
+      }
     }
   }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
@@ -1304,4 +1309,4 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   return { files, runFiles: files.filter((f) => runRaw.has(f)), pluginDirs: [...new Set(plugins.filter((p) => !p.envRoot).map((p) => p.dir))], envPluginDirs, unsafe: [...new Set(unsafe)] };
 }
 
-module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashProgramFiles, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
+module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashUnprotected, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
