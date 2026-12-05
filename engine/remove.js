@@ -588,8 +588,11 @@ function reapplyAtBoardStart({ enforcing, afterMs = 2000, retryMs = 30000, setTi
 
 /** Is this agent currently removed from Kosmos? */
 function isRemoved(name) {
-  const clean = create.cleanName(name);
-  return readRemoved().some((r) => r.name === clean);
+  /* kosmos#10141 (Splinter 12-05): without case on every platform, as a Mac's and Windows' disks already answer, so
+     "Leo" on Linux is the removed leo there too; creation refuses a name that differs from another only by capitals,
+     so no two agents can differ only so. (Acting on an agent, Remove's own lookup, stays exact: #8112, #8177.) */
+  const clean = create.cleanName(name).toLowerCase();
+  return readRemoved().some((r) => String(r.name).toLowerCase() === clean);
 }
 
 /**
