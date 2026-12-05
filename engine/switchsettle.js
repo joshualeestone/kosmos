@@ -35,7 +35,8 @@ const STEP_MS = 1000;
 const STEADY_MS = 3000;
 
 function budgetMs() {
-  const v = Number(process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS);   // a test's seam; production keeps 25 s
+  const raw = process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS;   // a test's seam; production keeps 25 s
+  const v = raw === undefined || String(raw).trim() === '' ? NaN : Number(raw);   // set but empty is not 0
   return Number.isFinite(v) && v >= 0 ? v : BUDGET_MS;
 }
 

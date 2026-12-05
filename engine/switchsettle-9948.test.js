@@ -237,6 +237,29 @@ test('the newest dialog names it: an answered auto-compact heading above a live 
   assert.equal(status.startupDialogIn(other).because, status.AUTOCOMPACT_BECAUSE);
 });
 
+test('round 6: words above an unknown notice do not lend it a label', () => {
+  const said = ['\u23fa I turned on bypass permissions for this repo.', '', '  Something new', '  \u276f Sounds good', '    Turn it off', '', '  Enter to confirm \u00b7 Esc to cancel'].join('\n');
+  const got = status.startupDialogIn(said);
+  assert.ok(got, 'premise: the unknown notice is still a dialog');
+  assert.equal(got.because, status.CONSENT_PROMPT_GENERIC_BECAUSE, 'the agent\'s sentence labelled it as the Bypass dialog');
+  const left = ['  Autocompact now defaults to 400K tokens', '    Keep 1M', '', '  New thing', '  \u276f OK', '', '  Enter to confirm \u00b7 Esc to cancel'].join('\n');
+  assert.equal(status.startupDialogIn(left).because, status.CONSENT_PROMPT_GENERIC_BECAUSE, 'a leftover auto-compact heading labelled another dialog');
+  // CONTROL: the real Bypass dialog keeps its label, and the live auto-compact notice keeps its own.
+  const bypass = [' WARNING: Claude Code running in Bypass Permissions mode', '', ' \u276f No, exit', '   Yes, I accept', '', ' Enter to confirm \u00b7 Esc to cancel'].join('\n');
+  assert.match(status.startupDialogIn(bypass).because, /the default answer exits/);
+  assert.equal(status.startupDialogIn(AUTOCOMPACT).because, status.AUTOCOMPACT_BECAUSE);
+});
+
+test('a set but empty budget is not a zero budget', () => {
+  const was = process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS;
+  try {
+    process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '';
+    assert.match(settle.startWords({ at: 'unsure' }), /within 25 seconds/);
+    process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '0';   // CONTROL: an explicit 0 is honoured (the tests' own seam)
+    assert.match(settle.startWords({ at: 'unsure' }), /within 0 seconds/);
+  } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = was; }
+});
+
 test('an OSC hyperlink in a colour capture does not hide the dialog', () => {
   const osc = AUTOCOMPACT.replace('  Enter to confirm', '\x1b]8;;https://x\x07\x1b]8;;\x07  Enter to confirm');
   assert.equal(status.startupDialogIn(osc).because, status.AUTOCOMPACT_BECAUSE);

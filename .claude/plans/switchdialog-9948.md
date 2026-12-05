@@ -64,8 +64,6 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
 
 - The watch's reads are synchronous tmux calls on the board's thread (two per second, each bounded by the tmux call's
   own limit), for at most 25 s per switch: the same shape as every other capture the board makes.
-- The auto-compact label has no answer-row check like the imports one: a leftover title row could only relabel the
-  sentence of another live dialog, never change whether it reads needs_you.
 - The switch route waits for its answer; the board has no request cutoff (it only logs slow requests), and the page
   keeps the switch button disabled meanwhile.
 - Remote (Kosmos+ relay) path: the relay waits 120 s for a board's answer (kosmos-relay proxy.rs
@@ -78,6 +76,9 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
   notices. A refusal to type at a screen whose Enter takes a highlighted option is the safe direction.
 - A numbered menu left open on a restarted session reads 'dialog' in the watch: on a session seconds old, anything
   waiting on Enter is something the person should look at before a message lands in it.
+- The switch's dialog sentence says to answer in the terminal, also for the imports question, whose card refusal
+  offers "Continue without them" on its page too. The terminal answer is right for both; one sentence for every dialog.
+- A dialog drawn inside a box border (`│ ❯ ... │`) does not meet the generic rule; the watch then says 'unsure'.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
 - After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written
   and should be read once the agent is at its prompt. Rejected: keeping the pickup pending until the prompt shows (a
@@ -85,7 +86,10 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
 - The watch's target lookup is one roster read (`safeRoster`), the same one every command route makes through
   commandGate, made once per switch beside a restart that costs more.
 - The account move has the same old sentence after its own restart: kosmos#9984, reusing switchsettle.
-- The auto-compact label is taken only when no Bypass row sits below its heading (the newest dialog names it).
+- Labels belong to the live dialog: the auto-compact label only while the live highlighted row is one of its own
+  answers (Use / Keep), and the Bypass label only for a dialog let in by its own `No, exit` / `Yes` rows, never by
+  the generic rule alone (its words can be any row: a mode footer, an agent's sentence). A dialog with a `Yes` row and
+  the words "bypass permissions" in an earlier row can still take the Bypass label, as it could before this branch.
 - A switch that stopped at a question (or was not seen at its prompt) shows Close at once, not the gold Done: the person
   still has something to do. The engine's sentence carries what.
 - A pid unreadable before the restart lets any later pid count. Kept, not dropped to "no watch": the restart replaces
