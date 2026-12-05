@@ -31687,8 +31687,8 @@ const server = http.createServer(async (req, res) => {
        before it may end the board, and which Task Scheduler cannot say reliably. */
     /* kosmos#7490: compressed when the browser accepts it (brotli or gzip), so a phone over Kosmos+ is sent about
        1.5 MB rather than 6. engine/pagecompress.js says why only the page, and why it is cached by content. */
-    const page = stampServedPlatform(buf);
     liftConnectPolicyIfForwarded(req, res);   // kosmos#8909: the other-computers read, over the tunnel (no-store)
+    const page = stampServedPlatform(buf);
     pageCompress.sendPage(req, res, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', [BOARD_IDENTITY_HEADER]: BOARD_IDENTITY, [BOARD_STARTED_BY_TASK_HEADER]: boardStartedByTaskHeaderValue() },
       Buffer.isBuffer(page) ? page : Buffer.from(page, 'utf8'), compressedPage);
   });
