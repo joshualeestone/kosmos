@@ -189,12 +189,30 @@ final class RoomListUITests: XCTestCase {
                 XCTAssertTrue(picture.waitForExistence(timeout: 5), "Eli's picture showed no small preview")
             }
         }
+        // kosmos#9644 (Mona, from Josh's four build 84 reports: every dead box came after the keyboard was dragged down
+        // and, 2 s later, the list was replaced): drag the posts to put the keyboard away, wait 3 s, then the box. On the
+        // new list the scroll view must be the same one throughout (ChatList's Debug "made" mark).
+        let madeBefore = old ? "" : ((list.value as? String) ?? "")
+        if !old { XCTAssertTrue(madeBefore.hasPrefix("made "), "the new list carries no made mark: \"\(madeBefore)\"") }
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)], timeout: 5), .completed,
+                       "the drag did not put the keyboard away")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertFalse(loading.exists, "the room went to Loading the conversation after the keyboard went down")
+        if !old {
+            let madeAfter = (list.value as? String) ?? ""
+            XCTAssertEqual(madeAfter, madeBefore, "the room's list was replaced after the keyboard went down")
+        }
         // The box, with Eli still working, takes a tap and typing.
         box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the box did not bring the keyboard back")
         box.typeText("still typing")
         let value = (box.value as? String) ?? ""
         XCTAssertTrue(value.contains("still typing"), "the box did not take typing: its value is \"\(value)\"")
         XCTAssertFalse(loading.exists, "the room went to Loading the conversation while typing")
+        if !old { XCTAssertEqual((list.value as? String) ?? "", madeBefore, "the room's list was replaced while typing") }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = old ? "room-josh-sequence-old" : "room-josh-sequence"
         shot.lifetime = .keepAlways; add(shot)
     }

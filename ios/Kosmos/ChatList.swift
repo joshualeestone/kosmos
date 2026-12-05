@@ -50,6 +50,12 @@ struct ChatList: UIViewRepresentable {
     // Debug sample run, because one came just before every dead box on build 84; off, the keyboard goes as the drag
     // starts (.onDrag), as the old list's SwiftUI .automatic does in a ScrollView, which is what build 83 and 85 have.
     var keyboardDismiss: UIScrollView.KeyboardDismissMode = .interactive
+    // kosmos#9644: a room's list takes a drag even when its posts fit on screen, as the old SwiftUI list did, so a drag
+    // puts the keyboard away in a short room too (a collection view whose content fits takes no drag otherwise).
+    var bouncesWhenShort: Bool = false
+    #if DEBUG
+    static var made = 0   // kosmos#9644: how many lists were made, for the mark above (Debug only)
+    #endif
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
@@ -1065,6 +1071,12 @@ struct ChatList: UIViewRepresentable {
         // runs still draw); a room's list sets its own (kosmos#9644).
         list.accessibilityIdentifier = listId
         list.keyboardDismissMode = keyboardDismiss
+        list.alwaysBounceVertical = bouncesWhenShort
+        #if DEBUG
+        // kosmos#9644: a UI check reads this to tell whether the list was replaced (a new scroll view) while it watched.
+        ChatList.made &+= 1
+        list.accessibilityValue = "made \(ChatList.made)"
+        #endif
         list.alwaysBounceHorizontal = false
         list.showsHorizontalScrollIndicator = false
         // A cell is built only as it comes on screen: a cell prepared ahead would keep what it was built with, and only the cells

@@ -1138,7 +1138,7 @@ struct RoomView: View {
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit",
-                 keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag)
+                 keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag, bouncesWhenShort: true)
         .kosmosTopFade(ground: Palette.chatGround)
         // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
         .overlay(alignment: .top) {
