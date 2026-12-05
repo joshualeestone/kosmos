@@ -46,7 +46,7 @@
  *                     "endsAt": ISO|null, "daysLeft": number|null, "state": "ok"|"soon"|"ended"|"unreadable",
  *                     "readMs": number } ] }
  *   endsAt and daysLeft are null only when state is unreadable. daysLeft is whole days, floored: 0 = ends within 24 h,
- *   0 or negative once ended (an end at exactly now is ended with 0). An end date past the year 9999, or before 1970,
+ *   0 or negative once ended (an end at exactly now is ended with 0). An end date after 9999-12-31, or before 1970,
  *   reads as unreadable. readMs is milliseconds. Accounts are sorted by endsAt, soonest
  *   first, unreadable last, ties in AI Models' order.
  *
@@ -59,7 +59,7 @@ const le = require('./loginexpiry');
 const STATE_RANK = { ended: 3, soon: 2, unreadable: 1, ok: 0 };
 
 const SAFE_LABEL = /^[a-z0-9][a-z0-9-]{0,39}$/;   // accounts.dirForLabel's shape: every label Kosmos makes fits it
-const MAX_DATE_MS = Date.UTC(9999, 11, 31);           // beyond it a date is not a real end (and toISOString throws)
+const MAX_DATE_MS = Date.UTC(10000, 0, 1) - 1;        // the last ms of 9999: beyond it toISOString throws
 
 /* The rows to read.
  * - The DEFAULT sign-in, read the way an agent made from the default row reads it (review 2, the #2129 class): when the
@@ -83,7 +83,9 @@ function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
   const realDef = !defRow || (realHome != null && require('path').resolve(defRow.dir) === require('path').join(realHome, '.claude'));
   const defCcd = !realDef ? defRow.dir : pinned ? pinned : undefined;
   const defService = le.serviceNameFor(defCcd);
-  const listed = rows.some((a) => a && a.isDefault === true);
+  /* Dropped when unreadable only if the entry it reads belongs to no listed row (review 4: a pin naming a listed account
+     made that account's row a duplicate, and an unreadable entry then dropped both, a false all-clear). */
+  const listed = rows.some((a) => a && a.dir && !a.apiKey && (a.isDefault === true || le.serviceNameFor(a.dir) === defService));
   const out = [{ account: 'default', isDefault: true, ccd: defCcd, dropIfUnreadable: !listed }];
   rows.forEach((a, i) => {
     if (!a || !a.dir || a.apiKey || a.isDefault) return;   // an API-key row has no sign-in to end (#2433)
@@ -101,15 +103,21 @@ function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
  * server running", ends the search; anything else (a mismatch, not executable, a timeout) tries the next; none left
  * is null. stderr is captured, never printed. */
 const PIN_NONE = /unknown variable|no server running|error connecting to/i;
-function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } }, exec } = {}) {
+function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } }, exec } = {}) {   // worst case about 5 s per distinct tmux
   const { execFileSync } = require('child_process');
   const path = require('path');
   const run1 = exec || ((bin, args, opts) => execFileSync(bin, args, opts));
   const env = { ...process.env };
   delete env.TMUX;   // the default server the supervisor uses, not a pane's (sessionccd review 2)
-  const cands = [...new Set([process.env.AGENT_WORKFORCE_TMUX_BIN, '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux',
-    path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')].filter((c) => c && exists(c)))];
-  cands.push('tmux');   // PATH last, as the supervisor does
+  /* Review 4: KOSMOS_TMUX_KNOWN replaces the known places when set (set but empty: none), as the supervisor's
+     ${KOSMOS_TMUX_KNOWN-...}; and duplicates go by real path, as status.tmuxRepick, so one hung server is asked once. */
+  const known = process.env.KOSMOS_TMUX_KNOWN !== undefined ? process.env.KOSMOS_TMUX_KNOWN.split(/\s+/).filter(Boolean)
+    : ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'];
+  const real = (f) => { try { return require('fs').realpathSync(f); } catch { return f; } };
+  const seen = new Set();
+  const cands = [process.env.AGENT_WORKFORCE_TMUX_BIN, ...known, path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')]
+    .filter((c) => c && exists(c) && !seen.has(real(c)) && seen.add(real(c)));
+  cands.push('tmux');   // PATH last, as the supervisor does (it may repeat one above: at most one more ask)
   for (const bin of cands) {
     let got;
     try {
@@ -183,7 +191,7 @@ function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t)
     err('signin-dates: could not read the accounts (' + String((e && e.code) || 'error') + ')');   // never e.message: it can hold a path
     return 2;
   }
-  try { out(opts.json ? JSON.stringify(report, null, 2) : textOf(report)); } catch { return 2; }   // a closed stdout: nobody read it
+  out(opts.json ? JSON.stringify(report, null, 2) : textOf(report));   // console.log swallows a closed stdout (review 4)
   return exitCodeFor(report.worst);
 }
 

@@ -257,9 +257,6 @@ test('review 3: main hands the pin to the rows (the default reads the pinned ent
     pinned: () => '/h/.claude-work1', readCred: kc.readCred, now: NOW, realHome: '/h' });
   assert.deepStrictEqual(kc.asked, [le.serviceNameFor('/h/.claude-work1')]);
   assert.deepStrictEqual([code, JSON.parse(said[0]).accounts[0].state], [0, 'ok']);
-  // a stdout that cannot be written is exit 2, never a throw
-  assert.strictEqual(sd.main([], { out: () => { throw Object.assign(new Error('EPIPE'), { code: 'EPIPE' }); }, err: () => {},
-    list: () => [], pinned: () => '', readCred: kc.readCred, now: NOW }), 2);
 });
 
 test('review 3: pinnedDefault asks each tmux in turn until one can talk to the server; none is null', () => {
@@ -267,6 +264,11 @@ test('review 3: pinnedDefault asks each tmux in turn until one can talk to the s
   const calls = [];
   const exists = (f) => f === '/opt/homebrew/bin/tmux' || f === '/usr/local/bin/tmux';
   const ask = (answers) => sd.pinnedDefault({ exists, exec: (bin, args, opts) => { calls.push([bin, 'TMUX' in opts.env]); return answers[bin](); } });
+  const wasTmux = process.env.TMUX;
+  const wasKnown = process.env.KOSMOS_TMUX_KNOWN;
+  process.env.TMUX = '/tmp/tmux-501/default,1,0';   // review 4: so "TMUX is never passed on" can fail off a pane too
+  delete process.env.KOSMOS_TMUX_KNOWN;
+  try {
   // the first tmux is another version: it is skipped, the second answers with the pin
   assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, 'protocol version mismatch (client 9, server 8)'),
     '/usr/local/bin/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-work1\n' }), '/h/.claude-work1');
@@ -278,4 +280,38 @@ test('review 3: pinnedDefault asks each tmux in turn until one can talk to the s
   assert.strictEqual(calls.length, 1);
   // nobody can ask (not executable, timed out, and PATH's tmux missing): cannot tell
   assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(126, ''), '/usr/local/bin/tmux': () => fail(null, ''), tmux: () => fail(null, '') }), null);
+  // tmux's other "nothing to read" answers end the search as none too
+  for (const said of ['no server running on /tmp/tmux-501/default', 'error connecting to /tmp/tmux-501/default (No such file or directory)']) {
+    calls.length = 0;
+    assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, said) }), '', said);
+    assert.strictEqual(calls.length, 1, said);
+  }
+  // KOSMOS_TMUX_KNOWN replaces the known places, as the supervisor's ${KOSMOS_TMUX_KNOWN-...}
+  process.env.KOSMOS_TMUX_KNOWN = '/usr/local/bin/tmux';
+  calls.length = 0;
+  assert.strictEqual(ask({ '/usr/local/bin/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-b\n' }), '/h/.claude-b');
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['/usr/local/bin/tmux']);
+  } finally {
+    if (wasTmux === undefined) delete process.env.TMUX; else process.env.TMUX = wasTmux;
+    if (wasKnown === undefined) delete process.env.KOSMOS_TMUX_KNOWN; else process.env.KOSMOS_TMUX_KNOWN = wasKnown;
+  }
+});
+
+test('review 4: a pin naming a LISTED account whose entry cannot be read keeps that row as unreadable, never a false ok', () => {
+  const list = [{ dir: '/h/.claude-work1', label: 'work1' }, { dir: '/h/.claude-b', label: 'b' }];   // the default unlisted (12-05)
+  const rows = sd.rowsToRead(list, { pinned: '/h/.claude-work1', realHome: '/h' });
+  const kc = fakeKeychain({ '/h/.claude-b': cred(NOW + 30 * 24 * H) });
+  const r = sd.readSigninDates({ rows, now: NOW, readCred: kc.readCred });
+  assert.deepStrictEqual([r.accounts.map((a) => [a.account, a.state]), r.worst, sd.exitCodeFor(r.worst)],
+    [[['b', 'ok'], ['default', 'unreadable']], 'unreadable', 2]);
+  // control: a pin naming an UNLISTED folder that cannot be read is still dropped (no such sign-in here)
+  const r2 = sd.readSigninDates({ rows: sd.rowsToRead(list, { pinned: '/h/.claude-gone', realHome: '/h' }), now: NOW,
+    readCred: fakeKeychain({ '/h/.claude-work1': cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(NOW + 30 * 24 * H) }).readCred });
+  assert.deepStrictEqual(r2.accounts.map((a) => a.account), ['work1', 'b']);
+});
+
+test('review 4: the end-date limit is the last moment of 9999', () => {
+  const at = Date.UTC(9999, 11, 31, 12);
+  const r = sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }], now: NOW, readCred: fakeKeychain({ '/a': cred(at) }).readCred });
+  assert.strictEqual(r.accounts[0].state, 'ok');
 });
