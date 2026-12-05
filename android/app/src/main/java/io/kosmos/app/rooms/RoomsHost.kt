@@ -77,6 +77,25 @@ fun roomsReloadUnderList(owed: Boolean, boardOver: Boolean, covered: Boolean): B
 fun roomsPushOpensBoard(projectsTab: Boolean, webViewReady: Boolean): Boolean = projectsTab && webViewReady
 
 /**
+ * A tab press ran the board's door over a page opened from Projects: only a door that answered "opened" moved the board
+ * off that page. A refusal (a dialog over the page, the tabs inert), no door, or no answer leaves it there, so the
+ * reload under the list stays owed. [result] is evaluateJavascript's JSON-quoted string.
+ */
+fun roomsPressStillOwes(result: String?): Boolean =
+    AppTabs.answer(result?.removeSurrounding("\""), null) != AppTabs.DoorAnswer.OPENED
+
+/**
+ * The Projects list has just come up over the WebView ([wasShown] false, [shown] true) while the board's last page was a
+ * room ([lastPage] carries project=, as the board's own address does for a room): the person opened it there (after a
+ * hand-back's sign-in, or before the Mac first answered), and it would stay loaded under the list, so its reload is owed.
+ */
+fun roomsShownOwesReload(wasShown: Boolean, shown: Boolean, lastPage: String?): Boolean {
+    if (wasShown || !shown || lastPage == null) return false
+    val query = runCatching { java.net.URI(lastPage).rawQuery }.getOrNull() ?: return false
+    return query.split('&').any { it.startsWith("project=") && it.length > "project=".length }
+}
+
+/**
  * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in
  * front, the open room's newest page while a room is open, and draws the list once [roomsListShown] (before that, or
  * after the session ends, the board page under it stays in view, as on the Agents tab). Android Back closes the room.

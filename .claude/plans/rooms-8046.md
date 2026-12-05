@@ -118,6 +118,11 @@ Mac. The plan's device list below is what still needs a phone.
   is never covered; Agents does the same), and the page is the new computer's own. The reload owed by a Close firing
   under the Agents list a press went to is by design (roomsReloadUnderList's covered includes the Agents list); it is
   hidden and draws no loader.
+- Merge review 4 (pre-existing, fixed here): a tab press cleared the owed reload when its script was sent, so a press
+  the board refused (a dialog over the page, the tabs inert) left a room page under the list; it is now cleared only
+  when the door answers "opened" (roomsPressStillOwes). And a room the person opened on the board itself, after a
+  hand-back's sign-in or before the Mac first answered, stayed loaded when the list first covered it; that list
+  coming up over a room page (project= in the last settled address) now owes the reload (roomsShownOwesReload).
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
   the grace ends and the room closes (the Agents tab's same grace; no message in between).
 - Back on the Projects list with no room open falls to the Activity's default, as it did when the tab was the board

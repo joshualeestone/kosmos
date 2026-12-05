@@ -458,6 +458,26 @@ class RoomsPollerTest {
         assertFalse("another tab: the Agents side (Agents.pushOpened) or an uncovered WebView", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = false, webViewReady = true))
     }
 
+    @Test fun aTabPressTheBoardRefusedStillOwesTheReload() {
+        assertFalse("the door opened: the board left the page", io.kosmos.app.rooms.roomsPressStillOwes("\"opened\""))
+        assertTrue("a dialog over the page refused it", io.kosmos.app.rooms.roomsPressStillOwes("\"refused\""))
+        assertTrue("no door on the page", io.kosmos.app.rooms.roomsPressStillOwes("\"absent\""))
+        assertTrue("no answer at all", io.kosmos.app.rooms.roomsPressStillOwes(null))
+        assertTrue("an answer that is not one of the door's", io.kosmos.app.rooms.roomsPressStillOwes("null"))
+    }
+
+    @Test fun aRoomOpenedOnTheBoardBeforeTheListCoveredItIsMovedOff() {
+        val room = "https://studio.kosmosplus.com/?tab=projects&project=spring"
+        assertTrue("the list first covers a room page", io.kosmos.app.rooms.roomsShownOwesReload(false, true, room))
+        assertFalse("already covering: owed only as it comes up", io.kosmos.app.rooms.roomsShownOwesReload(true, true, room))
+        assertFalse("going away", io.kosmos.app.rooms.roomsShownOwesReload(true, false, room))
+        assertFalse("the board's Projects list itself", io.kosmos.app.rooms.roomsShownOwesReload(false, true, "https://studio.kosmosplus.com/?tab=projects"))
+        assertFalse("an empty project", io.kosmos.app.rooms.roomsShownOwesReload(false, true, "https://studio.kosmosplus.com/?tab=projects&project="))
+        assertFalse("a parameter that only ends in project", io.kosmos.app.rooms.roomsShownOwesReload(false, true, "https://studio.kosmosplus.com/?subproject=x"))
+        assertFalse("no page settled yet", io.kosmos.app.rooms.roomsShownOwesReload(false, true, null))
+        assertFalse("not an address", io.kosmos.app.rooms.roomsShownOwesReload(false, true, "::not a url"))
+    }
+
     @Test fun aRoomNotReadIsNeverMarkedSeen() {
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
         assertTrue(Rooms.shouldMarkSeen(read, null, false))

@@ -49,8 +49,10 @@ import io.kosmos.app.rooms.rememberRoomsPoller
 import io.kosmos.app.rooms.roomsListShown
 import io.kosmos.app.rooms.roomsPressClosesRoom
 import io.kosmos.app.rooms.roomsPressReachesBoard
+import io.kosmos.app.rooms.roomsPressStillOwes
 import io.kosmos.app.rooms.roomsPushOpensBoard
 import io.kosmos.app.rooms.roomsReloadUnderList
+import io.kosmos.app.rooms.roomsShownOwesReload
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -198,7 +200,16 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
     var roomsWasOver by remember { mutableStateOf(false) }
     var roomsReloadOwed by remember { mutableStateOf(false) }
-    LaunchedEffect(roomsBoardOver, nativeShown) {
+    // The board's last settled page, so a room the person opened on the board before the list first covered it is moved
+    // off too (roomsShownOwesReload); a failed load leaves it as it was.
+    var lastPage by remember { mutableStateOf<String?>(null) }
+    var roomsWasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(roomsShown) {
+        if (roomsShownOwesReload(roomsWasShown, roomsShown, lastPage)) roomsReloadOwed = true
+        roomsWasShown = roomsShown
+    }
+    // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
+    LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
         if (roomsWasOver && !roomsBoardOver) roomsReloadOwed = true
         roomsWasOver = roomsBoardOver
         if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
@@ -245,8 +256,10 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
                 // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
                 if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js ->
-                    webView?.evaluateJavascript(js, null)
-                    roomsWasOver = false; roomsReloadOwed = false   // the press moved the board off the page it closed
+                    val owed = roomsReloadOwed || roomsWasOver
+                    // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
+                    webView?.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
+                    roomsWasOver = false; roomsReloadOwed = false
                 }
             }
         },
@@ -276,7 +289,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                                 isOnline = { isOnline(ctx) },
                                 onLoadFailure = { f, _ -> poller.loadFailed(f) },
                                 onMainFrameFinished = { poller.loadFinished() },
-                                onPageUrl = { url, failed -> poller.pageSettled(url, failed) },
+                                onPageUrl = { url, failed -> if (!failed) lastPage = url; poller.pageSettled(url, failed) },
                             )
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             BoardSessionScripts(this, coordinatorOrigin).apply(session)
