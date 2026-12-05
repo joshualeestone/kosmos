@@ -301,7 +301,7 @@ struct RoomView: View {
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
                 // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
                 // report still Sending is never replaced (roomBlankLook).
-                roomDiagDone = false; roomRebuiltAt = nil; roomArrivedAt = nil; ownSend = nil
+                roomDiagDone = false; roomRebuiltAt = nil; roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil   // review 2: rows kept from an earlier visit open now
                 // Review 6: an earlier showing's banner is not this one's (the chat's goes with the chat); one still Sending
                 // stays, so its answer lands where the person can see it.
                 if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }
@@ -412,7 +412,7 @@ struct RoomView: View {
                 if endedInBackground {
                     endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)
                     if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }   // review 7, as onAppear
-                    roomRebuiltAt = nil; roomArrivedAt = nil; ownSend = nil   // kosmos#9644 review 1: as roomDiagDone, a showing starts
+                    roomRebuiltAt = nil; roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil   // kosmos#9644 review 1: as roomDiagDone, a showing starts (review 2: with rows held, it opens now)
                 }
             }
         }
@@ -947,6 +947,9 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
+            // Review 2: decided when the look fires, so it does not depend on which handler ran first: a look landing while
+            // the opening may still be settling is put off to the end of that time, never dropped (the second firing is past it).
+            if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05 { roomBlankLook(proxy, after: left, why: why); return }
             if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // sends fill the screen: not a blank (Board.listBlank's endShowing && sending; the ring and the count excuse it too)
             if !own, let t = roomRebuiltAt, Date().timeIntervalSince(t) < Board.rebuildGrace + Board.rebuildCheckBump { return }   // the rebuild's own look is coming
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
@@ -1054,6 +1057,7 @@ struct RoomView: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                 if endShown && endShows == shows {
                                     holdAtEnd = true
+                                    ownSend = nil   // kosmos#9644 review 2: the room has reached the newest after a send, so any leaving from here is the person's
                                     #if DEBUG
                                     if RoomStore.sample { ChatView.trace("room: end held", ring: false) }   // kosmos#7645 review 6
                                     #endif
@@ -1088,7 +1092,8 @@ struct RoomView: View {
             .kosmosTopFade(ground: Palette.chatGround)   // kosmos#7346: rows fade under the solid top bar; the lines above the room stay clear
             .modifier(PositionById(on: RoomView.idAnchor, id: $roomPosition))   // kosmos#7654 part 2
             .id(roomListEpoch)   // kosmos#7957: a new epoch is a new list (roomBlankLook)
-            // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent
+            // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent. The drag is the person's
+            // own scroll, so it can leave them off the newest; new posts follow again once they are back at the end, as after any scroll.
             .scrollDismissesKeyboard(.interactively)
             #if DEBUG
             // kosmos#7690: which row the id anchor holds, so a jump can be read against it. Sample rows only.
@@ -1152,9 +1157,9 @@ struct RoomView: View {
                 if rowsPart != (archiveShown != nil) { rowsPart = archiveShown != nil; return }   // the archive's handler places the reader
                 // kosmos#9644: a report from a room on a far computer (12-04) showed it blank again within a minute while posts
                 // were arriving. The cause is not established and was not reproduced; each new newest post asks for the same
-                // look in case it is one. Not while the arrival look still covers the opening.
-                let opening = roomArrivedAt.map { Date().timeIntervalSince($0) < Board.roomArrivalLook } ?? false
-                if !opening && !sampleNoLook { roomBlankLook(proxy, why: "a post arrived") }
+                // look in case it is one. During the opening the look itself waits it out (roomBlankLook, review 2).
+                if !sampleNoLook { roomBlankLook(proxy, why: "a post arrived") }
+                if atBottom { ownSend = nil }   // kosmos#9644 review 2: at the newest when a post lands, an own send's pull is over
                 if !settledAtBottom {
                     // The first page: straight to the newest row, then the top may ask for older ones. A page that fits
                     // on one screen moves neither marker, so settle here when the end is already showing.
@@ -1165,8 +1170,9 @@ struct RoomView: View {
                     toEnd(proxy)
                 }
                 // kosmos#9644, a bounded stopgap (cause not established): the one move at the send can land short, and then
-                // atBottom is false when the post is confirmed seconds later. Any new newest post inside the window counts.
-                else if ownSendFresh { ChatView.trace("room: own send confirmed, back to the newest"); toEnd(proxy, animated: false) }
+                // atBottom is false when the post is confirmed seconds later. Any new newest post inside the window counts,
+                // and only while the room has not reached the newest since the send (ownSend is cleared when it has).
+                else if ownSendFresh { ChatView.trace("room: a post arrived after an own send, back to the newest"); toEnd(proxy, animated: false) }
             }
             // kosmos#7080 review 4: the working line sits below the thread, so its coming, going or growing changes the
             // thread's height; a reader at the end stays at the end (the board's holdFloorOnResize, #1037). Read before
@@ -1211,11 +1217,16 @@ struct RoomView: View {
                     // kosmos#9644, a bounded stopgap (cause not established): that one move can land short, so two more looks,
                     // each only while the person has not scrolled since (ownSendFresh) and the end is not showing. Only where
                     // a person's scroll is seen (iOS 18 and later, PersonScroll): below that nothing could end the pull.
+                    // Review 2: the pull lasts only until the room has reached the newest once (a look finding it there, a post
+                    // landing with it there, or the end marker held on screen for its 0.1 s, which a 20 ms flash of it is not);
+                    // a leaving after that is the person's, by a finger or not. After the second look it stays armed only for
+                    // a new newest post, up to Board.ownSendWindow. What remains: a status-bar tap or an assistive scroll in the
+                    // first moments after posting, before the room has reached the newest, is still pulled back once.
                     if ChatView.followsScrollPhase {
                         ownSend = (Date(), personScrolls)
                         for look in [0.6, 1.5] {
                             DispatchQueue.main.asyncAfter(deadline: .now() + look) {
-                                if ownSendFresh && !atBottom { ChatView.trace("room: own send, back to the newest"); toEnd(proxy, animated: false) }
+                                if atBottom { ownSend = nil } else if ownSendFresh { ChatView.trace("room: own send, back to the newest"); toEnd(proxy, animated: false) }
                             }
                         }
                     }
@@ -1261,6 +1272,12 @@ struct RoomView: View {
                     openedAtNewest = false
                     toEnd(proxy)
                 }
+            }
+            // kosmos#9644 review 2 (kosmos#7420: a chat's list blanked as its keyboard went down, its bottom inset falling by the
+            // keyboard's height, and the chat looks at its list then): the room's keyboard now leaves on a drag (kosmos#9964),
+            // so the same look here. It does nothing for a room with a post drawn, or under a finger.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                if visible { roomBlankLook(proxy, why: "the keyboard went down") }
             }
             // The magnifier opened the row over a reader at the newest post: back there once the row is in.
             .onReceive(NotificationCenter.default.publisher(for: .roomScrollToEnd)) { note in

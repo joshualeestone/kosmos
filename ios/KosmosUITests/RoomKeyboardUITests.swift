@@ -123,7 +123,9 @@ final class RoomKeyboardUITests: XCTestCase {
         XCTAssertTrue(gone, "the keyboard was still up 3 s after a drag from the posts down into it")
         // 2 s for the list to come to rest under the drag's own scroll; a room left blank shows no post in that time.
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 2), "no post on screen after the keyboard went down: the room is blank")
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "blank-failed").firstMatch.exists, "the room says the conversation did not load")
+        // Review 2: the loading dots show 1 s into a blank (the did-not-load line only after 10 s, so reading it here could not fail).
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "blank-ring").firstMatch.exists, "the room shows its loading dots after the keyboard went down")
     }
 
     private static func launch(_ env: [String: String]) -> XCUIApplication {
