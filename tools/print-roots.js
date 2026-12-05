@@ -93,7 +93,7 @@ const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE
   'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY',
   'SSH_AUTH_SOCK', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_CONFIG_COUNT', 'AWS_PROFILE',
   'AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_CUSTOM_HEADERS'];
-// (engine/anthropiccompat.js LAUNCH_VARS and engine/win32keyed.js name the provider keys; SSH_AUTH_SOCK is the person's
+// (engine/anthropiccompat.js (its list of launch variables) and engine/win32keyed.js name the provider keys; SSH_AUTH_SOCK is the person's
 // ssh agent, so a git push from an agent goes out with their keys; the Bedrock token and custom headers are Claude Code's.)
 // Any other variable shaped like a key or token (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the token-door names):
 // a program the board starts may read it natively, so it is judged too, never printed.
