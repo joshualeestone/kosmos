@@ -339,20 +339,34 @@ test('review 5: pinnedDefault: Permission denied is could-not-ask; no tmux anywh
   const realBin = path.join(dir, 'tmux-real');
   fs.writeFileSync(realBin, '');
   fs.symlinkSync(realBin, path.join(dir, 'tmux-link'));
+  const onlyScratch = (f) => f.startsWith(dir + path.sep);   // review 6: never the machine's own tmux files
   try {
     delete process.env.AGENT_WORKFORCE_TMUX_BIN;
     process.env.KOSMOS_TMUX_KNOWN = realBin;
-    assert.strictEqual(sd.pinnedDefault({ exec: (bin) => (bin === 'tmux' ? fail(null, '', 'ENOENT') : fail(1, 'error connecting to /tmp/tmux-501/default (Permission denied)')) }), null);
+    assert.strictEqual(sd.pinnedDefault({ exists: onlyScratch, exec: (bin) => (bin === 'tmux' ? fail(null, '', 'ENOENT') : fail(1, 'error connecting to /tmp/tmux-501/default (Permission denied)')) }), null);
     process.env.KOSMOS_TMUX_KNOWN = '';
     const asked = [];
-    assert.strictEqual(sd.pinnedDefault({ exec: (bin) => { asked.push(bin); return fail(null, '', 'ENOENT'); } }), '');
+    assert.strictEqual(sd.pinnedDefault({ exists: onlyScratch, exec: (bin) => { asked.push(bin); return fail(null, '', 'ENOENT'); } }), '');
     assert.deepStrictEqual(asked, ['tmux']);   // empty: no known places, and the PATH tmux is not there at all
     process.env.KOSMOS_TMUX_KNOWN = realBin + ' ' + path.join(dir, 'tmux-link');
     asked.length = 0;
-    sd.pinnedDefault({ exec: (bin) => { asked.push(bin); return fail(null, '', 'ETIMEDOUT'); } });
+    sd.pinnedDefault({ exists: onlyScratch, exec: (bin) => { asked.push(bin); return fail(null, '', 'ETIMEDOUT'); } });
     assert.deepStrictEqual(asked, [realBin, 'tmux']);   // the link resolves to the same file: asked once
   } finally {
     for (const [k, v] of [['KOSMOS_TMUX_KNOWN', was.k], ['AGENT_WORKFORCE_TMUX_BIN', was.b]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('review 6: the text says why the default cannot be told when tmux could not be asked; the JSON keys stay schema 1', () => {
+  const r = sd.readSigninDates({ rows: sd.rowsToRead([], { pinned: null, realHome: '/h' }), now: NOW, readCred: () => null });
+  assert.strictEqual(sd.textOf(r), 'default: could not be read (tmux could not be asked which sign-in agents use)');
+  assert.deepStrictEqual(Object.keys(JSON.parse(JSON.stringify(r)).accounts[0]), ['account', 'isDefault', 'endsAt', 'daysLeft', 'state', 'readMs']);
+});
+
+test('review 6: the real-home check holds with a drive letter (Windows path.resolve adds one; join does not)', () => {
+  const realHome = path.resolve('/h');
+  const rows = sd.rowsToRead([{ dir: path.resolve('/h/.claude'), isDefault: true }], { pinned: '/h/.claude-work1', realHome });
+  assert.strictEqual(rows[0].ccd, '/h/.claude-work1');
+  assert.strictEqual(sd.rowsToRead([{ dir: '/h/.claude', isDefault: true }], { pinned: '', realHome: '/h' })[0].ccd, undefined);
 });

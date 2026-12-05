@@ -25,7 +25,11 @@
  * the tmux server carries a global CLAUDE_CONFIG_DIR (#3417): then the supervisor sets that folder on every default
  * pane, and the release gate's probe (create.claudeProbeDir) uses it too. The default row follows the same rule,
  * including claudeProbeDir's condition that it applies only to the person's real ~/.claude. The pin is asked through
- * a tmux that can talk to the live server (pinnedDefault); when none can, it reads as no pin, as claudeProbeDir does.
+ * a tmux that can talk to the live server (pinnedDefault). When a tmux exists but none can be asked, the default
+ * row is cannot-tell, never ok (review 5; claudeProbeDir would read the bare entry there). No tmux at all, or tmux's
+ * own "no server" / "unknown variable" / missing socket, is no pin. It asks the server this process's TMUX_TMPDIR
+ * names: a board started with its own TMUX_TMPDIR (#668) is asked about another server, so run this with the same
+ * TMUX_TMPDIR there (no plist on the fleet sets one, measured 12-05). A hung server costs about 5 s per distinct tmux.
  *
  * A KEYCHAIN DIALOG: `security find-generic-password` can raise one when the reader is not on the item's ACL. The read
  * is bounded (loginexpiry's 5 s timeout), so an unanswered dialog reads as `unreadable` with a long readMs, never a
@@ -82,7 +86,7 @@ function rowsToRead(list, { pinned = '', realHome = realHomeDir() } = {}) {
   /* Review 3, as create.claudeProbeDir: the pin (or the bare entry) applies only when the default row IS the person's
      real ~/.claude. A default row anywhere else (a sandboxed board) is read by its own folder. */
   const defRow = rows.find((a) => a && a.isDefault === true && a.dir);
-  const realDef = !defRow || (realHome != null && require('path').resolve(defRow.dir) === require('path').join(realHome, '.claude'));
+  const realDef = !defRow || (realHome != null && require('path').resolve(defRow.dir) === require('path').resolve(realHome, '.claude'));   // resolve both: a drive letter on Windows (review 6)
   const defCcd = !realDef ? defRow.dir : pinned ? pinned : undefined;
   const defService = le.serviceNameFor(defCcd);
   /* Dropped when unreadable only if the entry it reads belongs to no listed row (review 4: a pin naming a listed account
@@ -120,7 +124,9 @@ function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f
   const seen = new Set();
   const cands = [process.env.AGENT_WORKFORCE_TMUX_BIN, ...known, path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')]
     .filter((c) => c && exists(c) && !seen.has(real(c)) && seen.add(real(c)));
-  cands.push('tmux');   // PATH last, as the supervisor does (it may repeat one above: at most one more ask)
+  // PATH last, as the supervisor does; skipped when it is one of the above by real path (review 6)
+  const onPath = String(process.env.PATH || '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, 'tmux')).find((c) => exists(c));
+  if (!onPath || !seen.has(real(onPath))) cands.push('tmux');
   for (const bin of cands) {
     let got;
     try {
@@ -140,7 +146,9 @@ function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, read
   const accounts = [];
   for (const r of rows) {
     if (r.pinUnknown) {   // review 5: which entry agents read is unknown, so no date can be called theirs
-      accounts.push({ account: r.account, isDefault: r.isDefault, endsAt: null, daysLeft: null, state: 'unreadable', readMs: 0 });
+      const row = { account: r.account, isDefault: r.isDefault, endsAt: null, daysLeft: null, state: 'unreadable', readMs: 0 };
+      Object.defineProperty(row, 'why', { value: 'tmux could not be asked which sign-in agents use', enumerable: false });   // text only; JSON keys unchanged
+      accounts.push(row);
       continue;
     }
     const t0 = clock();
@@ -167,7 +175,7 @@ function exitCodeFor(worst) { return worst === 'ended' || worst === 'soon' ? 3 :
 function textOf(report) {
   if (!report.accounts.length) return 'no Claude sign-in accounts found on this machine';
   return report.accounts.map((a) => {
-    const when = a.state === 'unreadable' ? 'could not be read (' + a.readMs + ' ms)'
+    const when = a.state === 'unreadable' ? 'could not be read (' + (a.why || a.readMs + ' ms') + ')'
       : a.state === 'ended' ? 'ENDED ' + a.endsAt
         : 'ends ' + a.endsAt + ' (' + a.daysLeft + (a.daysLeft === 1 ? ' day' : ' days') + ' left)' + (a.state === 'soon' ? ', SIGN IN AGAIN' : '');
     return a.account + ': ' + when;
