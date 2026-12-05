@@ -48,7 +48,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       base('ursa', { state: 'idle', neverTurned: true }),
       base('tobin', { state: 'needs_you', isNamedOurs: false }),            // an untied window asking something
       base('sable', { state: 'stopped', running: false }),                   // not on the projects roster
-      base('remy', { state: 'restarting', disruption: { cause: 'model', at: now - 5000 } }),
+      base('remy', { state: 'restarting', disruption: { cause: 'model', at: now - 5000 }, modelName: 'Opus 4' }),   // review 3: worded from modelName
       base('quill', { state: 'working' }),                                   // a reply landed after this sample
       base('pip', { state: 'needs_trust', running: false }),                 // not on the projects roster
       base('oona', { state: 'working' }),                                    // just answered: the projects poll still says needs_you
@@ -58,7 +58,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     /* The projects poll, an older reading. */
     const proj = {
       wanda: { state: 'idle' }, vinny: { state: 'idle', deliveryStall: { since: now - 600000, count: 2 } }, ursa: { state: 'idle' }, tobin: { state: 'unknown', tied: false },
-      sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { present: false, state: 'unknown' },
+      sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { state: 'needs_trust', needsYouHere: 'trust' },   // review 3: the projects roster carries it as the board does
       oona: { state: 'needs_you', needsYouHere: 'error' },
       nell: { state: 'needs_you', because: 'Which file?', needsYouHere: 'question' },
       mo: { state: 'needs_you', because: 'Ship it?', needsYouHere: null, needsYouQuiet: { reason: 'question', because: 'dismissed' } },   // as the engine sends a quieted one
@@ -88,7 +88,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       const st = row && row.querySelector('.pj-member-st');
       out.push({
         who: c.sessionName, dmWord, dmSt, colWord: st ? st.textContent : null, colSt: st ? st.dataset.st : null,
-        red: !!(row && /\bpjm-attn\b/.test(row.className)), unseen: !!(row && row.classList.contains('unseen')),
+        red: !!(row && /\bpjm-attn\b/.test(row.className)), wash: !!(row && /\bpjm-(working|attn|idle)\b/.test(row.className)), unseen: !!(row && row.classList.contains('unseen')),
         /* The untied flag is in the Settings members list, not the project column (#3437: name and role only there). */
         flag: (() => { const d = document.createElement('div'); d.innerHTML = pjMember(members.find((x) => x.sessionName === c.sessionName), true, false, false); return !!d.querySelector('.auntied'); })(),
         colFlag: !!(row && row.querySelector('.auntied')), inNotice: notice.indexOf(c.name) > -1,
@@ -101,7 +101,10 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
   let apart = 0;
   for (const r of got.out) {
     /* The word is always the agent's own; the state class too, except on a row this project deliberately calms (quiet). */
-    const same = r.colWord === r.dmWord && (r.colSt === r.dmSt || (r.colSt === 'quiet' && !EXPECT_APART));
+    /* The word is always the agent's own; the state class too, except on the two rows this project calms by name:
+       mo (#6341, dismissed) and tobin (an untied window). Any other calm row is a split. */
+    const calmed = ['mo', 'tobin'].includes(r.who) && r.colSt === 'quiet';
+    const same = r.colWord === r.dmWord && (r.colSt === r.dmSt || (calmed && !EXPECT_APART));
     if (!same) apart++;
     if (EXPECT_APART) { console.log((same ? 'same  ' : 'APART ') + r.who + '  ' + JSON.stringify(r)); continue; }
     say(same, r.who + ': the project row and the agent page say the same', JSON.stringify(r));
@@ -117,6 +120,9 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     say(by.nell.red && by.nell.inNotice, 'CONTROL: nell (in step, a counted question) is red and in the notice: the project red still works', JSON.stringify(by.nell));
     say(!by.mo.red && by.mo.colSt === 'quiet' && !by.mo.inNotice, 'mo (in step, quieted by the engine) is calm, with no red dot in the new look', JSON.stringify(by.mo));
     say(by.tobin.colSt === 'quiet', 'tobin has no red dot in the new look either', JSON.stringify(by.tobin));
+    say(by.pip.red && by.pip.inNotice, 'pip (waiting on trust, in step) is red and in the needs-you notice', JSON.stringify(by.pip));
+    say(by.remy.colWord === by.remy.dmWord && /Opus 4/.test(by.remy.dmWord), 'remy (switching model) is worded the same, naming the model, in both views', JSON.stringify(by.remy));
+    say(!by.tobin.wash, 'tobin (untied) keeps a neutral surface in the project column', JSON.stringify(by.tobin));
     say(by.vinny.red, 'vinny (a stall the projects poll carries too, in step) is red, as the engine now judges it', JSON.stringify(by.vinny));
     say(!by.oona.red, 'oona (the projects poll still says needs_you; the board says working): the row is not red on the stale flag', JSON.stringify(by.oona));
     say(!by.wanda.flag, 'CONTROL: a tied agent carries no "Not linked" flag');

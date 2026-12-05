@@ -3,7 +3,7 @@
 /**
  * kosmos#10009 review 2: a stalled delivery ("Messages stuck") reads red on a project's member row as on the agent's
  * own page, so the engine judges it like any other red: the member carries it (tie-gated), and status.needsPerson already
- * counts it (needsYouReason 'other'), so it lights the Issue pill in a live room and a room silent for a day quiets it.
+ * counts it (needsYouReason 'delivery_stall'), so it lights the Issue pill in a live room and a room silent for a day quiets it.
  *
  *   node --test engine/projects-stall-10009.test.js
  *
@@ -65,11 +65,11 @@ test('kosmos#10009: a stalled delivery is carried on the member, and a room sile
   let m = member(one(roster, p.id), 'st09');
   assert.deepEqual(m.deliveryStall, STALL, 'the member does not carry the stall, so the engine cannot judge the row\'s red');
   assert.equal(m.needsYouHere, null);
-  assert.deepEqual(m.needsYouQuiet, { reason: 'other', because: 'inactive' }, 'a stall drawn red on a silent project is not quieted (#6341)');
+  assert.deepEqual(m.needsYouQuiet, { reason: 'delivery_stall', because: 'inactive' }, 'a stall drawn red on a silent project is not quieted (#6341)');
   roomPost(p.id, ago(HOUR));
   m = member(one(roster, p.id), 'st09');
   assert.equal(m.needsYouQuiet, null, 'CONTROL: a live room shows it');
-  assert.equal(m.needsYouHere, 'other', 'a live room does not count it, so a red row would sit under a calm Issue pill (#5688)');
+  assert.equal(m.needsYouHere, 'delivery_stall', 'a live room does not count it, so a red row would sit under a calm Issue pill (#5688)');
 });
 
 test('kosmos#10009 control: the same idle agent with no stall is not red anywhere, so nothing is quieted', () => {
@@ -87,4 +87,20 @@ test('kosmos#10009: a stall on a window Kosmos cannot tie to the agent is not ca
   const p = projects.create({ name: 'Untied', folder: folder('untied'), agents: ['un09'] });
   const roster = stalled('un09', { isNamedOurs: false });
   assert.equal(member(one(roster, p.id), 'un09').deliveryStall, null);
+});
+
+test('kosmos#10009 review 3: a stall is its own reason, so a dismissal of it holds while it stands and hides nothing else', () => {
+  reset();
+  const p = projects.create({ name: 'Dismiss', folder: folder('dismiss'), agents: ['ds09'] });
+  roomPost(p.id);
+  const roster = stalled('ds09');
+  const key = member(one(roster, p.id), 'ds09').needsYouKey;
+  assert.equal(key, 'delivery_stall', 'the stall is not its own reason (a Dismiss would be stored as "other")');
+  assert.deepEqual(projects.dismissNeeds(p.id, 'ds09', key), { ds09: key });
+  const r = one(roster, p.id);
+  assert.equal(r.summary.needsYou, 0, 'a dismissed stall still counted');
+  assert.deepEqual(member(r, 'ds09').needsYouQuiet, { reason: 'delivery_stall', because: 'dismissed' });
+  /* A different condition (a crash loop) is news, not hidden behind the stall's dismissal. */
+  const looping = cards([fleet.agent('ds09', { state: 'working' })]).map((c) => ({ ...c, crashLoop: { looping: true, count: 4 } }));
+  assert.equal(member(one(looping, p.id), 'ds09').needsYouHere, 'crash_loop', 'the stall\'s dismissal hid a different reason');
 });

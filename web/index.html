@@ -74028,6 +74028,7 @@ const PJ_NEEDS_WHY = {
   // #6341: never counted on a project now (out of usage is quiet there), so never shown here; the words stay for reference.
   stuck_rate: ['Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.', 'Open'],
   own_bound: ['Kosmos could not get it going, and stopped trying. Open it to see what it shows.', 'Open'],   // #5154 slice B
+  delivery_stall: ['Messages sent to it are not getting through. Open it to see what it shows.', 'Open'],   // kosmos#10009: the row's "Messages stuck"
   other: ['Kosmos needs you to look at it.', 'Open'],
 };
 /* #5692: is this member's row drawn red? Asked of the row builder itself, so in the tab layout the needs-you block and
@@ -74188,7 +74189,7 @@ function pjNotice(roster, projectId) {
    for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
 const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
   'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
-  'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect'];
+  'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */];
 /* Review 2: whether the projects poll read the same thing the board poll did, for every field that decides a red. Only
    then are its project-only flags (needsYouHere, needsYouQuiet, and the dismiss key they carry) laid beside the state. */
 function memberInStep(m, one) {
@@ -74218,11 +74219,14 @@ function memberWithOneState(m) {
   const over = { oneState: true };
   for (const k of ONE_STATE_FIELDS) if (k in one) over[k] = one[k];
   over.restartFailed = !!(one.disruption && one.disruption.failed === true);
-  if (one.isNamedOurs === false || !memberInStep(m, one)) { over.needsYouHere = null; over.needsYouQuiet = true; }
+  if (one.isNamedOurs === false || !memberInStep(m, one)) { over.needsYouHere = null; over.needsYouQuiet = true; over.needsYouKey = null; }
   return Object.assign({}, m, over);
 }
 function memberDotClass(row) {
   if (!row) return '';
+  /* kosmos#10009 review 3: a window Kosmos cannot tie to the agent is the unsure dot on a member row (the engine does not
+     count it on the project), whatever its screen says. */
+  if (row.isNamedOurs === false) return ' pjd pjd-unk';
   /* lrow's not-running branch, with its two exceptions: a restart, and the needs-trust arm (which
      draws `attn notrunning needstrust`, no `off`; here it is the unsure dot, below). The trust arm reads lrow's own field, needsTrust,
      which rides the same board poll as `running`; a member row's state comes from the projects poll,
@@ -74331,7 +74335,9 @@ function pjMember(m, suppressTold, withMinus, hideState) {
   /* kosmos#10009: and a member the board poll has a card for (stopped, waiting on trust, unreadable) reads what that card
      says, as on its own page, not "we cannot see this agent": only the projects poll's roster lacked it. */
   const present = m.present || m.state === 'restarting' || (typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName));
-  const stClass = present
+  /* kosmos#10009 review 3: an untied window keeps a neutral surface and the unsure dot here (the engine does not count
+     it on this project); its word is its screen's, as on its own page, where it carries its sentence. */
+  const stClass = present && m.isNamedOurs !== false
     // 'quiet' (#6341) has no class on purpose: a quieted member keeps the neutral surface, never red.
     ? ({ working: ' pjm-working', attn: ' pjm-attn', idle: ' pjm-idle' }[rowSt] || '')
     : '';

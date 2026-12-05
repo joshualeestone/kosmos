@@ -1019,6 +1019,9 @@ function needsYouReason(m, projectId) {
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason -- the agent's own question, trust,
   // crash loop, stuck error and connection-gave-up all win the wording first (aligned with pjAlsoWhy ordering).
   if (m.ownBound && m.ownBound.raised === true) return 'own_bound';
+  /* kosmos#10009 review 3: a stalled delivery is named, so the project says what its row says ("Messages stuck") and a
+     dismissal of it does not also hide a later, different condition worded 'other'. */
+  if (m.deliveryStall) return 'delivery_stall';
   return 'other';   // needsPerson learned a condition this list has not: still counted, worded generally
 }
 
@@ -1206,7 +1209,7 @@ function describe(project, roster, all) {
       /* #4006: its needs_you is a restart that did not come back, not a question (the thread must not claim one). */
       restartFailed: Boolean(card && card.isNamedOurs && card.disruption && card.disruption.failed === true),
       /* kosmos#10009: a stalled delivery ("Messages stuck", engine/deliverystreak.js) reads red on the member's row as on
-         its own page, so it is judged here like every other red: status.needsPerson counts it (needsYouReason 'other'), so it
+         its own page, so it is judged here like every other red: status.needsPerson counts it (needsYouReason 'delivery_stall'), so it
          lights the Issue pill in a live room, is quieted in a silent one (#6341), and can be dismissed. Same tied gate as
          `state`. */
       deliveryStall: (card && card.isNamedOurs && card.deliveryStall) || null,
@@ -3342,7 +3345,7 @@ function cleanParent(value, childId) {
 /* 'elsewhere' is a row the page lists after the counted ones (#5692: red here, but its need is not about this project);
    it is dismissed as a whole, and stands while the member has no counted reason here. */
 // stuck_rate is not here: out of usage is never a project's reason (Josh 19:47), so no page shows it to dismiss.
-const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'other', 'elsewhere'];
+const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'delivery_stall', 'other', 'elsewhere'];
 function dismissNeeds(projectId, sessionName, reason) {
   if (typeof sessionName !== 'string' || !sessionName) throw new Error('say which agent to dismiss');
   // A question's key carries its words ('question:<words>', or #7931 'question-held:<words>' for a held one, under the
