@@ -33,7 +33,7 @@ async function run(evt, opts = {}) {
   });
   return { code, calls: r.calls };
 }
-const keeps = (calls) => calls.filter((c) => c.url.endsWith('/api/undo/keep'));
+const keeps = (calls) => calls.filter((c) => c.url.endsWith('/api/undo/keep?as=hook'));
 
 test('an Edit, a Write, a MultiEdit and a NotebookEdit each ask the board to keep a copy, with the folder and session', async () => {
   for (const [tool, input, file] of [
@@ -48,7 +48,7 @@ test('an Edit, a Write, a MultiEdit and a NotebookEdit each ask the board to kee
     assert.equal(k.length, 1, tool + ' sends exactly one keep call');
     assert.deepEqual(k[0].body, { path: file, cwd: 'C:\\w\\agent', session: 'sess-1' }, tool);
     assert.equal(k[0].init.method, 'POST');
-    assert.equal(calls[0].url.endsWith('/api/undo/keep'), true, tool + ': the keep call goes BEFORE the report');
+    assert.equal(calls[0].url.endsWith('/api/undo/keep?as=hook'), true, tool + ': the keep call goes BEFORE the report');
   }
 });
 
@@ -98,8 +98,8 @@ test('a control character in the path or the folder sends nothing (it would name
 
 test('a keep call that throws or is refused still lets the edit go ahead, and the heartbeat still reports', async () => {
   for (const answer of [
-    (url) => { if (url.endsWith('/api/undo/keep')) throw new Error('ECONNREFUSED'); return { ok: true, status: 200, text: async () => '{"recorded":true}' }; },
-    (url) => url.endsWith('/api/undo/keep') ? { ok: false, status: 500, text: async () => '{}' } : { ok: true, status: 200, text: async () => '{"recorded":true}' },
+    (url) => { if (url.endsWith('/api/undo/keep?as=hook')) throw new Error('ECONNREFUSED'); return { ok: true, status: 200, text: async () => '{"recorded":true}' }; },
+    (url) => url.endsWith('/api/undo/keep?as=hook') ? { ok: false, status: 500, text: async () => '{}' } : { ok: true, status: 200, text: async () => '{"recorded":true}' },
   ]) {
     const { code, calls } = await run(pre('Edit', { file_path: 'C:\\w\\agent\\n.md' }), { rec: recorder(answer) });
     assert.equal(code, 0);
@@ -109,7 +109,7 @@ test('a keep call that throws or is refused still lets the edit go ahead, and th
 
 test('a board that never answers the keep call holds the edit no longer than the bound', { timeout: 5000 }, async () => {
   let aborted = false;
-  const hang = (url, init) => url.endsWith('/api/undo/keep')
+  const hang = (url, init) => url.endsWith('/api/undo/keep?as=hook')
     ? new Promise((resolve, reject) => { init.signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); })
     : { ok: true, status: 200, text: async () => '{"recorded":true}' };
   const t0 = Date.now();
@@ -139,7 +139,7 @@ test('on Windows a UNC or device path sends nothing (the board would resolve it 
 async function boundIs3s(t, { slowCheckMs = 0 } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   let aborted = false;
-  const hang = (url, init) => url.endsWith('/api/undo/keep')
+  const hang = (url, init) => url.endsWith('/api/undo/keep?as=hook')
     ? new Promise((resolve, reject) => { init.signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); })
     : { ok: true, status: 200, text: async () => '{"recorded":true}' };
   // The board check, run inside the window `proven` times with Date.now: it spends real time, as a loaded runner does.

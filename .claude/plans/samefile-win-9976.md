@@ -1,0 +1,55 @@
+# kosmos#9976: the Windows report hook tells an agent about to overwrite another agent's fresh project file
+
+**Posture:** production. Stacked on #9950 (branch samefile-9950, PR #10003): the board's `?as=hook` answer is that
+change. This branch is rebased onto main once #10003 merges, and its PR opened then.
+
+## Goal
+On the Mac, #9950 tells the agent about to write a project file that another agent on the project wrote it minutes
+ago. On Windows, `engine/kosmos-report-hook.js` cancelled the keep answer unread (#8014), so a Windows agent is told
+nothing.
+
+## Done when
+1. `keepCopy` asks `POST /api/undo/keep?as=hook`, reads the answer within its existing timeout, and the hook prints
+   the PreToolUse JSON when the board gives one, alone on one line; anything else prints nothing.
+2. A body that never finishes holds the edit for at most KEEP_BODY_MS (1 s) after its headers, prints nothing, and
+   does not hold the run (#8014's stalled-body test, and this change's own, both bounded).
+3. `engine/kosmos-report-hook.exit-8014.test.js` and this change's spawn tests run on the real Windows runner.
+
+## Design
+- **The body is read only on a 200**, through `readBounded`: at most KEEP_BODY_MS (1000 ms) and KEEP_BODY_BYTES
+  (4096), then the rest is cancelled. A refusal is cancelled unread, as before. The fetch's own abort (the 3 s keep
+  bound) still covers the whole call.
+- **Passed on only when it is one PreToolUse hook JSON line** (`keepHookLine`), as the Mac CLI and hook check: an
+  older board answers JSON (`{"kept":...}`), which is dropped; so is a half line from a body cut short.
+- **Printed right after the keep call**, before the report; no other PreToolUse writer prints on this path.
+- **exit-8014 is put on the Windows list (ALSO)**: it has no Windows signal in its text, so the runner never ran it,
+  though #8014's crash was a Windows one and this change is exactly what it guards. Pinned in
+  windows-tests-1777's only-by-line list.
+
+## Cost, named
+A board whose keep answer stalls mid-body now holds the edit up to 1 s more than on main (main cancelled at once).
+Within the 3 s keep bound, and only when the board is already misbehaving. Rejected: a shorter body bound (the
+notice is worked out before the answer, so a healthy board's body arrives with its headers; 1 s leaves room on a
+loaded Windows box without nearing #8014's 1950 ms tail bound).
+
+## Rejected
+- Reading the body with `res.text()` as takeFileNotices does: unbounded on a stalled body until the 3 s abort, which
+  is the #8014 failure shape (the run's tail past its 2 s backstop).
+- A separate request for the notice: one more round trip on every edit.
+
+## Weakest part, named
+The Windows runner is the only place the spawn tests meet Windows' node and sockets; I have not seen them there yet
+(CI will). And as on the Mac, Claude Code shows a PreToolUse additionalContext after the edit has gone through: it
+tells the agent at once whose work it replaced, it does not stop the overwrite.
+
+## Tested
+- engine/kosmos-report-hook.win32-samefile-9976.test.js (5): the line filter; the notice printed alone through main();
+  nothing for empty, older-board JSON, a refusal, a body too long, two lines, a throw; a real child process printing
+  the notice from a loopback board; a body cut short and stalled prints nothing, waits at least KEEP_BODY_MS and less
+  than the 1950 ms bound.
+- server.samefile-9950.test.js (+1): the real Windows hook, as a child, against the real server: nothing for the first
+  writer, the notice naming it for the second.
+- Existing tests now pin the `?as=hook` query (keepcopy-5812, board-proof-1765).
+- Controls: main's hook fails 4 of the 5 new tests and the real-server arm; a 2600 ms body bound fails both stalled-body
+  tests (this one and #8014's).
+- Neighbours: every kosmos-report-hook test, windows-tests-1777, and #9950's: 174/174.
