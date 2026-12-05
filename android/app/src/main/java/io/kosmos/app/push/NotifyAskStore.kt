@@ -5,8 +5,8 @@ import android.content.Context
 /**
  * kosmos#10105: what the app remembers about the notification ask (PushLogic.offersAsk), kept across launches as the
  * iPhone keeps askDismissed (PushNotificationManager): [asked] once Turn on notifications was pressed on the Agents
- * screen (before Android's box shows, or whether it shows at all), [dismissed] once the person pressed Not now. Either one hides the ask for good; Android's settings still
- * turn notifications on. Only the person's answer is kept here, never whether the permission is granted: that is read
+ * screen (before Android's box shows, or whether it shows at all), [dismissed] once the person pressed Not now. Either
+ * one hides the ask for good; Android's settings still turn notifications on. Only the person's answer is kept here, never whether the permission is granted: that is read
  * from Android each time, so a change made in settings is seen.
  */
 class NotifyAskStore(context: Context) {
