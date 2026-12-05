@@ -776,7 +776,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* A link that lands inside the sandbox is followed from where it lands (it may hold a link out). A folder is read
        once at the most depth it is reached with; a folder left unread at the depth limit, or past the folder budget,
        makes the answer cannot tell. Files are only lstat'ed, so a large sandbox home costs one call per entry. */
-    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Set(); const cutShort = new Set();
+    const depthAt = new Map(); let folders = LINK_WALK_MAX_FOLDERS; let deep = null; let cut = false; const packages = new Map(); const cutShort = new Set();
     const isPackageName = (b) => PACKAGE_TREES.some((n) => platform === 'win32' ? b.toLowerCase() === n : b === n);
     const isPackageTree = (at) => isPackageName(path.basename(at));
     /* Judged only below the sandbox's own folder that holds it, so a sandbox that itself sits under a node_modules path
@@ -811,14 +811,16 @@ function report(env = process.env, platform = process.platform, opts = {}) {
         return;
       }
       if (!start && depth > 0 && isPackageTree(at) && !startReals.has(realFromNearest(at))) {   // at the depth limit it is cut like any folder
-        const p = realFromNearest(at); if (packages.has(p)) return; packages.add(p);
+        const p = realFromNearest(at); if ((packages.get(p) ?? 0) >= depth) return; packages.set(p, depth);   // read again when reached with more depth, as depthAt does
         let top = []; try { top = fs.readdirSync(at); } catch { cutShort.add(p); return; }
         folders -= top.length; if (folders < 0) { cut = true; return; }   // every entry read is charged to the budget
         for (const n of top) walk(path.join(at, n), depth - 1, false, 'top', p);
         return;
       }
       const real = realFromNearest(at);
-      if ((depthAt.get(real) ?? -1) >= depth) return;
+      // Not seen yet is -Infinity, not -1: a link followed from a package folder near the limit can arrive at -1, and must
+      // still reach the depth cut below (cannot tell), never return here silently (review round 8 BLOCKER).
+      if ((depthAt.get(real) ?? -Infinity) >= depth) return;
       depthAt.set(real, depth);
       if (depth <= 0) { deep = deep || at; return; }
       if (--folders < 0) { cut = true; return; }

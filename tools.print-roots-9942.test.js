@@ -794,6 +794,15 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.mkdirSync(path.join(atLimit, 'node_modules', 'pkg'), { recursive: true });
   assert.ok(lin(sb).unknown.some((x) => x.key === 'link-depth'), 'a node_modules at the depth limit was read instead of cut');
   fs.rmSync(path.join(sb.HOME, '.config', 'L0'), { recursive: true });
+  // Review round 8, BLOCKER (the reviewer's repro): a workspace link in an @scope folder of a node_modules near the
+  // limit is followed at depth -1; it must read cannot tell, never a clean nothing found.
+  let near = path.join(sb.HOME, '.config'); for (let i = 0; i < 6; i++) near = path.join(near, 'M' + i);
+  const nearScope = path.join(near, 'node_modules', '@scope'); fs.mkdirSync(nearScope, { recursive: true });
+  const ws3 = path.join(sb.HOME, 'src3', 'ws'); fs.mkdirSync(ws3, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'auth.json'), path.join(ws3, 'auth.json'));
+  fs.symlinkSync(ws3, path.join(nearScope, 'ws'));
+  { const r8 = lin(sb); assert.ok(r8.unknown.some((x) => x.key === 'link-depth') || r8.flagged.some((x) => x.key.startsWith('link:')), 'a link out behind a workspace link near the limit read as nothing found: ' + JSON.stringify({ u: r8.unknown.map((x) => x.key), f: r8.flagged.map((x) => x.key) })); }
+  fs.rmSync(path.join(sb.HOME, '.config', 'M0'), { recursive: true }); fs.rmSync(path.join(sb.HOME, 'src3'), { recursive: true });
   // Review round 3, W1: a sandbox that itself sits under a node_modules path still follows a workspace link.
   const under = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10018-')), 'node_modules', '.cache', 'sb');
   const sb2 = sandboxEnv(under);
