@@ -3,8 +3,8 @@
 ## Why
 Staged on a real board on 2026-12-05 (the card has the run): five healthy Codex agents, each of which got the check and
 ended its turn within a second, all printed under "No answer within 90 s", "0 of 5 running agents answered", exit 1.
-The check reads an answer from the end of a turn. Claude Code's report hook marks one, and so does the Windows
-per-turn supervisor for every runner; the other runners' bridges on a Mac or Linux mark none. A Codex agent's hook
+The check reads an answer from the end of a turn. Claude Code's report hook marks one. On Windows the per-turn supervisor marks one for the other runners at a turn's
+ordinary end (not at every one). The other runners' bridges on a Mac or Linux mark none. A Codex agent's hook
 there reports no turn end (on that board it had reported nothing at all; on a Mac its bridge writes an idle with no turn
 mark). The row's own words were honest ("cannot tell: there is no report history for alexa"); the heading, the count
 and the exit code were not. After a crash that reads as everyone down when everyone is up.
@@ -19,12 +19,14 @@ and the exit code were not. After a crash that reads as everyone down when every
 - Both CLIs (install/kosmos, tools/windows/kosmos-cli.js) do the same: the words and the code are the engine's.
 - A Claude agent's rows are exactly as on main, including its "cannot tell" rows (a cut, missing or unreadable
   history, a wait standing): those stay under "No answer", exit 1, because a hung or stopped agent can be behind them.
-- engine/msgstatus.js is not changed.
+- engine/msgstatus.js gains one field on one return (`waitStanding`); what it decides is unchanged.
 
 ## The calls
 - **Decided by the runner, not by the history** (after five review rounds, see the record). The server passes
-  `turnReports` for each agent from its roster card (a Claude runner, or any Windows agent: `reachedByChannel`);
-  outcome() marks a row `unsure` only when the reader cannot say, or saw no turn start, AND `turnReports === false`. Four attempts to read it off the history's shape each hid a
+  `turnReports` for each agent from its roster card (`answercheck.turnReportsOf`: a Claude runner, or any Windows
+  agent); outcome() marks a row `unsure` only when `turnReports === false` AND the reader cannot say, saw no turn
+  start, or saw only a start. Not when Kosmos holds a question or a block for the agent (the reader's new
+  `waitStanding`, one field on one return of engine/msgstatus.js), and not when its window is no longer a running agent. Four attempts to read it off the history's shape each hid a
   hung or stopped Claude agent, or missed a Codex agent with a long history.
 - **A new exit code, not 0.** My note on the card said "out of the exit code". Built as its own code instead: with 0, a
   board of wedged Codex agents would pass a script's check, the same lie the other way round. Not 2 (a usage error in
@@ -104,3 +106,13 @@ reported that status is now unknown too, with words that are true ("its turns ar
 that ended, an unsent message and a send that failed stay missing answers for every runner. [MINOR] on Windows the
 per-turn supervisor reports a turn's end for every runner, so those agents are read like a Claude agent
 (`reachedByChannel`). Left: an unknown row with no words from a board of another version prints an empty reason.
+#### Iteration 7
+[MAJOR] a Grok, Antigravity or Muse agent whose turn failed (its bridge reports a block) read "Cannot tell", exit 4,
+though Kosmos held the block. An unknown that is about a standing question or block is now a missing answer for every
+runner (`waitStanding`). [MINOR] an agent with no session-end report whose window died during the wait: the status
+route now asks the roster whether it still runs, and one that does not is a missing answer. [MINOR] a start mark left
+from before a runner change read "in a turn": unknown now for a runner that reports none. [MINOR] the Windows arm had
+no test: the rule is a function with its own cases. [MINOR, words] on Windows the supervisor marks a turn's end only at
+its ordinary end, so a healthy non-Claude agent there can still read "No answer", exit 1: main's behaviour, the safe
+side, and stated as such; making the supervisor always mark it is its own change. [NIT] an unknown row with no words
+says why.
