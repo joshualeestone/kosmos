@@ -27,7 +27,7 @@ test('#9398 a placed first message, two minutes old, to an agent that never took
   assert.deepEqual(out[1], { id: 'kosmos-firstline:nova', at: null, text: chat.FIRST_LINE_NOT_TAKEN, from: null, delivery: null, kind: 'kosmos' });
   assert.match(out[1].text, /^Your message has not been picked up\./);
   assert.match(out[1].text, /Send it again\.$/, 'the line ends on what to do');
-  assert.ok(!/—/.test(out[1].text), 'no em dash');
+  assert.ok(!out[1].text.includes(String.fromCharCode(0x2014)), 'no long dash (U+2014)');
   assert.equal(rows.length, 1, 'the list handed in is not changed');
   assert.deepEqual(out[0], rows[0], 'the message keeps its own delivery: nothing is rewritten');
 });
