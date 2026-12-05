@@ -678,6 +678,12 @@ object Agents {
     fun listShown(agentsTab: Boolean, state: TabState): Boolean = agentsTab && !state.boardOver && state.listMac != null
 
     /**
+     * kosmos#10105: a connected Mac's agents are on screen and current, the condition PushLogic.offersAsk calls
+     * agentsCurrent (the iPhone passes !stale over its list). A list marked not updating, or no list, is not.
+     */
+    fun agentsCurrent(feed: Feed): Boolean = feed.screen == Screen.LIST && !feed.stale
+
+    /**
      * The loop reads while the Agents tab is up with no board page over it, or only the hand-back's, and the app is in
      * front: for the list's Mac, or, before one has answered, for the Mac the board page is on (the board page stays
      * visible meanwhile). Under a chat the person opened it does not read.
@@ -733,6 +739,9 @@ object Agents {
 
     /** The list's key for the not-updating banner. */
     const val bannerKey = "banner:not-updating"
+
+    /** kosmos#10105: the notification ask's key, in its own space beside the rows' and the banner's. */
+    const val notifyAskKey = "ask:notifications"
 
     /**
      * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the

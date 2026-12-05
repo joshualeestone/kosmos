@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: the chat over fixed rows, for screenshots (kosmos#8046 slice 3). Never in a release build. -->
+<!-- Debug builds only: the chat (kosmos#8046 slice 3) and the Agents list with the notification ask (kosmos#10105) over
+     fixed rows, for screenshots and device checks. Never in a release build. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Exported so `adb shell am start -n` can open it; it exists only in debug builds and shows fixed rows. -->
+        <!-- Exported so `adb shell am start -n` can open them; they exist only in debug builds and show fixed rows. -->
         <activity
             android:name="io.kosmos.app.chat.ChatFixtureActivity"
+            android:exported="true"
+            android:theme="@style/KosmosLauncherTheme" />
+        <activity
+            android:name="io.kosmos.app.agents.AgentsFixtureActivity"
             android:exported="true"
             android:theme="@style/KosmosLauncherTheme" />
     </application>
