@@ -143,7 +143,7 @@ final class RoomStore: ObservableObject {
         #if DEBUG
         // kosmos#7945 follow-up: KOSMOS_SAMPLE_REACHING=1 holds the first wait, as on the Agents tab, to measure it.
         if Self.sample && ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REACHING"] == "1" { return false }
-        if Self.sample { list = Board.parseProjects(Data(Self.sampleProjects.utf8)); listState = .shown; return true }
+        if Self.sample { list = Board.parseProjects(Data(Board.sampleHeld(Self.sampleProjects).utf8)); listState = .shown; return true }
         #endif
         // Not connected yet (a cold start, or the Mac asking for Allow): still reaching. Signed out, no Mac, or
         // unreachable is a failed read; the tab then shows the connection screen (kosmos#8054).
@@ -1189,3 +1189,22 @@ struct ArchivedRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+#if DEBUG
+// kosmos#7918: KOSMOS_SAMPLE_HELD=1 (a Debug build only) is the sample board with Cleo's one question held until the person
+// is back (kosmos report needs_you --held): the Spring catalogue's only need is that question, held, so its pill reads
+// Question held, and the cover-photo task Cleo waits on reads Held until you are back. Eli's trust need is left out, as
+// any other need would make the pill Issue. Through the real parsers, as a board sends it.
+extension Board {
+    static func sampleHeld(_ json: String) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1" else { return json }
+        return json
+            .replacingOccurrences(of: #""summary":{"needsYou":2,"needsYouQuestions":1,"working":1}"#,
+                                  with: #""summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":1,"working":1}"#)
+            .replacingOccurrences(of: #"{"sessionName":"eli","name":"Eli","needsYouHere":"trust","needsYouKey":"trust"}"#,
+                                  with: #"{"sessionName":"eli","name":"Eli"}"#)
+            .replacingOccurrences(of: #""waitingOn":[{"who":"cleo","reason":"question"}]"#,
+                                  with: #""waitingOn":[{"who":"cleo","reason":"question","held":true}]"#)
+    }
+}
+#endif
