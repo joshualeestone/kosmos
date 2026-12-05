@@ -480,10 +480,13 @@ async function myAgentsRow10115(page, data, look, flat) {
     });
     await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
     if (look === 'new') await newLook(page);
-    if (flat) await page.addStyleTag({ content: MYAGENTS_FLAT_10115 });
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
     await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
+    if (flat) {   // after the page has loaded: a style added before a navigation is gone after it
+      await page.addStyleTag({ content: MYAGENTS_FLAT_10115 });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#my-agents .lrow')).borderTopLeftRadius === '0px', null, { timeout: 5000 });
+    }
     await page.waitForTimeout(600);
 }
 async function myAgentsRow10115After(page, data) {
