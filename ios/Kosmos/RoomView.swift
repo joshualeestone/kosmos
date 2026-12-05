@@ -940,8 +940,11 @@ struct RoomView: View {
     // a new list that draws nothing never has a row leave. Created already anchored, a long list stayed empty there.
     // kosmos#9644: also asked when a room's posts arrive (why: "the posts arrived"), so a room left blank by a late first
     // page is looked at, not only one the keyboard hold placed. why is a fixed event name, never a post's words.
-    // Review 1: own is the look a rebuild schedules for its new list (and the person's Try again); any other look stands
-    // down while that one is still coming, so a post landing just after a rebuild cannot spend the second try early.
+    // Review 1: any look that is not own stands down while a rebuild's own look is still coming, so a post landing just
+    // after a rebuild cannot spend the second try early, and (review 2) is put off to the end of an opening. Review 3: own
+    // skips those two waits and nothing else, and has three callers: the look a rebuild schedules for its new list, the
+    // person's Try again (a tap is never stood down), and the keyboard hold, whose look is then as on main (kosmos#7957).
+    // Both waits read the clock, so each is capped: a clock set back cannot put a look off longer or stand looks down.
     private func roomBlankLook(_ proxy: ScrollViewProxy, after: Double = Board.roomBlankLook, why: String = "the keyboard hold", own: Bool = false) {
         let at = roomListEpoch
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
@@ -949,9 +952,9 @@ struct RoomView: View {
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
             // Review 2: decided when the look fires, so it does not depend on which handler ran first: a look landing while
             // the opening may still be settling is put off to the end of that time, never dropped (the second firing is past it).
-            if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05 { roomBlankLook(proxy, after: left, why: why); return }
+            if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05, left <= Board.roomArrivalLook { roomBlankLook(proxy, after: left, why: why); return }
             if endShown && !(store.pending[project.id] ?? []).isEmpty { return }   // sends fill the screen: not a blank (Board.listBlank's endShowing && sending; the ring and the count excuse it too)
-            if !own, let t = roomRebuiltAt, Date().timeIntervalSince(t) < Board.rebuildGrace + Board.rebuildCheckBump { return }   // the rebuild's own look is coming
+            if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }   // the rebuild's own look is coming
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
@@ -1084,7 +1087,7 @@ struct RoomView: View {
                 } onRowLost: { id, f in
                     // kosmos#7654 part 2: the anchor let go first, so the scroll position does not pull it elsewhere.
                     if RoomView.idAnchor { roomPosition = nil }
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy) }
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); ChatView.trace("room keyboard hold: placed by id"); roomBlankLook(proxy, own: true) }   // review 3: own, so it never waits (as on main)
                 })
                 .modifier(PositionTargets(on: RoomView.idAnchor))   // kosmos#7654 part 2
                 .modifier(ContentSpace())   // kosmos#7654 part 2
@@ -1322,6 +1325,9 @@ struct RoomView: View {
             }
             .onAppear {
                 goEnd(proxy)
+                // kosmos#9644 review 3: a room opened again with its posts already held has no arrival, so its look is asked here.
+                // Should this run again for a rebuilt list, the limit of two rebuilds bounds it, as any look.
+                if !rows.isEmpty && !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: "the room opened") }
                 // A room opened again with its rows already read: the last row will not change, so settle here.
                 // (settled by the end of the room appearing, above)
             }
