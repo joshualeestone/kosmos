@@ -282,12 +282,17 @@ function classify(rawItem) {
     // Once per statement: a clause already counted through "cannot"/"cant"/"couldnt" is not counted again (review 4).
     if (failedTo(cw) && !cw.some((x) => x === 'cannot' || x === 'cant' || x === 'couldnt')) actionHits.push('could not');
     /* kosmos#9949 review 2: two ways a failure is written with no problem word: "had to restart it" (unless "never had
-       to" / "did not have to") and "the button does nothing" (not "did nothing wrong"). */
+       to" / "did not have to") and "the button does nothing" (not "does nothing wrong"). */
     const joined = cw.join(' ');
     const mustRedo = /(?:^| )(?:(\S+) )?(?:(\S+) )?(?:had|have|has) to (restart|reload|reboot|relaunch|kill|force quit)\b/.exec(joined);
     const redoNegated = mustRedo && [mustRedo[1], mustRedo[2]].some((x) => NEGATORS.has(x) || x === 'nobody');
     if (mustRedo && !redoNegated && !/(?:^| )(?:didnt|never|not) have to /.test(joined)) actionHits.push('had to ' + mustRedo[3]);
-    if (/(?:^| )(?:does|did|do) nothing(?! wrong| bad| harmful| special| else)\b/.test(joined)) actionHits.push('does nothing');
+    if (/(?:^| )does nothing(?! wrong| bad| harmful| special| else)\b/.test(joined)) actionHits.push('does nothing');
+    /* Review 4: a request is something to change even with no problem word ("Is anything broken? No. Would love a way to
+       pin a project"), which the clean rule below would otherwise clear with the opener. Not when negated ("no need for a
+       way to"; "I do not wish"). */
+    const asks = /(?:^| )(?:(\S+) )?(would love|would be nice|would be great|would like|i wish|wish there|a way to|please add|please make|it would help)\b/.exec(joined);
+    if (asks && !NEGATORS.has(asks[1])) actionHits.push(asks[2]);
   }
   /* A short line ending in ":" that starts like a question is an agent's own heading ("What would make it better:"),
      written in its own words so no exact list can hold it; a lead-in that does not ("Export fails with this error:")

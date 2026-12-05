@@ -93,8 +93,9 @@ A candidate is worth a card when it is:
 A line that says nothing went wrong is not actionable, however it is phrased: "nothing is
 broken", "no errors", and an answer to the form's own question such as "Is anything broken? No."
 or "Broken: nothing today" (kosmos#4415, kosmos#9949). A problem word later in such a line still
-counts, so "No, but the export is missing" stays a candidate; a request with no problem word after
-a clean opener does not, which is a known gap.
+counts, and so does a request ("would love", "I wish", "a way to"), so "No, but the export is
+missing" and "No. Would love a way to pin a project" stay candidates. A complaint in words the
+tool does not know ("takes forever to load") after a clean opener is below the bar: a known gap.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.
