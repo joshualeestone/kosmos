@@ -1843,7 +1843,7 @@ do {
     }
     check(Board.hasThumbnail(img(12 * 1024 * 1024)) && !Board.hasThumbnail(img(12 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
           "an image's picture is the whole image, so one over 12 MB (or of unknown size) draws the symbol")
-    // kosmos#10095: Josh's 4.1 MB screenshot (07.20.39.png) drew the symbol at the old 3 MB limit; it draws its picture now.
+    // kosmos#10095: a 4.1 MB phone screenshot drew the symbol at the old 3 MB limit; it draws its picture now.
     check(Board.hasThumbnail(img(4_300_000)), "a 4.1 MB phone screenshot draws its picture")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
@@ -4366,6 +4366,7 @@ section("native board loop: connecting")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
         // The client's poll is stopped for these checks (it keeps the Mac it holds), so only the test moves the clock.
         c.stop()
+        for _ in 0..<5 { await Task.yield() }   // a poll turn already under way finishes before the clock is read
         let stubborn = Board.Attachment(id: "9999999999999999999999ee", name: "s.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                         url: "/api/attachment/9999999999999999999999ee", preview: "/api/attachment/9999999999999999999999ee/preview")
         w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
