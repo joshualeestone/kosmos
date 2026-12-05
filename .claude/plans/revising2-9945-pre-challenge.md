@@ -15,8 +15,8 @@ converged: true
 **Branch:** revising2-9945 (kosmos#9945 slice 2: new input since built, on the iPhone Tasks row and on the task lists both command lines print). It sits on top of slice 1 (revising-9945, pull request #9986).
 **Iterations:** 6 on this branch, one blind reviewer at a time, each a fresh session reading the whole branch. Converged: round 6 found nothing above a nit.
 **Final validation:** validation helper PASSED on 8aa833b545 at this hash (rc 0, one queued turn, run after round 6: 5943 tests, 5927 pass, 0 fail, 16 skipped, and the gates); subdir audit rc 0.
-**Measured:** server.tasks-builtinput-9945.test.js 14 of 14, cli.task-list-builtinput-9945.test.js 7 of 7, the 9203 render guard, the tree guards and audits 42 of 42, bash ios/LogicTests/run-tasks.sh 192 of 192 (at round 3; Swift untouched since).
-**Not shown:** the iPhone row was not seen on a simulator or a phone; its design shots are still owed. The other iPhone logic suites were not run on this head. Windows was not run locally. The closed-row guard on the board is a second guard with no test that can reach it (round 2).
+**Measured:** server.tasks-builtinput-9945.test.js 14 of 14, cli.task-list-builtinput-9945.test.js 7 of 7, the 9203 render guard, the tree guards and audits 42 of 42, bash ios/LogicTests/run-tasks.sh 192 of 192 (at round 3; Swift untouched since). After the proof commit, all 29 iPhone logic suites (ios/LogicTests/run-*.sh) in one queued turn on 8f836b0a14: 29 of 29 exit 0.
+**Not shown:** the iPhone row was not seen on a simulator or a phone; its design shots are still owed. Windows was not run locally. The closed-row guard on the board is a second guard with no test that can reach it (round 2).
 **Plan:** .claude/plans/revising2-9945.md
 
 #### Iteration 1
