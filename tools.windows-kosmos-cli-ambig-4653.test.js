@@ -110,7 +110,7 @@ test('kosmos#8566: a post addressed to a name no member has prints the verdict, 
   const r = await post({ state: 'placed', id: 'm1', outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
   assert.equal(r.code, 0);
   assert.equal(r.out.length, 2, r.out.join('\n'));
-  assert.match(r.out[0], /^Posted to proj\. It woke no agent on this computer: it addresses no member/);
+  assert.match(r.out[0], /^Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To reach someone/);
   assert.equal(r.out[1], UNMATCHED);
 });
 

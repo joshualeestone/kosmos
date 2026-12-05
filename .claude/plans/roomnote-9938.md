@@ -38,3 +38,5 @@ Every test that reads either CLI and mentions a post reply or the CLI text: 58 f
 | 3 | Sonnet | NIT: test titles still say "woke no one" | FIXED |
 | 3 | Sonnet | NIT: the premise said "sees", the text says "can read" | FIXED |
 | 3 | Sonnet | NIT: the wider-suite count is unverified by the reviewer | RERUN at final validation |
+| 4 | Opus | NIT: the Windows #8566 test checks only a prefix | FIXED: the whole sentence, as the Mac test does |
+| 4 | Opus | NIT: the person is mentioned twice beside the unmatched-name note | DUPLICATE of round 2 |
