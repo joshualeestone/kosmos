@@ -3551,8 +3551,8 @@ async function sweepRosterWait({ person = false } = {}) {
 /* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
    reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
-   minutes take no snapshot at all; a fresh read that fails reaches nothing (COULD_NOT: the band stays, retried next
-   minute). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
+   minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
+   nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
 let autohandoffBusy = false;
 async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic) {
   if (autohandoffBusy) return null;
@@ -3570,7 +3570,12 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       lastBand: bands,
       deliver: (session, textToSend) => {
         if (!freshRead) { freshRead = true; try { freshRoster = fresh(); } catch { freshRoster = null; } }
-        if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT };
+        if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT, because: 'the agents could not be read just before sending' };
+        /* Review 1: the decision's fill is up to 20 s old; an agent that handed off or cleared since reads low now, and
+           its new session must not be asked for a handoff. Only a fresh fill at or over the threshold is sent. */
+        const now = freshRoster.find((c) => c && c.sessionName === session);
+        const fill = now && now.context && typeof now.context.percent === 'number' ? now.context.percent : null;
+        if (fill === null || fill < setting.threshold) return { state: chat.DELIVERY.COULD_NOT, because: 'its context fill was no longer over the threshold just before sending' };
         try { return send(session, textToSend, freshRoster, undefined, undefined); }
         catch { return { state: chat.DELIVERY.COULD_NOT }; }
       },

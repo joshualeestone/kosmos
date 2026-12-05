@@ -44,7 +44,7 @@ test('kosmos#9486: no prompt due, no fresh read; two due, one fresh read handed 
   await tick(new Map(), new Map(), quiet.read, quiet.fresh, ON, quiet.send);
   assert.equal(quiet.seen.reads, 1);
   assert.equal(quiet.seen.fresh, 0, 'a minute with nothing due read the board');
-  const liveRoster = [card('a', 91), card('b', 92)];
+  const liveRoster = [card('a', 91), card('b', 92)];   // still over the threshold at the send
   const due = harness([card('a', 90), card('b', 92)], liveRoster);
   const bands = new Map();
   await tick(bands, new Map(), due.read, due.fresh, ON, due.send);
@@ -61,6 +61,23 @@ test('kosmos#9486: a fresh read that fails reaches nothing and leaves the band, 
   assert.equal(h.seen.sent.length, 0, 'it typed with no fresh reading');
   assert.equal(out.prompted[0].verdict, chat.DELIVERY.COULD_NOT);
   assert.equal(bands.has('a'), false, 'a prompt that reached nothing advanced the band');
+  const line = require('./engine/autohandoff-sweep').promptLogLine(out.prompted[0]);
+  assert.match(line, /could not be typed \(the agents could not be read just before sending\)/, line);
+});
+
+test('kosmos#9486: an agent whose fresh fill is under the threshold (handed off since the reading) is not prompted', async () => {
+  const h = harness([card('a', 90), card('b', 92)], [card('a', 12), card('b', 93)]);
+  const bands = new Map();
+  const out = await tick(bands, new Map(), h.read, h.fresh, ON, h.send);
+  assert.deepEqual(h.seen.sent.map((s) => s.session), ['b'], 'the fresh session was asked for a handoff');
+  const a = out.prompted.find((p) => p.session === 'a');
+  assert.equal(a.verdict, chat.DELIVERY.COULD_NOT);
+  assert.match(require('./engine/autohandoff-sweep').promptLogLine(a), /no longer over the threshold/);
+  assert.equal(bands.has('a'), false);
+  /* Gone from the fresh reading: not prompted either. */
+  const gone = harness([card('a', 90)], []);
+  await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send);
+  assert.equal(gone.seen.sent.length, 0);
 });
 
 test('kosmos#9486: off, or no shared reading, the tick reads nothing and sends nothing', async () => {
