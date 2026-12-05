@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: 342438bdc74a8e7de583267b87184d43fa189529a6ce9044d58ca724bfcb33d3
+diff_hash: d982ee929627ec8c2210e246aefdcc5a372a1e9ba2d99001a294a5a62cdb3d3c
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
 subdir_audit: passed
-timestamp: 2026-12-05T03:58:54Z
-iterations: 8
+timestamp: 2026-12-05T04:07:58Z
+iterations: 9
 converged: false
 ---
 
@@ -61,3 +61,9 @@ converged: false
 - [WARNING] a real board with a small launcher-picked tmux shim reads as sandboxed. CARRIED to #9942.
 - [WARNING] an inherited KOSMOS_TMUX_BIN_PICKED makes the CLI swap a stub for the real tmux, unseen here. CARRIED to #9942.
 - [NIT] the /usr/bin/tmux arm does not exercise the size rule on macOS.
+
+#### Iteration 9 (hard stop, approved by Splinter)
+- [BLOCKER] a sandbox folder nested inside a real one (a named Kosmos world under the real data root) reads as Isolated. OPEN, handed to a Mac builder.
+- [BLOCKER] Linux: AGENT_WORKFORCE_SYSTEMD_DIR re-enables real systemctl by unit name; reads as Isolated. OPEN, handed on.
+- [WARNING] an unmarked small tmux wrapper that runs the real tmux reads as a stub. OPEN.
+- [WARNING] the product with a person-chosen small tmux shim reads as sandboxed. OPEN.
