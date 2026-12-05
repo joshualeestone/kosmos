@@ -15,6 +15,7 @@ puts the list under its own bars.
 | ask--light, ask--dark | a fresh install: the ask above a current list, "Turn on notifications" and "Not now" |
 | android-box | Android's own box, opened by "Turn on notifications" |
 | notice-after-allow | the test notice ("Dana needs you", "on Newsletter") in the shade after Allow |
+| settings-after-refused-twice | the third tap after two refusals: Android shows no box, so Kosmos's notification settings open |
 
 What the run measured, in order, on fresh installs:
 
@@ -23,6 +24,19 @@ What the run measured, in order, on fresh installs:
 - After Allow, the same test notice returned true and `dumpsys notification` listed it once.
 - Relaunched after Allow, the ask was gone (no "Turn on notifications" in the screen's view tree).
 - A second fresh install, "Not now": relaunched, the ask was gone and the permission stayed not granted.
+- No `FATAL EXCEPTION` in the log.
+
+Then, from the build of commit 16b24b923a (`PushLogic.afterAsk` reading Android's rationale flag before and after
+the request), 318 tests, 0 failures, 0 errors, 0 skipped, and on the same emulator. Between attempts only the app's
+saved answer was removed (`run-as` deleting the ask's SharedPreferences file), which leaves Android's permission state as
+it was:
+
+- First refusal in the box: the app stayed on its own screen, no settings.
+- Second refusal in the box: the app stayed on its own screen, no settings (Android then marks the permission
+  `USER_FIXED`).
+- A third tap: Android showed no box, and Kosmos's notification settings opened.
+- On a fresh install, Back on the box (closed unanswered): the notification settings opened.
+- On a fresh install, Allow: the app stayed on its own screen with the permission granted.
 - No `FATAL EXCEPTION` in the log.
 
 Not checked here: the ask over a live Mac's list (needs a sign-in, which waits for a separate test account), and

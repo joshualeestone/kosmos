@@ -64,3 +64,6 @@ The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; wh
 - The same build on a read-only Android 15 emulator, through the heavy queue: the ask on a fresh install, Android's box
   from its button, the test notice refused before Allow and shown after, the ask gone after Allow and after Not now, no
   crash. Shots and the measured steps in `android/evidence/notifyask-10105/`.
+- Commit 16b24b923a: Gradle exit 0, 318 tests, 0 failures, 0 errors, 0 skipped; on the emulator, two refusals in the box
+  open no settings, the third tap (no box) and Back on the box open Kosmos's notification settings, Allow grants, no
+  crash (the steps are in the evidence README).
