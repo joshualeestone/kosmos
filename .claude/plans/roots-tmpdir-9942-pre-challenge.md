@@ -64,7 +64,7 @@ converged: true
 
 ### Final Ledger
 - [BLOCKER] 2 raised (round 2), both accepted: the rule they found was reverted and the advice changed instead.
-- [WARNING] 8 raised across 5 iterations: accepted and fixed, filed as kosmos#10122 (pre-existing on main), or gone
+- [WARNING] 7 raised across 5 iterations: accepted and fixed, filed as kosmos#10122 (pre-existing on main), or gone
   with the reverted rule.
 - [NIT] all recorded above, accepted or declined with reasons.
 - Iteration 5 ended with no BLOCKER and no WARNING. Converged.
