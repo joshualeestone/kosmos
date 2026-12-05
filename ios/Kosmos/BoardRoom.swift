@@ -290,13 +290,23 @@ extension Board {
         let silent = obj["unanswered"] as? [String: [String]] ?? [:]
         let shown = { (s: String) in names[s] ?? s }
         var rows: [RoomRow] = []
-        for (i, r) in raw.enumerated() {
+        var keylessSeen: [String: Int] = [:]
+        for r in raw {
             let at = r["at"] as? String
             let kind = r["kind"] as? String ?? ""
             // A Kosmos line carries no id; the computer's `key` (its exact place in the room) is its identity, so a
-            // re-read page merges onto it instead of adding it twice. A page without keys (an older computer) falls back to
-            // its place on this page, which only that page's own merge relies on.
-            let fallbackId = "k|" + ((r["key"] as? String) ?? "\(at ?? "")|p\(i)")
+            // re-read page merges onto it instead of adding it twice. A page without keys (an older computer) falls back
+            // to what the line says: its time, kind and words (kosmos#10063). Not its place on the page: the newest page
+            // slides with every post, so a place gave the same line a new id on the next read and it showed twice. Two
+            // lines alike in all of that on one page are told apart by their order among themselves.
+            let fallbackId: String
+            if let key = r["key"] as? String { fallbackId = "k|" + key } else {
+                let words = ["text", "from", "doing", "because"].map { r[$0] as? String ?? "" }.joined(separator: "\u{1F}")
+                let base = "k|\(at ?? "")|\(kind)|\(words)"
+                let n = keylessSeen[base, default: 0]
+                keylessSeen[base] = n + 1
+                fallbackId = n == 0 ? base : base + "|#\(n)"
+            }
             switch kind {
             case "post":
                 guard let id = r["id"] as? String, let text = r["text"] as? String else { continue }
@@ -451,7 +461,9 @@ extension Board {
         -> (rows: [RoomRow], older: (count: Int, cursor: String?)) {
         guard let shown, let older else { return (page.rows, (page.olderCount, page.olderCursor)) }
         let ids = Set(shown.map { $0.id })
-        if page.olderCount > 0, !shown.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
+        // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
+        // Replacing with it cleared the room at every read; what is shown stays instead.
+        if page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
             return (page.rows, (page.olderCount, page.olderCursor))
         }
         return (withSilence(mergeRoom(shown, with: page.rows), page.silent), older)
@@ -1230,6 +1242,9 @@ extension Board {
 
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
     // (an error status, or delivery.state could_not) carries the computer's own words; anything else was kept.
+    // kosmos#10063: a yes that says nothing of delivery (no delivery.state, no error) is unsure too. The computer may
+    // have kept the post, and "Not posted" with the words back in the box invited posting it twice; unsure goes on to
+    // look for the post in the room (settledPosts).
     static func roomPostResult(status: Int, body: Data?) -> RoomPostResult {
         if status == 0 { return .unsure }
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -1237,7 +1252,7 @@ extension Board {
         let d = obj?["delivery"] as? [String: Any]
         let state = d?["state"] as? String
         if !(200...299).contains(status) || state == nil {
-            if status >= 500 && error == nil { return .unsure }
+            if (status >= 500 || (200...299).contains(status)) && error == nil { return .unsure }
             return .refused(sentence(error ?? "we could not post that"))
         }
         if state == "could_not" { return .refused(sentence((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "we could not post that")) }
