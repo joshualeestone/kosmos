@@ -76293,6 +76293,13 @@ function tskDayPaint(scoped, asking) {
       + '<div class="tsk-day-col">' + head('Waiting on you', TSK.rosterUnknown ? null : waitN) + (waitN === 0 && !TSK.rosterUnknown ? '<p class="tsk-day-none">Nothing is waiting on you.</p>' : wait) + '</div>';
   }
   box.hidden = false;
+  /* render-tasks-view-3559 (review): the band never gets shorter during a visit, so a row leaving it after the person's own
+     action (Close them takes a task off Waiting) leaves space inside the band instead of moving the list under the
+     pointer. Reset on arrival (tskLoad). */
+  box.style.minHeight = '';
+  const h = box.offsetHeight || 0;
+  if (h > (TSK_DAY.minH || 0)) TSK_DAY.minH = h;
+  if (TSK_DAY.minH) box.style.minHeight = TSK_DAY.minH + 'px';
 }
 async function tskDayRead() {
   const mine = ++TSK_DAY.gen;
@@ -76316,6 +76323,9 @@ async function tskDayRead() {
   if (!r && prev && (prev.on === false || (prev.ok === true && tskDayFresh(started)))) r = prev;
   else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
+  /* While rows are ticked, a late answer waits for the next paint (the tick's own, or Clear's), so a Finished row
+     arriving mid-selection does not move the list either. */
+  if (TSK.sel && TSK.sel.size > 0) return;
   const mark = tskFocusMark(document.activeElement);
   tskDayPaint(TSK_DAY.scoped, TSK_DAY.asking);
   tskFocusRestore(mark);
@@ -76356,6 +76366,7 @@ async function tskOpenDayTask(key) {
 async function tskLoad(arrival) {
   /* #9944 (render-tasks-view-3559): Your day is read on arrival and by the board poll, never on a reload after the
      person's own action (Close them, a tick): a Finished list growing by a row would move the list under the pointer. */
+  if (arrival) TSK_DAY.minH = 0;   // a new visit lays the band out afresh
   if (arrival || !TSK_DAY.readAt) tskDayRead().catch(() => {});
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
