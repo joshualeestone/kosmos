@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: 58d4c64d7efb53d42e0db3c0de88f5dfec8e0d372f5f28102784018a297e959d
+diff_hash: 79963a067234b71b4b8c50151be5b99aaaa7012b172aae279a0ba08fe0862291
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
 subdir_audit: passed
-timestamp: 2026-12-05T03:55:04Z
-iterations: 6
+timestamp: 2026-12-05T03:56:50Z
+iterations: 7
 converged: false
 ---
 
@@ -49,3 +49,9 @@ converged: false
 - [WARNING] the real Mac board read as a sandbox (CLI exports TMUX_BIN). FIXED, test.
 - [WARNING] a bare tmux name passed as a stub. FIXED, test; wrapper scripts are a stated limit.
 - [NIT] unresolved rows marked; case-fold test. FIXED.
+
+#### Iteration 7
+- No issues found at BLOCKER level.
+- [WARNING] inherited TMUX_TMPDIR counted as private. FIXED, test.
+- [WARNING] a stub-only environment read as the product. FIXED, test.
+- [NIT] bare name / directory / missing path as stub. FIXED, test.
