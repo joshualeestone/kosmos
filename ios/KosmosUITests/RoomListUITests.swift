@@ -310,7 +310,8 @@ final class RoomListUITests: XCTestCase {
     }
 
     private static func post(_ list: XCUIElement, _ n: Int, of total: Int = 150) -> XCUIElement {
-        list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of \(total).'")).firstMatch
+        // Not a reply's quote of the post (slice 2: the paged room's newest post quotes post 101), which reads its words too.
+        list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of \(total).' AND NOT (label CONTAINS 'the message this answers')")).firstMatch
     }
 
     /// On screen by position (TenSendsUITests' reading): a real, non-empty frame inside the list's visible band and above the
