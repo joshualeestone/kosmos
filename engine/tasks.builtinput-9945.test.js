@@ -89,16 +89,19 @@ test('every marker is the builder: after a checker\'s mark, the first builder\'s
   assert.equal(of(built({ builtBy: 'april', builtWho: [null, '', 7, 'rex'] }), [{ kind: 'said', at: AFTER, text: 'x y z', by: 'rex' }]), null);
 });
 
-test('the person is a marker when they marked it last, or before a later agent\'s mark; an agent that marked before them stays one', () => {
+test('the person is the builder only as the LATEST marker; an agent that marked before them stays one', () => {
   // The person marked after rex: builtBy is empty, rex stays in builtWho (setBuilt keeps the list).
   const personLast = built({ builtBy: null, builtByPerson: true, builtFreesAll: true, builtWho: ['rex'] });
   assert.equal(of(personLast, [personSaid(AFTER)]), null);
   assert.equal(of(personLast, [{ kind: 'said', at: AFTER, text: 'the file is in the folder', by: 'rex' }]), null);
   assert.equal(of(personLast, [{ kind: 'said', at: AFTER, text: 'found a problem', by: 'april' }]), AFTER, 'CONTROL: an agent that never marked it counts');
-  // An agent marked after the person: only builtFreesAll still says the person marked it.
+  // An agent marked after the person: only builtFreesAll still says the person once marked it. The person writing on a
+  // task an agent has marked built is the main case, so their message and their edit light it.
   const agentLast = built({ builtBy: 'rex', builtWho: ['rex'], builtFreesAll: true });
-  assert.equal(of(agentLast, [personSaid(AFTER)]), null, 'the person\'s own word lit a task they had marked built');
-  assert.equal(of(built({ builtWho: ['rex'] }), [personSaid(AFTER)]), AFTER, 'CONTROL: the same task without the person\'s mark');
+  assert.equal(of(agentLast, [personSaid(AFTER)]), AFTER, 'the person\'s earlier mark muted their later message');
+  assert.equal(of(agentLast, [{ kind: 'edited', at: AFTER, title: 'New', fromTitle: 'Old', person: true }]), AFTER, 'the person\'s earlier mark muted their later edit');
+  assert.equal(of(agentLast, [{ kind: 'said', at: AFTER, text: 'the file is in the folder', by: 'rex' }]), null, 'the re-marking agent is still a marker');
+  assert.equal(of(built({ builtBy: null, builtWho: ['rex'], builtFreesAll: true, builtByPerson: true }), [personSaid(AFTER)]), null, 'CONTROL: the person as the latest marker does not count');
 });
 
 test('names are compared exactly: another spelling of a marker\'s name is another writer (as builtFor reads builtWho)', () => {
@@ -237,7 +240,7 @@ test('end to end: a checker\'s mark after the builder\'s; the builder\'s note st
   assert.equal(live(id, n), taskchat.read(id, n).filter((e) => e.kind === 'said').pop().at);
 });
 
-test('end to end: the person marks after the agent, and their own word stays quiet; an agent re-marks, and it still does', () => {
+test('end to end: the person marks after the agent, and their own word stays quiet; an agent re-marks, and the person\'s next word lights it', () => {
   const { id, n } = freshBuilt();
   assert.equal(tasks.setBuilt(id, n, { person: true }).ok, true);
   assert.equal(stored(id, n).builtByPerson, true);
@@ -246,8 +249,15 @@ test('end to end: the person marks after the agent, and their own word stays qui
   assert.equal(live(id, n), null, 'the person\'s word lit a task they marked built');
   tasks.say(id, n, 'the file is in the folder', { by: 'rex' });
   assert.equal(live(id, n), null, 'rex marked it before the person, and its note lit it');
-  tasks.say(id, n, 'the numbers moved', { by: 'april' });
-  assert.ok(live(id, n), 'CONTROL: an agent that never marked it counts');
+  pause(3);
+  assert.equal(tasks.setBuilt(id, n, { by: 'rex', note: 'second cut' }).ok, true);
+  const t = stored(id, n);
+  assert.equal(t.builtByPerson === true, false, 'premise: an agent\'s re-mark makes the agent the latest marker');
+  assert.equal(t.builtFreesAll, true, 'premise: the person\'s earlier mark is still recorded');
+  assert.equal(live(id, n), null, 'CONTROL: a fresh re-mark has no input since it');
+  pause(3);
+  tasks.say(id, n, 'the price on page two is wrong', { person: true });
+  assert.equal(live(id, n), taskchat.read(id, n).filter((e) => e.kind === 'said').pop().at, 'the person\'s earlier mark muted their later message');
 });
 
 test('end to end: the person sets, changes and clears the done-when checks after the mark; the builder\'s own change does not count', () => {
