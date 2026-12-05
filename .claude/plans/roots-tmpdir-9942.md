@@ -1,0 +1,28 @@
+# roots-tmpdir-9942: a TMPDIR inside a moved HOME is the sandbox's own (#9942)
+
+## Problem (measured on a Mac, 12-05, at origin/main efe50d109d)
+The TMPDIR row says "set it inside the sandbox". A tester who moves HOME (without AGENT_WORKFORCE_HOME) and puts
+TMPDIR inside it got 5 more rows marked real, HOME among them ("holds the real install's folders"). The real temp
+folder HOME "held" was the tester's own TMPDIR: realAnchors counts the caller's TMPDIR as a real temp folder unless it
+is strictly inside a SANDBOX_VARS folder, and HOME is not one. Arm A (TMPDIR in HOME): 7 rows; arm B (TMPDIR in
+AGENT_WORKFORCE_DATA): 2. The existing tests did not see it because sandboxEnv sets AGENT_WORKFORCE_HOME.
+
+## Decision
+In realAnchors, a moved HOME (USERPROFILE on Windows) that is away from the real install counts like a sandbox
+folder for the temp rule: a caller temp folder strictly inside it is not a real temp folder. "Away" uses the
+trustedOwnAt rule minus the temp folders (which are what is being decided): not at or around the profile, not at,
+around or inside a real folder or an account tree. The TMPDIR row's advice names where it may go.
+
+Rejected: adding HOME to SANDBOX_VARS (it would change what marks a sandbox and the half-sandbox count).
+
+## Weakest premise
+That a moved HOME passing this narrower test is never the real board's home. The full trustedOwn check (with links
+followed) still runs on HOME itself in untrustedOwn, so a HOME that fails it is still flagged on its own row.
+
+## Tests
+- New test: sandboxEnv without AGENT_WORKFORCE_HOME reads nothing beyond the by-design rows; controls: TMPDIR around
+  the moved home, and a moved home inside ~/.config, still read shared. Skipped on Windows (test folders sit in AppData).
+- Mutant: origin/main's print-roots.js turns it red, naming set:KOSMOS_HOME, runners, own:HOME, tmpdir:TMPDIR/TMP/TEMP.
+- Whole file: 62 tests, 55 pass, 7 Windows skips, 0 fail.
+
+## Review rounds

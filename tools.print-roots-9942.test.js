@@ -1065,3 +1065,19 @@ test('kosmos#10018 short loop: --json carries the outcome and the not-proof sent
   const o2 = []; roots.print(roots.report(base), (l) => o2.push(l));
   assert.match(o2[o2.length - 1], /^NOT A SANDBOX: .* Stop:/);
 });
+
+test('kosmos#9942 (measured 12-05): a TMPDIR inside a moved HOME is the sandbox\'s own, with no AGENT_WORKFORCE_HOME set', { skip: WIN ? 'the test folders sit in AppData\\Local\\Temp, an account tree, so a moved home there is refused by design' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const env = sandboxEnv(dir); delete env.AGENT_WORKFORCE_HOME;   // a tester who moves HOME alone, as the TMPDIR row suggests
+  assert.ok(String(env.TMPDIR).startsWith(env.HOME + path.sep), 'premise: TMPDIR sits inside the moved HOME');
+  const r = roots.report(env);
+  const flagged = r.flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
+  assert.deepEqual(flagged, [], 'a TMPDIR inside the moved HOME made the sandbox read as sharing the real install: ' + flagged.join(', '));
+  // control: the same sandbox with TMPDIR AROUND the moved home (its parent) is still not the sandbox's own
+  const around = roots.report({ ...env, TMPDIR: dir, TEMP: dir, TMP: dir });
+  assert.notEqual(found(around), 'nothing found', 'a TMPDIR around the moved home passed as the sandbox\'s own');
+  // control: a moved HOME inside one of the account's own trees does not make its TMPDIR own
+  const inTree = path.join(roots.accountProfile(), '.config', 'roots-9942-not-made', 'home');
+  const tree = roots.report({ ...env, HOME: inTree, TMPDIR: path.join(inTree, 'tmp'), TEMP: path.join(inTree, 'tmp'), TMP: path.join(inTree, 'tmp') });
+  assert.notEqual(found(tree), 'nothing found', 'a moved HOME inside ~/.config passed its TMPDIR as the sandbox\'s own');
+});
