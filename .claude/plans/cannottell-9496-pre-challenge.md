@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cannottell-9496
-diff_hash: c789d57a73bc55dbd08c3feb8bf88b46b63bbbc0e7397b189a690747a249960d
+diff_hash: 56b7d0682fa3556262b05b83090ce70f33d298ce8d50607caa3ca83c8c4755dc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T12:18:11Z
+timestamp: 2026-12-05T12:23:49Z
 iterations: 8
 converged: false
 ---
@@ -14,7 +14,7 @@ converged: false
 
 **Iterations:** 8 blind reviews, one at a time. Stopped at the 8-round cap.
 **Converged:** No. Round 8 raised one MAJOR and two MINORs (all fixed after it; no ninth reviewer has read those fixes). No round raised a BLOCKER.
-**Final validation:** validation helper PASSED on 407aa9fe81 (rc 0; 1111 tests in its last block, 0 fail), subdir audit rc 0.
+**Final validation:** validation helper PASSED on 8d19b10fad, the head rebased onto main 0a749fb6f0 (rc 0; 1111 tests in its last block, 0 fail), subdir audit rc 0. It also passed before the rebase, on 407aa9fe81.
 **Controls on the round 8 fixes:** the server test fails with the old window test (1 where 4 is right) and with a reading that says every agent still runs (4 where 1 is right).
 **Not verified:** a real Codex board on this build; a Windows board.
 **Weakest premise:** that "not a Claude runner, and not on Windows" means "reports no turn ends". True of every bridge today.
