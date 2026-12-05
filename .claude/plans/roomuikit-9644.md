@@ -260,3 +260,8 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - W3 fixed: the Cancel check ran from the no-match state, where the list is at its end anyway, so it could not fail. Now it
   searches "of 150." (every post), swipes up in the results, then Cancels. Control switch KOSMOS_SAMPLE_NOSEARCHBACK=1.
 - NITs fixed: the archive handler's comment (no filtering search under it now), the no-match id's stated reason, "centred".
+- Round 2 (blind, 04:25): W1 fixed, leaving the room (or an account change) during a filtering search now bumps roomNewest
+  too (filteredInMode is cleared there before the searchMode handler can read it). W2 fixed, the archive-back flag is taken
+  only by the list made for the current epoch (the body's listAt), so the list being replaced cannot take it first. W3
+  fixed, no blank check while searching (each keystroke takes cells away). NITs: the no-match id uses the trimmed words;
+  the one-post search asserts its neighbours are gone too.

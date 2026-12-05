@@ -356,6 +356,8 @@ final class RoomListUITests: XCTestCase {
         let seven = Self.post(list, 7)
         XCTAssertTrue(Self.onScreenWithin(5, seven, list, box).0, "the search did not show post 7")
         XCTAssertFalse(newest.exists, "post 150 is still in the room under a search for post 7")
+        // Review 2: the posts around it are gone too, not merely 150 undrawn (one label can sit on several elements, so no count).
+        for n in [6, 8, 17, 70, 149] { XCTAssertFalse(Self.post(list, n).exists, "post \(n) is still in the room under a search for post 7") }
         field.typeText("zzz")
         let none = list.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches \"Post 7 ofzzz\"'")).firstMatch
         XCTAssertTrue(none.waitForExistence(timeout: 5), "no no-match line naming the words typed")
