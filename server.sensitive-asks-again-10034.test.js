@@ -7,9 +7,11 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * offer that choice there: the engine marks it `asksAgain`, the thread leaves it out, and a press of it (an older page)
  * is refused before any key. Allow and Deny stay.
  *
- * ⚠️ THE SCREEN IS BUILT, NOT CAPTURED: the real 2.1.296 Bash capture, with its reason line replaced by the sentence
- * Claude Code 2.1.337's own code writes for this check ("Claude requested permissions to edit <path> which is a
- * sensitive file.") and option 2 by the label the card measured. Named in the plan as the weakest part.
+ * Two kinds of screen. The first tests use a BUILT one: the real 2.1.296 Bash capture, with its reason line replaced by
+ * the sentence Claude Code 2.1.337's own code writes for this check ("Claude requested permissions to edit <path> which
+ * is a sensitive file.") and option 2 by the label the card measured; it carries the variants (a wrapped and framed
+ * reason, the other sentence, the other wording). The last tests use two screens CAPTURED on 2.1.337
+ * (test-support/claude-screens), the .git prompt and an outside-folder prompt with the same label.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
  */
@@ -49,8 +51,9 @@ function screen(reason, two = ALWAYS) {
   return s;
 }
 const SENSITIVE = screen(' ' + REASON);
-// The same sentence wrapped by a narrow pane, its words split across two lines.
-const WRAPPED = screen(' Claude requested permissions to edit /Users/casey/proj/.git/zz-one which is a\n sensitive file.');
+// The same sentence wrapped by a narrow pane, its words split across two lines, each behind the box's "│" frame as
+// 2.1.337 draws it (the real capture's reason line starts " │ ").
+const WRAPPED = screen(' │ Claude requested permissions to edit /Users/casey/proj/.git/zz-one which is a\n │ sensitive file.');
 const IDLE = '⏺ Done.\n\n────────\n❯ \n────────\n  ⏸ manual mode on';
 
 let base;
