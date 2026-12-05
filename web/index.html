@@ -30590,6 +30590,7 @@ async function saveYourDay() {
     if (mine !== YD_EPOCH) return;
     if (!res.ok || !out || typeof out.yourDay !== 'boolean') throw new Error('not saved');
     paintSwitch('yd-toggle', out.yourDay);   // what the board stored, not the click
+    tskDaySwitched(out.yourDay);   // the Tasks band follows at once, never one paint from an older answer (review round 6)
     if (note) note.textContent = '';
   } catch {
     if (mine === YD_EPOCH) {
@@ -76306,7 +76307,10 @@ async function tskDayRead() {
      poll or one store blip does not flash the error line. The board's own day decides what
      "today" is: the page never compares days, so a browser in another time zone changes nothing. */
   if (r && r.ok === false && r.on !== false) r = null;
-  if (!r && prev && (prev.on === false || (prev.ok === true && started - (TSK_DAY.goodAt || 0) < 2 * TSK_DAY_REREAD_MS))) r = prev;
+  /* Never across a midnight (review round 6): yesterday's list under today's heading is wrong, not just old. Checked on this
+     browser's calendar; where that differs from the person's day the band says it could not read, the honest side. */
+  const sameDay = new Date(TSK_DAY.goodAt || 0).toDateString() === new Date(started).toDateString();
+  if (!r && prev && (prev.on === false || (prev.ok === true && sameDay && started - (TSK_DAY.goodAt || 0) < 2 * TSK_DAY_REREAD_MS))) r = prev;
   else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
   const mark = tskFocusMark(document.activeElement);
@@ -76318,6 +76322,12 @@ async function tskDayRead() {
 function tskDayPoll() {
   const panel = document.getElementById('panel-tasks');
   if (panel && !panel.hidden && Date.now() - TSK_DAY.readAt > TSK_DAY_REREAD_MS) tskDayRead().catch(() => {});
+}
+/* The Settings switch just saved: off hides the band from the next paint; on reads it again at the next load or poll. */
+function tskDaySwitched(on) {
+  TSK_DAY.gen++;   // an answer already on its way is from before the switch
+  TSK_DAY.read = on ? null : { on: false };
+  TSK_DAY.readAt = 0;
 }
 async function tskOpenDayTask(key) {
   const i = key.lastIndexOf('#');
