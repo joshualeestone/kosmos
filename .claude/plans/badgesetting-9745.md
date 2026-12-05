@@ -16,8 +16,8 @@ Splinter, 12-05 07:31; Josh may overrule. The icon counts needs-you + direct mes
 1. Board: `engine/status.js` `waitingTotal` drops `counts.projectsUnread`. That one number feeds `counts.waiting`, the Mac Dock, the Windows taskbar and each phone push (`phonenotice.badgeOf`). `counts.projectsUnread` is still served for the Projects badge.
 2. Phone:
    - `PushBridge.badgesOff(permission:badgeDisabled:)`, a pure rule: true only when permission is allowed and iOS `badgeSetting` is `.disabled`.
-   - `PushNotificationManager.badgesOff` is read in `refreshPermission`, which already runs at launch, on the Agents tab and on return from the background.
-   - Settings re-reads it on each visit and shows one line, "The number on the Kosmos icon is off in iOS Settings.", with "Open iOS Settings" (`openNotificationSettingsURLString`, iOS 16+, the app's lowest).
+   - `PushNotificationManager.badgesOff` is read in `refreshPermission`, which already runs at launch and on the Agents tab (and its return to the front).
+   - Settings re-reads it on each visit and on each return to the front (review 1), and shows, in its own section, one line, "The number on the Kosmos icon is off in iOS Settings.", with "Open iOS Settings" (`openNotificationSettingsURLString`, iOS 16+, the app's lowest).
 
 ## Tests
 - `engine/status.waiting-3996.test.js`: room posts are not counted (3,444 + 1 + 2 gives 3). Control: putting the old sum back fails 3 tests.
