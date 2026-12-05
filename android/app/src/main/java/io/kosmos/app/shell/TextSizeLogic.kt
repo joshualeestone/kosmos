@@ -14,8 +14,9 @@ import java.util.Locale
  * One number drives everything, [factor]: the phone's font scale times the step, capped at [largestTotal]. Compose
  * text gets it as LocalDensity's fontScale; board pages get it as the root font size ([pageScript]), which is the
  * board's own #9468 rule (every size in rem follows; the px it kept for badges and avatars stays fixed). So the
- * preview and a direct message are the same size by construction (the #9831 lesson), provided both are linear: the
- * Compose density is LinearDensity (Compose's own would put sp through Android 14's non-linear font tables).
+ * preview and a direct message are the same size by construction (the #9831 lesson): the preview asks for the sp
+ * that draws at the board's linear size (TextSizePanel.boardSp), because Compose's text goes through Android 14's
+ * non-linear font table (TextSizePanel.appDensity).
  */
 object TextSizeLogic {
     /** The five positions, as on the board: one smaller, the default, three larger. */

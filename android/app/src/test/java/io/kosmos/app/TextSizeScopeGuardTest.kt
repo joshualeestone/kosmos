@@ -35,11 +35,14 @@ class TextSizeScopeGuardTest {
         assertEquals("open a Dialog/Popup/menu/sheet only inside AppTextSizeScope", emptyList<String>(), unwrapped(files))
     }
 
-    /** Review 10: nothing else fails if the root stops providing the linear density, so pin it here. */
-    @Test fun theRootProvidesTheLinearDensity() {
+    /** Review 10: nothing else fails if the root stops providing the app's density, so pin it here (and in the
+     *  sheets' scope). Compose's own density (appDensity), since drawn text converts sp that way whatever is given. */
+    @Test fun theRootProvidesTheAppsDensity() {
         val panel = srcMain().walkTopDown().first { it.name == "TextSizePanel.kt" }.readText()
         val root = panel.substringAfter("fun AppTextSize(").substringBefore("\n}\n")
-        assertTrue(root, root.contains("LocalDensity provides LinearDensity("))
+        assertTrue(root, root.contains("LocalDensity provides appDensity(density, state.factor)"))
+        val scope = panel.substringAfter("fun AppTextSizeScope(").substringBefore("\n}\n")
+        assertTrue(scope, scope.contains("LocalDensity provides appDensity(density, factor)"))
     }
 
     @Test fun theGuardCanFail() {

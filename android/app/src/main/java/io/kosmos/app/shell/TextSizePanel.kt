@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -95,17 +94,27 @@ internal fun savePxPages(context: Context, pages: List<String>) {
 }
 
 /**
- * A density whose sp is linear: 1 sp is exactly fontScale dp. Compose's own Density routes sp through Android 14's
- * non-linear font tables for a fontScale of about 1.03 and up (FontScaling's default toDp/toSp), while the board's rem
- * text is linear, so the preview would drift from a real message at every step above 100% (review 1).
+ * The density the app draws at: Compose's own, at [TextSizeLogic.factor]. Its sp goes through Android 14's non-linear
+ * font table from a scale of about 1.03 up, as every Android app's text does: small text grows with the factor, a
+ * headline grows less (at 2.0 a 30 sp title is about 1.27 times, not double, so it does not overflow its screen).
+ *
+ * Liu Kang's review of #10041, item 3, and a measurement on an emulator: a density of our own whose sp was linear
+ * (LinearDensity, review 1) never reached drawn text. Compose's text node lays out with its measure scope as the
+ * density (foundation 1.7, TextStringSimpleNode.measure), and a measure scope carries only the density and the font
+ * scale, so its sp conversion is Compose's default, non-linear one. Measured at a phone scale of 2.0: the provided
+ * density said 30 sp was 100.5 px, a TextMeasurer through it measured 762 px, and the same Text as drawn was 480 px.
+ * So the root now provides the density the text node really uses, and the sizes that must be exact ask it for the sp
+ * that draws at the dp they need ([exactSp]), which the same table turns back into that dp.
  */
-internal data class LinearDensity(override val density: Float, override val fontScale: Float) : Density {
-    override fun TextUnit.toDp(): Dp {
-        check(type == TextUnitType.Sp) { "Only sp can convert to dp" }
-        return Dp(value * fontScale)
-    }
-    override fun Dp.toSp(): TextUnit = (value / fontScale).sp
-}
+internal fun appDensity(density: Float, factor: Double): Density = Density(density, factor.toFloat())
+
+/** The sp that draws at exactly [dp] under the current density, through its own font table (see [appDensity]). */
+@Composable
+internal fun exactSp(dp: Dp): TextUnit = with(LocalDensity.current) { dp.toSp() }
+
+/** The sp that draws at exactly [sp] times the factor, as the board's rem text does: the preview's message size. */
+@Composable
+internal fun boardSp(sp: Double): TextUnit = with(LocalDensity.current) { exactSp((sp * fontScale).dp) }
 
 /** The app's root: reads the phone's own scale, then draws everything under it at [TextSizeLogic.factor]. */
 @Composable
@@ -116,7 +125,7 @@ fun AppTextSize(content: @Composable () -> Unit) {
     val state = AppTextSizeState(step, phoneScale) { s -> step = TextSizeLogic.step(s); saveStep(context, step) }
     val density = LocalDensity.current.density
     CompositionLocalProvider(
-        LocalDensity provides LinearDensity(density, state.factor.toFloat()),
+        LocalDensity provides appDensity(density, state.factor),
         LocalAppTextSize provides state,
     ) { content() }
 }
@@ -130,12 +139,12 @@ fun AppTextSize(content: @Composable () -> Unit) {
 fun AppTextSizeScope(content: @Composable () -> Unit) {
     val density = LocalDensity.current.density
     val factor = LocalAppTextSize.current.factor
-    CompositionLocalProvider(LocalDensity provides LinearDensity(density, factor.toFloat())) { content() }
+    CompositionLocalProvider(LocalDensity provides appDensity(density, factor)) { content() }
 }
 
 /** A size in sp that stays at [dp] whatever the factor: the row's glyphs and label do not grow (Mona Lisa). */
 @Composable
-private fun fixedSp(dp: Dp) = with(LocalDensity.current) { dp.toSp() }
+private fun fixedSp(dp: Dp) = exactSp(dp)
 
 @Composable
 fun TextSizePanel(modifier: Modifier = Modifier) {
@@ -260,8 +269,9 @@ private fun Bubble(text: String, mine: Boolean) {
     else base.background(colors.surfaceVariant, shape)
     Text(
         text,
-        fontSize = TextSizeLogic.messageSize.sp,
-        lineHeight = TextSizeLogic.messageLeading.sp,
+        // Exactly the board's message at this step: its rem is linear, our sp is not (see appDensity).
+        fontSize = boardSp(TextSizeLogic.messageSize),
+        lineHeight = boardSp(TextSizeLogic.messageLeading),
         letterSpacing = 0.sp, // the board's message has normal spacing; M3's bodyLarge adds 0.5 sp (review 3)
         color = colors.onSurface,
         modifier = drawn.padding(horizontal = 12.dp, vertical = 8.dp),

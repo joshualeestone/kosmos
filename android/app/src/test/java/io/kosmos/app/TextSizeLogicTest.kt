@@ -1,6 +1,7 @@
 package io.kosmos.app
 
-import io.kosmos.app.shell.LinearDensity
+import io.kosmos.app.shell.appDensity
+import androidx.compose.ui.unit.Density
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.TextSizeLogic
 import androidx.compose.ui.unit.dp
@@ -247,18 +248,22 @@ class TextSizeLogicTest {
         assertEquals(0.875, TextSizeLogic.labelScale(0.875), 0.0)
     }
 
-    /** Review 1: Compose's own Density puts sp through Android 14's non-linear tables, the board's rem is linear. The
-     *  app's density must keep 1 sp = fontScale dp at every step, or the preview drifts from a real message. */
-    @Test fun nativeTextIsLinearLikeTheBoardsRem() {
-        for (f in listOf(0.875f, 1f, 1.125f, 1.375f, 2f)) {
-            val d = LinearDensity(density = 2.625f, fontScale = f)
-            with(d) {
-                assertEquals("18 sp at $f", 18f * f, 18.sp.toDp().value, 1e-4f)
-                assertEquals("13 sp at $f", 13f * f, 13.sp.toDp().value, 1e-4f)
-                assertEquals("and back", 20f, 20.dp.toSp().toDp().value, 1e-4f)
-                assertEquals("18 sp in px at $f", 18f * f * 2.625f, 18.sp.toPx(), 1e-3f)
-            }
+    /** Liu Kang's review of #10041, item 3: drawn text converts sp the way a measure scope does (only the density and
+     *  the font scale, Compose's default table), whatever density the app provides. The app provides that same
+     *  density, so the preview asks it for the sp that comes out at the board's linear size, and gets it exactly. */
+    @Test fun thePreviewDrawsAtTheBoardsLinearSizeThroughTheFontTable() {
+        for (f in listOf(0.875, 1.0, 1.125, 1.375, 1.6, 2.0)) {
+            val app = appDensity(2.625f, f)
+            val drawn = object : Density { override val density = 2.625f; override val fontScale = f.toFloat() }   // as a measure scope
+            val sp = with(app) { (TextSizeLogic.messageSize * fontScale).dp.toSp() }      // boardSp(messageSize)
+            assertEquals("the message at $f draws at 13 times the factor", (13.0 * f).toFloat(), with(drawn) { sp.toDp().value }, 1e-3f)
+            val fixed = with(app) { 24.dp.toSp() }                                       // exactSp(24.dp)
+            assertEquals("a fixed glyph stays at 24 dp at $f", 24f, with(drawn) { fixed.toDp().value }, 1e-3f)
         }
+        val drawn2 = object : Density { override val density = 2.625f; override val fontScale = 2f }
+        assertTrue("CONTROL: at 2.0 a 30 sp title is not doubled (Android 14's table), which is why the preview asks",
+            with(drawn2) { 30.sp.toDp().value } < 45f)
+        assertTrue("CONTROL: and 13 sp is not exactly 26 dp either", Math.abs(with(drawn2) { 13.sp.toDp().value } - 26f) > 0.1f)
     }
 
     /** The words and names the app hides or copies are the board's: if the board renames them, this goes red. */
