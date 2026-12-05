@@ -4739,8 +4739,7 @@ function macRunningFrom(out) {
    On a Mac the route now asks both here, off the board's thread: one read shared by every request that arrives while
    it runs, and waited for at most `waitMs`. Nothing is kept past the read: a person who just switched an agent off
    sees it on the next poll, as before (a kept answer served the old state, which the #1704 tests caught).
-   null means "not read here" (another platform, or the wait ran out): the route then asks the synchronous probes, as
-   before. Each answer keeps its probe's contract: could-not-look is { ok:false } for disabled, an empty set for
+   null means "not read here" (another platform): the route then asks the synchronous probes, as before. Each answer keeps its probe's contract: could-not-look is { ok:false } for disabled, an empty set for
    running. */
 const LAUNCH_PROBES_WAIT_MS = 1000;
 let launchProbesReading = null;
@@ -4754,19 +4753,25 @@ async function readLaunchProbes() {
 function launchProbesRead(kept) {
   return { disabled: kept.d === null ? { ok: false } : macDisabledFrom(kept.d), running: kept.l === null ? new Set() : macRunningFrom(kept.l) };
 }
-async function launchProbesForStatus(waitMs = LAUNCH_PROBES_WAIT_MS) {
+/* Review 1: past the wait the answer is the probes' own could-not-look ({ ok:false }, an empty set), never null: null
+   sent the route to the synchronous probes, which blocked the board on a slow launchd, the case this exists for.
+   `fresh` (the route's kosmos#9745 `after`): never join a read begun before this call; start one, which later requests
+   then share. */
+async function launchProbesForStatus(waitMs = LAUNCH_PROBES_WAIT_MS, { fresh = false } = {}) {
   if (probePlatform() !== 'darwin') return null;
-  if (!launchProbesReading) {
-    launchProbesReading = readLaunchProbes()
+  if (!launchProbesReading || fresh) {
+    const reading = readLaunchProbes()
       .catch(() => null)
-      .finally(() => { launchProbesReading = null; });
+      .finally(() => { if (launchProbesReading === reading) launchProbesReading = null; });
+    launchProbesReading = reading;
   }
+  const reading = launchProbesReading;
   let timer = null;
   let got;
   try {
-    got = await Promise.race([launchProbesReading, new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); })]);
+    got = await Promise.race([reading, new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); })]);
   } finally { if (timer) clearTimeout(timer); }
-  return got ? launchProbesRead(got) : null;
+  return launchProbesRead(got || { d: null, l: null });
 }
 
 
