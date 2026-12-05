@@ -1,0 +1,109 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9486 slice 9: the auto-handoff minute (server.js autohandoffTick) decides on the shared reading and reads the
+ * board fresh only when a prompt is due, once per tick. Every seam is injected; nothing is typed.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-ahtick-9486-')));
+const mk = (n) => { const d = path.join(SANDBOX, n); fs.mkdirSync(d, { recursive: true }); return d; };
+process.env.AGENT_WORKFORCE_HOME = mk('home');
+process.env.AGENT_WORKFORCE_DATA = mk('data');
+process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
+process.env.AGENT_WORKFORCE_PROJECTS = mk('projects');
+process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./engine/chat');
+const { _autohandoffTickForTest: tick } = require('./server');
+
+const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
+const card = (name, percent) => ({ sessionName: name, context: { percent } });
+
+function harness(decided, fresh) {
+  const seen = { reads: 0, fresh: 0, sent: [] };
+  return {
+    seen,
+    read: async () => { seen.reads += 1; return decided; },
+    fresh: () => { seen.fresh += 1; if (fresh instanceof Error) throw fresh; return fresh; },
+    send: (session, text, roster) => { seen.sent.push({ session, roster }); return { state: chat.DELIVERY.PLACED }; },
+  };
+}
+
+test('kosmos#9486: no prompt due, no fresh read; two due, one fresh read handed to both sends', async () => {
+  const quiet = harness([card('a', 40), card('b', 60)], [card('a', 41)]);
+  await tick(new Map(), new Map(), quiet.read, quiet.fresh, ON, quiet.send);
+  assert.equal(quiet.seen.reads, 1);
+  assert.equal(quiet.seen.fresh, 0, 'a minute with nothing due read the board');
+  const liveRoster = [card('a', 91), card('b', 92)];   // still over the threshold at the send
+  const due = harness([card('a', 90), card('b', 92)], liveRoster);
+  const bands = new Map();
+  await tick(bands, new Map(), due.read, due.fresh, ON, due.send);
+  assert.equal(due.seen.fresh, 1, 'two prompts read the board twice');
+  assert.deepEqual(due.seen.sent.map((s) => s.session), ['a', 'b']);
+  assert.ok(due.seen.sent.every((s) => s.roster === liveRoster), 'a send was not handed the fresh reading');
+  assert.equal(bands.get('a'), 90, 'a placed prompt did not advance its band');
+});
+
+test('kosmos#9486: a fresh read that fails reaches nothing and leaves the band, so the next minute retries', async () => {
+  const h = harness([card('a', 90)], new Error('tmux'));
+  const bands = new Map();
+  const out = await tick(bands, new Map(), h.read, h.fresh, ON, h.send);
+  assert.equal(h.seen.sent.length, 0, 'it typed with no fresh reading');
+  assert.equal(out.prompted[0].verdict, chat.DELIVERY.COULD_NOT);
+  assert.equal(bands.has('a'), false, 'a prompt that reached nothing advanced the band');
+  const line = require('./engine/autohandoff-sweep').promptLogLine(out.prompted[0]);
+  assert.match(line, /could not be typed \(the agents could not be read just before sending\)/, line);
+});
+
+test('kosmos#9486: an agent whose fresh fill is under the threshold (handed off since the reading) is not prompted', async () => {
+  const h = harness([card('a', 90), card('b', 92)], [card('a', 12), card('b', 93)]);
+  const bands = new Map();
+  const out = await tick(bands, new Map(), h.read, h.fresh, ON, h.send);
+  assert.deepEqual(h.seen.sent.map((s) => s.session), ['b'], 'the fresh session was asked for a handoff');
+  const a = out.prompted.find((p) => p.session === 'a');
+  assert.equal(a.verdict, chat.DELIVERY.COULD_NOT);
+  assert.match(require('./engine/autohandoff-sweep').promptLogLine(a), /no longer over the threshold/);
+  assert.equal(bands.has('a'), false);
+  /* Gone from the fresh reading: not prompted either. */
+  const gone = harness([card('a', 90)], []);
+  await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send);
+  assert.equal(gone.seen.sent.length, 0);
+});
+
+test('kosmos#9486: off, or no shared reading, the tick reads nothing and sends nothing', async () => {
+  const off = harness([card('a', 90)], [card('a', 90)]);
+  assert.equal(await tick(new Map(), new Map(), off.read, off.fresh, () => ({ autohandoff: { enabled: false } }), off.send), null);
+  assert.equal(off.seen.reads + off.seen.fresh + off.seen.sent.length, 0);
+  const none = harness(null, [card('a', 90)]);
+  assert.equal(await tick(new Map(), new Map(), none.read, none.fresh, ON, none.send), null);
+  assert.equal(none.seen.fresh + none.seen.sent.length, 0);
+});
+
+test('kosmos#9486: a tick still waiting on the reading is not joined by the next', async () => {
+  let release;
+  const waiting = new Promise((r) => { release = r; });
+  let reads = 0;
+  const slow = async () => { reads += 1; await waiting; return []; };
+  const first = tick(new Map(), new Map(), slow, () => [], ON, () => ({}));
+  try {
+    const second = await Promise.race([tick(new Map(), new Map(), slow, () => [], ON, () => ({})), new Promise((r) => setTimeout(() => r('timeout'), 50))]);
+    assert.equal(second, null, 'the second tick was not refused at once');
+    assert.equal(reads, 1, 'the second tick asked for a reading too');
+  } finally { release(); await first; }
+});
+
+test('kosmos#9486: the minute timer runs autohandoffTick, and its decision reading is the shared one', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const ahSweep = setInterval\(async \(\) => \{\s*try \{ await autohandoffTick\(autohandoffBands, autohandoffPostAsked\); \}/);
+  assert.match(src, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster,/);
+});
