@@ -43,6 +43,11 @@
  * reason that has nothing to do with the code under test.
  */
 
+/* kosmos#9948: and no 25-second watch after a model or provider switch in a test. A switch route's test that finds a
+   card with a fake pane would otherwise wait the whole budget on every switch (measured: 25 s a test). Budget 0 is one
+   read, so it never reaches 'prompt' (that needs the box steady for 3 s): a test that needs 'prompt' sets the budget
+   itself, as engine/switchsettle-9948.test.js does. Set only when nothing set it already. */
+if (process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS === undefined) process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '0';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

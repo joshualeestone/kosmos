@@ -125,6 +125,7 @@ const {
   ASKING_GENERIC,
   /* #4607: what a Codex agent's "Hooks need review" screen says, for the thread's two buttons. */
   codexHookSummary,
+  panePid,   // kosmos#9948: the pid a switch's restart replaces
 } = require('./engine/status');
 const accountmove = require('./engine/accountmove'); // #6173: several agents' account move, one request, restarts without blocking the board's thread
 const removal = require('./engine/remove');
@@ -8886,7 +8887,7 @@ function switchWatchBefore(name) {
     const card = chat.resolveCard(safeRoster(), name);
     if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
     const target = chat.paneTarget(card);
-    return { target, pid: require('./engine/status').panePid(target) };
+    return { target, pid: panePid(target) };
   } catch { return null; }
 }
 /* kosmos#9948: where the restarted agent got to (switchsettle.settle), or null with no watch. Never rejects. */
@@ -13264,9 +13265,10 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
-        /* kosmos#9948: watched only when the switch lands on Claude Code, whose startup dialogs the watch reads. Read before the restart below.
+        /* kosmos#9948: watched only when the switch lands on Claude Code (Claude, or a vendor run through it: the job the
+           switch just wrote names the runner), whose startup dialogs the watch reads. Read before the restart below.
            Its pid stays the old session's until that restart, so reading it here, a few writes early, is the same read. */
-        const watch = wrote.provider === 'anthropic' ? switchWatchBefore(name) : null;
+        const watch = runsClaudeCode(name) ? switchWatchBefore(name) : null;
         /* #5959 slice 2: the switch keeps the name, so the old provider's last-seen time would otherwise come back on a
            switch back. Written job, so the provider has changed whether or not the restart lands. Once is enough: the
            restart below is synchronous, so no sweep runs before it returns. */

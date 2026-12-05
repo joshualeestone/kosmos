@@ -25,9 +25,11 @@ page's wake hello included) is typed into it. Each part proved with a control.
    imports question was already caught) and on the needs_you/working read.
 3. `engine/switchsettle.js` (new): reads the pane pid before the restart, then watches the new session (different
    pid) for up to 25 s: steady input box for 3 s is 'prompt', a dialog on two reads is 'dialog', else 'unsure'.
-4. `server.js`: both switch routes watch (Claude Code agents with a window only, never on a dry-run restart), word
+4. `server.js`: both switch routes watch (agents whose job runs Claude Code, which includes the vendors run through it,
+   with a window only, never on a dry-run restart), word
    the start with `switchsettle.startWords`, and send `reached`.
-5. `web/index.html`: no wake hello and no "Waking them" line when `reached` is 'dialog'; the engine's sentence shows.
+5. `web/index.html`: the wake hello and "Waking them" line only when `reached` is 'prompt' or absent; otherwise the
+   engine's sentence shows.
 
 ## Decided, and rejected
 
@@ -45,13 +47,31 @@ The auto-compact dialog's on-screen layout is NOT captured: the rollout that sho
 accounts (tried Opus 5.5, Fable 5.2 and the 1M variant on an account that had not seen it). Its words come from the
 CLI's own strings; its layout is assumed to match the trust dialog captured on the same version the same day
 (un-numbered rows, `❯ ` on the highlighted one, "Enter to confirm · Esc to cancel" last). A numbered form
-(`❯ 1. ...`) matches the same rule. A different footer (say "Enter to select") does not: then the watch sees no input
-box and answers 'unsure', said plainly, never "ready". What would
+(`❯ 1. ...`) is NOT taken by the consent rule (Claude Code's own pickers draw those over a confirm footer too); the card
+already reads it needs_you through drawsOptionMenu, and the watch asks drawsOptionMenu itself on a screen with no input
+box, so it still answers 'dialog'. A different footer with un-numbered rows matches neither: the watch then answers
+'unsure', said plainly, never "ready". What would
 change my mind: a real capture that matches neither shape.
+
+## Known residual: a dialog drawn late
+
+'prompt' means the input box held steady for 3 s on the new session, not that no dialog can still appear. A notice
+drawn after that (for example once a rollout flag loads) is not seen by the watch, so the switch says the old words and
+the page sends its hello. The hello is still not typed into it: on a just-started (idle, never-turned) card,
+claudeMenuRefusal reads the screen and refuses on any startup dialog.
+
+## Deferred review points
+
+- The watch's reads are synchronous tmux calls on the board's thread (two per second, each bounded by the tmux call's
+  own limit), for at most 25 s per switch: the same shape as every other capture the board makes.
+- The auto-compact label has no answer-row check like the imports one: a leftover title row could only relabel the
+  sentence of another live dialog, never change whether it reads needs_you.
+- The switch route waits for its answer; the board has no request cutoff (it only logs slow requests), and the page
+  keeps the switch button disabled meanwhile.
 
 ## Validation
 
-- `node --test engine/switchsettle-9948.test.js`: 15/15, with controls: reverting chat.js reds the two refusal tests;
+- `node --test engine/switchsettle-9948.test.js`: all pass, with controls: reverting chat.js reds the two refusal tests;
   turning the generic rule off reds six.
 - Switch, page and chat suites: lastworked-5959, server.switch-*, cli.agent-model-8666, web.change-dialog,
   engine/status*, engine/chat*, engine/trust*: green, except load-timing tests that pass alone (load average 52).
