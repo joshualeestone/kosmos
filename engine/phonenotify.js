@@ -772,6 +772,11 @@ function macNoticeSaid(state, viaPlus) {
     return true;
   } catch { return false; }
 }
+/* Review 4: the Mac app never shows the Guide's messages (web/index.html macNoticeRises skips it), so no "shown" can come
+   and a hold would only delay its push. Unreadable reads as not the Guide: held, as before, at worst 12 s late. */
+let guideCheck = (session) => { try { return require('./setup-assistant').isGuideFolder(session); } catch { return false; } };
+function macCannotShow(session) { try { return guideCheck(session) === true; } catch { return false; } }
+function setGuideCheckForTests(fn) { guideCheck = typeof fn === 'function' ? fn : ((session) => { try { return require('./setup-assistant').isGuideFolder(session); } catch { return false; } }); }
 function resetMacNoticeSaidForTests() { macNoticeLastSaid.clear(); macNoticeLoggedAt.clear(); }
 /** A Mac's page polled with "in use and can show" (kosmos#9827 slice 2). */
 function macInUse() { macInUseAt = clock(); }
@@ -885,7 +890,7 @@ function happened(event) {
     const who = notice.logName(event.session);
     process.stderr.write('phonenotify: sent ' + event.kind + ' (' + notice.idKind(event.id) + ') ref ' + notice.idRef(sentId) + (who ? ' for ' + who : '') + can + '\n');
     };
-    if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow()) {
+    if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow() && !macCannotShow(event.session)) {
       /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
       const shown = { ...event };   // a caller that changes its event meanwhile changes nothing sent
       const timer = setTimeout(() => {
@@ -954,4 +959,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, macInUse, macShown, macNoticeSaid, resetMacNoticeSaidForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, macInUse, macShown, macNoticeSaid, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
