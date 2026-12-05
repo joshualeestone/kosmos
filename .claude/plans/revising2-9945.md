@@ -2,7 +2,7 @@
 
 Built on top of slice 1 (branch revising-9945, pull request #9986), which gives the Tasks view's rows `builtInputAt`.
 
-**Finished looks like:** a built task with new input since its latest mark says so (a) on the iPhone's Tasks row, as its own line "New input <ago>." in the title's ink and weight, read by VoiceOver after the row's other lines; (b) on the task lists an agent prints: "(new input since built)" on a built row of the compact and across lists (`--built`, `--all --built`, `--mine --built`), and "[new input since built]" straight after the "[built ...]" tag on the long list when it is asked for the built group (`--state built`), in both CLIs; a task both held and marked built says it on the held lists ("marked built, new input since built" on the compact and across rows, the same tag on `--state held`). On an agent's own list (`--mine`) its own message is never new input to it. A row without new input prints and draws exactly as before. One spoken change reaches rows without new input: VoiceOver now ends a row line's sentence before the who-is-left line, where it ran the two together.
+**Finished looks like:** a built task with new input since its latest mark says so (a) on the iPhone's Tasks row, as its own line "New input <ago>." in the title's ink and weight, read by VoiceOver after the row's other lines; (b) on the task lists an agent prints: "(new input since built)" on a built row of the compact and across lists (`--built`, `--all --built`, `--mine --built`), and "[new input since built]" straight after the "[built ...]" tag on the long list when it is asked for the built group (`--state built`), in both CLIs; a task both held and marked built says it on the held lists ("marked built, new input since built" on the compact and across rows, the same tag on `--state held`). On any list an agent reads with its own token, its own message is never new input to it. A row without new input prints and draws exactly as before. One spoken change reaches rows without new input: VoiceOver now ends a row line's sentence before the who-is-left line, where it ran the two together.
 
 **Calls.**
 - The iPhone sentence is its own line, not part of the built line: that line is cut at two lines, so after a long note the sentence would never show. The web row shortens the note instead.
@@ -44,3 +44,7 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 #### Iteration 4
 - [LOW] on its own list a covered caller that is not the latest marker was told of its own message --> FIXED (the caller's own rows are left out on mine=1; pinned, fails with the filter removed)
 - [NIT] "Finished looks like" did not name the held wording --> FIXED
+
+#### Iteration 5
+- [LOW] the own-message filter ran only on mine=1, so --built and --mine --built disagreed --> FIXED (every list read with the agent's own token; pinned)
+- [NIT] an old key-only token compares names by key, looser than the engine's exact rule --> KEPT, said in the comment: it can only leave a row out, never add one, and it is the rule mine=1 already uses for who the caller is

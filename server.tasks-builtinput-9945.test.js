@@ -407,6 +407,14 @@ test('slice 2 review 4: on its own list a caller is not told of its own message,
   assert.equal('builtInputAt' in aprils, false, 'april was told of her own message');
   assert.equal((await row('rex')).builtInputAt, said.at, 'CONTROL: the other holder is told of it');
   assert.equal((await rowOf(at)).builtInputAt, said.at, 'CONTROL: the person\'s Tasks view still shows it');
+  // review 5: the same on the lists she reads with her token that are not mine=1 (--built, --all --built); a caller
+  // the token does not name (the person's terminal) is told of every message.
+  const builtQ = `${base}/api/tasks?project=${encodeURIComponent(p.id)}&order=state&state=built`;
+  const one = async (url, headers) => (await (await fetch(url, { headers })).json()).tasks.find((x) => x.projectId === p.id && x.number === t.number);
+  assert.equal('builtInputAt' in (await one(builtQ, asAgent('april'))), false, 'april was told of her own message on --built');
+  assert.equal('builtInputAt' in (await one(`${base}/api/tasks?all=1&order=state&state=built`, asAgent('april'))), false, 'and on --all --built');
+  assert.equal((await one(builtQ, asAgent('rex'))).builtInputAt, said.at, 'CONTROL: rex is told on --built');
+  assert.equal((await one(builtQ, {})).builtInputAt, said.at, 'CONTROL: a caller with no token is told');
   await message(at, SCREEN, 'and the spine, please');
   assert.equal((await row('april')).builtInputAt, lastSaid(at).at, 'the person\'s later message did not reach april\'s list');
 });

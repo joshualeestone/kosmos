@@ -26195,6 +26195,7 @@ const server = http.createServer(async (req, res) => {
          task is not built for that reader, so no reader of this answer should be told of input since built. */
       const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
+      const inputCaller = inputOn ? (mineCaller || agentTokenCaller(req)) : null;   // review 5: read once, never per row
       const inputOf = (t) => {
         if (!inputOn || !t || t.builtForCaller === false || typeof t.builtAt !== 'string' || !t.builtAt || t.isClosed === true || tasks.progressOf(t).closed) return t;
         let events = null;
@@ -26202,9 +26203,13 @@ const server = http.createServer(async (req, res) => {
         if (!events) return t;
         if (listing) builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
         let at = null;
-        /* Review 4: on the caller's own list (mine=1) its own message or edit is not new input to it, even when a later
-           marker's mark covers it (builtInputSinceOf leaves out only the latest marker's own). Names as mine=1 matches them. */
-        const others = mineCaller ? events.filter((e) => !(e && typeof e.by === 'string' && e.by && heldByCaller(e.by, mineCaller))) : events;
+        /* Review 4: to the agent reading the list, its own message or edit is not new input, even when a later
+           marker's mark covers it (builtInputSinceOf leaves out only the latest marker's own). Review 5: on every list
+           it reads with its own token, not only mine=1, or --built and --mine --built would disagree about one task.
+           Names as mine=1 matches them (heldByCaller): a named token exactly or by its key, an old key-only token by
+           key, which can also leave out a differently spelt agent's row and so errs to saying nothing. A caller the
+           token does not name (the person's terminal, the board token) is nobody: every row counts. */
+        const others = inputCaller ? events.filter((e) => !(e && typeof e.by === 'string' && e.by && heldByCaller(e.by, inputCaller))) : events;
         try { at = tasks.builtInputSinceOf(t, others); } catch { at = null; }
         return at ? Object.assign({}, t, { builtInputAt: at }) : t;
       };
