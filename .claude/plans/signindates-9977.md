@@ -12,7 +12,7 @@ status.computeLoginAdvisories) covers only accounts an agent runs on, and the ga
   tmux server's pinned folder (asked through a tmux that can talk to the live server), and only when it is the real
   ~/.claude, as create.claudeProbeDir; any other row its folder's entry, read once. The pin is asked through the
   supervisor's tmux order (KOSMOS_TMUX_KNOWN honoured, deduped by real path); a tmux that exists but cannot be asked
-  makes the default cannot-tell, never ok. The default is dropped only when unreadable and its entry belongs to no
+  makes the default cannot-tell, never ok. The default is dropped only when unreadable, its entry proven absent (credExists), and belonging to no
   listed row. Names: AI Models labels, else row.<n>. `--json` schema 1, `--warn-days N` (default 3). Exit 0 ok,
   3 soon (under N x 24 h) or ended, 2 cannot tell, 64 bad argument. `main()` so the installed app (engine/, no
   tools/) runs it.
@@ -23,7 +23,7 @@ status.computeLoginAdvisories) covers only accounts an agent runs on, and the ga
 ## Privacy condition (Splinter, 09:26, because it ships to every user)
 The reader runs only when a person or our own job calls it. Nothing in the product calls it, and its output never
 leaves the machine: not in the daily feedback report, the coordinator or a diagnostics bundle. Pinned by a test: no
-file in the repo (every type) names signindates except the reader, tools/signin-dates.js, tests and .claude/. The PR says so in one
+file in the repo (every type) names signindates except the reader, tools/signin-dates.js, tests and .claude/plans/ (dist/ build output skipped). The PR says so in one
 sentence.
 
 ## Decided, rejected, weakest premise
@@ -35,7 +35,8 @@ sentence.
   machine. Measured on the fleet Mac (8 accounts, 11 to 14 ms each, no dialog). If a dialog does come, the 5 s cap
   turns it into "unreadable". That was measured with a stand-in that never answers: 5002 to 5004 ms, exit 2.
 - Second keychain call (review 7), Splinter's condition 2: to tell "no default sign-in" from "the read failed", an
-  unlisted default that reads nothing is checked with `security find-generic-password -s <service>` WITHOUT -w: the
+  unlisted default that reads nothing is checked through loginexpiry.credExists (the one keychain seam, review 8),
+  which asks for the item WITHOUT -w: the
   item's attributes only, no secret, so no ACL prompt. Measured on this Mac 12-05: present 25 ms exit 0, absent 29 ms
   exit 44, no SecurityAgent. Same 5 s cap; its output is discarded. Only exit 44 drops the row; anything else keeps it
   as cannot-tell.
