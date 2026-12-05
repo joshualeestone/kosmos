@@ -734,6 +734,16 @@ test('#7890 the record carries setup_sha256, the checklist names the workflow wi
   });
 });
 
+test('#7890 a failed installer check is not shown as none staged: the checklist says to re-stage', async () => {
+  const release = stagedRelease(buildZip());
+  await withServer(withSetup(release, { sidecar: `${'b'.repeat(64)}  ${SETUP_NAME}\n` }), async (host) => {
+    const dry = await runWriter([], isolatedEnv(host.base));
+    assert.match(dry.stdout, /installer: the staged setup-.*\.ps1 FAILED V1/);
+    assert.doesNotMatch(dry.stdout, /no setup-.*\.ps1 was staged/);
+    assert.doesNotMatch(dry.stdout, /gh workflow run/);
+  });
+});
+
 test('#7890 the gate refuses a pass record whose setup_sha256 is neither a sha256 nor none', () => {
   const checkResults = Object.fromEntries(spec.REQUIRED_CHECKS.map((check) => [check.id, { result: 'pass' }]));
   const base = { version: VERSION, sha256: 'a'.repeat(64), sourceSha: 'c'.repeat(40), checkResults, at: '2026-12-05T00:00:00Z' };
@@ -764,6 +774,7 @@ test('#7890 win-setup-staged.yml runs only when started by hand', () => {
   assert.match(yml, /\$s = irm \$env:SETUP_URL/);
   assert.match(yml, /\$s \| iex/);
   assert.match(yml, /-EncodedCommand \$enc/, 'the child script is passed encoded, so 5.1 cannot strip its quotes');
+  assert.equal((yml.match(/latest-win-staging\.json\?nocache=/g) || []).length, 2, 'the pointer is read cache-busted before and after');
   for (const input of ['version', 'zip_sha', 'setup_sha']) assert.match(yml, new RegExp(`\\n      ${input}:\\n`), `input ${input}`);
   // Inputs reach the scripts only through env, never pasted into a run: block (a crafted input could run code).
   const uses = yml.split('\n').filter((line) => line.includes('${{ inputs.'));
