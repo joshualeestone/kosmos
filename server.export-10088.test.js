@@ -243,7 +243,7 @@ test('#10088 button review 1: a remote sign-in refusal reaching the download nav
   assert.equal(keyed.body.length, 0);
 });
 
-test('#10088 button review 2: the look says busy only for a download older than its own click\'s', async () => {
+test('#10088 button review 3: the look says busy only for a download that is not its own click\'s (one ticket, no clock)', async () => {
   const snap = require('./engine/backupsnapshot');
   const real = snap.yielder;
   let release;
@@ -252,16 +252,19 @@ test('#10088 button review 2: the look says busy only for a download older than 
   try {
     const u = new URL(base + '/api/export/download');
     const done = new Promise((resolve) => {
-      require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname, headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => { res.resume(); res.on('end', resolve); }).end();
+      require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname + '?t=mine', headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => { res.resume(); res.on('end', resolve); }).end();
     });
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204, 'a look beside its own click\u2019s download is not busy');
+    const so = { 'sec-fetch-site': 'same-origin' };
+    assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a look beside its own click\u2019s download is not busy');
     await new Promise((r) => setTimeout(r, 3300));
-    const busy = await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' });
-    assert.equal(busy.status, 429, 'a look while an older download runs: ' + busy.status);
+    assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a late look of its own click is still not busy');
+    const busy = await get('/api/export/download?check=1&t=theirs', so);
+    assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
     assert.match(busy.body.toString(), /already under way/);
+    assert.equal((await get('/api/export/download?check=1', so)).status, 429, 'a look with no ticket while a download runs');
     release();
     await done;
-    assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204, 'CONTROL: once it ends, not busy');
+    assert.equal((await get('/api/export/download?check=1&t=theirs', so)).status, 204, 'CONTROL: once it ends, not busy');
   } finally { release(); snap.yielder = real; }
 });
