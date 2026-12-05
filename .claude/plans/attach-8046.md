@@ -31,7 +31,8 @@ instructions import, the org chart.
     board refuses such a file by type (the instructions import shows its text first); corrected in iter 3. Chat attach
     (no accept) therefore opens the document picker, whose photo roots still reach the person's pictures.
 - Weakest part: the board's picture inputs (several exact image types) let a person choose an image type the input does
-  not list, such as HEIC. The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
+  not list. One the board can draw is re-encoded to PNG when cropped and accepted; one it cannot draw (HEIC)
+  reaches the save unconverted (iter 5). The page does not check the type; the save does (store.saveAvatar sniffs the bytes and takes
   only PNG, JPEG, WebP or GIF, with a sentence saying so), so the person learns only on saving (iter 1). Rejected: the
   document picker filtered to the exact list, which takes a person choosing a photo away from their photos. What would
   change it: a picture save that does not refuse an unlisted type, or evidence people hit the refusal often.
@@ -42,8 +43,9 @@ instructions import, the org chart.
   whatever the failure, the WebView must not be left waiting. The wiring logs the reason first (iter 1).
 - Setting a WebChromeClient also turns on the WebView's native JS dialogs (alert, confirm, prompt), which a null client
   silently cancels. The board calls none today; a later `confirm()` would now show a native dialog on Android (iter 1).
-- Known limit: an activity recreated while a picker is open (a rotation) rebuilds the WebView and its page, so the pick
-  is dropped and the person picks again; carrying it across would need the page's state carried too (iter 2).
+- Known limit: an activity recreated while a picker is open (a rotation, or more often Android ending the app under
+  memory pressure while the picker is in front) rebuilds the WebView and its page, so the pick and anything half-typed
+  are dropped and the person picks again; carrying it across would need the page's state carried too (iter 2).
 - That the WebView settles the page's chooser itself when onShowFileChooser returns false is reasoned from its
   documented contract, not measured (iter 2).
 - `FileChooserLogic.pickerFor` takes the WebView's own values (accept array, mode), so the mode mapping is tested; the

@@ -10,9 +10,9 @@ package io.kosmos.app.shell
  * Rules, each pinned in FileChooserLogicTest:
  *  - An accept made only of image and video MEDIA types opens the photo picker: images only, videos only, or both.
  *    One exact image type (`image/png`) narrows it to that type; several exact image types open it for all images,
- *    since the photo picker takes one type or a whole kind, never a list. A picture outside the list is refused when
- *    it is saved: store.saveAvatar reads the file's bytes and takes only PNG, JPEG, WebP or GIF, with a sentence
- *    saying so (weakest part, below).
+ *    since the photo picker takes one type or a whole kind, never a list. A picture the board can draw is re-encoded
+ *    to PNG when cropped (cropFinish), so an unlisted but drawable type is fine; one it cannot draw (HEIC is the real
+ *    case) reaches store.saveAvatar as it is, which reads the bytes and refuses it with a sentence (weakest part).
  *  - Anything else opens the system document picker, with the accept's media types as its filter.
  *  - A file EXTENSION in the accept (`.md`, `.numbers`) opens the document picker unfiltered (all files): what type a
  *    phone's storage reports for such files varies by app and maker, and a filter that hides the right file is a dead
@@ -23,7 +23,7 @@ package io.kosmos.app.shell
  *  - `multiple` picks the several-files form of the same picker.
  *
  * Weakest part, named: the several-exact-image-types case (the board's picture inputs) lets the person choose an image
- * type the input does not list, such as HEIC, and learn only on saving that it is refused (the page itself does not
+ * the board cannot draw, such as HEIC, and learn only on saving that it is refused (the page itself does not
  * check the type). Rejected alternative: the document picker filtered to the exact list, which honours it precisely
  * but takes a person choosing a photo away from their photos. What would change it: a picture input whose save does
  * not refuse an unlisted type, or evidence that people hit the refusal often.
@@ -87,7 +87,8 @@ object FileChooserLogic {
     /**
      * The one page callback waiting on a picker. The WebView offers no further chooser until the last one is answered,
      * so every path answers exactly once: the picker's result, null on a cancel, null when a newer chooser replaces an
-     * unanswered one, and null when the picker could not be opened ([abandon]). A result that arrives with nothing
+     * unanswered one, and, when the picker could not be opened, no call at all ([abandon]): the WebView answers null itself after a false
+     * return. A result that arrives with nothing
      * waiting (the activity was recreated mid-pick) is dropped.
      */
     class OneAnswer<T> {

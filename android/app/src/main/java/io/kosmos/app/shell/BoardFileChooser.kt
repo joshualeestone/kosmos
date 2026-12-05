@@ -23,9 +23,11 @@ import androidx.compose.runtime.rememberUpdatedState
  * registration itself, and what only a device shows, that each picker opens and returns its files to the page.
  *
  * Known limits, named:
- *  - The activity recreated while a picker is open (a rotation: the manifest keeps no configChanges) rebuilds the
- *    WebView and its page, so the old page's chooser is gone and the pick is dropped (OneAnswer, nothing waiting). The
- *    person picks again on the new page; carrying the pick across would need the page's state carried too.
+ *  - The activity recreated while a picker is open rebuilds the WebView and its page: a rotation (the manifest keeps no
+ *    configChanges), or, more often on a low-memory phone, Android ending the app while the picker is in front. Then
+ *    the old page's chooser is gone, the pick is dropped, and anything half-typed on the page goes with it (OneAnswer,
+ *    nothing waiting). The person picks again on the new page; carrying the pick across would need the page's state
+ *    carried too.
  *  - An input's `capture` (FileChooserParams.isCaptureEnabled) is not honoured: no camera in this piece (#8046 notes
  *    it as a follow-up). The board has no capture input today.
  */
