@@ -2,9 +2,9 @@
 pre_challenge: true
 method: challenge-loop
 branch: caseless-10141
-diff_hash: cd261dfc541829ff463813bd420f689d0bc3a9e37b5e1f4129433f9e870d24a3
+diff_hash: 1bbe25072481d04930f12e989bb3105891947b38d5132423d6870e9489031ec9
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-05T23:43:52Z
+timestamp: 2026-12-05T23:49:11Z
 iterations: 8
 converged: true
 ---
@@ -103,3 +103,6 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT] folderListed compares a normalised dirname with the raw AGENT_WORKFORCE_WORKERS; a trailing slash there gives
   main's wording. Accepted (the default root is built with join; wording only).
 - [NIT] An extra blank line. Accepted (no code change after the last round).
+
+#### After round 8: one mechanical change, found by pre-pr (not reviewed; the 8 rounds were used)
+- tools/windows-tests.js ALSO_ROOT: server.agent-restart-removed-8071.test.js stays selected on Windows (kosmos#9753's check). One list entry, no code.
