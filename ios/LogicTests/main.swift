@@ -4364,6 +4364,18 @@ section("native board loop: connecting")
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
         check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries && BoardClient.thumbnailTries >= 2,
               "a picture that keeps failing is downloaded thumbnailTries times, then not again")
+        // A row scrolled away (its task cancelled) is not a failure: it does not use up a try.
+        let scrolled = Board.Attachment(id: "999999999999999999999a11", name: "c.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                        url: "/api/attachment/999999999999999999999a11", preview: "/api/attachment/999999999999999999999a11/preview")
+        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        let beforeScrolled = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 1) {
+            let t = Task { @MainActor in await c.loadThumbnail(scrolled) }
+            t.cancel(); await t.value
+        }
+        await c.loadThumbnail(scrolled)
+        check(w.attachmentAsks.count - beforeScrolled == BoardClient.thumbnailTries + 2,
+              "cancelled loads ask again and count no try (the load after them still downloads)")
         // No answer at all counts the same way.
         let silentPic = Board.Attachment(id: "9999999999999999999999ff", name: "n.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                          url: "/api/attachment/9999999999999999999999ff", preview: "/api/attachment/9999999999999999999999ff/preview")
@@ -4371,13 +4383,21 @@ section("native board loop: connecting")
         let beforeSilent = w.attachmentAsks.count
         for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(silentPic) }
         check(w.attachmentAsks.count - beforeSilent == BoardClient.thumbnailTries, "no answer: downloaded thumbnailTries times, then not again")
-        // And once thumbnailRetryAfter has passed it is asked again, and draws when the Mac answers.
-        let wait = BoardClient.thumbnailRetryAfter
-        BoardClient.thumbnailRetryAfter = 0
+        // Before thumbnailRetryAfter has passed it is still not asked; after it, it has thumbnailTries fresh tries.
+        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        w.clock += BoardClient.thumbnailRetryAfter - 1
+        let beforeWait = w.attachmentAsks.count
+        await c.loadThumbnail(stubborn)
+        check(w.attachmentAsks.count == beforeWait, "a picture that gave up is not asked again before the wait is over")
+        w.clock += 1
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
+        check(w.attachmentAsks.count - beforeWait == BoardClient.thumbnailTries, "after the wait: thumbnailTries fresh downloads, then not again")
+        // A clock set back past the time it gave up counts as the wait being over; and the picture draws when the Mac answers.
+        w.clock -= 3600
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(stubborn)
-        BoardClient.thumbnailRetryAfter = wait
-        check(c.thumbnails[stubborn.id] != nil, "after the wait a picture that kept failing is asked again and draws")
+        check(c.thumbnails[stubborn.id] != nil, "a clock set back: asked again, and draws")
+        w.clock += 3600
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))

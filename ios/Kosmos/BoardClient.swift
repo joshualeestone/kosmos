@@ -1536,18 +1536,26 @@ final class BoardClient: ObservableObject {
     private var thumbnailFailed: [String: Int] = [:]
     private var thumbnailGaveUpAt: [String: Date] = [:]
     static let thumbnailTries = 3
-    static var thumbnailRetryAfter: TimeInterval = 120   // a var only so LogicTests can move it
+    static let thumbnailRetryAfter: TimeInterval = 120
     private func thumbnailAskAgain(_ id: String) {
         thumbnailFailed[id, default: 0] += 1
-        if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) } else { thumbnailGaveUpAt[id] = Date() }
+        if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) } else { thumbnailGaveUpAt[id] = env.now() }
     }
-    // One shrink at a time, off the main actor: each holds a whole downloaded file (up to 12 MB) while it decodes.
+    // The wait after giving up is over (or the clock went back past the time it started).
+    private func thumbnailWaitOver(_ id: String) -> Bool {
+        guard let gave = thumbnailGaveUpAt[id] else { return false }
+        let since = env.now().timeIntervalSince(gave)
+        return since >= Self.thumbnailRetryAfter || since < 0
+    }
+    // Decodes run one at a time, off the main actor. Downloads are not limited: a file waiting here is already held.
     private actor Shrinker { func small(_ data: Data) -> Data? { BoardClient.smallPicture(data) } }
     private static let shrinker = Shrinker()
 
     func loadThumbnail(_ a: Board.Attachment) async {
-        if let gave = thumbnailGaveUpAt[a.id], Date().timeIntervalSince(gave) >= Self.thumbnailRetryAfter || Date() < gave {
-            thumbnailGaveUpAt[a.id] = nil; thumbnailFailed[a.id] = nil; thumbnailAsked.remove(a.id)   // a clock set back counts as past
+        if thumbnailWaitOver(a.id) {
+            thumbnailGaveUpAt[a.id] = nil
+            thumbnailFailed[a.id] = nil
+            thumbnailAsked.remove(a.id)
         }
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
         thumbnailAsked.insert(a.id)
@@ -1559,13 +1567,15 @@ final class BoardClient: ObservableObject {
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
+        // A row scrolled away cancels its task, and the download with it: not a failure, asked again on its next draw.
+        if Task.isCancelled { thumbnailAsked.remove(a.id); return }
         guard let (data, response) = answer else { thumbnailAskAgain(a.id); return }
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         if ok, isImage {
             let small = await Self.shrinker.small(data)
             guard epoch == chatEpoch else { return }
-            if let small { thumbnails[a.id] = small }
+            if let small { thumbnails[a.id] = small; thumbnailFailed[a.id] = nil }
         }
         // A passing failure (no answer, a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
