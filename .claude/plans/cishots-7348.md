@@ -7,7 +7,8 @@ Mac while Josh is on the board (Splinter, 12-05), so the picture is taken on CI'
 ## Finished looks like
 
 A green "uikit list (sample board) 2/2" job leaves an artifact named design-shots-<run>-<attempt>-<index> holding
-four pictures: design-shot-7348-sent-dm-light.png, -dark.png, design-shot-8058-file-loading-light.png, -dark.png.
+four pictures: design-shot-7348-sent-dm-light.png, -dark.png, design-shot-8058-file-loading-light.png, -dark.png
+(the branch stacked on this one, roomfail-9863, adds a third check and two more).
 The two cards then get the pictures for Josh; they close on his look, not on this merge.
 
 ## What changes
