@@ -5,79 +5,154 @@
 # One path a line, relative to the repo, forward slashes. `#` lines and blank lines are not entries. A path that is not
 # a test file in the tree fails every shard, so a rename or a deletion is made here in the same change.
 #
-# A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING the work it exists for (a
-# skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos is wrong on Linux does NOT
-# belong here for good: card the fault, and take the file off this list with the fix.
+# A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING work it does on a Mac (a
+# skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
+# does not belong here for good: it is listed with its card, and comes off with the fix.
 #
-# PROVISIONAL: this first list is from one ubuntu run (47574780900, main 2e5b441e17) laid against the Mac run of the
-# same commit, by test name. The per-file reading replaces it, with each file's reason, before the split is turned on.
-cli.agent-delete-leftovers-8547.test.js
-cli.project-remove-member-7405.test.js
-cli.sandbox-4636.test.js
-cli.task-assign-4914.test.js
-engine/agentbrowser.test.js
-engine/agentevents-5683.test.js
-engine/backupsessions.test.js
-engine/backupsnapshot.test.js
-engine/codexsession.test.js
+# HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, run 47579636789,
+# KOSMOS_TEST_FILE_SUMMARY), and every file that failed or skipped anything there run again on a Mac the same way.
+# To check a file: start linux.yml by hand (or push a linux-ci-* branch), read its node-file-summary artifact, and
+# compare the file's row with a Mac run of it. One run each, so a file that skips or fails only sometimes can be missed;
+# main's full Mac run is what catches a file wrongly left off.
+
+# --- Needs a Mac by nature: fails on ubuntu because what it tests exists only on a Mac.
+# drives the Mac arm of the code on purpose (platform darwin, as its Windows skips say) and plants a launchd job.
 engine/create.compat-7206.test.js
+# one test drives the Mac arm and reads the job back as a plist.
 engine/create.test.js
-engine/delete-leftover.test.js
-engine/discover.adopt.test.js
-engine/feedbacksend.test.js
-engine/find-9488.test.js
-engine/heavyjobs-9217.test.js
+# runs /usr/bin/plutil.
 engine/hookscripts-5774.test.js
+# reads the Keychain through `security`.
 engine/loginexpiry-sandbox-8050.test.js
-engine/machinecost-7978.test.js
-engine/manipcheck-5683.test.js
-engine/muserun.sealed-9817.test.js
-engine/muserun.test.js
-engine/musesignin.test.js
-engine/musestatus.test.js
-engine/orgchartcodex.capture.test.js
-engine/pdfpages-8637.test.js
-engine/pdfpreview-9218.test.js
-engine/projects.open-why-1199.test.js
-engine/projects.test.js
+# drives the Mac arm of the code on purpose, as above.
 engine/qwen-review2-5977.test.js
-engine/register.test.js
+# the record it re-applies is launchd's.
 engine/remove.redisable-7409.test.js
-engine/remove.test.js
-engine/restoreresume-5536.test.js
-engine/restoresink.test.js
-engine/restoreworld-5536.test.js
-engine/runners.stale-codex-8593.test.js
-engine/seadmin-7116.test.js
-engine/startplugins-5774.test.js
-engine/status.context-ring-canon-2406.test.js
-engine/status.test.js
-engine/trust.canonical-spelling-2129c.test.js
-engine/updating-988.test.js
-engine/usage-world-5532.test.js
-install.fallbacksign-5992.test.js
-install.launchguard-6650.test.js
-install.pkg-verify-6576.test.js
-install.pkg-verify-keylist-6609.test.js
-install.sealed-app-5896.test.js
-install.sharedicon-5913.test.js
-install.update-signer-6468.test.js
-ios.logictests-pipefail-8193.test.js
+# the DeepSeek, GLM, MiniMax and Kimi switch is Mac only (engine/anthropiccompat.js).
+server.compat-accounts-7206.test.js
+# the same switch: its ON control cannot be on off a Mac. One test; a skip there would free the file.
+server.compat-hidden-7206.test.js
+# four tests need a disk that ignores letter case. A skip on those four would free the file.
+server.reply-file-6726.test.js
+# installing Claude Code from the board, and Antigravity, are Mac only. Two tests; a skip there would free the file.
+server.runners.test.js
+# the same switch, at the supervisor: every vendor launch is refused off a Mac.
+supervisor.anthropiccompat-7206.test.js
+
+# --- Listed until fixed. kosmos#10141: an agent name typed with other capitals is not matched against removed agents on Linux.
 server.agent-restart-name-9818.test.js
 server.agent-restart-removed-8071.test.js
-server.compat-accounts-7206.test.js
-server.compat-hidden-7206.test.js
-server.keepawake-7416.test.js
-server.project-find-9761.test.js
-server.reply-file-6726.test.js
-server.runners.test.js
+
+# --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there.
+engine/heavyjobs-9217.test.js
+engine/manipcheck-5683.test.js
+engine/startplugins-5774.test.js
+engine/updating-988.test.js
 server.staging-revert-warn-2036.test.js
 server.switch-account-1373.test.js
 server.update-pause-6620.test.js
-supervisor.anthropiccompat-7206.test.js
-supervisor.macrestart-8988.test.js
-tools.pkg-checksum-home-6507.test.js
 tools.print-roots-9942.test.js
-tools.sbom-kosmosse-7116.test.js
-tools.sbom-o05.test.js
 tools.site-deploy-kick-6266.test.js
+
+# --- Green on ubuntu only by skipping: each skips more tests there than on a Mac (ubuntu skips, Mac skips; a skipped
+# describe counts once however many tests it holds, so these are floors).
+# 1, 0
+cli.agent-delete-leftovers-8547.test.js
+# 2, 1
+cli.community-words-and-piped-9238.test.js
+# 1, 0
+cli.project-remove-member-7405.test.js
+# 23, 1
+cli.sandbox-4636.test.js
+# 5, 0
+engine/agentbrowser.test.js
+# 3, 0
+engine/agentevents-5683.test.js
+# 1, 0
+engine/backupsessions.test.js
+# 2, 0
+engine/backupsnapshot.test.js
+# 2, 0
+engine/codexsession.test.js
+# 2, 1
+engine/computerprint-5532.test.js
+# 6, 0
+engine/delete-leftover.test.js
+# 1, 0
+engine/discover.adopt.test.js
+# 2, 0
+engine/feedbackpull-tokenwhy-8992.test.js
+# 1, 0
+engine/feedbacksend.test.js
+# 1, 0
+engine/find-9488.test.js
+# 1, 0
+engine/installroot-6713.test.js
+# 2, 0
+engine/machinecost-7978.test.js
+# 1, 0
+engine/muserun.sealed-9817.test.js
+# 13, 0
+engine/muserun.test.js
+# 26, 0
+engine/musesignin.test.js
+# 4, 0
+engine/musestatus.test.js
+# 5, 0
+engine/pdfpages-8637.test.js
+# 4, 0
+engine/pdfpreview-9218.test.js
+# 1, 0
+engine/projects.open-why-1199.test.js
+# 4, 1
+engine/projects.test.js
+# 4, 0
+engine/register.test.js
+# 2, 0
+engine/remove.test.js
+# 7, 1
+engine/restoresink.test.js
+# 1, 0
+engine/restoreworld-5536.test.js
+# 1, 0
+engine/runners.stale-codex-8593.test.js
+# 4, 0
+engine/seadmin-7116.test.js
+# 1, 0
+engine/status.context-ring-canon-2406.test.js
+# 1, 0
+engine/status.test.js
+# 5, 0
+engine/trust.canonical-spelling-2129c.test.js
+# 1, 0
+engine/usage-world-5532.test.js
+# 3, 0
+install.fallbacksign-5992.test.js
+# 16, 0
+install.launchguard-6650.test.js
+# 8, 0
+install.pkg-verify-6576.test.js
+# 10, 0
+install.pkg-verify-keylist-6609.test.js
+# 17, 0
+install.sealed-app-5896.test.js
+# 15, 0
+install.sharedicon-5913.test.js
+# 15, 0
+install.update-signer-6468.test.js
+# 22, 0
+ios.board-parity-7084.test.js
+# 1, 0
+ios.logictests-pipefail-8193.test.js
+# 1, 0
+server.keepawake-7416.test.js
+# 1, 0
+server.project-find-9761.test.js
+# 2, 0
+supervisor.macrestart-8988.test.js
+# 1, 0
+tools.pkg-checksum-home-6507.test.js
+# 1, 0
+tools.sbom-kosmosse-7116.test.js
+# 2, 0
+tools.sbom-o05.test.js
