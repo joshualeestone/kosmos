@@ -8879,10 +8879,12 @@ async function cardsForResolve() {
 
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
+/* kosmos#10029: and its "It may have closed anyway, so restart it again..." (RESTART_MAY_HAVE_CLOSED), since every
+   switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). */
 function switchRestartWhy(back) {
   const why = String((back && back.because) || '').trim();
-  const tail = removal.RESTART_CHANGED_NOTHING;
-  const kept = why.endsWith(tail) ? why.slice(0, -tail.length).trim() : why;
+  const tail = [removal.RESTART_CHANGED_NOTHING, removal.RESTART_MAY_HAVE_CLOSED].find((t) => why.endsWith(t));
+  const kept = tail ? why.slice(0, -tail.length).trim() : why;
   // Review 1: a reason with no full stop (a thrown error's message) still ends its sentence. Under dry-run the
   // restart adds its own "(Nothing actually happened ...)" after the constant, which is left whole: true there.
   return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;   // review 3: "(code 5)" still gets its full stop

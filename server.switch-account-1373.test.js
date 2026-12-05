@@ -467,6 +467,9 @@ test('#7470 review 2: the switch answer\'s helpers keep a full stop and leave ou
   assert.equal(switchRestartWhy({ because: 'we could not close X\'s window, so it is still running the older instructions. Nothing was changed.' }),
     'we could not close X\'s window, so it is still running the older instructions.');
   assert.equal(switchRestartWhy({ because: 'spawn failed' }), 'spawn failed.', 'a thrown error\'s message still ends its sentence');
+  // kosmos#10029: the may-have-closed tail is left out too: the switch answer gives its own next step.
+  assert.equal(switchRestartWhy({ because: 'we could not close X\'s window, so it may still be running the older instructions. We asked Windows to close it and did not get a clear answer. ' + require('./engine/remove').RESTART_MAY_HAVE_CLOSED }),
+    'we could not close X\'s window, so it may still be running the older instructions. We asked Windows to close it and did not get a clear answer.');
   const dry = 'it is still running the older instructions. Nothing was changed. (Nothing actually happened: this is a dry run.)';
   assert.equal(switchRestartWhy({ because: dry }), dry, 'under dry-run the restart\'s own words are left whole (true there)');
   assert.equal(switchRestartWhy({ because: 'launchctl failed (code 5)' }), 'launchctl failed (code 5).', 'a bare ) still ends its sentence');
