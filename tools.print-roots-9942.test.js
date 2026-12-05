@@ -38,7 +38,7 @@ function sandboxEnv(dir) {
     HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home, KOSMOS_PORT: '17999', KOSMOS_HOME: path.join(home, 'kosmos-install'),
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
     AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: a stub, as a whole sandbox has
-    TMPDIR: path.join(dir, 'home', 'tmp'), TEMP: path.join(dir, 'home', 'tmp'), TMP: path.join(dir, 'home', 'tmp'),   // kosmos#10018: a temp folder of its own
+    TMPDIR: path.join(dir, 'home', 'tmp'), TEMP: path.join(dir, 'home', 'tmp'), TMP: path.join(dir, 'home', 'tmp'), APPDATA: path.join(dir, 'home', 'AppData', 'Roaming'),   // kosmos#10018: a temp folder of its own
     TMUX_TMPDIR: path.join(dir, 'data', 'tmux'),   // PigeonPete: and its own socket folder, the one thing that decides its server without running anything
     PORT: '17999', PATH: STUB_DIR + path.delimiter + '/usr/bin' + path.delimiter + '/bin',   // round 4: a port of its own, and the stub is the tmux on PATH
   };
@@ -914,14 +914,44 @@ test('kosmos#10018 review 6: a link to a folder not made yet is judged where it 
 
 test('kosmos#10018 review 6: a sandbox whose board writes in the account temp folder shares the real board\'s live folders there', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
-  for (const plat of ['linux', 'darwin', 'win32']) {
+  for (const plat of WIN ? ['win32'] : ['linux', 'darwin', 'win32']) {   // POSIX rules cannot read a Windows host's paths
     const v = plat === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR'];
     const sb = sandboxEnv(dir);
-    const judge = (e) => roots.report(e, plat, { uid: 1000, accountHasInstall: false }).flagged.some((x) => x.key === 'tmpdir');
+    const judge = (e) => roots.report(e, plat, { uid: 1000, accountHasInstall: false }).flagged.some((x) => String(x.key).startsWith('tmpdir'));
     assert.equal(judge(sb), false, plat + ' CONTROL: a temp folder inside the sandbox flagged');
     const none = { ...sb }; for (const k of v) delete none[k];
     assert.equal(judge(none), true, plat + ': no temp folder set (the account default) passed');
     const shared = { ...sb }; for (const k of v) shared[k] = plat === 'win32' ? 'C:\\Users\\t\\AppData\\Local\\Temp' : '/tmp';
     assert.equal(judge(shared), true, plat + ': the account temp folder passed');
+  }
+});
+
+test('kosmos#10018 review 7: TEMP and TMP each judged on Windows, APPDATA judged, and a link resolved from where its parent really is', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  if (!WIN) {   // Windows rules over this host's paths are judged by key only
+    const sb = sandboxEnv(dir);
+    const keys = (e) => roots.report(e, 'win32', { accountHasInstall: false }).flagged.map((x) => x.key);
+    assert.ok(!keys(sb).includes('tmpdir:TMP') && !keys(sb).includes('appdata'), 'CONTROL: a sandbox with its own TEMP, TMP and APPDATA flagged: ' + JSON.stringify(keys(sb)));
+    assert.ok(keys({ ...sb, TMP: 'C:\\Users\\t\\AppData\\Local\\Temp' }).includes('tmpdir:TMP'), 'TMP at the account temp folder passed while TEMP was the sandbox\'s');
+    const noApp = { ...sb }; delete noApp.APPDATA;
+    assert.ok(keys(noApp).includes('appdata'), 'an APPDATA left at the account default passed');
+    assert.ok(!roots.report(sb, 'linux', { uid: 1000, accountHasInstall: false }).flagged.some((x) => x.key === 'appdata'), 'CONTROL: appdata judged off Windows');
+    assert.ok(roots.report({ ...sb, TMP: '/tmp' }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.some((x) => x.key === 'tmpdir:TMP'), 'a TMP outside the sandbox passed on Linux');
+  }
+  if (!WIN) {
+    // S/A is a link to a deep folder; S/A/L is a link to ../../outside/new, not made yet. The OS resolves .. from A's
+    // real place, which lands outside the sandbox; read from S it would land inside.
+    const anchors = roots.realAnchors({ ...base }, process.platform);
+    const real = fs.realpathSync(dir);
+    const deep = path.join(real, 'far', 'deep', 'dir'); fs.mkdirSync(deep, { recursive: true });
+    const out = path.join(real, 'far', 'outside'); fs.mkdirSync(out);
+    const S = path.join(real, 'S'); fs.mkdirSync(S);
+    fs.symlinkSync(deep, path.join(S, 'A'));
+    fs.symlinkSync(path.join('..', '..', 'outside', 'new'), path.join(deep, 'L'));
+    const lands = path.join(S, 'A', 'L');
+    // stand-in for the real install: the folder the link really reaches is a product folder
+    const withReal = { ...anchors, real: [...anchors.real, out] };
+    assert.equal(roots.trustedOwn(lands, withReal, process.platform), false, 'a link resolved from its lexical parent reached a real folder and was trusted');
+    assert.equal(roots.trustedOwn(lands, anchors, process.platform), true, 'CONTROL: with nothing real there it was refused');
   }
 });
