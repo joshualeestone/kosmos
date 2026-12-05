@@ -1,0 +1,506 @@
+package io.kosmos.app.board
+
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * kosmos#8046 slice 3: one agent's conversation, natively (the iPhone's "One agent's conversation" in
+ * ios/Kosmos/BoardLogic.swift, read from origin/main). Pure: every request, every reading of an answer and every layout
+ * decision is here, so the JVM tests pin them; ChatPoller only sequences them and ChatScreen only draws them.
+ * Wording is the iPhone's, word for word.
+ */
+object Chat {
+
+    // MARK: constants (the iPhone's, and the board's)
+
+    /** The web chat's own cadence (ChatView's read loop). */
+    const val pollEveryMs = 5_000L
+    /** kosmos#7810: the newest messages the first read of an open asks for (about two phone screens). */
+    const val firstPage = 30
+    /** The board's longest message (engine/chat.js MAX_MESSAGE), counted in UTF-16 units of [sameWords]. */
+    const val maxMessage = 10_000
+    /** Reads in a row with no answer before the chat says nobody is answering (ShellLogic). */
+    const val failuresBeforeNotAnswering = 3
+    /** A sent message may be matched by its words to a row written up to this long before it was sent (clocks differ). */
+    const val sameWordsSlackMs = 60_000L
+
+    const val failedWords = "Message failed to deliver"
+    const val tooLongLine = "This message is too long to send. Shorten it or send it in two."
+    const val loadingLine = "Loading the conversation…"
+    const val openOnBoardLine = "Open this chat on your computer's board"
+    const val newMessagesLine = "New messages ↓"
+    const val notUpdating = "Not updating."
+    const val computerNotAnswering = "Your computer isn't answering"
+    const val retryNoAnswer =
+        "We could not reach Kosmos, so we cannot tell whether it went. Look at the conversation before trying again."
+
+    fun emptyTitle(name: String) = "No messages with $name yet"
+    fun emptyHint(name: String) = "Say hello, or give $name something to do."
+    fun placeholder(name: String) = "Message $name"
+    fun notAnswering(name: String) = "$name isn't answering"
+
+    // MARK: requests (server.js /api/agent/<name>/thread, /seen)
+
+    private fun macBase(mac: String) = mac.trimEnd('/')
+
+    /** The headers every request to the Mac carries (Agents.macRequest): its gate session, and same-origin so the tunnel
+     *  passes the board's token on. null with no usable session. */
+    private fun macHeaders(cookie: String?, json: Boolean = false): Map<String, String>? {
+        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
+        val h = linkedMapOf(
+            "Accept" to "application/json",
+            Agents.fetchSiteHeader to "same-origin",
+            "Cookie" to "${Board.macCookieName}=$value",
+        )
+        if (json) h["Content-Type"] = "application/json"
+        return h
+    }
+
+    /** GET the conversation: [tail] newest only (1-200), and [tag] the shown conversation's ETag (a 304 if unchanged). */
+    fun threadRequest(mac: String, session: String, cookie: String?, tail: Int? = null, tag: String? = null): BoardRequest? {
+        if (!Agents.isAgentSession(session)) return null
+        val headers = macHeaders(cookie)?.toMutableMap() ?: return null
+        if (!tag.isNullOrEmpty()) headers["If-None-Match"] = tag
+        val query = tail?.let { "?tail=" + it.coerceIn(1, 200) }.orEmpty()
+        return BoardRequest("GET", macBase(mac) + "/api/agent/$session/thread" + query, headers = headers)
+    }
+
+    /** kosmos#7810: the next read. Nothing shown and no whole window yet: the newest [firstPage]. Otherwise the whole
+     *  window, naming the tag only once a whole window has landed. */
+    fun threadAsk(fullRead: Boolean, showing: Boolean, tag: String?): Pair<Int?, String?> {
+        if (!fullRead && !showing) return firstPage to null
+        return null to (if (fullRead) tag else null)
+    }
+
+    /** POST a message ({text}, trimmed). null for a name the app refuses or a message the board would not take. */
+    fun sendRequest(mac: String, session: String, cookie: String?, text: String): BoardRequest? {
+        val said = text.trim()
+        if (!Agents.isAgentSession(session) || !fitsBoard(said)) return null
+        val headers = macHeaders(cookie, json = true) ?: return null
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = mapOf("text" to said), headers = headers)
+    }
+
+    /** The board's dmRetrySend: the same words into the same row (retry_of), exactly as the row holds them. */
+    fun retryRequest(mac: String, session: String, cookie: String?, text: String, retryOf: String): BoardRequest? {
+        if (!Agents.isAgentSession(session) || retryOf.isEmpty()) return null
+        val headers = macHeaders(cookie, json = true) ?: return null
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread",
+            body = mapOf("text" to text, "retry_of" to retryOf), headers = headers)
+    }
+
+    /** POST /api/agent/<name>/seen: the conversation was read. */
+    fun seenRequest(mac: String, session: String, cookie: String?): BoardRequest? {
+        if (!Agents.isAgentSession(session)) return null
+        val headers = macHeaders(cookie, json = true) ?: return null
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/seen", body = emptyMap(), headers = headers)
+    }
+
+    // MARK: what can be sent
+
+    /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
+    fun sameWords(s: String): String = s.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+
+    fun fitsBoard(text: String): Boolean {
+        val said = sameWords(text)
+        return said.isNotEmpty() && said.length <= maxMessage   // Kotlin String.length counts UTF-16 units, as Swift's utf16
+    }
+
+    /** Why a send cannot go, said above the box; null when nothing stops it or the box says nothing (an empty box). */
+    fun sendBlocked(text: String): String? {
+        if (sameWords(text).isEmpty()) return null
+        return if (!fitsBoard(text)) tooLongLine else null
+    }
+
+    // MARK: the conversation's rows
+
+    enum class Who { PERSON, AGENT, KOSMOS }
+
+    /** What this piece does not draw, so a plain line stands in for it (the iPhone's way-through rows). */
+    enum class WayThrough { QUESTION, PERMISSION, ATTACHMENT, DRAFT }
+
+    data class Row(
+        val id: String,
+        /** The Mac's own time for the row, as it sent it: a sent message is matched to its row by it. */
+        val atRaw: String?,
+        val at: Long?,
+        val text: String,
+        val who: Who,
+        /** Under the person's row when it did not simply reach the agent: "Message failed to deliver", "Not sent",
+         *  "Waiting to send" or "Not confirmed". */
+        val notSent: String? = null,
+        val wayThrough: WayThrough? = null,
+        val because: String? = null,
+        val resendable: Boolean = false,
+        val retryable: Boolean = false,
+        val retrying: Boolean = false,
+        val replyTo: String? = null,
+        val from: String? = null,
+    ) {
+        /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
+         *  half needs the whole conversation ([failedLine]). */
+        val canSendAgain: Boolean
+            get() = who == Who.PERSON && notSent == failedWords && resendable && retryable && replyTo == null &&
+                wayThrough != WayThrough.ATTACHMENT && !atRaw.isNullOrEmpty()
+    }
+
+    data class Thread(val rows: List<Row>, val olderCount: Int)
+
+    private fun str(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
+
+    /** The Mac's rows (parseRows). A row with no text is dropped. Who said it: kind "kosmos" is Kosmos, kind "question"
+     *  or any `from` is the agent, otherwise the person. */
+    fun parseRows(rows: List<*>, idPrefix: String = ""): List<Row> {
+        val seen = HashMap<String, Int>()
+        return rows.mapNotNull { raw ->
+            val row = raw as? Map<*, *> ?: return@mapNotNull null
+            val text = row["text"] as? String ?: return@mapNotNull null
+            val at = row["at"] as? String
+            val kind = row["kind"] as? String
+            val from = str(row["from"])
+            val who = when {
+                kind == "kosmos" -> Who.KOSMOS
+                kind == "question" || from != null -> Who.AGENT
+                else -> Who.PERSON
+            }
+            val base = str(row["id"])?.let { "id|$it" } ?: ((at ?: "") + "|" + (from ?: "") + "|" + (kind ?: ""))
+            val n = seen[base] ?: 0
+            seen[base] = n + 1
+            var notSent: String? = null
+            var because: String? = null
+            var resendable = false
+            var retryable = false
+            var retrying = false
+            val d = row["delivery"] as? Map<*, *>
+            val state = d?.get("state") as? String
+            if (who == Who.PERSON && state != null && state != "placed") {
+                val failed = state == "could_not" && d["duplicateOf"] == null
+                notSent = when {
+                    state == "held" -> "Waiting to send"
+                    state == "unconfirmed" -> "Not confirmed"
+                    failed -> failedWords
+                    else -> "Not sent"
+                }
+                because = str(d["because"])
+                resendable = failed && str(row["wire"]) == null
+                retryable = d["retryable"] == true
+                retrying = d["retrying"] == true
+            }
+            val permission = kind == "question" && (row["permission"] is Map<*, *> || row["denyOnly"] != null)
+            val files = row["attachment"] != null || (row["attachments"] as? List<*>)?.isNotEmpty() == true
+            val way = when {
+                row["draft"] == true -> WayThrough.DRAFT
+                permission -> WayThrough.PERMISSION
+                kind == "question" -> WayThrough.QUESTION
+                files -> WayThrough.ATTACHMENT
+                else -> null
+            }
+            Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
+                notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
+                retrying = retrying, replyTo = str(row["replyTo"]), from = from)
+        }
+    }
+
+    /** The plain line a way-through row shows in place of what this piece does not draw. */
+    fun wayThroughLine(way: WayThrough, name: String, open: Boolean): String = when (way) {
+        WayThrough.QUESTION -> if (open) "$name asked you something. Reply here or on your computer." else "$name asked you something."
+        WayThrough.PERMISSION -> if (open) "$name needs your permission. Answer it on your computer." else "$name asked for your permission."
+        WayThrough.ATTACHMENT -> "A file. Open it on your computer's board"
+        WayThrough.DRAFT -> "Words sat unsent in $name's input box. See them on your computer's board"
+    }
+
+    // MARK: reading an answer
+
+    sealed class ThreadRead {
+        data class Got(val thread: Thread, val etag: String?) : ThreadRead()
+        /** The Mac's own reason it could not give the conversation. */
+        data class Refused(val why: String) : ThreadRead()
+        /** kosmos#7810: a 304 to a read that named the shown conversation's ETag. */
+        object Unchanged : ThreadRead()
+        /** A 401, or the gate's HTML sign-in page where JSON should be. */
+        object SignedOut : ThreadRead()
+        object NoAnswer : ThreadRead()
+    }
+
+    fun readThread(reply: BoardReply): ThreadRead {
+        if (reply.status == 304) return ThreadRead.Unchanged
+        if (Agents.sessionEnded(reply.status, reply.contentType)) return ThreadRead.SignedOut
+        val obj = reply.body
+        if (reply.status in 200..299) {
+            val why = str(obj?.get("historyBecause"))
+            if (obj?.get("historyUnfilable") == true && why != null) return ThreadRead.Refused(why)
+            val messages = obj?.get("messages") as? List<*>
+            if (messages != null) {
+                val older = (obj["olderCount"] as? Number)?.toInt() ?: 0
+                return ThreadRead.Got(Thread(parseRows(messages), older), reply.etag)
+            }
+            if (why != null) return ThreadRead.Refused(why)
+            return ThreadRead.NoAnswer
+        }
+        if (reply.status in 400..499) str(obj?.get("error"))?.let { return ThreadRead.Refused(it) }
+        return ThreadRead.NoAnswer
+    }
+
+    // MARK: layout (runs, times, day lines)
+
+    sealed class Item {
+        abstract val id: String
+        data class Day(override val id: String, val label: String) : Item()
+        /** A bubble's time and tail go on the last of a run. */
+        data class Message(override val id: String, val row: Row, val firstOfRun: Boolean, val lastOfRun: Boolean) : Item()
+    }
+
+    private fun sameDay(a: Long, b: Long, zone: TimeZone): Boolean {
+        val x = Calendar.getInstance(zone).apply { timeInMillis = a }
+        val y = Calendar.getInstance(zone).apply { timeInMillis = b }
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
+    }
+
+    /** A day line whenever the day changes. A run is consecutive messages from one side on one day; Kosmos's lines and
+     *  way-through rows stand alone. */
+    fun items(rows: List<Row>, now: Long, zone: TimeZone = TimeZone.getDefault()): List<Item> {
+        fun inRun(r: Row) = r.who != Who.KOSMOS && r.wayThrough == null
+        fun together(a: Row?, b: Row): Boolean {
+            if (a == null || !inRun(a) || !inRun(b) || a.who != b.who) return false
+            val x = a.at; val y = b.at
+            return if (x != null && y != null) sameDay(x, y, zone) else true
+        }
+        val out = ArrayList<Item>()
+        var shownDay: Long? = null
+        rows.forEachIndexed { i, r ->
+            val at = r.at
+            if (at != null && (shownDay?.let { !sameDay(at, it, zone) } ?: true)) {
+                out.add(Item.Day("day|" + r.id, dayLine(at, now, zone)))
+                shownDay = at
+            }
+            val prev = if (i > 0) rows[i - 1] else null
+            val next = rows.getOrNull(i + 1)
+            out.add(Item.Message(r.id, r, firstOfRun = !together(prev, r), lastOfRun = next?.let { !together(r, it) } ?: true))
+        }
+        return out
+    }
+
+    /** "Today", "Yesterday", then "Monday 21 October" (with the year when it is not this year), in en_GB as the iPhone. */
+    fun dayLine(day: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
+        if (sameDay(day, now, zone)) return "Today"
+        val yesterday = Calendar.getInstance(zone).apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
+        if (sameDay(day, yesterday, zone)) return "Yesterday"
+        val c = Calendar.getInstance(zone).apply { timeInMillis = day }
+        val n = Calendar.getInstance(zone).apply { timeInMillis = now }
+        val pattern = if (c.get(Calendar.YEAR) == n.get(Calendar.YEAR)) "EEEE d MMMM" else "EEEE d MMMM yyyy"
+        return java.text.SimpleDateFormat(pattern, Locale.UK).apply { timeZone = zone }.format(java.util.Date(day))
+    }
+
+    /** What changes when a new message arrives: the count with the last row that has the Mac's time (followKey). */
+    fun followKey(thread: Thread): String = "${thread.rows.size}|" + (thread.rows.lastOrNull { it.atRaw != null }?.id ?: "")
+
+    // MARK: sending
+
+    sealed class PendingState {
+        object Sending : PendingState()
+        /** Delivered, kept as a row at [at]: shown as sent until a read brings that row. */
+        data class Kept(val at: String) : PendingState()
+        /** Kept as a row at [at] but not delivered: faded, with the words the row will have, nothing to tap. */
+        data class KeptUndelivered(val at: String, val note: String) : PendingState()
+        /** Taken with no row: shown as sent until a read holds the same words. */
+        object Taken : PendingState()
+        /** Not taken: the Mac's reason, or null when no answer came (it may have arrived). */
+        data class Failed(val reason: String?) : PendingState()
+        /** It may have arrived: "Not confirmed", nothing to tap. */
+        object Unconfirmed : PendingState()
+    }
+
+    data class Pending(
+        val id: String,
+        val text: String,
+        val at: Long,
+        val state: PendingState = PendingState.Sending,
+        /** The newest row time already shown when it was sent: a row that clears it must be newer. */
+        val after: String? = null,
+    ) {
+        val failed: Boolean get() = state is PendingState.Failed
+        val shownAsSent: Boolean get() = state is PendingState.Kept || state == PendingState.Taken
+        val deletable: Boolean get() = state is PendingState.Failed || state == PendingState.Taken || state == PendingState.Unconfirmed
+    }
+
+    sealed class SendResult {
+        data class Kept(val at: String) : SendResult()
+        data class KeptUndelivered(val at: String, val note: String) : SendResult()
+        object Taken : SendResult()
+        object Unconfirmed : SendResult()
+        data class Refused(val why: String?) : SendResult()
+        object NoAnswer : SendResult()
+    }
+
+    /** The Mac's answer to a send. A 5xx may come from the relay after the Mac took it, so it is no answer (a retry reads
+     *  first), even with words; the board's refusals are 4xx. */
+    fun sendResult(reply: BoardReply): SendResult {
+        val obj = reply.body
+        val d = obj?.get("delivery") as? Map<*, *>
+        val state = d?.get("state") as? String
+        if (reply.status in 200..299 && state != null) {
+            val at = str(d["at"])
+            if (obj["recorded"] == true && at != null) {
+                if (state == "placed") return SendResult.Kept(at)
+                val note = when {
+                    state == "held" -> "Waiting to send"
+                    state == "unconfirmed" -> "Not confirmed"
+                    d["duplicateOf"] == null -> failedWords
+                    else -> "Not sent"
+                }
+                return SendResult.KeptUndelivered(at, note)
+            }
+            if (state == "placed") return SendResult.Taken
+            if (state == "unconfirmed") return SendResult.Unconfirmed
+            return SendResult.Refused(str(d["because"]))
+        }
+        if (reply.status == 0 || reply.status >= 500) return SendResult.NoAnswer
+        if (Agents.sessionEnded(reply.status, reply.contentType)) return SendResult.NoAnswer
+        return SendResult.Refused(str(obj?.get("error")))
+    }
+
+    fun pendingState(result: SendResult): PendingState = when (result) {
+        is SendResult.Kept -> PendingState.Kept(result.at)
+        is SendResult.KeptUndelivered -> PendingState.KeptUndelivered(result.at, result.note)
+        SendResult.Taken -> PendingState.Taken
+        SendResult.Unconfirmed -> PendingState.Unconfirmed
+        is SendResult.Refused -> PendingState.Failed(result.why)
+        SendResult.NoAnswer -> PendingState.Failed(null)
+    }
+
+    /**
+     * The pending messages still to show once a read is in. One kept as a row goes when the read holds that row (by the
+     * Mac's time). One taken without a row, or with no answer, goes when the read holds a row of the person's with the same
+     * words, newer than [Pending.after] (or no more than a minute before it was sent). Each row stands for one at most.
+     */
+    fun settled(pending: List<Pending>, thread: Thread): List<Pending> {
+        val unused = thread.rows.filter { it.who == Who.PERSON }.toMutableList()
+        val gone = HashSet<String>()
+        for (p in pending) {
+            val at = when (val s = p.state) { is PendingState.Kept -> s.at; is PendingState.KeptUndelivered -> s.at; else -> null }
+                ?: continue
+            val i = unused.indexOfFirst { it.atRaw == at }
+            if (i >= 0) { unused.removeAt(i); gone.add(p.id) }
+        }
+        for (p in pending) {
+            val s = p.state
+            val byWords = s == PendingState.Taken || s == PendingState.Unconfirmed || (s is PendingState.Failed && s.reason == null)
+            if (!byWords) continue
+            val words = sameWords(p.text)
+            fun newer(r: Row): Boolean {
+                if (p.after != null) return (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > (Agents.isoDate(p.after) ?: Long.MAX_VALUE)
+                return r.at?.let { it >= p.at - sameWordsSlackMs } ?: true
+            }
+            val i = unused.indexOfFirst { sameWords(it.text) == words && newer(it) }
+            if (i >= 0) { unused.removeAt(i); gone.add(p.id) }
+            // Delivered but never written down: once a newer row is in and still not this one, it never will be.
+            else if (s == PendingState.Taken && p.after != null && thread.rows.any { newer(it) }) gone.add(p.id)
+        }
+        return pending.filter { it.id !in gone }
+    }
+
+    /** The newest row time shown: what a new send must be matched after. */
+    fun newestAt(rows: List<Row>): String? = rows.lastOrNull { !it.atRaw.isNullOrEmpty() }?.atRaw
+
+    /** The line under a phone-sent message that was not taken. */
+    fun notSentLine(agentRunning: Boolean, name: String): Pair<String, Boolean> =
+        if (agentRunning) "Not sent. Tap to try again." to true else "Not sent. $name isn't running on your computer." to false
+
+    // MARK: the failed line under a row the Mac could not deliver (the board's dmFailedLine)
+
+    data class FailedLine(val button: String?, val canRetry: Boolean, val because: String) {
+        val text: String get() = failedWords + (button?.let { ", $it." } ?: ".")
+    }
+
+    /** The `at` of the person's newest message: only that one is offered again (an older one would arrive out of order). */
+    fun newestMineAt(rows: List<Row>): String? = rows.lastOrNull { it.who == Who.PERSON && !it.atRaw.isNullOrEmpty() }?.atRaw
+
+    /** null for a row that does not get the line. [flying]: this phone is sending it again now. */
+    fun failedLine(row: Row, newestMineAt: String?, flying: Boolean): FailedLine? {
+        if (row.who != Who.PERSON || !(row.notSent == failedWords || (row.retrying && flying))) return null
+        val newest = newestMineAt == null || newestMineAt == row.atRaw
+        val canRetry = row.canSendAgain && newest
+        val button = if (flying && (canRetry || row.retrying)) "sending…" else if (canRetry) "try again" else null
+        return FailedLine(button, canRetry && !flying, sentence(row.because ?: "we could not reach them"))
+    }
+
+    /** What is said after Try again: a refusal (also shown under the box), or what happened. */
+    data class RetrySaid(val said: String, val refused: Boolean)
+
+    fun retryResult(reply: BoardReply): RetrySaid {
+        if (reply.status == 0) return RetrySaid(retryNoAnswer, true)
+        if (reply.status !in 200..299) return RetrySaid(sentence(str(reply.body?.get("error")) ?: "we could not send it again"), true)
+        val state = (reply.body?.get("delivery") as? Map<*, *>)?.get("state") as? String
+        return RetrySaid(when (state) {
+            "placed" -> "Sent."
+            "unconfirmed" -> "We could not confirm it went. Check its window before sending it again."
+            else -> "$failedWords."
+        }, false)
+    }
+
+    /** Capitalised, with a full stop unless it already ends a sentence (Board.sentence). */
+    fun sentence(s: String?): String {
+        val said = s?.trim().orEmpty()
+        if (said.isEmpty()) return ""
+        return said.substring(0, 1).uppercase() + said.substring(1) + (if (said.last() in ".!?") "" else ".")
+    }
+
+    // MARK: a message's text (inline Markdown the bubble draws; links only to web pages)
+
+    sealed class Span {
+        data class Text(val text: String, val bold: Boolean = false, val code: Boolean = false, val strike: Boolean = false) : Span()
+        data class Link(val text: String, val url: String) : Span()
+    }
+
+    /** A link is kept only when it opens a web page: http or https, with a host. */
+    fun isWebLink(url: String): Boolean {
+        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
+        val scheme = u.scheme?.lowercase() ?: return false
+        return (scheme == "http" || scheme == "https") && !u.host.isNullOrEmpty()
+    }
+
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s<>"]+)""")
+
+    /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**`,
+     *  `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), and plain web addresses linked. Line breaks are kept. */
+    fun spans(text: String): List<Span> {
+        val out = ArrayList<Span>()
+        var i = 0
+        for (m in inline.findAll(text)) {
+            if (m.range.first > i) out.add(Span.Text(text.substring(i, m.range.first)))
+            val g = m.groups
+            var end = m.range.last + 1
+            when {
+                g[1] != null -> { val words = g[1]!!.value; val url = g[2]!!.value
+                    out.add(if (isWebLink(url)) Span.Link(words, url) else Span.Text(words)) }
+                g[3] != null -> out.add(Span.Text(g[3]!!.value, bold = true))
+                g[4] != null -> out.add(Span.Text(g[4]!!.value, code = true))
+                g[5] != null -> out.add(Span.Text(g[5]!!.value, strike = true))
+                else -> {
+                    // A sentence's closing punctuation is not part of the address.
+                    var url = g[6]!!.value
+                    while (url.isNotEmpty() && url.last() in ".,;:!?)'") url = url.dropLast(1)
+                    end = m.range.first + url.length
+                    out.add(if (isWebLink(url)) Span.Link(url, url) else Span.Text(url))
+                }
+            }
+            i = end
+        }
+        if (i < text.length) out.add(Span.Text(text.substring(i)))
+        return merge(out)
+    }
+
+    private fun merge(spans: List<Span>): List<Span> {
+        val out = ArrayList<Span>()
+        for (s in spans) {
+            val last = out.lastOrNull()
+            if (s is Span.Text && last is Span.Text && !s.bold && !s.code && !s.strike && !last.bold && !last.code && !last.strike) {
+                out[out.size - 1] = Span.Text(last.text + s.text)
+            } else if (!(s is Span.Text && s.text.isEmpty())) out.add(s)
+        }
+        return out
+    }
+
+    /** The links a message shows, in order (for TalkBack's actions). */
+    fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
+}

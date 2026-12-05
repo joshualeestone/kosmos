@@ -1,0 +1,156 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatPoller
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** kosmos#8046 slice 3: the chat's read loop and sends (ChatPoller) against a scripted Mac. */
+class ChatPollerTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val json = "application/json"
+
+    private class Stop : CancellationException("script ran out")
+
+    /** Answers [script] in order; when it runs out, the run is ended (as the chat closing would). */
+    private class Mac(vararg script: BoardReply) {
+        val asked = mutableListOf<BoardRequest>()
+        val left = ArrayDeque(script.toList())
+        val net: suspend (BoardRequest) -> BoardReply = { r -> asked.add(r); left.removeFirstOrNull() ?: throw Stop() }
+        fun reads() = asked.filter { it.method == "GET" }.map { it.url.substringAfter("/api/agent/") + "|" + (it.headers["If-None-Match"] ?: "") }
+    }
+
+    private fun thread(vararg texts: String, etag: String = "e") = BoardReply(200, mapOf("messages" to texts.mapIndexed { i, t ->
+        mapOf("at" to "2026-12-05T10:00:0${i}Z", "text" to t)
+    }), contentType = json, etag = etag)
+
+    private val seen = BoardReply(200, mapOf("seen" to true), contentType = json)
+
+    private fun poller(m: Mac, sleeps: MutableList<Long> = mutableListOf(), cookie: String? = "tok") =
+        ChatPoller(mac, "dana", m.net, { cookie }, now = { io.kosmos.app.board.Agents.isoDate("2026-12-05T10:00:00Z")!! }, sleep = { sleeps.add(it) })
+
+    private fun ChatPoller.runToEnd() = runBlocking { try { run() } catch (_: Stop) {} }
+
+    @Test fun firstPageThenWholeWindowAtOnceThenTheTag() {
+        val m = Mac(seen, thread("a", etag = "e1"), thread("a", "b", etag = "e2"), BoardReply(304, null))
+        val sleeps = mutableListOf<Long>()
+        val p = poller(m, sleeps)
+        p.runToEnd()
+        assertEquals("dana/seen", m.asked[0].url.substringAfter("/api/agent/"))
+        assertEquals(listOf("dana/thread?tail=30|", "dana/thread|", "dana/thread|e2"), m.reads())
+        // No wait between the first page and the whole window; one between each later read.
+        assertEquals(listOf(5_000L, 5_000L), sleeps)
+        assertEquals(listOf("a", "b"), p.state.value.thread!!.rows.map { it.text })
+        assertTrue(p.state.value.fullRead)
+    }
+
+    @Test fun aFailedWholeWindowReadWaitsRatherThanLooping() {
+        val m = Mac(seen, thread("a"), BoardReply(0, null), BoardReply(0, null))
+        val sleeps = mutableListOf<Long>()
+        poller(m, sleeps).runToEnd()
+        assertEquals(listOf("dana/thread?tail=30|", "dana/thread|", "dana/thread|"), m.reads())
+        assertEquals(listOf(5_000L, 5_000L), sleeps)
+    }
+
+    @Test fun threeMissedReadsIsNotAnswering() {
+        val m = Mac(seen, BoardReply(0, null), BoardReply(503, null), BoardReply(0, null))
+        val p = poller(m)
+        p.runToEnd()
+        assertEquals(3, p.state.value.failures)
+        assertTrue(p.state.value.notAnswering)
+        assertFalse(p.state.value.loading)
+    }
+
+    @Test fun anEndedSessionStopsReading() {
+        val m = Mac(seen, BoardReply(200, null, contentType = "text/html"), thread("never read"))
+        val p = poller(m)
+        p.runToEnd()
+        assertTrue(p.state.value.signedOut)
+        assertEquals(1, m.reads().size)
+    }
+
+    @Test fun noSessionIsSignedOutWithoutAsking() {
+        val m = Mac()
+        val p = poller(m, cookie = null)
+        p.runToEnd()
+        assertTrue(p.state.value.signedOut)
+        assertTrue(m.asked.isEmpty())
+    }
+
+    @Test fun aSendShowsAtOnceAndSettlesIntoItsRow() = runBlocking {
+        val m = Mac(thread("a"),
+            BoardReply(200, mapOf("delivery" to mapOf("state" to "placed", "at" to "2026-12-05T10:00:01Z"), "recorded" to true), contentType = json),
+            thread("a", "hi"))
+        val p = poller(m)
+        p.readOnce()
+        assertTrue(p.send("  hi "))
+        assertEquals(Chat.PendingState.Kept("2026-12-05T10:00:01Z"), p.state.value.pending.single().state)
+        assertEquals("2026-12-05T10:00:00Z", p.state.value.pending.single().after)
+        p.readOnce()
+        assertTrue(p.state.value.pending.isEmpty())
+    }
+
+    @Test fun aSendThatCannotGoReturnsFalseAndAsksNothing() = runBlocking {
+        val m = Mac()
+        val p = poller(m)
+        assertFalse(p.send("   "))
+        assertFalse(p.send("a".repeat(10_001)))
+        assertTrue(m.asked.isEmpty())
+        assertTrue(p.state.value.pending.isEmpty())
+    }
+
+    @Test fun tryAgainAfterNoAnswerReadsFirstAndDoesNotSendTwice() = runBlocking {
+        val m = Mac(thread(), BoardReply(0, null), thread("hi"))
+        val p = poller(m)
+        p.readOnce()
+        p.send("hi")
+        val id = p.state.value.pending.single().id
+        assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
+        p.retryPending(id)
+        // The read found it: nothing was posted a second time.
+        assertEquals(1, m.asked.count { it.method == "POST" })
+        assertTrue(p.state.value.pending.isEmpty())
+        assertTrue(p.state.value.retrying.isEmpty())
+    }
+
+    @Test fun tryAgainAfterARefusalSendsAgain() = runBlocking {
+        val m = Mac(BoardReply(409, mapOf("error" to "busy"), contentType = json),
+            BoardReply(200, mapOf("delivery" to mapOf("state" to "placed"), "recorded" to false), contentType = json))
+        val p = poller(m)
+        p.send("hi")
+        assertEquals(Chat.PendingState.Failed("busy"), p.state.value.pending.single().state)
+        p.retryPending(p.state.value.pending.single().id)
+        assertEquals(Chat.PendingState.Taken, p.state.value.pending.single().state)
+        assertEquals(2, m.asked.count { it.method == "POST" })
+    }
+
+    @Test fun deleteOnlyWhatMayBeDeleted() = runBlocking {
+        val m = Mac(BoardReply(409, mapOf("error" to "busy"), contentType = json))
+        val p = poller(m)
+        p.send("hi")
+        p.delete(p.state.value.pending.single().id)
+        assertTrue(p.state.value.pending.isEmpty())
+    }
+
+    @Test fun retryRowSendsRetryOfAndSaysARefusal() = runBlocking {
+        val failed = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "A", "text" to "hi",
+            "delivery" to mapOf("state" to "could_not", "retryable" to true)))), contentType = json)
+        val m = Mac(failed, BoardReply(409, mapOf("error" to "that message changed"), contentType = json), failed)
+        val p = poller(m)
+        p.readOnce()
+        p.retryRow(p.state.value.thread!!.rows.single())
+        val post = m.asked.single { it.method == "POST" }
+        assertEquals(mapOf("text" to "hi", "retry_of" to "A"), post.body)
+        assertEquals("That message changed.", p.state.value.note)
+        assertTrue(p.state.value.flying.isEmpty())
+        assertNull(p.state.value.refused)
+    }
+}
