@@ -1194,7 +1194,8 @@ const postRemovedIn = (j) => (j && Array.isArray(j.post_removed) ? j.post_remove
    words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. Follow-up
    3: a comment that is gone only because its POST is gone is named in the same answer under "post_removed", and is
    marked with who took the post away (takenDownBy 'post_company_admin' or 'post_author'); a comment named in both
-   lists reads as removed by the admin. The record's own
+   lists reads as removed by the admin. A take-back recorded BEFORE the mark still goes out (the site takes it) and
+   the row then keeps the post's reason; one asked for after the mark sends nothing. The record's own
    space and org decide (every writer of a sent company comment sets them); there is no board-row fallback. */
 async function sweepCompanyCommentRemovals(keys, now) {
   if (!communityNow(now).company) return;
