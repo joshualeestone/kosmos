@@ -112,3 +112,27 @@ test('#9398 CONTROLS: an agent that has taken a turn, a fresh message, another p
   put('quin', said(OLD));
   assert.equal(firstLines(await thread('quin')).length, 0, 'an agent with no start report got the line');
 });
+
+test('#9398 not beside a question, and not for an agent that has stopped: "send it again" could not be done', async () => {
+  // LAST in this file: fleet.install replaces the pane source the tests above read.
+  const board = fleet.install([
+    fleet.agent('ask', { state: 'needs_you' }),
+    fleet.agent('gone', { state: 'stopped' }),
+    fleet.agent('ida', { state: 'idle' }),
+  ]);
+  try {
+    for (const n of ['ask', 'gone', 'ida']) {
+      fs.mkdirSync(create.workerDir(n), { recursive: true });
+      hook(n, 'started', 'session started');
+      assert.equal(selfreport.turnTakenOf(n), false, n + ' should read as started with no turn');
+      put(n, said(OLD));
+    }
+    // CONTROL first, same harness and staging: the idle one does get it, so the two below are told apart by state.
+    assert.equal(firstLines(await thread('ida')).length, 1, 'the control agent got no line, so the checks below prove nothing');
+    assert.equal(firstLines(await thread('ask')).length, 0, 'the line stood beside a question on the agent\'s screen');
+    assert.equal(firstLines(await thread('gone')).length, 0, 'a stopped agent got "send it again"');
+  } finally {
+    fleet.restore();
+    void board;
+  }
+});
