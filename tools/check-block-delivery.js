@@ -98,8 +98,34 @@ function hasContent(name) {
     /* An unsure read (Automatic on Linux, or a failed Mac or Windows read) is CANNOT TELL (null), never "nothing to deliver":
        it leaves blocks alone, except one an earlier choice in Settings wrote, which it takes out. */
     case 'language': return safe(() => { const pl = require(path.join(REPO, 'engine', 'personlanguage.js')); const got = pl.read(); return got.sure ? !!pl.blockBody(got.tag) : null; });
+    /* #9975: the board-start refresh (communityblock.refreshEveryone, kosmos#5297) writes the block when the switch is on
+       and the policy allows, and the stopped lines inside the same markers whenever the policy stops outside contact
+       (or on a family's Kosmos), whatever the switch says. Switch off with the policy allowing, it writes nothing.
+       Asked here in that order, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
+       read a failed read as "no", which would turn "could not look" into "nothing to deliver" and call every agent
+       carrying the block STALE. A failed read of either source is CANNOT TELL. */
+    case 'community': return safe(() => { const mode = communityMode(); return mode === null ? null : mode !== 'off'; });
     default: return null;
   }
+}
+
+/* #9975: what the board-start refresh writes for the community block, read ONCE so hasContent and entitled cannot
+   disagree: 'on' (the block), 'stopped' (the stopped lines), 'off' (nothing), or null (a source could not be read). */
+let communityModeMemo;
+function communityMode() {
+  if (communityModeMemo !== undefined) return communityModeMemo;
+  communityModeMemo = (() => {
+    try {
+      const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
+      if (!sw || sw.ok !== true) return null;
+      const allows = require(path.join(REPO, 'engine', 'orgpolicy.js')).communityAllows();
+      if (!allows || allows.ok !== true) return 'stopped';
+      if (sw.on !== true) return 'off';
+      const body = require(path.join(REPO, 'engine', 'communityblock.js')).blockBody();
+      return String(body || '').length > 0 ? 'on' : null;
+    } catch { return null; }
+  })();
+  return communityModeMemo;
 }
 
 /* #7410: the block-name column, 12 wide as before, but never without a space after the name: a 13-letter name
@@ -152,6 +178,17 @@ function entitled(name, agents, text) {
       try { return realDir(mem) && realDir(notes) && fs.readdirSync(notes, { withFileTypes: true }).some((e) => e.isFile() && /\.md$/i.test(e.name)); }
       catch { return false; }
     });
+  }
+  /* #9975: a test seat (communityswitch.isTestSeat, kosmos#8156) never takes part, so while the block is ON the refresh
+     takes a seat's section out, and a seat carrying it is STALE. When the policy STOPS the community, every agent of ours,
+     seats included, is written the stopped lines, so all are entitled. Connected agents (their own folder outside the
+     workers folder) are only refreshed, never added to, but they are not in this folder, so this tool never sees them. */
+  if (name === 'community') {
+    if (communityMode() !== 'on') return agents;
+    try {
+      const sw = require(path.join(REPO, 'engine', 'communityswitch.js'));
+      return agents.filter((a) => !sw.isTestSeat(a));
+    } catch { return null; }
   }
   if (name !== 'projects') return agents;
   try {
