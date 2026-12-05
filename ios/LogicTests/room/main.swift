@@ -687,6 +687,7 @@ check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }"
       && chatSource.contains("Board.chatOpenRequest(mac: $0, body: body, uikit: uikit)"),
       "kosmos#8221 slice 6: a UIKit-list showing is sent, to the UIKit path, and a lazy one to the lazy path")
 check(chatSource.contains("if env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\", env[\"KOSMOS_SAMPLE_UIKITLIST_SWITCH\"] != \"1\" { return false }"), "kosmos#8221 slice 5: a Debug sample run ignores a switch left on, unless the check asks for it")
+check(roomTraceSource.contains("if RoomStore.sample || env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\", env[\"KOSMOS_SAMPLE_ROOMLIST_SWITCH\"] != \"1\" { return false }"), "kosmos#9644 slice 2: a Debug sample room ignores the room switch, unless the check asks for it")
 // kosmos#7420: Self.heightLine is admitted by name, so its body is pinned: Int(...) point values, a count and fixed words.
 check(chatSource.contains("\"content \\(Int(size)), y \\(Int(sv.contentOffset.y)), drawn \\(at.count), from \\(Int(first)) to \\(Int(last)), past last \\(Int(size - last))\""), "kosmos#7420: the height line in the record is points and a count and nothing else")
 // kosmos#7645: Self.numbers(sv) is admitted by name, so its body is pinned here: three Int(...) point values and fixed words. Change

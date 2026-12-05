@@ -24,6 +24,14 @@ final class NewChatListSwitchUITests: XCTestCase {
         }
         let on = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: sw)
         XCTAssertTrue(sw.exists && XCTWaiter().wait(for: [on], timeout: 5) == .completed, "teardown could not put the New chat list switch back on")
+        // kosmos#9644 slice 2: the room's switch, the row below, back on too.
+        let room = app.switches["settings-new-room-list"]
+        for _ in 0..<3 where !(room.exists && room.isHittable) { app.swipeUp() }
+        if room.exists, room.isHittable, room.value as? String == "0" {
+            room.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        let roomOn = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: room)
+        XCTAssertTrue(room.exists && XCTWaiter().wait(for: [roomOn], timeout: 5) == .completed, "teardown could not put the New room list switch back on")
     }
 
     private func openDana(_ app: XCUIApplication, _ when: String) {
@@ -54,15 +62,15 @@ final class NewChatListSwitchUITests: XCTestCase {
         back.tap()
     }
 
-    private func toggle(_ app: XCUIApplication) -> XCUIElement {
+    private func toggle(_ app: XCUIApplication, _ id: String = "settings-new-chat-list") -> XCUIElement {
         app.tabBars.buttons["Settings"].tap()
-        let sw = app.switches["settings-new-chat-list"]
+        let sw = app.switches[id]
         // Settings draws first: swiping before the switch exists would spend every swipe on a list still loading. Its top
         // line is the anchor (the lower sections are not in the tree until scrolled to).
         let top = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your name and picture come from")).firstMatch
         XCTAssertTrue(top.waitForExistence(timeout: 10) || sw.exists, "Settings did not draw")
         for _ in 0..<6 where !(sw.exists && sw.isHittable) { app.swipeUp() }
-        XCTAssertTrue(sw.waitForExistence(timeout: 10) && sw.isHittable, "no New chat list switch in Settings")
+        XCTAssertTrue(sw.waitForExistence(timeout: 10) && sw.isHittable, "no \(id) switch in Settings")
         return sw
     }
 
@@ -120,5 +128,35 @@ final class NewChatListSwitchUITests: XCTestCase {
         set(toggle(app), on: true)
         openDana(app, "switch back on")
         XCTAssertTrue(uikit.waitForExistence(timeout: 10), "back on (the default) and the chat was not drawn by the UIKit list")
+    }
+
+    // kosmos#9644 slice 2: Settings' "New room list" switch reaches the room. Each arm is its own launch, straight into the long
+    // Spring catalogue room, so the switch is read where a person's phone reads it: when the room opens. It sets no
+    // KOSMOS_SAMPLE_ROOMLIST, which would win over the switch; KOSMOS_SAMPLE_ROOMLIST_SWITCH=1 lets this sample run read it.
+    private func openRoom(_ on: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_ROOMLIST_SWITCH": "1", "KOSMOS_SAMPLE_UIKITLIST_SWITCH": "1"]
+        app.launch()
+        set(toggle(app, "settings-new-room-list"), on: on)
+        app.terminate()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_ROOMLIST_SWITCH": "1", "KOSMOS_SAMPLE_TAB": "projects",
+                                 "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_ROOM_LONG": "150"]
+        app.launch()
+        let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 30), "the room did not open, switch \(on ? "on" : "off")")
+        return app
+    }
+
+    func testTheRoomSwitchChoosesTheListForTheNextRoom() {
+        // Off: the old list, a scroll view holding the room's posts, and no UIKit list.
+        var app = openRoom(false)
+        let oldPost = app.scrollViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'of 150.'")).firstMatch
+        XCTAssertTrue(oldPost.waitForExistence(timeout: 20), "switch off and no post drawn by the old room list")
+        XCTAssertFalse(app.collectionViews["room-list-uikit"].exists, "switch off and the room was drawn by the UIKit list")
+        app.terminate()
+        // On (the default, left so for whatever runs next): the UIKit list.
+        app = openRoom(true)
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 20), "switch on and the room was not drawn by the UIKit list")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-new-list-switch-on"; shot.lifetime = .keepAlways; add(shot)
     }
 }

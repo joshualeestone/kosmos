@@ -1103,13 +1103,14 @@ struct RoomView: View {
 
     // kosmos#9644: the room's switch, as the chat's (ChatView.uikitListChosen): on unless turned off in Settings. Debug:
     // KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else the old one), and a sample run reads the old list without it,
-    // so the room checks written for the old list keep checking it.
+    // so the room checks written for the old list keep checking it. Slice 2: a sample run reads the switch only with
+    // KOSMOS_SAMPLE_ROOMLIST_SWITCH=1, which only the switch's own check sets (NewChatListSwitchUITests), as the chat's.
     static let uikitRoomKey = "kosmos.room.uikitlist"
     static func uikitRoomChosen() -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let v = env["KOSMOS_SAMPLE_ROOMLIST"] { return v == "1" }
-        if RoomStore.sample || env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
+        if RoomStore.sample || env["KOSMOS_SAMPLE_AGENTS"] == "1", env["KOSMOS_SAMPLE_ROOMLIST_SWITCH"] != "1" { return false }
         #endif
         return Board.uikitListChosen(UserDefaults.standard, key: uikitRoomKey)
     }
