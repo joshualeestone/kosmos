@@ -84,7 +84,7 @@ test('kosmos#9942: a sandbox that shares the Claude account says so', () => {
   const e = sandboxEnv(dir);
   delete e.HOME; delete e.USERPROFILE; delete e.AGENT_WORKFORCE_HOME;   // HOME not redirected, as a sandbox that signs in with the person's Claude
   const r = roots.report({ ...base, ...e });
-  assert.deepEqual(r.flagged.map((x) => x.key), ['claude', 'board-home']);   // review 4: its home is not moved either, and the board reads it
+  { const k = r.flagged.map((x) => x.key); assert.ok(k.includes('claude') && k.includes('board-home'), JSON.stringify(k)); }   // review 4: its home is not moved either, and the board reads it
 });
 
 test('kosmos#9942 (Windows): the task-file folder moves with AGENT_WORKFORCE_LAUNCH, and the notes name the two Windows traps', { skip: skipUnlessWin }, () => {
@@ -152,4 +152,29 @@ test('kosmos#9942 review 3 (Mac/Linux): a sandbox on the real tmux server is not
   delete e.AGENT_WORKFORCE_TMUX_BIN;
   const r = roots.report(e);
   assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a sandbox on the real tmux server passed as isolated');
+});
+
+test('kosmos#9942 review 5: a link to a real folder is the real folder, and an unresolved folder is never isolated', { skip: skipUnlessWin }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const realWorkers = roots.rootsFor(roots.withoutSandbox(base), 'win32', roots.accountProfile()).find((x) => x.key === 'workers').value;
+  const link = path.join(dir, 'link-to-real-workers');
+  let linked = true;
+  try { fs.symlinkSync(realWorkers, link, 'junction'); } catch { linked = false; }   // a junction needs no admin rights
+  if (linked) {
+    const keys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: link }, 'win32').flagged.map((x) => x.key);
+    assert.ok(keys.includes('workers'), 'a junction to the real workers folder passed as isolated: ' + JSON.stringify(keys));
+    fs.rmdirSync(link);   // removes the junction only, never its target
+  }
+  const keys2 = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_DATA: 'relative-data' }, 'win32').flagged.map((x) => x.key);
+  assert.ok(keys2.includes('data'), 'an unresolved data store was not flagged: ' + JSON.stringify(keys2));
+});
+
+test('kosmos#9942 review 5 (Mac/Linux): a real tmux program given as the stub, with no socket folder, is the real server', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const big = path.join(dir, 'tmux');
+  fs.writeFileSync(big, Buffer.alloc(128 * 1024));   // stands in for a real binary by size only
+  const r = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big });
+  assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a real tmux program passed as a stub');
+  const ok = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big, TMUX_TMPDIR: path.join(dir, 'sock') });
+  assert.ok(!ok.flagged.some((x) => x.key === 'tmux'), 'a private socket folder still flagged (control)');
 });

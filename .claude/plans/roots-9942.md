@@ -46,3 +46,9 @@ Tests on this box: 10 pass, 2 skipped (Mac/Linux arms).
 - NIT (fixed): the AGENT_WORKFORCE_* strip is case-blind (/i).
 - NIT (open): "writes nothing" is checked on the sandbox folder only; the code calls only pure resolvers.
 Not re-reviewed after these fixes, so the record says converged: false.
+
+## Review round 5 (blind): no BLOCKER; two WARNINGs fixed
+- WARNING (fixed): Mac compares were case-sensitive (APFS ignores case); samePath now folds case on darwin too, and resolves links (realpath) where the folder exists. Test: a junction to the real workers folder is flagged (Windows).
+- WARNING (fixed): a real tmux program given as AGENT_WORKFORCE_TMUX_BIN, with no TMUX_TMPDIR, is the real server; flagged when the file is full-size (>64 KB, read-only stat). Test with control (Mac/Linux CI).
+- NIT (fixed): any AGENT_WORKFORCE_* variable makes it a sandbox; an "unresolved" folder is flagged; the shared-account assertion checks inclusion, not an exact list.
+Tests here: 11 pass, 3 skipped (the Mac/Linux arms).
