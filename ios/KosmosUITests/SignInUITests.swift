@@ -212,7 +212,8 @@ final class BoardCheckTests: XCTestCase {
     }
 }
 
-// The code maths, checked against RFC 6238's own test vector (no account needed): runs in every `xcodebuild test`.
+// The code maths, checked against RFC 6238's own test vector (no account needed): runs in any `xcodebuild test` that
+// does not filter it out. CI's runs filter by class (-only-testing); ios/tools/ui-not-on-ci.txt says whether one does.
 final class TOTPTests: XCTestCase {
     func testAnotherKindOfAuthenticatorIsRefused() {
         XCTAssertThrowsError(try SignInUITests.totp("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8"))
