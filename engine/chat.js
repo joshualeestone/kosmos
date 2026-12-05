@@ -2645,6 +2645,10 @@ function pageDrawsButtons(card, sessionName) {
 const CLAUDE_IMPORTS_SENTENCE = 'it is asking whether its instructions may import files from outside its folder, and a message typed now would answer No, so we did not type anything; ';
 const importsSentence = (card, sessionName) => CLAUDE_IMPORTS_SENTENCE
   + (pageDrawsButtons(card, sessionName) && boardCanAnswerImports(sessionName) ? 'answer it with Continue without them on its page in Kosmos, or in its terminal' : 'answer it in its terminal on the computer it runs on');
+/* kosmos#9948: any other dialog of the startup family (a provider's first-run notice, such as the auto-compact question)
+   standing where the input box should be. Its Enter takes the highlighted option, so a typed line would answer it. */
+const startupDialogSentence = (dialog) => `${dialog.because}, and a message typed now would answer it, so we did not type `
+  + 'anything; answer it in its terminal on the computer it runs on';
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
@@ -2654,7 +2658,12 @@ function claudeMenuRefusal(card, sessionName, roster) {
      card can still read idle with it up. An idle card that has never taken a turn pays one read, for this question only. */
   if (card.state === status.STATE.IDLE && card.neverTurned === true) {
     const fresh = viewport(sessionName, roster);
-    return fresh && typeof fresh.text === 'string' && status.importsDialogIn(fresh.text) ? importsSentence(card, sessionName) : null;
+    if (!(fresh && typeof fresh.text === 'string')) return null;
+    if (status.importsDialogIn(fresh.text)) return importsSentence(card, sessionName);
+    /* kosmos#9948: and any other startup dialog, read in the same capture: a switched or restarted agent stopped at a
+       provider's first-run notice reads idle and never-turned exactly like this. */
+    const dialog = status.startupDialogIn(fresh.text);
+    return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still
      reads working. An idle agent cannot be showing one, so it pays no read. */
@@ -2682,7 +2691,9 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
   const kind = status.claudePermissionPromptKind(view.text);   // #5754
   if (kind === 'wording') return permissionAnswerable(view.text) && labelsPressable(status.claudePermissionPrompt(view.text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
-  return kind === 'shape' ? CLAUDE_WAITING_SENTENCE : null;   // other wording, or one of Claude Code's own pickers
+  if (kind === 'shape') return CLAUDE_WAITING_SENTENCE;   // other wording, or one of Claude Code's own pickers
+  const dialog = status.startupDialogIn(view.text);   // kosmos#9948: a startup dialog the card reads as needs_you
+  return dialog ? startupDialogSentence(dialog) : null;
 }
 
 /* kosmos#6436: the gates a line passes before anything is typed into an agent's pane, in their order: who it is, a
