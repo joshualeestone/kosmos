@@ -3431,7 +3431,10 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    round only as the reading is about to age out (its TTL less twice the last round's time, 4 to 10 s), about one per
    16 s. Nobody asking: nothing runs. After a round that could not read, the poll waits SWEEP_ROSTER_FAILED_WAIT_MS
    before the next, so a tmux that is down is not asked back to back.
-   Sends still read a fresh safeRoster() (above), and those stay synchronous in this slice. */
+   Sends still read a fresh safeRoster() (above). kosmos#9486 slice 4 moved three more minute sweeps onto the awaited
+   reading: class-1, the connection-lost heal and the runner restart. Each reads the cards again just before it acts
+   (class-1 and connlost through safeRoster(), once a sweep and only when they would act; runner restart off the
+   thread, safeRosterUnheld({ after: true })). */
 const SWEEP_ROSTER_POLL_MS = 2 * 1000;   // a look only (no tmux); must be shorter than the margin
 const SWEEP_ROSTER_MARGIN_MIN_MS = 4 * 1000;
 const SWEEP_ROSTER_MARGIN_MAX_MS = 10 * 1000;

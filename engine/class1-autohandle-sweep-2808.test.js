@@ -335,6 +335,11 @@ test('kosmos#9486: still at the dialog on the fresh read: handled; a failed fres
       assert.equal(attempts.size, 0);
       assert.match(results.find((x) => x.session === b.keyOf.still).because, /could not be read again/);
     }
+    // Review 3: fresh() answering a promise holds every handle, and says why (this sweep is synchronous).
+    const d3 = fakeDeps();
+    const { results: r3 } = class1.sweepOnce({ roster: b.agents, fresh: async () => b.agents, attempts: new Map(), now: 1e6, ...d3 });
+    assert.deepEqual(d3.calls, []);
+    assert.match(r3.find((x) => x.session === b.keyOf.still).because, /answered a promise/);
     // Nobody to handle: fresh() is never asked.
     let quiet = 0;
     const calm = b.agents.filter((c) => c.sessionName === b.keyOf.calm);
