@@ -306,3 +306,28 @@ these fixes (rule 4).
   and the fix (set it) is in the row.
 - CONVENTION (accepted): round and reviewer labels removed from the tool's comments; the history is here.
 - Live: product exit 1; no spawn, no write. Tests 35 pass (and 35 pass with CODEX_HOME, XDG_CONFIG_HOME, VERCEL_TOKEN set).
+
+### PigeonPete's loop, round 12 (Opus, blind, whole branch, meant as the final read): one BLOCKER, three WARNINGs, two NITs, one CONVENTION
+The BLOCKER reopens the loop; round 13 is a whole-branch read of these fixes.
+- BLOCKER (measured): links under the sandbox's own home into the real sign-in places (ln -s ~/.codex, ~/.config,
+  ~/.claude.json) were never resolved, because HOME being the sandbox's own vouched for everything under it. Each
+  default sign-in place under the sandbox's homes (.claude, .claude.json, .codex, .gemini, .grok, .config, .config/gh,
+  .local, .ssh, .gitconfig, .git-credentials, .netrc, .aws, .docker, .kube, .npmrc) is now resolved through its links
+  and flagged when it lands outside the sandbox's own folders. Test (a link out flagged; a link that stays inside reads
+  Isolated); mutants (links ignored, every link flagged) red. Comparison resolves both sides, since a Linux judgement
+  on this Mac does not resolve /var to /private/var (the control caught that).
+- WARNING (measured, accepted): SSH_AUTH_SOCK is a sign-in (an agent's git push uses the person's keys);
+  GOOGLE_APPLICATION_CREDENTIALS and GIT_CONFIG_GLOBAL are judged by where they point; the shape now takes names ending
+  in TOKEN, KEY, SECRET, PAT, PASSWORD or PASSWD. A Linux tester has to unset SSH_AUTH_SOCK to read Isolated, which is
+  the honest answer. Tests with controls; mutants red.
+- WARNING (measured, accepted): --probe-tmux could call a stub isolated while install/kosmos puts the stub's folder
+  first on PATH, where the real tmux beside it is what engine/runningas.js runs. The bare tmux is now looked up both
+  ways. Test with a real stub folder, an injected probe, and a stub-alone control; mutant red.
+- WARNING (accepted): two controls could not fail (the product is never flagged by construction); one is removed (its
+  sandbox-side control stays), one is replaced by a Linux control on the Keychain row.
+- NIT (accepted): engine/sandbox.js failing to load is now cannot tell, not silently skipped.
+- NIT (declined): the whole-process logger's gaps (fs.promises, streams); the tool uses neither.
+- NIT (accepted): the comment that the board's CLAUDE_CONFIG_DIR never reaches agents now names the supervisor's
+  forwarding.
+- CONVENTION (accepted): the test base's garbled comment and duplicate deletes merged; the settings loop indented.
+- Live: product exit 1; no spawn, no write. Tests 36 pass.

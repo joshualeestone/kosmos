@@ -59,6 +59,9 @@ const SETTING_FOLDERS = [
   [['AGENT_WORKFORCE_GROK_HOME', 'GROK_HOME'], 'the Grok folder', 'engine/create.js, engine/groksession.js'],
   [['AGENT_WORKFORCE_AGY_HOME'], 'the agy folder', 'engine/agytrust.js'],
   [['AGENT_WORKFORCE_GH_CONFIG_DIR', 'GH_CONFIG_DIR'], 'the GitHub sign-in folder', 'engine/signedin.js, engine/github.js'],
+  // read by the programs the board starts, which inherit its environment
+  [['GOOGLE_APPLICATION_CREDENTIALS'], 'a Google sign-in file (Claude Code on Vertex reads it)', 'the programs the board starts'],
+  [['GIT_CONFIG_GLOBAL'], 'the git settings and credential helper an agent\'s git uses', 'the programs the board starts'],
   [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
   [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
   [['AGENT_WORKFORCE_RUNNERS_DIR'], 'where Kosmos installs the agent programs', 'engine/runners.js'],
@@ -73,10 +76,14 @@ const SETTING_FOLDERS = [
   [['XDG_DATA_HOME'], 'the data home Muse sessions are backed up from', 'engine/backupsessions.js'],
 ];
 const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY'];   // engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
+  'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY',
+  'SSH_AUTH_SOCK'];   // the person's ssh agent: a git push from an agent goes out with their keys   // engine/anthropiccompat.js LAUNCH_VARS, engine/win32keyed.js
 // Any other variable shaped like a key or token (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the token-door names):
 // a program the board starts may read it natively, so it is judged too, never printed.
-const SIGNIN_SHAPE = /(^|_)(TOKEN|API_KEY|SECRET|SECRET_KEY|ACCESS_KEY)$/;
+const SIGNIN_SHAPE = /(^|_)(TOKEN|KEY|SECRET|PAT|PASSWORD|PASSWD)$/;
+// Where the programs the board starts keep sign-ins and settings under a home, by default.
+const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
+  '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc'];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
 /* The account's own profile folder, from the system's user record, not from HOME or USERPROFILE (which a sandbox may
@@ -147,8 +154,9 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     add('claude', "the default Claude account's folder the agents use (they run as tasks under this account)", j.join(profile, '.claude'),
       "the account's own profile: a scheduled task does not inherit this environment's USERPROFILE");
   } else {
-    /* a default-account agent's plist (create.js) or unit (linuxjob.js) sets HOME to the Kosmos home and passes
-       no CLAUDE_CONFIG_DIR, so the board's own CLAUDE_CONFIG_DIR never reaches it. */
+    /* a default-account agent's plist (create.js) or unit (linuxjob.js) sets HOME to the Kosmos home and passes no
+       CLAUDE_CONFIG_DIR; the supervisor can still forward one from its own environment (bin/agent-supervisor.sh), which
+       is why a set CLAUDE_CONFIG_DIR is judged on its own row. */
     add('claude', "the default Claude account's folder the agents use", j.join(kosmosHome, '.claude'),
       'the agents\' HOME (AGENT_WORKFORCE_HOME, else HOME); the board\'s CLAUDE_CONFIG_DIR is not passed to them');
   }
@@ -164,8 +172,8 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
      KOSMOS_HOME, judged unset below (the kosmos command's install). */
   for (const [names, label, where] of SETTING_FOLDERS) {
     for (const k of names.filter((n) => env[n])) {   // every name set, since a program the board starts may read the other
-    const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
-    parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
+      const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
+      parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
     }
   }
   /* where the board installs agent programs with no AGENT_WORKFORCE_RUNNERS_DIR (engine/runners.js managedRoot):
@@ -325,8 +333,13 @@ function tmuxVerdict(env, probe = null, before = env) {
   if (isRealTmux(binFile)) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN is the real tmux (' + binFile + ') on the default socket' };
   /* engine/runningas.js lists panes with a bare `tmux` from PATH, whatever AGENT_WORKFORCE_TMUX_BIN says: the real tmux there
      is the real server on the default socket; another program there cannot be judged, and the probe does not ask it. */
-  const onPath = whichIn(env, 'tmux');
-  const other = Boolean(onPath) && realOf(onPath) !== realOf(binFile);
+  /* Both ways of starting: as given (node server.js), and as install/kosmos leaves PATH, with the folder of an explicit
+     AGENT_WORKFORCE_TMUX_BIN put first. Either one finding the real tmux decides. */
+  const kosmosPath = /[\\/]/.test(bin) ? path.dirname(bin) + ':' + String(env.PATH || '') : null;
+  const found = [whichIn(env, 'tmux'), kosmosPath && whichIn({ PATH: kosmosPath }, 'tmux')].filter(Boolean);
+  const realOne = found.find((f) => realOf(f) !== realOf(binFile) && isRealTmux(f));
+  const onPath = realOne || found.find((f) => realOf(f) !== realOf(binFile)) || null;
+  const other = Boolean(onPath);
   if (other && isRealTmux(onPath)) return { verdict: 'real', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), the real tmux, on the default socket' };
   const pathNote = other ? { verdict: 'unknown', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), a program reading cannot judge (--probe-tmux asks AGENT_WORKFORCE_TMUX_BIN, not it)' } : null;
   if (!probe) return pathNote || { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program (' + binFile + '); reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
@@ -432,7 +445,8 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     notes.push('KOSMOS_TMUX_BIN_PICKED=1 is set but does not name this tmux (inherited from an agent\'s pane?): started through the kosmos command, the board re-picks the REAL tmux over AGENT_WORKFORCE_TMUX_BIN. Unset KOSMOS_TMUX_BIN_PICKED and KOSMOS_TMUX_BIN_PICKED_AS to keep a stub.');
   }
   let sandboxVerdict = null;
-  try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }
+  let auditFailed = null;
+  try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch (e) { sandboxVerdict = null; auditFailed = String(e && e.message || e); }
   // A folder that could not be resolved is never counted as isolated: it cannot be told (exit 2).
   const unresolved = (r) => /^unresolved \(/.test(String(r.value));
   const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
@@ -522,6 +536,23 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      tester's next step fails. Counted as cannot tell, with the reason. */
   if (sandboxed && sandboxVerdict && sandboxVerdict.partial && !flagged.length) {
     unknown.push({ key: 'refused', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js counts this a half sandbox and refuses to start it' });
+  }
+  if (sandboxed && auditFailed) unknown.push({ key: 'audit', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js could not be read: ' + auditFailed });
+  /* A link under the sandbox's own home to a real sign-in folder or file (a tester sharing ~/.codex or ~/.config with
+     the agents) makes the agents use and refresh the person's real sign-ins. Each default place a program the board
+     starts reads under a home is resolved through its links and judged where it really is. Read-only. */
+  if (sandboxed && platform !== 'win32') {
+    const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
+    for (const h of homes) for (const rel of SIGNIN_PLACES) {
+      const at = path.join(h, rel);
+      let link = false;
+      try { fs.lstatSync(at); link = realFromNearest(at) !== realFromNearest(h) + path.sep + rel.split('/').join(path.sep); } catch { /* not there: nothing to follow */ }
+      const lands = realFromNearest(at);
+      const stays = ownFolders(env, base, platform).some((d) => ['same', 'inside'].includes(relation(lands, realFromNearest(d), platform)));
+      if (link && !stays) {
+        flagged.push({ key: 'link:' + at, label: 'a sign-in place under the sandbox\'s home that leads to the real one', value: at + ' -> ' + realFromNearest(at), source: 'a link out of the sandbox' });
+      }
+    }
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
