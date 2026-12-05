@@ -20,6 +20,7 @@ The post carried three PNGs. The 1.2 MB and 1.4 MB ones drew their pictures; the
 - Rejected for now: a small copy made by the Mac. It needs no limit but needs an image shrinker on Windows and Linux boards, which they lack. Follow-up line on the card.
 - Review 4: only a cancelled download that returned nothing counts as not tried; a finished one is kept.
 - Review 5: the wait is a pure function (Board.thumbnailWaitOver) with its own checks, including a clock set back; the client test never moves the shared clock back.
+- Known limit: after the wait, a picture is asked again only when its row is drawn again (scrolled back, or the chat reopened); a row left on screen keeps the symbol until then.
 - Not changed: a 4xx, or a picture that could not be shrunk, is still not asked again (not what happened here).
 
 ## Weakest premise
