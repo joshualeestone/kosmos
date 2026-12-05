@@ -156,7 +156,7 @@ const USAGE = {
     '      --part <part-number>                                     which part, when the task has several',
     '      --add-member                                             put that agent on the project first, if it is not on it',
     '  kosmos task close <project-id> <task-number> [...] [--with-built]   close one, or several at once; --with-built closes their built subtasks too (numbers are from list)',
-    '      --not-run                                                it was closed without ever being run (withdrawn: never needed)',
+    '      --not-run                                                it was closed without ever being run (for example withdrawn)',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed, not done',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
     '  kosmos task message <project-id> <task-number> "<what to say>"  say something in a task\'s conversation',
