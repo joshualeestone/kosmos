@@ -4306,8 +4306,8 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 @media (max-width: 480px) { .setrow:has(> a.btn-quiet:not([hidden])) { flex-wrap: wrap; } }
 .btn-quiet:hover { background: rgba(198,154,50,.14); }
 .btn-quiet:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
-.btn-quiet[disabled] { opacity: .55; cursor: default; }
-.btn-quiet[disabled]:hover { background: transparent; }
+.btn-quiet[disabled], .btn-quiet[aria-disabled="true"] { opacity: .55; cursor: default; }
+.btn-quiet[disabled]:hover, .btn-quiet[aria-disabled="true"]:hover { background: transparent; }
 /* .llmrow / .settings-connected retired with #864's standalone
    "Claude subscription" box -- both were exclusive to accountRow(),
    which no longer exists. */
@@ -21710,7 +21710,7 @@ window.kosmosMeasureScrollbarWidth();
           <p class="dhint" id="export-size" style="margin:4px 0 0;"></p></div>
         <a class="btn-quiet" id="export-save" href="/api/export/download" download aria-describedby="export-size export-note">Download</a>
       </div>
-      <p class="dhint" id="export-note" role="status" style="margin:8px 0 0;"></p>
+      <p class="dhint" id="export-note" role="status" tabindex="-1" style="margin:8px 0 0;"></p>
     </section>
     <!-- #5959 slice 4: one file for the people who build Kosmos. Made on this computer when pressed (GET /api/diagnostics,
          engine/diagnostics.js), redacted there, and saved here; nothing is sent anywhere. -->
@@ -53803,7 +53803,8 @@ document.addEventListener('click', (e) => {
    time. Both reads carry x-kosmos-page: export, which Safari before 16.4 needs (it sends no Sec-Fetch-Site). The
    addresses are written out here so the route tests can read them (#3957). */
 const EXPORT_PAGE_HEADERS = { 'x-kosmos-page': 'export' };
-const EXPORT_TOO_LARGE_NEXT = 'For now, download what you need a folder at a time from each agent’s Files page.';
+const EXPORT_TOO_LARGE_NEXT = 'For now, download what you need from each agent\u2019s and each project\u2019s Files page.';
+const EXPORT_WAIT_LINE = 'Kosmos is making the zip. Your browser shows the download when it starts; a large Kosmos can take a minute.';
 const EXPORT_BUSY_MS = 60000;   // the board says nothing when a navigated download ends, so the wait is a minute at most
 let EXPORT_LATEST = null;   // the last click's ticket: an older look's answer never lands on a newer click
 let EXPORT_SUMMARY_LATEST = null;
@@ -53811,7 +53812,8 @@ let EXPORT_BUSY_TIMER = null;
 function exportSizeWords(bytes) {
   if (!(bytes >= 0)) return '';
   if (bytes < 1024 * 1024) return 'less than 1 MB';
-  if (bytes < 1024 * 1024 * 1024) return 'about ' + Math.max(1, Math.round(bytes / 1024 / 1024)) + ' MB';
+  const mb = Math.max(1, Math.round(bytes / 1024 / 1024));
+  if (mb < 1024) return 'about ' + mb + ' MB';   // from 1023.5 MB it reads in GB, never as 1024 MB
   return 'about ' + (Math.round(bytes / 1024 / 1024 / 1024 * 10) / 10) + ' GB';
 }
 function exportRefusalLine(status, said) {
@@ -53830,7 +53832,17 @@ function exportBusy(on) {
   } else {
     link.removeAttribute('aria-disabled');
     link.textContent = 'Download';
+    // The wait's own line goes with it (button review 2); a refusal written since is left.
+    const note = document.getElementById('export-note');
+    if (note && note.textContent === EXPORT_WAIT_LINE) note.textContent = '';
   }
+}
+/* Hides the button for a refusal the board already knows, keeping focus on the row (button review 2): the summary can
+   land after the person has reached the button. */
+function exportHideButton(link, note) {
+  const had = document.activeElement === link;
+  link.hidden = true;
+  if (had && note && typeof note.focus === 'function') note.focus();
 }
 async function paintExportSummary() {
   const ticket = {};
@@ -53844,11 +53856,21 @@ async function paintExportSummary() {
     j = await res.json().catch(() => null);   // read even when replaced, so the request never stays open
   } catch { res = null; }
   if (EXPORT_SUMMARY_LATEST !== ticket || !size || !note || !link) return;
-  if (!res || !j || (res.status !== 200 && res.status !== 409)) { size.textContent = ''; link.hidden = false; return; }   // an older board: the click's look still guards
-  if (!j.ok) { size.textContent = ''; link.hidden = true; note.textContent = asSentence(j.because); note.classList.add('refused'); return; }
+  if (!res || !j || (res.status !== 200 && res.status !== 409)) {   // an older board, or a read that failed: the click's look still guards
+    size.textContent = ''; link.hidden = false;
+    if (!EXPORT_BUSY_TIMER) { note.textContent = ''; note.classList.remove('refused'); }
+    return;
+  }
   const n = Number(j.files) || 0;
+  if (!j.ok || n === 0) {   // a folder with no files in it is nothing to export too
+    size.textContent = '';
+    note.textContent = asSentence(j.ok ? 'there is nothing in your Kosmos to download yet' : j.because);
+    note.classList.add('refused');
+    exportHideButton(link, note);
+    return;
+  }
   size.textContent = exportSizeWords(Number(j.bytes)).replace(/^./, (c) => c.toUpperCase()) + ', ' + n.toLocaleString() + (n === 1 ? ' file.' : ' files.');
-  if (j.tooLarge) { link.hidden = true; note.textContent = exportRefusalLine(413, 'this Kosmos holds ' + j.tooLarge); note.classList.add('refused'); return; }
+  if (j.tooLarge) { note.textContent = exportRefusalLine(413, 'this Kosmos holds ' + j.tooLarge); note.classList.add('refused'); exportHideButton(link, note); return; }
   link.hidden = false;
   if (!EXPORT_BUSY_TIMER) { note.textContent = ''; note.classList.remove('refused'); }
 }
@@ -53862,7 +53884,7 @@ document.addEventListener('click', (e) => {
   EXPORT_LATEST = ticket;
   const note = document.getElementById('export-note');
   if (note) note.classList.remove('refused');
-  if (note) note.textContent = 'Kosmos is making the zip. Your browser shows the download when it starts; a large Kosmos can take a minute.';
+  if (note) note.textContent = EXPORT_WAIT_LINE;
   exportBusy(true);
   fetch('/api/export/download?check=1', { cache: 'no-store', headers: EXPORT_PAGE_HEADERS }).then(async (res) => {
     if (res.ok || EXPORT_LATEST !== ticket) return;
