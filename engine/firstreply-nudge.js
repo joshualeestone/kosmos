@@ -260,7 +260,7 @@ function sweepOnce(o) {
       try { const r = o.deliver(session, (fc && fc.automatic) ? NUDGE_TEXT_AUTOMATIC : NUDGE_TEXT, o.roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); }
       catch (err) { state = 'threw: ' + String((err && err.message) || err); }
       /* #4588 PR B: held (the shared Google quota, the Gemini cap, #5743 an answer awaited on its screen, or #5805 a usage limit), nothing typed: no try is spent, so the nudge still comes after the reset. */
-      if (held) { results.push({ session, name: display, act: heldBy === 'input' ? 'input-held' : heldBy === 'menu' ? 'menu-held' : heldBy === 'signin' ? 'signin-held' : heldBy === 'limit' ? 'limit-held' : 'quota-held', delivered: false, delivery: state, because: p.because + (heldBy === 'input' ? '; held while its input box holds text not yet sent (#6249)' : heldBy === 'cap' ? '; held by a working-at-once limit you set' : heldBy === 'menu' ? '; held while it waits for an answer on its screen' : heldBy === 'signin' ? '; held while it is signed out (#5948)' : heldBy === 'limit' ? '; held while it is out of usage (#5805)' : '; held on the shared Google quota') }); continue; }
+      if (held) { results.push({ session, name: display, act: heldBy === 'input' ? 'input-held' : heldBy === 'menu' ? 'menu-held' : heldBy === 'signin' ? 'signin-held' : heldBy === 'limit' ? 'limit-held' : heldBy === 'busy' ? 'busy-held' : heldBy === 'unread' ? 'unread-held' : 'quota-held', delivered: false, delivery: state, because: p.because + (heldBy === 'input' ? '; held while its input box holds text not yet sent (#6249)' : heldBy === 'cap' ? '; held by a working-at-once limit you set' : heldBy === 'menu' ? '; held while it waits for an answer on its screen' : heldBy === 'signin' ? '; held while it is signed out (#5948)' : heldBy === 'limit' ? '; held while it is out of usage (#5805)' : heldBy === 'busy' ? '; held: it was no longer idle at the send (kosmos#9486)' : heldBy === 'unread' ? '; held: the board could not be read at the send (kosmos#9486)' : '; held on the shared Google quota') }); continue; }
       const D = o.DELIVERY || {};
       const delivered = D.PLACED != null && state === D.PLACED;
       const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
@@ -498,10 +498,10 @@ function sweepLater(o) {
         if (fp === 'nudge' || fp === 'wait') continue;
       }
       const display = card.name || session;
-      let state = null; let held = false;
-      try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); }
+      let state = null; let held = false; let heldBy = null;
+      try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && r.heldBy; }
       catch (err) { state = 'threw: ' + String((err && err.message) || err); }
-      if (held) { results.push({ session, name: display, act: 'remind-held', delivered: false, delivery: state, because: 'held, nothing typed' }); continue; }
+      if (held) { results.push({ session, name: display, act: 'remind-held', delivered: false, delivery: state, because: heldBy === 'busy' ? 'held: it was no longer idle at the send (kosmos#9486), nothing typed' : heldBy === 'unread' ? 'held: the board could not be read at the send (kosmos#9486), nothing typed' : 'held, nothing typed' }); continue; }
       const D = o.DELIVERY || {};
       const delivered = D.PLACED != null && state === D.PLACED;
       const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
@@ -537,13 +537,17 @@ function nudgeEnabled(allowed, env) {
 }
 
 /* The server's per-tick wrapper, separate so its gating is testable. deps = { allowed, env, paused?,
-   roster, deliver, DELIVERY, log, book, now, thread?, replyChannel? }. Each call returns the sweep's result, or
-   null when it did not run. Never throws. */
+   roster, deliver, DELIVERY, log, book, now, thread?, replyChannel? }. Each call resolves to the sweep's result, or
+   null when it did not run. Never rejects. kosmos#9486: `roster` may answer a promise (the board's shared reading,
+   awaited off its thread); a tick still waiting on one is not joined by the next minute's. */
 function makeTick(deps) {
-  return function tick() {
+  let running = false;
+  return async function tick() {
+    if (running) return null;
+    running = true;
     try {
       if (!nudgeEnabled(deps.allowed() === true, deps.env)) return null; // inert under test / before opt-in, or the brake
-      const roster = deps.roster();
+      const roster = await deps.roster();
       if (!Array.isArray(roster)) return null;
       const o = {
         roster, book: deps.book, now: deps.now ? deps.now() : Date.now(),
@@ -555,7 +559,7 @@ function makeTick(deps) {
       const out = sweepOnce(later ? { ...o, laterBook: deps.laterBook, persist: deps.persistLater } : o);
       if (later) out.later = sweepLater({ ...o, laterBook: deps.laterBook, persist: deps.persistLater }).results;   // o.book: first contact's
       return out;
-    } catch { return null; }
+    } catch { return null; } finally { running = false; }
   };
 }
 

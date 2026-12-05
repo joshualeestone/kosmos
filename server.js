@@ -3436,7 +3436,7 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
    roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
    own. Three kinds of reader: every sweep that ticks each minute (delivery stalls, Gemini and Antigravity quota, account
-   notices, the crashloop and stuck tick, the Assigner while on; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
+   notices, the crashloop and stuck tick, the Assigner while on, the first-reply nudge; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
    this one, or one round when it is stale), so they pay about one round per stale minute between them, as the blocking
    reads did, and never keep a poll running. The usage poll's plan PEEKS (sweepRosterPeek), just after its outside-agents
    read awaited one. Only permgrow asks lazily, on a tick that could act, through sweepRoster(), which never waits;
@@ -5713,6 +5713,27 @@ function swarmSweepDeps(roster) {
   };
 }
 
+/* kosmos#9486 slice 6: the first-reply nudge's send. ONE fresh read per tick however many reminders are due (each tick
+   hands every send the same decision reading object, review 2), and a reminder is held, no try spent, unless the agent
+   is still idle from a live look (stillIdleIn), or 'unread' when the fresh read failed (review 3). `read` is a seam. */
+function makeFirstreplyDeliver(read = safeRoster) {
+  let freshFor = null;
+  let fresh = null;
+  return (session, text, decided) => {
+    if (freshFor !== decided) { freshFor = decided; try { fresh = read(); } catch { fresh = null; } }
+    if (!Array.isArray(fresh)) return { held: true, heldBy: 'unread' };
+    if (!stillIdleIn(fresh, session)) return { held: true, heldBy: 'busy' };
+    return chat.deliverAutomatic(session, text, fresh, undefined, undefined);
+  };
+}
+/* kosmos#9486 slice 6: is `session` still idle in a fresh reading, from a live look (not a remembered idle, #5949)? A
+   sweep that decided on the shared 20 s reading asks this at the send. No reading, or no card, is not idle. */
+function stillIdleIn(roster, session) {
+  if (!Array.isArray(roster)) return false;
+  const card = roster.find((c) => c && c.sessionName === session);
+  if (!card || card.state !== 'idle') return false;
+  try { return !require('./engine/status').stateIsRemembered(card); } catch { return false; }
+}
 /* #3769 (Josh, 2026-09-25 11:54: the guide must never give out passwords or keys): is `name` the setup
    guide? Either its folder carries the guide marker (create.js writes it for EVERY setup-role agent
    before it starts, so this holds even when the seed's name record was never written), or it is the
@@ -32696,15 +32717,23 @@ function start(port = PORT) {
       // under the data root (owed-reply-book.json), so an update does not remind every waiting agent again.
       const OWED_REPLY_BOOK = firstreplyNudge.loadLaterBook();
       const persistOwedReplyBook = () => firstreplyNudge.saveLaterBook(OWED_REPLY_BOOK);
+      const firstreplyDeliver = makeFirstreplyDeliver();
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
-        roster: () => safeRoster(),
+        /* kosmos#9486 slice 6 (12-05 02:00 to 04:00 CST, this Mac's 0.8.47 board: 14.6 s held over 7 [loop-held] lines):
+           it decides on the shared reading, awaited as the other minute sweeps, and a reminder it sends reads fresh
+           (a sweep that types reads fresh; chat reads the screen only for a working or needs-you card). */
+        /* Review 3: a copy per tick, so each tick's decision reading is its own object (the fresh-read cache is keyed on it;
+           two ticks inside one 20 s reading would otherwise share a fresh read). */
+        roster: async () => { const r = await sweepRosterWait(); return Array.isArray(r) ? r.slice() : r; },
         book: FIRSTREPLY_BOOK,
         /* kosmos#9810: the same reminder for a LATER message (an agent that has answered before), with the waiting
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
         laterBook: OWED_REPLY_BOOK,
         persistLater: persistOwedReplyBook,
-        deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
+        /* kosmos#9486: fresh at the send. The decision's idle came from a reading up to 20 s old, so the fresh card must
+           still read idle from a live look (plan's own rule, #5949), or it is held: nothing typed, no try spent. */
+        deliver: firstreplyDeliver,   // kosmos#9486: fresh at the send (one read per tick), still idle
         DELIVERY: chat.DELIVERY,
         log: (r) => {
           process.stdout.write(`firstreply-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`);
@@ -34547,6 +34576,8 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   givePart, // #3595: the assign-and-tell path, exported so the Assigner's real write path is tested
   federateOut, // #3311: what leaves this computer for a federated room, exported so the agent arm is tested
   swarmSweepDeps, // #3564: the limit sweep's wiring, exported so it is tested
+  _stillIdleInForTest: stillIdleIn,   // kosmos#9486 slice 6
+  _makeFirstreplyDeliverForTest: makeFirstreplyDeliver,   // kosmos#9486 slice 6
   HOOK_RATE, // #1307: the webhook limits, so a test reads the number it asserts
   markGuide, // #3739: the guide row's mark and title, for its tests
   withCardWords, // #7004: the card word and tone on the finished rows, for its tests

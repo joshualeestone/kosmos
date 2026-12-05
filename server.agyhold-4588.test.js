@@ -260,7 +260,7 @@ function windowAfter(anchor) {
 
 const AUTOMATIC = [
   ['autohandoff', 'lastBand: autohandoffBands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{\s*try\s*\{\s*return chat\.deliverAutomatic\(session, textToSend, roster,/],
-  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text, r\)\s*=>\s*chat\.deliverAutomatic\(session, text, r,/],
+  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*firstreplyDeliver,/],   // kosmos#9486: its body is pinned below
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
   ['assigner ask', 'give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),', /ask:\s*\(session, text, roster\)\s*=>\s*chat\.deliverAutomatic\(session, text, sendRoster\(\) \|\| roster\)/],
@@ -378,4 +378,48 @@ test('#4588 ask 3 review 3 pin: the restart pickup and the wake hello (sends aft
     'the account move\'s pickup skips the cap for the automatic mover too');
   const exempt = CODE.match(/\{ cap: false \}/g) || [];
   assert.equal(exempt.length, 3, 'only those three sends may skip the cap, got ' + exempt.length);
+});
+
+/* kosmos#9486 slice 6: the first-reply nudge decides on a reading up to 20 s old, so its send asks the fresh reading
+   whether the agent is still idle from a live look. */
+test('kosmos#9486: stillIdleIn is true only for an idle card read from a live look', () => {
+  const { _stillIdleInForTest: stillIdleIn } = require('./server');
+  const idle = { sessionName: 'a', state: 'idle' };
+  assert.equal(stillIdleIn([idle], 'a'), true, 'CONTROL: an idle card read live');
+  assert.equal(stillIdleIn([{ ...idle, state: 'working' }], 'a'), false, 'started working since the reading');
+  assert.equal(stillIdleIn([{ ...idle, screenRead: 'remembered' }], 'a'), false, 'a remembered idle (#5949)');
+  assert.equal(stillIdleIn([idle], 'b'), false, 'no card for it');
+  assert.equal(stillIdleIn(null, 'a'), false, 'no reading');
+});
+
+test('kosmos#9486: the first-reply send (makeFirstreplyDeliver) delivers through chat.deliverAutomatic, never chat.deliver', () => {
+  const at = CODE.indexOf('function makeFirstreplyDeliver(');
+  assert.notEqual(at, -1);
+  const body = CODE.slice(at, CODE.indexOf('\n}\n', at));
+  assert.match(body, /return chat\.deliverAutomatic\(session, text, fresh,/);
+  assert.equal(/chat\.deliver\(/.test(body), false);
+});
+
+test('kosmos#9486: the first-reply send reads fresh once per tick, again on the next, and holds when it cannot read', () => {
+  const { _makeFirstreplyDeliverForTest: make } = require('./server');
+  let reads = 0;
+  const busy = [{ sessionName: 'a', state: 'working' }, { sessionName: 'b', state: 'working' }];
+  const deliver = make(() => { reads += 1; return busy; });
+  const tick1 = [];   // one tick's decision reading (an object of its own)
+  assert.deepEqual(deliver('a', 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.deepEqual(deliver('b', 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.equal(reads, 1, 'two sends in one tick read fresh twice');
+  deliver('a', 'x', []);   // the next tick
+  assert.equal(reads, 2, 'the next tick did not read fresh');
+  const unread = make(() => null);
+  assert.deepEqual(unread('a', 'x', []), { held: true, heldBy: 'unread' });
+  const threw = make(() => { throw new Error('tmux'); });
+  assert.deepEqual(threw('a', 'x', []), { held: true, heldBy: 'unread' });
+});
+
+test('kosmos#9486: the first-reply nudge decides on a per-tick copy of the shared reading, not a blocking safeRoster()', () => {
+  const w = windowAfter('const firstreplyTick = firstreplyNudge.makeTick({');
+  assert.match(w, /roster:\s*async \(\) => \{\s*const r = await sweepRosterWait\(\);\s*return Array\.isArray\(r\) \? r\.slice\(\) : r;\s*\}/,
+    'the decision reading is not an awaited per-tick copy of sweepRosterWait');
+  assert.equal(/roster:\s*\(\) => safeRoster\(\)/.test(w), false, 'the decision read is blocking again');
 });

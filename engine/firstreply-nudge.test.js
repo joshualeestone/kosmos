@@ -253,21 +253,44 @@ test('#3226 sweep: a working agent and an agent that replied before are not type
   assert.equal(sent.length + sent2.length, 0);
 });
 
-test('#3226 tick: inert unless live execution is allowed, and the brake stops it', () => {
+test('#3226 tick: inert unless live execution is allowed, and the brake stops it', async () => {
   let delivered = 0;
   const deps = (allowed, env) => ({
     allowed: () => allowed, env, roster: () => rosterOf('idle'), book: new Map(), now: () => NOW,
     thread: () => ({ messages: [personRow()] }), deliver: () => { delivered++; return { state: DELIVERY.PLACED }; }, DELIVERY,
   });
-  assert.equal(nudge.makeTick(deps(false, {}))(), null);
-  assert.equal(nudge.makeTick(deps(true, { AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '1' }))(), null);
+  assert.equal(await nudge.makeTick(deps(false, {}))(), null);
+  assert.equal(await nudge.makeTick(deps(true, { AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '1' }))(), null);
   assert.equal(delivered, 0);
-  assert.ok(nudge.makeTick(deps(true, {}))());
+  assert.ok(await nudge.makeTick(deps(true, {}))());
   assert.equal(delivered, 1);
   assert.equal(nudge.nudgeEnabled(true, { AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '0' }), true);
   // an unreadable roster skips the tick; a throwing roster never throws out
-  assert.equal(nudge.makeTick({ ...deps(true, {}), roster: () => null })(), null);
-  assert.equal(nudge.makeTick({ ...deps(true, {}), roster: () => { throw new Error('x'); } })(), null);
+  assert.equal(await nudge.makeTick({ ...deps(true, {}), roster: () => null })(), null);
+  assert.equal(await nudge.makeTick({ ...deps(true, {}), roster: () => { throw new Error('x'); } })(), null);
+  // kosmos#9486: the board's reading is awaited; a rejected one is a skipped tick, never a throw
+  assert.ok(await nudge.makeTick({ ...deps(true, {}), roster: async () => rosterOf('idle') })());
+  assert.equal(await nudge.makeTick({ ...deps(true, {}), roster: async () => { throw new Error('x'); } })(), null);
+});
+
+test('kosmos#9486: a tick still waiting on the board\'s reading is not joined by the next', async () => {
+  const waiting = [];
+  const tick = nudge.makeTick({
+    allowed: () => true, env: {}, book: new Map(), now: () => NOW, DELIVERY,
+    roster: () => new Promise((r) => { waiting.push(r); }),
+    thread: () => ({ messages: [] }), deliver: () => ({ state: DELIVERY.PLACED }),
+  });
+  const first = tick();
+  try {
+    /* A joined second tick would wait on a reading of its own; 50 ms says which it did, without hanging the file. */
+    const second = await Promise.race([tick(), new Promise((r) => setTimeout(() => r('waited'), 50))]);
+    assert.equal(second, null, 'a second tick joined the first');
+    assert.equal(waiting.length, 1, 'the second tick asked for a reading of its own');
+  } finally { for (const r of waiting.splice(0)) r(null); assert.equal(await first, null); }
+  const third = tick();   // released: the next tick reads again
+  assert.equal(waiting.length, 1);
+  for (const r of waiting.splice(0)) r(null);
+  assert.equal(await third, null);
 });
 
 /* ── integration: the REAL chat store, read by the sweep's own default reader ─────────────────
@@ -481,3 +504,22 @@ test('kosmos#8864 CONTROL: the person\'s own unanswered message still gets the r
     deliver: (sess, text) => { sent.push(text); return { state: DELIVERY.PLACED }; }, DELIVERY });
   assert.deepEqual(sent, [nudge.NUDGE_TEXT], 'the person\'s own message lost the reminder or its words');
 });
+
+test('kosmos#9486: a reminder held because the agent was no longer idle at the send spends no try and says so', () => {
+  const book = new Map();
+  const out = nudge.sweepOnce({
+    roster: rosterOf('idle'), book, now: NOW, thread: () => ({ messages: [personRow()] }), DELIVERY,
+    deliver: () => ({ held: true, heldBy: 'busy' }),
+  });
+  const r = out.results.find((x) => x.act !== 'none' && x.act !== 'wait');
+  assert.ok(r, JSON.stringify(out.results));
+  assert.equal(r.act, 'busy-held', JSON.stringify(r));
+  assert.match(r.because, /no longer idle at the send/);
+  assert.doesNotMatch(r.because, /Google quota/);
+  /* No try spent: the next sweep, delivering, sends it. */
+  let sent = 0;
+  nudge.sweepOnce({ roster: rosterOf('idle'), book, now: NOW + 1000, thread: () => ({ messages: [personRow()] }), DELIVERY,
+    deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; } });
+  assert.equal(sent, 1, 'the held reminder spent its one try');
+});
+
