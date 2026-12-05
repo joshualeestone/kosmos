@@ -6712,7 +6712,8 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
   // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time
-  // (a sign-in with none of the three, an odd device id on an old one, reads as a ticket: the advice works for it too).
+  // (a sign-in with none of the three, an odd device id on an old one, reads as a ticket: the first way, at the computer,
+  // works for it too). `recentOnly !== undefined` is a belt: a route with no bound was already answered just above.
   const ticketWindow = iat === null && !second && req.headers['x-kosmos-session-device'] === undefined
     && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers);
   if (recentOnly !== undefined && ticketWindow && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;

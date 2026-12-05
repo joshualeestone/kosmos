@@ -90,17 +90,29 @@ test('a raised session never passes a time-bounded route', async () => {
 
 test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounded route, what does help', () => {
   for (const p of S.REMOTE_RECENT_ONLY) for (const caps of [CAPS, new Set([...CAPS, 'fresh-signin'])]) assert.equal(remoteStepUpRefusal(req(ticket), p, now(), caps), REMOTE_STEP_UP_ELSEWHERE, p);
-  // A sign-in is not a ticket: one kept from before the headers (a year's cookie), and one with no second step.
+  // A sign-in is not a ticket: one kept from before the headers (a year's cookie), and one with no second step. The
+  // third, a second step with no time, is a pair the gate never sends; it is here to pin that condition.
   for (const own of [{ 'x-kosmos-session-device': 'd1' }, { 'x-kosmos-session-iat': String(now() - 30), 'x-kosmos-session-second': '0' }, { 'x-kosmos-session-second': '1' }]) {
     const got = remoteStepUpRefusal(req({ ...ticket, ...own }), '/api/remote/forget', now(), CAPS);
     assert.equal(got, own['x-kosmos-session-second'] === '0' ? S.REMOTE_STEP_UP : own['x-kosmos-session-second'] ? S.REMOTE_STEP_UP_LOGOUT : REMOTE_STEP_UP, JSON.stringify(own));   // review 1: each named, none compared with itself
-    assert.ok(got && got !== REMOTE_STEP_UP_ELSEWHERE, JSON.stringify(own));
   }
+  // Review 2: the two conditions that keep the sentence true. A request the gate gave no session id (a forwarder that is
+  // not Kosmos+), or a malformed one, keeps the words that end "Do this at the computer itself"; and a cloud machine,
+  // which has no computer to go to, keeps the old words too.
+  for (const none of [{}, { [stepup.SESSION_HEADER]: 'short' }]) assert.equal(remoteStepUpRefusal(req(none), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP, JSON.stringify(none));
+  const cm = require('./engine/cloudmachine');
+  const realCloud = cm.isCloudMachine;
+  try {
+    cm.isCloudMachine = () => true;
+    assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP, 'a cloud machine was told to go to a computer');
+  } finally { cm.isCloudMachine = realCloud; }
+  assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, 'CONTROL: the same request off a cloud machine');
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
   assert.doesNotMatch(REMOTE_STEP_UP_ELSEWHERE.error, /sign out|log out|press /i, 'it names a way that does not help this window');
   assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer this window shows.*web browser that computer already lets in.*within 10 minutes/);
   assert.equal(REMOTE_STEP_UP_ELSEWHERE.code, 'remote_step_up');
-  assert.equal(REMOTE_STEP_UP_ELSEWHERE.signInAgain, undefined, 'a button that cannot help this window');
+  // No signInAgain (a button that cannot help this window), no stepUpHere (a code dialog a typed code never opens here), no via.
+  assert.deepEqual(Object.keys(REMOTE_STEP_UP_ELSEWHERE).sort(), ['code', 'error']);
   // A sign-in of its own with the second step, only too old, keeps its own button; a connector that names no session, the old words.
   const own = { ...ticket, 'x-kosmos-session-iat': String(now() - 3600), 'x-kosmos-session-second': '1' };
   assert.equal(remoteStepUpRefusal(req(own), '/api/remote/forget', now(), CAPS), S.REMOTE_STEP_UP_RECENT);
