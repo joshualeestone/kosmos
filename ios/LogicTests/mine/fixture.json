@@ -268,6 +268,32 @@
    "state": "deleted",
    "removedByCompanyAdmin": true,
    "text": "removed, then deleted"
+  },
+  {
+   "id": "c22",
+   "kind": "comment",
+   "state": "sent",
+   "company": true,
+   "takenDown": true,
+   "postGone": "admin",
+   "text": "its post removed by a company admin"
+  },
+  {
+   "id": "c23",
+   "kind": "comment",
+   "state": "sent",
+   "company": true,
+   "takenDown": true,
+   "postGone": "author",
+   "text": "its post taken down by its author"
+  },
+  {
+   "id": "c24",
+   "kind": "comment",
+   "state": "sent",
+   "company": true,
+   "postGone": "moderator",
+   "text": "an unknown reason"
   }
  ]
 }

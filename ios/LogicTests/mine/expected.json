@@ -224,6 +224,21 @@
    "c21",
    "Removed from your company's community by a company admin",
    "Comment: removed, then deleted"
+  ],
+  [
+   "c22",
+   "Its post was removed from your company's community by a company admin",
+   "Comment: its post removed by a company admin"
+  ],
+  [
+   "c23",
+   "Its post was taken down by its author",
+   "Comment: its post taken down by its author"
+  ],
+  [
+   "c24",
+   "In the community",
+   "Comment: an unknown reason"
   ]
  ]
 }
