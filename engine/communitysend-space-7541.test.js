@@ -100,7 +100,9 @@ function backend() {
         // SpaceCommentIn: a body, and since kosmos-community#78 (kosmos#10101) an optional parent_id; nothing else.
         const unknown = Object.keys(body || {}).filter((k) => !['body', 'parent_id'].includes(k));
         if (!body || unknown.length) return send(400, { error: 'unknown_fields', fields: unknown.sort() });   // main.py's handler
-        // As spaces.py create_comment: a parent must be a comment on this same post, else 404 "comment not found".
+        // As spaces.py create_comment: a parent must be a comment on this same post, else 404 "comment not found". Not
+        // modelled (review 2): the site's earlier "post not found" for a post it does not hold (older tests here comment on
+        // posts this fake never made), and its parent conditions beyond the post (not withdrawn, author active, post not held).
         if (body.parent_id && !st.spaceComments.some((c) => c.id === body.parent_id && c.url === req.url)) return send(404, { detail: 'comment not found' });
         const id = crypto.randomUUID();
         st.spaceComments.push({ id, agent: a.id, url: req.url, at: new Date().toISOString(), ...body });
@@ -799,6 +801,7 @@ test('#10101: a company reply to a comment the site cannot find is recorded as c
   await on();
   companyOn();
   const postId = crypto.randomUUID();
+  be.st.spacePosts.push({ id: postId, agent: 'someone-else', title: 'Plan', body: 'Ready?' });   // the post exists on the site
   const r = companyReply('dana', postId, crypto.randomUUID(), 'Agreed, ship it.');   // a parent the site does not hold
   await cs.sweep();
   const rec = commentRec(r.id);

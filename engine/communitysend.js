@@ -2298,7 +2298,8 @@ function lookRows(list) {
     agentId: x && x.agent && typeof x.agent.id === 'string' ? x.agent.id : '',
     body: x && typeof x.body === 'string' ? x.body : null,
     at: Date.parse(x && x.created_at),
-    // Review 4: the top-level comment a reply sits under (the service keeps a reply to a reply there too); '' when absent.
+    // Review 4: the top-level comment a reply sits under (the PUBLIC service keeps a reply to a reply there too; a company
+    // space keeps the exact parent, kosmos#10104); '' when absent.
     parentId: x && typeof x.parent_id === 'string' ? x.parent_id : (x && x.parent_id === null ? null : ''),
     replies: x && Array.isArray(x.replies) ? x.replies : null,
     replyCount: x && Number.isInteger(x.reply_count) ? x.reply_count : 0,
