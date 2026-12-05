@@ -359,3 +359,33 @@ Round 14 is a whole-branch read of these fixes.
 - NIT (declined): the "base kept no runner setting" assertion can fail: with the strip removed and CODEX_HOME set it is
   red (round 11's mutant). The logger gaps are as rounds 11 and 12.
 - Live: product exit 1, no spawn, no write, 0.03 s. Tests 37 pass.
+
+### PigeonPete's loop, round 14 (Opus, blind, whole branch): two BLOCKERs, seven WARNINGs, two NITs
+- DECIDED (the class rounds 5 to 14 kept finding): card #9942 asks for a command that prints the folders a board uses
+  and, for a sandbox, names none of the real install's. Exit 0 as a certificate of isolation was my addition, and every
+  round since has found one more thing a same-account Linux sandbox shares. Linux now gets the row the Mac (Keychain)
+  and Windows (the account's Claude folder) already have: what the account shares with every board it runs (the
+  keyring over D-Bus, /run/user/<uid>, ~/.ssh through the passwd entry), flagged when this account has a real install
+  (its product data folder exists). A same-account sandbox therefore reads NOT ISOLATED on every platform, with that one
+  row plus whatever else is real; the other rows are what to fix. Weakest premise: a tester wanted exit 0 on Linux as
+  a start gate; on an account with a real install they now read the rows (or filter the by-design row, as the tests
+  do). What would change it: a walk that needs a gate, in which case exit 3 for "only the account rows" is the shape.
+  This closes WARNING 3 (an unset XDG_RUNTIME_DIR) and WARNING 7 (the Linux keyring) by construction.
+- BLOCKER 1 (measured, accepted): a link landing inside the sandbox was not followed, so a link out reached through it
+  read Isolated. It is followed from where it lands, each folder read once at the most depth it is reached with.
+- BLOCKER 2 (measured, accepted): the kosmos command's PATH also carries $KOSMOS_HOME/tmux/bin after the stub's folder
+  (install/kosmos); a bundled real tmux there is now found.
+- WARNING (accepted): a folder at the depth limit is now cannot tell, not silent; depth raised to 8; a place reached
+  again with more depth is walked again.
+- WARNING (accepted): AWS_BEARER_TOKEN_BEDROCK and ANTHROPIC_CUSTOM_HEADERS flagged.
+- WARNING (accepted): the sandbox's own socket folder is walked, so a link to the real socket is flagged.
+- WARNING (accepted): the Windows-only CLI assertion matched words print() never writes; fixed to its real line.
+- WARNING (accepted): the walk budget counts folders (20000), not every file, so a used sandbox home is not cannot tell.
+- NIT (accepted): copied or hard-linked sign-in files named in the header as not covered; run-together comments split;
+  the round narration in tmuxVerdict's comment replaced by the rule.
+- The refused-half-sandbox row is reported whatever else is flagged (it was skipped once any row was flagged, and the
+  account row is always one).
+- Tests: every exit check of a sandbox goes through iso() (which drops the by-design rows); the Linux CLI arm expects 1
+  on an account with an install and 0 on one without (a CI runner). Mutants: account row off, account row always,
+  inside links not followed, depth silent, bundled tmux dropped, socket folder not walked, all red. 38 pass.
+- Live: product exit 1, no spawn, no write.
