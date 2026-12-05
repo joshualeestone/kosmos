@@ -6702,7 +6702,7 @@ function createAgentInner(opts) {
   /* Review 6: before the other-capitals folder, since Remove keeps a removed agent's folder (and job): a removed Leo
      almost always still has its Leo folder, and only this sentence says it was removed and how to free the name.
      Not when leo has a folder of its own (an old capital record beside a live leo, review 4). */
-  if (removedAs && !ownFolder) {
+  if (removedAs && !ownFolder && !(hasJob && !otherCaseFolder)) {   // review 7: nor when leo's own job holds the name (the job arm's words)
     return {
       outcome: OUTCOME.REFUSED,
       because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
@@ -8324,7 +8324,11 @@ function folderListed(name) {
 function folderOtherCase(name) {
   const want = String(name == null ? '' : name).toLowerCase();
   if (!want) return null;
-  try { return fs.readdirSync(workersDir()).find((n) => n !== name && n.toLowerCase() === want) || null; } catch { return null; }
+  try {   // review 7: a folder (or a link to one), not a stray file
+    const hit = fs.readdirSync(workersDir(), { withFileTypes: true })
+      .find((d) => d.name !== name && d.name.toLowerCase() === want && (d.isDirectory() || d.isSymbolicLink()));
+    return hit ? hit.name : null;
+  } catch { return null; }
 }
 
 /* kosmos#8466: what create says on Windows for a name whose Scheduled Task is still registered with no folder found. The

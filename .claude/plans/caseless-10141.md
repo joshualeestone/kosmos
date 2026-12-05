@@ -102,3 +102,11 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT] The restart guard on Linux beside an old capital record: the weakest premise, accepted.
 - [NIT] A Linux unit in other capitals with no folder does not hold the name: listed under Not done.
 - [NIT] The plan's readdir wording: corrected.
+
+#### Iteration 7: Round 7 (Sonnet, blind, whole branch; 27 combinations x 3 configurations, against origin/main)
+- Every row with no other-capitals element: identical to main (measured).
+- [WARNING, measured] No folder, leo's OWN leftover job, removed Leo: the removed-list sentence's way out left leo's job
+  holding the name. Fixed: the removed arm steps aside when the job is leo's own; the job arm's words answer. Test added.
+- [NIT, reasoned] folderOtherCase counted a stray FILE called Leo. Fixed: folders and links only. Asserted.
+- [NIT] An other-capitals folder beside leo's own leftover job: "Pick another name" does not mention the job. Accepted
+  (true, and the name is not free either way).

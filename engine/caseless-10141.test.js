@@ -106,3 +106,19 @@ test('kosmos#10141 review 6: a removed Leo that kept its folder answers leo with
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
   assert.match(out.because, /^Leo is on your removed list, and names that differ only by capitals .* delete what was left of it there/, out.because);
 });
+
+test('kosmos#10141 review 7: leo with its own leftover job beside a removed Leo gets the job words; a stray file Leo holds nothing', () => {
+  removed(['Leo']);
+  const plist = create.plistPath('leo');
+  const unit = require('./linuxjob').unitPath('leo');
+  for (const f of [plist, unit]) { fs.mkdirSync(nodePath.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); }
+  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  for (const f of [plist, unit]) fs.rmSync(f, { force: true });
+  assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
+  assert.match(out.because, /^something called leo is still set to start/, out.because);
+  const root = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(nodePath.join(root, 'Leo'), 'not a folder');
+  assert.equal(create.folderOtherCase('leo'), null, 'a stray file held the name');
+  fs.rmSync(nodePath.join(root, 'Leo'), { force: true });
+});
