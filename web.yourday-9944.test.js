@@ -23,9 +23,10 @@ function load({ narrow = false, fetch = null } = {}) {
   const document = { getElementById: (id) => els[id] || null, activeElement: null };
   const window = { matchMedia: () => ({ matches: narrow }) };
   const TSK = { data: null, error: null, proj: null, q: '', win: 0, rosterUnknown: false };
-  const TSK_DAY = { gen: 0, read: null, readAt: 0 };
+  const TSK_DAY = { gen: 0, read: null, readAt: 0, goodAt: Date.now() };   // a test that sets read directly sets a fresh one
+  const sorted = [];
   // eslint-disable-next-line no-new-func
-  const api = new Function('document', 'window', 'TSK', 'TSK_DAY', 'fetch',
+  const api = new Function('document', 'window', 'TSK', 'TSK_DAY', 'fetch', 'tskSort',
     grab('function esc(') + '\n'
     + 'const tskKey = (t) => String(t.projectId) + "#" + Number(t.number);\n'
     + 'function tskAgentName(w) { return "Agent " + w; }\n'
@@ -35,10 +36,11 @@ function load({ narrow = false, fetch = null } = {}) {
     + grab('function tskDecisionRows(') + '\n' + grab('function tskDecisionCount(') + '\n'
     + 'const PJ_NEEDS_WHY = { held: ["Held until you are back."] };\nconst TSK_DAY_REREAD_MS = 600000;\n'
     + 'function tskFocusMark() { return null; }\nfunction tskFocusRestore() {}\n'
-    + grab('function tskDayShown(') + '\n' + grab('function tskDayMore(') + '\n' + grab('function tskDayRow(') + '\n'
+    + grab('function tskDayFresh(') + '\n' + grab('function tskDayShown(') + '\n' + grab('function tskDayMore(') + '\n' + grab('function tskDayRow(') + '\n'
     + grab('function tskDayWhy(') + '\n' + grab('function tskDayPaint(') + '\n' + grab('async function tskDayRead(') + '\n'
-    + 'return { tskDayPaint, tskDecisionCount, tskDayRead };')(document, window, TSK, TSK_DAY, fetch);
-  return { api, els, TSK, TSK_DAY };
+    + 'return { tskDayPaint, tskDecisionCount, tskDayRead };')(document, window, TSK, TSK_DAY, fetch,
+    (list, mode) => { sorted.push(mode); return list.slice().reverse(); });   // stand-in: the list's sort, visibly applied
+  return { api, els, TSK, TSK_DAY, sorted };
 }
 
 const task = (n, extra) => ({ projectId: 'p1', projectName: 'Spring', number: n, sentence: 'task ' + n, state: 'decision', ...extra });
@@ -271,7 +273,7 @@ test('kosmos#9944: a save whose answer is lost re-reads with the save still held
   assert.equal(reads, 2, 'the first paint and the save\'s own re-read; the repaint during the save did not read');
   assert.equal(h.tog.getAttribute('aria-checked'), 'true', 'what the board holds');
   assert.match(h.note.textContent, /could not save/);
-  assert.deepEqual(h.switched, [], 'a save that did not come back tells the band nothing');
+  assert.deepEqual(h.switched, [true], 'the band is told what the board holds, read back after the lost answer');
 });
 
 test('kosmos#9944: switching off in Settings hides the band from the next paint and drops an answer already on its way', () => {
@@ -367,4 +369,38 @@ test('kosmos#9944: focus on a task in the list stays in the list when the band s
   f.band('p1#4');
   f.api.tskFocusRestore(mark);
   assert.equal(f.doc.activeElement, title, 'the list row, never the band row for the same task');
+});
+
+test('kosmos#9944: an answer from another day or over 20 minutes old is not shown while the next read is on its way', () => {
+  const { api, els, TSK, TSK_DAY } = load();
+  TSK.data = [];
+  TSK_DAY.read = DAY([fin(1)]);
+  api.tskDayPaint([], []);
+  assert.equal(els['tsk-day'].hidden, false, 'CONTROL: a fresh answer shows');
+  TSK_DAY.goodAt = Date.now() - 21 * 60000;
+  api.tskDayPaint([], []);
+  assert.equal(els['tsk-day'].hidden, true, 'over 20 minutes old');
+  const d = new Date(); d.setDate(d.getDate() - 1);
+  TSK_DAY.goodAt = d.getTime();
+  api.tskDayPaint([], []);
+  assert.equal(els['tsk-day'].hidden, true, 'yesterday');
+});
+
+test('kosmos#9944: waiting rows follow the list\'s sort, name the project by its path, and no empty list is drawn', () => {
+  const { api, els, TSK, TSK_DAY, sorted } = load();
+  TSK.data = []; TSK.sort = 'stale';
+  TSK_DAY.read = DAY([fin(1)]);
+  api.tskDayPaint([task(1), task(2)], []);
+  assert.deepEqual(sorted, ['stale'], 'the band sorts by the list\'s own choice');
+  const hb = els['tsk-day-body'].innerHTML;
+  assert.ok(hb.indexOf('data-day-open="p1#2"') >= 0 && hb.indexOf('data-day-open="p1#2"') < hb.indexOf('data-day-open="p1#1"'), 'in that order');
+  TSK.rosterUnknown = true;
+  api.tskDayPaint([], []);
+  assert.doesNotMatch(els['tsk-day-body'].innerHTML, /<ul><\/ul>/);
+  assert.match(grab('function tskDayPaint('), /pjChainText\(tskChainOf\(t\)\)/, 'a subproject reads by its path, as the list row does');
+});
+
+test('kosmos#9944: a failure in the band never stops the Tasks paint', () => {
+  assert.match(grab('function tskPaint('), /try \{ tskDayPaint\(scoped, asking\); \} catch \(err\) \{/);
+  assert.match(grab('function tskDayPoll('), /crossed/, 'the poll re-reads once the day has changed');
 });
