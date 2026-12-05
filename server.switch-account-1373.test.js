@@ -433,7 +433,7 @@ test('#7470 route: a window that would not close is still running, and the saved
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.because, /We saved the switch to /, r.body.because);
-  assert.match(r.body.because, /still running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
+  assert.match(r.body.because, /(?:is still|may still be) running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /Nothing was changed/, 'the switch WAS saved: ' + r.body.because);
   assert.equal(store.readProfile(name).provider, 'openai', 'CONTROL: the switch was saved');
   // CONTROL: the restart's own words are unchanged for a restart with nothing saved before it.
@@ -456,7 +456,7 @@ test('#7470 route: the model switch, its window still open, says to start or res
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.because, /We saved .*, but could not start it again: /, r.body.because);
-  assert.match(r.body.because, /still running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
+  assert.match(r.body.because, /(?:is still|may still be) running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /Nothing was changed/, 'the model WAS saved: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /still running the old one until it restarts/, r.body.because);
   assert.match(r.body.because, /Start or restart it from its card to put the new model into effect\./, r.body.because);
@@ -467,6 +467,11 @@ test('#7470 review 2: the switch answer\'s helpers keep a full stop and leave ou
   assert.equal(switchRestartWhy({ because: 'we could not close X\'s window, so it is still running the older instructions. Nothing was changed.' }),
     'we could not close X\'s window, so it is still running the older instructions.');
   assert.equal(switchRestartWhy({ because: 'spawn failed' }), 'spawn failed.', 'a thrown error\'s message still ends its sentence');
+  // kosmos#10029: the may-have-closed tail is left out too: the switch answer gives its own next step.
+  assert.equal(switchRestartWhy({ because: 'we could not close X\'s window, so it may still be running the older instructions. We asked Windows to close it and did not get a clear answer. ' + require('./engine/remove').RESTART_MAY_HAVE_CLOSED }),
+    'we could not close X\'s window, so it may still be running the older instructions. We asked Windows to close it and did not get a clear answer.');
+  const may = 'we could not close X\'s window, so it may still be running the older instructions. ' + require('./engine/remove').RESTART_MAY_HAVE_CLOSED;
+  assert.equal(switchRestartWhy({ because: may }, { keepNextStep: true }), may, 'the plain restart route keeps its only next step');
   const dry = 'it is still running the older instructions. Nothing was changed. (Nothing actually happened: this is a dry run.)';
   assert.equal(switchRestartWhy({ because: dry }), dry, 'under dry-run the restart\'s own words are left whole (true there)');
   assert.equal(switchRestartWhy({ because: 'launchctl failed (code 5)' }), 'launchctl failed (code 5).', 'a bare ) still ends its sentence');

@@ -171,7 +171,8 @@ function resolveFrom(map, name) {
   /* A live entry with no usable pid is an UNKNOWN too, not a miss: something
      owned IS running under this name and we have no way to end it, so saying
      "nothing to stop" would be the false-zero one layer down. */
-  if (!Number.isInteger(hit.pid) || hit.pid <= 0) return { unknown: true, found: false };
+  // kosmos#10029: `noPid` tells this apart from a list that could not be read (it WAS read, and it is running).
+  if (!Number.isInteger(hit.pid) || hit.pid <= 0) return { unknown: true, noPid: true, found: false };
   return { unknown: false, found: true, sessionId: hit.sessionId, pid: hit.pid };
 }
 
@@ -186,7 +187,8 @@ function resolveFrom(map, name) {
 function end(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) {
-    return { ok: false, because: 'we could not check what is running on this computer' };
+    if (found.noPid) return { ok: false, because: 'we could not find which program on this computer it is', noPid: true };   // kosmos#10029
+    return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   }
   // Nothing owned is running under that name: the end state we wanted.
   if (!found.found) return { ok: true, already: true };
@@ -264,14 +266,27 @@ function finishKill(r, pid, sessionId) {
   // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')' };
+    /* kosmos#7451: flags so remove.js can say it plainly (taskkill's text stays in the board log).
+       - `windowsRefused`: Windows gave a reason (access denied, say) on the line naming OUR pid.
+       - `childRefused`: it gave one only for something in our tree (with /T; as reasonOf reads it, #9373).
+       - `taskkillUnclear`: neither (a timeout, or no reason): we do not know whether it closed.
+       A "no running instance" reason on our line is ours already gone, not a refusal: alone, taskkillSaid reads it as
+       gone first, but beside a child's refusal (with /T) it reaches here, so `refused` skips it too (review 7). */
+    const out = String((r && r.out) || '');
+    const refused = new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i').test(out);
+    const childRefused = !refused && /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out);
+    // `partEnded`: /T ended something in its tree (a SUCCESS line) even though the stop failed, so part of it may be gone.
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, childRefused,
+      taskkillUnclear: !refused && !childRefused, partEnded: /^SUCCESS:/im.test(out) };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
      the rule both Mac call sites already carry, and the one that stops a removal
      being reported over a live agent. */
   if (alive(pid)) {
-    return { ok: false, because: 'it is still running after we asked it to close' };
+    // kosmos#7451: `stillRunning` marks a reason that only repeats remove.js's own "still going", so it is not said twice.
+    // (The look-again here is the only failure end/endSteps return with it; endSession's "it is running but..." is not.)
+    return { ok: false, because: 'it is still running after we asked it to close', stillRunning: true };
   }
 
   /* Drop the ownership record for the session we just ended. On the Mac the tmux
@@ -299,7 +314,8 @@ function finishKill(r, pid, sessionId) {
    loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
    parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
    this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
-   The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   remove.js's removal and restart put the reason in what the person reads (sessionOps keeps `because`), and the
+   board log has the note.
    The guard protects the process that CALLS a stop: today that is always the board (remove.js, create's rollback),
    where process.ppid is the host conhost win32orphan watches. Another caller would protect itself, not the board.
    `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
@@ -322,8 +338,8 @@ function isOwn(pid) {
   try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
-/* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
-const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
+/* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
+const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
@@ -395,7 +411,8 @@ function* endSteps(name, opts) {
      byName as before. The test seam (setLive) still answers directly, as it does for end(). */
   const found = liveFn ? resolve(name, opts)
     : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
-  if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
+  if (found.unknown) return found.noPid ? { ok: false, because: 'we could not find which program on this computer it is', noPid: true }   // kosmos#10029
+    : { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };

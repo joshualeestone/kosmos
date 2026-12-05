@@ -103,10 +103,18 @@ function sentence(name, wrote, back, RESTARTED, handoff = null) {
         : `${name} runs on ${who} now. It is starting again, `
           + (picksUp ? 'and it picks up from its handoff once its new session is up. ' : 'and it will look idle until you say something to it. ')
           + 'Everything it has done comes with it.' + handoffWords(handoff, true))
-      : `We saved ${who}, but could not start it again: ${(back && back.because) || 'the restart did not answer.'} `
+      : `We saved ${who}, but could not start it again: ${restartWhy(back) || 'the restart did not answer.'} `
         + 'It is still on the old account until it restarts.' + handoffWords(handoff, false),
     steps: (back && back.steps) || [],
   };
+}
+
+/* kosmos#10029: the restart's reason without its own closing words: "Nothing was changed." is false once the account is
+   saved, and "It may have closed anyway, so restart it again..." would be a second next step beside "It is still on the
+   old account until it restarts." (server.js switchRestartWhy does the same for a switch). remove.js is required here,
+   at call time, as this module's other engine reads are. */
+function restartWhy(back) {
+  return require('./remove').restartWhyAfterSave(back);   // the same helper server.js's switchRestartWhy uses
 }
 
 function prune(now) {

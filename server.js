@@ -8879,13 +8879,11 @@ async function cardsForResolve() {
 
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
-function switchRestartWhy(back) {
-  const why = String((back && back.because) || '').trim();
-  const tail = removal.RESTART_CHANGED_NOTHING;
-  const kept = why.endsWith(tail) ? why.slice(0, -tail.length).trim() : why;
-  // Review 1: a reason with no full stop (a thrown error's message) still ends its sentence. Under dry-run the
-  // restart adds its own "(Nothing actually happened ...)" after the constant, which is left whole: true there.
-  return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;   // review 3: "(code 5)" still gets its full stop
+/* kosmos#10029: and its "It may have closed anyway, so restart it again..." (RESTART_MAY_HAVE_CLOSED), since every
+   switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). A caller with no
+   next step of its own (the plain restart route, `keepNextStep`) keeps that one. */
+function switchRestartWhy(back, opts) {
+  return removal.restartWhyAfterSave(back, opts);   // kosmos#10029: one helper, shared with engine/accountmove.js
 }
 /* #7470 review 2/3: what follows a saved switch that did not restart (the next step, the account it will run on, what
    it loses at the next start) is said only when a start or restart from its card could put it into effect. The
@@ -12869,7 +12867,7 @@ const server = http.createServer(async (req, res) => {
           /* Set up, but the restart itself did not take: the job is there now and starts the agent at the next login. */
           /* switchRestartWhy drops the engine's "Nothing was changed." tail, which is no longer true once the job is in. */
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;   // kosmos#10029
           }
         }
         if (setAside) {
@@ -12877,7 +12875,7 @@ const server = http.createServer(async (req, res) => {
              name inside the agent's own .kosmos folder, null when no conversation had been saved. */
           out = { ...out, newConversation: true, keptAs: setAside.kept };
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;   // kosmos#10029
           }
         }
         /* kosmos#8724: refused only for want of a job, on a linked window of exactly that name: say what Kosmos can do. */
@@ -13154,7 +13152,8 @@ const server = http.createServer(async (req, res) => {
         /* The restart's own sentence says it will have its current instructions, which is the opposite of this answer. */
         if (out.outcome === removal.OUTCOME.RESTARTED) { sendJson(res, 200, { ok: true, ...out, because: 'It is starting without those files.' }); return; }
         /* Saved but not cleanly restarted (refused, or partial): not a success, so the page gives the button back. */
-        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (out.because || '') });
+        // kosmos#10029: without the restart's "Nothing was changed." (the answer WAS saved); a may-have-closed next step stays.
+        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (switchRestartWhy(out, { keepNextStep: true }) || '') });
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
