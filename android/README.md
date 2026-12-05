@@ -223,11 +223,10 @@ Which fingerprints go in that list:
 - **The Play app-signing key** (`80:F5:EA:EB:...:68:D8`, #4761). With Play App
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
   ours; without that fingerprint in the list every Play install shows a URL bar.
-  Read it from Play Console, App integrity, App signing key certificate, and after
-  each Play upload compare it with what the login site serves (the signing-key check
-  recorded on #4761). The same two keys must be on a
-  person's own address too, which their Mac's connector serves, so a new key
-  reaches people only with a Mac release.
+  Read it from Play Console, App integrity, App signing key certificate. It is worth
+  comparing with the list above after each Play upload, since Play could rotate it.
+  The same two keys must be on a person's own address too, which their Mac's
+  connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
 
 Re-measure a fingerprint rather than copying it:
