@@ -1,0 +1,26 @@
+# steadytype-10143: the composer Return tests type steadily
+
+Card: kosmos#10143. Test only.
+
+## Finished means
+`ComposerSendUITests`'s chat and room Return tests type one key at a time and wait for the box to read everything typed
+so far before the next key; a box still wrong after 5 s fails with what it reads. The UI test target compiles; CI runs
+the tests (this Mac runs no simulator).
+
+## Why
+PR #9935's run 47459399494 (12-05 10:16 CST): the room case failed on both tries with the box reading
+"Rom one\nRoom twoo". Each line went in with one `typeText`, and nothing waited for the box between keys.
+
+## Change
+- `typeSteadily(_:_:after:)` in ComposerSendUITests.swift: per character, `typeText`, then an
+  `XCTNSPredicateExpectation` on `value == <typed so far>` with a 5 s timeout; on timeout, `XCTFail` naming what the box
+  reads and returning it.
+- Both tests use it for the first line and for "\n<second line>". The existing assertions after typing stay as they were.
+
+## Weakest premise
+That the box's value keeps the trailing newline after Return while the second line has not started. If the multi-line
+TextField reports it without the newline, the wait times out on "\n" and the test fails on that key; CI shows it.
+
+## Not done
+No product change. If CI shows the box settling on the wrong text after the wait, that is a product defect and gets its
+own card.
