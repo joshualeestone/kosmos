@@ -6,13 +6,17 @@
 
 ## The rule (#4347, and where it differs)
 - #4347 (Macs that run agents): restart when the page says safe; with another app in front, only after 30 s of no input on the whole Mac; ask the person when the page cannot tell or words have waited 10 minutes; never under the app's own dialog; What's New holds while attended.
-- #10116 (connect computers):
-  - never asks, because the Restart bar is the question;
-  - the whole Mac idle for 2 minutes, front or not;
-  - any answer but "safe" waits (a Kosmos+ page that is not a board cannot answer, so it waits);
-  - never under the app's own dialog;
-  - comes back on the same computer page (query dropped, read once, within 10 minutes, by another process).
-- Both: dictation now holds a restart (page check), since talking is not a click or key.
+- #10116 (connect computers), as built after four review rounds:
+  - never asks, because the Restart bar is the question; the bar promises a restart by itself only while that loop runs;
+  - the whole Mac idle for 2 minutes, or 5 with Kosmos in front; time asleep never counts;
+  - waits while: a dialog of the app's own is open, a download of its own runs, its microphone is on, the display is held awake by any app (a call, a video, a presentation), or any app is using the microphone;
+  - only the page answer "safe" restarts; anything else waits, and the log says once per reason why;
+  - a window closed (Kosmos kept running) or in the Dock restarts the same way, without coming to the screen;
+  - comes back on the same computer page, keeping only the board's place keys (tab, agent, project, task, docs, sec), read once, within 10 minutes, by another process;
+  - a process that came back from a restart still at its own version offers only (no loop);
+  - a failed restart goes back to the idle-gated loop; after the failure limit the bar says plainly to restart.
+- Both: dictation holds a restart ("would lose"); reading aloud and conversation mode hold ("not now").
+- "Not Now" on the bar hides the offer for this version; the restart while away still happens. Decided: the bar is the attended question, the self-restart is for when nobody is there.
 
 ## Overturned
 "Installed because updates are on, or a dialog of ours is open: never restart unasked" (#4382 review 1). That rule protected words typed on the page. The page's own check now covers that, and nothing runs on a connect computer.
@@ -20,13 +24,14 @@
 ## Rejected
 - Restarting the moment the update lands: it would cut a person off mid-sentence.
 - Asking each time: the bar already asks, and an ask is what gets dismissed.
+- Waiting forever on a put-away window (review 3): it left the #9827 laptop, which keeps Kosmos running with its window closed, on the old app.
 
 ## Weakest premise
-That an unasked restart on a viewing computer never loses anything. The page's check covers drafts, replies, uploads, sends, dialogs, What's New and now dictation. It does not cover scroll position (not kept by design), or a call or recording that is not dictation. To be measured on the served app in connect mode before the card closes.
+That no input plus the busy signals means nobody is there. Covered: drafts, replies, uploads, sends, dialogs, What's New, dictation, reading aloud, downloads, a display held awake, a microphone in use. Not covered: someone reading the screen without touching it, in an app that holds nothing awake, for 2 minutes with Kosmos behind (5 in front). Scroll position is not kept. Not measured: whether the computer's sign-in survives the reopen (it loads the computer address directly). Both to be checked on the served app in connect mode before the card closes.
 
 ## Validation
-- Update self-test: 44 rows, 18 of them new.
-- Every Mac app self-test the bundle runs.
-- 22 related test files (322 tests), and the repo-wide lints.
-- Each guard perturbed: dictation hold, idle restart call.
-- Blind review rounds.
+- Update self-test: 53 rows. Every Mac app self-test the bundle runs.
+- The display-held-awake reading measured on this Mac with a control (0, 1 while held, 0 after).
+- 57 related test files (1284 tests), and the repo-wide lints.
+- Each guard perturbed (dictation hold, idle call, the last decision's reads).
+- Blind review rounds (proof file).
