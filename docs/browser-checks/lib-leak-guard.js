@@ -26,6 +26,15 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const KEY_RE = /\b(?:sk-[A-Za-z0-9_-]{2,}|AIza[0-9A-Za-z_-]{20,}|xai-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,})/g;
 const SHIPPED_HTML = fs.readFileSync(path.join(REPO, 'web', 'index.html'), 'utf8');
 const SHIPPED_EMAILS = new Set(SHIPPED_HTML.match(EMAIL_RE) || []);
+/* kosmos#6836: the plus-draft screens serve kosmos-relay's Kosmos+ pages from PLUS_DRAFT_DIR, and those pages
+   print their own published contact address. The same rule as above: an email written into the served page's
+   source is product text for everyone. Emails only; every other check still applies to those pages. */
+if (process.env.PLUS_DRAFT_DIR) {
+  for (const rel of ['index.html', path.join('enterprise', 'index.html')]) {
+    const f = path.join(process.env.PLUS_DRAFT_DIR, rel);
+    if (fs.existsSync(f)) for (const m of fs.readFileSync(f, 'utf8').match(EMAIL_RE) || []) SHIPPED_EMAILS.add(m);
+  }
+}
 /* e.g. the `sk-ant-` placeholder on the API key field. This scan catches a full key
    on screen; a key shown masked or as a suffix is not visible to it, and the accounts
    preflight in mobile-shots.js is what stops a board that has one (the `account` control proves it). */
