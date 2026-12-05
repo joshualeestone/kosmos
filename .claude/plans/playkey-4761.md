@@ -23,5 +23,7 @@ Also updated: docs/phone-push-go-live.md, which still said the site served the u
 
 ## For whoever closes #4761
 Part (a) of the done line, full screen on a device, is the 2026-10-13 check on a Play-installed copy. Part (b) was read
-on 2026-12-05 03:40Z: Google's public statements:list for the review account's address returns both fingerprints for
-io.kosmos.app, the upload key and Play's key (and its assetlinks.json answers 200, application/json).
+on a STAND-IN address, not the device owner's: on 2026-12-05 03:40Z Google's public statements:list for the
+kosmosreview address (the one #2854's 10-10 run used) returns both fingerprints for io.kosmos.app, the upload key and
+Play's key (its assetlinks.json answers 200, application/json). The device owner's own address was not read; doing
+that, or ruling the stand-in enough, is the closer's call.

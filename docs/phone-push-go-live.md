@@ -469,8 +469,9 @@ Android app by kosmos-relay #121 (five commits).
   stale unnoticed.
 - **Live on the production coordinator** (confirmed on 2026-09-25 by the ancestry check below,
   against the `build` that `curl -s https://coordinator.kosmosplus.com/v1/meta` reports). On a
-  Play install it also needs Play's app-signing key in assetlinks.json (the asset-links bullet
-  above), which is served. Whether checkout stays hidden on a Play install has not been checked.
+  Play install it likely also needs Play's app-signing key in assetlinks.json (the asset-links
+  bullet above), which is now served; whether the switch's signal arrives on a Play install is
+  not confirmed.
   Before the first upload to any Play track, confirm it is still live [fleet]: take the `build` from that URL, run
   `git -C ~/work/kosmos-relay fetch -q origin`, then
   `git -C ~/work/kosmos-relay merge-base --is-ancestor 3558f2e <build> && echo live || echo "NOT live, or the check failed"`. A coordinator
