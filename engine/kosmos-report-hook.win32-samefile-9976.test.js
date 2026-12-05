@@ -123,6 +123,19 @@ test('a real run prints the board\'s notice whole and exits 0 on its own', async
   } finally { b.server.closeAllConnections(); b.server.close(); }
 });
 
+test('a notice whose body comes a moment after its headers is still printed whole', async () => {
+  // The happy path must not depend on the body arriving in the same tick as the headers.
+  const b = await fakeBoard((res) => {
+    res.writeHead(200, { 'content-type': 'text/plain' }); res.write(NOTICE.slice(0, 40));
+    setTimeout(() => res.end(NOTICE.slice(40)), 100);
+  });
+  try {
+    const r = await runHook(b.port, EDIT);
+    assert.equal(r.code, 0, 'exit ' + r.code + ': ' + r.err);
+    assert.equal(r.out, NOTICE + '\n');
+  } finally { b.server.closeAllConnections(); b.server.close(); }
+});
+
 test('a notice whose body never finishes prints nothing and holds the edit for the body bound only', async () => {
   // Headers and most of the line, then nothing: a half line must never reach Claude Code.
   const b = await fakeBoard((res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.write(NOTICE.slice(0, 60)); });

@@ -44,9 +44,9 @@ The Windows runner is the only place the spawn tests meet Windows' node and sock
 tells the agent at once whose work it replaced, it does not stop the overwrite.
 
 ## Tested
-- engine/kosmos-report-hook.win32-samefile-9976.test.js (5): the line filter; the notice printed alone through main();
+- engine/kosmos-report-hook.win32-samefile-9976.test.js (6): the line filter; the notice printed alone through main();
   nothing for empty, older-board JSON, a refusal, a body too long, two lines, a throw; a real child process printing
-  the notice from a loopback board; a body cut short and stalled prints nothing, waits at least KEEP_BODY_MS and less
+  the notice from a loopback board, and one whose body comes 100 ms after its headers; a body cut short and stalled prints nothing, waits at least KEEP_BODY_MS and less
   than the 1950 ms bound.
 - server.samefile-9950.test.js (+1): the real Windows hook, as a child, against the real server: nothing for the first
   writer, the notice naming it for the second.

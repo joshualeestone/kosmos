@@ -250,14 +250,6 @@ function keepRequestFor(evt, platform) {
   return { path: file, cwd, session: field(evt, 'session_id') };
 }
 
-/**
- * POST one keep-copy request to /api/undo/keep, the call `kosmos keep-copy` makes on the Mac. The board keeps a copy
- * only while the person's undo switch is on (#5153), and records which agent is about to write a project file (#5812).
- * Same headers as `deliver`. Waits at most KEEP_TIMEOUT_MS and never throws: the edit goes ahead whatever happens.
- * kosmos#9976 (the Windows twin of #9950): asked with as=hook, as `kosmos keep-copy ... --hook` is on the Mac, so the
- * answer is the PreToolUse JSON telling this agent another agent wrote the file minutes ago, or an empty body. That
- * line comes back as `hook`, or '' for anything else (an older board answers JSON, which is not passed on).
- */
 /* kosmos#9976: the most an answer's body is waited for once its headers are in. The board writes the notice with its
    headers in one go, so a healthy answer is whole at once; this only bounds a stalled one. 500 ms, not more: #8014's
    spawn test allows 1950 ms after the keep call, and a loaded Windows runner needs the rest of it (review 1). */
@@ -295,6 +287,14 @@ function keepHookLine(t) {
   const s = String(t || '').replace(/\n$/, '');
   return s.startsWith(KEEP_HOOK_PREFIX) && !/[\r\n]/.test(s) ? s : '';
 }
+/**
+ * POST one keep-copy request to /api/undo/keep, the call `kosmos keep-copy` makes on the Mac. The board keeps a copy
+ * only while the person's undo switch is on (#5153), and records which agent is about to write a project file (#5812).
+ * Same headers as `deliver`. Waits at most KEEP_TIMEOUT_MS and never throws: the edit goes ahead whatever happens.
+ * kosmos#9976 (the Windows twin of #9950): asked with as=hook, as `kosmos keep-copy ... --hook` is on the Mac, so the
+ * answer is the PreToolUse JSON telling this agent another agent wrote the file minutes ago, or an empty body. That
+ * line comes back as `hook`, or '' for anything else (an older board answers JSON, which is not passed on).
+ */
 async function keepCopy(req, io) {
   const o = io || {};
   const headers = { 'content-type': 'application/json' };
