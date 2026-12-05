@@ -23,3 +23,7 @@ I cannot tell from one red; if it is real, this change will go red again there a
 ## Evidence (this Mac, load 20 to 50)
 - Quadratic mutant: mine red 2123 vs 36.6 ms (file) and 647 vs 69 ms (text); main's red too (701 vs 24, 638 vs 72).
 - Unmutated: green 3 of 3. Time for the two checks: about 9 s, main's about 7 s.
+
+## Closing
+The PR addresses #5727 for this test; the card's instance is reasoned closed, not shown closed, until a Windows CI run
+of the merged head is green on both arms. If one goes red, its message says which explanation holds.
