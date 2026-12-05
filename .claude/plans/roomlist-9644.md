@@ -118,7 +118,7 @@ goes to its post, centred and flashed; Settings can put rooms back on the old li
   Not on this list (ChatList does it itself): the keyboard hold, the end retries, the tray and keyboard keep-newest, the
   blank ring and roomBlankLook.
 - Settings: "New room list" beside "New chat list".
-- Pins: the room suite's seal-line order reads `roomList`; the sweep's dots count is 4.
+- Pins: the room suite's seal-line order reads `roomList`; the sweep's dots count is 5 (4 places, the first-read dots included).
 
 **Tests:** RoomListUITests (3, the UIKit arm): typing twelve words with the keyboard up keeps the newest post on screen; five
 posts each on screen and 2 s later; a post made from far up is on screen. Mona's RoomSlowArrivalUITests with
@@ -182,3 +182,7 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R9 WARNING fixed: before the room's first read the new list shows the loading dots, never an empty screen.
 - R9 WARNING accepted (as R2 C2): the checks keep the post on its way; the swap to the computer's row is not staged.
 - R9 CONVENTION/NITs accepted: as R4, R5 and R7 (refused jumps, layout inside the update, two builds per swap).
+- R10 WARNING fixed: a cold open no longer asks for an earlier page at once (the settle ask read a top reading from when the list held only the dots); topRead asks once the rows land. A swap clears olderShowing, so the new list reads its own top.
+- R10 WARNING fixed: opening the archive from the new list unsettles the room before the swap (and settles it back if the archive did not open), so the archive's fresh top never asks for a page before its opening scroll.
+- R10 NITs fixed: the backstop does not release the hold during a load; the search-put-away ask checks the hold; a duplicated comment.
+- R10 C1 fixed: the plan's pin note says 5.

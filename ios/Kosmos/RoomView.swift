@@ -601,8 +601,13 @@ struct RoomView: View {
                 Text(Board.Archive.opening).foregroundColor(Palette.secondary).frame(minHeight: 44)
             } else {
                 Button(Board.Archive.view) {
+                    // kosmos#9644 review 10: from the new list the archive is a freshly built old list, whose top can ask for an
+                    // archive page as it appears; unsettled before the swap, so that never depends on which handler runs first.
+                    let fromUIKit = uikitShowing
+                    if fromUIKit { settledAtBottom = false }
                     Task {
                         await store.openArchive(project.id)
+                        if fromUIKit && archiveShown == nil && atBottom && !rows.isEmpty { settledAtBottom = true }   // it did not open
                         if let a = store.archive[project.id], !a.opening { Self.say(Board.Archive.showing(a.count)) }
                     }
                 }
@@ -1025,7 +1030,7 @@ struct RoomView: View {
             // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
             // rowsPart is the old list's note of which rows it last drew (live or archive); it is flipped only while that list
             // is alive, so it is set again here for the list that is coming (review 7).
-            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil }
+            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false }   // the new list reads its own top
             .onChange(of: archiveShown != nil) { shown in
                 // Only when this list was (or will be) the one showing: under a filtering search the old list is already up
                 // and its own handler places the reader (review 9).
@@ -1051,7 +1056,7 @@ struct RoomView: View {
                     if !searchMode && !settledAtBottom && !rows.isEmpty { settledAtBottom = true }
                 }
                 // The magnifier held off earlier pages while open: a reader left at the top is asked for them now.
-                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
+                if olderShowing && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
             }
     }
 
@@ -1128,7 +1133,8 @@ struct RoomView: View {
         }, topRead: { now, seen in
             // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
             guard seen >= roomLandings else { return }
-            if !roomOlderLoading { roomLandingHold = false }   // a new post's reading during a page's load is not after the landing (review 9)   // the list has said where the top is after the landing
+            // The list has said where the top is after the landing; a new post's reading during a page's load is not that (review 9).
+            if !roomOlderLoading { roomLandingHold = false }
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
         }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
@@ -1159,7 +1165,8 @@ struct RoomView: View {
             // first read settles here, or the top would never ask for earlier pages (review 1).
             if atBottom { settledAtBottom = true }
         }
-        .onChange(of: settledAtBottom) { now in if now && olderShowing && !store.olderFailed.contains(project.id) { loadOlderUIKit() } }   // a short room: its top already shows
+        // (No ask when the room settles: on a cold open the list's top reading is from before the first read, when the list was
+        // only the dots, so it read "at the top"; a short room is asked by topRead once its rows land, review 10.)
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
         #if DEBUG
         .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
@@ -1181,7 +1188,7 @@ struct RoomView: View {
             let mine = roomLandings
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 // A landing that changed no ids sends no top reading: the hold ends here, for this landing only (review 6).
-                guard roomLandings == mine else { return }
+                guard roomLandings == mine, !roomOlderLoading else { return }
                 roomLandingHold = false
                 guard again else { return }
                 if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
