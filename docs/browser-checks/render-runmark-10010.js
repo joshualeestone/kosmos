@@ -4,8 +4,8 @@
 /**
  * kosmos#10010: the running mark under the Kosmos tile in the Windows first-run taskbar drawing (the success screen,
  * #3324) reads at a glance: at least 20x4 px and at least 3:1 against what is painted around it (WCAG 1.4.11, a
- * graphic), in light and dark, chosen in Settings or by the system. It was 16x3 px at about 2.5:1 in light and 2.25:1
- * in dark, and drawn over the icon itself: `#firstrun .fc-k` (the header icon, 42px) outranked the tile's 34px rule,
+ * graphic), in light and dark, chosen in Settings or by the system. Its colour and ground alone measured 1.87:1 in light
+ * and 2.47:1 in dark (the old-drawing control below), and it was drawn over the icon itself: `#firstrun .fc-k` (the header icon, 42px) outranked the tile's 34px rule,
  * so the icon spilled out of its tile and the mark sat on its gold.
  *
  * 🔑 THE GROUND IS READ OFF THE SCREEN, NOT WORKED OUT FROM CSS. The mark hangs under the tile, inside the tile's drop
