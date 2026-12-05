@@ -290,6 +290,9 @@ test('an agent whose turns are not reported is read from its own session file, w
   [cx] = await read({ found: true, receivedAt: at(1), completeAt: null, failedAt: at(2) });
   assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: its turn ended with an error']);
   assert.equal(ac.lines([cx], 30).code, 1);
+  // Its turn ended with no words and no error: a missing answer too, in words that do not claim an open turn (review 4).
+  [cx] = await read({ found: true, receivedAt: at(1), completeAt: null, failedAt: null, quietAt: at(2) });
+  assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: its turn ended with nothing said']);
   // The file read and the message not in it: a missing answer (left unsent in its box, 12-05).
   [cx] = await read({ found: true, receivedAt: null, completeAt: null });
   assert.deepEqual([cx.kind, cx.unsure, cx.words], ['waiting', undefined, 'no answer: the message has not reached its session']);
@@ -341,6 +344,13 @@ test('the session file never overrules the message\'s own record, and an answer 
   const held = await one(answered, { found: true, status: 'unknown', waitStanding: true, because: 'a question is waiting', at: at(0) });
   assert.deepEqual([held.kind, held.unsure, held.words], ['waiting', undefined, 'cannot tell: a question is waiting']);
   assert.equal(asked, 0);
+  // A message Kosmos could not send: not reached, and the file is not asked, whatever it would say (review 4).
+  ac.resetForTests();
+  const refused = ac.start({ asker: 'writer', askerName: 'Writer', now: T0, send: async () => ({ state: 'could_not', because: 'its window is busy' }), targets: [{ session: 'cx', name: 'cx', turnReports: false }] });
+  for (let i = 0; i < 50; i += 1) await null;
+  asked = 0;
+  const no = ac.view(refused.id, 'writer', () => null, undefined, () => { asked += 1; return answered; }).agents[0];
+  assert.deepEqual([no.kind, no.words, asked], ['no', 'not reached: its window is busy', 0]);
   // Kept: read as answered once, a later read that no longer finds it (or throws, or says it is gone) changes nothing.
   const id = await fresh();
   let a = answered;
