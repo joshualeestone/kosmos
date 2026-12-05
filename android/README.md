@@ -225,7 +225,8 @@ Which fingerprints go in that list:
   ours; without that fingerprint in the list every Play install shows a URL bar.
   Read it from Play Console, App integrity, App signing key certificate. After each
   Play upload, compare it in full with `tools/assetlinks.template.json` and with what
-  the login site serves (the Android release runbook has a step for this).
+  the login site serves (the curl line under "Artifact checks" in
+  `docs/phone-push-go-live.md`); a mismatch means Play rotated it, so stop the rollout.
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
