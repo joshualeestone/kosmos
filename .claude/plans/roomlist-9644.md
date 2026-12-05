@@ -186,3 +186,6 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R10 WARNING fixed: opening the archive from the new list unsettles the room before the swap (and settles it back if the archive did not open), so the archive's fresh top never asks for a page before its opening scroll.
 - R10 NITs fixed: the backstop does not release the hold during a load; the search-put-away ask checks the hold; a duplicated comment.
 - R10 C1 fixed: the plan's pin note says 5.
+- R11 WARNING fixed: a short room whose top already shows is asked again when the room settles, 0.3 s later so the list's reading of its rows (not the dots-only reading of a cold open) decides.
+- R11 WARNING fixed: no earlier page is asked while the room is not on screen.
+- R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.

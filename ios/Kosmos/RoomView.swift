@@ -1165,8 +1165,15 @@ struct RoomView: View {
             // first read settles here, or the top would never ask for earlier pages (review 1).
             if atBottom { settledAtBottom = true }
         }
-        // (No ask when the room settles: on a cold open the list's top reading is from before the first read, when the list was
-        // only the dots, so it read "at the top"; a short room is asked by topRead once its rows land, review 10.)
+        // A short room whose top already shows is asked when the room settles, as the old list did, but a moment later: on a cold
+        // open the top reading at the settle is from when the list held only the dots (review 10), and the list's own reading of
+        // its rows has landed by then (review 11).
+        .onChange(of: settledAtBottom) { now in
+            guard now, !rows.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                if settledAtBottom && olderShowing && !roomLandingHold && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
+            }
+        }
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
         #if DEBUG
         .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
@@ -1178,7 +1185,7 @@ struct RoomView: View {
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
     private func loadOlderUIKit(again: Bool = true) {
-        guard uikitShowing, !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
+        guard visible, uikitShowing, !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
         Task {
