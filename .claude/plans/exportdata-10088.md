@@ -79,3 +79,9 @@ Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design r
   the minute. No summary walk while a zip is being made.
 - Weakest premise: that the Kosmos+ tunnel passes x-kosmos-page through. If it does not, the look's 403 (no code) is
   silent, so the page says nothing wrong under a working download; only the size line is lost.
+- Review 4 decision: the download takes a signed-in request with no agent token and either isViaScreen or no
+  Sec-Fetch-Site at all, because the Mac app's own download at this computer (WebKit's .download, #7952) sends no
+  Sec-Fetch-* and no key. Rejected: keeping isViaScreen and having the app mark its local downloads (needs an app
+  release, and isViaScreen is advisory anyway: any local process can send the header). Weakest premise: that an agent
+  cannot reach the board's sign-in without its own token; if it can, it could already send Sec-Fetch-Site. What would
+  change it: a hard boundary for sandboxed agents that rests on Sec-Fetch-Site, which nothing here relies on today.
