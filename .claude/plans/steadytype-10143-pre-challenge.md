@@ -29,28 +29,28 @@ no simulator.
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above (no loop commit existed yet)
-- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:30-47 — typing one key at a time can hide a real race in the room's box (it does work on every key), so the original "Rom one / Room twoo" might be the product --> FIXED (cb10a79423): typing speed split to its own card kosmos#10145 with the evidence and a check that separates the app from XCTest; the helper's comment and the plan say this test checks Return, not speed
-- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:42 — the failure message named a cause ("the box dropped or doubled a key") the timeout cannot know --> FIXED (cb10a79423): it now says what was expected and what the box reads
-- [NIT] :43-46 — unused @discardableResult return value --> fixed in cb10a79423 (returns Void)
-- [NIT] :58,62,89,92 — callers pass the box's prior text by hand
-- [NIT] :39 — per-key waits make the tests slower
+- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:30-47 - typing one key at a time can hide a real race in the room's box (it does work on every key), so the original "Rom one / Room twoo" might be the product --> FIXED (cb10a79423): typing speed split to its own card kosmos#10145 with the evidence and a check that separates the app from XCTest; the helper's comment and the plan say this test checks Return, not speed
+- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:42 - the failure message named a cause ("the box dropped or doubled a key") the timeout cannot know --> FIXED (cb10a79423): it now says what was expected and what the box reads
+- [NIT] :43-46 - unused @discardableResult return value --> fixed in cb10a79423 (returns Void)
+- [NIT] :58,62,89,92 - callers pass the box's prior text by hand
+- [NIT] :39 - per-key waits make the tests slower
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 1 of the above (a code line written by cb10a79423; fixed as code)
 **Duplicates of prior findings (confirmed resolved):** 0
-- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:37 — the exact `value ==` comparison after every key can fail falsely if the box reports Return's newline (or trailing whitespace) differently --> FIXED (21607734f8): each comparison leaves out trailing whitespace; a missing or doubled newline still fails on the next key, whose comparison includes it
-- [NIT] :32 — `after:` repeats the caller's text --> the helper's comment now says why (an empty box can read its placeholder)
-- [NIT] :61,91 — the contains() assertions are implied by the last wait
-- [NIT] plan — "(review iteration 1)" process residue --> removed in 21607734f8
+- [WARNING] ios/KosmosUITests/ComposerSendUITests.swift:37 - the exact `value ==` comparison after every key can fail falsely if the box reports Return's newline (or trailing whitespace) differently --> FIXED (21607734f8): each comparison leaves out trailing whitespace; a missing or doubled newline still fails on the next key, whose comparison includes it
+- [NIT] :32 - `after:` repeats the caller's text --> the helper's comment now says why (an empty box can read its placeholder)
+- [NIT] :61,91 - the contains() assertions are implied by the last wait
+- [NIT] plan - "(review iteration 1)" process residue --> removed in 21607734f8
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved):** 1 (the typing-speed WARNING; #10145 confirmed open with the evidence; the PR body will say this test no longer covers typing at speed)
-**Converged** — no new actionable findings.
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
