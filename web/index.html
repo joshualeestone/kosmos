@@ -76777,8 +76777,10 @@ function tskRow(t, at) {
          already ends its sentence (a stop, with or without a closing quote or bracket after it, or an ellipsis) or
          ends in a colon. */
       + (builtInputAgo !== null ? (t.builtNote && /(?:[.!?\u2026]["'\u201d\u2019)\]]*|:)$/.test(String(builtNoteRow)) ? '' : '.') + ' <span class="tsk-newinput">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + '.</span>' : '')
-      /* Review round 1: the person can take a mistaken mark off without closing the task. */
-      + ' <button type="button" class="tsk-unbuild' + (t.builtNote ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
+      /* Review round 1: the person can take a mistaken mark off without closing the task. kosmos#9945 review 5: after the
+         "New input" sentence, which is in Undo's own ink and weight, Undo starts its own line as it does after a note
+         (kosmos#8158), or it reads as that sentence's last word. */
+      + ' <button type="button" class="tsk-unbuild' + (t.builtNote || builtInputAgo !== null ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
   /* #8464 item 2: how many of the task's checks its agents have reported met (kosmos task check). Their word, not a
      verification, so it says "reported". Only once something is reported, and not on a closed row. */
   const checkCount = t.state === 'closed' || typeof tkCheckCount !== 'function' ? null : tkCheckCount(t);   // typeof: tests lift this function alone

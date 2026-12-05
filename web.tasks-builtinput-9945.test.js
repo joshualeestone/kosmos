@@ -53,7 +53,12 @@ test('with new input since the mark, the built sentence says so before Undo, in 
   assert.ok(line.indexOf('New input') < line.indexOf('<button'), 'the new words came after the Undo button');
   assert.ok(line.includes('<span class="tsk-newinput">New input 10 minutes ago.</span>'), 'the sentence is not in its own span: ' + line);
   assert.match(PAGE, /\.tsk-newinput \{ color: var\(--k-ink\); font-weight: 600; \}/, 'the span has no ink rule, so the row reads like an idle one');
-  assert.match(line, /New input 10 minutes ago\.<\/span> <button type="button" class="tsk-unbuild"/);
+  // Review 5: after the sentence, Undo starts its own line (the class a note already gives it, kosmos#8158), so it does not read as the sentence's last word.
+  assert.match(line, /New input 10 minutes ago\.<\/span> <button type="button" class="tsk-unbuild tsk-unbuild-own"/);
+  assert.match(builtLineOf(row({})), /<button type="button" class="tsk-unbuild" /, 'CONTROL: with no note and no new input, Undo stays inline');
+  assert.match(builtLineOf(row({ builtNote: 'done' })), /class="tsk-unbuild tsk-unbuild-own"/, 'CONTROL: a note alone still gives it');
+  assert.match(builtLineOf(row({ builtNote: 'done', builtInputAt: '2026-11-01T11:50:00Z' })), /class="tsk-unbuild tsk-unbuild-own"/);
+  assert.match(PAGE, /\.tsk-row \.tsk-unbuild-own \{ display: block;/, 'premise: the class is the one that starts Undo on its own line');
   assert.match(textOf(line), /^Marked built by .+ Undo$/, 'the line no longer ends with Undo (render-tasks-view-3559 expects it)');
 });
 
