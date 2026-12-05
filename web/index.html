@@ -29237,7 +29237,7 @@ async function tick() {
     settleWantAgent();
     /* kosmos#10009: the open project's member rows read the card this same poll paints the agent's page from, so they
        are repainted with it, not only on the projects poll's own timer. Same guards as that timer. */
-    if (typeof pjRepaintOnBoardPoll === 'function') pjRepaintOnBoardPoll();
+    if (typeof pjRepaintOnBoardPoll === 'function') { try { pjRepaintOnBoardPoll(); } catch (e) { console.warn('kosmos#10009: the project repaint on the board poll failed', e); } }   // never costs the rest of this poll
 
     // ⚠️ Keep the OPEN PANEL's staleness in step with the card's.
     //
@@ -74078,7 +74078,9 @@ function pjSaidWords(text) {
 /* `redHere` (#5692) says whether a member's row is drawn red: callers pass the row builder itself, so the block names
    exactly the red rows the page draws. Without it, only the counted members are listed. */
 function pjNeedsNotice(roster, redHere) {
-  const all = (roster || []).filter(Boolean);
+  /* kosmos#10009: the members as their rows read them (the one state laid over; typeof: tests lift this alone), so
+     the notice's wording and who it lists follow the rows, in both boxes that paint it. */
+  const all = (roster || []).filter(Boolean).map((m) => (typeof memberWithOneState === 'function' ? memberWithOneState(m) : m));
   const rows = all.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
   // #6341: a member the engine marked quiet (paused project, out of usage, an idle room, dismissed) is not listed again here.
   const also = typeof redHere === 'function' ? all.filter((m) => !m.needsYouHere && !m.needsYouQuiet && m.present === true && redHere(m)) : [];
@@ -74193,13 +74195,21 @@ function agentStateOf(card) {
 function boardCardOf(sessionName) {
   return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
 }
-/* A member row with the one state laid over the projects poll's own fields (membership, tie, role and the rest stay). */
+/* A member row with the one state laid over the projects poll's own fields (membership, tie, role and the rest stay).
+   Once per row (oneState): the roster is laid over before the needs-you notice reads it, and pjMember lays it again.
+   Review 1: the project-only flags (needsYouHere, the project's red; needsYouQuiet, #6341's calm) come from the
+   projects poll, so they are kept only while that poll read the same state the board poll does; out of step, the row
+   is not drawn red on them (it turns red on the next projects poll that agrees, within five seconds). And a window
+   Kosmos cannot tie to the agent is never drawn red or listed as needing the person here: Kosmos does not type into
+   it (the row carries the "Not linked to Kosmos" flag, as the agent's own page carries its sentence). */
 function memberWithOneState(m) {
-  const one = m && typeof m === 'object' ? agentStateOf(boardCardOf(m.sessionName)) : null;
+  if (!m || typeof m !== 'object' || m.oneState === true) return m;
+  const one = agentStateOf(boardCardOf(m.sessionName));
   if (!one) return m;
-  const over = {};
-  for (const k of ONE_STATE_FIELDS) over[k] = k in one ? one[k] : undefined;
+  const over = { oneState: true };
+  for (const k of ONE_STATE_FIELDS) if (k in one) over[k] = one[k];
   over.restartFailed = !!(one.disruption && one.disruption.failed === true);
+  if (one.isNamedOurs === false || m.state !== one.state) { over.needsYouHere = null; over.needsYouQuiet = true; }
   return Object.assign({}, m, over);
 }
 function memberDotClass(row) {
@@ -74308,8 +74318,9 @@ function pjMember(m, suppressTold, withMinus, hideState) {
      homepage's "red covers ONE state, the rest stay neutral" rule. Gated on the
      member being present -- an unseen member says why (its dashed border + its
      reason line), not a state colour. The CSS scopes these to #pj-one-agents. */
-  /* kosmos#10009: and a member the board poll reads as stopped is that, as on its own page, not a member we cannot see. */
-  const present = m.present || m.state === 'restarting' || m.state === 'stopped';
+  /* kosmos#10009: and a member the board poll has a card for (stopped, waiting on trust, unreadable) reads what that card
+     says, as on its own page, not "we cannot see this agent": only the projects poll's roster lacked it. */
+  const present = m.present || m.state === 'restarting' || (typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName));
   const stClass = present
     // 'quiet' (#6341) has no class on purpose: a quieted member keeps the neutral surface, never red.
     ? ({ working: ' pjm-working', attn: ' pjm-attn', idle: ' pjm-idle' }[rowSt] || '')
@@ -74326,9 +74337,9 @@ function pjMember(m, suppressTold, withMinus, hideState) {
      excepted) or a stopped pill, hollow for an unknown one, green otherwise. A member the board cannot see keeps its "?" badge instead. */
   const boardCard = typeof LAST !== 'undefined' && Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === m.sessionName) : null;
   const memRing = boardCard ? lrowRing(boardCard) : '';
-  /* The dot's STATE is the member projection's (liveM), the same read the row's wash and warning
-     use: it carries the tie gate (a pane merely holding this agent's name reads `unknown`), which
-     the raw board card does not. Only `running` comes from the board card. */
+  /* The dot's STATE is the row's (liveM), the same read the row's wash and warning use. Since kosmos#10009 that is
+     the board card's state (memberWithOneState), as on the agent's own page; an untied window keeps its screen's
+     state, carries the "Not linked to Kosmos" flag, and is never drawn red here. Only `running` is taken separately. */
   const dotRow = boardCard ? Object.assign({}, boardCard, { state: liveM.state }) : liveM;
   const dotCls = present ? memberDotClass(dotRow) : '';
   const face = m.hasAvatar
@@ -74362,6 +74373,7 @@ function pjMember(m, suppressTold, withMinus, hideState) {
     + (swFace || face)
     + '<span class="pj-member-b">'
     + '<b>' + esc(m.name) + '</b>'
+    + (typeof untiedFlagHtml === 'function' ? untiedFlagHtml(m) : '')   // kosmos#10009: the agent page's own flag (#8719)
     /* 🔑 THE ROLE, UNDER THE NAME (Josh, 2026-08-21): *"put the title of the
        person really small underneath them on the project members list inside of
        a project so I can quickly reference and see what each agent's role is"*.

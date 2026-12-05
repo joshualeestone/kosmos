@@ -1,16 +1,19 @@
 'use strict';
-// Browser-check-surface: pj-one-agents pj-member-st d-state
+// Browser-check-surface: pj-one-agents pj-member-st d-state pj-one-notice
 
 /**
  * kosmos#10009: an agent's own page and a project's member row show the same state at the same moment, because both
- * read it once, through agentStateOf, off the same board poll (LAST). Driven on the real page, no board: one board
- * reading (LAST) and one projects reading (the member rows) are set, then the agent page's pill (paintDetailState)
- * and the member row (pjMember, both its forms: the project column's state word and the Settings list's label) are
- * painted, and their words and their state class are compared, agent by agent.
+ * read it once, through agentStateOf, off the same board poll (LAST). Driven on the real page, no board, through the
+ * poll's own path: a project is opened, one board reading (LAST) and an OLDER projects reading (the project's members,
+ * set to disagree) are in place, the board poll's repaint (pjRepaintOnBoardPoll) paints the real #pj-one-agents, and
+ * each agent's page pill (paintDetailState) is painted from the same card. Words and state classes are compared.
  *
- * The projects reading is set to DISAGREE on purpose (an older poll's state, and without the fields that name a state
- * exactly), so an equal pair proves the row did not read it. CONTROL: the same check against the page from before
- * #10009 finds at least one pair apart (run it with PAGE_FILE pointing at an older web/index.html).
+ * Also, from review 1: a window Kosmos cannot tie to the agent shows its screen's state with the "Not linked to
+ * Kosmos" flag and is never drawn red or listed as needing the person; a projects reading out of step does not draw a
+ * row red; an agent the board has a card for but the projects roster does not reads that card, not "cannot see".
+ *
+ * CONTROL: the same check against the page from before #10009 finds agents apart (PAGE_FILE=<older web/index.html>
+ * EXPECT_APART=1; that page has no pjRepaintOnBoardPoll, so it paints the project the way its own timer does).
  *
  *   HEADED=0 NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-onestate-10009.js
  */
@@ -21,7 +24,7 @@ catch { console.log('render-onestate-10009: playwright is not on NODE_PATH - SKI
 
 const FILE = process.env.PAGE_FILE || nodePath.join(__dirname, '..', '..', 'web', 'index.html');
 const PAGE = require('node:url').pathToFileURL(FILE).href;
-const EXPECT_APART = process.env.EXPECT_APART === '1';   // the control run against an older page
+const EXPECT_APART = process.env.EXPECT_APART === '1';
 const fails = [];
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
 
@@ -35,49 +38,79 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     window.fetch = async () => new Response('{"agents":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
   });
   await page.goto(PAGE);
-  const rows = await page.evaluate(() => {
-    const base = (n, more) => Object.assign({ sessionName: n, name: n[0].toUpperCase() + n.slice(1), nameDerived: true, isNamedOurs: true, running: true, present: true }, more);
+  const got = await page.evaluate(() => {
+    const now = Date.now();
+    const base = (n, more) => Object.assign({ sessionName: n, name: n[0].toUpperCase() + n.slice(1), nameDerived: true, isNamedOurs: true, running: true }, more);
     /* The board poll: one card per agent, each a state the two views used to tell differently. */
     const cards = [
       base('wanda', { state: 'working' }),
-      base('vinny', { state: 'idle', deliveryStall: { since: Date.now() - 600000, count: 2 } }),
+      base('vinny', { state: 'idle', deliveryStall: { since: now - 600000, count: 2 } }),
       base('ursa', { state: 'idle', neverTurned: true }),
-      base('tobin', { state: 'auth_failed', isNamedOurs: false }),
-      base('sable', { state: 'stopped', running: false, present: false }),
-      base('remy', { state: 'restarting', disruption: { cause: 'model', at: Date.now() - 5000 } }),
-      base('quill', { state: 'working' }),
+      base('tobin', { state: 'needs_you', isNamedOurs: false }),            // an untied window asking something
+      base('sable', { state: 'stopped', running: false }),                   // not on the projects roster
+      base('remy', { state: 'restarting', disruption: { cause: 'model', at: now - 5000 } }),
+      base('quill', { state: 'working' }),                                   // a reply landed after this sample
+      base('pip', { state: 'needs_trust', running: false }),                 // not on the projects roster
+      base('oona', { state: 'working' }),                                    // just answered: the projects poll still says needs_you
     ];
-    /* The projects poll, an older reading: every member idle, tied, without the exact fields. */
-    const members = cards.map((c) => ({ sessionName: c.sessionName, name: c.name, nameDerived: true, present: c.sessionName !== 'sable', tied: c.sessionName !== 'tobin', state: c.sessionName === 'tobin' ? 'unknown' : 'idle' }));
+    /* The projects poll, an older reading. */
+    const proj = {
+      wanda: { state: 'idle' }, vinny: { state: 'idle' }, ursa: { state: 'idle' }, tobin: { state: 'unknown', tied: false },
+      sable: { present: false, state: 'unknown' }, remy: { state: 'idle' }, quill: { state: 'idle' }, pip: { present: false, state: 'unknown' },
+      oona: { state: 'needs_you', needsYouHere: 'error' },
+    };
+    const members = cards.map((c) => Object.assign({ sessionName: c.sessionName, name: c.name, nameDerived: true, present: true, tied: true }, proj[c.sessionName]));
     LAST = cards;
-    /* quill: a reply landed after this working sample, so the page reads it idle (workingSampleIsStale), both views. */
-    LAST_AT = Date.now() - 10000;
-    DM_SPOKE_AT.set('quill', { learnedAt: Date.now() });
+    LAST_AT = now - 10000;
+    DM_SPOKE_AT.set('quill', { learnedAt: now });
+    PROJECTS = [{ id: 'p10009', name: 'Ten', agents: members }];
+    PJ_CURRENT = 'p10009';
+    const panel = document.getElementById('panel-projects');
+    if (panel) panel.hidden = false;
+    for (let n = document.getElementById('pj-one-agents'); n; n = n.parentElement) { n.removeAttribute('hidden'); if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }
+    const add = document.getElementById('pj-add-view'); if (add) add.hidden = true;
+    const conf = document.getElementById('pj-one-confirm'); if (conf) conf.hidden = true;
+    const viaPoll = typeof pjRepaintOnBoardPoll === 'function';
+    if (viaPoll) pjRepaintOnBoardPoll(); else paintOneProject();
+    const list = document.getElementById('pj-one-agents');
+    const notice = (document.getElementById('pj-one-notice') || {}).textContent || '';
     const out = [];
-    for (let i = 0; i < cards.length; i++) {
-      paintDetailState(cards[i]);
+    for (const c of cards) {
+      paintDetailState(c);
       const pill = document.getElementById('d-state');
       const dmWord = pill.querySelector('b') ? pill.querySelector('b').textContent : '';
       const dmSt = (/\bst-([a-z_-]+)/.exec(pill.className) || [])[1] || '';
-      const box = document.createElement('div');
-      box.innerHTML = pjMember(members[i], true, false, true);   // the project column: its state word (new look)
-      const st = box.querySelector('.pj-member-st');
-      const list = document.createElement('div');
-      list.innerHTML = pjMember(members[i], true, false, false);   // the Settings list: its label
-      const small = list.querySelector('small');
-      out.push({ who: cards[i].sessionName, dmWord, dmSt, colWord: st ? st.textContent : null, colSt: st ? st.dataset.st : null, listWord: small ? small.textContent : null });
+      const row = list.querySelector('.pj-member[data-agent="' + c.sessionName + '"]');
+      const st = row && row.querySelector('.pj-member-st');
+      out.push({
+        who: c.sessionName, dmWord, dmSt, colWord: st ? st.textContent : null, colSt: st ? st.dataset.st : null,
+        red: !!(row && /\bpjm-attn\b/.test(row.className)), unseen: !!(row && row.classList.contains('unseen')),
+        flag: !!(row && row.querySelector('.auntied')), inNotice: notice.indexOf(c.name) > -1,
+      });
     }
-    return out;
+    /* The board poll itself (tick, every five seconds) is what calls the repaint: the "same moment" half. */
+    const tickCalls = typeof tick === 'function' && /pjRepaintOnBoardPoll\(\)/.test(String(tick));
+    return { viaPoll, tickCalls, out };
   });
   let apart = 0;
-  for (const r of rows) {
-    const same = r.colWord === r.dmWord && r.colSt === r.dmSt && r.listWord !== null && r.listWord.startsWith(r.dmWord);
+  for (const r of got.out) {
+    const same = r.colWord === r.dmWord && r.colSt === r.dmSt;
     if (!same) apart++;
-    if (!EXPECT_APART) say(same, r.who + ': the project row and the agent page say the same', JSON.stringify(r));
-    else console.log((same ? 'same  ' : 'APART ') + r.who + '  ' + JSON.stringify(r));
+    if (EXPECT_APART) { console.log((same ? 'same  ' : 'APART ') + r.who + '  ' + JSON.stringify(r)); continue; }
+    say(same, r.who + ': the project row and the agent page say the same', JSON.stringify(r));
   }
-  if (EXPECT_APART) say(apart > 0, 'CONTROL: the page before #10009 shows at least one agent differently in the two views', apart + ' apart');
-  say(rows.length === 7, 'every agent was painted in both views', String(rows.length));
+  if (EXPECT_APART) {
+    say(apart > 0, 'CONTROL: the page before #10009 shows agents differently in the two views', apart + ' apart');
+  } else {
+    const by = Object.fromEntries(got.out.map((r) => [r.who, r]));
+    say(got.viaPoll, 'the rows were painted by the board poll\'s own repaint (pjRepaintOnBoardPoll)');
+    say(got.tickCalls, 'the board poll (tick) calls that repaint, so the rows move with the agent page, not five seconds apart');
+    say(by.tobin.flag && !by.tobin.red && !by.tobin.inNotice, 'tobin (an untied window asking): flagged "Not linked to Kosmos", not red, not in the needs-you notice', JSON.stringify(by.tobin));
+    say(!by.sable.unseen && !by.pip.unseen, 'sable and pip (cards the projects roster lacks) read their cards, not "cannot see"', JSON.stringify([by.sable.unseen, by.pip.unseen]));
+    say(!by.oona.red, 'oona (the projects poll still says needs_you; the board says working): the row is not red on the stale flag', JSON.stringify(by.oona));
+    say(!by.wanda.flag, 'CONTROL: a tied agent carries no "Not linked" flag');
+  }
+  say(got.out.length === 9, 'every agent was painted in both views', String(got.out.length));
   say(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
   console.log(fails.length ? 'FAILED: ' + fails.length : 'ALL PASS');
