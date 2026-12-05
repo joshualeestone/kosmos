@@ -461,7 +461,10 @@ test('kosmos#9942 (PigeonPete round 4): every folder setting the board honours i
   // Round 5: the engine's own name wins over the vendor's, so a real folder behind it is flagged even with the vendor's inside.
   const both = roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: outside, CODEX_HOME: path.join(dir, 'home', 'c') });
   assert.ok(both.flagged.some((x) => x.key === 'set:AGENT_WORKFORCE_CODEX_HOME'), 'AGENT_WORKFORCE_CODEX_HOME was not the one judged');
-  assert.ok(!roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: path.join(dir, 'home', 'c'), CODEX_HOME: outside }).flagged.some((x) => x.key.startsWith('set:')), 'CONTROL: the losing vendor name was judged');
+  // Round 6: the vendor's name is judged too, even behind the engine's: a codex the board starts reads CODEX_HOME itself.
+  const vendor = roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: path.join(dir, 'home', 'c'), CODEX_HOME: outside });
+  assert.deepEqual(vendor.flagged.filter((x) => x.key.startsWith('set:')).map((x) => x.key), ['set:CODEX_HOME'], 'a real CODEX_HOME behind the engine\'s name passed');
+  assert.ok(!roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: path.join(dir, 'home', 'c'), CODEX_HOME: path.join(dir, 'home', 'd') }).flagged.some((x) => x.key.startsWith('set:')), 'CONTROL: two sandbox names flagged');
   const scan = roots.report({ ...sb, AGENT_WORKFORCE_SCAN_ROOTS: [path.join(dir, 'home', 'a'), outside].join(WIN ? ';' : ':') });
   assert.deepEqual(scan.flagged.filter((x) => x.key.startsWith('set:')).map((x) => x.key), ['set:AGENT_WORKFORCE_SCAN_ROOTS#2'], 'each scan root is judged on its own');
 });
@@ -483,4 +486,42 @@ test('kosmos#9942 (PigeonPete round 4): the real tmux on PATH is the real server
   assert.equal(r.tmux.verdict, 'real', JSON.stringify(r.tmux));
   assert.match(r.tmux.why, /runningas/);
   assert.equal(roots.report(sandboxEnv(dir)).tmux.verdict, 'isolated', 'CONTROL: with its own socket folder it is its own server');
+});
+
+test('kosmos#9942 (PigeonPete round 6): a sandbox folder set at, around or inside the real install trusts nothing under it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const prof = roots.accountProfile();
+  const sb = sandboxEnv(dir);
+  const real = (extra) => roots.report({ ...sb, ...extra }, 'linux');
+  // The launch folder at the real home, with the real Claude and GitHub folders: every one is flagged, and so is the folder.
+  const atHome = real({ AGENT_WORKFORCE_LAUNCH: prof, CLAUDE_CONFIG_DIR: path.join(prof, '.claude'), GH_CONFIG_DIR: path.join(prof, '.config', 'gh') });
+  for (const k of ['own:AGENT_WORKFORCE_LAUNCH', 'board-claude', 'set:GH_CONFIG_DIR']) assert.ok(atHome.flagged.some((x) => x.key === k), k + ' passed: ' + JSON.stringify(atHome.flagged.map((x) => x.key)));
+  assert.equal(roots.exitCodeOf(atHome), 1);
+  // The data folder at /, around everything.
+  assert.ok(real({ AGENT_WORKFORCE_DATA: '/' }).flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_DATA'), 'a sandbox at / passed');
+  // tmux's default socket folder /tmp, even as a sandbox folder, is the person's real server.
+  const tmp = roots.report({ ...sandboxNoSock(dir), AGENT_WORKFORCE_DATA: '/tmp', TMUX_TMPDIR: '/tmp' });
+  assert.notEqual(tmp.tmux && tmp.tmux.verdict, 'isolated', 'TMUX_TMPDIR=/tmp read as a socket folder of its own');
+  // Inside a product folder (not around the home): only the product-folder check sees it.
+  const realData = roots.rootsFor(roots.withoutSandbox(base), 'linux', prof).find((x) => x.key === 'data').value;
+  const inData = real({ AGENT_WORKFORCE_LAUNCH: path.join(realData, 'zz-9942-sb') });
+  assert.ok(inData.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'a sandbox folder inside the real data folder was trusted');
+  // The profile check on its own, as when no product folder could be resolved: the home, and around it, are never own.
+  const none = { profile: prof, real: [] };
+  assert.equal(roots.trustedOwn(prof, none, process.platform), false, 'the home itself was trusted');
+  assert.equal(roots.trustedOwn(path.dirname(prof), none, process.platform), false, 'a folder around the home was trusted');
+  assert.equal(roots.trustedOwn(dir, none, process.platform), true, 'CONTROL: a temp folder was distrusted');
+  // CONTROL: the sandbox's own folders are trusted, and a full Linux sandbox reads Isolated on any host.
+  const clean = real({});
+  assert.deepEqual(clean.flagged.filter((x) => x.key.startsWith('own:')), [], 'CONTROL: a sandbox under a temp folder was distrusted');
+  const keep = roots.report({ ...sb, AGENT_WORKFORCE_LAUNCH: path.join(prof, 'zz-9942-sandbox-launch') }, 'linux');
+  assert.ok(!keep.flagged.some((x) => x.key === 'own:AGENT_WORKFORCE_LAUNCH'), 'CONTROL: a new folder inside the home (not a product folder) was distrusted');
+});
+
+test('kosmos#9942 (PigeonPete round 6): a full Linux sandbox reads Isolated, exit 0, on any host (the one platform where it can)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const r = roots.report(sandboxEnv(dir), 'linux');
+  assert.equal(roots.exitCodeOf(r), 0, JSON.stringify({ flagged: r.flagged, unknown: r.unknown }));
+  const out = []; roots.print(r, (l) => out.push(l));
+  assert.match(out[out.length - 1], /^Isolated/);
 });
