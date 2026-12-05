@@ -20801,7 +20801,9 @@ window.kosmosMeasureScrollbarWidth();
            newest version once a night (engine/cloudnightly.js) unless this switch is off, so there it is the off switch. -->
       <div class="setrow" id="auto-row" style="margin-top:12px;" data-win-hide data-linux-hide-unless-cloud>
         <div><b>Update Kosmos automatically</b>
-          <p class="dhint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default. New versions install themselves, which takes a few seconds and reloads this board. Agents keep running throughout.</p></div>
+          <p class="dhint" id="auto-hint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default. New versions install themselves, which takes a few seconds and reloads this board. Agents keep running throughout.</p>
+          <!-- kosmos#10026: on a board that does not update its install, the sentence above is false, so this one takes its place. -->
+          <p class="dhint" id="auto-held" style="margin:2px 0 0;" hidden></p></div>
         <button class="toggle" id="auto-toggle" role="switch" aria-label="Update Kosmos automatically" hidden><i></i></button>
       </div>
       <p class="dhint" id="auto-msg" role="status" style="margin:8px 0 0;" data-win-hide data-linux-hide-unless-cloud></p>
@@ -40663,6 +40665,11 @@ function autoPaint(r) {
   // Same three states as the switch above it, and the same reason (#229).
   const unread = !r;
   paintSwitch('auto-toggle', unread ? null : r.on === true);
+  /* kosmos#10026: a board that does not update its install says so (heldHere, the board's own sentence) in place of
+     "New versions install themselves". The switch stays, shown as saved. An unread setting keeps the usual caption. */
+  const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';
+  const autoHint = document.getElementById('auto-hint'), autoHeld = document.getElementById('auto-held');
+  if (autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }
   document.getElementById('auto-msg').textContent = unread
     ? 'We could not read this setting just now.'
     : (r.ok === false

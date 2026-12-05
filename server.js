@@ -1979,6 +1979,15 @@ function connectionsHeld() {
 }
 
 const autoupdate = require('./engine/autoupdate');
+/* kosmos#10026: the saved switch, plus heldHere (a sentence) on a board that does not update its install, where the
+   switch has no effect. One fact from the board, read by the page and the iPhone app alike. A failed owner read says
+   nothing rather than failing the setting's own answer. */
+function autoupdateAnswer() {
+  const r = autoupdate.read();
+  let held = null;
+  try { held = require('./engine/update').autoHeldHere(); } catch { held = null; }
+  return held ? { ...r, heldHere: held } : r;
+}
 const instructions = require('./engine/instructions');
 const instructionadds = require('./engine/instructionadds'); // #5293: an agent proposes an addition, the person applies it
 const personalinstr = require('./engine/personalinstr'); // #4446: a personal instructions file the agent's CLI also loads
@@ -25129,7 +25138,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/autoupdate' && (req.method === 'GET' || req.method === 'HEAD')) {
-    try { sendJson(res, 200, autoupdate.read()); }
+    try { sendJson(res, 200, autoupdateAnswer()); }
     catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
     return;
   }
@@ -25141,7 +25150,7 @@ const server = http.createServer(async (req, res) => {
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const saved = autoupdate.write({ on: body.on });
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
-        sendJson(res, 200, autoupdate.read());
+        sendJson(res, 200, autoupdateAnswer());
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
     return;
