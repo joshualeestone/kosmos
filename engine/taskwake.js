@@ -664,8 +664,9 @@ function tellableCard(c) {
 
 /**
  * One telling pass, repeatdue.sweep's delivery loop gate for gate (copied, as repeatdue copies missedtell's, because
- * each loop's tuning belongs to its own case), except its first gate: [tellableCard], not the idle test alone. `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen,
- * idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
+ * each loop's tuning belongs to its own case), except its first gate: [tellableCard], not the idle test alone.
+ * `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items,
+ * recentTyped }. Never throws.
  */
 function sweep(o) {
   const results = [];

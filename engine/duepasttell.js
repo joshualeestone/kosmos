@@ -21,9 +21,10 @@
  * A holder off the project is not spent: it is told once it is back, as a wake is (taskwake.js).
  *
  * The delivery loop is taskwake.sweep's, gate for gate (idle and settled, one line per agent per minute, the Agent
- * Communication limit, a busy or held delivery spends no try, a throw counts as reached), except that taskwake also
- * tells a card blocked by its agent's own report at its prompt (taskwake.tellableCard); this loop asks for idle only. It is copied, as taskwake
- * copies repeatdue and repeatdue copies missedtell, because each loop's tuning belongs to its own case.
+ * Communication limit, a busy or held delivery spends no try, a throw counts as reached). It is copied, as taskwake
+ * copies repeatdue and repeatdue copies missedtell, because each loop's tuning belongs to its own case. One difference
+ * since: taskwake also tells a card blocked by its agent's own report at its prompt (taskwake.tellableCard); this loop
+ * asks for idle only.
  */
 const { dayPassed, localStamp } = require('./localstamp');
 
@@ -123,8 +124,9 @@ function markTold(item, who, outcome, now = Date.now()) {
 }
 
 /**
- * One telling pass, taskwake.sweep's delivery loop gate for gate, idle cards only (not taskwake.tellableCard). `o`: { projects, roster, now, allowed, limit, sent,
- * book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items, recentTyped, textOf (engine/repeatendtell.js's line) }. Never throws.
+ * One telling pass, taskwake.sweep's delivery loop gate for gate, idle cards only (not taskwake.tellableCard).
+ * `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items,
+ * recentTyped, textOf (engine/repeatendtell.js's line) }. Never throws.
  */
 function sweep(o) {
   const results = [];
