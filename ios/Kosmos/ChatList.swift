@@ -54,7 +54,7 @@ struct ChatList: UIViewRepresentable {
     // puts the keyboard away in a short room too (a collection view whose content fits takes no drag otherwise).
     var bouncesWhenShort: Bool = false
     #if DEBUG
-    static var made = 0   // kosmos#9644: how many lists were made, for the mark above (Debug only)
+    static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
     #endif
 
     // How close to the end still counts as at the newest message after the person's own scroll.
