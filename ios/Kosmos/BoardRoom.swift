@@ -1563,7 +1563,7 @@ extension Board {
             switch (add, t) {
             case (true, .told), (true, .notTried): return addedMemberLine(name)   // review 3: the room's own add line; the board says nothing more
             case (true, .toldInSession):
-                return "Added \(name) and told them in their session. Their instructions do not list this project, so they will not remember it after a restart."
+                return "Added \(name) and told them in their session. Their instructions do not list this project, so they may not remember it after a restart."
             case (true, .couldNot(let why)):
                 return "Added \(name), but we could not update them, so they may not know about this project yet." + (why.map { " " + sentence($0) } ?? "")
             case (false, .couldNot(let why)), (false, .toldInSession(let why)):   // the file may still name it, told or not

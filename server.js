@@ -8334,7 +8334,7 @@ function joinFailure(joined, outcome, msg, notDone) {
 async function sayJoinedForTask(id, name, roster) {
   try {
     const project = projects.get(id, roster);
-    if (project) await projects.speakOfMembershipAsync(name, project, 'joined', roster);
+    if (project) await projects.speakOfMembershipAsync(name, project, 'joined', roster, { told: ((project.agents || []).find((a) => a && a.sessionName === name) || {}).told });   // #10066: the task's tell stored it
   } catch { /* the membership stands; the line is a courtesy */ }
 }
 /* kosmos#8501: the non-member refusal, with the one step that fixes it when the name is an agent this board runs. Not
