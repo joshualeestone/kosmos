@@ -10212,12 +10212,13 @@ const server = http.createServer(async (req, res) => {
       /* #4025: null when the person switched the icon count off in Settings; the apps clear the badge on null. */
       let badgeSettings;
       try { badgeSettings = store.readSettings(); } catch { badgeSettings = {}; }
-      // kosmos#10146: repeating tasks in Needs Your Decision for a missed run (the Tasks route's rule), on the icon too.
+      /* kosmos#10146: repeating tasks in Needs Your Decision for a missed run (the Tasks route's rule), on the icon too,
+         less those whose holder the needs-you count already carries (review 1): the same `asking` as heldForYou below. */
       try {
-        const at = Date.now();
+        const asking = new Map(rows.filter((r) => r && r.sessionName && needsPerson(r)).map((r) => [r.sessionName, r.state === STATE.NEEDS_YOU ? r.stateProject : '*']));
         let downsAt = [];
-        try { downsAt = require('./engine/boardup').downs(at); } catch { downsAt = []; }
-        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt);
+        try { downsAt = require('./engine/boardup').downs(Date.now()); } catch { downsAt = []; }
+        counts.missedForYou = require('./engine/missedtell').missedForPersonCount(projectList, Date.now(), downsAt, asking);
       } catch { counts.missedForYou = 0; }
       // kosmos#7788 review 5: tasks an agent held for the person are in Needs Your Decision with no agent asking.
       // Review 6: less those whose holder the needs-you count already carries (the same needsPerson rule).

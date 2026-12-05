@@ -92,26 +92,34 @@ function personReviewMissed(t, now = Date.now()) {
    Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
    have covered that run, and the agent may never notice, so it waits on the person, in Needs Your Decision, until it
    runs again: one item per task however many runs a long sleep missed. A miss while Kosmos was running is left to the
-   owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. */
+   owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
+   never a task that repeats every few minutes: a short sleep (boardup keeps any gap over three minutes) misses one of
+   its runs, which the owner's nudge has run again within minutes, so the person would only see a flash of red. */
 function unreviewedMissedDown(t, now = Date.now(), downs = []) {
-  if (!t || !t.repeat || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
-  if (!taskrepeat.missedRuns(t, now)) return false;
-  return taskrepeat.missedWhileDown(t, now, downs).count >= 1;
+  // Review 1 (cost): the down times first, which answers at once on a board that has not been off; then the count.
+  if (taskrepeat.missedWhileDown(t, now, downs).count < 1) return false;
+  return !!taskrepeat.missedRuns(t, now);
 }
 
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
    for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
-   reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here. No
-   agent's needs-you carries such a task, so it is never counted twice. */
-function missedForPersonCount(projectList, now = Date.now(), downs = []) {
+   reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here.
+   Review 1: only a task someone is on, as tasks.taskState reads `decision` only then (a task nobody is on is
+   `scheduled` and never runs, so it would stay on the icon with no row to find); and, as heldForPersonCount, not a task
+   whose open holder the needs-you count already carries (`asking`: session name -> the project its question is about,
+   or '*'). */
+function missedForPersonCount(projectList, now = Date.now(), downs = [], asking = new Map()) {
   const projects = require('./projects');
   const tasks = require('./tasks');
+  const counted = asking instanceof Map ? asking : new Map();
   let n = 0;
   for (const p of Array.isArray(projectList) ? projectList : []) {
     if (!p || p.archived === true || projects.isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
-      if (!t || !t.repeat || tasks.progressOf(t).closed) continue;
+      if (!t || !t.repeat || tasks.progressOf(t).closed || tasks.whoOf(t).length === 0) continue;
+      if (tasks.partsOf(t).some((x) => x && x.who && !x.closedAt && (counted.get(x.who) === '*' || counted.get(x.who) === p.id))) continue;
       if (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs)) n += 1;
     }
   }
