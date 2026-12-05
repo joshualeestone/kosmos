@@ -162,7 +162,7 @@ async function boardFor(a, ptr) {
    that every such seed shared. The gate retires that computer at once, and the coordinator holds a retired name a day
    against any OTHER account (RETIRED_NAME_GRACE_SECS) while giving it back at once to its own. So a second seed's
    run of the same build within a day was refused "409: that name is taken" (measured 12-04: two seeds two hours
-   apart). Six hex characters of the seed's own hash make the name per build and per seed: two seeds never
+   apart). Six hex characters of the seed's own hash make the name per build and per seed: two seeds in practice never
    meet, and one seed rerunning a build takes its own retired name back. Lowercase hex and a hyphen, 21 characters,
    inside the coordinator's 3 to 32 name rule. Case and spaces in the seed do not change it. The sha is lowercase hex
    already (pointerFields refuses anything else). The day-long hold and the owner's at-once return are the
@@ -313,7 +313,7 @@ async function finish(a) {
   const forgot = steps.find((s) => s.id === 'forget');
   if (certRateLimited && forgot && forgot.result === 'pass') {
     try { fs.rmSync(progressPath(ptr.sha256), { force: true }); } catch { /* best effort */ }   // the attempt is over
-    setup('register was refused by the certificate authority\'s limit for this seed\'s address, which says nothing about the build: nothing recorded (it clears on its own within a week; another seed carries on now). ' + certRateLimited);
+    setup('register was refused by a certificate authority limit, which says nothing about the build: nothing recorded. It is either this name\'s limit (another seed carries on now) or the whole domain\'s, shared by every seed and by real new computers (another seed would be refused too); this tool cannot tell which. Both clear on their own within a week. ' + certRateLimited);
   }
   return finishRecord(ptr, identity, seed, placement, steps, kind);
 }

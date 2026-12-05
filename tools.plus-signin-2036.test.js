@@ -556,7 +556,8 @@ test('#9018: a register the certificate authority rate-limits is setup (nothing 
   try {
     const r = await both(b, e, ptr, ['--code', '123456', '--placement', 'INBOX']);
     assert.strictEqual(r.code, 2, r.out);
-    assert.match(r.out, /certificate authority's limit for this seed's address, which says nothing about the build/);
+    assert.match(r.out, /certificate authority limit, which says nothing about the build/);
+    assert.match(r.out, /this tool cannot tell which/, 'kosmos#9993 review 2: the domain-wide limit is not sent to another seed as if it would pass');
     assert.ok(b.calls.some((c) => c.url === '/api/remote/forget'), 'the forget did not run');
     assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
     assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
@@ -602,9 +603,11 @@ test('kosmos#9993: a seed with no address gets a throwaway name per build AND pe
   assert.notStrictEqual(throwawayName(SHA, 'other+kosmos@example.com'), a, 'two seeds of one build share a name');
   assert.strictEqual(throwawayName(SHA, '  Seed+Kosmos@Example.COM '), a, 'case or spaces in the seed changed its name');
   assert.notStrictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'two builds of one seed share a name');
-  // The coordinator's name rule (valid_name): 3 to 32 of lowercase letters, digits and hyphens.
-  for (const s of ['seed+kosmos@example.com', 'x@y', 'A.Very.Long+Tag.Name@some-long-domain.example.com']) {
-    const n = throwawayName(SHA, s);
+  // The coordinator's name rule (valid_name): 3 to 32 of lowercase letters, digits and hyphens. The length is fixed by
+  // construction (21); what could break the rule is a character, so these shas use every hex digit.
+  for (const [sha, s] of [['0123456789abcdef'.repeat(4), 'seed+kosmos@example.com'], ['fedcba9876543210'.repeat(4), 'x@y'],
+    [SHA, 'A.Very.Long+Tag.Name@some-long-domain.example.com']]) {
+    const n = throwawayName(sha, s);
     assert.match(n, /^[a-z0-9-]{3,32}$/, n + ' breaks the coordinator name rule');
   }
 });

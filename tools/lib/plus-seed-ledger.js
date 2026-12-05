@@ -16,8 +16,9 @@
  * seed are not seen by each other, nor are two runs that pick at the same moment (each may take the same seed).
  * ⚠️ It counts by SEED, which is right only for a seed that owns its Kosmos+ address (the certificate is for that
  * address). A seed with no address registers as kseed-<sha8>-<seed6>, a name per build and per seed (kosmos#9993), so
- * each such run gets a certificate for a new name: it spends the shared weekly budget for the whole domain, which this
- * ledger does not count. Prefer seeds that own an address.
+ * each new build or new seed gets a certificate for a new name (one seed rerunning one build reuses its own): it
+ * spends the shared weekly budget for the whole domain, which this ledger does not count. Prefer seeds that own an
+ * address.
  *
  *   node tools/lib/plus-seed-ledger.js pick <ledger> <seed>...   prints the seed to use, or exits 3 with the reason
  *   node tools/lib/plus-seed-ledger.js record <ledger> <seed>     appends a row for now
