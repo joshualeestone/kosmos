@@ -539,7 +539,7 @@ SHA_B="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$Sb2/dist/latest-staging.js
 Sba="$(make_site)"; bash "$PUBLISH" "$Sba" >/dev/null 2>&1
 ALOG="$T/render-auto.log"; MARK="$T/render-mark"; rm -f "$ALOG" "$MARK"
 out="$(RENDER_AUTO_LOG="$ALOG" RENDER_MARK="$MARK" RENDER_AUTO_RECORDS=1 RENDER_AUTO_RC_WANT=0 KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sba" 2>&1)"; rc=$?
-[ "$rc" = 0 ] && [ "$(wc -l < "$ALOG" 2>/dev/null | tr -d ' ')" = 1 ] && grep -q 'promote-channel-staging' "$ALOG" \
+[ "$rc" = 0 ] && [ "$(wc -l < "$ALOG" 2>/dev/null | tr -d ' ')" = 1 ] && grep -q "promote-channel-staging.* --tarball $Sba/dist/" "$ALOG" \
   && has "$out" "running it now" && has "$out" "board-renders gate PASSED" && ! has "$out" "WARNING board-renders gate could not confirm" \
   && [ -f "$Sba/dist/latest.json" ] && pass "promote: no record -> runs board-render-auto once on the snapshot, then the gate passes" \
   || bad "promote render-auto runs (rc=$rc, log=$(cat "$ALOG" 2>/dev/null), out=$out)"
@@ -553,6 +553,15 @@ Sbc="$(make_site)"; bash "$PUBLISH" "$Sbc" >/dev/null 2>&1; rm -f "$ALOG"
 FAILSTUB="$T/stub-render-gate-after.sh"; printf '#!/usr/bin/env bash\n[ -f "%s" ] && exit 1\nexit 2\n' "$ALOG" > "$FAILSTUB"
 out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $FAILSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sbc" 2>&1)"; rc=$?
 [ "$rc" = 1 ] && [ -f "$ALOG" ] && has "$out" "board-renders gate FAILED" && [ ! -f "$Sbc/dist/latest.json" ] && pass "promote: the run's FAIL record refuses" || bad "promote render-auto fail (rc=$rc, out=$out)"
+# An interrupt during the run stops the promote (board-render-auto exits 2 on INT, which must not read as "nothing").
+Sbi="$(make_site)"; bash "$PUBLISH" "$Sbi" >/dev/null 2>&1; rm -f "$ALOG"
+INTSTUB="$T/stub-render-auto-int.sh"; printf '#!/usr/bin/env bash\nkill -INT "$PPID"\nsleep 1\nexit 2\n' > "$INTSTUB"
+out="$(KOSMOS_PROMOTE_RENDER_AUTO_CMD="bash $INTSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbi" 2>&1)"; rc=$?
+[ "$rc" = 130 ] && has "$out" "interrupted during board-render-auto" && [ ! -f "$Sbi/dist/latest.json" ] && pass "promote: an interrupt during the run stops the promote" || bad "promote render-auto INT (rc=$rc, out=$out)"
+# A gate FAIL on the first ask starts no run.
+Sbf="$(make_site)"; bash "$PUBLISH" "$Sbf" >/dev/null 2>&1; rm -f "$ALOG"
+out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=1 bash "$PROMOTE" "$Sbf" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ ! -f "$ALOG" ] && pass "promote: a FAIL record starts no run" || bad "promote render-auto after fail (rc=$rc)"
 # KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run; a record already there (gate 0) never starts one.
 Sbd="$(make_site)"; bash "$PUBLISH" "$Sbd" >/dev/null 2>&1; rm -f "$ALOG"
 out="$(KOSMOS_PROMOTE_RENDER_AUTO=0 RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbd" 2>&1)"; rc=$?
