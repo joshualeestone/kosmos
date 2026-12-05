@@ -945,11 +945,13 @@ function sessionOps(platform, tmuxBin) {
        person: "we could not check what is running on this computer", the refused own-pid stop, what taskkill said),
        so the removal and the restart can say it instead of a bare "could not". Null after a close that worked. One
        object per call of sessionOps, so two removals never read each other's reason. */
-    const ops = { win32: true, because: null };
+    /* `unsure`: the close could not even read what is running, so the answer says it MAY still be going. */
+    const ops = { win32: true, because: null, unsure: false };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
+      ops.unsure = failed && r.unknown === true;
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
-        : r.windowsRefused ? 'Windows would not let Kosmos close it'   // taskkill's own words stay in the board log
+        : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
         : typeof r.because === 'string' && r.because ? r.because : null;
       return Boolean(r && r.ok);
     };
@@ -1998,7 +2000,7 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
       return {
         outcome: OUTCOME.PARTIAL,
         // kosmos#7451: why, when the platform said (Windows); the Mac's tmux close gives no reason and reads as before.
-        because: `${didToJob} we could not shut it down, so it is still going. ${closeWhy(sops)}`
+        because: `${didToJob} we could not shut it down, so it ${sops.unsure ? 'may still be' : 'is still'} going. ${closeWhy(sops)}`
           + recordAndSay(false),
         steps,
       };
@@ -2659,7 +2661,7 @@ function* restartSteps(name, cause, platform, startIfDead) {
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
-      because: `we could not close ${shown}'s window, so it is still running the older instructions. ${closeWhy(sops)}`   // kosmos#7451
+      because: `we could not close ${shown}'s window, so it ${sops.unsure ? 'may still be' : 'is still'} running the older instructions. ${closeWhy(sops)}`   // kosmos#7451
         + RESTART_CHANGED_NOTHING,
     };
   }
