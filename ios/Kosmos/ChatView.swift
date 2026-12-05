@@ -234,6 +234,12 @@ struct ChatView: View {
     @State private var diagThreadAt: Date?
     @State private var diagEverDrew = false
     @State private var diagTick = 0   // bumped when the last row leaves the screen (review 1)
+    private var squeezed: Bool { Board.squeezedByKeyboard(listHeight: Double(diagViewport.height), keyboardUp: diagKeyboard > 0) }   // kosmos#9955
+    @State private var squeezeEndedAt: Date?   // kosmos#9955
+    // kosmos#9955: what the checks skip: a squeeze, or one that just ended on a list not yet laid out again.
+    private var squeezeHeld: Bool {
+        Board.squeezeHeld(listHeight: Double(diagViewport.height), keyboardUp: diagKeyboard > 0, endedAgo: squeezeEndedAt.map { Date().timeIntervalSince($0) })
+    }
     private var diagWide: Bool { diagViewport.width > 0 && diagContentWidth > diagViewport.width + 1 }
     // kosmos#7016 part 2: each file card's state, and the file open in Quick Look.
     @State private var fileStates: [String: FileCardState] = [:]
@@ -795,16 +801,21 @@ struct ChatView: View {
         // kosmos#7420 (build 79, review 1): the report's size and keyboard numbers, measured on this list as the lazy list measures
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
         .background(GeometryReader { g in
-            Color.clear.onAppear { diagViewport = g.size; diagContentWidth = g.size.width }
-                .onChange(of: g.size) { now in diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))") }
+            Color.clear.onAppear { let before = squeezed; diagViewport = g.size; diagContentWidth = g.size.width; squeezeChanged(from: before) }
+                .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); squeezeChanged(from: before) }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
+            // kosmos#9955: recorded whether or not this chat is on screen, so a keyboard that rose while it was kept alive off screen counts.
+            let before = squeezed; diagKeyboard = Self.keyboardCover(n)
+            squeezeChanged(from: before)   // a frame that now covers nothing ends it too
             guard visible else { return }
-            diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if visible { diagKeyboard = 0; Self.trace("keyboard down") }
+            // kosmos#9955: cleared on screen or not, so a keyboard that went down elsewhere never reads as squeezing this list.
+            let before = squeezed; diagKeyboard = 0
+            if visible { Self.trace("keyboard down") }
+            squeezeChanged(from: before)
         }
         // While a page loads the line floats over the top and takes no room, as on the lazy list (slice 7).
         .overlay(alignment: .top) { earlierLoadingLine }
@@ -1010,8 +1021,8 @@ struct ChatView: View {
                 #endif
                 // kosmos#7420 diagnostic: the list's size, and a check whenever no message is on screen.
                 .background(GeometryReader { g in
-                    Color.clear.onAppear { diagViewport = g.size }
-                        .onChange(of: g.size) { now in diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))") }
+                    Color.clear.onAppear { let before = squeezed; diagViewport = g.size; squeezeChanged(from: before) }
+                        .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); squeezeChanged(from: before) }
                 })
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
@@ -1026,7 +1037,7 @@ struct ChatView: View {
                 }
                 // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
                 .modifier(BlankListRing(isBlank: {
-                    !personScrolling && !scrollBox.underFinger && Board.listBlank(rows: self.thread?.rows.count ?? 0, drawn: onScreen.count, endShowing: endSeen && endVisible, sending: !pending.isEmpty, visible: visible, searching: searchMode)
+                    !personScrolling && !scrollBox.underFinger && !squeezeHeld && Board.listBlank(rows: self.thread?.rows.count ?? 0, drawn: onScreen.count, endShowing: endSeen && endVisible, sending: !pending.isEmpty, visible: visible, searching: searchMode)
                 }, tryAgain: {
                     rebuilds = []; atBottom = true
                     recoverEmpty(proxy, forceRebuild: true)   // the person asked, and what else it does has just failed for 10 s
@@ -1166,10 +1177,11 @@ struct ChatView: View {
                     // kosmos#7420 review: a keyboard coming up cancels the looks a did-hide left, or one runs mid-animation on a passing
                     // reading and can spend a rebuild; its own did-show asks again once it is up.
                     kbSettleTick &+= 1
+                    let before = squeezed; diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
+                    squeezeChanged(from: before)   // a frame that now covers nothing ends it too
                     // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
                     // say "keep" for the chat on screen, as the handler below that acts on it requires.
                     guard visible else { keepNewestInView = false; return }
-                    diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
                 }
@@ -1224,11 +1236,13 @@ struct ChatView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !trayOpen, visible { settleAtNewest(proxy, boxMoved: false) } }
                     }
                 }
-                // Only the chat on screen: another tab can keep a chat alive under it.
+                // Only the chat on screen traces it (another tab can keep a chat alive under it); the keyboard value is cleared either way.
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     // kosmos#7817/#7420: a keyboard going down (on screen or not) cancels every settled look still waiting.
                     kbSettleTick &+= 1; boxAskedAt = nil
-                    if visible { diagKeyboard = 0; Self.trace("keyboard down") }
+                    let before = squeezed; diagKeyboard = 0   // kosmos#9955: cleared on screen or not
+                    if visible { Self.trace("keyboard down") }
+                    squeezeChanged(from: before)
                 }
                 // kosmos#7420 (build 48, Josh 11-05 08:26): the blank came as the keyboard went down, and the will-hide above cancels
                 // the looks, so nothing looked at the list afterwards. Its bottom inset falls by the keyboard's height, which can leave
@@ -1444,6 +1458,10 @@ struct ChatView: View {
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
     private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
+        if onScreen.isEmpty, visible, count > 0, squeezeHeld {   // kosmos#9955: a look again comes when the squeeze ends (squeezeChanged)
+            if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
+            return
+        }
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
         // row leaves too, and that is not a fault.
         // Review 3 and 4: a list whose end never showed never moved the end marker, so that arm needs the messages to have arrived
@@ -1468,7 +1486,7 @@ struct ChatView: View {
         if neverShown, diagEverDrew {
             let chatAt = epoch, listAt = listEpoch
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
-                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen,
+                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen, !squeezeHeld,
                       scenePhase == .active, !searchMode, !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false) else { return }
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }   // nothing else looks again once a scroll ends
                 diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
@@ -1476,6 +1494,34 @@ struct ChatView: View {
             return
         }
         diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
+    }
+
+    // kosmos#9955: called after each write that can start or end a squeeze, with the value read just before it, so each
+    // change is acted on once (a will-show and a size change for one keyboard each see the other's write).
+    private func squeezeChanged(from before: Bool) {
+        if !before && squeezed { openCount.squeezeStarted() }
+        if Board.squeezeEnded(before: before, after: squeezed) { squeezeEndedAt = Date(); lookAfterSqueeze() }
+    }
+
+    // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
+    // (a delayed re-check that met the squeeze returned without one). It needs an active app: one that left gave up the look.
+    private func lookAfterSqueeze(tries: Int = 0) {
+        if tries == 0 { openCount.squeezeEnded() }   // the blank clock restarts
+        let chatAt = epoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.squeezeLookEvery) {
+            guard epoch == chatAt, visible, onScreen.isEmpty, scenePhase == .active else { return }   // the app going to the background posts a will-hide
+            // A list still laying out after the keyboard went down is given up to three looks (1.8 s) to regain its height;
+            // past that a list with no height and no keyboard is checked as the fault it is (rebuilds bounded as ever). A list
+            // with height is handed to the detector at once (diagTick), whose own preconditions and later checks then govern.
+            if diagViewport.height < 1, tries < Board.squeezeLooks - 1 { lookAfterSqueeze(tries: tries + 1); return }
+            diagTick &+= 1
+        }
+    }
+
+    // kosmos#9955: the height a will-show takes from the screen (Board.keyboardCover); the room reads it too.
+    static func keyboardCover(_ n: Notification) -> CGFloat {
+        let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        return CGFloat(Board.keyboardCover(frameHeight: Double(f?.height ?? 0), frameMinY: Double(f?.minY ?? 0), screenHeight: Double(UIScreen.main.bounds.height)))
     }
 
     private func diagLookAgain() {
@@ -1518,6 +1564,10 @@ struct ChatView: View {
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
     // set off screen, so this check can miss a blank.
     private func diagCheckUIKit(count: Int, newest: [String]) {
+        if onScreen.isEmpty, visible, count > 0, !diagDone, squeezeHeld {   // kosmos#9955: a look again comes when the squeeze ends (squeezeChanged)
+            if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
+            return
+        }
         // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
         // return to the chat keeps it, so a blank would never pass. The messages having been here past the clock is enough.
         let settled = (diagThreadAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
@@ -1535,6 +1585,7 @@ struct ChatView: View {
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
+                  !squeezeHeld,
                   !(thread?.rows.isEmpty ?? true) else { return }
             guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true
@@ -1562,7 +1613,7 @@ struct ChatView: View {
             let chatAt = epoch, listAt = listEpoch
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
                 guard epoch == chatAt, listEpoch == listAt, visible, scenePhase == .active, !searchMode, onScreen.isEmpty,
-                      !endVisible, !topVisible, !(thread?.rows.isEmpty ?? true)
+                      !endVisible, !topVisible, !(thread?.rows.isEmpty ?? true), !squeezeHeld   // kosmos#9955
                 else { return }
                 // Review 6: a finger that arrived during the wait is the same as one at the look: come back.
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }
@@ -1674,6 +1725,7 @@ struct ChatView: View {
                 if atBottom || (onScreen.isEmpty && !Self.sampleNoRebuild), !personScrolling, !scrollBox.underFinger {
                     // Review 6: a list just rebuilt is laying out and goes to its newest itself; neither arm acts in its grace.
                     if let at = rebuilds.last, Date().timeIntervalSince(at) < Board.rebuildGrace { return }
+                    if onScreen.isEmpty, squeezeHeld { Self.trace("keyboard settled: within, nothing drawn, keyboard leaves the list no height"); return }   // kosmos#9955: no rebuild spent; the look after the squeeze checks it
                     if onScreen.isEmpty {
                         // kosmos#7420 (build 34, Josh 21:33): going to the newest by id against the inflated estimate landed in
                         // the same undrawn stretch; the rebuild (recoverEmpty) measures the list again and drew rows each time.
@@ -1692,7 +1744,8 @@ struct ChatView: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
                                 guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, onScreen.isEmpty, !endSeen,
                                       !personScrolling, !scrollBox.underFinger, scenePhase == .active,
-                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false)
+                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false),
+                                      !squeezeHeld   // kosmos#9955: the look after the squeeze checks it
                                 else { return }
                                 Self.trace("keyboard settled: within, nothing drawn, no end yet, rebuilt")
                                 recoverEmpty(proxy)
@@ -1707,7 +1760,8 @@ struct ChatView: View {
                                 // Review 2: every guard the immediate arm has, read again.
                                 guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, onScreen.isEmpty,
                                       !endVisible, !personScrolling, !scrollBox.underFinger, scenePhase == .active,
-                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false)
+                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false),
+                                      !squeezeHeld   // kosmos#9955: the look after the squeeze checks it
                                 else { return }
                                 Self.trace("keyboard settled: within, nothing drawn, still blank, rebuilt")
                                 recoverEmpty(proxy, keepPlace: true)
@@ -1837,7 +1891,7 @@ struct ChatView: View {
         // The epoch this chat holds, not the client's now: a change not yet seen here means this count is another computer's.
         guard epoch == client.chatEpoch else { openCount.reset(); return }
         // A search with no matches, and unsent messages filling the screen, draw no rows either.
-        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)
+        let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)   // a squeeze is judged by openCount (kosmos#9955)
         guard let body = openCount.finish(hasRows: !(thread?.rows.isEmpty ?? true), excused: excused, app: app) else { return }
         // kosmos#8221 slice 6: a UIKit-list showing goes to its own path and the board counts it apart from the lazy list's.
         // Its rows report through row() inside reused hosted cells; measured faithful 11-08 (plan uikitlist-s6-8221, step 1).
