@@ -76481,10 +76481,14 @@ function tskDayPoll() {
   const panel = document.getElementById('panel-tasks');
   const now = Date.now();
   const crossed = TSK_DAY.readAt && new Date(TSK_DAY.readAt).toDateString() !== new Date(now).toDateString();   // past midnight
-  if (panel && !panel.hidden && (now - TSK_DAY.readAt > TSK_DAY_REREAD_MS || crossed)) tskDayRead().catch(() => {});
+  /* A read that ended in "could not read" is tried again after 30 seconds, not 10 minutes (review round 8), as tskRepeatStale paces. */
+  const gap = TSK_DAY.read && TSK_DAY.read.ok === false ? 30 * 1000 : TSK_DAY_REREAD_MS;
+  if (panel && !panel.hidden && (now - TSK_DAY.readAt > gap || crossed)) tskDayRead().catch(() => {});
 }
 /* Whether the last good answer can still be shown: the same calendar day on this browser, and under two re-read periods
-   old. Where the browser's zone differs from the person's, the band can hide early, never show yesterday. */
+   old. Known limit (review round 8, deferred): this is the browser's calendar; when the person set a timezone in Settings
+   that differs from the browser's, their midnight can pass while an answer is still fresh here, so for up to 20 minutes
+   the band can show the day just ended. */
 function tskDayFresh(now) {
   const at = TSK_DAY.goodAt || 0;
   return now - at < 2 * TSK_DAY_REREAD_MS && new Date(at).toDateString() === new Date(now).toDateString();
