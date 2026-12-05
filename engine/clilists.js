@@ -71,17 +71,19 @@ function cantTellOf(a) {
 /* `lastReport` (kosmos#7977): the agent's latest self-report for a "Can't tell" card, as the route makes it: { state, at }
    when it has one, { never: true } only when it has no record at all (never for a record that could not be read, review
    1), else null. Its state and time travel, never its words. */
-function rosterRow(a, lastReport, signin) {
+function rosterRow(a, lastReport, signin, now = Date.now()) {
   const row = { name: a.name, role: (a.profile && a.profile.role) || a.role || null, state: a.cardWord || null };
   row.model = modelWordsOf(a);   // kosmos#8665: the card's model line, in its words
-  /* kosmos#9977: the board's own login notice (status loginAdvisories, #3532), for an agent it names: when its sign-in
-     ends, and the account, so the list says what the page's notice says. Only the date and the account travel, never the
-     credential; an expired one says so. The account is the address `kosmos accounts` already shows any agent. */
-  const ends = signin && typeof signin === 'object' && Number.isFinite(signin.expiresAt) ? new Date(signin.expiresAt) : null;
+  /* kosmos#9977: the board's login notice (status loginAdvisories, #3532) for one of our own cards. Only the date, the
+     account and the stop time travel, never the credential. */
+  const ends = a.isNamedOurs === true && signin && typeof signin === 'object' && Number.isFinite(signin.expiresAt) ? new Date(signin.expiresAt) : null;
   if (ends && Number.isFinite(ends.getTime())) {
     row.signinEndsAt = ends.toISOString();
-    if (signin.expired === true) row.signinEnded = true;
-    if (typeof signin.email === 'string' && signin.email) row.signinAccount = oneLine(signin.email);
+    if (signin.expired === true || ends.getTime() <= now) {
+      row.signinEnded = true;
+      if (Number.isFinite(signin.worksUntil) && signin.worksUntil > now) row.signinWorksUntil = new Date(signin.worksUntil).toISOString();
+    }
+    if (typeof signin.email === 'string' && signin.email) row.signinAccount = signin.email;
   }
   if (row.state === CANT_TELL && a.isNamedOurs === true) {
     row.cantTell = cantTellOf(a);
@@ -143,13 +145,12 @@ function stateLines(a) {
     lines.push('  last report: ' + a.lastReportState.replace('_', ' ') + ' at ' + when(a.lastReportAt));
   } else if (a.cantTell && a.neverReported === true) lines.push('  it has never reported to this board');
   if (Number.isInteger(a.restartsLately)) lines.push('  restarted ' + a.restartsLately + ' times in the last half hour, stopping within minutes each time');
-  /* kosmos#9977: the sign-in end, from the board's login notice. A person renews it by signing in again (AI Models in
-     Settings); an agent cannot, so the line says who can. */
-  if (typeof a.signinEndsAt === 'string') {
+  if (typeof a.signinEndsAt === 'string') {   // kosmos#9977
     const acct = typeof a.signinAccount === 'string' && a.signinAccount ? ' (' + oneLine(a.signinAccount) + ')' : '';
-    lines.push(a.signinEnded === true
-      ? '  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + ': it stops when its current access runs out, until the person signs in again in Settings, AI Models'
-      : '  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + ': the person can renew it by signing in again in Settings, AI Models');
+    const again = 'the person can sign in again in Settings, AI Models';
+    if (a.signinEnded !== true) lines.push('  its sign-in' + acct + ' ends at ' + when(a.signinEndsAt) + ': ' + again);
+    else if (typeof a.signinWorksUntil === 'string') lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + ': it stops at ' + when(a.signinWorksUntil) + ' unless ' + again);
+    else lines.push('  its sign-in' + acct + ' ended at ' + when(a.signinEndsAt) + ': it cannot work until ' + again);
   }
   return lines;
 }

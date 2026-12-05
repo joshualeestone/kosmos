@@ -28,51 +28,66 @@ const st = require('./engine/status');
 const le = require('./engine/loginexpiry');
 const { agentLines } = require('./engine/clilists');
 
-const ENDS = Date.parse('2026-12-05T11:40:00.000Z');
+const MIN = 60 * 1000;
+const at = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');   // the list's own form, in UTC here
 
 test('kosmos#9977: the agent list names the sign-in end for an agent the login notice names, and only for it', async () => {
+  /* ann's card name is its display name, Annie; the notice names panes, so the match is by sessionName. zed's display
+     name is "ann", the same string as ann's pane name: a lookup by card name would give zed ann's sign-in. */
   fleet.install([
-    fleet.agent('ann', { state: 'idle' }),
+    fleet.agent('ann', { state: 'idle', displayName: 'Annie' }),
     fleet.agent('bob', { state: 'idle' }),
+    fleet.agent('zed', { state: 'idle', displayName: 'ann' }),
     fleet.stranger('cy', { state: 'idle' }),
   ]);
   const cache = st._loginAdvCacheForTests();
-  const seed = () => {
-    cache.at = Date.now();
-    cache.gen = le.loginGeneration();
-    cache.value = [{ ccd: null, account: null, agents: ['ann', 'cy'], service: 'Claude Code-credentials', expiresAt: ENDS,
-      daysLeft: 0, expired: false, worksUntil: null, severity: 'urgent', provider: 'Claude', email: 'owner@example.com', names: ['ann', 'cy'], dir: null }];
-  };
-  seed();
+  const ENDS = Date.now() + 2 * 24 * 60 * MIN;
+  const adv = (o) => ({ ccd: null, account: null, agents: ['ann', 'cy'], service: 'Claude Code-credentials', expiresAt: ENDS,
+    daysLeft: 1, expired: false, worksUntil: null, severity: 'urgent', provider: 'Claude', email: 'owner@example.com', names: ['Annie', 'cy'], dir: null, ...o });
+  const seed = (list) => { cache.at = Date.now(); cache.gen = le.loginGeneration(); cache.value = list; };
+  seed([adv({})]);
   const server = await srv.start(0);
   try {
     const url = 'http://127.0.0.1:' + server.address().port + '/api/agents/list';
-    const got = await (await fetch(url)).json();
-    const row = (n) => (got.agents || []).find((a) => a.name === n);
-    assert.ok(row('ann') && row('bob'), 'premise: both of our agents are listed: ' + JSON.stringify(got));
-    assert.equal(row('ann').signinEndsAt, new Date(ENDS).toISOString());
-    assert.equal(row('ann').signinAccount, 'owner@example.com');
-    assert.equal(row('ann').signinEnded, undefined);
-    assert.equal(row('bob').signinEndsAt, undefined, 'CONTROL: an agent the notice does not name says nothing');
-    const cy = row('cy');
-    assert.ok(!cy || cy.signinEndsAt === undefined, 'a session that is not ours gets no sign-in line');
-    const lines = agentLines(got.agents).lines.join('\n');
-    assert.match(lines, /^ann .*\n {2}its sign-in \(owner@example\.com\) ends at 2026-12-05 11:40: the person can renew it by signing in again in Settings, AI Models$/m);
-    assert.doesNotMatch(lines, /^bob .*\n {2}its sign-in/m);
+    const look = async () => (await (await fetch(url)).json()).agents || [];
+    const rowOf = (rows, n) => rows.find((a) => a.name === n);
+    const textOf = (rows) => agentLines(rows).lines.join('\n');
 
-    // An ended sign-in says it ended, and that the agent stops when its access runs out.
-    cache.value = cache.value.map((a) => ({ ...a, expired: true, daysLeft: -1 }));
-    cache.at = Date.now();
-    const ended = await (await fetch(url)).json();
-    const annEnded = ended.agents.find((a) => a.name === 'ann');
-    assert.equal(annEnded.signinEnded, true);
-    assert.match(agentLines(ended.agents).lines.join('\n'), /its sign-in \(owner@example\.com\) ended at 2026-12-05 11:40: it stops when its current access runs out/);
+    let rows = await look();
+    for (const n of ['Annie', 'bob', 'ann', 'cy']) assert.ok(rowOf(rows, n), 'premise: ' + n + ' is listed: ' + JSON.stringify(rows.map((r) => r.name)));
+    assert.equal(rowOf(rows, 'Annie').signinEndsAt, new Date(ENDS).toISOString());
+    assert.equal(rowOf(rows, 'Annie').signinAccount, 'owner@example.com');
+    assert.equal(rowOf(rows, 'Annie').signinEnded, undefined);
+    assert.equal(rowOf(rows, 'bob').signinEndsAt, undefined, 'CONTROL: an agent the notice does not name says nothing');
+    assert.equal(rowOf(rows, 'ann').signinEndsAt, undefined, 'an agent whose DISPLAY name is another agent\'s pane name gets nothing');
+    assert.equal(rowOf(rows, 'cy').signinEndsAt, undefined, 'a session that is not ours gets nothing, though the notice names it');
+    let text = textOf(rows);
+    assert.ok(text.includes('Annie  ') && text.includes('\n  its sign-in (owner@example.com) ends at ' + at(ENDS) + ': the person can sign in again in Settings, AI Models'), text);
+    assert.equal((text.match(/its sign-in/g) || []).length, 1, 'only one agent has a sign-in line: ' + text);
+
+    // Ended, with its access still running: when it stops.
+    const STOPS = Date.now() + 90 * MIN;
+    seed([adv({ expiresAt: Date.now() - 10 * MIN, expired: true, daysLeft: -1, worksUntil: STOPS })]);
+    rows = await look();
+    assert.equal(rowOf(rows, 'Annie').signinEnded, true);
+    assert.equal(rowOf(rows, 'Annie').signinWorksUntil, new Date(STOPS).toISOString());
+    assert.match(textOf(rows), new RegExp('ended at .*: it stops at ' + at(STOPS) + ' unless the person can sign in again'));
+
+    // Ended, its access gone too: it cannot work.
+    seed([adv({ expiresAt: Date.now() - 10 * MIN, expired: true, daysLeft: -1, worksUntil: null })]);
+    rows = await look();
+    assert.equal(rowOf(rows, 'Annie').signinWorksUntil, undefined);
+    assert.match(textOf(rows), /ended at .*: it cannot work until the person can sign in again/);
+
+    // The cached notice still says not expired, but its end has passed by the clock: the list says ended.
+    seed([adv({ expiresAt: Date.now() - MIN, expired: false, daysLeft: 0 })]);
+    rows = await look();
+    assert.equal(rowOf(rows, 'Annie').signinEnded, true, 'an end already past is said as ended, whatever the cached flag says');
 
     // No notice at all: nobody gets a line.
-    cache.value = [];
-    cache.at = Date.now();
-    const none = await (await fetch(url)).json();
-    assert.ok(none.agents.every((a) => a.signinEndsAt === undefined), JSON.stringify(none.agents));
+    seed([]);
+    rows = await look();
+    assert.ok(rows.every((a) => a.signinEndsAt === undefined), JSON.stringify(rows));
   } finally {
     try { server.closeAllConnections(); server.close(); } catch { /* closed */ }
     fleet.restore && fleet.restore();
