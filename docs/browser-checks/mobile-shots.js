@@ -459,8 +459,8 @@ const newLook = async (page) => {
   await page.waitForTimeout(900);
 };
 /* kosmos#10115: the My Agents rows screen, in either look, and FLAT (Josh 12:55: the gray and green go edge to edge, no rounded
-   bubbles, no gaps). FLAT is a style added for this shot only, so Josh can pick it before anything ships. */
-const MYAGENTS_FLAT_10115 = '.myagents-list { padding: 0 !important; display: block !important; } .myagents-list .lrow { border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; } .myagents-list .lrow.current { box-shadow: inset 3px 0 0 var(--k-ink-2) !important; }';
+   bubbles, no gaps). The open agent keeps the row's own thin outline, drawn square: no left colour bar (Josh 09-24, via Mona). FLAT is a style added for this shot only, so Josh can pick it before anything ships. */
+const MYAGENTS_FLAT_10115 = '.myagents-list { padding: 0 !important; display: block !important; } .myagents-list .lrow { border-radius: 0 !important; margin: 0 !important; }';
 async function myAgentsRow10115(page, data, look, flat) {
     { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
     await page.route('**/api/status*', async (r) => {
