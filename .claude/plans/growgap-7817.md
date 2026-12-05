@@ -23,8 +23,9 @@ not asked.
    could never run.
 
 ## Evidence (card comments 12-04 23:09 to 12-05 00:46)
-- UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5: 4 of 4 pass, gap 62 pt at every read (then
-  once per long piece); recorded frames: 0 blank frames in 2742.
+- UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5, 12-04: 4 of 4 pass with the check as it then
+  was (one read per long piece), gap 62 pt at every read; recorded frames: 0 blank frames in 2742. The per-three-words
+  reads are measured in the 12-05 runs below.
 - Lazy list, same phone, recorded frames: blanks about 1 s on the first wrap (13 blank stretches). No phone opens it now
   (kosmos#9857), which is why the gap is asked on the UIKit arm only.
 
