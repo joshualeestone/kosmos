@@ -7,7 +7,8 @@
 #
 # The password goes to the test as a 0600 file in the run's own folder, not in the environment, the repo or the command
 # line. XCTest records typed text, so the run's test log and result bundle hold it too: never copy them out of the
-# folder. The simulator is new for each run and deleted at the end, with the folder (unless --keep).
+# folder. The simulator is new for each run and always deleted at the end; the folder is deleted too, unless --keep.
+# A run killed outright (kill -9, power loss) cannot clean up: its $TMPDIR/kosmos-ui-review.* folder keeps the password.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
@@ -39,6 +40,7 @@ passfile="$work/password"
 
 # The newest available runtime the selected Xcode's simulator SDK can run (the same pick as ui-sample.sh).
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null)"
+[ -n "$sdk" ] || echo "ui-review-signin: no iOS simulator SDK found; the runtime is not capped" >&2
 cap="$(printf '%s' "${sdk:-999}" | tr . -)"
 runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
   | sort -V | awk -v cap="$cap" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) last = $0 }

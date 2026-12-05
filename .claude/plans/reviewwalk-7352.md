@@ -12,7 +12,7 @@ Sign in tap to each stage, with PASS or FAIL and a reason.
 1. `ios/KosmosUITests/ReviewSignInUITests.swift`: the walk. Skips unless the tool gives it the account
    (TEST_RUNNER_ env, password as a 0600 file path, never the value in the environment).
 2. `ios/tools/ui-review-signin.sh`: builds for a new simulator, runs only that test, prints TIMING, deletes
-   the simulator and its folder (unless --keep, which says the folder holds the password).
+   the simulator (always) and its folder (unless --keep, which says the folder holds the password).
 3. The tap's clock time is printed so a board-side record of the allow can be matched to the run.
 
 ## Measured
