@@ -54,7 +54,7 @@ miss with Kosmos running that the person never heard about.
 
 ## Review 5
 - The row carries repeatMissedDown when it is on the person for this reason, and the page's repeat line says why and
-  what clears it: "Kosmos was not running then, so it waits on you until it runs." Without it the red row had the same
+  what clears it: "Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run." (Mona Lisa, design, 12-05) Without it the red row had the same
   words as a miss the owner answers.
 - Accepted limit: boardup keeps at most 200 down times as well as 90 days, so on a computer that stops very often the
   down time behind a rare (weekly or monthly) miss can be pruned first, and the task leaves Needs Your Decision without

@@ -76310,7 +76310,7 @@ function tskRepeatSentence(t, now) {
   /* kosmos#10146: a run due while Kosmos was not running, with nobody named to review it, waits on the person; say why
      and what clears it, since the missed words alone are the same as a miss the owner will answer. */
   const down = missed && t.repeatMissedDown === true && t.state === 'decision'
-    ? ' Kosmos was not running then, so it waits on you until it runs.' : '';
+    ? ' Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run.' : '';
   let s = missed + down + (missed ? ' ' : '') + 'Repeats ' + words + '.';
   if (t.lastRunAt) {
     const ago = agoWords(now - Date.parse(t.lastRunAt));
