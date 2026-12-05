@@ -61,6 +61,11 @@ const keep = (rec) => {
 };
 const clear = () => { fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); fs.rmSync(keyDir(), { recursive: true, force: true }); };
 
+// Slice 3: a source checkout ships no kosmos-se, so every line this board says is the one that promises no new key.
+test('#7892 slice 3: premise: this checkout has no admin key helper, so the route says the no-make lines', () => {
+  assert.equal(require('./engine/enrolsign').helperPath(), null);
+});
+
 test('#7892: the screen sees the key kept for its company; an agent is refused both ways', async (t) => {
   const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
   t.after(() => { b.restore(); clear(); });
@@ -88,7 +93,7 @@ test('#7892: a family, another company\'s key, and no company each show no key (
   enroll();
   keep({ ...REC, org: 'org_2' });
   // Review 2: the block says why no key is offered, rather than staying hidden.
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrgNoMake, aside: true });
   fs.rmSync(enrollmentFile(), { force: true });
   keep(REC);
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
@@ -98,7 +103,7 @@ test('#7892: a damaged record is said, in the company only, and offers no new ke
   t.after(clear);
   enroll();
   fs.writeFileSync(recordFile(), 'not json');
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadable, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadableNoMake, aside: true });
   enroll('family');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
 });
@@ -153,7 +158,7 @@ test('#7892 review 3 and 6: a kept key whose file is gone is not shown, only sai
   enroll();
   keep(REC);
   fs.rmSync(path.join(keyDir(), REC.keyFile));
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGone, aside: true });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGoneNoMake, aside: true });
   keep(REC);   // its file back
   const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
   assert.deepEqual(there, { offer: false, key: ak.view(REC) });
@@ -204,7 +209,7 @@ test('#7892 slice 2: each stuck state sets aside from the screen: record and key
     assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).json.aside, true, what + ': no set-aside offered');
     const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
     assert.equal(r.status, 200, what);
-    assert.deepEqual(r.json, { ok: true, because: ak.SAY.aside }, what);
+    assert.deepEqual(r.json, { ok: true, because: ak.SAY.asideNoMake }, what);
     assert.equal(fs.existsSync(recordFile()), false, what + ': the record is still in place');
     assert.deepEqual(asideFiles(), moved.sort(), what + ': not everything was moved aside');
     const dir = fs.readdirSync(asideRoot())[0];
@@ -251,5 +256,5 @@ test('#7892 slice 2 review 7: files gone between the read and the move are not s
   assert.equal(r.json.ok, false);
   ak.setAside = real;
   const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
-  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.aside }]);
+  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.asideNoMake }]);
 });
