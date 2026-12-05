@@ -16,7 +16,9 @@ Sign in tap to each stage, with PASS or FAIL and a reason.
 3. The tap's clock time is printed so a board-side record of the allow can be matched to the run.
 
 ## Measured
-Walked on build 83's code twice on 12-03 (19:42 and 20:38 CST): PASS, Agents list at 39.8 s and 36.8 s.
+Walked on build 83's code (c16fc92bbe) twice on 12-03 (19:42 and 20:38 CST): PASS, Agents list at 39.8 s and
+36.8 s. Those figures describe build 83. The branch was rebased onto main on 12-05 and the review loop changed how
+the test stops; the next walk on a new build gives current figures.
 
 ## Not in scope
 Not run in CI: it needs the live review account and the Review Mac's approver.
