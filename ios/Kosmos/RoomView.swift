@@ -362,6 +362,7 @@ struct RoomView: View {
             // kosmos#9644 slice 2 (review 2): the new list is not rebuilt when the search goes, so it is told to go to the newest
             // here (filteredInMode is cleared below, before the searchMode handler could read it).
             if filteredInMode && uikitShowing && !Self.sampleNoSearchBack { roomNewest &+= 1 }
+            archiveBackPending = false   // review 4: a flag no list took never jumps a later list unasked
             clears += 1   // a clear's delayed steps belong to this visit
             // kosmos#7365 slice 3c: the archive is a reading posture too: coming back shows the live room.
             if archiveView != nil { store.closeArchive(project.id); archiveWasShown = false }
@@ -413,6 +414,7 @@ struct RoomView: View {
             clears += 1   // a clear's delayed steps belong to the account before
             if filteredInMode { settledAtBottom = false }   // the next room settles as on opening, as onDisappear does
             if filteredInMode && uikitShowing && !Self.sampleNoSearchBack { roomNewest &+= 1 }   // slice 2 (review 2), as onDisappear
+            archiveBackPending = false   // review 4, as onDisappear
             filteredInMode = false
             query = ""
             searchOpen = false
@@ -1084,6 +1086,7 @@ struct RoomView: View {
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
                 guard roomUIKit, !searching else { return }
                 if shown {
+                    archiveBackPending = false   // review 4: a Back no list took is over once the archive opens again
                     // As the old list's own handler: the archive's top asks for earlier pages only once its opening scroll has
                     // settled (the old list's end marker, or a second).
                     archiveWasShown = true
@@ -1109,8 +1112,11 @@ struct RoomView: View {
             // Slice 2 (review 2): a search that starts filtering opens at the newest match, as the old list did (it was built fresh
             // for the search and went to its end). This list would otherwise hold a reader's place up in the history.
             .onChange(of: searching) { now in
-                guard now, uikitShowing, !Self.sampleNoSearchNewest else { return }
-                roomNewest &+= 1
+                guard uikitShowing else { return }
+                if now { if !Self.sampleNoSearchNewest { roomNewest &+= 1 }; return }
+                // Review 4: the words deleted with the field still open: the whole room again, at the newest post, as the old
+                // list (rebuilt at that moment) was. Done here, so putting the field away later does not move the reader again.
+                if searchMode && filteredInMode && !Self.sampleNoSearchBack { filteredInMode = false; roomNewest &+= 1 }
             }
             .onChange(of: searchMode) { now in
                 guard roomUIKit, archiveShown == nil, !now else { return }   // a search inside the archive is the old list's own
