@@ -5,7 +5,7 @@
 - android/README.md names Play's key and says to compare it in full after each upload (the release runbook's step).
 
 ## What was live
-Measured 2026-12-05 02:5xZ: the login site's assetlinks.json (200, application/json, no redirect) lists the upload key
+Measured 2026-12-05 (UTC): the login site's assetlinks.json (200, application/json, no redirect) lists the upload key
 21:4A:...:78:E8 and Play's app-signing key 80:F5:...:68:D8, and Google's statements:list for the site returns both.
 The device check passed on 2026-10-13 (a Play install opened its own board full screen, measured on a phone,
 recorded on the card). Only the repo still listed the upload key alone, so rebuilding the file from the template would
