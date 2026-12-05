@@ -94,7 +94,10 @@ test('#3996: a macOS badge setting of off would win (a forward check), and the o
   const asks = SRC.match(/requestAuthorization\(options[^\n]*/g) || [];
   assert.equal(asks.length, 1, 'Kosmos asks for notification permission in more than one place: ' + asks.join(' | '));
   assert.match(asks[0], /\.badge/, 'the notification ask leaves out .badge, which would turn the Dock badge off');
-  assert.match(body('func pageSaidNotice('), /requestAuthorization\(options: \[\.alert, \.sound, \.badge\]\)/, 'the ask is not in the message notice path');
+  // kosmos#9827 (Josh 12-05): the one ask lives in askNoticePermissionOnce, used by the message notice path and by the
+  // Settings button "Ask macOS now" (the person's own press), still never at launch.
+  assert.match(body('func askNoticePermissionOnce('), /requestAuthorization\(options: \[\.alert, \.sound, \.badge\]\)/, 'the one ask moved');
+  assert.match(body('func pageSaidNotice('), /self\.askNoticePermissionOnce\(from: "a message"\)/, 'the ask is not in the message notice path');
   assert.doesNotMatch(body('func applicationDidFinishLaunching('), /requestAuthorization/, 'Kosmos asks at launch (a system dialog nobody asked for)');
   assert.match(SRC, /SFSpeechRecognizer\.requestAuthorization \{/, 'control: the one requestAuthorization in the app is speech recognition\'s');
 });

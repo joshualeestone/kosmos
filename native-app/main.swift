@@ -2320,14 +2320,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                    then hide the Dock badge that shows today. Asked once: notices due while the question is open are
                    dropped (the next message after an answer posts as usual). */
                 DispatchQueue.main.async {
-                    guard !self.noticeAskOpen else { return }
-                    self.noticeAskOpen = true
-                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                        DispatchQueue.main.async {
-                            self.noticeAskOpen = false
-                            logLine("#9827: macOS notification permission \(granted ? "given" : "not given")")
-                            if granted { self.postMacNotice(notice, from: origin) }
-                        }
+                    self.askNoticePermissionOnce(from: "a message") { granted in
+                        if granted { self.postMacNotice(notice, from: origin) }
                     }
                 }
             case .denied:
@@ -2398,13 +2392,21 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// kosmos#9827: the box's "Ask macOS now": the same question a first notice raises, asked when the person presses it.
     func askNoticePermission() {
         guard Bundle.main.bundleIdentifier != nil, !noticeAskOpen else { tellPageNoticeSetting(); return }
-        noticeAskOpen = true
         NSApp.activate(ignoringOtherApps: true)   // the question shows in front of the person who asked for it
+        askNoticePermissionOnce(from: "Settings") { _ in self.tellPageNoticeSetting() }
+    }
+
+    /// The ONE place Kosmos asks macOS for notification permission (#3996 counts it), on the main thread. .badge too: an
+    /// app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would then hide the Dock badge. While
+    /// the question is open a second ask does nothing (its caller's work is dropped, as before).
+    func askNoticePermissionOnce(from: String, then: @escaping (Bool) -> Void) {
+        guard !noticeAskOpen else { return }
+        noticeAskOpen = true
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DispatchQueue.main.async {
                 self.noticeAskOpen = false
-                logLine("#9827: macOS notification permission \(granted ? "given" : "not given") (asked from Settings)")
-                self.tellPageNoticeSetting()
+                logLine("#9827: macOS notification permission \(granted ? "given" : "not given") (asked from \(from))")
+                then(granted)
             }
         }
     }
