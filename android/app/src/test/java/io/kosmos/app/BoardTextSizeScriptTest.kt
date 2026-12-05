@@ -141,4 +141,96 @@ class BoardTextSizeScriptTest {
         script.afterLoad(1.25)
         assertEquals("the document-start style comes off", true, shadowOf(web).lastEvaluatedJavascript?.contains(".remove()") == true)
     }
+
+    /** Liu Kang's review of #10041, item 2: a finish that arrives before progress is 100 skips the check; it runs
+     *  when this load's progress reaches 100, not at the next load. */
+    @Test fun aCheckSkippedUnder100RunsWhenThisLoadReaches100() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        val before = shadowOf(web).lastEvaluatedJavascript
+        progress = 80
+        script.afterLoad(1.25)
+        assertEquals("skipped", before, shadowOf(web).lastEvaluatedJavascript)
+        assertEquals(true, script.checkWaiting)
+        script.progressed(90, 1.25)
+        assertEquals("not yet", before, shadowOf(web).lastEvaluatedJavascript)
+        progress = 100
+        script.progressed(100, 1.25)
+        assertEquals("the probe is asked at 100", true, shadowOf(web).lastEvaluatedJavascript?.contains("s-sec-text") == true)
+        assertEquals(false, script.checkWaiting)
+        shadowOf(web).lastEvaluatedJavascriptCallback.onReceiveValue("false")
+        assertEquals("a px page gets the factor without waiting for another load", 125, web.settings.textZoom)
+    }
+
+    @Test fun aSkippedCheckIsDroppedWhenTheNextLoadStarts() {
+        web.loadUrl("https://login.kosmosplus.com/a")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        progress = 80
+        script.afterLoad(1.25)
+        web.loadUrl("https://login.kosmosplus.com/b")
+        script.started(web.url, 1.25)
+        assertEquals("the next load clears it", false, script.checkWaiting)
+        val before = shadowOf(web).lastEvaluatedJavascript
+        progress = 100
+        script.progressed(100, 1.25)
+        assertEquals("no probe for the older load at the next load's 100", before, shadowOf(web).lastEvaluatedJavascript)
+    }
+
+    @Test fun theChromeClientPassesProgressOn() {
+        var seen = -1
+        io.kosmos.app.shell.BoardChromeClient { seen = it }.onProgressChanged(web, 100)
+        assertEquals(100, seen)
+    }
+
+    /** Liu Kang's review of #10041, item 1: a page that answered px starts its next load at the factor, saved on the
+     *  phone, so its text does not jump when the check answers; a rem answer forgets it. */
+    @Test fun aPageThatAnsweredPxStartsItsNextLoadAtTheFactor() {
+        var saved: List<String> = emptyList()
+        val first = BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress }, savePx = { saved = it })
+        web.loadUrl("https://login.kosmosplus.com/signin?x=1")
+        first.started(web.url, 1.25)
+        first.apply(1.25)
+        assertEquals("not known yet: a rem page", 100, web.settings.textZoom)
+        first.probeAnswered("false", first.currentLoad)
+        assertEquals(listOf("https://login.kosmosplus.com/signin"), saved)
+
+        val later = BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress }, rememberedPx = saved, savePx = { saved = it })
+        later.apply(1.25)
+        later.started("https://login.kosmosplus.com/signin?x=2", 1.25)
+        assertEquals("remembered px: the zoom carries the factor from the start", 125, web.settings.textZoom)
+        later.started("https://login.kosmosplus.com/", 1.25)
+        assertEquals("another page on the origin is not", 100, web.settings.textZoom)
+
+        web.loadUrl("https://login.kosmosplus.com/signin")
+        later.started(web.url, 1.25)
+        later.probeAnswered("true", later.currentLoad)
+        assertEquals("it answered rem (updated): forgotten", emptyList<String>(), saved)
+        assertEquals(100, web.settings.textZoom)
+    }
+
+    /** Liu Kang's review of #10041 (nit): a step removes the document-start script it added and adds the new one, so
+     *  only one is ever armed; the same factor again touches neither; no relay domain origin set, no script. */
+    @Test fun aStepReplacesTheDocumentStartScript() {
+        val added = mutableListOf<Pair<String, Set<String>>>()
+        val removed = mutableListOf<Int>()
+        val s = BoardTextSizeScript(web, origin, documentStart = { true }, progress = { progress },
+            addStart = { js, origins -> added.add(js to origins); val n = added.size; androidx.webkit.ScriptHandler { removed.add(n) } })
+        s.apply(1.25)
+        assertEquals(1, added.size)
+        assertEquals(setOf("https://login.kosmosplus.com", "https://*.kosmosplus.com"), added[0].second)
+        assertEquals(true, added[0].first.contains("calc(100% * 1.25)"))
+        assertEquals(emptyList<Int>(), removed)
+        s.apply(1.25)
+        assertEquals("the same factor again adds nothing", 1, added.size)
+        s.apply(1.375)
+        assertEquals("the first is removed", listOf(1), removed)
+        assertEquals(2, added.size)
+        assertEquals(true, added[1].first.contains("calc(100% * 1.375)"))
+        val off = mutableListOf<String>()
+        BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress },
+            addStart = { js, _ -> off.add(js); androidx.webkit.ScriptHandler { } }).apply(1.25)
+        assertEquals("a WebView without the feature adds none", emptyList<String>(), off)
+    }
 }

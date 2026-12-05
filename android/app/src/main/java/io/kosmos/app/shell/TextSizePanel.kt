@@ -82,6 +82,18 @@ internal fun saveStep(context: Context, step: Int) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(TextSizeLogic.storeKey, step).apply()
 }
 
+/** The px pages remembered for the board's zoom (TextSizeLogic.rememberPx), oldest first; unreadable is none. Kept as
+ *  one newline-separated string, because a string set has no order to drop the oldest by. */
+internal fun loadPxPages(context: Context): List<String> {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val stored = runCatching { p.getString(TextSizeLogic.pxPagesKey, null) }.getOrNull() ?: return emptyList()
+    return stored.split('\n').filter { it.isNotEmpty() }.takeLast(TextSizeLogic.pxPagesKept)
+}
+
+internal fun savePxPages(context: Context, pages: List<String>) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TextSizeLogic.pxPagesKey, pages.joinToString("\n")).apply()
+}
+
 /**
  * A density whose sp is linear: 1 sp is exactly fontScale dp. Compose's own Density routes sp through Android 14's
  * non-linear font tables for a fontScale of about 1.03 and up (FontScaling's default toDp/toSp), while the board's rem

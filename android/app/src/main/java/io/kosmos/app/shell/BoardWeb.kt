@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -102,6 +105,24 @@ class BoardWebViewClient(
 }
 
 /**
+ * kosmos#8046 text size (Liu Kang's review of #10041, item 2): reports the page's load progress. It is the WebView's
+ * first chrome client, and a chrome client changes one thing besides: with none, a page's alert, confirm and prompt
+ * are cancelled and a leave-page check lets the page go; with one that does not answer them, the WebView would show
+ * its own dialogs. The board has shown none in the app so far, so they are answered here as before; showing them is
+ * its own decision.
+ */
+class BoardChromeClient(private val onProgress: (Int) -> Unit) : WebChromeClient() {
+    override fun onProgressChanged(view: WebView, newProgress: Int) {
+        super.onProgressChanged(view, newProgress)
+        onProgress(newProgress)
+    }
+    override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
+    override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
+    override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean { result.cancel(); return true }
+    override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
+}
+
+/**
  * Applies the board's document-start scripts (BoardScripts.startScripts) and re-applies them when the app's
  * session changes, mirroring iOS BoardWeb.sessionChanged (remove all, then add the current set). Holds the
  * ScriptHandlers so a change can remove the old ones first.
@@ -141,13 +162,24 @@ class BoardTextSizeScript(
     },
     /** The page's load progress; passed in because Robolectric's WebView does not keep one (review 11). */
     private val progress: () -> Int = { webView.progress },
+    /** Adds a document-start script; passed in so a test can watch a step remove the old one and add the new one. */
+    private val addStart: (String, Set<String>) -> ScriptHandler = { script, origins ->
+        WebViewCompat.addDocumentStartJavaScript(webView, script, origins)
+    },
+    /** The px pages remembered on this phone (TextSizeLogic.rememberPx), and where a change to them is saved. */
+    rememberedPx: List<String> = emptyList(),
+    private val savePx: (List<String>) -> Unit = {},
 ) {
+    private var pxPages: List<String> = rememberedPx
     private var handler: ScriptHandler? = null
     private var applied: Double? = null
     /** Whether the page shown now sizes its text in rem (the probe after load); assumed until it answers. */
     private var remPage = true
     /** Counts main-frame loads, so a probe answer that arrives after the next load has started is dropped (review 6). */
     private var load = 0
+    /** The load whose after-load check was skipped because its progress was under 100 (Liu Kang's review of #10041,
+     *  item 2); null when none waits. */
+    private var waiting: Int? = null
 
     /** Arms the size for every later load, and puts it on the page shown now (the style on a rem board page, the zoom
      *  on any other). The same factor twice does nothing (the launch arms it, then the first effect run repeats it).
@@ -160,16 +192,19 @@ class BoardTextSizeScript(
         val origins = TextSizeLogic.scriptOrigins(coordinatorOrigin)
         if (origins.isNotEmpty() && documentStart()) {
             handler?.remove()
-            handler = WebViewCompat.addDocumentStartJavaScript(webView, script, origins)
+            handler = addStart(script, origins)
         }
         if (remPage && TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) webView.evaluateJavascript(script, null)
     }
 
-    /** A main-frame load starts: its zoom follows its origin (review 3), as a rem page until the probe says otherwise. */
+    /** A main-frame load starts: its zoom follows its origin (review 3), as a rem page until the probe says otherwise,
+     *  unless this page answered px before (Liu Kang's review of #10041, item 1): then it starts at the factor, so its
+     *  text does not jump when the check after the load answers. */
     fun started(url: String?, factor: Double) {
         load++
-        remPage = true
-        webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor)
+        waiting = null
+        remPage = TextSizeLogic.pageKey(url) !in pxPages
+        webView.settings.textZoom = TextSizeLogic.zoomFor(url, coordinatorOrigin, factor, remPage)
     }
 
     /** After a page on the board's origin finishes: ask whether it sizes its text in rem (review 5). If it does not
@@ -182,12 +217,21 @@ class BoardTextSizeScript(
             if (TextSizeLogic.inScriptRule(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
             return
         }
-        // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it; the
-        // next load's own finish asks again.
-        if (progress() < 100) return
+        // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it.
+        // Android does not promise progress is 100 when a finish arrives, so the skipped check waits for this load's
+        // progress to reach 100 ([progressed]) rather than for the next load (Liu Kang's review of #10041, item 2).
+        if (progress() < 100) { waiting = load; return }
+        waiting = null
         if (applied == null) applied = factor   // defensive: the WebView's factory arms it before the first load
         val asked = load
         webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }
+    }
+
+    /** The WebView's progress for the page shown now (WebChromeClient.onProgressChanged): at 100, a check [afterLoad]
+     *  skipped for this load runs now. A load started since has cleared it, so an older load's check never runs. */
+    fun progressed(percent: Int, factor: Double) {
+        if (percent < 100 || waiting != load) return
+        afterLoad(factor)
     }
 
     /** The probe's answer for load [asked]. Dropped when another load has started since; otherwise it uses the newest
@@ -198,6 +242,8 @@ class BoardTextSizeScript(
         if (asked != load) return
         val factor = applied ?: return
         remPage = TextSizeLogic.isRemPage(answer)
+        val kept = TextSizeLogic.rememberPx(pxPages, TextSizeLogic.pageKey(webView.url), !remPage)
+        if (kept != pxPages) { pxPages = kept; savePx(kept) }
         webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
         if (!remPage) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
         else webView.evaluateJavascript(TextSizeLogic.pageScript(factor, coordinatorOrigin), null)   // replaces its own element: idempotent
@@ -205,4 +251,6 @@ class BoardTextSizeScript(
 
     /** The load the next probe belongs to (for the test). */
     internal val currentLoad: Int get() = load
+    /** Whether a skipped after-load check is waiting for 100 (for the test). */
+    internal val checkWaiting: Boolean get() = waiting != null
 }

@@ -182,6 +182,35 @@ class TextSizeLogicTest {
             TextSizeLogic.pageScript(1.25, "not a url").lines().any { it.trim() == "return;" })
     }
 
+    /** Liu Kang's review of #10041, item 1: the start script takes its own style off a page with no Text Size section
+     *  at DOMContentLoaded, and only while the page is loading (a step on a loaded page does not wait for it). */
+    @Test fun atDocumentStartTheScriptDropsItsStyleFromAPageWithNoTextSizeSection() {
+        val js = TextSizeLogic.pageScript(1.25, "https://login.kosmosplus.com")
+        assertTrue("only while loading", js.contains("if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded'"))
+        assertTrue("a rem board keeps it", js.contains("if (document.getElementById('s-sec-text')) return;"))
+        assertTrue("a px page loses it", js.contains("var r = document.getElementById('kapp-textsize'); if (r) r.remove();"))
+        assertTrue("after the host check: a page the check refuses registers nothing", js.indexOf("window.top") < js.indexOf("DOMContentLoaded"))
+    }
+
+    @Test fun aPxPageIsRememberedByItsOriginAndPath() {
+        assertEquals("https://login.kosmosplus.com/signin", TextSizeLogic.pageKey("https://login.kosmosplus.com/signin?next=1#x"))
+        assertEquals("no path is the root", "https://leo.kosmosplus.com/", TextSizeLogic.pageKey("https://leo.kosmosplus.com"))
+        assertEquals("a Mac on the local network keeps its port", "http://192.168.1.20:7777/", TextSizeLogic.pageKey("http://192.168.1.20:7777/?tab=a"))
+        assertNull(TextSizeLogic.pageKey(null))
+        assertNull(TextSizeLogic.pageKey("about:blank"))
+        val a = TextSizeLogic.rememberPx(emptyList(), "https://a/", isPx = true)
+        assertEquals(listOf("https://a/"), a)
+        assertEquals("a px answer again moves it to the newest", listOf("https://b/", "https://a/"),
+            TextSizeLogic.rememberPx(listOf("https://a/", "https://b/"), "https://a/", isPx = true))
+        assertEquals("a rem answer forgets it (an older Mac's board updated)", emptyList<String>(), TextSizeLogic.rememberPx(a, "https://a/", isPx = false))
+        assertEquals("no key changes nothing", a, TextSizeLogic.rememberPx(a, null, isPx = true))
+        val full = (1..TextSizeLogic.pxPagesKept).map { "https://p$it/" }
+        val more = TextSizeLogic.rememberPx(full, "https://new/", isPx = true)
+        assertEquals(TextSizeLogic.pxPagesKept, more.size)
+        assertEquals("the oldest is dropped", "https://p2/", more.first())
+        assertEquals("https://new/", more.last())
+    }
+
     @Test fun aPageTheStyleDoesNotReachGetsTheFactorAsItsZoom() {
         val o = "https://login.kosmosplus.com"
         assertEquals("the board's origin: the style carries it", 100, TextSizeLogic.zoomFor("https://login.kosmosplus.com/x", o, 1.375))

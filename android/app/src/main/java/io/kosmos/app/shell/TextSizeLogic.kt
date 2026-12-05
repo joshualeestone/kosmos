@@ -177,6 +177,28 @@ object TextSizeLogic {
      *  there the style comes off and the zoom carries the factor, so the phone's own size is never lost. */
     const val remProbe = "(function () { return !!document.getElementById('s-sec-text'); })()"
     fun isRemPage(probeAnswer: String?): Boolean = probeAnswer?.trim() == "true"
+
+    /** Liu Kang's review of #10041, item 1: a page that answered px is remembered, so its next load starts with the
+     *  zoom at the factor (as a px page needs) rather than at 100 until the after-load check, which made its text jump.
+     *  The key is the page's origin and path (an address's query and fragment do not change what the page is), or
+     *  null for an address that has no origin. */
+    fun pageKey(pageUrl: String?): String? {
+        val origin = pageUrl?.let { SignIn.pageOrigin(it) } ?: return null
+        val path = runCatching { java.net.URI(pageUrl).rawPath }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "/"
+        return origin + path
+    }
+
+    /** At most this many px pages are remembered (the sign-in step and a few older Macs' boards). */
+    const val pxPagesKept = 16
+    const val pxPagesKey = "kosmos.textSizePxPages"
+
+    /** The remembered px pages after a probe answered for [key]: added (as the newest) when it is px, removed when it
+     *  is rem (an older Mac's board updated to 0.8.41 or later), the oldest dropped past [pxPagesKept]. */
+    fun rememberPx(pages: List<String>, key: String?, isPx: Boolean): List<String> {
+        if (key == null) return pages
+        val rest = pages.filter { it != key }
+        return if (isPx) (rest + key).takeLast(pxPagesKept) else rest
+    }
     /** Takes the app's style off the page (the board has no frames, so the top document is the whole of it, as for
      *  [pageScript]; review 11). */
     const val removeScript = "(function () { var s = document.getElementById('kapp-textsize'); if (s) s.remove(); })()"
@@ -206,12 +228,20 @@ object TextSizeLogic {
     fun labelScale(factor: Double): Double = minOf(maxOf(factor, 0.0), labelGrowsTo)
 
     /** The script that puts [pageCss] on the page: at document start (before the first paint) and again on each
-     *  step, replacing its own style element. Waits for the root element when it is not there yet. */
+     *  step, replacing its own style element. Waits for the root element when it is not there yet. Run while the page
+     *  is still loading (document start), it also takes its own style off at DOMContentLoaded when the page has no
+     *  Text Size section, as [remProbe] would after the load (Liu Kang's review of #10041, item 1): a px page's few rem
+     *  sizes are then not drawn at the factor on top of its zoom while the rest of it loads. The section is in the
+     *  board's static markup (web/index.html), so it is there by DOMContentLoaded on every rem board. */
     fun pageScript(factor: Double, coordinatorOrigin: String? = null): String {
         val css = js(pageCss(factor))
         return """
         (function () {
           ${hostCheck(coordinatorOrigin)}
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () {
+            if (document.getElementById('s-sec-text')) return;
+            var r = document.getElementById('kapp-textsize'); if (r) r.remove();
+          });
           function put() {
             var s = document.getElementById('kapp-textsize');
             if (!s) { s = document.createElement('style'); s.id = 'kapp-textsize'; (document.head || document.documentElement).appendChild(s); }

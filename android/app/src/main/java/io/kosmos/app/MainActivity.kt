@@ -37,6 +37,9 @@ import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
+import io.kosmos.app.shell.BoardChromeClient
+import io.kosmos.app.shell.loadPxPages
+import io.kosmos.app.shell.savePxPages
 import io.kosmos.app.shell.LocalAppTextSize
 import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.shell.BoardSessionScripts
@@ -202,7 +205,13 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                         )
                         // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                         BoardSessionScripts(this, coordinatorOrigin).apply(session)
-                        textSizeScript = BoardTextSizeScript(this, coordinatorOrigin).also { it.apply(textSize) }
+                        textSizeScript = BoardTextSizeScript(
+                            this, coordinatorOrigin,
+                            rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
+                        ).also { it.apply(textSize) }
+                        // kosmos#8046 text size, Liu Kang's review of #10041 item 2: the after-load check a finish
+                        // skipped (progress under 100) runs when this load's progress reaches 100.
+                        webChromeClient = BoardChromeClient { p -> textSizeScript?.progressed(p, currentTextSize) }
                         loadUrl(boardUrl)
                     }
                 },
