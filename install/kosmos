@@ -3963,7 +3963,7 @@ cmd_post() {
       # reports the first copy's outcomes, so quiet is said before the duplicate wording, which would claim everyone.
       _outs=$(printf '%s' "$body" | sed -n 's/^{"delivery":{.*"outcomes":{\([^}]*\)}.*/\1/p') || true
       _woke=$(printf '%s' "$_outs" | sed 's/"[^"]*":"quiet"//g; s/,//g') || true
-      _hint="To reach someone, start with 'YourName -> Their Name:', @-name them, or use @all."
+      _hint="To wake an agent, start with 'YourName -> Their Name:', @-name them, or use @all; to answer the person, write plainly."
       # kosmos#8569: an empty outcomes object means the board delivered to nobody (every other member is switched off in
       # this project, or there is none), so it is never "everyone". No outcomes key at all (an older board) keeps the old
       # verdict. Matched on the raw body: words in the post arrive JSON-escaped, so they cannot spell "outcomes":{}.

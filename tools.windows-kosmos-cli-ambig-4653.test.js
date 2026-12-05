@@ -46,7 +46,7 @@ test('#4653 control: no note, or an empty or non-string one, prints only the ver
 
 test('kosmos#7246 slice 2: a post that left members quiet says so and how to address one; a because is printed', async () => {
   const r = await post({ state: 'placed', outcomes: { mara: 'placed', april: 'quiet' } });
-  assert.equal(r.out[0], 'Posted to proj. It reached only the members it addresses; the others can read it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+  assert.equal(r.out[0], 'Posted to proj. It reached only the members it addresses; the others can read it in the room. To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.');
   const paused = await post({ state: 'placed', outcomes: { mara: 'quiet' }, because: 'your post is in the room, but it woke no one' });
   assert.deepEqual(paused.out, ['Posted to proj.', 'Note: your post is in the room, but it woke no one.'], 'round 4: a paused post DID address them; no advice to address');
   const all = await post({ state: 'placed', outcomes: { mara: 'placed', april: 'placed' } });
@@ -55,7 +55,7 @@ test('kosmos#7246 slice 2: a post that left members quiet says so and how to add
 
 test('kosmos#7246 round 5: a post that woke no agent says so (kosmos#9938: and that the person can still read it), and a folded retry of a quiet post never says everyone has it', async () => {
   const none = await post({ state: 'placed', outcomes: { mara: 'quiet', april: 'quiet' } });
-  assert.equal(none.out[0], 'Posted to proj. It woke no agent on this computer: it addresses no member. The person can still read it in the room. To reach someone, start with \'YourName -> Their Name:\', @-name them, or use @all.');
+  assert.equal(none.out[0], 'Posted to proj. It woke no agent on this computer: it addresses no member. The person can still read it in the room. To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.');
   const dup = await post({ state: 'placed', outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
   assert.match(dup.out[0], /It reached only the members it addresses/);
   const dupAll = await post({ state: 'placed', outcomes: { mara: 'placed' }, duplicate: true });
@@ -110,7 +110,7 @@ test('kosmos#8566: a post addressed to a name no member has prints the verdict, 
   const r = await post({ state: 'placed', id: 'm1', outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
   assert.equal(r.code, 0);
   assert.equal(r.out.length, 2, r.out.join('\n'));
-  assert.match(r.out[0], /^Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To reach someone/);
+  assert.match(r.out[0], /^Posted to proj\. It woke no agent on this computer: it addresses no member\. The person can still read it in the room\. To wake an agent/);
   assert.equal(r.out[1], UNMATCHED);
 });
 
