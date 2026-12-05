@@ -38,6 +38,11 @@ proof and request (review 1).
   is the #8014 failure shape (the run's tail past its 2 s backstop).
 - A separate request for the notice: one more round trip on every edit.
 
+## Merge gate
+The PR's Windows job must be green with `engine/kosmos-report-hook.exit-8014.test.js` and this change's spawn tests in
+its executed list: exit-8014 joins the required Windows job here for the first time, and its stdin and tail timings
+have never been measured on a Windows pipe. A green job that did not execute them is not the gate.
+
 ## Weakest part, named
 The Windows runner is the only place the spawn tests meet Windows' node and sockets; I have not seen them there yet
 (CI will). And as on the Mac, Claude Code shows a PreToolUse additionalContext after the edit has gone through: it
@@ -46,7 +51,8 @@ tells the agent at once whose work it replaced, it does not stop the overwrite.
 ## Tested
 - engine/kosmos-report-hook.win32-samefile-9976.test.js (6): the line filter; the notice printed alone through main();
   nothing for empty, older-board JSON, a refusal, a body too long, two lines, a throw; a real child process printing
-  the notice from a loopback board, and one whose body comes 100 ms after its headers; a body cut short and stalled prints nothing, waits at least KEEP_BODY_MS and less
+  the notice from a loopback board, and one whose body comes 100 ms after its headers; a body cut short and stalled
+  prints nothing, waits at least KEEP_BODY_MS and less
   than the 1950 ms bound.
 - server.samefile-9950.test.js (+1): the real Windows hook, as a child, against the real server: nothing for the first
   writer, the notice naming it for the second.

@@ -199,6 +199,7 @@ test('kosmos#9976: the real Windows report hook (engine/kosmos-report-hook.js) p
   const hookRun = (tok) => new Promise((resolve, reject) => {
     const tmp = fs.mkdtempSync(path.join(SANDBOX, 'hook-'));
     const child = spawn(process.execPath, [path.join(__dirname, 'engine', 'kosmos-report-hook.js')], { stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 20000,   // as the Mac arm's execFile: a regressed backstop fails here as a killed hook, not a hung test
       env: { ...process.env, KOSMOS_PORT: port, KOSMOS_AGENT_TOKEN: tok, KOSMOS_AGENT_TOKEN_ONLY: '1', TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
     let out = ''; let err = '';
     child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { err += d; });
