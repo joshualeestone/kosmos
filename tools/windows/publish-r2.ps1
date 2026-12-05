@@ -1210,7 +1210,7 @@ if (-not (Test-Path -LiteralPath $spec)) { Refuse "the record spec $spec is miss
 $verdictJs = @'
 // Any crash says why on STDOUT (where the verdict is read), as AMBIGUOUS, so a refusal is never blank.
 process.on('uncaughtException', (e) => { console.log('AMBIGUOUS node crashed: ' + (e && e.message)); process.exit(3); });
-const [specFile, wantVersion, wantSha] = process.argv.slice(2);   // `node - a b c`: argv[1] is '-'
+const [specFile, wantVersion, wantSha, wantSetup] = process.argv.slice(2);   // `node - a b c d`: argv[1] is '-'
 const spec = require(specFile); const fs = require('node:fs');
 const file = spec.recordPath(process.env, wantSha);
 let bytes; try { bytes = fs.readFileSync(file); } catch { console.log('HOLD no verification record at ' + file); process.exit(2); }
@@ -1218,11 +1218,17 @@ const sha = require('node:crypto').createHash('sha256').update(bytes).digest('he
 let record; try { record = JSON.parse(bytes.toString('utf8')); } catch (e) { console.log('AMBIGUOUS unreadable record ' + file); process.exit(3); }
 const { problems, verdict } = spec.validateRecord(record, { version: wantVersion, sha256: wantSha });
 if (problems.length) { console.log('AMBIGUOUS ' + problems.join('; ')); process.exit(3); }
+// kosmos#7890: the record covers the installer it was verified with, which must be the one this promote publishes
+// (or none for both). An installer staged after the record was written was never run by its installer check.
+if (verdict === 'pass' && record.setup_sha256 !== wantSetup) {
+  console.log('AMBIGUOUS the record verified installer ' + record.setup_sha256 + ', but the staged installer is ' + wantSetup + ': verify the staged build again; its record exists, so the record line needs --force-rewrite (node tools/win-staging-verify.js ... --force-rewrite)');
+  process.exit(3);
+}
 console.log((verdict === 'pass' ? 'PASS ' : 'FAIL ') + sha + ' ' + file); process.exit(verdict === 'pass' ? 0 : 4);
 '@
 # The script goes to node on STDIN (`node -`), so there is no temp file another process could swap.
 # Both directions UTF-8 (Invoke-ChildBounded), and a limit (#7951): a stopped run decided nothing, whatever it printed.
-$vr = Invoke-ChildBounded $nodeExe.Source @('-', $spec, $ApprovedVersion, $ApprovedSha) $verdictJs
+$vr = Invoke-ChildBounded $nodeExe.Source @('-', $spec, $ApprovedVersion, $ApprovedSha, $(if ($null -ne $SetupBytes) { $SetupSha } else { 'none' })) $verdictJs
 $verdict = $vr.Out; $rc = $vr.Rc
 if ($vr.Undecided) { Refuse "the verification record check decided nothing: $($vr.Undecided)$(if ($verdict) { " (it had printed: $verdict)" }). Run it again. Nothing was written." }
 if ($rc -ne 0) { Refuse "the verification record does not pass ($verdict) (exit $rc). Verify the staged build on this PC first (node tools/win-staging-verify.js). Nothing was written." }

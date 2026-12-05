@@ -37,7 +37,7 @@ const SOURCE = 'f120a6e22a94359b073c93aab8cd04ffda975a54';
 const OPERATOR_IDS = spec.REQUIRED_CHECKS.filter((check) => check.by === 'operator').map((check) => check.id);
 const AUTOMATED_IDS = spec.REQUIRED_CHECKS.filter((check) => check.by === 'automated').map((check) => check.id);
 /** The answers for the build `sha` names: every operator check `result`, except `overrides`. */
-const attestFor = (sha, result, overrides = {}) => ['--for-sha', sha, ...OPERATOR_IDS.flatMap((id) => ['--attest', `${id}=${overrides[id] || result}`])];
+const attestFor = (sha, result, overrides = {}, setupSha = 'none') => ['--for-sha', sha, '--for-setup-sha', setupSha, ...OPERATOR_IDS.flatMap((id) => ['--attest', `${id}=${overrides[id] || result}`])];
 
 const TEST_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'win-staging-verify-test-')));
 test.after(() => fs.rmSync(TEST_ROOT, { recursive: true, force: true }));
@@ -144,7 +144,9 @@ async function deadBase() {
 }
 
 // ---- the environment a child runs in ----
-const LEAKY_VARIABLES = new Set(['KOSMOS_WIN_VERIFY_DIR', 'LOCALAPPDATA', 'HOME', 'AGENT_WORKFORCE_RELEASE_BASE', 'KOSMOS_RELEASE_BASE', 'KOSMOS_WIN_ARCH']);
+const LEAKY_VARIABLES = new Set(['KOSMOS_WIN_VERIFY_DIR', 'LOCALAPPDATA', 'HOME', 'AGENT_WORKFORCE_RELEASE_BASE', 'KOSMOS_RELEASE_BASE', 'KOSMOS_WIN_ARCH', 'KOSMOS_WIN_SETUP_BASE']);
+/** kosmos#7890: the local host serves the staged installer at its root, as the bucket does. */
+const setupBaseOf = (base) => base.replace(/\/dist$/, '');
 /** The inherited environment minus anything that could aim the run at the real site or the box's
     real record directory, plus the release base and ONE record-directory arm. Windows variable
     names are case-insensitive, so the filtering is too. */
@@ -154,7 +156,7 @@ function isolatedEnv(base, directoryArm) {
   const pathKey = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') || 'PATH';
   // The gate runs `node`; make it the node running this test.
   env[pathKey] = `${path.dirname(process.execPath)}${path.delimiter}${env[pathKey] || ''}`;
-  Object.assign(env, { KOSMOS_RELEASE_BASE: base }, directoryArm || { KOSMOS_WIN_VERIFY_DIR: freshDir('records') });
+  Object.assign(env, { KOSMOS_RELEASE_BASE: base, KOSMOS_WIN_SETUP_BASE: setupBaseOf(base) }, directoryArm || { KOSMOS_WIN_VERIFY_DIR: freshDir('records') });
   if (!('HOME' in env)) env.HOME = freshDir('unused-home');
   const recordDirectory = path.resolve(spec.recordDirectory(env));
   assert.ok(recordDirectory.startsWith(TEST_ROOT + path.sep), `the record directory ${recordDirectory} is outside the test root; refusing to run`);
@@ -199,13 +201,13 @@ const printedCommand = (stdout) => {
 test('the one spec: a built record validates as its derived result, and an overclaim is ambiguous', () => {
   const want = { version: VERSION, sha256: 'a'.repeat(64) };
   const allPass = Object.fromEntries(spec.REQUIRED_CHECKS.map((check) => [check.id, { result: 'pass', by: 'automated' }]));
-  const passing = spec.buildRecord({ ...want, sourceSha: SOURCE, checkResults: allPass, at: '2026-09-12T16:10:00Z' });
+  const passing = spec.buildRecord({ ...want, sourceSha: SOURCE, setupSha: 'none', checkResults: allPass, at: '2026-09-12T16:10:00Z' });
   assert.equal(passing.result, 'pass');
   for (const check of passing.checks) assert.equal(check.by, spec.REQUIRED_CHECKS.find((required) => required.id === check.id).by, 'by comes from the spec, never the caller');
   assert.deepEqual(spec.validateRecord(passing, want), { problems: [], verdict: 'pass' });
 
   const { install, ...withoutInstall } = allPass;
-  const undecided = spec.buildRecord({ ...want, sourceSha: SOURCE, checkResults: withoutInstall, at: '2026-09-12T16:10:00Z' });
+  const undecided = spec.buildRecord({ ...want, sourceSha: SOURCE, setupSha: 'none', checkResults: withoutInstall, at: '2026-09-12T16:10:00Z' });
   assert.equal(checkById(undecided, 'install').result, 'not-run');
   assert.equal(undecided.result, 'fail', 'a not-run check is never a pass');
   assert.equal(spec.validateRecord(undecided, want).verdict, 'fail');
@@ -346,7 +348,7 @@ test('--yes refuses an undecided record (some V2 check not attested, none failed
     const env = isolatedEnv(host.base);
     const run = await runWriter(['--yes', '--for-sha', release.sha, '--attest', 'install=pass', '--attest', 'z-checks=pass'], env);
     assert.equal(run.status, 2, run.out);
-    assert.match(run.stderr, /NOT WRITING - no check failed, but multiline, msg did not run/);
+    assert.match(run.stderr, /NOT WRITING - no check failed, but multiline, msg, installer did not run/);
     assert.deepEqual(listDir(env.KOSMOS_WIN_VERIFY_DIR), []);
     assert.equal(runGate(release.pointerBody, env).status, 2);
   });
@@ -386,7 +388,7 @@ test('a V1 sha mismatch fails the record even when every V2 check is attested pa
 /** V1 in-process against the local host; asserts the temp zip is always deleted. */
 async function verifyAgainst(routes, { caps = writer.DEFAULT_CAPS } = {}) {
   const tmpRoot = freshDir('v1-tmp');
-  const result = await withServer(routes, (host) => writer.verifyStagedBuild({ base: host.base, tmpRoot, caps }));
+  const result = await withServer(routes, (host) => writer.verifyStagedBuild({ base: host.base, setupBase: setupBaseOf(host.base), tmpRoot, caps }));
   assert.deepEqual(listDir(tmpRoot), [], 'the downloaded zip is deleted after V1');
   return result;
 }
@@ -515,7 +517,7 @@ test('V1 on this box: a full disk says the disk is full, a short save is caught,
   const exits = [];
   await withServer(stalled.routes, async (host) => {
     const running = writer.verifyStagedBuild({
-      base: host.base, tmpRoot, caps: { ...writer.DEFAULT_CAPS, zipTimeoutMs: 1500 },
+      base: host.base, setupBase: setupBaseOf(host.base), tmpRoot, caps: { ...writer.DEFAULT_CAPS, zipTimeoutMs: 1500 },
       interruptSignals: [interruptEvent], exitProcess: (code) => exits.push(code),
     });
     const partialZip = () => listDir(tmpRoot).flatMap((dir) => listDir(path.join(tmpRoot, dir)));
@@ -640,4 +642,143 @@ test('round trip through the REAL gate in all three record-directory arms', asyn
       assert.ok(gate.out.includes(`record_sha256=${sha256(fs.readFileSync(recordFile))}`), `${name}: the gate read the file the writer wrote`);
     }
   });
+});
+
+// ---- kosmos#7890: the staged installer (setup-<version>.ps1 at the bucket's root) ----
+const SETUP_NAME = `setup-${VERSION}.ps1`;
+const SETUP_BYTES = Buffer.from('# a staged installer\r\nWrite-Host "Kosmos"\r\n');
+function withSetup(release, { script = SETUP_BYTES, sidecar } = {}) {
+  const routes = { ...release.routes };
+  if (script !== null) routes[`/${SETUP_NAME}`] = { body: script };
+  if (sidecar !== null) routes[`/${SETUP_NAME}.sha256`] = { body: sidecar !== undefined ? sidecar : `${sha256(script || '')}  ${SETUP_NAME}\n` };
+  return routes;
+}
+
+test('#7890 V1 setup: a staged script that hashes to its sidecar passes and names its sha; none staged passes as none', async () => {
+  const release = stagedRelease(buildZip());
+  const good = await verifyAgainst(withSetup(release));
+  assert.equal(good.checkResults.setup.result, 'pass', good.checkResults.setup.detail);
+  assert.equal(good.setupSha, sha256(SETUP_BYTES));
+  const none = await verifyAgainst(release.routes);
+  assert.equal(none.checkResults.setup.result, 'pass', none.checkResults.setup.detail);
+  assert.equal(none.setupSha, 'none');
+  assert.match(none.checkResults.setup.detail, /no setup-.*\.ps1 was staged/);
+});
+
+test('#7890 V1 setup: half a pair, a mismatch, a sidecar naming another file, or an empty script fails', async () => {
+  const release = stagedRelease(buildZip());
+  const arms = [
+    ['no sidecar', withSetup(release, { sidecar: null }), /answered HTTP 404/],
+    ['no script', withSetup(release, { script: null, sidecar: `${'a'.repeat(64)}  ${SETUP_NAME}\n` }), /answered HTTP 404/],
+    ['other bytes', withSetup(release, { sidecar: `${'b'.repeat(64)}  ${SETUP_NAME}\n` }), /hashes to [0-9a-f]{64}, not the b{64}/],
+    ['other name', withSetup(release, { sidecar: `${sha256(SETUP_BYTES)}  setup.ps1\n` }), /names the file "setup\.ps1"/],
+    ['no sha', withSetup(release, { sidecar: 'nonsense\n' }), /names no sha256/],
+    ['empty', withSetup(release, { script: Buffer.alloc(0), sidecar: `${sha256('')}  ${SETUP_NAME}\n` }), /is empty/],
+    // Only a 404 for BOTH means none was staged: anything else missing is a fail, never `none`.
+    ['script 410', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'gone', status: 410 } }, /answered HTTP 410/],
+    ['script over the cap', withSetup(release, { script: Buffer.alloc(2 * 1024 * 1024, 0x41), sidecar: null }), /over the|more than the/],
+  ];
+  for (const [label, routes, why] of arms) {
+    const result = await verifyAgainst(routes);
+    assert.equal(result.checkResults.setup.result, 'fail', `${label}: ${result.checkResults.setup.detail}`);
+    assert.match(result.checkResults.setup.detail, why, label);
+    assert.equal(result.setupSha, 'none', `${label}: a failed check names no installer sha`);
+  }
+});
+
+test('#7890 V1 setup: a 5xx for the script or for its sidecar is cannot-tell, not a fail and not none', async () => {
+  const release = stagedRelease(buildZip());
+  const onScript = withSetup(release);
+  onScript[`/${SETUP_NAME}`] = { body: 'busy', status: 503 };
+  const onSidecar = { ...release.routes, [`/${SETUP_NAME}.sha256`]: { body: 'busy', status: 503 } };   // script 404
+  // A host that will not serve the key (401, 403) says nothing about the build either.
+  const refused = { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 }, [`/${SETUP_NAME}.sha256`]: { body: 'no', status: 403 } };
+  const unauthorised = withSetup(release);
+  unauthorised[`/${SETUP_NAME}.sha256`] = { body: 'no', status: 401 };
+  for (const [label, routes, status] of [['script', onScript, 503], ['sidecar', onSidecar, 503], ['both 403', refused, 403], ['sidecar 401', unauthorised, 401]]) {
+    const result = await verifyAgainst(routes);
+    assert.equal(result.verdict, 'cannot-tell', label);
+    assert.match(result.reason, new RegExp(`HTTP ${status}`), label);
+  }
+});
+
+test('#7890 the record carries setup_sha256, the checklist names the workflow with it, and the real gate passes it', async () => {
+  const release = stagedRelease(buildZip());
+  await withServer(withSetup(release), async (host) => {
+    const env = isolatedEnv(host.base);
+    const dry = await runWriter([], env);
+    assert.match(dry.stdout, new RegExp(`gh workflow run win-setup-staged\\.yml .* -f version=${VERSION.replace(/\./g, '\\.')} -f zip_sha=${release.sha} -f setup_sha=${sha256(SETUP_BYTES)}`));
+    assert.match(dry.stdout, new RegExp(`--for-setup-sha ${sha256(SETUP_BYTES)}`), 'the record command binds the installer answer to its sha');
+    // An installer answer given on another installer (re-staged since) is refused, and nothing is written.
+    const stale = await runWriter(['--yes', ...attestFor(release.sha, 'pass', {}, 'e'.repeat(64))], env);
+    assert.equal(stale.status, 3, stale.out);
+    assert.match(stale.stderr, /the staged installer is now [0-9a-f]{64}, not the e{64}/);
+    assert.deepEqual(listDir(env.KOSMOS_WIN_VERIFY_DIR), []);
+    // An installer answer with no installer sha is a usage error.
+    const bare = await runWriter(['--yes', '--for-sha', release.sha, '--attest', 'installer=pass'], env);
+    assert.equal(bare.status, 3, bare.out);
+    assert.match(bare.stderr, /--attest installer needs --for-setup-sha/);
+    const wrote = await runWriter(['--yes', ...attestFor(release.sha, 'pass', {}, sha256(SETUP_BYTES))], env);
+    assert.equal(wrote.status, 0, wrote.out);
+    const record = readRecord(spec.recordPath(env, release.sha));
+    assert.equal(record.setup_sha256, sha256(SETUP_BYTES));
+    assert.equal(checkById(record, 'setup').by, 'automated');
+    assert.equal(checkById(record, 'installer').by, 'operator');
+    assert.equal(runGate(release.pointerBody, env).status, 0, 'the real gate passes the record');
+  });
+  // With none staged, the checklist says so instead of naming the workflow.
+  await withServer(release.routes, async (host) => {
+    const dry = await runWriter([], isolatedEnv(host.base));
+    assert.match(dry.stdout, /installer: no setup-.*\.ps1 was staged/);
+    assert.match(dry.stdout, /\/setup-[0-9.]+\.ps1 is 404/, 'it names the address it read, so a wrong base shows');
+    assert.doesNotMatch(dry.stdout, /gh workflow run/);
+  });
+});
+
+test('#7890 a failed installer check is not shown as none staged: the checklist says to re-stage', async () => {
+  const release = stagedRelease(buildZip());
+  await withServer(withSetup(release, { sidecar: `${'b'.repeat(64)}  ${SETUP_NAME}\n` }), async (host) => {
+    const dry = await runWriter([], isolatedEnv(host.base));
+    assert.match(dry.stdout, /installer: the staged setup-.*\.ps1 FAILED V1/);
+    assert.doesNotMatch(dry.stdout, /no setup-.*\.ps1 was staged/);
+    assert.doesNotMatch(dry.stdout, /gh workflow run/);
+  });
+});
+
+test('#7890 the gate refuses a pass record whose setup_sha256 is neither a sha256 nor none', () => {
+  const checkResults = Object.fromEntries(spec.REQUIRED_CHECKS.map((check) => [check.id, { result: 'pass' }]));
+  const base = { version: VERSION, sha256: 'a'.repeat(64), sourceSha: 'c'.repeat(40), checkResults, at: '2026-12-05T00:00:00Z' };
+  const want = { version: VERSION, sha256: 'a'.repeat(64) };
+  assert.deepEqual(spec.validateRecord(spec.buildRecord({ ...base, setupSha: 'none' }), want).problems, []);
+  assert.deepEqual(spec.validateRecord(spec.buildRecord({ ...base, setupSha: 'd'.repeat(64) }), want).problems, []);
+  for (const bad of [undefined, '', 'D'.repeat(64), 'abc']) {
+    const { problems } = spec.validateRecord(spec.buildRecord({ ...base, setupSha: bad }), want);
+    assert.ok(problems.some((p) => /setup_sha256/.test(p)), `setupSha ${JSON.stringify(bad)}: ${problems}`);
+  }
+});
+
+test('#7890 a record written before this change (no setup or installer check, no setup_sha256) is refused by the gate', () => {
+  const old = spec.REQUIRED_CHECKS.filter((check) => check.id !== 'setup' && check.id !== 'installer')
+    .map((check) => ({ id: check.id, label: check.label, by: check.by, result: 'pass' }));
+  const record = { version: VERSION, sha256: 'a'.repeat(64), source_sha: 'c'.repeat(40), checks: old, at: '2026-12-01T00:00:00Z', result: 'pass' };
+  const { problems } = spec.validateRecord(record, { version: VERSION, sha256: 'a'.repeat(64) });
+  for (const want of [/setup_sha256/, /required check setup\b/, /required check installer\b/]) assert.ok(problems.some((p) => want.test(p)), `${want}: ${problems}`);
+});
+
+test('#7890 win-setup-staged.yml runs only when started by hand', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'win-setup-staged.yml'), 'utf8');
+  const on = /^on:\n((?:[ ].*\n)+)/m.exec(yml);
+  assert.ok(on, 'the workflow has an on: block');
+  const triggers = on[1].split('\n').filter((line) => /^  [a-z_]+:/.test(line)).map((line) => line.trim().replace(/:$/, ''));
+  assert.deepEqual(triggers, ['workflow_dispatch']);
+  assert.match(yml, /KOSMOS_UPDATE_CHANNEL: staging/);
+  assert.match(yml, /\$s = irm \$env:SETUP_URL/);
+  assert.match(yml, /\$s \| iex/);
+  assert.match(yml, /-EncodedCommand \$enc/, 'the child script is passed encoded, so 5.1 cannot strip its quotes');
+  assert.equal((yml.match(/latest-win-staging\.json\?nocache=/g) || []).length, 2, 'the pointer is read cache-busted before and after');
+  for (const input of ['version', 'zip_sha', 'setup_sha']) assert.match(yml, new RegExp(`\\n      ${input}:\\n`), `input ${input}`);
+  // Inputs reach the scripts only through env, never pasted into a run: block (a crafted input could run code).
+  const uses = yml.split('\n').filter((line) => line.includes('${{ inputs.'));
+  assert.equal(uses.length, 3, uses.join('\n'));
+  for (const line of uses) assert.match(line, /^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$/, line);
 });
