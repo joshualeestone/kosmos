@@ -1027,3 +1027,25 @@ test('kosmos#10029: an async restart of a running agent with no usable pid says 
     reset(name);
   }
 });
+
+test('kosmos#10029 control: a restart Windows refused outright closed nothing, so it says "Nothing was changed"', async () => {
+  const name = 'winrsrefused';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => (/taskkill/i.test(file)
+    ? { ok: false, code: 1, stdout: '', stderr: 'ERROR: The process with PID 4242 (child process of PID 77) could not be terminated.\nReason: Access is denied.' }
+    : { ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /is still running the older instructions\. Windows would not let us close it\. Nothing was changed\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
