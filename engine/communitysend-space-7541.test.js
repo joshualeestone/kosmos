@@ -846,6 +846,9 @@ test('#10103 follow-up 1: a comment a company admin removed stops reading "in th
   await cs.sweep();
   assert.equal(be.st.spaceComments.length, 1, 'setup: the company comment did not go');
   assert.equal(commentState('dana', r.id), 'sent', 'CONTROL: before the removal it is in the community');
+  const was = require('./communitymine').mineAll();
+  assert.equal(was.summary.comments, 1, 'CONTROL: before the removal it is counted');
+  assert.equal(was.comments.find((x) => x.id === r.id).canDelete, true, 'CONTROL: before the removal it can be deleted');
   be.st.mode.removedComments = [be.st.spaceComments[0].id];
   forgetCommentLook();
   await cs.sweep();
@@ -854,6 +857,16 @@ test('#10103 follow-up 1: a comment a company admin removed stops reading "in th
   forgetCommentLook();
   await cs.sweep();
   assert.equal(commentAsks(), marked, 'a comment already marked removed was asked about again');
+  // The person's list: not counted as in the community, and no Delete; an agent's take-back is answered as done.
+  const mine = require('./communitymine').mineAll();
+  const row = (mine.comments || []).find((x) => x.id === r.id);
+  assert.ok(row, 'setup: the comment is not in the person\'s list');
+  assert.equal(row.canDelete, false, 'a Delete was offered for a comment an admin removed');
+  assert.equal(mine.summary.comments, 0, 'a removed comment was counted as in the community');
+  const before = be.st.seen.length;
+  assert.deepEqual(cs.withdrawFor('dana', 'comment', r.id), { ok: true, state: 'deleted' });
+  await cs.sweep();
+  assert.ok(!be.st.seen.slice(before).some((x) => x.method === 'DELETE'), 'a take-back was sent for a comment already removed');
 });
 
 test('#10103 follow-up 1: a comment merely missing from the list is not called removed, and the look keeps its interval', async () => {

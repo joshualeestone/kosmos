@@ -1185,8 +1185,9 @@ async function sweepCompanyRemovals(keys, sent, now) {
 
 /* kosmos#10103 follow-up 1: the twin for comments. A comment a company's admin removed is named under "removed" in the
    space's answer to the agent's own comments (kosmos-community my_comments); the board marks its record, and status
-   words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. A comment
-   whose POST was removed is not named by the site and is not marked here. */
+   words it as the post's. Same gate, same interval (its own time, per agent and company), never unmarked. Only a
+   comment an admin removed is named: one that is gone only because its POST was removed is not. The record's own
+   space and org decide (every writer of a sent company comment sets them); there is no board-row fallback. */
 async function sweepCompanyCommentRemovals(keys, now) {
   if (!communityNow(now).company) return;
   const csent = loadJson(commentsSentFile());
@@ -3256,6 +3257,7 @@ function withdrawFor(agentId, kind, id) {
   if (kind === 'comment') {
     const crec = (commentRecords() || {})[local];
     if (crec && crec.state === 'deleted') return { ok: true, state: 'deleted' };
+    if (crec && crec.takenDown === true) return { ok: true, state: 'deleted' };   // kosmos#10103 follow-up 1: a company admin already removed it, as for a post below
     // Review 3: already held back (a retry after the first take-back, or marked not to go) is done too, as for a post.
     if (crec && (crec.state === 'withheld' || crec.state === 'not_sent')) return { ok: true, state: 'withheld' };
     // Review 8: requestCommentDelete's own refusals apply only while no removal is recorded; one already recorded (the
