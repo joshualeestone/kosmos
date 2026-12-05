@@ -6399,6 +6399,16 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
    client sent; a direct local request has none. That tunnel behaviour is per kosmos-relay
    crates/tunnel/src/proxy.rs (forward, forward_hook); not checked from this repo.
    What it covers and does not is in the boundary docblock above remoteWriteGuard. */
+/* kosmos#9827 review: the page's own fetch, as the Mac app's web view makes it (here or through Kosmos+): Sec-Fetch-Site
+   same-origin, no agent token. Every agent can read the board token, so the token alone does not tell the page from an
+   agent; a browser sets Sec-Fetch-Site itself and a script that does not forge it sends none (curl, the CLI, an agent's
+   fetch from Node). This keeps an agent from quieting a phone push or marking a Mac in use by accident or by an ordinary
+   request; an agent that FORGES the header is not stopped, as it is not stopped from switching phone notices off in
+   Settings with the same board token. It also keeps a sibling or cross-site read (isSiblingRead) out. */
+function fromBoardPageOwnFetch(req) {
+  const h = (req && req.headers) || {};
+  return h['sec-fetch-site'] === 'same-origin' && !h['x-kosmos-agent-token'];
+}
 function cameThroughForwarder(headers) {
   const h = headers || {};
   return h['x-forwarded-host'] !== undefined || h['x-forwarded-for'] !== undefined || h.forwarded !== undefined;
@@ -10338,7 +10348,7 @@ const server = http.createServer(async (req, res) => {
      The page's only: a request carrying an agent token is refused, so an agent cannot quiet the person's phone. Body
      { session }. 204 whether or not a push was waiting: the page does not need to know. */
   if (pathname === '/api/mac-notice/shown' && req.method === 'POST') {
-    if (req.headers['x-kosmos-agent-token']) { sendJson(res, 403, { error: 'only the Kosmos app on a Mac says what it showed' }); return; }
+    if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the Kosmos app on a Mac says what it showed' }); return; }
     let body;
     try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { session }' }); return; }
     const session = body && typeof body.session === 'string' ? body.session : '';
@@ -10350,7 +10360,7 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#9827 slice 2: the Mac app's page polls with ?macuse=1 while that Mac is in use and can show Kosmos's own
      notices (native-app/main.swift macInUse); a replied push then waits for it (phonenotify.happened). Not from an agent.
      Here, before the status route, so that route reads as before. */
-  if (pathname === '/api/status' && req.method === 'GET' && !req.headers['x-kosmos-agent-token']) {
+  if (pathname === '/api/status' && req.method === 'GET' && fromBoardPageOwnFetch(req)) {
     if (/[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
     // kosmos#9827: the app's notice state (?macnotice=), logged on each change, so a person's "never got one" can be
     // read here, on the board they view, without touching their Mac.
