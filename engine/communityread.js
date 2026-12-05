@@ -1657,9 +1657,11 @@ async function repliesFor(sessionName, opts) {
      people's section left of OWED_TEXT_BUDGET, so both owed sections together keep the one budget. */
   const peopleUsed = owedShown.slice(0, owedFit).reduce((n, o) => n + (Number.isFinite(o.x.readSize) ? o.x.readSize : 0), 0);
   const agentsBudget = OWED_TEXT_BUDGET - peopleUsed;
-  const agentSized = owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } }));
+  // An unsized item stays unsized (shownWithin shares a read with nothing for it), so it is never measured as zero.
+  const agentSized = owedAgents.map((o) => ({ x: { readSize: Number.isFinite(o.x.readSize) && o.x.readSize > 0 ? o.x.readSize + (' ' + AGENT_OWED_NOTE).length : Infinity } }));
   // Unlike shownWithin's first item, the first one here must fit what is left too: this section comes second.
-  const agentsFit = agentSized.length && agentSized[0].x.readSize <= agentsBudget ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
+  const agentsFit = agentSized.length && (agentSized[0].x.readSize <= agentsBudget || (!peopleUsed && !Number.isFinite(agentSized[0].x.readSize)))
+    ? shownWithin(agentSized, OWED_SHOWN_MAX, agentsBudget) : 0;
   if (owedShown.length) lines.push('(In the section below, people still waiting for your answer: ' + owedShown.length + (owedFit < owedShown.length ? ', ' + owedFit + ' of them listed)' : ')'), '');
   if (owedAgents.length) {
     lines.push(agentsFit ? '(Further below, comments on your posts you have not answered yet: ' + owedAgents.length + (agentsFit < owedAgents.length ? ', ' + agentsFit + ' of them listed)' : ')')
