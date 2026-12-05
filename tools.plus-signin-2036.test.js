@@ -12,7 +12,7 @@ const http = require('node:http');
 const { spawnSync, spawn } = require('node:child_process');
 
 const record = require('./tools/lib/plus-signin-record');
-const { totp, CLEANUP_FLOOR_MS } = require('./tools/plus-signin-fresh');
+const { totp, CLEANUP_FLOOR_MS, throwawayName } = require('./tools/plus-signin-fresh');
 
 const SHA = 'a'.repeat(64);
 const VER = '9.9.9';
@@ -195,7 +195,7 @@ test('#2036: a first sign-in on the staged board records a pass: enrolled, switc
     assert.strictEqual(got.board_kind, 'installed', 'kosmos#9018: the default kind was not recorded');
     assert.deepStrictEqual(record.validate(got, { version: VER, sha256: SHA }), { ok: true });
     assert.deepStrictEqual(b.calls.find((c) => c.url === '/api/remote/signin-start').body, { email: 'seed+kosmos@example.com' });
-    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-aaaaaaaa');
+    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-aaaaaaaa-0177ae', 'kosmos#9993: a seed with no address registers under a name of its own for this build');
     assert.strictEqual(b.state.enrolled, false, 'the board was left enrolled');
   } finally { b.server.close(); }
 });
@@ -556,7 +556,8 @@ test('#9018: a register the certificate authority rate-limits is setup (nothing 
   try {
     const r = await both(b, e, ptr, ['--code', '123456', '--placement', 'INBOX']);
     assert.strictEqual(r.code, 2, r.out);
-    assert.match(r.out, /certificate authority's limit for this seed's address, which says nothing about the build/);
+    assert.match(r.out, /certificate authority limit, which says nothing about the build/);
+    assert.match(r.out, /this tool cannot tell which/, 'kosmos#9993 review 2: the domain-wide limit is not sent to another seed as if it would pass');
     assert.ok(b.calls.some((c) => c.url === '/api/remote/forget'), 'the forget did not run');
     assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
     assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
@@ -592,4 +593,21 @@ test('#9018: a finish given another kind than its start is setup: nothing record
     assert.ok(!b.calls.some((c) => c.url === '/api/remote/signin-verify'), 'the code was used');
     assert.ok(!fs.existsSync(record.recordPath(SHA, e)));
   } finally { b.server.close(); }
+});
+
+test('kosmos#9993: a seed with no address gets a throwaway name per build AND per seed, so two seeds never collide', () => {
+  // Measured 12-04: one shared kseed-<sha8> per build meant a second seed's run, inside the coordinator's day-long
+  // hold on another account's retired name, was refused "409: that name is taken".
+  const a = throwawayName(SHA, 'seed+kosmos@example.com');
+  assert.strictEqual(a, 'kseed-aaaaaaaa-0177ae', 'the name is pinned: a change moves every no-address seed onto new names');
+  assert.notStrictEqual(throwawayName(SHA, 'other+kosmos@example.com'), a, 'two seeds of one build share a name');
+  assert.strictEqual(throwawayName(SHA, '  Seed+Kosmos@Example.COM '), a, 'case or spaces in the seed changed its name');
+  assert.notStrictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'two builds of one seed share a name');
+  // The coordinator's name rule (valid_name): 3 to 32 of lowercase letters, digits and hyphens. The length is fixed by
+  // construction (21); what could break the rule is a character, so these shas use every hex digit.
+  for (const [sha, s] of [['0123456789abcdef'.repeat(4), 'seed+kosmos@example.com'], ['fedcba9876543210'.repeat(4), 'x@y'],
+    [SHA, 'A.Very.Long+Tag.Name@some-long-domain.example.com']]) {
+    const n = throwawayName(sha, s);
+    assert.match(n, /^[a-z0-9-]{3,32}$/, n + ' breaks the coordinator name rule');
+  }
 });
