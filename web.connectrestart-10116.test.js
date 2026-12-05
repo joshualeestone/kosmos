@@ -16,10 +16,10 @@ const page = require('./test-support/page');
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
 
-function nothingToLose(voice, speak) {
+function nothingToLose(voice, speak, conv) {
   // eslint-disable-next-line no-new-func
-  return new Function('VOICE', 'SPEAK', 'UPDATE_TYPED',
-    page.lift(SCRIPT, 'updateNothingToLose') + '\nreturn updateNothingToLose();')(voice, speak, new Set());
+  return new Function('VOICE', 'SPEAK', 'CONV', 'UPDATE_TYPED',
+    page.lift(SCRIPT, 'updateNothingToLose') + '\nreturn updateNothingToLose();')(voice, speak, conv, new Set());
 }
 
 test('#10116: dictation in progress holds a restart; a dictation that ended does not', () => {
@@ -48,4 +48,12 @@ test('#10116: the flags read are the ones dictation sets and clears', () => {
   // Stopped and cancel clear btn: a restart waits no longer than the dictation.
   assert.match(SCRIPT, /if \(ev\.kind === 'stopped'\) \{ VOICE\.btn = null;/);
   assert.match(SCRIPT, /\n  VOICE\.btn = null; VOICE\.box = null; VOICE\.where = ''; VOICE\.id = '';\n/);
+});
+
+test('#10116 review 2: conversation mode reading a reply aloud holds a restart until it ends', () => {
+  assert.equal(nothingToLose(undefined, { btn: null }, { key: 'a|1' }), false, 'conversation mode is reading');
+  assert.equal(nothingToLose(undefined, { btn: null }, { key: '' }), true, 'CONTROL: nothing being read');
+  // Every way a reading ends clears the key: its last piece's end or error, and convStop.
+  assert.match(SCRIPT, /const done = \(\) => \{ if \(CONV\.seq === mine\) \{ CONV\.key = ''; CONV\.where = ''; \} \};\n      u\.onend = done; u\.onerror = done;/);
+  assert.match(SCRIPT, /function convStop\(\) \{\n  CONV\.seq\+\+;\n  if \(!CONV\.key\) return;\n  CONV\.key = '';/);
 });
