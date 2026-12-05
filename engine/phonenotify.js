@@ -739,6 +739,28 @@ let macInUseAt = -Infinity;
 const macHolds = new Map();   // session -> [timer], the replied pushes waiting on a Mac
 function setMacHoldForTests(ms) { MAC_HOLD_MS = ms; }
 function resetMacForTests() { macInUseAt = -Infinity; for (const ts of macHolds.values()) for (const t of ts) clearTimeout(t); macHolds.clear(); }
+/* kosmos#9827 (Josh 12-05 12:53: never asked to allow notifications on his laptop, which views his mini): which state a
+   Kosmos app viewing this board says its own notices are in, logged on each change, so the next "I never got one" can
+   be read from this board's log without touching that person's Mac. old: an app too old to show notices (a restart
+   would bring them); off: the switch in Settings; ask: macOS has never asked; denied: macOS said no; quiet: allowed but
+   alerts set to None or off; allowed: they show; unknown: an app from before this said only on or refused. */
+const MAC_NOTICE_STATES = new Set(['old', 'off', 'ask', 'denied', 'quiet', 'allowed', 'unknown']);
+const MAC_NOTICE_WORDS = { old: 'too old to show notices (a restart of Kosmos there would bring them)', off: 'switched off in its Settings',
+  ask: 'never asked by macOS yet', denied: 'not allowed by macOS', quiet: 'allowed by macOS but with alerts off or set to None',
+  allowed: 'allowed and showing', unknown: 'on an app that does not say which state it is in' };
+const macNoticeLastSaid = new Map();   // 'this Mac' | 'through Kosmos+' -> the state last logged
+/** A Kosmos app's page said its notice state on the status poll. Logs a line when it changes. Returns whether it logged. */
+function macNoticeSaid(state, viaPlus) {
+  try {
+    if (!MAC_NOTICE_STATES.has(state)) return false;
+    const where = viaPlus === true ? 'through Kosmos+' : 'on this Mac';
+    if (macNoticeLastSaid.get(where) === state) return false;
+    macNoticeLastSaid.set(where, state);
+    process.stderr.write('phonenotify: a Kosmos app viewing this board ' + where + ' says its own notices are ' + MAC_NOTICE_WORDS[state] + ' (' + state + ')\n');
+    return true;
+  } catch { return false; }
+}
+function resetMacNoticeSaidForTests() { macNoticeLastSaid.clear(); }
 /** A Mac's page polled with "in use and can show" (kosmos#9827 slice 2). */
 function macInUse() { macInUseAt = clock(); }
 function macInUseNow() {
@@ -919,4 +941,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, macInUse, macShown, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, macInUse, macShown, macNoticeSaid, resetMacNoticeSaidForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
