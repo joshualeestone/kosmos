@@ -115,18 +115,45 @@ test('kosmos#9987 (Windows): while the witness has not fired (the helper may sti
   } finally { clear(); }
 });
 
-test('kosmos#9987 (Windows): a journal past staged (the swap began) keeps the record for the board the helper starts (control)', WIN_ONLY, async () => {
+/* Review 1: a VALID journal past 'staged' (written by win32apply's own writer, then advanced as runSteps does), so the
+   witness's "the swap began" branch is the one exercised; the unreadable-journal branch has its own test below. */
+test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps the record for the board the helper starts (control)', WIN_ONLY, async () => {
+  const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
+  const jp = win32apply.journalPathFor(anchor);
+  const pointer = path.join(anchor, win32anchor.POINTER_NAME);
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    fs.mkdirSync(anchor, { recursive: true });
+    fs.writeFileSync(pointer, path.join(b.root, 'app', 'engine'));
+    win32apply.writeStagedJournal(jp, {
+      root: b.root, anchor,
+      prepared: { version: V, expectedIdentity: 'kosmos:default', sha256: 'ab'.repeat(32), runtimeChanged: false, stagedDir: path.join(b.root, '.kosmos-update', 'staged') },
+      fromVersion: require('../package.json').version, fromIdentity: 'kosmos:default', board: { pid: 1, port: 16180 }, now: Date.now(),
+    });
+    const j = JSON.parse(fs.readFileSync(jp, 'utf8')); j.phase = 'stopping'; fs.writeFileSync(jp, JSON.stringify(j));
+    const read = win32apply.readJournal(jp);
+    assert.equal(read.state, 'unfinished', 'control: the planted journal does not read as a valid unfinished journal');
+    assert.equal(read.journal.phase, 'stopping', 'control: the planted journal is not past staged');
+    await update.refresh(); await settle();
+    await wait(80); await settle();
+    assert.equal(b.begins.length, 1, 'control: the attempt did not start');
+    assert.equal(fs.existsSync(b.record), true, 'the record was removed while the swap was under way');
+  } finally { for (const f of [jp, pointer]) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } } clear(); }
+});
+
+test('kosmos#9987 (Windows): an unreadable journal (a swap may be under way) keeps the record too (control)', WIN_ONLY, async () => {
   const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
   const jp = win32apply.journalPathFor(anchor);
   try {
     update.setWindowsHelperWitnessMs(20);
     const b = boardLife();
     fs.mkdirSync(path.dirname(jp), { recursive: true });
-    fs.writeFileSync(jp, JSON.stringify({ phase: 'stopping' }));
-    assert.notEqual(win32apply.readJournal(jp).state, 'none', 'control: the planted journal is not read');
+    fs.writeFileSync(jp, 'not valid json {{{');
+    assert.equal(win32apply.readJournal(jp).state, 'unreadable', 'control: the planted journal is not read as unreadable');
     await update.refresh(); await settle();
     await wait(80); await settle();
     assert.equal(b.begins.length, 1, 'control: the attempt did not start');
-    assert.equal(fs.existsSync(b.record), true, 'the record was removed while the swap was under way');
+    assert.equal(fs.existsSync(b.record), true, 'the record was removed while a journal was present but unreadable');
   } finally { try { fs.rmSync(jp, { force: true }); } catch { /* none */ } clear(); }
 });
