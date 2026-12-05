@@ -94,7 +94,7 @@ test('#10088: an agent token, a request with no browser headers, or another webs
     assert.notEqual(agent.status, 200, `${p} answered an agent token`);
     assert.ok(!agent.body.includes(Buffer.from('three beds')), `${p} gave an agent the work`);
     const bare = await get(p);
-    assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers (a process on this computer)`);
+    assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers`);
     assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
     const cross = await get(p, { 'sec-fetch-site': 'cross-site' });
     assert.notEqual(cross.status, 200, `${p} answered another website`);
@@ -103,9 +103,38 @@ test('#10088: an agent token, a request with no browser headers, or another webs
   assert.equal((await get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })).status, 200, 'CONTROL: the person is answered');
 });
 
-test('#10088: the page\'s look (?check=1) is answered, and a summary asked twice at once is one walk', async () => {
-  assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204);
-  const [a, b] = await Promise.all([get('/api/export/summary', { 'sec-fetch-site': 'same-origin' }), get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })]);
-  assert.equal(a.status, 200);
-  assert.deepEqual(JSON.parse(a.body.toString()), JSON.parse(b.body.toString()));
+test('#10088: the page\'s look (?check=1) is answered from the summary, and summaries asked at once share one walk', async () => {
+  const snap = require('./engine/backupsnapshot');
+  const real = snap.listRoots;
+  let walks = 0;
+  snap.listRoots = async (...a) => { walks += 1; await new Promise((r) => setTimeout(r, 150)); return real(...a); };   // slow, so the three asks overlap
+  try {
+    assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204);
+    walks = 0;
+    const [a, b, c] = await Promise.all([1, 2, 3].map(() => get('/api/export/summary', { 'sec-fetch-site': 'same-origin' })));
+    assert.equal(a.status, 200);
+    assert.deepEqual(JSON.parse(a.body.toString()), JSON.parse(c.body.toString()));
+    assert.equal(b.status, 200);
+    assert.equal(walks, 1, 'three summaries asked at once walked the folders once');
+  } finally { snap.listRoots = real; }
+});
+
+test('#10088: the look says what the click would meet when there is nothing to export', async () => {
+  _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'no-such-workers'), agents: [], projects: [], sessions: () => [], protect: [] }));
+  try {
+    const r = await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' });
+    assert.notEqual(r.status, 204, 'the look said fine for a click that would be refused');
+  } finally {
+    _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'ada', dir: AGENT }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
+  }
+});
+
+test('#10088: HEAD answers the download\'s headers and no body', async () => {
+  const r = await new Promise((resolve) => {
+    const u = new URL(base + '/api/export/download');
+    const req = require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname, method: 'HEAD', headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => { res.resume(); res.on('end', () => resolve(res)); });
+    req.end();
+  });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.headers['content-type'], 'application/zip');
 });

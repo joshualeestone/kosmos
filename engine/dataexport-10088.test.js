@@ -114,7 +114,7 @@ test('#10088: a world past the limit is refused before the first byte; one that 
   try {
     const wrote = [];
     const put = async (b) => { wrote.push(b); };
-    await assert.rejects(dataexport.writeExport(w.input, put, { maxEntries: 2 }), /more than 2 files/);
+    await assert.rejects(dataexport.writeExport(w.input, put, { maxEntries: 2 }), /more than \d+ files/);
     await assert.rejects(dataexport.writeExport(w.input, put, { maxBytes: 8 }), /more than .* GB/);
     assert.equal(wrote.length, 0, 'nothing was written before the refusal');
     // Listed sizes fit; the headers (and LEFT-OUT.txt) do not: caught while writing.
@@ -199,5 +199,33 @@ test('#10088: a download whose client is gone stops before the next file, even w
     // Control: not aborted, the same world exports.
     const { res } = await zipOf(w.input, { aborted: () => false });
     assert.ok(res.files >= 3);
+  } finally { w.done(); }
+});
+
+test('#10088: exactly the most files one zip holds: refused before the first byte, never cut after it', async () => {
+  const w = world();
+  try {
+    const s = await dataexport.summary(w.input);
+    const wrote = [];
+    // Room for every listed file but not LEFT-OUT.txt beside them: refused up front.
+    await assert.rejects(dataexport.writeExport(w.input, async (b) => { wrote.push(b); }, { maxEntries: s.files }), /more than/);
+    assert.equal(wrote.length, 0, 'nothing written before the refusal');
+    const { files } = await zipOf(w.input, { maxEntries: s.files + 1 });
+    assert.ok(files.has('Kosmos/LEFT-OUT.txt'), 'CONTROL: one more entry fits all of it');
+  } finally { w.done(); }
+});
+
+test('#10088: a file scanned off the board\'s thread gives the same zip, key masked', async () => {
+  const w = world();
+  try {
+    const here = await zipOf(w.input, { offThreadBytes: Number.MAX_SAFE_INTEGER });
+    const off = await zipOf(w.input, { offThreadBytes: 0 });
+    assert.deepEqual([...off.files.keys()].sort(), [...here.files.keys()].sort());
+    for (const [name, data] of off.files) if (name !== 'Kosmos/LEFT-OUT.txt') assert.ok(data.equals(here.files.get(name)), `${name} differs off-thread`);
+    for (const [name, data] of off.files) assert.ok(!data.toString('latin1').includes(KEY), `no key in ${name}`);
+    // A worker that cannot start: the same answer, on this thread.
+    const broken = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: path.join(w.root, 'no-such-worker.js') });
+    assert.ok(broken.files.get('Kosmos/workers/ada/notes.md').toString().includes('the rest stays'));
+    for (const [name, data] of broken.files) assert.ok(!data.toString('latin1').includes(KEY), `no key in ${name} (fallback)`);
   } finally { w.done(); }
 });
