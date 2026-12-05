@@ -1137,7 +1137,8 @@ struct RoomView: View {
             if !roomOlderLoading { roomLandingHold = false }
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
             loadOlderUIKit()
-        }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
+        }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit",
+                 keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag)
         .kosmosTopFade(ground: Palette.chatGround)
         // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
         .overlay(alignment: .top) {
@@ -1222,7 +1223,9 @@ struct RoomView: View {
     // ("looks"), a drag on the posts taking the keyboard down (kosmos#9964, "drag"), and the pull back to the newest after
     // the person's own post ("pull"); and a line saying the room was rebuilt, with a Send button ("report").
     // Which of them kills the box is NOT established (it was not reproduced before this went in), so all four are off in
-    // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Other build 84
+    // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Since kosmos#9983
+    // a person's room is the new list (uikitRoomChosen), which reads "drag" too (ChatList.keyboardDismiss); the rest apply
+    // to the old list, still drawn for search and the archive, and the way back under Settings > Diagnostics. Other build 84
     // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
     // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
     // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.

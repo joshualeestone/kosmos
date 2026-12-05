@@ -45,6 +45,11 @@ struct ChatList: UIViewRepresentable {
     var goToCount: Int = 0
     // kosmos#9644: how a UI check tells which list drew a chat or a room.
     var listId: String = "chat-list-uikit"
+    // kosmos#9644 (build 85): how a drag on the posts takes the keyboard down. A chat's list follows the finger
+    // (.interactive). A room's follows RoomView.build84("drag"): build 84's interactive drag, off since build 85 outside a
+    // Debug sample run, because one came just before every dead box on build 84; off, the keyboard goes as the drag
+    // starts (.onDrag), as the old list's SwiftUI .automatic does in a ScrollView, which is what build 83 and 85 have.
+    var keyboardDismiss: UIScrollView.KeyboardDismissMode = .interactive
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
@@ -1059,7 +1064,7 @@ struct ChatList: UIViewRepresentable {
         // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample
         // runs still draw); a room's list sets its own (kosmos#9644).
         list.accessibilityIdentifier = listId
-        list.keyboardDismissMode = .interactive
+        list.keyboardDismissMode = keyboardDismiss
         list.alwaysBounceHorizontal = false
         list.showsHorizontalScrollIndicator = false
         // A cell is built only as it comes on screen: a cell prepared ahead would keep what it was built with, and only the cells
