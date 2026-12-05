@@ -174,7 +174,9 @@ function codexUnderPane(panePid, procs, kids, managedDir, nowMs) {
 
 /*
  * One pass. Never throws. Injected:
- *   roster()            the board's cards (safeRoster)
+ *   roster()            the board's cards; may return a promise (kosmos#9486 slice 4: the sweeps' shared reading)
+ *   fresh()             optional; the cards read NOW, for the check just before a restart (a promise is fine); absent,
+ *                       roster() is asked again
  *   isIdle(card)        agentnudge.nudgeableCard
  *   seenIdle            a Set kept by the caller: the sessions idle at the previous pass (refilled here)
  *   allowed()           live execution and the brake
@@ -197,7 +199,7 @@ async function passOnce(o) {
   try {
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     let roster = null;
-    try { roster = o.roster(); } catch { roster = null; }
+    try { roster = await o.roster(); } catch { roster = null; }   // kosmos#9486 slice 4: may be the sweeps' awaited reading
     const seen = o.seenIdle instanceof Set ? new Set(o.seenIdle) : new Set();
     if (!Array.isArray(roster) || !roster.length) { if (o.seenIdle instanceof Set) o.seenIdle.clear(); return out; }
     const isIdle = (c) => { try { return o.isIdle(c) === true; } catch { return false; } };
@@ -250,7 +252,9 @@ async function passOnce(o) {
       if (!ok) break;
       // The checks above can be a second old: read the roster again and check THIS card is still idle just before.
       let fresh = null;
-      try { fresh = o.roster(); } catch { fresh = null; }
+      /* kosmos#9486 slice 4: FRESH, never the shared reading (which may be up to its TTL old): this is the just-before
+         check. `fresh` reads it off the board's thread; without it, roster() as before. */
+      try { fresh = await (typeof o.fresh === 'function' ? o.fresh : o.roster)(); } catch { fresh = null; }
       const now2 = Array.isArray(fresh) ? fresh.find((c) => c && String(c.sessionName) === session) : null;
       if (!now2 || !isIdle(now2)) { out.push({ session, act: 'not-idle' }); continue; }
       /* Review 6: the tables are a few seconds old by now. Read them again for this one agent and act only if the same
@@ -365,7 +369,7 @@ async function legacyPassOnce(o) {
   const out = [];
   try {
     let roster = null;
-    try { roster = o.roster(); } catch { roster = null; }
+    try { roster = await o.roster(); } catch { roster = null; }   // kosmos#9486 slice 4: may be the sweeps' awaited reading
     const seen = o.seenIdle instanceof Set ? new Set(o.seenIdle) : new Set();
     if (!Array.isArray(roster) || !roster.length) { if (o.seenIdle instanceof Set) o.seenIdle.clear(); return out; }
     const isIdle = (c) => { try { return o.isIdle(c) === true; } catch { return false; } };
@@ -419,7 +423,9 @@ async function legacyPassOnce(o) {
       try { ok = o.allowed() === true; } catch { ok = false; }
       if (!ok) break;
       let fresh = null;
-      try { fresh = o.roster(); } catch { fresh = null; }
+      /* kosmos#9486 slice 4: FRESH, never the shared reading (which may be up to its TTL old): this is the just-before
+         check. `fresh` reads it off the board's thread; without it, roster() as before. */
+      try { fresh = await (typeof o.fresh === 'function' ? o.fresh : o.roster)(); } catch { fresh = null; }
       const now2 = Array.isArray(fresh) ? fresh.find((c) => c && String(c.sessionName) === session) : null;
       if (!now2 || !isIdle(now2)) { out.push({ session, act: 'not-idle' }); continue; }
       if (typeof o.reread === 'function') {
@@ -483,7 +489,8 @@ function pinnedState(runners) {
  * The board's once-a-minute tick (server.js calls makeTick once and runs what it returns). Everything it touches is
  * passed in, so it is tested without a board:
  *   run(cmd, args)  async; stdout, or null when the command failed
- *   roster()        safeRoster        isIdle(card)  agentnudge.nudgeableCard
+ *   roster()        the cards (may be a promise)        isIdle(card)  agentnudge.nudgeableCard
+ *   fresh()         optional; the cards read now, for the check just before a restart (kosmos#9486 slice 4)
  *   modelOf(session)  create.plannedModelOf: { id, isDefault } or null (kosmos#9374)
  *   setRunnerBin(session, bin)  create.setRunnerBin: { outcome: 'created' | 'refused', because } (kosmos#9374)
  *   runners         engine/runners    removal       engine/remove (restartAsync, heldByMove, OUTCOME)
@@ -508,7 +515,7 @@ function makeTick(d) {
     try {
       // No Codex card of ours, or neither a proved upgrade nor a managed Codex in place: nothing to read the tables for.
       let cards = null;
-      try { cards = d.roster(); } catch { cards = null; }
+      try { cards = await d.roster(); } catch { cards = null; }   // kosmos#9486 slice 4: awaited, so it can be the shared reading
       if (!hasCodexAgent(cards)) { seenIdle.clear(); seenLegacy.clear(); return []; }
       const ms = managedState(d.runners);
       const msReady = Boolean(ms && ms.ready === true);
@@ -527,7 +534,7 @@ function makeTick(d) {
       if (first.pt === null && !warned.tmux) { warned.tmux = true; d.warn('[runner-restart] tmux list-panes failed, so no Codex agent can be checked'); }
       if (first.pt !== null && first.ps === null && !warned.ps) { warned.ps = true; d.warn('[runner-restart] ps failed, so no Codex agent can be checked'); }
       const done = !msReady ? [] : await passOnce({
-        roster: d.roster, isIdle: d.isIdle, seenIdle, tried,
+        roster: d.roster, fresh: d.fresh, isIdle: d.isIdle, seenIdle, tried,
         allowed: d.allowed,
         managed: () => managedState(d.runners),
         heldByMove: (session) => d.removal.heldByMove(session),
@@ -541,7 +548,7 @@ function makeTick(d) {
         // One restart per tick across both passes: the second still runs (its idle memory must be refilled) with none to spend.
         const spent = done.some((a) => a.act === 'restarted' || a.act === 'refused');
         const more = await legacyPassOnce({
-          roster: d.roster, isIdle: d.isIdle, seenIdle: seenLegacy, tried,
+          roster: d.roster, fresh: d.fresh, isIdle: d.isIdle, seenIdle: seenLegacy, tried,
           allowed: d.allowed,
           pinned: () => pinnedState(d.runners),
           // A pinned default counts: it is what the agent runs (Codex has none today, so a job without a model reads null).
