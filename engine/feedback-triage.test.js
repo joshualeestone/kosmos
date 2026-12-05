@@ -214,6 +214,7 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
     'What broke today? Nothing.', 'Is anything broken or wrong? No.', 'Have you seen any crashes? No.',
     'Any errors? None. Any crashes? No.', 'Is anything broken? No. All good.', 'Is anything broken? No, everything is fine. Thanks!',
+    'Is anything broken? No, everything works. Any errors? None.', 'Today. Is anything broken? No.', 'Any errors? None that I could find.',
   ];
   for (const l of below) {
     const c = t.classify(l);
@@ -245,6 +246,9 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
     'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
     'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
+    // The same words after the answer, outside a "that I/we ..." clause, and a cause question with other verbs.
+    'Is anything broken? No. We hit that.', 'Any errors? No. I hit that today.', 'Anything broken? No, i saw that.',
+    'Did you hit what went wrong? No.', 'Have you run into what is wrong? No.',
     // Words before the question that may be the report itself.
     'We hit that. Is anything broken? No.', 'I found that. Any errors? None.',
     // After "nothing", the rest of its clause is governed by it: these say everything is broken.
