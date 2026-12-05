@@ -274,7 +274,6 @@
    "kind": "comment",
    "state": "sent",
    "company": true,
-   "takenDown": true,
    "postGone": "admin",
    "text": "its post removed by a company admin"
   },
@@ -283,7 +282,6 @@
    "kind": "comment",
    "state": "sent",
    "company": true,
-   "takenDown": true,
    "postGone": "author",
    "text": "its post taken down by its author"
   },
@@ -294,6 +292,14 @@
    "company": true,
    "postGone": "moderator",
    "text": "an unknown reason"
+  },
+  {
+   "id": "c25",
+   "kind": "comment",
+   "state": "deleted",
+   "company": true,
+   "postGone": "author",
+   "text": "its post taken down, then deleted"
   }
  ]
 }

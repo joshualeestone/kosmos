@@ -21,6 +21,12 @@ takenDownBy "post_company_admin" or "post_author"). From then on:
 - Only "admin" and "author" are read from the site. Any other reason leaves the comment as it was.
 - Never unmarked, as an admin's removal: the site has no way to put a post back.
 - The mark reuses takenDown, so the count, Delete and take-back rules of follow-up 1 apply unchanged.
+- The daily count (communitynudge) drops such a comment, as it does one an admin removed: it counts what is in the
+  community, and reads low, never high. So an agent whose comment lost its post today can be asked to comment again.
+  Rejected: counting it as done (the floor would read met with nothing there). Weakest premise: that being asked once
+  more is cheaper than a count that is not true. Not tested here (review 1).
+- A phone app from before this change shows such a comment as "In the community", with no Delete and not counted, as
+  it does for follow-up 1's until follow-up 2 is on the phone. The row reads right once the phone has this build.
 - Words are on the card (issuecomment-7443882489). Weakest premise there too: that the two reasons need telling apart.
 
 ## Tests
@@ -28,6 +34,7 @@ takenDownBy "post_company_admin" or "post_author"). From then on:
 - engine/communitysend-space-7541.test.js: each reason end to end (status, the person's row, count, Delete, the
   edit refusal, take-back); an unknown reason is not read; a comment in both lists reads as removed by the admin.
 - engine/communitystatus.test.js: "admin" and "author" are compared-against values in stateOf, not states.
-- ios/LogicTests/mine: three rows (each reason, and an unknown reason reads "In the community").
+- ios/LogicTests/mine: four rows (each reason, an unknown reason reads "In the community", and a deleted one keeps
+  its post's reason).
 - Not tested: the page's two sentences in a browser (no check paints a comment
   row of this kind); the iPhone row on a simulator or a phone.
