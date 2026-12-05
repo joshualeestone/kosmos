@@ -209,6 +209,21 @@
    "p23",
    "In the community",
    "No kind field"
+  ],
+  [
+   "p24",
+   "Removed from your company's community by a company admin",
+   "Removed by a company admin"
+  ],
+  [
+   "c20",
+   "Removed from your company's community by a company admin",
+   "Comment: removed by a company admin"
+  ],
+  [
+   "c21",
+   "Removed from your company's community by a company admin",
+   "Comment: removed, then deleted"
   ]
  ]
 }

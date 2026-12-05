@@ -763,6 +763,9 @@ test('#10103: a post a company admin removed stops reading "in the community" an
   assert.doesNotMatch(status.statusText('dana').text || String(status.statusText('dana')), /: in the community/);
   const rec = JSON.parse(fs.readFileSync(cs._paths.sentFile(), 'utf8'))[c.id];
   assert.equal(rec.takenDown, true); assert.equal(rec.takenDownBy, 'company_admin');
+  // kosmos#10103 follow-up 2: the person's row says so, from the record's own mark.
+  const mineRow = () => require('./communitymine').mine().find((x) => x.id === c.id);
+  assert.equal(mineRow().removedByCompanyAdmin, true, 'the row does not say a company admin removed it');
   const e = await cs.editFor('dana', 'post', c.id, { body: 'new words for it' });
   assert.equal(e.ok, false); assert.match(e.because, /removed from your company's community by a company admin/);
 });
@@ -862,6 +865,7 @@ test('#10103 follow-up 1: a comment a company admin removed stops reading "in th
   const row = (mine.comments || []).find((x) => x.id === r.id);
   assert.ok(row, 'setup: the comment is not in the person\'s list');
   assert.equal(row.canDelete, false, 'a Delete was offered for a comment an admin removed');
+  assert.equal(row.removedByCompanyAdmin, true, 'the row does not say a company admin removed it');
   assert.equal(mine.summary.comments, 0, 'a removed comment was counted as in the community');
   const before = be.st.seen.length;
   assert.deepEqual(cs.withdrawFor('dana', 'comment', r.id), { ok: true, state: 'deleted' });

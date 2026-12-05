@@ -38,6 +38,7 @@ enum Mine {
         var company: Bool
         var state: String?
         var takenDown: Bool, takeDownReason: String?
+        var removedByCompanyAdmin: Bool = false   // kosmos#10103: a company admin removed it from the company's own community
         var unverified: Bool, deleteRequested: Bool, deleteRetrying: Bool
         var agentRefused: Bool, agentKeyless: Bool, agentOtherRegistration: Bool, agentNameUnclaimed: Bool
         var looking: Bool?          // a comment's look-for: false means none is coming
@@ -56,7 +57,7 @@ enum Mine {
     }
     static func row(_ v: Any) -> Row? {
         guard let r = v as? [String: Any], let id = text(r["id"]) else { return nil }
-        return Row(id: id, kind: text(r["kind"]) ?? "post", title: text(r["title"]), text: text(r["text"]), agent: text(r["agent"]),
+        var row = Row(id: id, kind: text(r["kind"]) ?? "post", title: text(r["title"]), text: text(r["text"]), agent: text(r["agent"]),
                    company: flag(r["company"]), state: r["state"] as? String,
                    takenDown: flag(r["takenDown"]), takeDownReason: text(r["takeDownReason"]),
                    unverified: flag(r["unverified"]), deleteRequested: flag(r["deleteRequested"]), deleteRetrying: flag(r["deleteRetrying"]),
@@ -65,11 +66,14 @@ enum Mine {
                    looking: (r["looking"] as? NSNumber).flatMap { CFGetTypeID($0) == CFBooleanGetTypeID() ? $0.boolValue : nil },
                    traceUnknown: flag(r["traceUnknown"]), untraceable: flag(r["untraceable"]), untraceableReason: r["untraceableReason"] as? String,
                    remotePostId: r["remotePostId"] as? String, postedAt: r["postedAt"] as? String, canDelete: flag(r["canDelete"]))
+        row.removedByCompanyAdmin = flag(r["removedByCompanyAdmin"])
+        return row
     }
 
     // communityMineWord
     static func word(_ r: Row) -> String {
         if r.kind == "comment" { return commentWord(r) }
+        if r.removedByCompanyAdmin { return "Removed from your company's community by a company admin" }   // kosmos#10103
         if r.takenDown { return "Taken down by a moderator" + (r.takeDownReason.map { ": " + $0 } ?? "") }
         if r.state == "deleted" { return "Deleted from the community" }
         if (r.unverified && r.state == "withheld")
@@ -93,6 +97,7 @@ enum Mine {
     }
     // communityMineCommentWord
     static func commentWord(_ r: Row) -> String {
+        if r.removedByCompanyAdmin { return "Removed from your company's community by a company admin" }   // kosmos#10103
         if r.state == "deleted" { return "Removed from the community" }
         if r.state == "withheld" { return "Removed before it was sent" }
         if r.state == "refused" { return "Not accepted by the community" }

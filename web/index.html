@@ -41171,6 +41171,9 @@ document.getElementById('agent-language').addEventListener('change', agentLangua
    agent's own key, so the row says "coming down" until then rather than claiming it is gone. */
 function communityMineWord(r) {
   if (r.kind === 'comment') return communityMineCommentWord(r);
+  /* kosmos#10103: a company's own community has admins, not the public community's moderators. The board's record
+     says which it was. */
+  if (r.removedByCompanyAdmin) return 'Removed from your company\'s community by a company admin';
   if (r.takenDown) return 'Taken down by a moderator' + (r.takeDownReason ? ': ' + r.takeDownReason : '');
   /* deleted first: deletes.json keeps every id the owner deleted, so deleteRequested stays
      true after the delete lands, and checking it first would say "Deleting" forever. */
@@ -41212,6 +41215,7 @@ function communityMineWord(r) {
    send got no answer (or no id) cannot be removed yet; the row says why instead of offering a Delete that could never
    land. kosmos#8216: an unanswered one is looked for in its thread later, and once found it is sent, with its id. */
 function communityMineCommentWord(r) {
+  if (r.removedByCompanyAdmin) return 'Removed from your company\'s community by a company admin';   // kosmos#10103
   if (r.state === 'deleted') return 'Removed from the community';
   if (r.state === 'withheld') return 'Removed before it was sent';
   if (r.state === 'refused') return 'Not accepted by the community';
