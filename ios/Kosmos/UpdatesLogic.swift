@@ -355,5 +355,10 @@ enum Updates {
 
     // A sample build's computer: a Mac on the release channel with an update ready, automatic updates on.
     static let sampleStatus = #"{"version":"0.8.21","update":{"version":"0.8.22"},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod","platform":"darwin","cloudMachine":false,"bootedAt":"2026-11-25T06:00:00.000Z"}"#
+    // kosmos#9577: the same computer when its board may not update the install it runs from (#9560's held offer): a
+    // newer version is out and the board's own sentence says why nothing installs from here. A sample build shows it with
+    // KOSMOS_SAMPLE_UPDATE=held. The sentence is engine/update.js's UNKNOWN_BOARD_NO_UPDATE, word for word.
+    static let sampleHeldStatus = #"{"version":"0.8.21","updateManual":{"version":"0.8.22","held":"Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone."},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod","platform":"darwin","cloudMachine":false,"bootedAt":"2026-11-25T06:00:00.000Z"}"#
+    static func sampleStatus(held: Bool) -> String { held ? sampleHeldStatus : sampleStatus }
     static let sampleAuto = #"{"on":true}"#
 }
