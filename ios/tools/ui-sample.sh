@@ -228,7 +228,7 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
-  # kosmos#9644 slice 1: RoomListUITests (3), a project room on the UIKit list: its newest post stays on screen while
+  # kosmos#9644 slice 1: RoomListUITests (4), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
   #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset.
