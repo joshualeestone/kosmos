@@ -26,6 +26,7 @@
   "poolUntil": null,
   "screenState": null,
   "limitReported": false,
+  "blockedAtPrompt": false,
   "conversationRefused": false,
   "limitUntil": null,
   "twinSession": null,

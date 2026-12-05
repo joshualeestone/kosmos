@@ -656,7 +656,8 @@ function markTold(item, who, outcome, now = Date.now()) {
  */
 function tellableCard(c) {
   if (require('./agentnudge').nudgeableCard(c)) return true;
-  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked' && c.blockedAtPrompt === true
+  // `in` first: a card that never had the field (a paneless card) is read without touching it.
+  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked' && 'blockedAtPrompt' in c && c.blockedAtPrompt === true
     && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
 }
 
@@ -705,7 +706,10 @@ function sweep(o) {
           let since = null;
           if (typeof o.idleSince === 'function') { try { since = o.idleSince(h); } catch { since = null; } }
           if (!Number.isFinite(since)) { const idle = seen.get(h); since = idle ? idle.since : null; }
-          if (!Number.isFinite(since) || now - since < SETTLED_MS) { because = 'the holder has only just gone idle'; continue; }
+          if (!Number.isFinite(since) || now - since < SETTLED_MS) {
+            because = card.state === 'blocked' ? 'the holder has only just come to its prompt' : 'the holder has only just gone idle';
+            continue;
+          }
           picked = h; break;
         }
         if (!picked) { results.push({ ...item, act: 'held', because }); continue; }
