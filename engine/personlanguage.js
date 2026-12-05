@@ -121,7 +121,8 @@ function winPreferred(run, env) {
     const first = m[1].split('\\0')[0].trim();
     // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) or a special code (und, zxx, mul,
     // mis) is no language a person reads.
-    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) || /^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(first)) return null;
+    // `[-_]` as on the Mac: Windows spells a sort order with an underscore (es-ES_tradnl), which normalise reads.
+    if (!/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$/.test(first) || /^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(first)) return null;
     return normalise(first);
   } catch { return null; }
 }

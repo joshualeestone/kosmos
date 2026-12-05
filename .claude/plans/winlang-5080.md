@@ -15,7 +15,7 @@
   - the absolute reg.exe path and its arguments;
   - read order and sureness on win32 and off it;
   - a Windows-only arm that reads the real registry on the windows CI job.
-- `engine/personlanguage.test.js`: its win32 arms now pass a `run` (a failing one for the not-sure arm), so they never read a real registry when run on Windows by hand. The Windows CI job does not select that file (tools/windows-tests.js selects the new win-5080 file and create.test.js); the nightly windows-rest job runs it with English pinned.
+- `engine/personlanguage.test.js`: its win32 arms now pass a `run` (a failing one for the not-sure arm), so they never read a real registry when run on Windows by hand. The Windows CI job does not select that file. tools/windows-tests.js selects the new win-5080 file by its text signal (its `process.platform !== 'win32'` skip), not by a list entry, and create.test.js the same way; the nightly windows-rest job runs it with English pinned.
 - Mutants: removing the win32 return gives 1 fail; taking the last entry instead of the first gives 2 fails.
 
 ## Whose registry (review 2)
