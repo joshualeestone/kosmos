@@ -69,18 +69,24 @@ gates. `publish-r2.ps1` produces the same files with the same gates, directly in
    uploads only the versioned zip, its `.sha256` and the manifest, reads them back (the manifest from
    `dl.chaoskosmos.com` while installkosmos.com does not redirect it yet, and it says so), and
    prints the version and the manifest's sha256.
-3. **Send Baron the version and the manifest sha256** (via Splinter, or kosmos #1050). He fetches
-   `kosmos-<v>-win-x64.manifest.json` from `dl.chaoskosmos.com`, checks its sha256 and version
-   against what you sent, checks that the zip sha256 it names equals the SERVED zip's, signs it with
-   `tools/lib/manifest-sign.js sign`, and uploads `kosmos-<v>-win-x64.manifest.json.sig` beside it,
-   or sends you the file.
+3. **Send the version, the manifest sha256 and the zip sha256** to whoever is signing on the release
+   Mac (kosmos #1050, or Splinter). Any agent on that Mac can sign; the key never leaves it. They run
+   `node tools/win-manifest-sign.js <version> <manifest sha256> <zip sha256>` (kosmos#3725), which
+   fetches the two files itself and signs only when the package is exactly what the commit's own
+   build makes: every file from the repository byte for byte, node.exe and the WebView2 loader from
+   the downloads the build script pins, the commit being the one the Mac release of the same version
+   was cut from. So the Mac release of a version must be published before its Windows manifest can
+   be signed. A refusal prints the files it objects to. It then uploads
+   `kosmos-<v>-win-x64.manifest.json.sig` beside the zip, or sends you the file.
 4. **Wait for the .sig.** Then **stage** (step 2 below): the stage takes the `.sig` from `-Sig <file>`
-   when Baron sent a file, else from beside the zip, else from the bucket, and refuses if it does not
+   when the signer sent a file, else from beside the zip, else from the bucket, and refuses if it does not
    verify against this zip and manifest.
 5. **Verify** on this PC (step 3), **ask Josh** (step 4), and **promote** only on his go (step 5).
 
 A rebuild after step 2 makes a new zip and a new manifest: put it up for signing again, and have it
-signed again (an old `.sig` no longer verifies, and the stage refuses it).
+signed again (an old `.sig` no longer verifies, and the stage refuses it). Send the OLD manifest's
+sha256 as well: the signing command refuses a second manifest for a version unless it is told which
+one it replaces (`--replaces <old manifest sha256>`).
 
 ## Each release, step by step
 

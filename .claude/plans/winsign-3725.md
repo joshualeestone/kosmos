@@ -24,10 +24,12 @@ package that is not the reviewed app on main. The operator on the Mac is honest 
   and follows its copy lines. A copy line of a shape it does not know is a refusal. Rejected: a list of file names
   in the command (the first version had one, and its second version a floor of 300 files); both let a file be left
   out or a repository script be swapped, and both go stale when the build changes.
-- Six files are not in the commit and are not checked from the Mac (UNVERIFIED): the connector, node.exe and its
-  licence, the WebView2 loader and its licence, the read-me. The header says in plain words that a hostile build
-  machine can still put its code in three of them. The launcher and the command-line program ARE in the commit and
-  are compared. Rejected: wording that calls the package "verified".
+- Two files are not checked from the Mac (UNVERIFIED): the connector, which is built from the relay repository, and
+  the read-me. The header says in plain words that a hostile build machine can still put its code in the connector.
+  The launcher and the command-line program are in the commit and are compared. node.exe, the WebView2 loader and
+  their licences are compared with the two downloads the commit's build script pins, made again on the Mac (round
+  4 measured that a swapped node.exe was signed; the Mac can fetch the same archive). Rejected: wording that calls
+  the package "verified"; leaving node.exe to the build machine's word.
 - "On main" is not "reviewed": main is rebase-merged, so a pull request's middle commits are on it. The app commit
   must be the one the Mac release of the same version names, in a manifest whose signature verifies under this
   checkout's pinned keys. The Mac cut is made on the release Mac. Nothing from the commit is run before that holds.
@@ -36,39 +38,46 @@ package that is not the reviewed app on main. The operator on the Mac is honest 
   this command signs: any field outside a fixed list is a refusal.
 - main is asked for as refs/remotes/origin/main and fetched into that name first. The short name can be a tag.
 - The command signs a private copy of the bytes it inspected, never the file in the output folder.
-- One manifest per version: a signing log is consulted and written. The same manifest may be signed again (the
-  signature is the same bytes); another manifest for a signed version is refused.
+- One manifest per version: a signing log is consulted and written under a lock, the line before the signature. The
+  same manifest may be signed again. A rebuild (the runbook allows one) is signed only with `--replaces <sha256 of
+  the manifest last signed>`, and the log line says so.
+- What the build machine says about itself (Authenticode states, the connector's commit, build time and host) is
+  carried, not checked; the fields are held to a fixed shape and the record says "the build machine says".
 - The signer is the checkout's own tools/lib/manifest-sign.js, unchanged.
 
 ## Not covered
-- The eight build-machine files, beyond their sha256 in the manifest. Nothing is run on Windows.
+- The connector, beyond its sha256 in the manifest. Nothing is run on Windows.
 - The signing log is one file on this Mac. A log that is deleted allows a second manifest for a version; a log that
-  cannot be read is a refusal.
-- A request for a signature on an OLD version whose commit is on main is refused only if the log holds that version.
-  At rollout the log is seeded from the 26 by-hand records.
+  cannot be read is a refusal. At rollout the log is seeded from the by-hand records.
 - The command runs two of the commit's own programs (its notes command, and it loads its manifest-verify.js for the
   pinned keys), only after the commit is shown to be the one the Mac release was cut from.
-- A Windows release cannot be signed before the Mac release of that version is published with its signature.
+- A Windows release cannot be signed before the Mac release of that version is published with its signature, nor
+  without the network (nodejs.org, nuget.org).
 - The lock on the signing log is a folder; a run that is killed leaves it, and the next run refuses and names it.
+- The curl downloads and the key lookup through secrets-map.sh have no unit test; the run on the real 0.8.46 files
+  exercises the two pinned downloads, and the first real signing exercises the rest.
 
 ## Proof
-- Run on the real 0.8.46 staged files, this version printed the same signature the by-hand run made at 12:08 on
-  12-04 (sha256 71c639acdfd5..., `cmp` equal), checked against the real Mac manifest of 0.8.46: 507 files, none
-  extra, none missing; 499 the commit's own; the notes and the inner manifest match; 6 build-machine files.
-- tools.win-manifest-sign-3725.test.js: 114 tests. 77 refusals of `inspect`, each one change to a package that
+- Run on the real 0.8.46 staged files, checked against the real Mac manifest of 0.8.46 and the real node and
+  WebView2 downloads, this version printed the same signature the by-hand run made at 12:08 on 12-04 (sha256
+  71c639acdfd5..., `cmp` equal): 507 files, none extra, none missing; 499 the commit's own; 4 from the pinned
+  downloads; the notes its own; 2 checked against the manifest only.
+- tools.win-manifest-sign-3725.test.js: 127 tests. 87 refusals of `inspect`, each one change to a package that
   passes, with three controls; the command in a scratch repository with its own remote (a pushed branch commit, a
-  tag and a branch named origin/main, a commit that reached main after the last fetch, an unreachable remote); the
-  signing steps against a stand-in signer (order, no signature and no log line on each failure, the private copy);
-  the real signer with a key the app does not pin. The package in the tests is written by hand, not computed by the
-  command's own reading of the build script. One test follows this checkout's real build script.
-- 61 mutants of the command; each leaves the file loading and turns one or more tests red. (My first runner
+  middle commit of a pull request on main, a tag and a branch named origin/main, a commit that reached main after
+  the last fetch, an unreachable remote); nine ways the Mac release's manifest can be wrong; the signing steps
+  against a stand-in signer; the log, its lock and the rebuild path; the real signer with a key the app does not
+  pin. The package in the tests is written by hand. One test follows this checkout's real build script.
+- 85 mutants of the command; each leaves the file loading and turns one or more tests red. (My first runner
   emptied the file on every mutant, which read as 40 of 40 caught; the runner now counts passes as well.)
-- Three blind reviews so far (3 blockers, 2, 2); every blocker reproduced by the reviewer and fixed.
+- Four blind reviews so far (3 blockers, 2, 2, 0); every blocker reproduced by the reviewer and fixed.
 
 ## Weakest premise
-That the build script keeps the few copy shapes the command can follow. It fails closed: the day the script gains
-another shape, Windows releases cannot be signed with this command until it learns the shape. The test that follows
-the real script makes that a red test on the pull request that changes the script, not a surprise at a release.
+That the build script keeps the few shapes the command can follow. A `cp` line of another shape is a red test on
+the pull request that changes the script (one test follows the real script). A file staged by another means (a
+redirect, `install`, a guarded copy) is NOT seen by that test: it is refused at signing time as a file the build
+does not make, with nothing red beforehand. Both fail closed; the second is a release-day surprise, and whoever
+changes how the Windows build stages files must run this command's test against a real package.
 
 ## Done when
 Merged, the log seeded, and one Windows release signed with it by an agent other than Baron.
