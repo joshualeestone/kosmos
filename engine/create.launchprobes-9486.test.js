@@ -55,8 +55,12 @@ test('kosmos#9486 slice 16: requests that arrive while a read runs share it; a s
     const began = Date.now();
     const [a, b] = await Promise.all([create.launchProbesForStatus(150), create.launchProbesForStatus(150)]);
     assert.ok(Date.now() - began < 1000, 'the route waited past its bound');
-    assert.equal(a, null, 'a read that outlived the bound was not "not read here"');
-    assert.equal(b, null);
+    // Review 1: past the bound, could-not-look (never null, which sent the route to the blocking probes).
+    for (const got of [a, b]) {
+      assert.ok(got, 'a read that outlived the bound sent the route to the synchronous probes');
+      assert.deepEqual(got.disabled, { ok: false }, 'past the bound, switched off did not read as could-not-look');
+      assert.equal(got.running.size, 0);
+    }
     assert.equal(held.length, 2, `two requests asked launchd ${held.length} times, not once for each question`);
     // The read lands later; the next request starts a new one (nothing is kept past a read).
     for (const h of held) h.resolve({ ok: true, stdout: h.args[0] === 'list' ? LIST : DISABLED });
@@ -85,11 +89,32 @@ test('kosmos#9486 slice 16: the status route reads the probes off the thread rig
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf('async function buildStatusBody(');
   const gather = src.indexOf('await snapshotUnheld(', at);
-  const probe = src.indexOf('launchProbes = await create.launchProbesForStatus();', at);
+  const probe = src.indexOf('launchProbes = await create.launchProbesForStatus(undefined, { fresh: after });', at);
   const off = src.indexOf('const switchedOff = launchProbes ? (launchProbes.disabled.ok ? launchProbes.disabled.jobs : new Set()) : create.disabledJobs();', at);
   const run = src.indexOf('const runningNow = launchProbes ? launchProbes.running : create.runningJobs();', at);
   assert.ok(at > 0 && gather > at, 'CONTROL: buildStatusBody or its gather moved');
   assert.ok(probe > gather, 'the probes are not read after the gather');
   assert.doesNotMatch(src.slice(gather, probe).split('\n').slice(1).join('\n'), /^\s*(const|if|for)\b/m, 'the build reads something between the gather and the probes');
   assert.ok(off > probe && run > off, 'the offline rows do not use the probes read off the thread');
+});
+
+test('kosmos#9486 slice 16 review 1: a fresh request never joins a read begun before it; later requests share the fresh one', { timeout: 5000 }, () => {
+  const held = [];
+  return withRunner((file, args) => new Promise((resolve) => { held.push({ args, resolve }); }), async () => {
+    const old = create.launchProbesForStatus(2000);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(held.length, 2, 'premise: the first read asked both questions');
+    const fresh = create.launchProbesForStatus(2000, { fresh: true });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(held.length, 4, 'a fresh request joined a read begun before it');
+    const later = create.launchProbesForStatus(2000);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(held.length, 4, 'CONTROL: a later plain request did not share the fresh read');
+    const before = { list: '-\t0\tcom.kosmos.agent.ava\n', dis: DISABLED };   // the old read: ava not running
+    for (const h of held.slice(0, 2)) h.resolve({ ok: true, stdout: h.args[0] === 'list' ? before.list : before.dis });
+    for (const h of held.slice(2)) h.resolve({ ok: true, stdout: h.args[0] === 'list' ? LIST : DISABLED });
+    assert.equal((await old).running.size, 0);
+    assert.deepEqual([...(await fresh).running], ['ava'], 'the fresh request was served the older read');
+    assert.deepEqual([...(await later).running], ['ava']);
+  });
 });

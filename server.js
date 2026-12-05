@@ -9461,9 +9461,9 @@ const server = http.createServer(async (req, res) => {
       const began = phonenotify.now();   // kosmos#9773: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
       /* kosmos#9486 slice 16: the offline rows' two launchd fleet probes, asked here off the board's thread (Mac only;
-         null = not read here, and the rows below ask the synchronous probes as before). */
+         null = not read here, and the rows below ask the synchronous probes as before; past its wait, could-not-look). */
       let launchProbes = null;
-      try { launchProbes = await create.launchProbesForStatus(); } catch { launchProbes = null; }
+      try { launchProbes = await create.launchProbesForStatus(undefined, { fresh: after }); } catch { launchProbes = null; }
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
       // separate record that the agent wrote about itself.
