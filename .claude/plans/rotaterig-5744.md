@@ -38,6 +38,16 @@ Both are files of the throwaway sandbox.
   new epoch fail (three runs all answer "at most once a day"), and "the first backup's objects are still there"
   passes. So R3 passes because the day passed, and for no other reason.
 
+## Measured again after review 1 (12-04 and 12-05, relay b4b7c103f8; R3 is now ONE run after the day)
+- `FEDPROOF_ROTATE=1` at 304f41f5af: 42 of 42.
+- Control A, the coordinator's row not aged (K's wait moved): 38 of 42, the four R3 checks that need epoch 2 red.
+- Control B, K's wait left in place (the coordinator's row aged): 38 of 42 at 304f41f5af, the same four red. So each
+  half of "a day passes" is needed by itself. This control also found a defect in the rig: the check "a day is made
+  to pass" stayed green, because it matched a line the child printed whether or not the write had happened.
+- Fixed in 60f003d461 (the child reads the wait back and says "now past" only for the stored past value):
+  42 of 42 with the fix; control B again 37 of 42, that check red with "NOT moved" beside the same four.
+- Default (no `FEDPROOF_ROTATE`) at 60f003d461: 30 of 30.
+
 ## Not proven
 - That the company can still open the first backup after the member moved to epoch 2. That is a restore (#5536).
   R3 shows only that its objects and its key row are untouched.
