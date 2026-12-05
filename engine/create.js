@@ -8451,6 +8451,10 @@ module.exports = {
   SERVICE_LABEL_PREFIX,
   launchScope,
   launchScopeFor,
+  // kosmos#9942: tools/print-roots.js decides a sandbox's labels with launchScopeFor's own live inputs.
+  accountLaunchAgentsDir,
+  folderHasBareJob,
+  folderHasScopedJob,
   setLaunchScopeForTests,
   setLaunchLiveForTests,
   parseServiceLabel,

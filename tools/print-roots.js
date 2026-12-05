@@ -211,7 +211,7 @@ function tmuxVerdict(env, probe = null, before = env) {
 /* The real tmux to compare with: the first of the places the engine itself looks (engine/status.js and install/kosmos:
    Homebrew, then /usr/local, then the system's), by absolute path, never through this environment's PATH, which a
    sandbox may have pointed at its own stub (round 1 of PigeonPete's loop: the stub was compared with itself). */
-const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'];
+const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/home/linuxbrew/.linuxbrew/bin/tmux', '/usr/bin/tmux'];
 function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) {
   const names = (r) => (r && r.status === 0 && !r.error ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
   const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
@@ -224,6 +224,9 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   // Round 1: a probe that failed (an error, a timeout, a non-zero exit) looked at nothing, so it decides nothing.
   if (mine === null) return { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN did not answer list-sessions, so it was not seen' };
   const realEnv = withoutSandbox(env); delete realEnv.TMUX; delete realEnv.TMUX_PANE; delete realEnv.TMUX_TMPDIR;
+  /* A TMUX_TMPDIR that is not the sandbox's own is the person's own socket folder (ownSocketDir), so the real server is
+     the one there, not the default socket. */
+  if (env.TMUX_TMPDIR && !ownSocketDir(env)) realEnv.TMUX_TMPDIR = env.TMUX_TMPDIR;
   const real = names(run(realBin, fmt, { env: realEnv, encoding: 'utf8', timeout: 5000 }));
   if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
   const shared = mine.filter((n) => real.includes(n));
@@ -237,8 +240,21 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      is decided on that, so a named Kosmos of the real install is the product, and a named Kosmos of a sandbox is the
      sandbox. */
   const worlds = require(path.join(ENGINE, 'worlds'));
+  const li = require(path.join(ENGINE, 'launchidentity'));
   const marker = (() => { try { return env[worlds.PRE_WORLD_ROOTS_ENV_VAR] !== undefined; } catch { return false; } })();
-  const base = marker ? worlds.preWorldEnv(env) : env;
+  /* The marker describes this environment only while its three roots are still the ones that world sets
+     (worlds.envOverridesFor). A board reads its roots straight from its environment (worldenv's baseRoot), so roots a
+     tester set over an inherited marker are the roots it uses, and the marker is not put back. */
+  let inherited = false;
+  if (marker) {
+    const pre = worlds.preWorldEnv(env);
+    const w = env[li.WORLD_ENV_VAR];
+    let own = null;
+    // store.dataRootFor, as the rows use: worlds.baseRoot is the same rule but answers a test root inside a test (#5418).
+    try { own = w ? worlds.envOverridesFor(store.dataRootFor(platform, pre.AGENT_WORKFORCE_HOME || (platform === 'win32' ? pre.USERPROFILE : pre.HOME) || os.homedir(), pre), { id: w }) : null; } catch { own = null; }
+    inherited = Boolean(own) && worlds.WORLD_ROOT_ENV_VARS.every((k) => own[k] && env[k] && samePath(env[k], own[k], platform));
+  }
+  const base = inherited ? worlds.preWorldEnv(env) : env;
   /* What the board's os.homedir() answers under `env` (USERPROFILE on Windows, HOME elsewhere), and the account's own
      profile for the product's baseline. */
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
@@ -251,17 +267,22 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   const real = rootsFor(withoutSandbox(env), platform, accountProfile());
   const rows = mine.map((r) => {
     const productValue = (real.find((x) => x.key === r.key) || {}).value;
-    const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform) : (samePath(r.value, productValue, platform) ? 'same' : null);
+    /* The board's own home: the import scan walks it, so a home AROUND the real one reaches it too; one inside it does
+       not. The Claude folder is that exact folder. */
+    const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform)
+      : r.key === 'board-home' ? (() => { const x = relation(r.value, productValue, platform); return x === 'inside' ? null : x; })()
+      : (samePath(r.value, productValue, platform) ? 'same' : null);
     return { ...r, realInstall: Boolean(rel), relation: rel };
   });
-  const baseRows = marker ? rootsFor(base, platform, homeUnder) : null;
+  const baseRows = inherited ? rootsFor(base, platform, homeUnder) : null;
   /* Review 3/6: sandboxed when one of the five folder variables is set or a folder already differs from the product's,
      read on the environment before any named Kosmos (round 9). A tmux program alone does not make a sandbox (the CLI
      exports a real one for the product, and a person may choose a small shim). */
   const sandboxed = SANDBOX_VARS.some((k) => base[k])
     || (baseRows || rows).some((r) => { const pv = (real.find((x) => x.key === r.key) || {}).value; return pv !== undefined && !samePath(r.value, pv, platform); });
   const notes = [];
-  if (marker) notes.push('This environment is a named Kosmos (' + (env.KOSMOS_WORLD || 'a world') + ') of ' + (sandboxed ? 'a sandbox' : 'this install') + ': its folders sit under that one\'s.');
+  if (inherited) notes.push('This environment is a named Kosmos (' + (env.KOSMOS_WORLD || 'a world') + ') of ' + (sandboxed ? 'a sandbox' : 'this install') + ': its folders sit under that one\'s.');
+  else if (marker) notes.push('A named Kosmos marker (' + worlds.PRE_WORLD_ROOTS_ENV_VAR + ') is inherited, but its folders were set over it, so the board uses the folders listed here.');
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
     if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
@@ -271,9 +292,32 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   }
   let sandboxVerdict = null;
   try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }
-  // Review 5: a folder that could not be resolved is never counted as isolated either.
-  const flagged = sandboxed ? rows.filter((r) => r.realInstall || /^unresolved \(/.test(String(r.value))) : [];
-  const unknown = [];
+  // A folder that could not be resolved is never counted as isolated: it cannot be told (exit 2).
+  const unresolved = (r) => /^unresolved \(/.test(String(r.value));
+  const flagged = sandboxed ? rows.filter((r) => r.realInstall) : [];
+  const unknown = sandboxed ? rows.filter((r) => !r.realInstall && unresolved(r)) : [];
+  /* macOS: every board registers its agents in the account's one gui/<uid> domain, so only the label keeps a sandbox's
+     agents apart from the real ones. engine/create.js launchScopeFor decides it, with the inputs a live board reads. */
+  const launchRow = rows.find((r) => r.key === 'launch');
+  if (sandboxed && platform === 'darwin' && launchRow && !launchRow.realInstall && !unresolved(launchRow)) {
+    const label = { key: 'labels', label: 'the launchd labels its agents register under (one domain per account)' };
+    try {
+      const create = require(path.join(ENGINE, 'create'));
+      const world = env[li.WORLD_ENV_VAR] || li.DEFAULT_WORLD_ID;
+      const scope = create.launchScopeFor({ world, platform: 'darwin', live: true, folder: launchRow.value,
+        account: create.accountLaunchAgentsDir(), hasScopedJob: create.folderHasScopedJob, hasBareJob: create.folderHasBareJob });
+      if (li.isDefaultWorld(scope)) {
+        flagged.push({ ...label, value: 'com.kosmos.agent.<name>, the real board\'s', source: 'this launch folder already holds a bare-labelled job, so the board keeps bare labels (engine/create.js folderHasBareJob)' });
+      } else if (!scope.startsWith('launch-')) {
+        let real = null;
+        try { real = fs.existsSync(worlds.worldBaseDir(store.dataRootFor(platform, accountProfile(), withoutSandbox(env)), { id: scope })); } catch { real = null; }
+        const row = { ...label, value: 'com.kosmos.agent.<name>+' + scope, source: 'KOSMOS_WORLD=' + scope + ' names the world the labels carry' + (real ? ', and the real install has that world' : real === false ? '' : '; whether the real install has it could not be read') };
+        if (real) flagged.push(row); else if (real === null) unknown.push({ ...row, value: 'cannot tell' });
+      }
+    } catch (e) {
+      unknown.push({ ...label, value: 'cannot tell', source: 'engine/create.js could not be read (' + (e && e.message) + ')' });
+    }
+  }
   /* Round 9 blocker 2 (Linux): systemctl --user names units in the person's REAL user manager; the board refuses to use
      it only while linuxjob's own rule says so (AGENT_WORKFORCE_LAUNCH set and no AGENT_WORKFORCE_SYSTEMD_DIR). */
   if (sandboxed && platform === 'linux' && !require(path.join(ENGINE, 'linuxjob')).sandboxedWithoutSystemdFor(env)) {
@@ -297,11 +341,11 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
   for (const row of r.rows) {
     const flag = r.sandboxed && row.realInstall ? '   <-- the REAL install\'s'
-      : r.sandboxed && /^unresolved \(/.test(String(row.value)) ? '   <-- UNRESOLVED (not isolated)' : '';   // review 6
+      : r.sandboxed && /^unresolved \(/.test(String(row.value)) ? '   <-- UNRESOLVED (cannot tell)' : '';
     write('  ' + row.label + ': ' + row.value + '  [' + row.source + ']' + flag);
   }
   for (const f of r.flagged) if (!r.rows.some((x) => x.key === f.key)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- the REAL install\'s');
-  for (const f of (r.unknown || [])) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- CANNOT TELL');
+  for (const f of (r.unknown || [])) if (!r.rows.some((x) => x.key === f.key)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- CANNOT TELL');
   for (const n of r.notes) write('  note: ' + n);
   if (r.sandboxed) {
     const n = r.flagged.length;
