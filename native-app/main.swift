@@ -7848,6 +7848,147 @@ if CommandLine.arguments.contains("--kosmos-app-menu-selftest") {
     exit(0)
 }
 
+if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
+    /* kosmos#10049: MEASURES, in a real WKWebView driven by this app's own delegate, that a board page's loads to
+       another port on this computer do not arrive, and that the board's own still do. Two listeners on 127.0.0.1 (the
+       "board" and "another app"), each keeping the paths asked of it. The same page fires the same loads in every
+       arm, tagged with the arm's name. The first arm runs with local loads allowed and is the CONTROL: every load
+       must arrive there, or "did not arrive" in the later arms would mean nothing. Offscreen, like the others. */
+    setvbuf(stdout, nil, _IONBF, 0)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 120) { print("localload selftest TIMED OUT"); exit(1) }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    var hits: [String: Set<String>] = ["board": [], "other": []]
+    var ports: [String: UInt16] = [:]
+    var listeners: [NWListener] = []
+    func page() -> String {
+        let b = "http://127.0.0.1:\(ports["board"] ?? 0)", o = "127.0.0.1:\(ports["other"] ?? 0)", n = "localhost:\(ports["other"] ?? 0)"
+        return "<!doctype html><meta charset=utf-8><iframe name=sink></iframe><script>"
+            + "function go(t){"
+            + "new Image().src='http://\(o)/img-'+t; new Image().src='http://\(n)/name-'+t;"
+            + "var f=document.createElement('iframe'); f.src='http://\(o)/frame-'+t; document.body.appendChild(f);"
+            + "var m=document.createElement('form'); m.method='post'; m.action='http://\(o)/form-'+t; m.target='sink'; document.body.appendChild(m); m.submit();"
+            + "var s=document.createElement('script'); s.src='http://\(o)/script-'+t; document.body.appendChild(s);"
+            + "fetch('http://\(o)/fetch-'+t,{mode:'no-cors'}).catch(function(){});"
+            + "try{new WebSocket('ws://\(o)/ws-'+t)}catch(e){}"
+            + "new Image().src='\(b)/own-'+t; fetch('\(b)/ownfetch-'+t).catch(function(){});"
+            + "window.__ran=t}"
+            + "window.__probeReady=1</script>"
+    }
+    for name in ["board", "other"] {
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .loopback   // nothing off this computer can reach it during a build
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        guard let listener = try? NWListener(using: params, on: .any) else { print("localload selftest: no listener"); exit(1) }
+        listener.newConnectionHandler = { conn in
+            conn.start(queue: .main)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                let head = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                let target = head.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                hits[name, default: []].insert(target)
+                let body = target == "/" && name == "board" ? page() : "ok"
+                let type = body == "ok" ? "text/plain" : "text/html"
+                let reply = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
+                conn.send(content: reply.data(using: .utf8), completion: .contentProcessed { _ in conn.cancel() })
+            }
+        }
+        listener.stateUpdateHandler = { state in if case .ready = state { ports[name] = listener.port?.rawValue ?? 0 } }
+        listener.start(queue: .main)
+        listeners.append(listener)
+    }
+    let d = AppDelegate()
+    let frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+    let web = AppDelegate.makeWebView(frame: frame, delegate: d)
+    d.webView = web
+    let win = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: frame.width, height: frame.height),
+                       styleMask: [.titled], backing: .buffered, defer: false)
+    win.contentView = web
+    win.orderFrontRegardless()
+    var ran = 0, bad = 0
+    func row(_ ok: Bool, _ why: String) { ran += 1; if !ok { bad += 1 }; print((ok ? "PASS  " : "FAIL  ") + why) }
+    let toOther = ["img", "name", "frame", "form", "script", "fetch", "ws"]
+    func arrived(_ kind: String, _ tag: String) -> Bool { hits["other"]?.contains("/\(kind)-\(tag)") ?? false }
+    func own(_ tag: String) -> Bool { (hits["board"]?.contains("/own-\(tag)") ?? false) && (hits["board"]?.contains("/ownfetch-\(tag)") ?? false) }
+    func wait(_ what: String, tries: Int = 150, until ready: @escaping () -> Bool, then: @escaping () -> Void) {
+        if ready() { then(); return }
+        guard tries > 0 else { print("localload selftest NEVER HAPPENED: \(what)"); exit(1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { wait(what, tries: tries - 1, until: ready, then: then) }
+    }
+    func load(then: @escaping () -> Void) {
+        web.evaluateJavaScript("window.__probeReady = 0") { _, _ in
+            web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(ports["board"] ?? 0)/")!))
+            var ready = false
+            func poll() { web.evaluateJavaScript("window.__probeReady === 1") { r, _ in ready = (r as? Bool) == true; if !ready { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll() } } } }
+            poll()
+            wait("the probe page loading", until: { ready }, then: then)
+        }
+    }
+    /// Fires the page's loads tagged `tag`, waits for `settled` (something this arm expects to arrive) and then two
+    /// more seconds for anything that should not.
+    func fire(_ tag: String, settled: @escaping () -> Bool, then: @escaping () -> Void) {
+        web.evaluateJavaScript("go('\(tag)')") { _, _ in
+            wait("the loads of arm \(tag) that should arrive", until: settled) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { then() }
+            }
+        }
+    }
+    func finish() {
+        let expected = 30   // 8 control, 4 for the delegate alone, 8 late, 8 fresh, 2 with no board
+        if ran != expected { print("\nlocalload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
+        if bad > 0 { print("\nlocalload-check: \(bad) row(s) wrong"); exit(1) }
+        print("\nlocalload-check: all good (\(ran) rows)"); exit(0)
+    }
+    wait("both listeners starting", until: { (ports["board"] ?? 0) > 0 && (ports["other"] ?? 0) > 0 }) {
+        let board = (host: "127.0.0.1", port: Int(ports["board"] ?? 0))
+        // 1. CONTROL: local loads allowed, as before this card. Every load arrives.
+        AppDelegate.localLoadsAllowedForSelftest = true
+        d.badgeOrigin = board
+        load {
+            fire("control", settled: { toOther.allSatisfy { arrived($0, "control") } && own("control") }) {
+                for kind in toOther { row(arrived(kind, "control"), "CONTROL, local loads allowed: \(kind) to another port arrives") }
+                row(own("control"), "CONTROL: the board's own image and fetch arrive")
+                // 2. The delegate's own check, with no rules on the window yet: a frame is not taken to another port.
+                AppDelegate.localLoadsAllowedForSelftest = false
+                row(d.localLoadRulesApplied == 0, "no rules are on the window yet (so the next rows are the delegate's check alone)")
+                fire("delegate", settled: { arrived("img", "delegate") && own("delegate") }) {
+                    row(!arrived("frame", "delegate"), "delegate alone: a frame's load to another port does not arrive")
+                    row(!arrived("form", "delegate"), "delegate alone: a form posted into a frame does not arrive")
+                    row(arrived("img", "delegate"), "CONTROL: an image still arrives there, so it is the rules that stop the rest below")
+                    // 3. The rules, put on a page that is already showing.
+                    d.applyLocalLoadRules()
+                    wait("the rules being put on the window", until: { d.localLoadRulesApplied == 1 }) {
+                        fire("late", settled: { own("late") }) {
+                            for kind in toOther { row(!arrived(kind, "late"), "rules put on a showing page: \(kind) to another port does not arrive") }
+                            row(own("late"), "rules put on a showing page: the board's own image and fetch arrive")
+                            // 4. A page loaded with the rules already there.
+                            load {
+                                fire("fresh", settled: { own("fresh") }) {
+                                    for kind in toOther { row(!arrived(kind, "fresh"), "a page loaded under the rules: \(kind) to another port does not arrive") }
+                                    row(own("fresh"), "a page loaded under the rules: the board's own image and fetch arrive")
+                                    // 5. No board of its own (a connect computer): nothing local is let through.
+                                    d.badgeOrigin = nil
+                                    wait("the rules for no board being put on the window", until: { d.localLoadRulesApplied == 2 }) {
+                                        var ranNone = false
+                                        web.evaluateJavaScript("go('none'); window.__ran") { r, _ in ranNone = (r as? String) == "none" }
+                                        wait("the page firing arm none", until: { ranNone }) {
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                                row(!(hits["board"]?.contains("/own-none") ?? false), "with no board of its own, a load to the old board's port does not arrive")
+                                                row(!arrived("img", "none"), "with no board of its own, a load to another port does not arrive")
+                                                finish()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    app.run()
+}
+
 if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     /* #5167: MEASURES the download path in a real WKWebView driven by this app's own delegate, which the
        mode selftest's pure rows and the source-reading test cannot: that WebKit actually calls the pinned
