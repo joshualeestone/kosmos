@@ -8897,6 +8897,10 @@ async function switchSettled(watch, back) {
   try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
 }
 /* kosmos#9948: whether the switch watch applies to this agent's runner: Claude Code, or a job that names none. */
+/* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
+   it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
+   gives a request 15 s of silence (BoardClient+App.swift), so it would read a watched switch as no answer at all. */
+function switchWatchWanted(body) { return !!(body && body.watch === true); }
 /* Fails closed (review round 11): a job that cannot be read, or is absent, is not taken for Claude Code; the switch then
    keeps the old words, as for any other runner. A job naming no runner is the historical Claude default. */
 function runsClaudeCode(name) {
@@ -13270,7 +13274,7 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#9948: watched only when the switch lands on Claude Code (Claude, or a vendor run through it: the job the
            switch just wrote names the runner), whose startup dialogs the watch reads. Read before the restart below.
            Its pid stays the old session's until that restart, so reading it here, a few writes early, is the same read. */
-        const watch = runsClaudeCode(name) ? switchWatchBefore(name) : null;
+        const watch = switchWatchWanted(body) && runsClaudeCode(name) ? switchWatchBefore(name) : null;
         /* #5959 slice 2: the switch keeps the name, so the old provider's last-seen time would otherwise come back on a
            switch back. Written job, so the provider has changed whether or not the restart lands. Once is enough: the
            restart below is synchronous, so no sweep runs before it returns. */
@@ -13573,7 +13577,7 @@ const server = http.createServer(async (req, res) => {
         }
         /* kosmos#9948: only a Claude Code agent is watched (the runner it already has: a model switch keeps it). */
         let watch = null;
-        if (runsClaudeCode(name)) watch = switchWatchBefore(name);
+        if (switchWatchWanted(body) && runsClaudeCode(name)) watch = switchWatchBefore(name);
         let back;
         try { back = removal.restart(name, 'model'); }
         catch (err) { back = { outcome: 'partial', because: String(err && err.message || err), steps: [] }; }
