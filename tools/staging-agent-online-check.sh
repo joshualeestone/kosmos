@@ -537,6 +537,7 @@ OPENAI_DIR="$(get_dir openai)"
 # kosmos#10086: which Claude account the agent is made on, and, when it is not this machine's usual one, which was
 # expected and why it was not used. Said here and again at the verdict, so a red or held check names the sign-in.
 FELLBACK_FROM="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $2; exit}')"
+DEFAULT_LATER=""
 FELLBACK_WHY="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $3; exit}')"
 if [ -n "$FELLBACK_FROM" ] && [ -n "$ANTHROPIC_DIR" ]; then
   ACCOUNT_NOTE="SIGN-IN: this machine's usual Claude account ($FELLBACK_FROM) was not used: $FELLBACK_WHY. The Claude agent is made on $ANTHROPIC_DIR instead."
