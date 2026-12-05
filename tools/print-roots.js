@@ -111,7 +111,8 @@ const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', 
 const LINK_WALK_DEPTH = 8, LINK_WALK_MAX_FOLDERS = 20000;
 /* kosmos#10018 items 1 and 2: a runner install under a walked folder setting (RUNNERS_DIR and the like) put node_modules
    past the depth limit and over the folder budget, so every used sandbox read cannot tell. A package folder is read at
-   its top level only (a link put straight into one is still judged), and the report says how many it cut short. */
+   its top level and one level into @scope and .bin folders (a link put there is still judged), and the report says
+   how many it cut short. */
 const PACKAGE_TREES = ['node_modules'];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
@@ -786,7 +787,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     };
     const startReals = new Set(starts.map((s) => { try { return fs.realpathSync.native(s); } catch { return null; } }).filter(Boolean));
     /* kosmos#10018: a package folder (not a start place or a chosen folder) is read at its top level, and one level
-       further inside an @scope folder, so a link put there is still judged. A link from there that lands in the sandbox
+       further inside an @scope or .bin folder, so a link put there is still judged. A link from there that lands in the sandbox
        outside every package folder (a workspace link) is followed in full; one that lands in a package folder (the pnpm
        store) is not. A folder below that is not read: its package folder is counted in the note. shallow is 'top' or
        'scope'; pkg is the package folder a shallow read belongs to. */
@@ -802,7 +803,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       }
       if (!st.isDirectory()) return;
       if (shallow) {
-        if (shallow === 'top' && path.basename(at).startsWith('@')) {
+        if (shallow === 'top' && (path.basename(at).startsWith('@') || path.basename(at) === '.bin')) {
           let inner = []; try { inner = fs.readdirSync(at); } catch { cutShort.add(pkg); return; }
           for (const n of inner) walk(path.join(at, n), depth - 1, false, 'scope', pkg);
         } else cutShort.add(pkg);
@@ -828,7 +829,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     if (cutShort.size) {
       const one = cutShort.size === 1;
       notes.push('Links: ' + cutShort.size + ' package folder' + (one ? '' : 's') + ' (' + PACKAGE_TREES.join(', ') + ') ' + (one ? 'was' : 'were')
-        + ' checked only at the top level and one level into @scope folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
+        + ' checked only at the top level and one level into @scope and .bin folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox outside every package folder were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
     }
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
