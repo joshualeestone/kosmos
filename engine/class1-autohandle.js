@@ -275,8 +275,9 @@ function sweepClass1(names, deps, now, opts) {
 
 /*
  * #2808 class-1 (c) ARMED: adapt a board snapshot/roster agent card to the `standing`
- * shape planClass1Handle wants. The armed sweep reads the RECONCILED roster (status.js
- * snapshot / safeRoster).
+ * shape planClass1Handle wants. The armed sweep reads the RECONCILED roster: the board passes
+ * the sweeps' shared reading (sweepRosterWait, kosmos#9486) and re-checks with safeRoster()
+ * through sweepOnce's fresh() before it acts.
  *
  * WHAT COUNTS AS CLASS-1 HERE (#4169: ONE signal, the trust-dialog scrape):
  *  1. `stateReportedBy === 'auto'` - a prompt the lifecycle hook SELF-REPORTED (a tool-permission
@@ -305,8 +306,10 @@ function sweepClass1(names, deps, now, opts) {
  *
  * STALENESS (#4169 closed the old limit): a stale by:'auto' report used to be handled, because
  * reconcileReport does not decay a reported needs_you (rule 6). A by:'auto' report alone is no
- * longer class-1, so a stale one is left alone; the trust-DIALOG scrape that remains has no
- * staleness problem, since the screen shows the dialog right now.
+ * longer class-1, so a stale one is left alone. The trust-DIALOG scrape that remains comes from
+ * the sweeps' shared reading (up to 20 s old, or a remembered screen; kosmos#9486), so it CAN
+ * be stale: sweepOnce's fresh() plans the agent again from a live read before anything is done.
+ * Do not drop the board's `fresh:` line on the belief that the scrape is always live.
  */
 function standingFromAgent(agent, isTrustDialogEvidence) {
   const rawBy = (agent && agent.stateReportedBy) || null;
