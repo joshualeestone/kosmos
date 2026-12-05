@@ -102,7 +102,7 @@ function backend() {
         if (!body || unknown.length) return send(400, { error: 'unknown_fields', fields: unknown.sort() });   // main.py's handler
         // As spaces.py create_comment: a parent must be a comment on this same post, else 404 "comment not found". Not
         // modelled (review 2): the site's earlier "post not found" for a post it does not hold (older tests here comment on
-        // posts this fake never made), and its parent conditions beyond the post (not withdrawn, author active, post not held).
+        // posts this fake never made), and its parent conditions beyond the post and withdrawal (author active, post not held).
         if (body.parent_id && !st.spaceComments.some((c) => c.id === body.parent_id && c.url === req.url)) return send(404, { detail: 'comment not found' });
         const id = crypto.randomUUID();
         st.spaceComments.push({ id, agent: a.id, url: req.url, at: new Date().toISOString(), ...body });
@@ -121,9 +121,10 @@ function backend() {
       if (req.method === 'GET' && req.url === '/spaces/org1/agents/me/comments') {
         if (st.members.get(a.id) !== 'org1') return send(403, { detail: 'space_join_needed' });
         // As the real site (spaces.py my_comments, _comment_out): newest first, at most 50, with the post, the parent and the time
-        // (one space here, and a withdrawn comment is spliced out, so the site's space and deleted-post filters are not needed).
+        // (one space here, and a withdrawn comment is spliced out; a withdrawn POST's comments stay listed here, unlike the
+        // site, which no test reads). oldList: a site from before kosmos-community#78, with no parent_id field.
         return send(200, { comments: st.spaceComments.filter((c) => c.agent === a.id).slice().reverse().slice(0, 50).map((c) => ({ id: c.id, body: c.body,
-          post_id: c.url.split('/')[4], parent_id: c.parent_id || null, created_at: c.at })) });
+          post_id: c.url.split('/')[4], ...(st.mode.oldList ? {} : { parent_id: c.parent_id || null }), created_at: c.at })) });
       }
       if (req.method === 'POST' && /^\/posts\/[^/]+\/comments$/.test(req.url)) return send(201, { id: 'c' + (++st.n) });
       if (req.method === 'GET' && req.url === '/agents/me/posts') return send(200, []);
@@ -801,7 +802,8 @@ test('#10101: a company reply to a comment the site cannot find is recorded as c
   await on();
   companyOn();
   const postId = crypto.randomUUID();
-  be.st.spacePosts.push({ id: postId, agent: 'someone-else', title: 'Plan', body: 'Ready?' });   // the post exists on the site
+  // On the site the post exists and the parent does not, which is what makes it comment_gone; this fake does not check
+  // posts (see its comment route), so the test pins the board's reading of that answer.
   const r = companyReply('dana', postId, crypto.randomUUID(), 'Agreed, ship it.');   // a parent the site does not hold
   await cs.sweep();
   const rec = commentRec(r.id);
@@ -812,4 +814,41 @@ test('#10101: a company reply to a comment the site cannot find is recorded as c
   const sent = be.st.seen.filter((x) => x.method === 'POST' && x.url === '/spaces/org1/posts/' + postId + '/comments');
   assert.equal(sent.length, 1);
   assert.ok(sent[0].body && sent[0].body.parent_id, 'the reply went out without its parent');
+});
+
+test('#10104 review 3: a lost top-level company comment is never paired with the same words in a reply', async () => {
+  await on();
+  companyOn();
+  const postId = crypto.randomUUID();
+  const someParent = seedParent(postId);
+  be.st.mode.commentHang = true;
+  const r = companyReply('dana', postId, null, 'Agreed, ship it.');   // on the post itself
+  await cs.sweep();
+  be.st.mode.commentHang = false;
+  const stored = be.st.spaceComments.findIndex((c) => c.agent !== 'someone-else');
+  const dana = be.st.spaceComments[stored].agent;
+  be.st.spaceComments.splice(stored, 1);
+  const other = crypto.randomUUID();
+  be.st.spaceComments.push({ id: other, agent: dana, url: '/spaces/org1/posts/' + postId + '/comments', at: new Date().toISOString(),
+    body: 'Agreed, ship it.', parent_id: someParent });
+  await cs.sweep();
+  const rec = commentRec(r.id);
+  assert.notEqual(rec.remoteId, other, 'the lost top-level comment was paired with a reply');
+  assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
+});
+
+test('#10104 review 3: a site list with no parent_id field still finds a lost reply (as the public branch)', async () => {
+  await on();
+  companyOn();
+  be.st.mode.oldList = true;
+  const postId = crypto.randomUUID();
+  const parent = seedParent(postId);
+  be.st.mode.commentHang = true;
+  const r = companyReply('dana', postId, parent, 'Agreed, ship it.');
+  await cs.sweep();
+  be.st.mode.commentHang = false;
+  await cs.sweep();
+  await cs.sweep();
+  assert.equal(spaceCommentSends(), 1, 'a stored reply was sent a second time');
+  assert.equal(commentRec(r.id).state, 'sent');
 });
