@@ -36,6 +36,9 @@ themselves; agents started by Kosmos carry a token, so this is the rare path.
 Fourth: the ceiling for the whole computer is now 500 for each named agent plus 500 unnamed. A process holding the board
 token can claim another member's pane and spend that member's count; that needs the board token, which is already
 the operator's own trust.
+Fifth: the key folds case and spaces at the ends only, where project membership folds through store.safeKey, so
+"Mona Lisa" and "mona-lisa" would be two counts. One agent has one board name and cannot rename itself, so a loop
+cannot use it.
 
 ## Tests
 server.task-msg-valve-768.test.js: new, one agent at its limit does not pause another, and each is stopped at its own
@@ -60,3 +63,10 @@ the branch touches no spreadsheet code, and both files pass alone (16 and 54).
 | 2 | Opus | NIT: the counted form on the --to path did not say whose count | FIXED |
 | 2 | Opus | NIT: ceiling is now 500 per named agent; from_pane is advisory | NO CODE: recorded under Weakest premise |
 | 2 | Opus | NIT: memory and cost per distinct name | NO CHANGE: bounded by roster size |
+| 3 | Sonnet | no BLOCKER, no WARNING | |
+| 3 | Sonnet | NIT: the perAgent paragraph split the `what` field list | FIXED |
+| 3 | Sonnet | NIT: the unnamed words name "a person at a terminal" on the built-mark path, which a person never reaches | NO CHANGE: true for the count, which a person at a terminal shares; a built mark from an unnamed card is rare |
+| 3 | Sonnet | NIT: "sent 1 task messages" at a limit of 1 | NO CHANGE: pre-existing, not this card |
+| 3 | Sonnet | NIT: key folds case but not safeKey | NO CODE: recorded under Weakest premise |
+| 3 | Sonnet | NIT: the no-argument count getter's other callers unchecked | CHECKED: only the three valve test files call it |
+| 3 | Sonnet | claim: the #4491 outsider seed is decorative | REFUTED, MEASURED: with the valve moved above membership, #4491 goes red (round 2 mutant M5) |
