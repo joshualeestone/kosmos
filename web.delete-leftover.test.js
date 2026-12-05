@@ -53,7 +53,7 @@ test('the removed list carries the door, and its hint says why a name stays take
 
 test('create’s refusals no longer send a person to a Remove that cannot free the name', () => {
   assert.doesNotMatch(CREATE, /you can remove it there instead/);
-  assert.equal((CREATE.match(/delete what was left of it/g) || []).length, 5, 'a refusal arm lost the way through');
+  assert.equal((CREATE.match(/delete what was left of it/g) || []).length, 6, 'a refusal arm lost the way through');   // kosmos#10141: the removed-in-other-capitals arm offers it too
 });
 
 test('the routes: GET plans, DELETE acts with the typed name, and neither touches remove.js', () => {

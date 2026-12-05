@@ -71,3 +71,17 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT] teamseed's and setup-assistant's pre-checks stay exact; createAgent's refusal holds for both. Accepted.
 - [NIT] nameHeld reads the workers root once when the exact folder is absent; folders recorded elsewhere are not
   scanned. Accepted.
+
+#### Iteration 4: Round 4 (Opus, blind, whole branch)
+- [BLOCKER, measured] web.delete-leftover.test.js pins "delete what was left of it" in create.js at 5; the
+  removed-in-other-capitals arm made 6. Fixed: the count is 6, with #10141 beside it (that arm does offer the way out).
+- [WARNING, measured] An old capital record (Leo) beside a live leo: creating leo was sent to the removed list. Fixed:
+  the exact refusals run first (removed exact, then the name's own folder and job), and both other-case refusals after.
+  "Own folder" comes from the listing (folderListed), since a case-folding disk answers existsSync for Leo. Test added;
+  moving the removed check back before the exact ones turns it red.
+- [NIT] Job exact, folder only in other capitals: now the job sentence (no folder of its own), not "half made". Fixed by
+  the same split.
+- [NIT] removedOtherCase answered an exact name too. Fixed: other capitals only; asserted.
+- [NIT] Folders leo AND Leo both present (Linux only): leo gets its own folder's sentence; the Leo sibling is not named.
+  Accepted; a mutant that ignores the listing survives here for that reason (this disk cannot hold both).
+- [NIT] Guide seeding on Linux beside an adopted, capitalised guide now stops instead of making a second guide. Accepted.

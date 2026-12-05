@@ -600,7 +600,8 @@ function isRemoved(name) {
 function removedOtherCase(name) {
   const want = create.cleanName(name).toLowerCase();
   if (!want) return null;
-  const hit = readRemoved().find((r) => String(r.name).toLowerCase() === want);
+  const exact = create.cleanName(name);
+  const hit = readRemoved().find((r) => r.name !== exact && String(r.name).toLowerCase() === want);   // review 4: other capitals only
   return hit ? hit.name : null;
 }
 

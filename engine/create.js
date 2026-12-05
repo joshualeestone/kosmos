@@ -6747,17 +6747,6 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform; its
-     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
-  const removedAs = removedList.removedOtherCase(name);
-  if (removedAs) {
-    return {
-      outcome: OUTCOME.REFUSED,
-      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
-      field: 'name', // #2606
-      steps,
-    };
-  }
 
   /* ⚠️ WHAT IS ALREADY HERE, and the refusal has to name the RIGHT half.
    *
@@ -6775,7 +6764,11 @@ function createAgentInner(opts) {
    * the way rather than that an agent they can see is not running exists.
    */
   const { folder: hasFolder, job: hasJob } = nameHeld(name, jobPlatform);
-  if (hasFolder && hasJob) {
+  /* kosmos#10141 review 4: a folder held ONLY in other capitals (Leo for leo) is another agent's; the exact refusals below
+     speak only of this name's own folder, and that case gets its own words after them. */
+  const otherCaseFolder = hasFolder ? folderOtherCase(name) : null;
+  const ownFolder = hasFolder && !(otherCaseFolder && !folderListed(name));
+  if (ownFolder && hasJob) {
     return {
       outcome: OUTCOME.REFUSED,
       because: `there is already an agent called ${takenName(name, shown)}. If it never came up, it is half made rather than missing. Pick another name, or open it under Agents and delete what was left of it, which frees the name.`,
@@ -6783,7 +6776,7 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  if (hasJob) {
+  if (hasJob) {   // review 4: with no folder of its own (another case's folder is not this job's)
     /* #4918 review 31: on Linux no page lists a leftover unit (the roster reads .plist files), so the advice is the
        command that frees the name, as the loaded-unit-with-no-file refusal gives. Quoted: a named world's \x2b. */
     const lj = jobPlatform === 'linux' ? require('./linuxjob') : null;
@@ -6798,20 +6791,32 @@ function createAgentInner(opts) {
       steps,
     };
   }
-  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
-  const otherCase = hasFolder ? folderOtherCase(name) : null;   // review 3: read from the listing, so any disk answers it
-  if (otherCase) {
+  if (ownFolder) {
     return {
       outcome: OUTCOME.REFUSED,
-      because: `there is already an agent folder called ${otherCase}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
+      because: `there is already a folder for an agent called ${takenName(name, shown)}. If you removed that agent, its folder was left behind. Pick another name, or delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name.`,
       field: 'name', // #2606
       steps,
     };
   }
-  if (hasFolder) {
+
+  /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
+  if (otherCaseFolder) {   // review 3: read from the listing, so any disk answers it
     return {
       outcome: OUTCOME.REFUSED,
-      because: `there is already a folder for an agent called ${takenName(name, shown)}. If you removed that agent, its folder was left behind. Pick another name, or delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name.`,
+      because: `there is already an agent folder called ${otherCaseFolder}, and names that differ only by capitals are the same name to Kosmos. Pick another name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
+     refusals (review 4: an old capital record beside a live leo must not answer for leo); its
+     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
+  const removedAs = removedList.removedOtherCase(name);
+  if (removedAs) {
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
       field: 'name', // #2606
       steps,
     };
@@ -8377,6 +8382,15 @@ function nameHeld(name, platform) {
     : plat === 'win32' ? require('./win32job').taskFilePath(name)
       : plistPath(name);
   return { folder: fs.existsSync(workerDir(name)) || !!folderOtherCase(name), job: fs.existsSync(job) };
+}
+
+/* kosmos#10141 review 4: does the workers folder list this exact name (a disk that folds case answers existsSync for Leo
+   when asked for leo, so only the listing can say whose folder it is)? A recorded folder elsewhere counts as listed. */
+function folderListed(name) {
+  try {
+    if (path.dirname(workerDir(name)) !== workersDir()) return true;
+    return fs.readdirSync(workersDir()).includes(String(name));
+  } catch { return true; }
 }
 
 /* kosmos#10141: is there a worker folder whose name differs from this one only by capitals? A Mac's and Windows' disks

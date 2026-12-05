@@ -72,3 +72,14 @@ test('kosmos#10141 review 2: creating leo beside an agent folder Leo is refused,
   // Review 3: the same sentence on every disk (the folder's own spelling comes from the listing, not from existsSync).
   assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/);
 });
+
+test('kosmos#10141 review 4: an old capital record (Leo) beside a live folder leo: creating leo speaks of leo, not the removed list', () => {
+  const root = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(nodePath.join(root, 'leo'), { recursive: true });
+  removed(['Leo']);
+  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  fs.rmSync(nodePath.join(root, 'leo'), { recursive: true, force: true });
+  assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
+  assert.match(out.because, /^there is already a folder for an agent called leo/, out.because);
+  assert.equal(remove.removedOtherCase('Leo'), null, 'removedOtherCase answered the exact name');
+});
