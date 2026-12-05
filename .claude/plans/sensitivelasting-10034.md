@@ -34,7 +34,7 @@ one included, is unchanged. Each part has a control, and the real 2.1.337 screen
 
 - `engine/status.js`: `claudePermissionPrompt` reads the box (from the question up to its top rule or the agent's last
   transcript line, joined so a wrapped sentence matches) for `CLAUDE_SENSITIVE_REASON`; on such a prompt, options
-  matching `CLAUDE_SAVED_RULE_OPTION` ("Yes, and always allow" / "Yes, and don't ask again") are marked `asksAgain`
+  matching `CLAUDE_SAVED_RULE_OPTION` ("Yes, and always allow ...", the one rule measured as ignored) are marked `asksAgain`
   (still `lasting`). The full list is kept, so both menu readers still agree (dmPressable compares them whole).
 - `engine/chat.js` `optionsIn`: carries `asksAgain`.
 - `server.js`: the thread route leaves `asksAgain` options out of what it serves; the press route refuses one with a
@@ -48,8 +48,9 @@ one included, is unchanged. Each part has a control, and the real 2.1.337 screen
   does with a sentence saying so.
 - Keyed on the box's reason, not the label. Rejected: Raiden's first build (label only): it would also hide the
   outside-folder choice, which lasts (measured above).
-- The mode switches ("switch to auto mode", "accept edits") keep their buttons on this prompt: a mode is not a saved
-  rule, and what it does next on a sensitive prompt was not measured.
+- The mode switches ("switch to auto mode", "accept edits") and "Yes, and don't ask again for <command>" keep their
+  buttons on this prompt: only the folder rule was measured as ignored. A command rule may well last (it is not a
+  folder), so hiding it would repeat the label-only mistake in another form.
 - Served-list filter in the thread route, after dmPressable, rather than dropping the option in the reader: the two
   readers keep comparing whole lists, and the press route can name why it refuses.
 
@@ -62,9 +63,11 @@ Claude Code keeps the choice, this should go. What would change my mind: a captu
 
 ## Validation
 
-- `server.sensitive-asks-again-10034.test.js`: 7 tests (5 Scorpion's on a built screen, 2 on the real captures),
+- `server.sensitive-asks-again-10034.test.js`: 8 tests (5 from Scorpion's branch on a built screen, 2 on the real
+  captures, 1 on the order of the two refusals),
   with controls: no reason, no mark; a reason above the box (the transcript) is not the prompt's; the outside-folder
-  capture keeps option 2 and a confirmed press of it goes out. Against main's code 6 of 7 fail (the control passes).
+  capture keeps option 2 and a confirmed press of it goes out. Against main's code 6 of the first 7 fail (the control passes). Putting the asks-again guard after the
+  second-press check reds the order test.
 - Permission-prompt suites, 70 files (engine/chat, chat.menuhold-5743, chat.permcard-6727, permgrow-8952,
   stalereport-nudge-5959, server.permcard-6727, server.permission-answer-6054, server.permission-request-7020,
   server.phonenotice-permission-7017, server.question-menu-5406, server.selfexpiring-9001, status.permscroll-8952,
