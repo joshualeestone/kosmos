@@ -22,7 +22,8 @@ const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
 delete base.TMUX_TMPDIR;   // review 7: never inherit the runner's own socket folder
-for (const k of roots.SIGNIN_VARS) delete base[k];   // CI sets GH_TOKEN for its steps; a sign-in is judged on its own test
+for (const k of Object.keys(base)) if (roots.SIGNIN_VARS.includes(k) || roots.SIGNIN_SHAPE.test(k) || /^KOSMOS_/.test(k)) delete base[k];
+for (const [names] of roots.SETTING_FOLDERS) for (const k of names) delete base[k];   // a runner's own CODEX_HOME etc. is not the test's   // CI sets GH_TOKEN for its steps; a sign-in is judged on its own test
 for (const k of ['KOSMOS_PORT', 'KOSMOS_TMUX_BIN_PICKED', 'KOSMOS_HOME', 'KOSMOS_INSTALLED_HOME']) delete base[k];
 delete base.KOSMOS_TMUX_BIN_PICKED; delete base.KOSMOS_TMUX_BIN_PICKED_AS;   // review 8: nor a launcher's tmux pick
 
@@ -619,4 +620,14 @@ test('kosmos#9942 (PigeonPete round 10): no KOSMOS_HOME means the kosmos command
   for (const k of ['ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY']) {
     assert.ok(roots.report({ ...sb, [k]: 'x' }, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'token:' + k), k + ' passed');
   }
+});
+
+test('kosmos#9942: any variable shaped like a key or token is a sign-in; the tests do not inherit the runner\'s folder settings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  for (const k of ['CODEX_API_KEY', 'GOOGLE_API_KEY', 'VERCEL_TOKEN', 'GITLAB_TOKEN', 'AWS_SECRET_ACCESS_KEY']) {
+    assert.ok(roots.report({ ...sb, [k]: 'x' }, 'linux', { uid: 1000 }).flagged.some((x) => x.key === 'token:' + k), k + ' passed');
+  }
+  assert.equal(roots.exitCodeOf(roots.report({ ...sb, TOKENIZER: 'x', KEYBOARD: 'x' }, 'linux', { uid: 1000 })), 0, 'CONTROL: a name merely containing TOKEN or KEY flagged');
+  for (const [names] of roots.SETTING_FOLDERS) for (const k of names) assert.equal(base[k], undefined, 'the test base kept the runner\'s ' + k);
 });
