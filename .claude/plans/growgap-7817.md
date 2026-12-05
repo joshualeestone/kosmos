@@ -14,15 +14,14 @@ not asked.
 
 ## What changes (test only, no app code)
 1. Type the same text three words at a time and, after each, once the box and the newest have stopped moving, check the
-   newest still exists and read the gap between its bottom and the box's top; on the UIKit arm every gap must equal the first within 2 pt. Before, the check asked only
-   that the newest was somewhere on screen once the box had grown.
-2. After the send: the sent message is 12 lines, taller than the space between the bar and the box, so its top is under
-   the bar by design. Asked instead: its bottom on screen, just above the box (no more than 90 pt between). Measured
-   12-05 on the UIKit arm: 62 pt, the same as before the send, so the list keeps its usual space under the newest; 90
-   allows a line's change in that space without letting the message slide a line behind the box; a working row drawn
-   between them adds its own height; the 90 is asked on the UIKit arm only. The working row's
-   frame is printed beside it (an earlier version of this plan assumed the row sat in that gap; the equal 62s say not). A whole-message check for a message that fits was dropped: on the 17e 12 lines never fit, so it
-   could never run.
+   newest still exists and read the gap between its bottom and the box's top; on the UIKit arm every gap must equal
+   the first within 2 pt. Before, the check asked only that the newest was somewhere on screen once the box had grown.
+2. After the send, once the message and the box have stopped moving: the sent message is 12 lines, taller than the
+   space between the bar and the box, so its top is under the bar by design. Asked instead: its bottom on screen above
+   the box (both arms), and on the UIKit arm its bottom at the same distance above the box as the newest held while
+   typing, within 4 pt either way (measured 12-05: 62 before the send, 62 after). The working line takes no row of its
+   own (ChatView's WorkingStrip draws it in that space), so it changes nothing; its frame is printed. A whole-message
+   check for a message that fits was dropped: on the 17e 12 lines never fit, so it could never run.
 
 ## Evidence (card comments 12-04 23:09 to 12-05 00:46)
 - UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5, 12-04: 4 of 4 pass with the check as it then
@@ -34,7 +33,8 @@ not asked.
   (kosmos#9857), which is why the gap is asked on the UIKit arm only.
 
 ## Weakest premise
-XCUITest frame reads are slower than the screen; a jump shorter than a read would pass. The frames above are the
+XCUITest frame reads are slower than the screen; a jump shorter than a read would pass. And no run has yet shown the
+gap check go red: the lazy arm's printed gaps (12-05 run) are the control for whether a read can see a shift at all. The frames above are the
 stronger evidence; this check guards the steady state after each line.
 
 ## Not run in CI

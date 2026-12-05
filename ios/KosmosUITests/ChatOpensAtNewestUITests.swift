@@ -180,20 +180,19 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "the sent message is not drawn after sending (the blank list)")
         // kosmos#7817, 12-04 on iOS 26.5 (17e): the sent message is the four pieces typed, 12 lines, taller than the room
         // between the bar and the box, so its top is under the bar by design (the screenshot shows the chat at its newest).
-        // Asked instead: its bottom on screen just above the box. Measured 12-05 on the UIKit arm: 62 pt, the same as before
-        // the send, so the list keeps its usual space under the newest; 90 allows a line's change in that space, not a line
-        // of the message slid behind the box. A working row drawn between them adds its own height. The 90 is asked on the
-        // UIKit arm only, where it was measured; both arms ask that the end is on screen above the box.
+        // Asked instead, once the message and the box have stopped moving: its bottom on screen above the box (both arms),
+        // and on the UIKit arm, its bottom at the same distance above the box as the newest held while typing, within 4 pt
+        // either way (measured 12-05: 62 before the send and 62 after). The working line ("Dana is working") takes no row
+        // of its own (ChatView's WorkingStrip draws it in that space), so it changes nothing here; its frame is printed.
+        KeyboardSlideUITests.settle(sent); KeyboardSlideUITests.settle(box)
         let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
         let working = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dana is working'")).firstMatch
-        let w = working.exists ? working.frame : nil
-        let rowBetween = w.map { $0.minY >= g.maxY - 1 && $0.maxY <= boxTop + 1 ? $0.height : 0 } ?? 0
-        print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY)), working row \(w.map { "\(Int($0.minY))-\(Int($0.maxY))" } ?? "not drawn")")
+        print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY)), working line \(working.exists ? "\(Int(working.frame.minY))-\(Int(working.frame.maxY))" : "not read")")
         XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40,
                       "the sent message's end is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
-        if UIKitListArm.on {
-            XCTAssertLessThanOrEqual(boxTop - g.maxY, 90 + rowBetween,
-                                     "the sent message's end is not just above the box: end gap \(Int(boxTop - g.maxY)), working row between \(Int(rowBetween))")
+        if UIKitListArm.on, let gap0 {
+            XCTAssertEqual(boxTop - g.maxY, gap0, accuracy: 4,
+                           "the sent message's end is not where the newest sat while typing: end gap \(Int(boxTop - g.maxY)), before \(Int(gap0.rounded()))")
         }
     }
 }
