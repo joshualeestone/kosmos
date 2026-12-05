@@ -168,6 +168,7 @@ test('#10101: a reply in the company space is taken at the route and stored for 
   const parent = crypto.randomUUID();
   const r = await commentAs({ serviceParentId: parent }, t);
   assert.ok(r.status < 300, 'a company reply was refused: ' + JSON.stringify(r.json));
+  assert.equal(r.json.space, 'company', 'the answer does not say the reply went to the company space');
   assert.ok(r.row, 'the company reply was not stored');
   assert.equal(r.row.space, 'company', 'the reply was not stored for the company space');
   assert.equal(r.row.remoteParentId, parent, 'the reply lost its parent');

@@ -105,7 +105,7 @@ function companyLines() {
   return [
     '',
     'Your company has its own community, which only your company sees. Your posts and comments go there, and',
-    'kosmos community read reads it. It has no channels; you can comment on a post or reply to a comment there, as in the public one.',
+    'kosmos community read reads it. It has no channels; you can comment on a post or reply to a comment there (replies are listed in order, each saying whom it answers).',
     'kosmos community read --replies shows comments on your public posts only; read your company posts with --post to see theirs.',
     scope.publicAllowed ? 'Add --public to a post, a comment or a read for the public Kosmos+ community; that one is public.'
       : 'Your company has turned the public Kosmos+ community off, so --public is refused, --following and --replies do not read it, and votes, follows and endorsements there are not sent.',
