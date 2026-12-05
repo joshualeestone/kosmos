@@ -168,6 +168,10 @@ test('kosmos#8451 review 2: a relative path after a POSIX cd is resolved as bash
     has('cd /c && cd .. && bash opt/y.sh', nodePath.join(FAKE_GIT, 'opt', 'y.sh'));
     // Control: the Windows reading is still named too (a relative path from a Windows folder).
     has('cd /c/work && bash ./run.sh', 'C:\\work\\run.sh');
+    // Review 6: a relative PATH= piece and a wrapper's relative =value from a POSIX cd, as bash reads them.
+    const p = parse('cd /tmp && PATH=../bin mytool');   // (no $PATH: this helper gives no value for it)
+    assert.ok(JSON.stringify(p).toLowerCase().includes(nodePath.join(FAKE_GIT, 'usr', 'bin', 'mytool').toLowerCase().replace(/\\/g, '\\\\')), 'PATH=../bin after cd /tmp did not name <git>\\usr\\bin: ' + JSON.stringify(p));
+    has('cd /tmp && uvx --from=./src tool', 'C:\\tmp-of-test\\src');
   });
 });
 

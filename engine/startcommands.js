@@ -607,6 +607,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       if (!c || c === PATH_MARK) continue;
       // Review 1: a POSIX folder in it is where Git Bash puts it (PATH=/tmp/bin is %TMP%\bin), not this drive's /tmp.
       const rs = posixHere(c) ? absOf(c) : cwds.map((d) => path.resolve(d, c));
+      if (!posixHere(c) && !path.isAbsolute(c)) for (const a of posixRel(c)) if (!rs.includes(a)) rs.push(a);   // review 6: from a POSIX cd too
       for (const r of rs) if (!pathDirs.includes(r)) pathDirs.push(r);
     }
   };
@@ -724,7 +725,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
         if (eq > 0 && /\//.test(w.text.slice(eq + 1))) {
           const v = w.text.slice(eq + 1);
           // kosmos#8451 review 3: Git Bash converts a POSIX path after `=` too (--from=/src is <git>\src).
-          const ps2 = posixHere(v) ? absOf(v) : [path.resolve(cwds[0], v)];
+          const ps2 = posixHere(v) ? absOf(v) : [path.resolve(cwds[0], v), ...(path.isAbsolute(v) ? [] : posixRel(v))];   // review 6: a relative one from a POSIX cd too
           for (const p of ps2) { paths.push(p); runPaths.push(p); codePaths.push(p); }
         }
         valueNext = !!(WRAPPER_VALUE_FLAGS[wrapper] && WRAPPER_VALUE_FLAGS[wrapper].test(w.text));
