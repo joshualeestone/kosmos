@@ -20551,6 +20551,7 @@ const server = http.createServer(async (req, res) => {
       const file = diagnostics.build({
         version: updates.RUNNING, platform: process.platform, now,
         cards: safeRoster(), readReport: (n) => selfreport.read(n), accountProblemOf,
+        readStallTrace: (n) => require('./engine/win32streamstate').traceFor(n),   // kosmos#10083
         ringLines: logring.board.tail(), fileLines, fileSource: fileLines ? logPath : null, fileWhy: fileWhy.why || null,
         /* The values this board holds are masked by value too: a bare hex token in a line has no shape to find it by.
            Its own token, the other worlds' tokens it also accepts (KNOWN_WORLD_TOKENS, boardTokenOk), and the live agent

@@ -86,10 +86,17 @@ function accountOf(accountProblemOf, card) {
   } catch { return { unreadable: true }; }
 }
 
+/* kosmos#10083: the agent's last stall trace, as the reader wrote it, or null; { unreadable: true } when reading threw. */
+function stallTraceOf(read, sessionName) {
+  if (typeof read !== 'function') return null;
+  try { return read(sessionName) || null; } catch { return { unreadable: true }; }
+}
+
 /* inputs:
      version, platform, now (Date)                the board
      cards                                         the roster's cards
      readReport(sessionName)                       engine/selfreport read
+     readStallTrace(sessionName)                   engine/win32streamstate traceFor (kosmos#10083), or absent
      accountProblemOf(card)                        engine/accountproblem
      ringLines   [{at, stream, line}]              engine/logring, since this board started
      fileLines   [string] | null                   the tail of board.log (as many lines as the ring holds), when it is this board's
@@ -149,6 +156,9 @@ function build(inputs) {
       crashLoop: c.crashLoop || null,
       stuckError: c.stuckError || null,   // a terminal error that keeps coming back (#5154), as the roster carries it
       account: accountOf(i.accountProblemOf || (() => null), c),
+      /* kosmos#10083: what the stream reader saw and decided before its last "Messages stuck" report: event shapes, write
+         times and its own flags, never text (win32streamstate traceShapeOf). Null when it never made one. */
+      stallTrace: stallTraceOf(i.readStallTrace, c.sessionName),
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.
