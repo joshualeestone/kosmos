@@ -709,8 +709,9 @@ function Get-Served([string] $Name, [switch] $Bucket, [switch] $Site) {
   try {
     $resp = $Http.SendAsync($req).GetAwaiter().GetResult()
     $bytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
-    # kosmos#7890: name where a redirect ended, so a site that sends people to the wrong object says which.
-    $final = "$($resp.RequestMessage.RequestUri)"
+    # kosmos#7890: a -Site read names where its redirect ended, so a site that sends people to the wrong object says
+    # which. Other reads keep their plain address (their messages, such as #6466's NOTICE, say what that address does).
+    $final = if ($Site -and $resp.RequestMessage -and $resp.RequestMessage.RequestUri) { "$($resp.RequestMessage.RequestUri)" } else { '' }
     [pscustomobject]@{ Status = [int]$resp.StatusCode; Bytes = $bytes; Url = $(if ($final -and $final -cne $url) { "$url (redirected to $final)" } else { $url }) }
   } catch {
     [pscustomobject]@{ Status = 0; Bytes = [byte[]]@(); Url = $url }
@@ -1418,7 +1419,7 @@ if ($null -ne $SetupBytes) {
   [void](Assert-Object "$SetupName.sha256" (Sha256-Bytes $setupSide))
   Assert-Served $SetupName $SetupSha -Bucket
   Assert-Served "$SetupName.sha256" (Sha256-Bytes $setupSide) -Bucket
-  $script:AfterNote = " (latest-win.json was written: prod points at $ApprovedVersion. $SetupName and its sidecar ARE written and verified at the bucket, but $SiteBase does not serve them: fix the site's redirect for /$SetupName and /$SetupName.sha256, then re-run the full -Promote.)"
+  $script:AfterNote = " (latest-win.json was written: prod points at $ApprovedVersion. $SetupName and its sidecar ARE written and verified at the bucket, but $SiteBase does not serve them: $(if ($KeyPrefix) { 'this is a -KeyPrefix test run, read directly with no redirect' } else { "fix the site's redirect for /$SetupName and /$SetupName.sha256" }), then re-run the full -Promote.)"
   # kosmos#7890: and the address people use, so installer=published means they get these bytes, not only that the
   # bucket holds them. The site redirects both names to the bucket; a missing or wrong redirect is refused here.
   Assert-Served $SetupName $SetupSha -Site
