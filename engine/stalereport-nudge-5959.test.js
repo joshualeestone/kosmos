@@ -45,7 +45,7 @@ function cardsFor(specs) {
 }
 
 /* An in-memory stand-in for the on-disk reminded record, so tests do not share it; the file itself has its own test. */
-function memReminded() { const m = new Map(); return { get: (k) => (m.has(k) ? m.get(k) : null), set: (k, v) => { m.set(k, v); return true; }, m }; }
+function memReminded() { const m = new Map(); const lives = []; return { get: (k) => (m.has(k) ? m.get(k) : null), set: (k, v, live) => { m.set(k, v); lives.push(live); return true; }, m, lives }; }
 
 function run(cards, reports, opts = {}) {
   const sent = [];
@@ -382,9 +382,14 @@ test('#9486 slice 11: the fresh read is taken once a sweep, only when a reminder
   const old = { found: true, state: 'blocked', at: iso(NOW - 3 * DAY), by: 'agent' };
   const reports = { [ray.sessionName]: old, [sam.sessionName]: old };
   let reads = 0;
-  const freshCards = [ray, sam].map((c) => ({ ...c }));
-  const { sent, screens } = runFresh([ray, sam], reports, () => { reads += 1; return freshCards; });
+  // The fresh roster also holds an agent started since the decision's reading (not ours, so never told), so the record's
+  // live set (round 3) shows which roster it was built from.
+  const freshCards = [ray, sam].map((c) => ({ ...c })).concat([{ ...ray, sessionName: 'started-since-9486', isNamedOurs: false }]);
+  const reminded = memReminded();
+  const { sent, screens } = runFresh([ray, sam], reports, () => { reads += 1; return freshCards; }, { reminded });
   assert.equal(reads, 1, 'two reminders, one read');
+  assert.equal(reminded.lives.length, 2, 'CONTROL: both reminders were recorded');
+  assert.ok(reminded.lives.every((l) => l instanceof Set && l.has('started-since-9486')), 'the record\'s live set was not built from the fresh roster');
   assert.equal(sent.length, 2, 'CONTROL: both were told');
   assert.ok(sent.every((x) => x.r === freshCards) && screens.every((r) => r === freshCards), 'not typed through the fresh roster');
   // Nothing due (reports under a day old): no fresh read.
