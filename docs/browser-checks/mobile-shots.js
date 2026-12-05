@@ -1019,6 +1019,11 @@ function holdForYou7788(where) {
       if (!/Question/.test(pill)) throw new Error('holdforyou-7797: the project card says ' + JSON.stringify(pill.slice(0, 120)));
       return;
     }
+    if (where === 'yourday') {   // kosmos#9944: the band lists the held task with its reason
+      const t = await page.evaluate(() => (document.getElementById('tsk-day') || {}).textContent || '');
+      if (!/Waiting on you \([1-9]/.test(t) || !/printer/.test(t)) throw new Error('yourday-9944: the band says ' + JSON.stringify(t.slice(0, 160)));
+      return;
+    }
     const t = await page.evaluate((w) => ((w === 'list' ? document.querySelector('#tsk-groups .tsk-for-you') : w === 'card' ? document.querySelector('#pj-one-view .tkcard-for-you') : document.getElementById('tk-hold-hint')) || {}).textContent || '', where);
     // kosmos#8430: the list and the card still say "until you answer"; the task page's hint now says the hold
     // "waits on you" (web/index.html, the for-you hold hint), so each arm checks its own words.
