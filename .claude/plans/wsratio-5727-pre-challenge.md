@@ -14,8 +14,8 @@ converged: true
 
 **Iterations:** 8
 **Converged:** Yes
-**Total findings:** 17 (0 BLOCKERs, 12 WARNINGs, 0 CONVENTIONs, 5 NITs)
-**Fixed:** 17 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 19 (0 BLOCKERs, 14 WARNINGs, 0 CONVENTIONs, 5 NITs)
+**Fixed:** 19 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Final validation (6j): `validation_log_run_or_skip` PASSED for stack=typescript hash=91a68bd91ab1
 (pre-pr: 548 pass, 0 fail, 1 skipped), `audit_subdir_claudemd_changed_paths` exit 0, run
