@@ -763,6 +763,7 @@ create_and_wait() {
     # The trust prompt is still a refusal on any account (it returned 1 above, inside the window).
     # The cost, taken on purpose: "the usual account is not signed in" is read from this board, the build under test.
     # A build that wrongly reads it so AND brings in a new first-run question is held here, where it was refused.
+    # A signed-in default listed after the account used (defaultlater) is not a fallback: FELLBACK_FROM stays empty.
     if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
       say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
       return 2
