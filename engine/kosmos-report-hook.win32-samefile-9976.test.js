@@ -52,6 +52,9 @@ test('the keep call asks as the hook, and the board\'s notice is printed alone, 
   const r = await runMain(() => new Response(NOTICE, { status: 200 }));
   assert.equal(r.code, 0);
   assert.ok(r.calls.some((u) => u.endsWith('/api/undo/keep?as=hook')), 'keep not asked as the hook: ' + r.calls.join(' '));
+  // Claude Code reads a hook's stdout as ONE JSON document: the same run also sends its report (a fresh throttle), and
+  // the notice must still be all that is printed, so a PreToolUse printer added later fails here.
+  assert.ok(r.calls.some((u) => !u.includes('/api/undo/keep') && !u.includes('/api/board-proof')), 'no report sent in this run, so it does not pin the one-line rule: ' + r.calls.join(' '));
   assert.equal(r.out, NOTICE + '\n');
 });
 
