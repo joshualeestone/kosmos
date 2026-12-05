@@ -2,6 +2,7 @@ package io.kosmos.app
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.shell.OpenableDocument
 import io.kosmos.app.shell.OpenableDocuments
@@ -16,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * kosmos#8046 slice 3 (attach): the document picker asks only for files that can be opened as bytes
@@ -42,9 +44,7 @@ class OpenableDocumentTest {
     }
 
     @Test fun onlyADocumentIntentGetsIt() {
-        // The rule itself. The photo picker's document fallback (on a phone with no photo picker) builds this same
-        // plain intent, but that branch is not driven here: these Robolectric SDKs always have the photo picker, so the
-        // photo contracts below are checked only on their photo-picker branch.
+        // The rule itself; photosOnAPhoneWithNoPhotoPicker drives the photo contracts' fallback branch.
         assertTrue(openable(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")).hasCategory(Intent.CATEGORY_OPENABLE))
         // The photo picker's own action is left alone: it is not a document intent.
         assertFalse(openable(Intent("android.provider.action.PICK_IMAGES")).hasCategory(Intent.CATEGORY_OPENABLE))
@@ -55,6 +55,29 @@ class OpenableDocumentTest {
         val photos = OpenablePhotos().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
         assertFalse(photos.action == Intent.ACTION_OPEN_DOCUMENT)
         assertFalse(photos.hasCategory(Intent.CATEGORY_OPENABLE))
+    }
+
+    @Test fun photosOnAPhoneWithNoPhotoPicker() {
+        // androidx picks its branch from Build.VERSION.SDK_INT; under Robolectric neither the Play nor the system
+        // fallback picker resolves, so at API 29 both photo contracts reach their plain ACTION_OPEN_DOCUMENT fallback.
+        val sdk = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 29)
+        try {
+            val request = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
+            // Control: the stock contract reaches the fallback (so the branch is driven) and adds no category there.
+            val stock = PickVisualMedia().createIntent(context, request)
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, stock.action)
+            assertFalse(stock.hasCategory(Intent.CATEGORY_OPENABLE))
+            val photo = OpenablePhoto().createIntent(context, request)
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, photo.action)
+            assertTrue(photo.hasCategory(Intent.CATEGORY_OPENABLE))
+            val photos = OpenablePhotos().createIntent(context, request)
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, photos.action)
+            assertTrue(photos.hasCategory(Intent.CATEGORY_OPENABLE))
+            assertTrue(photos.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+        }
     }
 
     @Test fun controlTheStockContractLacksIt() {

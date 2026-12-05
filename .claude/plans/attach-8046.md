@@ -65,8 +65,8 @@ instructions import, the org chart.
   contract as its control (iter 7). The photo pickers get it too: on a phone with no photo picker (below API 30, or 30 to 32 without
   the SDK extension, with no fallback picker) androidx falls
   back to the same plain ACTION_OPEN_DOCUMENT (read from its bytecode). One function adds the category to that intent
-  only; the fallback branch itself is not driven in a test, since only SDK 35 and 36 Robolectric jars are on this Mac
-  (iter 8).
+  only (iter 8). The fallback branch is driven in a test by setting Build.VERSION.SDK_INT to 29, with the stock
+  contract as its control showing the branch is reached (iter 13).
 - An exact image or video type the photo picker does not index (an SVG) goes to the document picker filtered to the
   accept's types, since an empty photo picker is a dead end (PHOTO_TYPES, iter 9). The list is reasoned, not
   measured, and kept to types the picker plainly holds; a type left off only costs the filtered document picker (iter 10).

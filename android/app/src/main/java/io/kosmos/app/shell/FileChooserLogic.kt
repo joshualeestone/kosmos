@@ -144,6 +144,8 @@ object FileChooserLogic {
      * second answer after it would be refused.
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
+        // Outside the try: begin() answers an earlier callback, which cannot throw while OneAnswer is the only thing that
+        // answers the WebView's callback (a second answer is what Chromium refuses).
         pending.begin(answer)
         try {
             open(picker)
