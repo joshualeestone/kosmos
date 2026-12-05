@@ -9298,9 +9298,6 @@ const server = http.createServer(async (req, res) => {
     if (look && isDownloadCheck(req) && ((EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) || (ticket && EXPORT_REFUSED_T.has(ticket)))) {
       exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
     }
-    // The look of a click whose own download already holds the place: that download walked the folders, so this one does
-    // not walk them again (review 7).
-    if (isDownloadCheck(req) && EXPORT_IN_FLIGHT && ticket && ticket === EXPORT_IN_FLIGHT_T) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
     if (look) {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {
