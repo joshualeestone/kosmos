@@ -202,6 +202,53 @@ test('the person editing the title after an agent\'s mark lights it, through the
   assert.equal(after.builtInputAt, row.at);
 });
 
+/* Review 3: the same mark again, recorded because new input arrived since the mark, clears the row and tells nobody
+   (as a wait-only correction tells nobody). Two agents writing on a task were otherwise told of one unchanged mark
+   every round. `delivered` in the answer is the route's own record of who it tried to tell. */
+async function mark(at, name, fields) {
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(at.id)}/task/${at.n}/built`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...asAgent(name) }, body: JSON.stringify(fields),
+  });
+  const text = await res.text();
+  assert.equal(res.status, 200, text);
+  return JSON.parse(text);
+}
+test('the same mark again after another agent\'s message is recorded, clears the field and tells nobody; a changed note does tell', async () => {
+  // april holds the task, rex (on the project) marks it built: april is who the work goes to, so a new mark tells her.
+  const p = projects.create({ name: 'Built Input Route ' + (++seq) });
+  projects.addAgent(p.id, 'rex', board.agents);
+  projects.addAgent(p.id, 'april', board.agents);
+  const at = { id: p.id, n: tasks.create(p.id, { sentence: 'Ship the thing', who: 'april' }, board.agents).number };
+  const builtRows = () => taskchat.read(at.id, at.n).filter((e) => e.kind === 'built').length;
+  const first = await mark(at, 'rex', { note: 'first cut' });
+  assert.equal(first.changed, true);
+  assert.ok(Array.isArray(first.delivered) && first.delivered.length >= 1, 'premise: a new mark tells the holder: ' + JSON.stringify(first));
+  const idle = await mark(at, 'rex', { note: 'first cut' });
+  assert.equal(idle.changed, false, 'CONTROL: the same mark with no input since it is not recorded');
+  await tick();
+  await message(at, asAgent('april'), 'I will look at page two tomorrow');
+  assert.equal((await rowOf(at)).builtInputAt, lastSaid(at).at, 'premise: april\'s message lit the row');
+  const markAt = (await rowOf(at)).builtAt;
+  const rowsBefore = builtRows();
+  await tick();
+  const again = await mark(at, 'rex', { note: 'first cut' });
+  assert.equal(again.changed, true, 'the same mark after new input was not recorded: ' + JSON.stringify(again));
+  assert.equal('delivered' in again, false, 'the same mark again told someone: ' + JSON.stringify(again.delivered));
+  assert.equal('summary' in again, false, 'the same mark again said it told someone: ' + JSON.stringify(again.summary));
+  const after = await rowOf(at);
+  assert.equal('builtInputAt' in after, false, 'the recorded same mark did not clear the field');
+  assert.ok(Date.parse(after.builtAt) > Date.parse(markAt), 'builtAt did not move');
+  assert.equal(builtRows(), rowsBefore + 1, 'the built row was not written');
+  // CONTROL: the same sequence with a CHANGED note is new work, and does tell.
+  await tick();
+  await message(at, asAgent('april'), 'page two has the old price');
+  await tick();
+  const changed = await mark(at, 'rex', { note: 'second cut, price fixed' });
+  assert.equal(changed.changed, true);
+  assert.ok(Array.isArray(changed.delivered) && changed.delivered.length >= 1, 'CONTROL: a changed note told nobody: ' + JSON.stringify(changed));
+  assert.equal('builtInputAt' in (await rowOf(at)), false);
+});
+
 test('without ?view=tasks no row carries the field (the View-all door and the CLI do not pay for it)', async () => {
   const at = await fresh();
   await message(at, SCREEN, 'one more thing');

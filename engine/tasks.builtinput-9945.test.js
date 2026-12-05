@@ -270,6 +270,7 @@ test('end to end: the same mark again, after new input, is recorded and clears i
   const again = tasks.setBuilt(quiet.id, quiet.n, { by: 'rex', note: 'first cut' });
   assert.equal(again.ok, true);
   assert.equal(again.changed, false, 'CONTROL: the same mark with no input since it wrote something');
+  assert.equal('sameAgain' in again, false);
   assert.equal(stored(quiet.id, quiet.n).builtAt, quietAt, 'CONTROL: builtAt moved with no input');
   assert.equal(builtRows(quiet.id, quiet.n), quietRows, 'CONTROL: a built row was written with no input');
   // The builder's own note is not new input, so the same mark after it is still the same mark.
@@ -287,6 +288,7 @@ test('end to end: the same mark again, after new input, is recorded and clears i
   const re = tasks.setBuilt(id, n, { by: 'rex', note: 'first cut' });
   assert.equal(re.ok, true);
   assert.notEqual(re.changed, false, 'the same mark after new input was not recorded');
+  assert.equal(re.sameAgain, true, 'the answer does not say it was the same mark again (the route tells nobody by it)');
   const after = stored(id, n);
   assert.ok(Date.parse(after.builtAt) > Date.parse(markAt), 'builtAt did not move');
   assert.equal(after.builtNote, 'first cut');
@@ -295,6 +297,11 @@ test('end to end: the same mark again, after new input, is recorded and clears i
   assert.equal(live(id, n), null, 'the re-mark did not clear it');
   // And once cleared, the same mark again is a no-op again.
   assert.equal(tasks.setBuilt(id, n, { by: 'rex', note: 'first cut' }).changed, false);
+  // CONTROL: a changed note after new input is a new mark, not the same one again.
+  tasks.say(id, n, 'and the tablet', { person: true });
+  const fresh = tasks.setBuilt(id, n, { by: 'rex', note: 'second cut' });
+  assert.equal(fresh.changed, true);
+  assert.equal('sameAgain' in fresh, false, 'a changed mark was called the same mark again');
 });
 
 test('end to end: the person sets, changes and clears the done-when checks after the mark; the builder\'s own change does not count', () => {
