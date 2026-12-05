@@ -7278,20 +7278,49 @@ function newestReplyAt(text) {
 
 /* kosmos#9965: whether the agent's session that started at `startMs` (ms, tmux's start, whole seconds) has answered
    anything: true when its transcript's newest reply (newestReplyAt: a real assistant row, not an API error or a
-   `<synthetic>` row) is at or after that start, false when it is before it, and null when it cannot be told (no start,
-   no transcript found, or no reply with a readable timestamp in the tail). Claude Code writes no transcript before a
-   session's first message, so a fresh session's newest transcript is the previous session's, whose last reply is
-   older than this start: that reads false. Only the Mac and Linux job starts a NEW conversation every time (the Windows
-   supervisor resumes the same one, so a session there keeps its context with no new turn): the caller decides where
-   this question means "has nothing in context". Never throws. */
-function repliedSinceStart(agentName, exactSession, startMs) {
-  if (!Number.isFinite(startMs)) return null;
+   `<synthetic>` row) is at or after that start, false when it is before it, and null when it cannot be told. Claude Code
+   writes no transcript before a session's first message, so a fresh session's newest transcript is the previous
+   session's, whose last reply is older than this start: that reads false. Review 2: that old file is also what is found
+   when the CURRENT session's file cannot be seen (a folder configRoots does not scan, a vendor account's `~/.kosmos-*`)
+   or when the session resumed an old conversation, so false needs more than an old reply:
+   - `opts.root`, the config folder the running process reads (paneProcessReadAsync): the file must be under that
+     folder's `projects` (real paths, so a projects folder shared by link still matches), or the reading is null;
+   - the file must not have been written at or after the start (a resume, a prompt or any row of this session writes to
+     it), or the reading is null.
+   Null also for no start, no transcript, a root not given, or no reply with a readable timestamp in the tail. Only the
+   Mac and Linux job starts a NEW conversation every time (the Windows supervisor resumes the same one): the caller
+   decides where false means "has nothing in context". Never throws. */
+function repliedSinceStart(agentName, exactSession, startMs, opts = {}) {
+  if (!Number.isFinite(startMs) || typeof opts.root !== 'string' || !opts.root) return null;
   try {
     const file = transcriptFor(agentName, exactSession);
     if (!file) return null;
+    const real = fs.realpathSync(file);
+    const under = fs.realpathSync(path.join(opts.root, 'projects')) + path.sep;
+    if (!real.startsWith(under)) return null;
     const at = newestReplyAt(tailBytes(file, 65536).text);
-    return at === null ? null : at >= startMs;
+    if (at === null) return null;
+    if (at >= startMs) return true;
+    return fs.statSync(file).mtimeMs >= startMs ? null : false;
   } catch { return null; }
+}
+/* kosmos#9965 review 2: the running claude of a pane, read from its own process (pane_pid IS the claude process, as
+   paneCcdRead measured): { root, cmd }. `root` is the config folder it reads (its CLAUDE_CONFIG_DIR, or ~/.claude when
+   that is unset), `cmd` its command line; either is null when it cannot be read. Never throws. */
+async function paneProcessReadAsync(target) {
+  const none = { root: null, cmd: null };
+  try {
+    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid}']);
+    if (!d.ran || d.status !== 0) return none;
+    const pid = String(d.out).trim();
+    if (!/^\d+$/.test(pid)) return none;
+    const c = await shDetailAsync('ps', ['-o', 'command=', '-p', pid]);
+    const cmd = c.ran && c.status === 0 && String(c.out).trim() ? String(c.out).trim() : null;
+    const e = await shDetailAsync('ps', ['eww', pid]);
+    const ccd = e.ran && e.status === 0 ? require('./loginexpiry').ccdFromPsEnv(e.out) : undefined;
+    const root = ccd === undefined ? null : (ccd || path.join(os.homedir(), '.claude'));
+    return { root, cmd };
+  } catch { return none; }
 }
 
 /* kosmos#8601 review 1: whether the agent's job names a Claude model other than `readId` (the transcript's). Only a
@@ -11296,7 +11325,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
      transcript is the most-shipped defect in this codebase, and the two would
      disagree the first time the synthetic-row rule below moves. */
   readModel,
-  repliedSinceStart, // kosmos#9965
+  repliedSinceStart, paneProcessReadAsync, // kosmos#9965
   // ⚠️ EXPORTED so `engine/chat.js` can show the person the part of the screen
   // that produced the NEEDS_YOU verdict. It is exported rather than copied for
   // the reason `countAgents` is: a private second copy is two derivations of
