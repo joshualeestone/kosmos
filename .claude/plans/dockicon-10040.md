@@ -24,11 +24,14 @@ puts the old size back and fails.
 
 ## Decided, and rejected
 
-- Raise the tile rule's specificity with `#firstrun`, as #10010 did. Rejected: lowering the header rule (`#firstrun
-  .fc-k`) to a class: it would change the header icon's cascade against other first-run rules for a 2px fix, and the
-  two lanes would then fix one bug two ways.
+- Chosen: raise the tile rule's specificity with `#firstrun`, as #10010 did. Rejected: lowering the header rule
+  (`#firstrun .fc-k`) to a class: it would change the header icon's cascade against other first-run rules for a 2px
+  fix, and the two lanes would then fix one bug two ways.
 - A small check of its own rather than extending render-runmark-10010.js: that check is on an open branch (#10010, no
   PR yet), and the two cards land independently.
+- The Windows taskbar tile has the same defect on main; it is #10010's, already fixed on its branch the same way
+  (`#firstrun .s7-tapp.s7-tk .fc-k`), so this card leaves it. The two branches merge cleanly (git merge-tree): this
+  README row sits beside render-dmchoices-5406 so it does not land on the line #10010's row does.
 
 ## Weakest part, named
 
@@ -37,6 +40,6 @@ but it was not run here. What would change my mind: a WebKit run showing a diffe
 
 ## Validation
 
-- `render-dockicon-10040.js` on main's code: 6 FAIL (icon 42x42 in tile 40x40), control PASS. With the fix: ALL PASS,
-  and the control still fails as it must.
+- `render-dockicon-10040.js` on main's code: the icon is 42x42 in a 40x40 tile in all six cases (the inside-tile arm
+  fails in each). With the fix: ALL PASS (inside the tile and exactly 40x40), and the control still fails as it must.
 - `tools.browser-checks-wired.test.js` and `web.theme.test.js`: 24 pass, 0 fail.
