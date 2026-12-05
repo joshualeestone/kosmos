@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: typelock-9486
-diff_hash: cc4c46b24aecb5bfcbb0653f1b5201b2a5715e131fd8b6c49285c0fad58498ba
+diff_hash: 94eb0e21ec66efc79109f295c088b5a040be251552485387c81c4db9e0397c64
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T13:19:14Z
@@ -25,3 +25,5 @@ Two blind rounds; round 2 found no bug.
 #### Controls run by the author (each turned a test red)
 - pasteWireAsync throwing: 23 existing deliver tests red · the async path pasting synchronously · an exit read as
   never-started · the buffer clean-up dropped from the shared steps (needed its own pin) · the throw not caught
+
+#### After CI (12-05): engine.reachable.test.js (#265) refused a test-only export on Windows shard 3; excused by name with its reason, the sibling pattern. The guard passes locally (8/8); the CI red was its control.
