@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: launchprobe-9486
-diff_hash: e9c4bb88f74caf834a37fc7609455f28b07c5253edcb993e569285427f2bb2fc
+diff_hash: 5d49ef5241ea1d03c5d0d086b485017ebd2761772e5dcb532f9524a0545c1f33
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T13:11:04Z
@@ -29,3 +29,5 @@ Two blind rounds; round 2 found no bug.
 #### Controls run by the author (each turned a test red)
 - no shared read · unbounded wait (now fails by timeout, not a hang) · a failed print-disabled read as empty
 - the route back on the sync probe · past the wait returns null · fresh joins an old read · the route drops 'after'
+
+#### After CI (12-05): Windows shard 4 failed two #668 tests in server.socket-split.test.js. readLaunchProbes built print-disabled's arguments with process.getuid(), which is absent on Windows; the throw rejected the whole read, so launchctl list's answer was lost too (the synchronous probes keep them apart). Each question is now asked on its own. New test removes process.getuid; it fails on the old read (control) and passes now. #1704 suites and server.socket-split pass locally.
