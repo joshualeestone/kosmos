@@ -193,3 +193,27 @@ test('#10088: through the board, a remote request for the download or its look m
   }
   assert.equal((await get('/api/export/summary', remote)).status, 200, 'CONTROL: the same remote request is answered on the ungated summary');
 });
+
+test('#10088: the head is sent once the walk is done, before any file is read, so a slow start cannot hold it back', async () => {
+  const snap = require('./engine/backupsnapshot');
+  const real = snap.yielder;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  snap.yielder = () => async () => { await gate; };   // the file loop waits before its first file
+  try {
+    const u = new URL(base + '/api/export/download');
+    let headed = null;
+    const done = new Promise((resolve) => {
+      const rq = require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname, headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => {
+        headed = res.statusCode;
+        res.resume(); res.on('end', resolve);
+      });
+      rq.end();
+    });
+    const until = Date.now() + 5000;
+    while (headed === null && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(headed, 200, 'no head while the first file was still being read');
+    release();
+    await done;
+  } finally { release(); snap.yielder = real; }
+});
