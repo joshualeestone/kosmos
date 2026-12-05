@@ -78,6 +78,25 @@ test('kosmos#9951: the room JSON carries wakePaused only while the pause lasts, 
   }
 });
 
+test('kosmos#9951: Reopen over HTTP ends the pause the room JSON reports, under the same room id', async () => {
+  const p = projects.create({ name: 'Wake Mark Reopen' });
+  roomloop.resetForTests();
+  roomloop.setCapForTests(1);
+  try {
+    roomloop.noteWake(p.id);
+    assert.equal(roomloop.paused(p.id), true);
+    assert.ok((await roomJson(p.id)).body.wakePaused, 'CONTROL: the pause was not reported before Reopen');
+    const r = await fetch(base + '/api/project/' + encodeURIComponent(p.id) + '/room/reopen', { method: 'POST' });
+    const out = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(out));
+    assert.equal(out.ok, true);
+    assert.equal((await roomJson(p.id)).body.wakePaused, undefined, 'Reopen succeeded but the room still reports the pause');
+    assert.equal(roomloop.pauseState(p.id), null);
+  } finally {
+    roomloop.resetForTests();
+  }
+});
+
 test('kosmos#9951: pauseState reads a pause past its hour as none, and never moves one', () => {
   roomloop.resetForTests();
   roomloop.setCapForTests(1);
