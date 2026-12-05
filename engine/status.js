@@ -9997,13 +9997,14 @@ function paneCcdReadWarm(target, now = Date.now()) {
 
 /* kosmos#9977 slice 3: a reading the held snapshot path made (paneCcdRead, the same answers as the warm read) is kept
    in the warm map too, so the agent list's update notice has a pid on a board nobody has open in a browser, where only
-   that path runs. Only a reading that has its pid is kept, so a held read that failed never replaces a warm one the
+   that path runs. Only a whole reading (its pid AND its Claude folder) is kept, so a held read that failed never replaces a warm one the
    login notice is using; and never while a warm read is in flight (replacing that entry would let its answer reset
    the login notice's cache and start a second read of the same pane). Pruned the way paneCcdReadWarm prunes. */
 function notePaneRead(target, got, now) {
   for (const [t, old] of paneCcdWarm) if (!old.asking && now - old.seen > 2 * LOGIN_ADV_TTL_MS) paneCcdWarm.delete(t);
-  if (!got || !/^\d+$/.test(String(got.pid || ''))) return got;
   const e = paneCcdWarm.get(target);
+  if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
+  if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
   if (e && e.asking) return got;
   const next = got;
   paneCcdWarm.set(target, { at: now, asking: false, have: true, got: next, gen: require('./loginexpiry').loginGeneration(), seen: now });
@@ -10093,11 +10094,12 @@ function win32JobCcd(name, readJob) {
    read from: when the pane's pid changes (a restart, which is how an update is taken) or cannot be read, the line goes
    at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. The warm pid can
    be one login TTL (5 min) plus a snapshot old (that read runs at most once a TTL, on whichever snapshot comes first), so a pid that no longer exists (signal 0, which sends nothing) counts as
-   unread too, which clears the line the moment the restarted agent's old process is gone. A fresh board says nothing
-   for a round or two (on the held path the login read has the pid in the same snapshot; on the gathered path it lands
-   one snapshot later; then this read lands the versions): silence, never a false line. At most
+   unread too, which clears the line the moment the restarted agent's old process is gone. An agent just started or
+   restarted says nothing until the login notice next reads its pane, up to one login TTL (5 min), and then until this
+   read lands: silence, never a false line. Also silent, by design: an agent started through a versioned path itself,
+   and one whose running binary the installer already deleted (lsof names no version). At most
    CLIENT_UPDATE_MAX_READS run at once, so a large board's reads are spread over snapshots instead of all starting
-   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS. A pid recycled within that stale
+   together; a read that could not run (ps or lsof failed) is asked again after CLIENT_UPDATE_RETRY_MS, doubling up to the TTL. A pid recycled within that stale
    window to another process cannot print a false line: a process that just took a freed pid started after the update,
    so it runs the installed version (silence). A rollback of the launcher can leave the line up for one TTL.
    Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
@@ -10130,15 +10132,16 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
     let e = clientUpdateWarm.get(p.target);
     if (!e) { e = { at: -Infinity, asking: false, got: null, pid, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
     e.seen = nowMs;
-    if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; }   // restarted, or unread: nothing is known now
+    if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; e.misses = 0; }   // restarted, or unread: nothing is known now
     // A read still out for an OLD pid does not hold up the new pid's (its answer is dropped anyway).
     if (pid && e.asking !== pid && nowMs - e.at >= CLIENT_UPDATE_TTL_MS && clientUpdateReads.size < CLIENT_UPDATE_MAX_READS) {
       const token = {}; clientUpdateReads.add(token);
       e.asking = pid; e.at = nowMs;
       const forPid = pid, started = nowMs;
-      const unread = () => { if (e.pid === forPid) { e.got = null; e.at = started - CLIENT_UPDATE_TTL_MS + CLIENT_UPDATE_RETRY_MS; } };
+      // Asked again after a minute, then 2, 4, 8, up to the TTL: a process that can never be read stops taking slots.
+      const unread = () => { if (e.pid === forPid) { e.got = null; e.misses = (e.misses || 0) + 1; e.at = started - CLIENT_UPDATE_TTL_MS + Math.min(CLIENT_UPDATE_TTL_MS, CLIENT_UPDATE_RETRY_MS * 2 ** (e.misses - 1)); } };
       Promise.resolve().then(() => read(forPid))
-        .then((got) => { if (got === undefined) unread(); else if (e.pid === forPid) e.got = got || null; }, unread)
+        .then((got) => { if (got === undefined) unread(); else if (e.pid === forPid) { e.got = got || null; e.misses = 0; } }, unread)
         .then(() => { clientUpdateReads.delete(token); if (e.asking === forPid) e.asking = false; });
     }
     readings.push([p.name, e.got]);
