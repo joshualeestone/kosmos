@@ -77,3 +77,13 @@ test('#10146: missedWhileDown is the count missedLine words (the factor kept the
   assert.deepEqual(taskrepeat.missedWhileDown(daily(), NOW, ASLEEP), { count: 3, capped: false });   // Sunday, Monday and today at 9am, all inside the down time
   assert.match(taskrepeat.missedLine(daily(), NOW, ASLEEP), /3 scheduled runs since then did not happen, all due while Kosmos was not running./);
 });
+
+test('#10146 review 2: a nap under an hour does not put an hourly task on the person; a long sleep does', () => {
+  const hourly = daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 80 * 60 * 1000) });
+  assert.equal(taskrepeat.repeatProblem(hourly.repeat), null, 'CONTROL: a real hourly rule');
+  const nap = [{ from: NOW - 65 * 60 * 1000, to: NOW - 50 * 60 * 1000 }];   // over the 11am slot, 15 minutes
+  assert.ok(taskrepeat.missedWhileDown(hourly, NOW, nap).count >= 1, 'CONTROL: the nap did cover a slot');
+  assert.equal(mt.unreviewedMissedDown(hourly, NOW, nap), false);
+  const sleep = [{ from: NOW - 75 * 60 * 1000, to: NOW - 2 * 60 * 1000 }];   // over the 11am slot, 73 minutes
+  assert.equal(mt.unreviewedMissedDown(hourly, NOW, sleep), true, 'CONTROL: an hour and more counts');
+});
