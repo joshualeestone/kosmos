@@ -173,7 +173,8 @@ function readCredDefault(service, ccd, { platform = process.platform, home, user
  * asks the real keychain (sandboxCred). On macOS it asks for the item's attributes only (no -w: no secret, so no ACL
  * prompt; a LOCKED keychain can still raise an unlock dialog, which the same 5 s cap turns into null), output
  * discarded, exit 44 = not found. Measured on the fleet Mac 12-05: present 25 ms exit 0, absent 29 ms exit 44, no
- * dialog (keychain unlocked). Off macOS: the credentials file readCredDefault would read. */
+ * dialog (keychain unlocked). On macOS `ccd` is not needed: the service name already carries its hash. Off macOS: the
+ * credentials file readCredDefault would read. */
 function credExists(service, ccd, { platform = process.platform, home, userHome, exec = execFileSync } = {}) {
   const sandbox = sandboxCred(service);
   if (sandbox !== undefined) return sandbox ? true : null;
