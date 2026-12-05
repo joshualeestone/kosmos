@@ -18,7 +18,8 @@ const NOW = Date.parse('2026-12-05T04:00:00.000Z');
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const mine = (ms, extra = {}) => ({ at: ago(ms), text: 'Please draft the welcome note', delivery: { state: 'placed', because: null }, ...extra });
 const lines = (rows) => rows.filter((m) => m && String(m.id || '').startsWith('kosmos-firstline:'));
-const add = (rows, opts = {}) => chat.withFirstLineRow(rows, 'nova', { neverTurned: true, now: NOW, ...opts });
+const LAUNCH = NOW - 60 * 60 * 1000;   // the agent launched an hour before NOW; every staged message is after it unless a test says so
+const add = (rows, opts = {}) => chat.withFirstLineRow(rows, 'nova', { neverTurned: true, now: NOW, launchedMs: LAUNCH, ...opts });
 
 test('#9398 a placed first message, two minutes old, to an agent that never took a turn gets one Kosmos line after it', () => {
   const rows = [mine(chat.FIRST_LINE_WAIT_MS)];
@@ -34,11 +35,11 @@ test('#9398 a placed first message, two minutes old, to an agent that never took
 
 test('#9398 CONTROL: the same conversation with an agent that HAS taken a turn, or whose record cannot say, gets no line', () => {
   const rows = [mine(10 * 60 * 1000)];
-  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: false, now: NOW })).length, 0);
-  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: null, now: NOW })).length, 0, 'cannot say is not never');
-  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { now: NOW })).length, 0);
+  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: false, now: NOW, launchedMs: LAUNCH })).length, 0);
+  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: null, now: NOW, launchedMs: LAUNCH })).length, 0, 'cannot say is not never');
+  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { now: NOW, launchedMs: LAUNCH })).length, 0);
   assert.equal(lines(chat.withFirstLineRow(rows, 'nova')).length, 0, 'no options at all');
-  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: 'true', now: NOW })).length, 0, 'only the boolean true');
+  assert.equal(lines(chat.withFirstLineRow(rows, 'nova', { neverTurned: 'true', now: NOW, launchedMs: LAUNCH })).length, 0, 'only the boolean true');
 });
 
 test('#9398 not before the wait is over: the watch that presses Enter again is still running', () => {
@@ -117,7 +118,21 @@ test('#9398 the wait counts from when the message WENT, not from when it was wri
   assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: ago(chat.FIRST_LINE_WAIT_MS) }) })])).length, 1);
   // A time that is there and cannot be read is doubt: no line.
   assert.equal(lines(add([mine(old, { delivery: placed({ releasedAt: 'not a time' }) })])).length, 0);
-  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: 7 }) })])).length, 1, 'a number parses as a year long past: older than the message, so the message time stands');
+  assert.equal(lines(add([mine(old, { delivery: placed({ retriedAt: ago(old * 2) }) })])).length, 1, 'a time before the message was written: the message time stands');
+});
+
+test('#9398 only a message that went AFTER the agent\'s latest launch: an older one under a never-turned card gets no line', () => {
+  const hour = 60 * 60 * 1000;
+  // Went before the launch (a record that lost its turns, a name used before): no line.
+  assert.equal(lines(add([mine(2 * hour)])).length, 0);
+  assert.equal(lines(add([mine(hour + 1)])).length, 0, 'a millisecond before the launch');
+  // CONTROL: the same row five minutes after the launch, and at the launch itself.
+  assert.equal(lines(add([mine(hour - 5 * 60 * 1000)])).length, 1);
+  assert.equal(lines(add([mine(hour)])).length, 1);
+  // Written before the launch, typed in after it (held, then released): it went to this launch.
+  assert.equal(lines(add([mine(2 * hour, { delivery: { state: 'placed', because: null, releasedAt: ago(10 * 60 * 1000) } })])).length, 1);
+  // No launch time is doubt.
+  for (const launchedMs of [null, undefined, NaN, '5', {}]) assert.equal(lines(add([mine(10 * 60 * 1000)], { launchedMs })).length, 0, String(launchedMs));
 });
 
 test('#9398 who may be told: an idle Claude agent of ours whose card says never turned, reachable, nothing else pending', () => {
@@ -157,8 +172,9 @@ test('#9398 a held message typed at last records when it went, and the line wait
   assert.ok(Number.isFinite(went) && went >= before - 5 && went <= Date.now() + 5, 'releasedAt is now: ' + row.delivery.releasedAt);
   const rows = chat.readThread(chat.DIRECT, name).messages;
   // Ten minutes after it was written, seconds after it went: no line. CONTROL: two minutes after it went, the line.
-  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, now: went + 5000 })).length, 0);
-  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, now: went + chat.FIRST_LINE_WAIT_MS })).length, 1);
+  const launchedMs = Date.parse(wrote) - 60 * 1000;
+  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, launchedMs, now: went + 5000 })).length, 0);
+  assert.equal(lines(chat.withFirstLineRow(rows, name, { neverTurned: true, launchedMs, now: went + chat.FIRST_LINE_WAIT_MS })).length, 1);
   // A row that stays held gets no release time.
   const still = 'heldstill9398';
   assert.equal(chat.appendMessage(chat.DIRECT, still, { at: wrote, text: 'And the rota', delivery: { state: 'held', because: 'x' } }).recorded, true);

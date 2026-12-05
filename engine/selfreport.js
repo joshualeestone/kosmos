@@ -854,6 +854,18 @@ function turnTakenOf(sessionName) {
   return started ? false : null;
 }
 
+/* kosmos#9398 slice 4: when this agent last LAUNCHED, by its own record: the time (ms) of its newest `started` row, or
+   null when the record has none in the tail read, or cannot be read. For a caller that must know a message went
+   after the launch (chat.withFirstLineRow); a null is doubt, never "long ago". */
+function launchedAtOf(sessionName) {
+  let rows;
+  try { rows = history(sessionName); } catch { return null; }
+  if (!rows) return null;
+  let at = null;
+  for (const row of rows) if (row.by !== 'operator' && row.state === 'started' && Number.isFinite(row.at)) at = at === null ? row.at : Math.max(at, row.at);
+  return at;
+}
+
 /* #5318: blocked and needs_you are not two tones of one state. blocked is a wait nobody chases (heartbeat.js leaves it
    alone, recommender.js acts only on needs_you), so a person put in --owner sends person-blocked work where it goes
    inert (0.7.22, a real install: --owner "Josh"). The report is still RECORDED as sent; this only returns a note the
@@ -910,5 +922,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, launchedAtOf /* kosmos#9398 */, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };
