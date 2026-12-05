@@ -5,8 +5,8 @@
 **Finished means:** the company branch keeps only rows under the record's own parent (a reply: `parent_id` equal to `remoteParentId`; a top-level comment: `parent_id` null), as the public branch already does; a row with no `parent_id` field (a site from before kosmos-community#78) still matches, as there. A test shows a same-words comment under another parent is not taken.
 
 ## Change
-- engine/communitysend.js lookForComment, company branch: filter rows by parent (`x.parentId === '' || x.parentId === parentOf`). lookRows already reads `parent_id` ('' when absent, null when null).
-- engine/communitysend-space-7541.test.js: the fake space site now does what the real one does since kosmos-community#78: takes `parent_id` on a comment (an unknown field is a 400 unknown_fields, as the site's handler answers), and lists the agent's comments newest first with `post_id`, `parent_id` and `created_at`. A `commentHang` mode stores a comment and never answers. Two tests: a lost reply found under its own parent (sent once, recorded with its id); a lost reply not paired with a same-words comment under another parent (CONTROL: the space was looked in).
+- engine/communitysend.js lookForComment, company branch: filter rows by parent: a row with no `parent_id` field ('') matches; a top-level record matches `null`; a reply matches its parent, compared in lower case (review 2: an older board row may hold it in capitals). The site keeps a parent exactly as sent, so a reply to a reply is matched to that reply, not to a top-level comment as in the public branch. lookRows already reads `parent_id`.
+- engine/communitysend-space-7541.test.js: the fake space site now does what the real one does since kosmos-community#78: takes `parent_id` on a comment and refuses one not on the same post (404 comment not found), answers an unknown field with 400 unknown_fields and its names, and lists the agent's comments newest first, at most 50, with `post_id`, `parent_id` and `created_at`. A `commentHang` mode stores a comment and never answers. Three tests: a lost reply found under its own parent (sent once, recorded with its id); found when the board row holds the parent in capitals; not paired with a same-words comment under another parent (the look must have read the whole list; CONTROL: the space was looked in).
 
 ## Decided
 - Match the public branch's rule exactly, including '' as "the site did not say": a site older than #78 is not in service any more (v0.5.28 serves since 11:26), but the rule costs nothing and keeps one semantics.
@@ -15,5 +15,5 @@
 That the old fake list (no post_id) never exercised the company look: the existing company tests did not cover it (none reads a lost company comment), so the fake's richer list changes no earlier test's meaning. Checked: all 40 tests in the file pass, and the pairing test fails on main's engine.
 
 ## Verify
-- engine/communitysend-space-7541.test.js: 40 pass; on main's engine the pairing test fails.
+- engine/communitysend-space-7541.test.js: 41 pass; on main's engine the pairing test fails; without the lower-case compare the capitals test fails.
 - Repo-wide test lints (fixture-discipline, engine.reachable, windows-tests-1777 and the readdirSync(__dirname) set): 151 pass.
