@@ -181,6 +181,12 @@ classes="$classes ChatCloseSeenUITests:3"
 # fourth method is a probe, not a check: the first staging with the look switched off (KOSMOS_SAMPLE_ROOM_NOLOOK=1), which
 # only prints what the unrepaired room did and cannot fail on the product. Lazy arm only: rooms draw with the lazy list.
 classes="$classes RoomSlowArrivalUITests:4"
+# kosmos#9644 (Josh on build 84, 12-05: a room's box dead after the keyboard went down, the list jumping as he sent, an
+# agent's post against the left edge): RoomQuickSendsUITests, four posts sent one after another in a short room with the
+# keyboard up and an agent answering each (KOSMOS_SAMPLE_ROOM_SEND, KOSMOS_SAMPLE_ROOM_ANSWER), then a drag and a tap on the
+# box. Three checks on the room as a person's build has it (build 84's three room changes off, RoomView.build84) and two
+# probes with them on, which only print (UI-NOTE) what that room did and cannot fail on the product. Lazy arm only.
+classes="$classes RoomQuickSendsUITests:5"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
