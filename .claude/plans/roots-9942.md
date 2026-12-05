@@ -69,3 +69,9 @@ Tests here: 12 pass, 4 skipped (Mac/Linux arms).
 - WARNING (open): a real board whose launcher picked a small tmux wrapper (an asdf shim under 64 KB) reads as sandboxed, because a small stub marks a sandbox (round 7). Fix: ignore the stub mark when KOSMOS_TMUX_BIN_PICKED=1 and KOSMOS_TMUX_BIN_PICKED_AS equals it (the engine/status.js rule).
 - WARNING (open): a tester in an agent pane inherits KOSMOS_TMUX_BIN_PICKED=1; install/kosmos then swaps a stub for the real tmux, while this tool sees the stub and says Isolated. Fix: flag tmux (or note it) when that marker is set and PICKED_AS differs.
 - NIT (open): the review-6 arm uses /usr/bin/tmux, absent on macOS; use a 128 KB file.
+
+## Review round 9 (blind, Splinter-approved hard stop): 2 BLOCKERs, 2 WARNINGs, all Mac/Linux. NO tenth round; handed to Splinter for a Mac builder.
+- BLOCKER (open): a folder INSIDE a real one is never flagged (samePath is equality only). A tester in a named Kosmos pane inherits AGENT_WORKFORCE_DATA/PROJECTS/WORKERS = <real data root>/worlds/<id>; the tool says Isolated while the board writes the real world store. Same root cause: AGENT_WORKFORCE_WORKERS=~/work/workers/sb. Reverse: that pane unchanged (the real product) reads as sandboxed. KOSMOS_PRE_WORLD_ROOTS is not read.
+- BLOCKER (open, Linux): AGENT_WORKFORCE_SYSTEMD_DIR set re-enables real systemctl --user by unit name (linuxjob.js sandboxedWithoutSystemd), so a sandbox agent named like a real one acts on the real unit; the tool says Isolated.
+- WARNING (open): a small wrapper that runs the real tmux (asdf shim) with no pick marker reads as an inert stub (stated limit, still a false Isolated).
+- WARNING (open): the product with a person-chosen small tmux shim (no marker; install/kosmos honours it) reads as sandboxed.
