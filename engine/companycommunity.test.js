@@ -37,6 +37,73 @@ test('#7541: a pass is fetched from the coordinator route, signed, and only a KS
   assert.equal(none.calls.length, 0);
 });
 
+/* kosmos#9994: the company refuses a pass request without the print it recorded for this computer, so the request
+   carries the print the rollup sends, and waits while a recorded print cannot be read. */
+const PRINT = 'ab'.repeat(32);
+/* A stand-in coordinator that does what coordinator/src/org.rs does with a recorded print: no print, or another one,
+   is org_not_enrolled; the recorded one gets a pass. */
+function pinnedCoordinator(pinned) {
+  const calls = [];
+  return { calls, remote: { macRequest: async (m, route, body) => {
+    calls.push([m, route, body]);
+    return body && body.computerPrint === pinned ? { ok: true, data: { token: PASS } } : { ok: false, because: 'org_not_enrolled' };
+  } } };
+}
+
+test('#9994: the pass request carries this computer\'s print, so a company that recorded one gives a pass', async () => {
+  const c = pinnedCoordinator(PRINT);
+  const r = await cc.fetchPass({ remote: c.remote, agent: AGENT, print: () => ({ send: 'print', fields: { computerPrint: PRINT } }) });
+  assert.deepEqual(r, { ok: true, pass: PASS });
+  assert.deepEqual(c.calls, [['POST', '/v1/mac/org/community-pass', { agent: AGENT, computerPrint: PRINT }]]);
+  // CONTROL: the same coordinator refuses the request as it was sent before (the agent alone).
+  const before = pinnedCoordinator(PRINT);
+  assert.deepEqual(await before.remote.macRequest('POST', '/v1/mac/org/community-pass', { agent: AGENT }), { ok: false, because: 'org_not_enrolled' });
+});
+
+test('#9994: with no print recorded the request is the agent alone, as before', async () => {
+  const c = coordinator([{ ok: true, data: { token: PASS } }]);
+  assert.deepEqual(await cc.fetchPass({ remote: c.remote, agent: AGENT, print: () => ({ send: 'none', fields: {} }) }), { ok: true, pass: PASS });
+  assert.deepEqual(c.calls, [['POST', '/v1/mac/org/community-pass', { agent: AGENT }]]);
+});
+
+test('#9994: while a recorded print cannot be read, no pass is asked for at all', async () => {
+  const throws = () => { throw new Error('reader broke'); };
+  for (const print of [() => ({ send: 'later', fields: {} }), () => ({ send: 'error', fields: {} }), () => ({ send: 'print', fields: {} }),
+    () => ({ send: 'print', fields: { computerPrint: 7 } }), () => null, () => ({ send: 'other', fields: { computerPrint: PRINT } }), throws]) {
+    const c = coordinator([{ ok: true, data: { token: PASS } }]);
+    const r = await cc.fetchPass({ remote: c.remote, agent: AGENT, print });
+    assert.deepEqual(r, { ok: false, because: 'this computer could not be read yet' }, String(print));
+    assert.equal(c.calls.length, 0, 'a request without the print would be logged by the company as a possible copy');
+  }
+});
+
+test('#9994: with no stand-in, the print is the one engine/orgenroll.js gives the rollup', async () => {
+  const oe = require('./orgenroll');
+  const real = oe.reportPrint;
+  let asked = 0;
+  oe.reportPrint = () => { asked += 1; return { send: 'print', fields: { computerPrint: PRINT } }; };
+  try {
+    const c = pinnedCoordinator(PRINT);
+    assert.deepEqual(await cc.fetchPass({ remote: c.remote, agent: AGENT }), { ok: true, pass: PASS });
+    assert.equal(asked, 1);
+    assert.deepEqual(c.calls[0][2], { agent: AGENT, computerPrint: PRINT });
+  } finally { oe.reportPrint = real; }
+});
+
+test('#9994: a space call waits (nothing sent to the site) while the print cannot be read, and sends once it can', async () => {
+  const members = new Map();
+  const c = pinnedCoordinator(PRINT);
+  const s = site((m, p) => (p === '/spaces/join' ? { status: 200, json: { space: 'sp1', until: UNTIL } } : { status: 200, json: { id: 'p1' } }));
+  const wait = await cc.spaceCall('a1', s.call, 'POST', '/posts', { title: 't', body: 'b' }, { members, remote: c.remote, agent: AGENT, print: () => ({ send: 'later', fields: {} }) });
+  assert.equal(wait.notSent, true);
+  assert.equal(wait.because, 'this computer could not be read yet');
+  assert.equal(s.calls.length, 0);
+  assert.equal(c.calls.length, 0);
+  const sent = await cc.spaceCall('a1', s.call, 'POST', '/posts', { title: 't', body: 'b' }, { members, remote: c.remote, agent: AGENT, print: () => ({ send: 'print', fields: { computerPrint: PRINT } }) });
+  assert.equal(sent.status, 200);
+  assert.deepEqual(s.calls.map((x) => x[1]), ['/spaces/join', '/spaces/sp1/posts']);
+});
+
 test('#7541: a first space call joins with a fresh pass, then posts to the joined space', async () => {
   const c = coordinator([{ ok: true, data: { token: PASS } }]);
   const s = site((m, p) => p === '/spaces/join' ? { status: 200, json: { space: 'acme', until: UNTIL } } : { status: 201, json: { id: 'p1' } });
