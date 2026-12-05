@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#9945, the board's half: POST /api/project/:id/task/:n/message records who wrote the message (the person for
  * the screen, the identified agent otherwise, nobody for a caller it could not identify), and GET /api/tasks?view=tasks
- * gives every open row that carries a built mark `builtInputAt` when input that is not a marker's has arrived since the
+ * gives every open row that carries a built mark `builtInputAt` when input that is not its builder's has arrived since the
  * mark, whatever group the row is shown in (built, on hold, needs your decision: the page draws the "Marked built" line
  * on all of them), and leaves the field out of every other row.
  *

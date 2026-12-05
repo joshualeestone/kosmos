@@ -49,18 +49,18 @@ const textOf = (html) => html.replace(/<[^>]*>/g, '');
 
 test('with new input since the mark, the built sentence says so before Undo, in the card\'s words', () => {
   const line = builtLineOf(row({ builtInputAt: '2026-11-01T11:50:00Z' }));
-  assert.equal(textOf(line), 'Marked built by ' + NAME + ' 2 hours ago, waiting on you. New input 10 minutes ago, so it may change again. Undo');
+  assert.equal(textOf(line), 'Marked built by ' + NAME + ' 2 hours ago, waiting on you. New input 10 minutes ago. Undo');
   assert.ok(line.indexOf('New input') < line.indexOf('<button'), 'the new words came after the Undo button');
-  assert.ok(line.includes('<span class="tsk-newinput">New input 10 minutes ago, so it may change again.</span>'), 'the sentence is not in its own span: ' + line);
+  assert.ok(line.includes('<span class="tsk-newinput">New input 10 minutes ago.</span>'), 'the sentence is not in its own span: ' + line);
   assert.match(PAGE, /\.tsk-newinput \{ color: var\(--k-ink\); font-weight: 600; \}/, 'the span has no ink rule, so the row reads like an idle one');
-  assert.match(line, /so it may change again\.<\/span> <button type="button" class="tsk-unbuild"/);
+  assert.match(line, /New input 10 minutes ago\.<\/span> <button type="button" class="tsk-unbuild"/);
   assert.match(textOf(line), /^Marked built by .+ Undo$/, 'the line no longer ends with Undo (render-tasks-view-3559 expects it)');
 });
 
 test('CONTROL: with no new input the row says neither thing, and the built sentence is as it was', () => {
   for (const over of [{}, { builtInputAt: null }, { builtInputAt: '' }, { builtInputAt: 'not a date' }, { builtInputAt: 12345 }]) {
     const html = row(over);
-    assert.doesNotMatch(html, /New input|may change again|new input since built|tsk-revised/, JSON.stringify(over));
+    assert.doesNotMatch(html, /New input|new input since built|tsk-revised|tsk-newinput/, JSON.stringify(over));
     assert.equal(textOf(builtLineOf(html)), 'Marked built by ' + NAME + ' 2 hours ago, waiting on you Undo', JSON.stringify(over));
   }
 });
@@ -82,15 +82,25 @@ test('the meta line gains the plain words, drawn as "project paused" is: a bare 
 test('a note stays in front of it, and a note that ends its own sentence gets no second full stop', () => {
   const at = { builtInputAt: '2026-11-01T11:50:00Z', builtWaitingOn: undefined };
   assert.equal(textOf(builtLineOf(row(Object.assign({ builtNote: 'the file is in the folder' }, at)))),
-    'Marked built by ' + NAME + ' 2 hours ago: the file is in the folder. New input 10 minutes ago, so it may change again. Undo');
+    'Marked built by ' + NAME + ' 2 hours ago: the file is in the folder. New input 10 minutes ago. Undo');
   assert.equal(textOf(builtLineOf(row(Object.assign({ builtNote: 'It is in the folder.' }, at)))),
-    'Marked built by ' + NAME + ' 2 hours ago: It is in the folder. New input 10 minutes ago, so it may change again. Undo');
-  assert.equal(textOf(builtLineOf(row(at))), 'Marked built by ' + NAME + ' 2 hours ago. New input 10 minutes ago, so it may change again. Undo');
+    'Marked built by ' + NAME + ' 2 hours ago: It is in the folder. New input 10 minutes ago. Undo');
+  assert.equal(textOf(builtLineOf(row(at))), 'Marked built by ' + NAME + ' 2 hours ago. New input 10 minutes ago. Undo');
+  // Review 2: a note that ends its sentence inside a quote or a bracket, in an ellipsis or in a colon gets no second mark.
+  const tail = (builtNote) => textOf(builtLineOf(row(Object.assign({ builtNote }, at)))).replace('Marked built by ' + NAME + ' 2 hours ago: ', '');
+  assert.equal(tail('She said "done."'), 'She said &quot;done.&quot; New input 10 minutes ago. Undo');   // textOf strips tags, not esc's entities
+  assert.equal(tail('It is done (see the folder.)'), 'It is done (see the folder.) New input 10 minutes ago. Undo');
+  assert.equal(tail('More to come\u2026'), 'More to come\u2026 New input 10 minutes ago. Undo');
+  assert.equal(tail('Still to do:'), 'Still to do: New input 10 minutes ago. Undo');
+  assert.equal(tail('Is it right?'), 'Is it right? New input 10 minutes ago. Undo');
+  // CONTROLS: a note that does not end its sentence gets the stop, bracket or not.
+  assert.equal(tail('the file is in the folder'), 'the file is in the folder. New input 10 minutes ago. Undo');
+  assert.equal(tail('in the folder (the shared one)'), 'in the folder (the shared one). New input 10 minutes ago. Undo');
 });
 
 test('a time ahead of this device\'s clock leaves no stray space, and still says there is new input', () => {
   const line = textOf(builtLineOf(row({ builtInputAt: '2026-11-01T12:30:00Z' })));
-  assert.equal(line, 'Marked built by ' + NAME + ' 2 hours ago, waiting on you. New input, so it may change again. Undo');
+  assert.equal(line, 'Marked built by ' + NAME + ' 2 hours ago, waiting on you. New input. Undo');
 });
 
 test('a closed row, or one with no mark, says nothing even if the field is sent', () => {
@@ -103,7 +113,7 @@ test('a closed row, or one with no mark, says nothing even if the field is sent'
 
 test('a built task sitting under Needs your decision says it too (the built sentence is on any marked open row)', () => {
   const html = row({ state: 'decision', builtInputAt: '2026-11-01T11:50:00Z' });
-  assert.match(textOf(builtLineOf(html)), /New input 10 minutes ago, so it may change again\. Undo$/);
+  assert.match(textOf(builtLineOf(html)), /New input 10 minutes ago\. Undo$/);
   assert.ok(metaOf(html).includes('new input since built'));
 });
 
@@ -111,6 +121,9 @@ test('no em dash in the new words, and the page says them in one place each', ()
   const dash = String.fromCharCode(0x2014);
   const html = row({ builtInputAt: '2026-11-01T11:50:00Z' });
   assert.equal(html.includes(dash), false);
-  assert.equal(SCRIPT.split('so it may change again.').length - 1, 1, 'the sentence is written more than once in the page');
+  assert.equal(SCRIPT.split('<span class="tsk-newinput">New input').length - 1, 1, 'the sentence is written more than once in the page');
+  // Review 2: the row states the fact only. The inference it used to add is nowhere in the page.
+  assert.equal(PAGE.includes('may change' + ' again'), false, 'the page still says what the new input means');
+  assert.ok(PAGE.includes('new input since built'), 'CONTROL: the page text searched is the one with the new words');
   assert.equal(SCRIPT.split("esc('new input since built')").length - 1, 1, 'the meta words are written more than once in the page');
 });

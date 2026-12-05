@@ -99,6 +99,26 @@ test('#7875: tasks this agent changed today, by number and kinds, never a title;
   assert.ok(text.indexOf('catalog #3') < text.indexOf('launch #2'), 'by project');
 });
 
+/* kosmos#9945: a message on a task records its writer (`by`) from that card on. Writing on a task is not changing it, so
+   it is not listed and does not make a day, exactly as before the row named anybody. */
+test('kosmos#9945: a task the agent only wrote a message on is not a task it changed, and is not a day; its edit is', () => {
+  const said = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'the file is in the folder', by: 'Dana' }] };
+  const edited = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'the file is in the folder', by: 'Dana' }],
+    'catalog.task-4': [{ at: at(10, 5), kind: 'edited', title: 'New', fromTitle: 'Old', by: 'Dana' }, { at: at(10, 6), kind: 'said', text: 'renamed it', by: 'Dana' }] };
+  const files = ['catalog.task-3.jsonl', 'catalog.task-4.jsonl'];
+  const digest = (rows) => run({ readThread: () => [], listTaskFiles: () => files, readTask: (p, n) => rows[p + '.task-' + n] || [] }).join('\n');
+  const quietDay = (rows) => day.hadDay({ names: ['Dana'], date: DATE, readThread: () => [], listTaskFiles: () => files, readTask: (p, n) => rows[p + '.task-' + n] || [],
+    readNotesFile: () => '', replyChannel: () => null, isGuide: () => false, readLog: () => ({ ok: true, rows: [] }) });
+  assert.ok(digest(said).includes('Tasks you changed today: none.'), digest(said));
+  assert.ok(!digest(said).includes('catalog #3'), digest(said));
+  assert.equal(quietDay(said), false, 'a day of one task message read as a day');
+  // CONTROL: the same reader lists an edit the agent made (and still leaves the message's kind out of it).
+  assert.ok(digest(edited).includes('  catalog #4: edited'), digest(edited));
+  assert.ok(!/catalog #4: .*said/.test(digest(edited)), digest(edited));
+  assert.ok(!digest(edited).includes('catalog #3'), digest(edited));
+  assert.equal(quietDay(edited), true, 'CONTROL: an edit is a day');
+});
+
 test('#7875: Kosmos\'s own line is not a message; the person\'s menu answer is', () => {
   const out = run({ readThread: () => [
     { at: at(9, 0), text: 'Paused for today\'s limit', from: 'Dana', kosmos: true },

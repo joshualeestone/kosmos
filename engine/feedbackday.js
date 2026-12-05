@@ -57,9 +57,12 @@ function conversation(messages, names, date, dateKey) {
 /* Task transcript files are `<project key>.task-<number>.jsonl` (engine/taskchat.js taskChatFile). */
 const TASK_FILE = /^(.+)\.task-(\d+)\.jsonl$/;
 
-/* Whether a transcript row names this agent as its author. Most rows name nobody (said, closed, hold-set, ...), so only
-   these can count: a task it created through the CLI (`addedBy`), and a mark, run or move it made (`by`). */
+/* Whether a transcript row names this agent as the author of a CHANGE to the task. Many rows name nobody (closed,
+   hold-set, ...), so only these can count: a task it created through the CLI (`addedBy`), and a mark, run or move it
+   made (`by`). A message (`said`) names its writer since kosmos#9945, and is left out on purpose: writing on a task is
+   not changing it, and before that card a message never counted here (it named nobody). */
 function byAgent(r, name) {
+  if (r.kind === 'said') return false;
   if (r.kind === 'created') return r.addedVia === 'process' && r.addedBy === name;   // as tasks.js AGENT_ROW.created
   return r.by === name && r.person !== true;   // as AGENT_ROW: a mark the person made is not the agent's
 }
