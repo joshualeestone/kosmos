@@ -668,7 +668,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
       const tmp = env[k];
       if (tmp && insideOwn(tmp, env, base, platform)) continue;
       flagged.push({ key: 'tmpdir:' + k, label: 'the temp folder its board writes in (' + k + ')', value: tmp || 'unset: the account\'s default',
-        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside one of ' + SANDBOX_VARS.join(', ') + ' (kosmos#9942: inside a moved HOME alone it cannot be told from a temp folder the shell already had). Its agents, started by launchd, systemd or a Windows task, use the account\'s own temp folder whatever this says: the account rows above cover them' });
+        source: 'it holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser and others); set it inside one of these sandbox folders: ' + SANDBOX_VARS.join(', ') + ' (set one if none is). A temp folder only inside a moved ' + (platform === 'win32' ? 'USERPROFILE' : 'HOME') + ' still counts as shared. Its agents, started by launchd, systemd or a Windows task, use the account\'s own temp folder whatever this says: the account rows above cover them' });
     }
     /* Windows: gh and other tools keep sign-ins under APPDATA (gh: %APPDATA%\GitHub CLI). One left at the account's
        is the person's, whatever USERPROFILE says. (LOCALAPPDATA is judged by the update anchor's row: never move it

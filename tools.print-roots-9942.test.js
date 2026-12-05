@@ -1071,7 +1071,7 @@ test('kosmos#9942 (measured 12-05): the TMPDIR row says where a temp folder of i
   const env = sandboxEnv(dir); delete env.AGENT_WORKFORCE_HOME;   // a tester who moves HOME alone
   const keys = (out) => JSON.parse(out).flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
   const cli = (e) => { fs.mkdirSync(e.TMPDIR, { recursive: true }); return cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env: e, encoding: 'utf8' }); };
-  // 1. following the row's advice (inside an AGENT_WORKFORCE_* folder) is a temp folder of its own, from the command line
+  // 1. following the row's advice (inside a SANDBOX_VARS folder) is a temp folder of its own, from the command line
   const t1 = path.join(env.AGENT_WORKFORCE_DATA, 'tmp');
   assert.deepEqual(keys(cli({ ...env, TMPDIR: t1, TEMP: t1, TMP: t1 }).stdout), [], 'a TMPDIR inside AGENT_WORKFORCE_DATA read as shared');
   // 2. a TMPDIR only inside the moved HOME stays a real temp folder: it cannot be told from one the shell already had
@@ -1084,6 +1084,9 @@ test('kosmos#9942 (measured 12-05): the TMPDIR row says where a temp folder of i
   const row = r3.flagged.find((x) => x.key === 'tmpdir:TMPDIR') || (r3.rows || []).find((x) => x.key === 'tmpdir:TMPDIR');
   const named = roots.SANDBOX_VARS.filter((k) => row && row.source.includes(k));
   assert.deepEqual(named, roots.SANDBOX_VARS, 'the TMPDIR row does not name every folder a temp folder of its own may go in');
+  // review 4: and it names no other variable, which the loop below would never check
+  const others = (row.source.match(/\bAGENT_WORKFORCE_[A-Z_]+/g) || []).filter((v) => !roots.SANDBOX_VARS.includes(v));
+  assert.deepEqual(others, [], 'the TMPDIR row names a folder the advice was never checked for');
   for (const k of named) {
     const e = { ...env, [k]: env[k] || path.join(dir, 'own-' + k.toLowerCase()) };
     const t = path.join(e[k], 'tmp-' + k.toLowerCase());

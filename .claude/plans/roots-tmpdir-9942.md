@@ -30,8 +30,10 @@ That a tester reads the row's advice. If they do not, they still get the false a
   2. A TMPDIR only inside the moved HOME keeps a tmpdir row (pins review 2's refusal).
   3. The row names every SANDBOX_VARS folder, and for each one it names, a TMPDIR inside it reads no tmpdir row from
      the command line (the advice is checked true, not only present).
-- Mutants: round 1's rule (b9c2b2badd) turns 2 red; origin/main's text turns 3 red; advice naming RUNNERS_DIR too
-  turns 3 red on that folder (review 3's case); advice naming only four turns 3 red.
+  It also requires the row to name no AGENT_WORKFORCE_* variable outside SANDBOX_VARS, which the loop never checks.
+- Mutants: round 1's rule (b9c2b2badd) turns 2 red; origin/main's text turns 3 red; advice naming only four turns 3
+  red; advice with AGENT_WORKFORCE_RUNNERS_DIR added by hand turns 3 red on the extra-name check (review 4: before
+  that check it survived, and an earlier version of this line wrongly said the loop caught it).
 - Whole file: 62 tests, 55 pass, 7 Windows skips, 0 fail.
 
 ## Review rounds
@@ -64,3 +66,16 @@ That a tester reads the row's advice. If they do not, they still get the false a
   and assertion 3 follows the advice for every folder named.
 - NIT (accepted): the plan says the test was measured on this Mac only.
 - NIT (accepted): the row now says "inside a moved HOME alone", and AGENT_WORKFORCE_HOME is among the names.
+
+### Round 4 (Opus, blind, whole branch): no BLOCKER; two WARNINGs, two NITs
+- WARNING 1 (filed, not fixed here, measured by the reviewer): main already drops a caller temp folder strictly inside
+  a sandbox folder, so a sandbox folder set AROUND the shell's own temp folder makes it read as not shared (the same
+  ambiguity as round 2, in #10018's deliberate exception). Not added by this branch, which changes text only; it is
+  a decision about #10018's rule, filed as kosmos#10122. The row no longer claims the sandbox-folder route is free of
+  it.
+- WARNING 2 (accepted, measured by the reviewer): the plan said the loop catches an extra name; it did not. Assertion 3
+  now also refuses any AGENT_WORKFORCE_* name outside SANDBOX_VARS, and that mutant is red.
+- NIT (accepted): the test comment named "AGENT_WORKFORCE_* folder"; it names SANDBOX_VARS now.
+- NIT (accepted): the row reads plainly ("set it inside one of these sandbox folders: ... (set one if none is). A temp
+  folder only inside a moved HOME still counts as shared."), names USERPROFILE on Windows, and drops the card number.
+- The reviewer confirmed the diff changes only text (nothing else reads it) and found the test stable for Linux CI.
