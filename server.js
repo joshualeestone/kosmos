@@ -21450,7 +21450,11 @@ const server = http.createServer(async (req, res) => {
       else sendJson(res, status, { ok: false, because: msg });
     };
     try {
-      const roster = safeRoster();
+      /* kosmos#9486 slice 17 (measured 12-05 on this Mac's 0.8.47 board: this read held its loop 1.5 s in two hours):
+         every agent's hook asks this route, and the sender is found without holding the board, from a gather that
+         starts after the request arrived (an agent asking the moment it starts is in the pane list), as POST
+         /api/report finds its sender. */
+      const roster = await safeRosterUnheld({ after: true });
       if (roster === null) { fail(503, 'we could not check which agents are running, so we could not tell who is asking'); return; }
       const denyPaneFallback = boardAuthState.on
         && !boardauth.tokenOk({ token: boardAuthState.token, req, routingBase: ROUTING_BASE });

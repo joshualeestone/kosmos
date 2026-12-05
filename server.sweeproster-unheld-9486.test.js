@@ -574,3 +574,13 @@ test('#9486 slice 3: the room read and POST /api/react find their caller from a 
   const afterRead = route.slice(route.indexOf('await safeRosterUnheld'));
   assert.equal((afterRead.match(/\bawait\b/g) || []).length, 1, 'something awaits between the read and messages.react, so claims could reorder');
 });
+
+test('kosmos#9486 slice 17: GET /api/away (every agent hook) finds its sender from a gather that starts after it arrived, never the blocking snapshot', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf("pathname === '/api/away' && req.method === 'GET'");
+  assert.ok(at > 0, 'CONTROL: the route moved');
+  const route = src.slice(at, src.indexOf('resolveAgentSender(', at));
+  assert.ok(route.length > 0 && route.length < 4000, 'CONTROL: the route no longer resolves its sender');
+  assert.match(route, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{ fail\(503,/, 'the hook route does not read the unheld roster');
+  assert.doesNotMatch(route, /safeRoster\(\)/, 'the hook route still takes the blocking snapshot');
+});
