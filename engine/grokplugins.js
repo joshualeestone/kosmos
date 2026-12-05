@@ -53,7 +53,11 @@ function saneName(name) {
 /* { ok, value }: ok false when the file is there and could not be read as JSON (a byte order mark is allowed). */
 function readJson(file) {
   let raw;
-  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return { ok: !e || e.code === 'ENOENT' || e.code === 'ENOTDIR', value: null }; }
+  try {
+    /* Only a plain file is opened: reading a named pipe put there would never return and would hold the launch (review 4). */
+    if (!fs.statSync(file).isFile()) return { ok: false, value: null };
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (e) { return { ok: !e || e.code === 'ENOENT' || e.code === 'ENOTDIR', value: null }; }
   if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
   try { return { ok: true, value: JSON.parse(raw) }; } catch { return { ok: false, value: null }; }
 }
@@ -80,7 +84,7 @@ function claudePlugins(claudeHomes, workdir, managed = managedSettings()) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
     for (const k of Object.keys(obj)) {
       const nm = bareName(k);
-      if (!nm) continue;
+      if (!nm) { skipped++; continue; }
       if (saneName(nm)) names.add(nm); else skipped++;
     }
   };

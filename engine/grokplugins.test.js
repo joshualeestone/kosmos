@@ -14,6 +14,10 @@ const grokplugins = require('./grokplugins');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'grokplugins-9897-'));
 let n = 0;
+/* Review 4: the walk up from a work folder also reads .claude settings ABOVE the temporary folder, which belong to the
+   machine the tests run on. Whatever is found there is taken out before a list is compared. */
+const AMBIENT = new Set(grokplugins.claudePluginNames([], SANDBOX, []));
+const mine = (names) => names.filter((x) => !AMBIENT.has(x));
 function claudeHome({ enabled = null, local = null, installed = null } = {}) {
   const dir = path.join(SANDBOX, `claude-${++n}`);
   fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });
@@ -29,12 +33,12 @@ test('the names come from settings, local settings and the installed record, bar
     local: { 'notes@mine': true },
     installed: { 'discord@claude-plugins-official': [{}], 'rust-analyzer-lsp@claude-plugins-official': [{}] },
   });
-  assert.deepEqual(grokplugins.claudePluginNames([home], null), ['discord', 'notes', 'rust-analyzer-lsp', 'swift-lsp']);
+  assert.deepEqual(grokplugins.claudePluginNames([home], null, []), ['discord', 'notes', 'rust-analyzer-lsp', 'swift-lsp']);
 });
 
 test('a plugin switched off for Claude is named too (it can be switched on between two launches)', () => {
   const home = claudeHome({ enabled: { 'later@m': false } });
-  assert.deepEqual(grokplugins.claudePluginNames([home], null), ['later']);
+  assert.deepEqual(grokplugins.claudePluginNames([home], null, []), ['later']);
 });
 
 test('the work folder\'s own Claude settings count, and so does a second Claude home', () => {
@@ -43,14 +47,14 @@ test('the work folder\'s own Claude settings count, and so does a second Claude 
   const work = path.join(SANDBOX, `work-${++n}`);
   fs.mkdirSync(path.join(work, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(work, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'three@m': true } }));
-  assert.deepEqual(grokplugins.claudePluginNames([a, b, ''], work), ['one', 'three', 'two']);
+  assert.deepEqual(mine(grokplugins.claudePluginNames([a, b, ''], work, [])), ['one', 'three', 'two']);
 });
 
 test('no Claude home, a broken settings file or a list where a map belongs gives no names and does not throw', () => {
   const home = claudeHome();
   fs.writeFileSync(path.join(home, 'settings.json'), '{ not json');
   fs.writeFileSync(path.join(home, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: ['a@b'] }));
-  assert.deepEqual(grokplugins.claudePluginNames([home, path.join(SANDBOX, 'no-such-home')], path.join(SANDBOX, 'no-such-work')), []);
+  assert.deepEqual(mine(grokplugins.claudePluginNames([home, path.join(SANDBOX, 'no-such-home')], path.join(SANDBOX, 'no-such-work'), [])), []);
 });
 
 test('a name with an @ in it keeps everything before the last one', () => {
@@ -249,7 +253,7 @@ test('review 1: a project\'s Claude settings ABOVE the work folder count, and so
   fs.writeFileSync(path.join(top, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'from-above@m': true } }));
   const managed = path.join(SANDBOX, `managed-${++n}.json`);
   fs.writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'from-admin@m': true } }));
-  assert.deepEqual(grokplugins.claudePluginNames([], work, [managed]), ['from-above', 'from-admin']);
+  assert.deepEqual(mine(grokplugins.claudePluginNames([], work, [managed])), ['from-above', 'from-admin']);
 });
 test('review 1: a config file that is a link is refused and both the link and its target stay as they were', { skip: process.platform === 'win32' ? 'links need rights on Windows' : false }, () => {
   const work = path.join(SANDBOX, `work-${++n}`);
@@ -331,4 +335,20 @@ test('review 3: a config file that is not UTF-8 is refused, and not one byte of 
 });
 test('review 3: plugins set to a plain value at the root is refused with its own reason', () => {
   assert.match(String(grokplugins.mergeDisabled('plugins = 1\n', ['z']).refused), /as a value, not a table/);
+});
+
+/* Review 4 (blind). */
+test('review 4: a named pipe where a settings file belongs is reported as unread, and the read returns', { skip: process.platform === 'win32' ? 'no mkfifo' : false }, () => {
+  const { spawnSync } = require('node:child_process');
+  const home = claudeHome({ enabled: { 'a@m': true } });
+  const pipe = path.join(home, 'settings.local.json');
+  const made = spawnSync('mkfifo', [pipe]);
+  if (made.status !== 0) return;   // no mkfifo here: nothing to show
+  const probe = spawnSync(process.execPath, ['-e', 'const g=require(' + JSON.stringify(path.join(__dirname, 'grokplugins.js')) + ');process.stdout.write(JSON.stringify(g.claudePlugins([' + JSON.stringify(home) + '],null,[])))'], { encoding: 'utf8', timeout: 20000 });
+  assert.equal(probe.status, 0, 'it returned (a read of the pipe would have run into the time limit)');
+  assert.deepEqual(JSON.parse(probe.stdout), { names: ['a'], unread: [pipe], skipped: 0 });
+});
+test('review 4: a key with no name in it is counted as left out', () => {
+  const home = claudeHome({ enabled: { '': true, '   @m': true, 'ok@m': true } });
+  assert.deepEqual(grokplugins.claudePlugins([home], null, []), { names: ['ok'], unread: [], skipped: 2 });
 });

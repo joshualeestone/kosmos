@@ -54,9 +54,12 @@ function launch(p, { runner = 'grok', model = 'grok-4.6', sup = SUP, claudeConfi
   const r = spawnSync('/bin/bash', [sup, `agent-p${n}`, p.work, FAKE_GROK, FAKE_TMUX, '', model, runner], { env, encoding: 'utf8', timeout: 30000 });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), argv: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };
 }
+/* Review 4: the launcher's call also reads the computer's managed Claude settings and any .claude settings above the
+   temporary folder. Those belong to the machine the tests run on; what is found there is taken out before comparing. */
+const AMBIENT = new Set(require('./engine/grokplugins').claudePluginNames([], SANDBOX));
 const disabledIn = (file) => {
   const m = /^disabled = \[(.*)\]$/m.exec(fs.readFileSync(file, 'utf8'));
-  return m ? JSON.parse('[' + m[1] + ']') : null;
+  return m ? JSON.parse('[' + m[1] + ']').filter((x) => !AMBIENT.has(x)) : null;
 };
 
 test('a Grok launch names every plugin enabled for Claude as off, in the agent\'s work folder', { skip: SKIP_POSIX_SUPERVISOR }, () => {
