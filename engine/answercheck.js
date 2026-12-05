@@ -106,6 +106,7 @@ function fromSession(s, a) {
   if (!a || a.found !== true) return null;
   const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;
   if (a.receivedAt && a.completeAt) return { kind: 'answered', secs: secs(sent, a.completeAt), words: 'answered' };
+  if (a.receivedAt && a.failedAt) return { kind: 'waiting', words: 'no answer: its turn ended with an error' };   // review 3: it did finish, by failing
   if (a.receivedAt) return { kind: 'waiting', words: 'has the message and has not finished its turn' };
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
