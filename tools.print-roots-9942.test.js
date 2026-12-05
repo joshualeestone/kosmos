@@ -811,3 +811,30 @@ test('kosmos#10018 review: the temp folders come from the platform (the Windows 
     assert.ok(a.temps.includes('/tmp') && a.temps.includes(os.tmpdir()), plat + ' temps: ' + JSON.stringify(a.temps));
   }
 });
+
+test('kosmos#10018 review 3: the Mac account temp folder whatever TMPDIR says, and the tmux socket folders, are refused', () => {
+  const posix = { profile: '/Users/t', real: [], trees: [], temp: null, temps: ['/somewhere/else'] };   // a caller TMPDIR elsewhere
+  for (const t of ['/var/folders/ab/cd1234/T', '/private/var/folders/ab/cd1234/T']) {
+    for (const n of ['kosmos-grok', 'kosmos-report-throttle/x', 'tmux-501', 'TMUX-501/default']) {
+      assert.equal(roots.trustedOwn(t + '/' + n, posix, 'darwin'), false, t + '/' + n + ' was trusted');
+    }
+    assert.equal(roots.trustedOwn(t, posix, 'darwin'), false, t + ' itself was trusted');
+    assert.equal(roots.trustedOwn(t + '/roots-9942-ab/data', posix, 'darwin'), true, 'CONTROL: a sandbox under ' + t + ' refused');
+  }
+  for (const a of ['/var/folders', '/var/folders/ab', '/private/var/folders/ab/cd1234']) assert.equal(roots.trustedOwn(a, posix, 'darwin'), false, a + ' (around a temp folder) was trusted');
+  for (const t of ['/tmp', '/private/tmp', '/var/tmp']) {
+    assert.equal(roots.trustedOwn(t + '/tmux-1000', posix, 'linux'), false, t + '/tmux-1000 was trusted');
+    assert.equal(roots.trustedOwn(t + '/roots-9942-x', posix, 'linux'), true, 'CONTROL: a sandbox under ' + t + ' refused');
+  }
+  assert.equal(roots.trustedOwn('/tmp/mytmux-x', posix, 'linux'), true, 'CONTROL: a name merely containing tmux refused');
+});
+
+test('kosmos#10018 review 3: on Windows a junction in the sandbox home\'s AppData (gh\'s sign-in) to a real folder is flagged', { skip: !WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const realGh = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realgh-'));
+  const roam = path.join(sb.USERPROFILE, 'AppData', 'Roaming'); fs.mkdirSync(roam, { recursive: true });
+  fs.symlinkSync(realGh, path.join(roam, 'GitHub CLI'), 'junction');
+  const r = roots.report(sb, 'win32');
+  assert.ok(r.flagged.some((x) => x.key === 'link:' + path.join(roam, 'GitHub CLI')), 'a junction out from AppData passed: ' + JSON.stringify(r.flagged));
+});
