@@ -52,7 +52,9 @@ test('#5050: the language is read from the override, then the Mac preference, th
   assert.equal(pl.detect({ env: { AGENT_WORKFORCE_PERSON_LOCALE: 'ja_JP' }, platform: 'darwin', run: mac }), 'ja-JP');
   assert.equal(pl.detect({ env: {}, platform: 'darwin', run: mac, intl: 'en-US' }), 'es-MX', 'the Mac preference is first, not Node\'s locale');
   assert.equal(pl.detect({ env: {}, platform: 'darwin', run: () => { throw new Error('no defaults'); }, intl: 'fr-FR' }), 'fr-FR');
-  assert.equal(pl.detect({ env: {}, platform: 'win32', run: mac, intl: 'pt-BR' }), 'pt-BR', 'defaults is never asked off a Mac');
+  const asked = [];
+  assert.equal(pl.detect({ env: {}, platform: 'win32', run: (cmd, args) => { asked.push(cmd); return mac(cmd, args); }, intl: 'pt-BR' }), 'pt-BR', 'a plist answer is not a registry answer');
+  assert.equal(asked.includes('/usr/bin/defaults'), false, 'defaults is never asked off a Mac (#5080: Windows asks reg.exe)');
   // The Mac's other spellings: underscores, a bare first entry, a script subtag.
   assert.equal(pl.macPreferred(() => '(\n    zh-Hans-CN,\n    en\n)\n'), 'zh-Hans-CN');
   assert.equal(pl.normalise('es_MX'), 'es-MX');
@@ -141,7 +143,8 @@ test('#5050: a new agent gets the block at create, and the board refreshes every
   // Review 17: a failed Mac read is said once at boot, so it cannot look like an English Mac.
   // #5080 review 3: an unreadable Settings choice gets its own line, so the Mac's setting is not blamed for it.
   assert.match(server, /const langRead = personlanguage\.read\(\);\s*if \(!langRead\.sure && langRead\.from === 'settings'\) \{\s*process\.stderr\.write\('Kosmos could not read the language chosen in Settings/);
-  assert.match(server, /\} else if \(process\.platform === 'darwin' && !langRead\.sure\) \{\s*process\.stderr\.write\('Kosmos could not read this computer/);
+  // #5080 item 2: a Windows computer's failed read is said too, as a Mac's is.
+  assert.match(server, /\} else if \(\(process\.platform === 'darwin' \|\| process\.platform === 'win32'\) && !langRead\.sure\) \{\s*process\.stderr\.write\('Kosmos could not read this computer/);
   // The boot sweep runs after the About-you sweep, the last one that can append a block.
   const you = server.indexOf('you.syncEveryone(safeRoster(), { addOnly: true })');
   // #5080: the Settings route makes the same call earlier in the file, so look for the boot sweep's after the About-you one.

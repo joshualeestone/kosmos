@@ -21,5 +21,10 @@
 ## Weakest premise
 The runner is a service account. The Settings app's "Windows display language" picker might write only the UI language override without reordering the list. If a real box shows that, prefer `UILanguageOverride` when it is set.
 
-## Effect on a running board
-A sure English read on Windows now removes a computer-written block. A computer-written block could only have come from a sure non-English read, which Windows never produced before, so no existing Windows block is touched except one that names Settings, which is unchanged.
+## Effect on a running board (review 1)
+Windows now behaves as a Mac does, with Automatic chosen:
+- **List starts with English:** the first boot after the update removes language blocks from every agent. That includes a block that came in with pasted instructions, which a Windows create used to keep.
+- **List starts with another language:** the first boot adds a block to every agent, and each agent then owes a re-read.
+- **Failed read:** nothing changes, and the board now says so at boot, as on a Mac (server.js).
+- **The Windows CI job** sets AGENT_WORKFORCE_PERSON_LOCALE=en, as windows-rest.js does, so its tests do not depend on the runner image's language list.
+- **Release note:** worth one line: "On Windows, agents now start in the language at the top of your Windows language list.
