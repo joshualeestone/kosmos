@@ -42,4 +42,8 @@ touches that area. Both fit every arm measured (17e and 16 Plus, with and withou
 documented that I found, and no smaller phone (SE) or iPad split view was run.
 
 ## Validation
-AttachMenuUITests, RoomKeyboardUITests and RoomOpensAtNewestUITests on the 17e (queued); room logic tests 1254/1254.
+- Branch at a2518d5553 (the centred frame), iPhone 17e, iOS 26.5, 12-05 02:05: AttachMenuUITests (room swap held to 1.5 pt),
+  RoomKeyboardUITests and RoomOpensAtNewestUITests, 27 tests, 0 failures (1 skipped). Recorded at 20 fps: the box line
+  stays at one height through the swap back from the tray to the keyboard
+  (~/.cache/claude-handoffs/evidence-8081/branch-a2518d-17e-close-20fps.png).
+- Room logic tests 1254/1254; the pin fails with the frame deleted.
