@@ -4255,9 +4255,10 @@ function unanswered(projectId, now) {
 function sweepUnanswered(roster, now) {
   /* kosmos#9486: `roster` may be a function, read at most once and only when a nudge is due. Most minutes nothing is,
      and the board's snapshot then is never taken; when one is, the roster is read fresh at the send. */
-  let rosterRead;
+  let rosterRead = null;
+  let rosterDone = false;
   const rosterNow = () => {
-    if (rosterRead === undefined) { try { rosterRead = typeof roster === 'function' ? roster() : roster; } catch { rosterRead = null; } }
+    if (!rosterDone) { rosterDone = true; try { rosterRead = typeof roster === 'function' ? roster() : roster; } catch { rosterRead = null; } }
     return rosterRead;
   };
   /* ⚠️ Check-then-act against a snapshot, single-writer by assumption:

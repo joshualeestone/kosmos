@@ -5293,8 +5293,11 @@ test('kosmos#9486: the unanswered sweep reads a roster function only when a nudg
       assert.equal(reads, 1);
       /* A roster function that throws nudges nobody and spends no row. */
       fs.rmSync(messages.LOG, { force: true });
-      messages.sendPost({ operator: true, project: 'henderson-lease', projectName: 'Henderson Lease', text: '@mara still set?' }, board.agents, MEMBERS);
-      assert.deepEqual(messages.sweepUnanswered(() => { throw new Error('tmux'); }).nudged, []);
+      const again = messages.sendPost({ operator: true, project: 'henderson-lease', projectName: 'Henderson Lease', text: '@mara still set?' }, board.agents, MEMBERS);
+      assert.equal(again.state, chat.DELIVERY.PLACED, again.because || '');
+      let threw = 0;
+      assert.deepEqual(messages.sweepUnanswered(() => { threw += 1; throw new Error('tmux'); }).nudged, []);
+      assert.equal(threw, 1, 'the nudge was not due, so the throwing read proves nothing');
       assert.equal(messages.record().rows.filter((m) => m.kind === 'nudge').length, 0);
     } finally {
       messages.setUnansweredAfterForTests(null);
