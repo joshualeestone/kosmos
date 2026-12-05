@@ -20,7 +20,7 @@ ruling out the card's case (older work already covered it). So an agent marked i
 - engine/tasks.test.js: three assertions on the taught lines.
 - engine/tasks.js: `--not-run` on an open task refused only for a built mark now also names `--replaced-by <task-number>`
   ("if another task covers it"). Before, the refusal pointed only at a plain close, which reads as done. The replaced path
-  works over any built mark (the agent's own, another agent's, the person's) and keeps the whole record. A met check, a
+  is not refused over any built mark (the agent's own, another agent's, the person's). A met check, a
   recorded run, or an already-closed task gets no such advice. Review first tried "clear the mark, then --not-run"; three
   rounds each found another record that clearing erases (a landed commit, delivered files, check reports and notes, a
   colleague's mark), so clearing is never advised.

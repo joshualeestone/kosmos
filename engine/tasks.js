@@ -1760,9 +1760,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
       const { met, ran, built } = ranOnRecord(t);   // kosmos#8736: the one "it ran" test, shared with the replaced path
       if (met || ran || built) {
         /* kosmos#10147: a task refused only for a built mark may have been marked built because it was not needed, and
-           a plain close reads as done. --replaced-by closes it apart from done and keeps everything on its record (the
-           replaced path does not refuse a built mark), so that is the way named; clearing the mark is not, as it takes
-           the mark's note, files, landed commit and check reports with it. */
+           a plain close reads as done. --replaced-by closes it apart from done and is not refused over a built mark. */
         const replacedWay = !before && !met && !ran ? ' if the work was done, or with --replaced-by <task-number> if another task covers it' : '';
         throw new Error('task ' + t.number + (met ? ' has ' + (met === 1 ? 'a check' : met + ' checks') + ' reported met'
           : ran ? ' has a run recorded on it' : ' was marked built')
