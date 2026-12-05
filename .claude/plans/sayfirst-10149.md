@@ -19,7 +19,8 @@ key `ambiguousNote`. `kosmos reply` prints no such warning: the card's first ite
    known, `{ state: 'checked', wouldWake, others, paused?, ambiguousNote? }` and sends nothing. The fold of a repeated
    post is skipped for a check, so a check is never answered as the receipt of a post that went.
 2. `server.js` `/api/post`: `check` must be a boolean; passed through `sendRoomPostAsAgent`; no file is copied for a
-   check; a checked answer is not federated out. Everything after the answer (phone notice, working-project note)
+   check. A checked answer has no id, and everything after the send (the step that sends a shared room's post out, the
+   phone notice, the working-project note) already returns without one. Everything after the answer (phone notice, working-project note)
    already keys on `delivery.id` or a placed state, which a check never has.
 3. `install/kosmos` and `tools/windows/kosmos-cli.js`:
    - a post with an `@` or a `->` in it is checked first; with a sentence, it is not sent (exit 4, piped text kept),
@@ -60,4 +61,10 @@ A post that only addresses no one is still sent without asking.
 ## Validation
 
 The files above, the 72 related post test files one by one, then the full suite through the queue before the pull
-request. Mutations on copies.
+request.
+
+Mutations (12-05, each applied, run and put back): 18 tried, 17 red. Red: the fold not skipped; the check ignored; a
+key after the note; every member listed as woken; the type check off; a file copied for a check; the flag not passed by
+the route; and in each CLI: no hold, the piped text not kept (Mac), asking for every post, --send-anyway still asking,
+an older board's post sent twice, --check going on to send. Survived: the note's sed read without its end anchor (a
+second lock: a check's answer holds none of the post's words, and names hold no quote).
