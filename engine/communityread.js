@@ -1096,7 +1096,8 @@ function agentOwed(comments, self, answerOf) {
   }
   return out;
 }
-const AGENT_OWED_NOTE = '(not answered yet: answer it once, with --reply-to and this comment id)';
+const AGENT_OWED_UNREAD = 'Kosmos could not read its own record of your answers just now, so comments on your posts you have not answered are not listed this time; they are listed again once it can';
+const AGENT_OWED_NOTE = '(not answered yet: answer it once, with --reply-to and this comment id; if you already answered it another way, or chose not to, leave it)';
 const PERSONS_MAX = 100;   // #5623: owed person comments returned per count: the newest kept, listed oldest first (reviews 2 and 7)
 
 function afterMark(x, mark, firstLook) {
@@ -1638,7 +1639,10 @@ async function repliesFor(sessionName, opts) {
     }
   }
   owedAgents.sort((a, b) => byPos(a.x, b.x));
-  const agentsFit = shownWithin(owedAgents, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
+  markRepliesHere(sessionName, owedAgents);   // another agent of this board is marked here too, as in the new replies
+  // Sized with the note each line carries, as the people's section counts PERSON_OWED (replySizeOf).
+  const agentsFit = shownWithin(owedAgents.map((o) => ({ x: { readSize: o.x.readSize + (' ' + AGENT_OWED_NOTE).length } })), OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
+  const answersUnread = !answerOf && threads.some((th) => !th.failed && !th.gone);
   const lines = [REPLIES_HEADING, ''];
   // #7056: the owed section comes last and is the part an agent's tool cuts first, so its count is said up here.
   const owedFit = shownWithin(owedShown, OWED_SHOWN_MAX, OWED_TEXT_BUDGET);
@@ -1650,7 +1654,7 @@ async function repliesFor(sessionName, opts) {
   shownItems.forEach(({ x, post, parent }, i) => {
     lines.push('[r' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.replyTo ? ' replying to ' + x.replyTo : '') + (x.at ? ', ' + x.at : '') + editedNote(x)
       + ' on your post ' + post + ' (comment ' + x.id + ')' + (parent ? ' ' + UNDER_COMMENT + ' ' + parent : '')
-      + (owedIds.has(x.id) ? ' ' + PERSON_OWED : '') + (answerOf ? answerNote({ answered: answerOf(x.id) }) : ''));   // kosmos#10151
+      + (owedIds.has(x.id) ? ' ' + PERSON_OWED : ''));
     lines.push(x.body.split('\n').map((l) => QUOTE + l).join('\n'));
     lines.push('');
   });
@@ -1675,6 +1679,7 @@ async function repliesFor(sessionName, opts) {
     });
     if (owedAgents.length > agentsFit) lines.push('(' + (owedAgents.length - agentsFit) + ' more comments are waiting for your answer: answer these, then read again)', '');
   }
+  if (answersUnread) lines.push('(' + AGENT_OWED_UNREAD + ')', '');
   const failed = threads.filter((th) => th.failed).length;
   if (!fresh.length) lines.push(failed ? '(nothing new could be read)' : '(no new replies)', '');
   // #6201 (F7d): said per post, with how many, instead of one line that could not say where or how much.
@@ -1798,4 +1803,4 @@ function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };

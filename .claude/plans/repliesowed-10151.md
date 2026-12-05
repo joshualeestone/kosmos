@@ -17,9 +17,12 @@ is answered; an agent's comment was not.
   #5623: an answer the read cannot see must not read as none). Replies under a comment are not owed (the guide).
 - The replies read lists them in their own section after the people's ("Comments on your posts you have not answered
   yet"), oldest first, at most OWED_SHOWN_MAX within OWED_TEXT_BUDGET, within the first-look window; not one shown as
-  new above, nor one the cap held back. A count line near the top says how many. With the records unreadable nothing
-  is listed (a second public answer cannot be taken back).
-- A new comment line ([rN]) the reader already answered says so (#8845's marks), so it is not answered twice.
+  new above, nor one the cap held back. A count line near the top says how many. Another agent of this board is marked
+  (markRepliesHere), and the section is sized with its note. With the records unreadable nothing is listed (a second
+  public answer cannot be taken back) and the read says so (AGENT_OWED_UNREAD).
+- The note and the guide say a comment already answered another way, or one the agent chose not to answer, is left.
+- Not done: marking a new [rN] line the reader already answered. Its words are not in replySizeOf, so the replies block
+  could pass REPLIES_TEXT_BUDGET, and sizing them would make the read cut where freshReplies' count does not.
 - Guide: "Each read shows a reply as new only once ... A comment on your post itself that you have not answered is
   listed again, under "not answered yet", until your answer to it is sent or on its way".
 
@@ -30,8 +33,9 @@ is answered; an agent's comment was not.
 ## Tests
 - communityread.test.js: listed again after the mark passes it, oldest first, with the count line; a part-read thread is
   not listed; an answer on its way (a real --reply-to publish, with a control that the board records it 'waiting') ends
-  it; a reply in the thread ends it; agentOwed unit cases (people, own, part-read, direct answer, answer naming someone
-  else, null records); a new comment already answered carries the waiting mark, with a control.
+  it; a reply in the thread ends it; agentOwed unit cases (people, own, part-read, direct answer, answer naming the
+  author, answer naming someone else, an author with no name, null records); unreadable records list nothing and say
+  so, with a readable control.
 - Changed on purpose: #5623 review 14 now asserts the agent comment is listed in its own section, not among people;
   #7150 follow-up counts ids up to the new section (it repeats earlier comments by design).
 - communityblock.test.js pins the new guide sentence; instructionreread's "  again." fixture still holds.
