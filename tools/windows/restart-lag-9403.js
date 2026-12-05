@@ -167,11 +167,12 @@ async function main() {
 
   /* ---- Arm A: the async restart, three agents in a row, as an account move runs them ---- */
   seed(ASYNC_NAMES);
-  /* The task definitions read once, outside the probe, as a board's status reads already have by the time a person moves
-     an account (create.readJob on the status path goes through the same cache). Asserted known, or the cache stays empty
-     and arm A measures a board that never read its own tasks. */
-  const specs = ASYNC_NAMES.map((n) => job.cachedTaskSpec(n));
-  say('setup: each task definition reads as a known agent task (so it is remembered, as on a real board)',
+  /* Each task's definition must parse as an agent's (or it is never remembered, and every read re-asks). Read with the
+     UNCACHED taskSpec, so the cache stays cold: an account move re-registers each task (create.setAccount -> install ->
+     forgetTaskSpec) right before restarting it, so a move's restarts always start with the definition forgotten. Review
+     round 4 found the previous version warmed it here, which hid the one sync read per agent a real move made. */
+  const specs = ASYNC_NAMES.map((n) => job.taskSpec(n));
+  say('setup: each task definition parses as an agent task (read uncached, so arm A starts cold, as after a move)',
     specs.every((r) => r && r.known === true && r.registered === true && r.spec && r.spec.name),
     specs.map((r, i) => ASYNC_NAMES[i] + '=' + (r && r.known ? 'known ' + (r.spec && r.spec.name) : 'unknown (' + (r && r.because) + ')')).join(', '));
   const fromA = calls.length, stubA = stubRuns();
