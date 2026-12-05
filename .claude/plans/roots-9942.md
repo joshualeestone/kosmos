@@ -64,3 +64,8 @@ Tests here: 12 pass, 3 skipped.
 - WARNING (fixed): a stub-only environment read as the product; a small stub file now marks a sandbox (the CLI only exports a real binary); test.
 - NIT (fixed): a bare name is never a stub; only a file is; a missing stub path is real; test.
 Tests here: 12 pass, 4 skipped (Mac/Linux arms).
+
+## Review round 8 (blind, the fleet cap): no BLOCKER; two WARNINGs carried to #9942
+- WARNING (open): a real board whose launcher picked a small tmux wrapper (an asdf shim under 64 KB) reads as sandboxed, because a small stub marks a sandbox (round 7). Fix: ignore the stub mark when KOSMOS_TMUX_BIN_PICKED=1 and KOSMOS_TMUX_BIN_PICKED_AS equals it (the engine/status.js rule).
+- WARNING (open): a tester in an agent pane inherits KOSMOS_TMUX_BIN_PICKED=1; install/kosmos then swaps a stub for the real tmux, while this tool sees the stub and says Isolated. Fix: flag tmux (or note it) when that marker is set and PICKED_AS differs.
+- NIT (open): the review-6 arm uses /usr/bin/tmux, absent on macOS; use a 128 KB file.
