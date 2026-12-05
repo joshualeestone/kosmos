@@ -243,3 +243,16 @@ test('a change over the cap is not lost: it is written once there is room', asyn
   assert.equal(later.length, 1, 'the same state on the next poll after the window: written, so the last line is true');
   assert.match(later[0], /\(denied\)$/);
 });
+
+test('the Guide\'s reply is never held: the Mac app does not show the Guide, so no "shown" could come', async () => {
+  phonenotify.setGuideCheckForTests((s) => s === 'guide');
+  try {
+    await poll('?macuse=1');
+    replied('guide');
+    assert.deepEqual(sent.map((m) => m.session), ['guide'], 'sent at once');
+    sent.length = 0;
+    replied('bo');
+    assert.equal(sent.length, 0, 'CONTROL: another agent is still held');
+  } finally { phonenotify.setGuideCheckForTests(null); }
+  await wait(HOLD_MS + 200);
+});

@@ -152,7 +152,7 @@ test('#9827: a Don\'t Allow keeps the Dock badge; permission is asked once', () 
   assert.match(allowed, /let allowed = settings\.authorizationStatus == \.denied \|\| settings\.badgeSetting != \.disabled/);
   const said = SWIFT.slice(SWIFT.indexOf('func pageSaidNotice('), SWIFT.indexOf('private func postMacNotice('));
   // Josh 12-05: the one ask is shared with Settings' "Ask macOS now" (askNoticePermissionOnce); still asked once at a time.
-  assert.match(said, /self\.askNoticePermissionOnce\(from: "a message"\)/);
+  assert.match(said, /self\.askNoticePermissionOnce\(from: "a message"\) \{ granted in\s*self\.tellPageNoticeSetting\(\)/, 'the box repaints after the answer');
   const once = SWIFT.slice(SWIFT.indexOf('func askNoticePermissionOnce('), SWIFT.indexOf('func askNoticePermissionOnce(') + 900);
   assert.match(once, /guard !noticeAskOpen else \{ return \}\s*noticeAskOpen = true/);
   assert.match(once, /self\.noticeAskOpen = false/);
