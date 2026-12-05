@@ -819,6 +819,18 @@ if [ "$FAMILY" = mac ]; then
   echo "promote-channel: running the board-renders gate: $RENDER_GATE_CMD"
   RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
   [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
+  # #9929 (Splinter 12-05 09:36): no record (2) means nobody ran board-render-auto.sh for this build, as on 0.8.48,
+  # so the promote runs it ONCE here on the same snapshot (no seed, no mailbox; it downloads the pointer's tarball and
+  # checks its sha256), then asks the gate again. A run that records nothing leaves the answer at 2: the warning below
+  # stands. KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run; KOSMOS_PROMOTE_RENDER_AUTO_CMD is the seam tests substitute.
+  if [ "$RENDER_RC" = 2 ] && [ "${KOSMOS_PROMOTE_RENDER_AUTO:-1}" != 0 ]; then
+    RENDER_AUTO_CMD="${KOSMOS_PROMOTE_RENDER_AUTO_CMD:-bash $(cd "$(dirname "$0")" && pwd)/board-render-auto.sh --pointer}"
+    echo "promote-channel: no board-renders record for $V; running it now: $RENDER_AUTO_CMD <snapshot>"
+    $RENDER_AUTO_CMD "$SNAP"; RENDER_AUTO_RC=$?
+    echo "promote-channel: board-render-auto exit $RENDER_AUTO_RC; asking the board-renders gate again"
+    RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
+    [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
+  fi
   RENDER_UNVERIFIED=0; RENDER_REASON=
   case "$RENDER_RC" in
     0) echo "promote-channel: board-renders gate PASSED for $V." ;;
