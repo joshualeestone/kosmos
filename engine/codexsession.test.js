@@ -264,18 +264,50 @@ test('answerTo: a message the agent was given, then its words, then a turn end',
   assert.deepEqual(codex.answerTo('', undefined, NEED), { found: false });
 });
 
-// Review 1. What a failed Codex turn writes was not measured, so a turn end is an answer only after the agent's own words.
-test('answerTo: a turn that ended with no words from the agent, or after an error, is not an answer', () => {
+// Review 1 and 2. The failure row here is the one Codex writes (measured on 35 real session files, 12-05): a task_complete
+// carrying an `error` object. The `error` and `stream_error` event rows further down are INVENTED: none was seen.
+const ansFailed = (s) => ({ timestamp: ANS_T(s), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null, error: { message: 'unexpected status 401 Unauthorized', codex_error_info: 'other' } } });
+test('answerTo: a turn that failed, was interrupted, or ended with no words from the agent is not an answer', () => {
   const t = ANS_T;
-  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
-  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
-  // Words, then an error, then the end: the error is what the turn ended on.
-  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'stream_error'), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
-  // The agent's words from BEFORE the message do not count for the turn after it.
-  assert.deepEqual(ansRead([ansSaid(0.5, 'earlier'), ansUser(1, NEED), ansEv(1.2, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: null });
+  const got = (s) => ({ found: true, receivedAt: t(s), completeAt: null });
+  // As measured: started, the message, a failed end. And the healthy control beside it, whose end has no error key.
+  assert.deepEqual(ansRead([ansEv(0.9, 'task_started'), ansUser(1, NEED), ansFailed(1.2)]), got(1));
+  assert.deepEqual(ansRead([ansEv(0.9, 'task_started'), ansUser(1, NEED), ansSaid(1.1, 'ok'), { timestamp: t(1.2), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null } }]),
+    { found: true, receivedAt: t(1), completeAt: t(1.2) }, 'a healthy end with no last message is still an end (3 real ones)');
+  // The message lands in a running turn, the agent says something, then the turn fails.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(0.1, 'a job'), ansSaid(0.5, 'on it'), ansUser(1, NEED), ansSaid(2, 'more'), ansFailed(3)]), got(1));
+  // Words from an interrupted turn do not count for the end of a later, failed or wordless, one.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansFailed(6)]), got(1));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1));
+  // Nor words from a turn that failed, for the wordless end of the next.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansFailed(3), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1));
+  // The same two with no turn start written between (the start row is not what clears the words).
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansEv(3, 'turn_aborted'), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1));
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'x'), ansFailed(3), ansUser(5, 'hello'), ansEv(6, 'task_complete')]), got(1));
+  // No words at all, and the agent's words from BEFORE the message.
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.2, 'task_complete')]), got(1));
+  assert.deepEqual(ansRead([ansSaid(0.5, 'earlier'), ansUser(1, NEED), ansEv(1.2, 'task_complete')]), got(1));
   // A later turn that ends well is an answer (the agent is back).
-  assert.deepEqual(ansRead([ansUser(1, NEED), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete'), ansUser(5, 'hello'), ansSaid(6, 'hi'), ansEv(7, 'task_complete')]),
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansFailed(1.2), ansEv(4, 'task_started'), ansUser(5, 'hello'), ansSaid(6, 'hi'), ansEv(7, 'task_complete')]),
     { found: true, receivedAt: t(1), completeAt: t(7) });
+  // INVENTED rows, kept as a guard: an event whose type names an error clears the words.
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'stream_error'), ansEv(1.2, 'task_complete')]), got(1));
+  assert.deepEqual(ansRead([ansUser(1, NEED), ansSaid(1.05, 'let me'), ansEv(1.1, 'error'), ansEv(1.2, 'task_complete')]), got(1));
+});
+
+// Review 2: a Codex that names its turn ends otherwise must read as "cannot tell", never as a hung agent.
+test('answerTo: a new turn starting with no turn end seen since the message means the reader cannot see turn ends', () => {
+  const t = ANS_T;
+  const otherEnd = (s) => ansEv(s, 'turn_finished');   // a name this reader does not know
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), otherEnd(3), ansEv(9, 'task_started'), ansUser(10, 'next'), ansSaid(11, 'ok'), otherEnd(12)]), { found: false });
+  // The control: the same rows with the end this reader knows.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), ansEv(3, 'task_complete'), ansEv(9, 'task_started'), ansUser(10, 'next')]), { found: true, receivedAt: t(1), completeAt: t(3) });
+  // One open turn alone is an agent that has not finished, which is what a hung one looks like: still a missing answer.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansSaid(2, 'ok'), otherEnd(3)]), { found: true, receivedAt: t(1), completeAt: null });
+  // An interrupted turn, then a new one: ends ARE seen, so not blind.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), ansEv(3, 'turn_aborted'), ansEv(4, 'task_started'), ansUser(5, 'x')]), { found: true, receivedAt: t(1), completeAt: null });
+  // Seen ends later make it an answer after all.
+  assert.deepEqual(ansRead([ansEv(0, 'task_started'), ansUser(1, NEED), otherEnd(3), ansEv(4, 'task_started'), ansUser(5, 'x'), ansSaid(6, 'ok'), ansEv(7, 'task_complete')]), { found: true, receivedAt: t(1), completeAt: t(7) });
 });
 
 // Review 1: a newer session for the same folder (a run the agent started there) must not hide the one holding the message.
