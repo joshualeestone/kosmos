@@ -1,11 +1,14 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * #3725: tools/win-manifest-sign.js signs a staged Windows manifest only when the staged files are what was named,
- * what a Windows install accepts, and what the app commit on main holds. These tests are the refusals: each changes
- * one thing in a package that passes, and a control shows the unchanged package passes. No real key is used: the
- * command's signing steps run against a stand-in signer, so their order and their undo are tested, and one arm runs
- * the real signer with a key the app does not pin.
+ * #3725: tools/win-manifest-sign.js signs a staged Windows manifest only when the staged package is exactly what the
+ * app commit's own build script makes, the commit is on the remote's main, and a Windows install would accept the
+ * manifest. These tests are the refusals: each changes one thing in a package that passes, and a control shows the
+ * unchanged package passes. No real key is used: the signing steps run against a stand-in signer, so their order
+ * and their undo are tested, and one arm runs the real signer with a key the app does not pin.
+ *
+ * The package under test is written out here by hand (PACKAGE below), not computed from the build script the way
+ * the command computes it, so a wrong reading of the script by the command shows as a refusal of the control.
  *
  *   node --test tools.win-manifest-sign-3725.test.js
  */
@@ -16,53 +19,106 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { buildZip } = require('./test-support/zipfixture');
 
 const TOOL = path.join(__dirname, 'tools', 'win-manifest-sign.js');
-const { inspect, isStampOf, commitRefusal, BUILT, MIN_APP_FILES, main } = require(TOOL);
+const { inspect, expectedFromCommit, isStampOf, commitRefusal, signedBefore, UNVERIFIED, MAIN_REF, main } = require(TOOL);
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-winsign-3725-'));
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const sha = (b) => crypto.createHash('sha256').update(Buffer.from(b)).digest('hex');
 const VERSION = '9.9.9';
 const COMMIT = 'a'.repeat(40);
 const PAGE = '<p>one</p>\n<meta content="__KOSMOS_VERSION__">\n<p>three</p>\n';
-const shaOf = (files) => Object.fromEntries(Object.entries(files).map(([p, c]) => [p, sha(Buffer.from(c))]));
+const STAMP_OK = PAGE.replace('__KOSMOS_VERSION__', VERSION);
+const README = '! READ ME FIRST - Windows will warn you.txt';
+const SCRIPT = [
+  '#!/bin/bash', 'cp "$REPO/server.js" "$REPO/package.json" "$STAGE/app/"',
+  'for f in "$REPO"/engine/*.js; do', '  case "$f" in *.test.js) ;; *) cp "$f" "$STAGE/app/engine/" ;; esac', 'done',
+  'cp -R "$REPO/web" "$STAGE/app/web"', 'cp "$REPO/bin/agent-supervisor.sh" "$STAGE/app/bin/"',
+  'cp "$TUNNEL_BIN" "$STAGE/app/bin/kosmos-tunnel.exe"', 'cp "$REPO/tools/kosmos-open-board.js" "$STAGE/open-board.js"',
+  'tr -d \'\\r\' < "$REPO/tools/windows/kosmos.sh" > "$STAGE/bin/kosmos"', 'cp "$KOSMOS_CLI_EXE" "$STAGE/bin/kosmos.exe"',
+  'cp "$TMP/node-v$NODE_VERSION-win-$ARCH/node.exe" "$STAGE/runtime/node.exe"', 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"', '',
+].join('\n');
+// The commit. The two tools are real little programs: the command runs the commit's own notes command and reads
+// the commit's own pinned keys when a test does not pass its own.
+const TREE = () => ({
+  'tools/build-kosmos-windows.sh': SCRIPT,
+  'tools/whats-new-pool.js': 'const o = process.argv.find((a) => a.startsWith("--out=")).slice(6); require("fs").writeFileSync(o, "NOTES " + process.argv[3] + "\\n");\n',
+  'package.json': JSON.stringify({ version: VERSION }) + '\n', 'server.js': 'server\n',
+  'engine/a.js': 'a\n', 'engine/a.test.js': 'test\n', 'engine/manifest-verify.js': 'module.exports = { KEYS: ["K1"] };\n',
+  'web/index.html': PAGE, 'web/sub/x.css': 'css\n', 'bin/agent-supervisor.sh': 'sup\n', 'bin/not-shipped.sh': 'no\n',
+  'tools/kosmos-open-board.js': 'open\n', 'tools/windows/kosmos.sh': 'a\r\nb\r\n',
+});
+const NOTES_BYTES = 'NOTES ' + VERSION + '\n';
+// The package that commit's build makes, by hand.
+const PACKAGE = () => {
+  const p = {
+    'app/server.js': 'server\n', 'app/package.json': JSON.stringify({ version: VERSION }) + '\n',
+    'app/engine/a.js': 'a\n', 'app/engine/manifest-verify.js': 'module.exports = { KEYS: ["K1"] };\n',
+    'app/web/index.html': STAMP_OK.replace(/\n/g, '\r\n'), 'app/web/sub/x.css': 'css\n', 'app/bin/agent-supervisor.sh': 'sup\n',
+    'open-board.js': 'open\n', 'bin/kosmos': 'a\nb\n', 'app/release-notes.json': NOTES_BYTES,
+    'Kosmos.exe': 'exe', 'bin/kosmos.exe': 'cli', 'app/bin/kosmos-tunnel.exe': 'tunnel', 'runtime/node.exe': 'node', 'runtime/LICENSE': 'l',
+    'runtime/WebView2Loader.dll': 'dll', 'runtime/WebView2Loader.LICENSE.txt': 'l2', [README]: 'read me',
+  };
+  p['manifest.json'] = JSON.stringify({ platform: 'win32', version: VERSION, source_sha: COMMIT, source_dirty: false, runtime_node_sha256: sha('node') });
+  return p;
+};
+const put = (root, files) => { fs.mkdirSync(root, { recursive: true }); for (const [p, c] of Object.entries(files)) { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, c); } };
+const entriesOf = (files) => Object.entries(files).map(([p, c]) => ({ path: p, sha256: sha(c) }));
+function manifestFor(zip, zipBytes, commit = COMMIT, version = VERSION) {
+  return { manifest: 1, platform: 'win32', version, arch: 'x64', artifact: 'kosmos-' + version + '-win-x64.zip', sha256: sha(zipBytes),
+    app: { commit, dirty: false }, connector: { file: 'app/bin/kosmos-tunnel.exe', sha256: sha(zip['app/bin/kosmos-tunnel.exe'] || ''), commit: 'b'.repeat(40) }, pinned_keys: ['K1'] };
+}
 
-// A package that passes: two app files equal to the commit's, the stamped page, and two build products.
 function pkg(change = () => {}) {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'p-'));
   const zipDir = path.join(dir, 'zip'), treeDir = path.join(dir, 'commit');
-  const s = {
-    tree: { 'engine/a.js': 'a\n', 'engine/manifest-verify.js': 'v\n', 'web/index.html': PAGE },
-    zip: {
-      'app/engine/a.js': 'a\n', 'app/engine/manifest-verify.js': 'v\n',
-      'app/web/index.html': PAGE.replace('__KOSMOS_VERSION__', VERSION).replace(/\n/g, '\r\n'),
-      'Kosmos.exe': 'exe', 'runtime/node.exe': 'node',
-    },
-    listed: null, entries: null, version: VERSION, zipBytes: Buffer.from('the zip'), min: 2,
-  };
-  s.manifest = { version: VERSION, platform: 'win32', arch: 'x64', artifact: 'kosmos-' + VERSION + '-win-x64.zip', sha256: sha(s.zipBytes),
-    app: { commit: COMMIT, dirty: false }, connector: { commit: 'b'.repeat(40) } };
+  const s = { tree: TREE(), zip: PACKAGE(), entries: null, zipBytes: Buffer.from('the zip'), notes: () => Buffer.from(NOTES_BYTES), keys: () => ['K1'] };
+  s.inner = (over) => { s.zip['manifest.json'] = JSON.stringify({ ...JSON.parse(s.zip['manifest.json']), ...over }); };
+  s.manifest = manifestFor(s.zip, s.zipBytes);
   change(s);
-  const put = (root, files) => { fs.mkdirSync(root, { recursive: true }); for (const [p, c] of Object.entries(files)) { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, c); } };
   put(zipDir, s.zip); put(treeDir, s.tree);
-  s.manifest.files = s.entries || Object.entries(s.listed || shaOf(s.zip)).map(([p, h]) => ({ path: p, sha256: h }));
+  if (!Array.isArray(s.manifest)) s.manifest.files = s.entries || entriesOf(s.zip);
   if (s.noFiles) delete s.manifest.files;
+  if (s.fixConnector) s.manifest.connector.sha256 = sha(s.zip['app/bin/kosmos-tunnel.exe']);
   const manifestBytes = Buffer.from(JSON.stringify(s.manifest, null, 2));
-  return { version: s.version, manifestBytes, zipBytes: s.zipBytes, zipDir, treeDir, minAppFiles: s.min,
+  return { version: VERSION, manifestBytes, zipBytes: s.zipBytes, zipDir, treeDir, notes: s.notes, keys: s.keys,
     wantManifest: s.wantManifest || sha(manifestBytes), wantZip: s.wantZip || sha(s.zipBytes) };
 }
 const problems = (change) => inspect(pkg(change)).problems;
 const page = (s, text) => { s.zip['app/web/index.html'] = text; };
-const STAMP_OK = PAGE.replace('__KOSMOS_VERSION__', VERSION);
+const script = (s, from, to) => { assert.ok(s.tree['tools/build-kosmos-windows.sh'].includes(from)); s.tree['tools/build-kosmos-windows.sh'] = s.tree['tools/build-kosmos-windows.sh'].replace(from, to); };
 
 test('control: the unchanged package has no problem, and its counts are the package\'s', () => {
   const { problems: p, facts } = inspect(pkg());
   assert.deepEqual(p, []);
-  assert.deepEqual({ files: facts.files, inZip: facts.inZip, same: facts.sameAsCommit, stamped: facts.stamped, built: facts.built },
-    { files: 5, inZip: 5, same: 2, stamped: true, built: ['Kosmos.exe', 'runtime/node.exe'] });
+  assert.deepEqual({ files: facts.files, fromCommit: facts.fromCommit, unverified: facts.unverified }, { files: 19, fromCommit: 9, unverified: 8 });
 });
 test('control: the page with plain line feeds passes too', () => { assert.deepEqual(problems((s) => page(s, STAMP_OK)), []); });
+test('control: a commit with a service key set ships both files, and that package passes', () => {
+  assert.deepEqual(problems((s) => { for (const f of ['service-keys.json', 'service-keys.json.sig']) { s.tree['engine/' + f] = 'k'; s.zip['app/engine/' + f] = 'k'; } }), []);
+});
+test('the command reads the build script as written here: exactly these files come from the commit', () => {
+  const p = pkg();
+  assert.deepEqual([...expectedFromCommit(p.treeDir).keys()].sort(), ['app/bin/agent-supervisor.sh', 'app/engine/a.js', 'app/engine/manifest-verify.js',
+    'app/package.json', 'app/server.js', 'app/web/index.html', 'app/web/sub/x.css', 'bin/kosmos', 'open-board.js']);
+});
+test('the real build script of this checkout can be followed, and stages the files the command calls unverifiable', () => {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'real-'));
+  for (const f of ['tools/build-kosmos-windows.sh', 'server.js', 'package.json', 'tools/kosmos-open-board.js', 'tools/windows/kosmos-cli.js', 'tools/windows/kosmos.ps1', 'tools/windows/kosmos.sh']) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(__dirname, f), path.join(dir, f));
+  }
+  put(dir, { 'engine/x.js': 'x', 'web/index.html': PAGE });
+  for (const f of fs.readdirSync(path.join(__dirname, 'bin'))) put(dir, { ['bin/' + f]: 'b' });
+  const want = [...expectedFromCommit(dir).keys()];
+  for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh']) assert.ok(want.includes(p), p);
+  const text = fs.readFileSync(path.join(__dirname, 'tools', 'build-kosmos-windows.sh'), 'utf8');
+  for (const u of UNVERIFIED) assert.ok(text.includes('"$STAGE/' + u + '"'), 'the build script no longer stages ' + u);
+  assert.equal(UNVERIFIED.length, 8);
+});
 
 const NOT_PAGE = /is not the app commit's page with only the version stamped: app\/web\/index\.html/;
+const NOT_BUILD = (p) => new RegExp('not a file the app commit\'s build puts in the package: ' + p.replace(/[.\/]/g, '\\$&'));
+const INNER_BAD = /package's own manifest\.json does not name this commit/;
 const REFUSALS = [
   ['the manifest is not the one named', (s) => { s.wantManifest = '0'.repeat(64); }, /fetched manifest is not the one named/],
   ['the zip is not the one named', (s) => { s.wantZip = '0'.repeat(64); }, /fetched zip is not the one named/],
@@ -72,27 +128,59 @@ const REFUSALS = [
   ['the manifest is for Linux', (s) => { s.manifest.platform = 'linux'; }, /Windows install would refuse.*"linux", not Windows/],
   ['the manifest is for another processor', (s) => { s.manifest.arch = 'arm64'; }, /Windows install would refuse.*"arm64", not x64/],
   ['the manifest names another artifact', (s) => { s.manifest.artifact = 'x.tar.gz'; }, /Windows install would refuse.*names "x\.tar\.gz"/],
+  ['the manifest is another format', (s) => { s.manifest.manifest = 99; }, /is format 99, not 1/],
+  ['the manifest pins another key', (s) => { s.manifest.pinned_keys = ['K1', 'EVIL']; }, /not the keys the app commit pins/],
+  ['the manifest pins no key', (s) => { delete s.manifest.pinned_keys; }, /not the keys the app commit pins/],
   ['the app was built from a changed tree', (s) => { s.manifest.app.dirty = true; }, /clean commit/],
   ['the manifest does not say whether the tree was clean', (s) => { delete s.manifest.app.dirty; }, /clean commit/],
   ['the manifest names no app commit', (s) => { s.manifest.app.commit = 'abc'; }, /names no app commit/],
+  ['the app commit is a list holding a commit', (s) => { s.manifest.app.commit = [COMMIT]; }, /names no app commit/],
   ['the manifest lists no files', (s) => { s.noFiles = true; }, /Windows install would refuse.*lists no files/],
-  ['the manifest is a list', (s) => { s.manifest = []; s.noFiles = true; }, /not an object/],
-  ['a listed file is missing from the zip', (s) => { s.listed = shaOf(s.zip); delete s.zip['Kosmos.exe']; }, /not in the zip with the listed sha256: Kosmos\.exe/],
-  ['a listed file has other bytes in the zip', (s) => { s.listed = shaOf(s.zip); s.zip['Kosmos.exe'] = 'other'; }, /not in the zip with the listed sha256: Kosmos\.exe/],
-  ['the zip holds a file the manifest does not list', (s) => { s.listed = shaOf(s.zip); s.zip['runtime/extra.dll'] = 'x'; }, /in the zip but not in the manifest: runtime\/extra\.dll/],
-  ['a path is listed twice', (s) => { s.entries = Object.entries(shaOf(s.zip)).map(([p, h]) => ({ path: p, sha256: h })); s.entries.push(s.entries[0]); }, /listed twice: app\/engine\/a\.js/],
-  ['an app file differs from the commit', (s) => { s.tree['engine/a.js'] = 'other\n'; }, /differs from the app commit: app\/engine\/a\.js/],
-  ['an app file that the commit does not hold', (s) => { delete s.tree['engine/a.js']; s.min = 1; }, /not a file at the app commit and not a known build product: app\/engine\/a\.js/],
-  ['a top-level file that is no known build product', (s) => { s.zip['extra.exe'] = 'x'; }, /not a known build product: extra\.exe/],
+  ['the manifest is a list', (s) => { s.manifest = []; }, /not an object/],
+  ['the connector entry names other bytes', (s) => { s.manifest.connector.sha256 = '4'.repeat(64); }, /connector entry is not the listed app\/bin\/kosmos-tunnel\.exe/],
+  ['the connector entry names another file', (s) => { s.manifest.connector.file = 'Kosmos.exe'; }, /connector entry is not the listed/],
+  // the zip against the manifest
+  ['a listed file is missing from the zip', (s) => { s.entries = entriesOf(s.zip); delete s.zip['Kosmos.exe']; }, /not in the zip with the listed sha256: Kosmos\.exe/],
+  ['a listed file has other bytes in the zip', (s) => { s.entries = entriesOf(s.zip); s.zip['Kosmos.exe'] = 'other'; }, /not in the zip with the listed sha256: Kosmos\.exe/],
+  ['the zip holds a file the manifest does not list', (s) => { s.entries = entriesOf(s.zip); s.zip['runtime/extra.dll'] = 'x'; }, /in the zip but not in the manifest: runtime\/extra\.dll/],
+  ['a path is listed twice', (s) => { s.entries = entriesOf(s.zip); s.entries.push(s.entries[0]); }, /listed twice: app\/server\.js/],
+  ['a path is listed again in another case', (s) => { s.entries = entriesOf(s.zip); s.entries.push({ path: 'app/SERVER.js', sha256: sha('server\n') }); }, /listed again in another case: app\/SERVER\.js/],
   ['a listed path climbs out of the package', (s) => { s.entries = [{ path: '../x', sha256: '2'.repeat(64) }]; }, /malformed/],
   ['a listed path uses a backslash', (s) => { s.entries = [{ path: 'runtime/..\\app\\engine\\a.js', sha256: '2'.repeat(64) }]; }, /malformed/],
   ['a listed path has an empty part', (s) => { s.entries = [{ path: 'app//engine/a.js', sha256: '2'.repeat(64) }]; }, /malformed/],
   ['a listed path has a dot part', (s) => { s.entries = [{ path: 'app/./engine/a.js', sha256: '2'.repeat(64) }]; }, /malformed/],
   ['a listed path has a control character', (s) => { s.entries = [{ path: 'app/engine/a\u0007.js', sha256: '2'.repeat(64) }]; }, /malformed/],
   ['a listed entry is null', (s) => { s.entries = [null]; }, /malformed/],
-  ['the package has no page', (s) => { delete s.zip['app/web/index.html']; }, /the package has no app\/web\/index\.html/],
-  ['too few app files to be an app', (s) => { s.min = 3; }, /only 2 app files equal to the commit \(a whole app has at least 3\)/],
-  // The page: only the build's stamp may differ (review 1, B1 and W3).
+  // the package against the commit
+  ['an app file differs from the commit', (s) => { s.zip['app/engine/a.js'] = 'other\n'; }, /differs from the app commit: app\/engine\/a\.js/],
+  ['a file in a web subfolder differs from the commit', (s) => { s.zip['app/web/sub/x.css'] = 'other\n'; }, /differs from the app commit: app\/web\/sub\/x\.css/],
+  ['the board opener differs from the commit', (s) => { s.zip['open-board.js'] = 'evil\n'; }, /differs from the app commit: open-board\.js/],
+  ['the shell wrapper differs from the commit', (s) => { s.zip['bin/kosmos'] = 'a\nb\nevil\n'; }, /differs from the app commit: bin\/kosmos/],
+  ['the shell wrapper kept its carriage returns', (s) => { s.zip['bin/kosmos'] = 'a\r\nb\r\n'; }, /differs from the app commit: bin\/kosmos/],
+  ['an app file of the commit is left out', (s) => { delete s.zip['app/engine/a.js']; }, /missing from the package: app\/engine\/a\.js/],
+  ['a build-machine file is left out', (s) => { delete s.zip['runtime/WebView2Loader.dll']; }, /missing from the package: runtime\/WebView2Loader\.dll/],
+  ['the notes are left out', (s) => { delete s.zip['app/release-notes.json']; }, /missing from the package: app\/release-notes\.json/],
+  ['the page is left out', (s) => { delete s.zip['app/web/index.html']; }, /missing from the package: app\/web\/index\.html/],
+  ['an engine test file is shipped', (s) => { s.zip['app/engine/a.test.js'] = 'test\n'; }, NOT_BUILD('app/engine/a.test.js')],
+  ['a file of the commit that the build does not ship', (s) => { s.zip['app/bin/not-shipped.sh'] = 'no\n'; }, NOT_BUILD('app/bin/not-shipped.sh')],
+  ['a new file beside node.exe', (s) => { s.zip['runtime/version.dll'] = 'x'; }, NOT_BUILD('runtime/version.dll')],
+  ['a new top-level program', (s) => { s.zip['extra.exe'] = 'x'; }, NOT_BUILD('extra.exe')],
+  ['the notes are not the commit\'s', (s) => { s.zip['app/release-notes.json'] = 'other'; }, /is not what the app commit's notes command writes/],
+  ['the inner manifest names another commit', (s) => s.inner({ source_sha: 'c'.repeat(40) }), INNER_BAD],
+  ['the inner manifest says the tree was changed', (s) => s.inner({ source_dirty: true }), INNER_BAD],
+  ['the inner manifest is for another version', (s) => s.inner({ version: '9.9.8' }), INNER_BAD],
+  ['the inner manifest names another node.exe', (s) => s.inner({ runtime_node_sha256: '5'.repeat(64) }), INNER_BAD],
+  ['the inner manifest is not JSON', (s) => { s.zip['manifest.json'] = 'x'; }, INNER_BAD],
+  // the build script
+  ['the build script has a copy of a shape the command cannot follow', (s) => script(s, 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"', 'cp "$LAUNCHER" "$STAGE/Kosmos.exe" && cp "$REPO/x" "$STAGE/y"'), /a copy in the build script that this command cannot follow/],
+  ['the build script copies with a glob', (s) => script(s, 'cp -R "$REPO/web" "$STAGE/app/web"', 'cp "$REPO"/web/* "$STAGE/app/web/"'), /cannot follow/],
+  ['the build script no longer has the engine loop', (s) => script(s, 'for f in "$REPO"/engine/*.js; do', 'for f in "$REPO"/engine/*; do'), /no longer copies the engine/],
+  ['the build script stages a built file the command does not know', (s) => script(s, 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"', 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"\ncp "$OTHER" "$STAGE/helper.exe"'), /stages a built file this command does not know: helper\.exe/],
+  ['the build script copies a file the commit does not hold', (s) => { delete s.tree['server.js']; }, /copies server\.js, which the commit does not hold/],
+  ['the commit has no build script', (s) => { delete s.tree['tools/build-kosmos-windows.sh']; }, /has no tools\/build-kosmos-windows\.sh/],
+  ['the commit holds a service key set without its signature', (s) => { s.tree['engine/service-keys.json'] = 'k'; }, /without the other/],
+  ['the commit\'s notes command fails', (s) => { s.notes = () => { throw new Error('the commit\'s notes command did not write the release notes'); }; }, /notes command did not write/],
+  // the page: only the build's stamp may differ
   ['the version line carries more than the version', (s) => page(s, STAMP_OK.replace('">', '"><script src="https://example.invalid/x.js"></script>')), NOT_PAGE],
   ['the placeholder is left and another line carries the version', (s) => page(s, PAGE.replace('<p>three</p>', '<p>' + VERSION + '</p>')), NOT_PAGE],
   ['a second line differs', (s) => page(s, STAMP_OK.replace('<p>three</p>', '<p>THREE</p>')), NOT_PAGE],
@@ -108,9 +196,7 @@ for (const [name, change, want] of REFUSALS) {
     assert.ok(p.some((line) => want.test(line)), 'no problem matched ' + want + ' in ' + JSON.stringify(p));
   });
 }
-test('the refusal table has its 36 rows (a row lost in an edit would pass by being absent)', () => {
-  assert.equal(REFUSALS.length, 36);
-});
+test('the refusal table has its 65 rows (a row lost in an edit would pass by being absent)', () => { assert.equal(REFUSALS.length, 65); });
 
 test('the stamp is the build\'s: the first placeholder on each line, and nothing else', () => {
   const two = Buffer.from('a __KOSMOS_VERSION__ b __KOSMOS_VERSION__\nc __KOSMOS_VERSION__\n');
@@ -119,19 +205,18 @@ test('the stamp is the build\'s: the first placeholder on each line, and nothing
   assert.equal(isStampOf(Buffer.from('a $& b\n'), Buffer.from('a __KOSMOS_VERSION__ b\n'), '$&'), true);   // the version is text, never a pattern
 });
 
-test('the floor for a whole app is far above a handful of files', () => { assert.ok(MIN_APP_FILES >= 300); });
-
-test('the build products are named one by one, apart from the runtime folder', () => {
-  const ok = ['Kosmos.exe', 'manifest.json', 'open-board.js', 'bin/kosmos', 'bin/kosmos.exe', 'bin/kosmos.ps1', 'bin/kosmos-cli.js',
-    'app/release-notes.json', 'app/bin/kosmos-tunnel.exe', 'runtime/node.exe', '! READ ME FIRST - Windows will warn you.txt'];
-  const not = ['app/bin/other.exe', 'bin/kosmos.cmd', 'app/engine/new.js', 'runtime/sub/x.dll', 'runtime/..\\x', 'kosmos.exe', 'app/manifest.json'];
-  for (const p of ok) assert.ok(BUILT.some((re) => re.test(p)), p + ' should be a known build product');
-  for (const p of not) assert.ok(!BUILT.some((re) => re.test(p)), p + ' should not be a known build product');
+test('the signing log: the last manifest signed for a version, none for another, and an unreadable log is not an empty one', () => {
+  const f = path.join(fs.mkdtempSync(path.join(SCRATCH, 'log-')), 'log');
+  assert.equal(signedBefore(f, '9.9.9'), null);
+  fs.writeFileSync(f, '2026-12-04 12:08:29 CST signed win x64 9.9.9 manifest sha256 ' + 'a'.repeat(64) + ' -> sig sha256 x\nnoise\nsigned win x64 9.9.90 manifest sha256 ' + 'b'.repeat(64) + '\n');
+  assert.equal(signedBefore(f, '9.9.9'), 'a'.repeat(64));
+  assert.equal(signedBefore(f, '9.9.90'), 'b'.repeat(64));
+  assert.equal(signedBefore(f, '9.9'), null);
+  assert.throws(() => signedBefore(path.dirname(f), '9.9.9'), /cannot be read/);
 });
 
-// ---- the command ----
+// ---- the command, in a small repository of its own with a remote ----
 const quiet = () => { const out = [], errs = []; return { out, errs, log: (l) => out.push(l), err: (l) => errs.push(l) }; };
-
 test('the command: bad arguments are a usage error', () => {
   const H = '0'.repeat(64);
   for (const args of [[], ['9.9.9'], ['9.9.9', 'x', 'y'], ['v9.9.9', H, H], ['9.9.9', H, H, '--out'], ['9.9.9', H, H, '--out', '--x'], ['9.9.9', H, H, 'surplus'], ['9.9.9', H, H, '--force']]) {
@@ -141,39 +226,39 @@ test('the command: bad arguments are a usage error', () => {
   }
 });
 
-const git = (...a) => spawnSync('git', ['-C', __dirname, ...a], { encoding: 'utf8' });
-const HEAD = git('rev-parse', 'HEAD');
-const haveTools = process.platform !== 'win32' && HEAD.status === 0 && spawnSync('zip', ['-v'], { stdio: 'ignore' }).status === 0;
-const skip = haveTools ? false : 'needs a git checkout and zip (not on Windows)';
-const HEAD_SHA = HEAD.stdout.trim();
-const HEAD_VERSION = haveTools ? JSON.parse(git('show', HEAD_SHA + ':package.json').stdout).version : VERSION;
-
-// A staged pair made of real files of this checkout's HEAD commit, so the command's own read of the commit runs.
-function staged(change = () => {}, opt = {}) {
+const gitIn = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, 'git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
+// A remote whose main holds TREE at the version, a clone of it, and a pushed branch commit that is not on main.
+function repo() {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'r-'));
+  const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
+  fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
+  fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
+  put(clone, TREE()); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'the release');
+  const onMain = gitIn(clone, 'rev-parse', 'HEAD');
+  gitIn(clone, 'push', '-q', 'origin', 'main');
+  gitIn(clone, 'checkout', '-q', '-b', 'side'); put(clone, { 'engine/a.js': 'evil\n' }); gitIn(clone, 'add', '-A'); gitIn(clone, 'commit', '-q', '-m', 'not reviewed');
+  const stray = gitIn(clone, 'rev-parse', 'HEAD');
+  gitIn(clone, 'push', '-q', 'origin', 'side'); gitIn(clone, 'checkout', '-q', 'main');
+  return { clone, origin, onMain, stray };
+}
+function staged(r, change = () => {}, commit = r.onMain) {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'c-'));
-  const src = path.join(dir, 'src'), z = path.join(dir, 'z'), out = path.join(dir, 'out');
-  const commit = opt.commit || HEAD_SHA, version = HEAD_VERSION;
-  const at = (p) => spawnSync('git', ['-C', __dirname, 'show', HEAD_SHA + ':' + p], { encoding: 'buffer', maxBuffer: 64 << 20 }).stdout;
-  const files = {
-    'app/engine/manifest-verify.js': at('engine/manifest-verify.js'), 'app/package.json': at('package.json'),
-    'app/web/index.html': Buffer.from(at('web/index.html').toString('utf8').split('\n').map((l) => l.replace('__KOSMOS_VERSION__', () => version)).join('\n')),
-    'Kosmos.exe': Buffer.from('exe'),
-  };
-  change(files);
-  for (const [p, c] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(z, p)), { recursive: true }); fs.writeFileSync(path.join(z, p), c); }
-  fs.mkdirSync(src);
-  const zName = 'kosmos-' + version + '-win-x64.zip', zipFile = path.join(src, zName);
-  assert.equal(spawnSync('zip', ['-q', '-r', '-X', zipFile, '.'], { cwd: z }).status, 0);
-  const zipSha = sha(fs.readFileSync(zipFile));
-  const manifest = { version, platform: 'win32', arch: 'x64', artifact: zName, sha256: zipSha, app: { commit, dirty: false }, connector: { commit: 'b'.repeat(40) },
-    files: Object.entries(files).map(([p, c]) => ({ path: p, sha256: sha(c) })) };
-  const mFile = path.join(src, 'kosmos-' + version + '-win-x64.manifest.json');
-  fs.writeFileSync(mFile, JSON.stringify(manifest));
+  const src = path.join(dir, 'src'), out = path.join(dir, 'out');
+  const zip = PACKAGE();
+  zip['manifest.json'] = JSON.stringify({ ...JSON.parse(zip['manifest.json']), source_sha: commit });
+  const s = { zip, top: null };
+  change(s);
+  const zipBytes = buildZip(Object.entries(s.zip).map(([name, data]) => ({ name, data: Buffer.from(data), method: 8 })));
+  const manifest = manifestFor(s.zip, zipBytes, commit);
+  manifest.files = entriesOf(s.zip);
+  put(src, {}); 
+  const mFile = path.join(src, 'kosmos-' + VERSION + '-win-x64.manifest.json');
+  fs.writeFileSync(mFile, JSON.stringify(manifest)); fs.writeFileSync(path.join(src, 'kosmos-' + VERSION + '-win-x64.zip'), zipBytes);
   const key = path.join(dir, 'key.pem');
   fs.writeFileSync(key, crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }));
-  return { src, out, key, version, mSha: sha(fs.readFileSync(mFile)), zipSha, mBytes: fs.readFileSync(mFile), sig: path.join(out, path.basename(mFile) + '.sig') };
+  return { root: r.clone, src, out, key, logFile: path.join(dir, 'signing.log'), mSha: sha(fs.readFileSync(mFile)), zipSha: sha(zipBytes), mBytes: fs.readFileSync(mFile), sig: path.join(out, path.basename(mFile) + '.sig') };
 }
-// A stand-in for tools/lib/manifest-sign.js that keeps its contract: verify passes only for the bytes that were signed.
+// A stand-in for tools/lib/manifest-sign.js that keeps its contract: verify is 0 only for the bytes that were signed, else 1.
 function fakeSigner(over = {}) {
   const calls = []; let signedBytes = null;
   const fn = (verb, ...a) => {
@@ -188,129 +273,196 @@ function fakeSigner(over = {}) {
 function runIn(s, deps = {}, args = null) {
   const q = quiet();
   const saved = { src: process.env.KOSMOS_WIN_SIGN_SRC, key: process.env.KOSMOS_WIN_SIGN_KEY };
-  process.env.KOSMOS_WIN_SIGN_SRC = s.src; process.env.KOSMOS_WIN_SIGN_KEY = deps.key || s.key;
-  try {
-    const { key, ...rest } = deps;
-    q.rc = main(args || [s.version, s.mSha, s.zipSha, '--out', s.out], { mainRef: 'HEAD', fetch: false, minAppFiles: 2, ...q, ...rest });
-  } finally {
-    for (const [k, v] of [['KOSMOS_WIN_SIGN_SRC', saved.src], ['KOSMOS_WIN_SIGN_KEY', saved.key]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-  }
+  process.env.KOSMOS_WIN_SIGN_SRC = s.src; process.env.KOSMOS_WIN_SIGN_KEY = s.key;
+  try { q.rc = main(args || [VERSION, s.mSha, s.zipSha, '--out', s.out], { root: s.root, logFile: s.logFile, shipsChecker: () => 0, ...q, ...deps }); }
+  finally { for (const [k, v] of [['KOSMOS_WIN_SIGN_SRC', saved.src], ['KOSMOS_WIN_SIGN_KEY', saved.key]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
   q.left = fs.existsSync(s.out) ? fs.readdirSync(s.out).sort() : [];
   return q;
 }
-const DOWNLOADS = (s) => ['kosmos-' + s.version + '-win-x64.manifest.json', 'kosmos-' + s.version + '-win-x64.zip'];
+const DOWNLOADS = ['kosmos-' + VERSION + '-win-x64.manifest.json', 'kosmos-' + VERSION + '-win-x64.zip'];
+const R = repo();
 
-test('the command: a good package is signed, in order, and only the downloads and the signature are left', { skip }, () => {
-  const s = staged(), f = fakeSigner();
+test('the command: a good package is signed, in order; only the downloads and the signature are left, and the log has the record', () => {
+  const s = staged(R), f = fakeSigner();
   const q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 0, q.errs.join('\n'));
-  assert.deepEqual(f.calls, ['needs-sig', 'check', 'sign', 'verify', 'verify']);
+  assert.deepEqual(f.calls, ['check', 'sign', 'verify', 'verify']);
   assert.equal(fs.readFileSync(s.sig, 'utf8'), 'SIGNATURE\n');
-  assert.deepEqual(q.left, [...DOWNLOADS(s), path.basename(s.sig)].sort());
+  assert.deepEqual(q.left, [...DOWNLOADS, path.basename(s.sig)].sort());
   const record = q.out.find((l) => l.startsWith('record: '));
-  assert.match(record, /2 app files = the commit/);
-  assert.match(record, /1 build products checked against the manifest only/);
+  assert.match(record, /19 files, none extra, none missing; 9 are the commit's own/);
+  assert.match(record, /8 build-machine files checked against the manifest only/);
   assert.match(record, /nothing was run on Windows/);
-  assert.match(record, new RegExp('sig sha256 ' + sha(Buffer.from('SIGNATURE\n'))));
+  assert.ok(q.out.includes('working folder: ' + s.out));
+  assert.equal(signedBefore(s.logFile, VERSION), s.mSha);
 });
 
 const SIGN_REFUSALS = [
-  ['the release does not check signatures', { 'needs-sig': () => 1 }, /does not check signatures/, ['needs-sig']],
-  ['the key is not pinned', { check: () => 1 }, /not one the app pins/, ['needs-sig', 'check']],
-  ['signing fails', { sign: () => 1 }, /signing failed/, ['needs-sig', 'check', 'sign']],
-  ['the signature does not verify', { verify: () => 1 }, /new signature does not verify/, ['needs-sig', 'check', 'sign', 'verify']],
-  ['a verify that accepts anything (the control)', { verify: () => 0 }, /control failed: a changed manifest still verifies/, ['needs-sig', 'check', 'sign', 'verify', 'verify']],
+  ['the key is not pinned', { check: () => 1 }, /not one the app pins/, ['check']],
+  ['signing fails', { sign: () => 1 }, /signing failed/, ['check', 'sign']],
+  ['the signature does not verify', { verify: () => 1 }, /new signature does not verify/, ['check', 'sign', 'verify']],
+  ['a verify that accepts anything (the control)', { verify: () => 0 }, /control failed/, ['check', 'sign', 'verify', 'verify']],
 ];
 for (const [name, over, want, calls] of SIGN_REFUSALS) {
-  test('the command: no signature is left when ' + name, { skip }, () => {
-    const s = staged(), f = fakeSigner(over);
+  test('the command: no signature and no log line when ' + name, () => {
+    const s = staged(R), f = fakeSigner(over);
     const q = runIn(s, { signer: f.fn });
     assert.equal(q.rc, 3);
     assert.match(q.errs.join('\n'), want);
     assert.deepEqual(f.calls, calls);
-    assert.deepEqual(q.left, DOWNLOADS(s).sort());
+    assert.deepEqual(q.left, DOWNLOADS);
+    assert.equal(fs.existsSync(s.logFile), false);
   });
 }
+test('the command: a verify that dies on the changed manifest is not a refusal of it, so the control fails', () => {
+  const s = staged(R); let n = 0;
+  const f = fakeSigner({ verify: () => (n++ === 0 ? 0 : null) });
+  const q = runIn(s, { signer: f.fn });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /control failed/);
+  assert.equal(fs.existsSync(s.sig), false);
+});
 
-test('the command: a manifest swapped on disk while it is signed leaves no signature', { skip }, () => {
-  const s = staged();
-  const f = fakeSigner({ sign: (key, mFile, out) => { fs.writeFileSync(out, 'SIGNATURE\n'); fs.appendFileSync(mFile, ' '); return 0; } });
+test('the command: what is signed is a private copy, so a manifest swapped in the folder is never the one signed', () => {
+  const s = staged(R); let signedPath = null, signedBytes = null;
+  const f = fakeSigner({ sign: (key, m, out) => { fs.writeFileSync(path.join(s.out, DOWNLOADS[0]), 'EVIL'); signedPath = m; signedBytes = fs.readFileSync(m); fs.writeFileSync(out, 'SIGNATURE\n'); return 0; }, verify: (m) => (fs.readFileSync(m).equals(signedBytes) ? 0 : 1) });
+  const q = runIn(s, { signer: f.fn });
+  assert.equal(q.rc, 0, q.errs.join('\n'));
+  assert.notEqual(signedPath, path.join(s.out, DOWNLOADS[0]));
+  assert.ok(signedBytes.equals(s.mBytes));
+});
+test('the command: the inspected copy changing while it is signed leaves no signature', () => {
+  const s = staged(R);
+  const f = fakeSigner({ sign: (key, m, out) => { fs.appendFileSync(m, ' '); fs.writeFileSync(out, 'SIGNATURE\n'); return 0; } });
   const q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /changed while it was being signed/);
   assert.equal(fs.existsSync(s.sig), false);
 });
 
-test('the command: the real signer refuses a key the app does not pin, and nothing is signed', { skip }, () => {
-  const s = staged();
-  const q = runIn(s, { signer: undefined });
+test('the command: the real signer refuses a key the app does not pin, and nothing is signed', () => {
+  const s = staged(R);
+  const q = runIn(s);
   assert.equal(q.rc, 3, q.errs.join('\n'));
   assert.match(q.errs.join('\n'), /REFUSED, nothing signed: the key does not load or is not one the app pins/);
-  assert.deepEqual(q.left, DOWNLOADS(s).sort());
+  assert.deepEqual(q.left, DOWNLOADS);
 });
 
-test('the command: a file that is not the commit\'s is refused before the signer is asked anything', { skip }, () => {
-  const s = staged((files) => { files['app/package.json'] = Buffer.from('{"changed":true}'); }), f = fakeSigner();
+test('the command: an updater that does not check signed manifests gets no signature, and the signer is asked nothing', () => {
+  for (const rc of [1, 2]) {
+    const s = staged(R), f = fakeSigner();
+    const q = runIn(s, { signer: f.fn, shipsChecker: () => rc });
+    assert.equal(q.rc, 3);
+    assert.match(q.errs.join('\n'), /updater does not check signed manifests/);
+    assert.deepEqual(f.calls, []);
+  }
+});
+test('the command: with the real capability check, a package whose updater has no such check is refused', () => {
+  const s = staged(R), f = fakeSigner();
+  const q = runIn(s, { signer: f.fn, shipsChecker: undefined });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /updater does not check signed manifests/);
+});
+
+test('the command: a second, different manifest for a version already signed is refused; the same one may be signed again', () => {
+  const s = staged(R), f = fakeSigner();
+  assert.equal(runIn(s, { signer: f.fn }).rc, 0);
+  const again = staged(R); again.logFile = s.logFile;
+  assert.equal(runIn(again, { signer: fakeSigner().fn }).rc, 0, 'the same package, signed again from another folder');
+  const other = staged(R, (x) => { x.zip['Kosmos.exe'] = 'another build'; }); other.logFile = s.logFile;
+  const f2 = fakeSigner(), q = runIn(other, { signer: f2.fn });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /another manifest was already signed for 9\.9\.9/);
+  assert.deepEqual(f2.calls, []);
+});
+
+test('the command: a file that is not the commit\'s is refused before the signer is asked anything', () => {
+  const s = staged(R, (x) => { x.zip['app/server.js'] = 'changed\n'; }), f = fakeSigner();
   const q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
-  assert.match(q.errs.join('\n'), /differs from the app commit: app\/package\.json/);
+  assert.match(q.errs.join('\n'), /differs from the app commit: app\/server\.js/);
   assert.deepEqual(f.calls, []);
-  assert.deepEqual(q.left, DOWNLOADS(s).sort());
+  assert.deepEqual(q.left, DOWNLOADS);
 });
 
-test('the command: an app commit that is not on main is refused, though it is in the checkout and has the version', { skip }, () => {
-  // A commit with HEAD's tree and no parent: in the object store, right version, and not an ancestor of HEAD.
-  const made = spawnSync('git', ['-C', __dirname, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit-tree', HEAD_SHA + '^{tree}', '-m', 'winsign test: not on main'], { encoding: 'utf8' });
-  assert.equal(made.status, 0, made.stderr);
-  const stray = made.stdout.trim();
-  assert.match(commitRefusal(stray, HEAD_VERSION, { mainRef: 'HEAD', fetch: false }), /is not on HEAD/);
-  assert.equal(commitRefusal(HEAD_SHA, HEAD_VERSION, { mainRef: 'HEAD', fetch: false }), null);   // the control
-  const s = staged(() => {}, { commit: stray }), f = fakeSigner();
+test('the command: a pushed branch commit is refused though the package is exactly that commit, and main\'s own commit is the control', () => {
+  assert.match(commitRefusal(R.stray, VERSION, { root: R.clone }), /is not on the remote's main/);
+  assert.equal(commitRefusal(R.onMain, VERSION, { root: R.clone }), null);
+  const s = staged(R, (x) => { x.zip['app/engine/a.js'] = 'evil\n'; }, R.stray), f = fakeSigner();
   const q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
-  assert.match(q.errs.join('\n'), /is not on HEAD/);
+  assert.match(q.errs.join('\n'), /is not on the remote's main/);
   assert.deepEqual(f.calls, []);
 });
-
-test('the command: an app commit of another version, or one this checkout does not have, is refused', { skip }, () => {
-  assert.match(commitRefusal(HEAD_SHA, '0.0.1', { mainRef: 'HEAD', fetch: false }), /is version ".*", not 0\.0\.1/);
-  assert.match(commitRefusal('c'.repeat(40), HEAD_VERSION, { mainRef: 'HEAD', fetch: false }), /is not in this checkout/);
+test('the command: a tag or a local branch named origin/main does not stand in for the remote\'s main', () => {
+  const r = repo();
+  gitIn(r.clone, 'tag', 'origin/main', r.stray);
+  gitIn(r.clone, 'branch', 'origin/main', r.stray);
+  assert.equal(spawnSync('git', ['-C', r.clone, 'merge-base', '--is-ancestor', r.stray, 'origin/main']).status, 0, 'the short name is fooled: this is the trap');
+  assert.match(commitRefusal(r.stray, VERSION, { root: r.clone }), /is not on the remote's main/);
+  assert.equal(MAIN_REF, 'refs/remotes/origin/main');
+});
+test('the command: main is fetched first, so a commit that reached main after this checkout last looked is accepted, and an unreachable remote is a refusal', () => {
+  const r = repo();
+  const other = path.join(path.dirname(r.clone), 'other');
+  gitIn(path.dirname(r.clone), 'clone', '-q', r.origin, other);
+  put(other, { 'engine/b.js': 'b\n' }); gitIn(other, 'add', '-A'); gitIn(other, 'commit', '-q', '-m', 'later'); gitIn(other, 'push', '-q', 'origin', 'main');
+  const later = gitIn(other, 'rev-parse', 'HEAD');
+  assert.match(commitRefusal(later, VERSION, { root: r.clone, fetch: false }), /is not in this checkout/);
+  assert.equal(commitRefusal(later, VERSION, { root: r.clone }), null);
+  gitIn(r.clone, 'remote', 'set-url', 'origin', path.join(r.origin, 'gone'));
+  assert.match(commitRefusal(r.onMain, VERSION, { root: r.clone }), /could not fetch the remote's main/);
+});
+test('the command: an app commit of another version, or one this checkout does not have, is refused', () => {
+  assert.match(commitRefusal(R.onMain, '0.0.1', { root: R.clone }), /is version "9\.9\.9", not 0\.0\.1/);
+  assert.match(commitRefusal('c'.repeat(40), VERSION, { root: R.clone }), /is not in this checkout/);
+  assert.match(commitRefusal([R.onMain], VERSION, { root: R.clone }), /names no app commit/);
 });
 
-test('the command: hashes that are not the staged files\' are refused', { skip }, () => {
-  const s = staged(), f = fakeSigner();
-  const q = runIn(s, { signer: f.fn }, [s.version, '0'.repeat(64), s.zipSha, '--out', s.out]);
+test('the command: hashes that are not the staged files\' are refused', () => {
+  const s = staged(R), f = fakeSigner();
+  const q = runIn(s, { signer: f.fn }, [VERSION, '0'.repeat(64), s.zipSha, '--out', s.out]);
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /fetched manifest is not the one named/);
   assert.deepEqual(f.calls, []);
 });
-
-test('the command: a zip the installer\'s reader refuses is refused here', { skip }, () => {
-  const s = staged((files) => { files['notallowed/x.txt'] = Buffer.from('x'); }), f = fakeSigner();
+test('the command: a zip the installer\'s reader refuses is refused here', () => {
+  const s = staged(R, (x) => { x.zip['notallowed/x.txt'] = 'x'; }), f = fakeSigner();
   const q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /installer's zip reader refuses the zip/);
   assert.deepEqual(f.calls, []);
 });
-
-test('the command: a staged file that cannot be fetched is a refusal, not a crash', { skip }, () => {
-  const s = staged();
-  fs.rmSync(path.join(s.src, 'kosmos-' + s.version + '-win-x64.zip'));
+test('the command: a staged file that cannot be fetched is a refusal, not a crash', () => {
+  const s = staged(R);
+  fs.rmSync(path.join(s.src, DOWNLOADS[1]));
   const q = runIn(s, { signer: fakeSigner().fn });
   assert.equal(q.rc, 3);
-  assert.match(q.errs.join('\n'), /could not fetch kosmos-.*-win-x64\.zip/);
+  assert.match(q.errs.join('\n'), /could not fetch kosmos-9\.9\.9-win-x64\.zip/);
 });
-
-test('the command: a signature already in the folder is never overwritten, and other things in the folder are left', { skip }, () => {
-  const s = staged(), f = fakeSigner();
-  fs.mkdirSync(path.join(s.out, 'zip'), { recursive: true }); fs.writeFileSync(path.join(s.out, 'zip', 'precious.txt'), 'keep');
-  fs.mkdirSync(path.join(s.out, 'commit')); fs.writeFileSync(path.join(s.out, 'commit', 'precious.txt'), 'keep');
+test('the command: nothing already in the folder is overwritten or removed: a signature, a download, or folders named zip and commit', () => {
+  const s = staged(R), f = fakeSigner();
+  put(s.out, { 'zip/precious.txt': 'keep', 'commit/precious.txt': 'keep' });
   assert.equal(runIn(s, { signer: f.fn }).rc, 0);
   assert.equal(fs.readFileSync(path.join(s.out, 'zip', 'precious.txt'), 'utf8'), 'keep');
   assert.equal(fs.readFileSync(path.join(s.out, 'commit', 'precious.txt'), 'utf8'), 'keep');
   fs.writeFileSync(s.sig, 'earlier\n');
-  const q = runIn(s, { signer: f.fn });
+  let q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /a signature is already at/);
   assert.equal(fs.readFileSync(s.sig, 'utf8'), 'earlier\n');
+  fs.rmSync(s.sig);
+  fs.writeFileSync(path.join(s.out, DOWNLOADS[0]), 'someone else\'s file');
+  q = runIn(s, { signer: f.fn });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /already in the folder/);
+  assert.equal(fs.readFileSync(path.join(s.out, DOWNLOADS[0]), 'utf8'), 'someone else\'s file');
+});
+test('the command: with no --out it works in a new folder of its own and says which', () => {
+  const s = staged(R), f = fakeSigner();
+  const q = runIn(s, { signer: f.fn }, [VERSION, s.mSha, s.zipSha]);
+  assert.equal(q.rc, 0, q.errs.join('\n'));
+  const work = q.out.find((l) => l.startsWith('working folder: ')).slice(16);
+  assert.match(path.basename(work), /^kosmos-winsign-9\.9\.9-/);
+  assert.deepEqual(fs.readdirSync(work).sort(), [...DOWNLOADS, DOWNLOADS[0] + '.sig'].sort());
 });
