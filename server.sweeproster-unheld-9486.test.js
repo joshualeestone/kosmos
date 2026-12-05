@@ -585,11 +585,13 @@ test('#9486 slice 4: the runner restart sweep takes the shared reading, and a fr
   assert.doesNotMatch(block, /safeRoster\(\)/, 'the runner restart sweep still makes a blocking roster read');
 });
 
-test('#9486 slice 4: the connection-lost sweep takes the shared reading', () => {
+test('#9486 slice 4: the connection-lost sweep decides on the shared reading and sends on a fresh one', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const at = src.indexOf('connlostHeal.makeTick({');
   assert.ok(at > 0, 'the connection-lost sweep is not where this test looks');
-  const block = src.slice(at, src.indexOf('book: CONNLOST_BOOK', at));
+  const block = src.slice(at, src.indexOf('DELIVERY: chat.DELIVERY', at));
   assert.match(block, /roster: \(\) => sweepRosterWait\(\),/, 'the connection-lost sweep does not await the shared reading');
-  assert.doesNotMatch(block, /safeRoster\(\)/, 'the connection-lost sweep still makes a blocking roster read');
+  // The send reads the cards now (every send does in this slice), never the shared reading the decision used.
+  assert.match(block, /deliver: \(session, text\) => chat\.deliver\(session, text, safeRoster\(\),/, 'the connection-lost send is addressed from the shared reading');
+  assert.equal((block.match(/safeRoster\(\)/g) || []).length, 1, 'a blocking roster read other than the send');
 });

@@ -32611,7 +32611,10 @@ function start(port = PORT) {
         /* Plain deliver, not deliverAutomatic: it counts a try before delivering (connlost-heal.js), so a quota hold
            would spend its budget (#4588 PR B review 2). For the same reason the Gemini cap (#4588 ask 3) does not hold
            it: a reconnect line to a lost agent is let through. */
-        deliver: (session, text, r) => chat.deliver(session, text, r, undefined, undefined),
+        /* kosmos#9486 slice 4: the decision reads the shared reading (up to its TTL old); the send reads the cards NOW,
+           as every send does in this slice, so the line is addressed from what the pane is, not what it was. Only a
+           tick that sends pays this read (at most MAX_NUDGES per outage). */
+        deliver: (session, text) => chat.deliver(session, text, safeRoster(), undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => process.stdout.write(`connlost-heal: ${r.name} (${r.session}) ${r.act}${r.act === 'nudge' ? ' delivery=' + (r.delivery || '?') : ''} - ${r.because}\n`),
       });
