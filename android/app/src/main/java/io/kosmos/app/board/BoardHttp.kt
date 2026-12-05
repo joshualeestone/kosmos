@@ -31,8 +31,9 @@ data class BoardReply(
     val contentType: String? = null,
 )
 
-/** kosmos#8046 agents: an answer read as bytes (an agent's picture). [status] 0 when no answer came. */
-class BoardBytes(val status: Int, val contentType: String?, val bytes: ByteArray?)
+/** kosmos#8046 agents: an answer read as bytes (an agent's picture). [status] 0 when no answer came; [oversize] when the
+ *  answer was over the size cap, so [bytes] is null. */
+class BoardBytes(val status: Int, val contentType: String?, val bytes: ByteArray?, val oversize: Boolean = false)
 
 fun interface BoardNet {
     /** Blocking: call it from Dispatchers.IO. */
@@ -128,20 +129,25 @@ class UrlBoardNet : BoardNet {
         }
         try {
             val status = c.responseCode
-            val data = if (status in 200..299) c.inputStream?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > maxBytes) return@use null
-                    out.write(buf, 0, n)
-                }
-                out.toByteArray()
-            } else null
-            BoardBytes(status, c.contentType, data)
+            // Over the cap by its own Content-Length: not read at all (as Agents.pictureAfter settles it, not retried).
+            if (status in 200..299 && c.contentLengthLong > maxBytes) BoardBytes(status, c.contentType, null, oversize = true)
+            else {
+                var over = false
+                val data = if (status in 200..299) c.inputStream?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > maxBytes) { over = true; return@use null }
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                } else null
+                BoardBytes(status, c.contentType, data, oversize = over)
+            }
         } finally {
             c.disconnect()
         }

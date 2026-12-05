@@ -47,7 +47,7 @@ class AgentsPollerTest {
     @Test fun theHandBackEndsTheLoopWithItsEffect() = runBlocking {
         val (status, asked) = scripted(list("dana"), BoardReply(200, null, contentType = "text/html"))
         val p = poller(status)
-        p.pageSettled(mac)
+        p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
         p.run { effects.add(it) }   // returns by itself: the step ended the loop
         assertEquals(listOf(Agents.Effect.ShowBoard), effects)
@@ -60,7 +60,7 @@ class AgentsPollerTest {
     @Test fun aColdLaunchOnTheGatePageIsNotCoveredUntilAListIsRead() = runBlocking {
         val (status, asked) = scripted(BoardReply(401, null, contentType = json), BoardReply(401, null, contentType = json), list("dana"))
         val p = poller(status)
-        p.pageSettled(mac)
+        p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
         val job = launch { p.run { effects.add(it) } }
         while (asked.size < 4) yield()   // the three scripted answers, and the fourth read waiting
@@ -75,7 +75,7 @@ class AgentsPollerTest {
         val gate = CompletableDeferred<BoardBytes>()
         var pictureAsked = false
         val p = poller(status, picture = { pictureAsked = true; gate.await() })
-        p.pageSettled(mac)
+        p.pageSettled(mac, failed = false)
         val job = launch { p.run { } }
         while (!pictureAsked) yield()
         job.cancel(); job.join()
@@ -90,11 +90,43 @@ class AgentsPollerTest {
         val (status, _) = scripted(list("dana", avatar = true))
         var answered = false
         val p = poller(status, picture = { answered = true; BoardBytes(500, null, null) })
-        p.pageSettled(mac)
+        p.pageSettled(mac, failed = false)
         val job = launch { p.run { } }
         while (!answered || p.state.value.pictures["dana"] == null) yield()
         assertEquals(1, p.state.value.pictures["dana"]!!.failures)
         assertFalse(p.state.value.boardOver)
         job.cancel(); job.join()
+    }
+
+    // review 2, finding 9: over the size cap is not asked for again on later reads; a miss is (the control).
+    @Test fun anOversizePictureIsFetchedOnceAcrossReads() = runBlocking {
+        suspend fun picturesAskedOverThreeReads(answer: BoardBytes): Int {
+            val (status, asked) = scripted(list("dana", avatar = true), list("dana", avatar = true), list("dana", avatar = true))
+            var pictures = 0
+            val p = poller(status, picture = { pictures++; answer })
+            p.pageSettled(mac, failed = false)
+            val job = launch { p.run { } }
+            while (asked.size < 4) yield()   // three reads answered, the fourth waiting
+            repeat(5) { yield() }            // let a picture job launched by the third read finish
+            job.cancel(); job.join()
+            return pictures
+        }
+        assertEquals(1, picturesAskedOverThreeReads(BoardBytes(200, "image/jpeg", null, oversize = true)))
+        assertTrue("CONTROL: a miss is asked again", picturesAskedOverThreeReads(BoardBytes(500, null, null)) >= 2)
+    }
+
+    // review 2, finding 8: a run restarted within the poll interval of a read does not mark the list not current.
+    @Test fun aRunRestartedSoonKeepsTheListCurrent() = runBlocking {
+        val (status, asked) = scripted(list("dana"))
+        val p = poller(status)
+        p.pageSettled(mac, failed = false)
+        val first = launch { p.run { } }
+        while (asked.size < 2) yield()
+        first.cancel(); first.join()
+        assertFalse(p.state.value.feed.stale)
+        val second = launch { p.run { } }
+        yield()
+        assertFalse("now() is the read's own time: still current", p.state.value.feed.stale)
+        second.cancel(); second.join()
     }
 }

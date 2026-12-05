@@ -28,8 +28,12 @@ chat on the board, in the one WebView, over the tabs with a Close back to the li
 - `board/BoardHttp.kt`: `BoardRequest.headers` and `BoardReply.contentType` (needed for the HTML-200 rule and the
   Mac's cookie + Sec-Fetch-Site), and a bytes fetch for pictures.
 - `agents/AgentsScreen.kt` (new, Compose): the list, the row, the states, the palette, `decodeAvatar`.
-- `MainActivity.kt`: thin wiring: the poller's cookie (the WebView's jar) and network, the run's lifecycle, Back, the
-  board-over-tabs page, and decoding pictures off the main thread into a cache keyed by agent and picture version.
+- `agents/AgentsHost.kt` (new, review 2): `rememberAgentsPoller` (the poller's network and the WebView's cookie jar)
+  and `AgentsHost` (the run's lifecycle, Back, decoding pictures off the main thread into a cache keyed by agent and
+  picture version, and the list).
+- `MainActivity.kt`: the board WebView and the board-over-tabs page with Close; its loader and error pane read the
+  poller's `TabState.load`. `shell/BoardWeb.kt`: `onPageUrl` also says whether the main-frame load failed.
+  `board/BoardLogic.kt`: `Board.isCookieToken`, the one cookie-value rule for keeping and sending the gate session.
 - Tests: `AgentsLogicTest.kt`, `AgentsFeedTest.kt`, `AgentsTabTest.kt`, `AgentsPollerTest.kt`.
 
 ## Ported vs left out
@@ -64,6 +68,32 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
 - Known follow-up: the hidden board page keeps running its own 5 s `/api/status` poll while the native list covers it,
   so the Mac is read twice as often while the list is up.
 
+## Decisions (review round 2)
+- Finding 6: the board WebView's loader and error moved from `BoardHost` locals into `TabState.load` (`loadStarted`,
+  `loadFailed`, `loadFinished`). Closing a board page (`closeBoard`) and the list coming up (`afterRead` setting the
+  list's Mac where there was none) clear both; a tapped chat and the hand-back's reload set the loader. The WebView
+  still holds the failed page after Close; reloading it is not done here.
+- Finding 7: `BoardWebViewClient` marks a main-frame load failed (`onReceivedError`) until the next `onPageStarted`
+  and passes that to `onPageUrl`. `pageSettled` moves `seenMac` only on a Mac's page that loaded; a failed load or any
+  other page (sign-in page, about:blank) keeps it. `pageUrl` records a failed load as null and other pages as they
+  are, so the hand-back reloads the Mac instead of showing a failed or blank page.
+- Finding 8: `Feed.start(now)` carries on the run before when its list was read less than `pollEveryMs` ago and is not
+  marked not answering; otherwise it starts afresh as before. The tab bar calls `closeBoard` only with a board page
+  open, and `closeBoard` returns the same state when none is.
+- Finding 9: `BoardBytes.oversize`: `fetchBytes` returns it without reading when Content-Length is over the cap, and
+  when the read runs past it. `pictureAfter(..., oversize = true)` settles that version at once (no failure count), and
+  an older picture stays shown.
+- Finding 10: kept narrow. The gate mints 16 random bytes in base64url without padding (kosmos-relay gate.rs
+  `mint_entry`, 22 characters of A-Z a-z 0-9 - _), which the narrow rule accepts; widening to the RFC 6265 set would
+  admit values the app never stores. One rule, `Board.isCookieToken`, now serves both `Board.sessionCookie` (what is
+  kept) and `Agents.macCookie` / `statusRequest` (what is sent), and a test ties the two together.
+- Finding 11: the Agents wiring moved to `agents/AgentsHost.kt`. `MainActivity.kt` keeps its import block, the
+  `BoardHost` body above `Scaffold` and the WebView factory in place, so the attach-8046 edits (an import, the
+  `chromeClient` line in `BoardHost`, `webChromeClient` in the factory) apply where they did.
+- Nits: the name collator is pinned to `Locale.ROOT` (the iPhone compares with `locale: .current`, case and diacritic
+  insensitive; ROOT gives the same order except for locale-specific tailorings, and keeps the order the same on every
+  phone and in the tests). `parseAgents`'s deliveryStall line names BoardLogic.swift as its source.
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -72,3 +102,7 @@ allowlist-8046 and is far behind origin/main by design (it opens after the shell
 ## Verified after review round 1 (2026-12-05 01:10, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 266 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (23), AgentsFeedTest (8), AgentsTabTest (7) and AgentsPollerTest (4) present; app-debug.apk built.
+
+## Verified after review round 2 (2026-12-05 02:36, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 275 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (25), AgentsFeedTest (8), AgentsTabTest (12) and AgentsPollerTest (6) present; app-debug.apk built.

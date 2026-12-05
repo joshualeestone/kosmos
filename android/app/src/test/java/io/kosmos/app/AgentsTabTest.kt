@@ -5,8 +5,10 @@ import io.kosmos.app.board.Agents.Effect
 import io.kosmos.app.board.Agents.TabState
 import io.kosmos.app.board.BoardBytes
 import io.kosmos.app.board.BoardReply
+import io.kosmos.app.shell.ShellLoad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -31,11 +33,11 @@ class AgentsTabTest {
 
     @Test fun coldLaunchOnTheGatesSignInPageIsNeverCoveredOrReloaded() {
         // The board page settles on the Mac's gate (its HTML sign-in page): the Mac is seen, but no list is shown.
-        var s = Agents.pageSettled(TabState(), mac, host)
+        var s = Agents.pageSettled(TabState(), mac, false, host)
         assertEquals(mac, s.seenMac)
         assertFalse("the gate page is not covered", Agents.listShown(agentsTab = true, state = s))
         assertTrue("but the Mac is asked, behind it", Agents.polls(agentsTab = true, state = s, foreground = true))
-        s = Agents.startRun(s)
+        s = Agents.startRun(s, 100_000)
         // The expired cookie: the first read is a 401 (no list read in this run, so the session has ended at once).
         val first = Agents.afterRead(s, mac, unauthorized, now = 1, coordinatorHost = host)
         assertNull("no reload: a sign-in in progress is not thrown away", first.effect)
@@ -53,10 +55,10 @@ class AgentsTabTest {
     }
 
     @Test fun anEndedSessionUnderAShownListHandsBack() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1, host).state
         // The board page has since moved off the Mac (a chat on another page is not the case here: the sign-in page).
-        s = Agents.pageSettled(s, "https://login.kosmosplus.com/", host)
+        s = Agents.pageSettled(s, "https://login.kosmosplus.com/", false, host)
         val ended = Agents.afterRead(s, mac, gatePage, 2, host)
         assertTrue(ended.stop)
         assertEquals("the board page is not on the Mac: load it", Effect.LoadBoard(mac), ended.effect)
@@ -66,11 +68,11 @@ class AgentsTabTest {
         val closed = Agents.closeBoard(ended.state)
         assertFalse(Agents.listShown(true, closed))
         assertTrue(Agents.polls(true, closed, foreground = true))
-        assertNull("and a further 401 reloads nothing (no loop)", Agents.afterRead(Agents.startRun(closed), mac, unauthorized, 3, host).effect)
+        assertNull("and a further 401 reloads nothing (no loop)", Agents.afterRead(Agents.startRun(closed, 100_000), mac, unauthorized, 3, host).effect)
     }
 
     @Test fun anEndedSessionWithTheBoardAlreadyOnTheMacIsShownNotReloaded() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1, host).state
         val ended = Agents.afterRead(s, mac, gatePage, 2, host)
         assertSame(Effect.ShowBoard, ended.effect)
@@ -78,7 +80,7 @@ class AgentsTabTest {
     }
 
     @Test fun aShownListToleratesA401ForTheGrace() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 0, host).state
         val step = Agents.afterRead(s, mac, unauthorized, 1_000, host)
         assertNull(step.effect); assertFalse(step.stop)
@@ -86,14 +88,14 @@ class AgentsTabTest {
     }
 
     @Test fun anotherComputerStartsAfresh() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana", avatar = true), 1, host).state
         s = s.copy(pictures = mapOf("dana" to Agents.Picture(byteArrayOf(1), "1")))
-        val other = Agents.pageSettled(s, "https://laptop.kosmosplus.com/", host)
+        val other = Agents.pageSettled(s, "https://laptop.kosmosplus.com/", false, host)
         assertEquals("https://laptop.kosmosplus.com/", other.seenMac)
         assertNull(other.listMac)
         assertTrue(other.feed.agents.isEmpty() && other.pictures.isEmpty())
-        val same = Agents.pageSettled(s, "https://studio.kosmosplus.com/?tab=detail&agent=dana", host)
+        val same = Agents.pageSettled(s, "https://studio.kosmosplus.com/?tab=detail&agent=dana", false, host)
         assertEquals("a page on the same Mac keeps the list", mac, same.listMac)
         // An answer that lands for the Mac no longer asked is dropped, and ends that loop.
         val stale = Agents.afterRead(other, mac, list("dana"), 2, host)
@@ -102,7 +104,7 @@ class AgentsTabTest {
     }
 
     @Test fun aTappedRowOpensItsChatAndBackOrCloseReturns() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana"), 1, host).state
         val open = Agents.openChat(s, "dana", host)
         assertEquals(Effect.LoadBoard("https://studio.kosmosplus.com/?tab=detail&agent=dana"), open.effect)
@@ -118,7 +120,7 @@ class AgentsTabTest {
     }
 
     @Test fun picturesArePrunedAndTakenOnlyForTheListedAgent() {
-        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, host))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana", "eli", avatar = true), 1, host).state
         val dana = s.feed.agents.first { it.session == "dana" }
         s = Agents.afterPicture(s, mac, dana, BoardBytes(200, "image/png", byteArrayOf(1)))
@@ -131,5 +133,75 @@ class AgentsTabTest {
         // A miss keeps the pictures as they were (a later read prunes against the fresh list only).
         val missed = Agents.afterRead(s, mac, BoardReply(502, null), 3, host).state
         assertEquals(s.pictures, missed.pictures)
+    }
+
+    // review 2, finding 6: a board page's loader or error never outlives the page it was for.
+    @Test fun aClosedPagesErrorIsNotLeftForLater() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1, host).state
+        val open = Agents.openChat(s, "dana", host)
+        assertTrue("a tapped chat loads: the loader", open.state.load.loading)
+        val failed = Agents.loadFailed(open.state, ShellLoad.LoadFailure.MAC_UNREACHABLE)
+        assertEquals(ShellLoad.LoadFailure.MAC_UNREACHABLE, failed.load.failure)
+        assertFalse(failed.load.loading)
+        val closed = Agents.closeBoard(failed)
+        assertNull("Close takes the page's error with it", closed.load.failure)
+        assertFalse("and its loader", closed.load.loading)
+        // CONTROL: the error is not dropped by anything else while the page is open (a finished load keeps it).
+        assertEquals(ShellLoad.LoadFailure.MAC_UNREACHABLE, Agents.loadFinished(failed).load.failure)
+    }
+
+    @Test fun theListComingUpClearsTheBoardPagesError() {
+        // The board page under the list failed (the hand-back's reload, say), then the Mac answers with a list.
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.loadFailed(s, ShellLoad.LoadFailure.MAC_UNREACHABLE)
+        assertNotNull(s.load.failure)
+        val listed = Agents.afterRead(s, mac, list("dana"), 1, host).state
+        assertTrue(Agents.listShown(true, listed))
+        assertNull("the list coming up clears it", listed.load.failure)
+        assertFalse(listed.load.loading)
+        // CONTROL: a read that does not bring the list up leaves it.
+        val missed = Agents.afterRead(s, mac, BoardReply(502, null), 1, host).state
+        assertEquals(ShellLoad.LoadFailure.MAC_UNREACHABLE, missed.load.failure)
+        // The hand-back reload is a load: the loader, and its failure is the board page's, shown over the tabs.
+        val handed = Agents.afterRead(Agents.pageSettled(listed, "https://login.kosmosplus.com/", false, host), mac, gatePage, 2, host)
+        assertTrue(handed.state.load.loading && handed.state.load.failure == null)
+    }
+
+    // review 2, finding 7: only a Mac's page that loaded says which Mac the board is on.
+    @Test fun aFailedLoadOrAPageNotAMacsDoesNotSettle() {
+        assertNull("a failed load on a Mac's address is not that Mac", Agents.pageSettled(TabState(), mac, true, host).seenMac)
+        assertEquals("CONTROL: the same page loaded is", mac, Agents.pageSettled(TabState(), mac, false, host).seenMac)
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1, host).state
+        val failedOther = Agents.pageSettled(s, "https://laptop.kosmosplus.com/", true, host)
+        assertEquals("another Mac's failed load does not move the tab", mac, failedOther.seenMac)
+        assertEquals(mac, failedOther.listMac)
+        assertEquals(s.feed, failedOther.feed)
+        val blank = Agents.pageSettled(s, "about:blank", false, host)
+        assertEquals("about:blank does not either", mac, blank.seenMac)
+        assertEquals(mac, blank.listMac)
+        assertEquals(s.feed, blank.feed)
+        // The WebView is then on no Mac, so a hand-back loads the Mac rather than showing the error or the blank page.
+        val failedSame = Agents.pageSettled(s, mac, true, host)
+        assertNull(failedSame.pageUrl)
+        assertEquals(Effect.LoadBoard(mac), Agents.afterRead(failedSame, mac, gatePage, 2, host).effect)
+        assertEquals(Effect.LoadBoard(mac), Agents.afterRead(blank, mac, gatePage, 2, host).effect)
+    }
+
+    // review 2, finding 8: a tab press with no board page open changes nothing.
+    @Test fun closingWithNothingOpenChangesNothing() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.loadFailed(Agents.afterRead(s, mac, list("dana"), 1, host).state, ShellLoad.LoadFailure.MAC_UNREACHABLE)
+        assertSame(s, Agents.closeBoard(s))
+    }
+
+    @Test fun aRunStartedAgainSoonKeepsTheListCurrent() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1_000, host).state
+        val soon = Agents.startRun(s, 1_000 + Agents.pollEveryMs - 1)
+        assertFalse("read within the poll interval: still current, no Checking for updates", soon.feed.stale)
+        assertEquals(s.feed, soon.feed)
+        assertTrue("CONTROL: a poll interval later it is not", Agents.startRun(s, 1_000 + Agents.pollEveryMs).feed.stale)
     }
 }

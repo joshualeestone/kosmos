@@ -3,6 +3,7 @@ package io.kosmos.app.board
 import io.kosmos.app.shell.ShellLoad
 import java.net.URI
 import java.text.Collator
+import java.util.Locale
 
 /**
  * kosmos#8046 slice 2: the native Agents list's rules, ported from ios/Kosmos/BoardLogic.swift (the `Board.Agent`
@@ -116,6 +117,7 @@ object Agents {
                 lastTalkedAt = isoDate(row["lastTalkedAt"] as? String),
                 profileRole = ((row["profile"] as? Map<*, *>)?.get("role") as? String)
                     ?.takeUnless { s -> s.all { isSwiftWhitespace(it) } },
+                // As BoardLogic.swift's parseAgents (its deliveryStall line).
                 deliveryStall = row["deliveryStall"] is Map<*, *> || row["deliveryStall"] == true,
             )
         }
@@ -341,7 +343,7 @@ object Agents {
     /** Board.AgentSort, the default only (Last talked to); the other seven orders and the sort menu are not ported. */
     enum class AgentSort { TALKED }
 
-    private val collator: Collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+    private val collator: Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
 
     /**
      * Board.agentOrder for the default sort: the most recently talked to first, a missing time after every present one,
@@ -405,7 +407,7 @@ object Agents {
         if (!isAgentSession(session)) null else macRequest(mac, "api/agent/$session/avatar", cookie, "image/*")
 
     private fun macRequest(mac: String, path: String, cookie: String?, accept: String): BoardRequest? {
-        val value = cookie?.takeIf { validCookieValue(it) } ?: return null
+        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
         return BoardRequest(
             "GET", mac.trimEnd('/') + "/" + path,
             headers = mapOf("Accept" to accept, fetchSiteHeader to "same-origin", "Cookie" to "${Board.macCookieName}=$value"),
@@ -428,14 +430,10 @@ object Agents {
             val p = part.trim()
             if (!p.startsWith(Board.macCookieName + "=")) continue
             val v = p.removePrefix(Board.macCookieName + "=")
-            if (validCookieValue(v)) return v
+            if (Board.isCookieToken(v)) return v
         }
         return null
     }
-
-    /** A plain token, as Board.sessionCookie accepts one, so nothing else rides into the header. */
-    private fun validCookieValue(v: String) =
-        v.isNotEmpty() && v.all { (it.isLetterOrDigit() && it.code < 128) || it == '-' || it == '_' || it == '.' }
 
     // MARK: where the list reads from, and where a tap goes
 
@@ -511,9 +509,16 @@ object Agents {
                 else -> Screen.NO_AGENTS
             }
 
-        /** A new run (BoardClient.start): the list stays, marked not current, and is re-sorted by the first read. */
-        fun start(): Feed = copy(fresh = false, listedThisRun = false, unauthorizedSince = null, resortNext = true,
-            failedRefreshes = 0, unreachable = false)
+        /**
+         * A new run (BoardClient.start): the list stays, marked not current, and is re-sorted by the first read. A list
+         * read within the last [pollEveryMs] is still current, so a run started again that soon carries on the one
+         * before (kosmos#8046 review 2).
+         */
+        fun start(now: Long): Feed {
+            if (fresh && !unreachable && updatedAt != null && now - updatedAt in 0 until pollEveryMs) return this
+            return copy(fresh = false, listedThisRun = false, unauthorizedSince = null, resortNext = true,
+                failedRefreshes = 0, unreachable = false)
+        }
     }
 
     /** What one read did: the feed after it, whether the Mac's session ended (hand back to the board page), and whether
@@ -571,9 +576,12 @@ object Agents {
     /**
      * An answer for a picture: an image is taken; a 404 is "no picture" until the version changes; anything else (the
      * gate's page, a 5xx, no answer) is tried again on the next read, three times per version, then left until the
-     * version changes. A picture already held (an earlier version) stays shown meanwhile.
+     * version changes. A picture over the size cap ([oversize]) is left at once until the version changes: asking again
+     * would fetch the same bytes. A picture already held (an earlier version) stays shown meanwhile.
      */
-    fun pictureAfter(held: Picture?, ver: String, status: Int, contentType: String?, bytes: ByteArray?): Picture {
+    fun pictureAfter(held: Picture?, ver: String, status: Int, contentType: String?, bytes: ByteArray?,
+                     oversize: Boolean = false): Picture {
+        if (oversize) return Picture(held?.bytes, ver, bytesVer = held?.bytesVer)
         if (status in 200..299 && (contentType ?: "").lowercase().startsWith("image/") && bytes != null && bytes.isNotEmpty()) {
             return Picture(bytes, ver)
         }
@@ -622,7 +630,21 @@ object Agents {
         val feed: Feed = Feed(),
         val pictures: Map<String, Picture> = emptyMap(),
         val boardOver: Boolean = false,
+        val load: BoardLoad = BoardLoad(),
     )
+
+    /** The board WebView's own load: the loader while a page loads, the error pane when one failed. */
+    data class BoardLoad(val loading: Boolean = true, val failure: ShellLoad.LoadFailure? = null)
+
+    /** A board page load begins (the first page, a tapped chat, the hand-back, Retry). */
+    fun loadStarted(state: TabState): TabState = state.copy(load = BoardLoad(loading = true))
+
+    /** The board page load failed: the error pane, no loader. */
+    fun loadFailed(state: TabState, failure: ShellLoad.LoadFailure): TabState =
+        state.copy(load = BoardLoad(loading = false, failure = failure))
+
+    /** The board page finished (a failure, if any, stays until the next load). */
+    fun loadFinished(state: TabState): TabState = state.copy(load = state.load.copy(loading = false))
 
     /** What the wiring does to the board WebView after a step. */
     sealed class Effect {
@@ -636,12 +658,17 @@ object Agents {
     /** A step's result: the next state, what to do to the WebView (or nothing), and whether the read loop ends. */
     data class Step(val state: TabState, val effect: Effect? = null, val stop: Boolean = false)
 
-    /** A board page settled at [pageUrl]. Another computer: its agents and pictures are its own, and its list is not
-     *  shown until it answers. */
-    fun pageSettled(state: TabState, pageUrl: String?, coordinatorHost: String): TabState {
-        val next = nextMac(state.seenMac, pageUrl, coordinatorHost)
-        if (next == state.seenMac) return state.copy(pageUrl = pageUrl)
-        return TabState(seenMac = next, pageUrl = pageUrl, boardOver = state.boardOver)
+    /**
+     * A board page finished at [pageUrl] ([failed]: its load failed, so the WebView shows an error, not that page). Only
+     * a Mac's page that loaded moves [TabState.seenMac]; a failed load or any other page (the sign-in page, about:blank)
+     * leaves it, and records the WebView as on no Mac (pageUrl null) unless the page is a Mac's that loaded. Another
+     * computer: its agents and pictures are its own, and its list is not shown until it answers.
+     */
+    fun pageSettled(state: TabState, pageUrl: String?, failed: Boolean, coordinatorHost: String): TabState {
+        val mac = if (failed) null else macOrigin(pageUrl, coordinatorHost)
+        val onPage = if (failed) null else pageUrl
+        if (mac == null || mac == state.seenMac) return state.copy(pageUrl = onPage)
+        return TabState(seenMac = mac, pageUrl = onPage, boardOver = state.boardOver, load = state.load)
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
@@ -657,18 +684,22 @@ object Agents {
     fun polls(agentsTab: Boolean, state: TabState, foreground: Boolean): Boolean =
         agentsTab && !state.boardOver && foreground && target(state) != null
 
-    /** A new run (the tab back on screen, the app back in front, Try again). */
-    fun startRun(state: TabState): TabState = state.copy(feed = state.feed.start())
+    /** A new run (the tab back on screen, the app back in front, Try again); see [Feed.start]. */
+    fun startRun(state: TabState, now: Long): TabState = state.copy(feed = state.feed.start(now))
 
     /** A row tapped: its chat on the board, over the tabs (Effect.LoadBoard), or nothing for an address not a Mac's. */
     fun openChat(state: TabState, session: String, coordinatorHost: String): Step {
         val mac = state.listMac ?: return Step(state)
         val url = chatUrl(mac, session, coordinatorHost) ?: return Step(state)
-        return Step(state.copy(boardOver = true), Effect.LoadBoard(url))
+        return Step(loadStarted(state.copy(boardOver = true)), Effect.LoadBoard(url))
     }
 
-    /** Close (the row over the board page, a tab press, or Back): the tab underneath again. */
-    fun closeBoard(state: TabState): TabState = state.copy(boardOver = false)
+    /**
+     * Close (the row over the board page, a tab press, or Back): the tab underneath again, without the closed page's
+     * loader or error. With no board page open it changes nothing.
+     */
+    fun closeBoard(state: TabState): TabState =
+        if (!state.boardOver) state else state.copy(boardOver = false, load = BoardLoad(loading = false))
 
     /**
      * Android Back while a board page is open over the Agents tab closes it, back to the list, rather than walking the
@@ -693,12 +724,15 @@ object Agents {
                 feed = read.feed,
                 listMac = if (listed) mac else state.listMac,
                 pictures = if (listed) prunePictures(state.pictures, read.feed.agents) else state.pictures,
+                // The list coming up covers the board page: whatever its load was doing is not shown under it.
+                load = if (listed && state.listMac == null) BoardLoad(loading = false) else state.load,
             ))
         }
         if (state.listMac == null) return Step(state.copy(feed = read.feed))
         val onIt = macOrigin(state.pageUrl, coordinatorHost) == mac
+        val handed = state.copy(listMac = null, feed = read.feed, boardOver = true)
         return Step(
-            state.copy(listMac = null, feed = read.feed, boardOver = true),
+            if (onIt) handed else loadStarted(handed),
             if (onIt) Effect.ShowBoard else Effect.LoadBoard(mac),
             stop = true,
         )
@@ -710,6 +744,6 @@ object Agents {
         if (state.listMac != mac) return state
         if (state.feed.agents.none { it.session == agent.session && it.hasAvatar && it.avatarVer == agent.avatarVer }) return state
         val held = state.pictures[agent.session]
-        return state.copy(pictures = state.pictures + (agent.session to pictureAfter(held, agent.avatarVer, got.status, got.contentType, got.bytes)))
+        return state.copy(pictures = state.pictures + (agent.session to pictureAfter(held, agent.avatarVer, got.status, got.contentType, got.bytes, got.oversize)))
     }
 }

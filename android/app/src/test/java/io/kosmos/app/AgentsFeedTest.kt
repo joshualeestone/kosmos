@@ -22,7 +22,7 @@ class AgentsFeedTest {
     private val json = "application/json"
 
     @Test fun aRunStartsReachingAndTheFirstReadShowsTheList() {
-        val feed = Feed().start()
+        val feed = Feed().start(now = 100_000)
         assertEquals("first connect with nothing to show: Connecting", Screen.REACHING, feed.screen)
         assertTrue(feed.stale)
         val r = Agents.read(feed, 200, list(row("b"), row("a", talked = "2026-10-27T10:00:00Z")), json, now = 1_000)
@@ -34,26 +34,26 @@ class AgentsFeedTest {
     }
 
     @Test fun anEmptyListIsNoAgentsOnlyOnceRead() {
-        val r = Agents.read(Feed().start(), 200, list(), json, now = 1)
+        val r = Agents.read(Feed().start(now = 100_000), 200, list(), json, now = 1)
         assertEquals(Screen.NO_AGENTS, r.feed.screen)
-        assertEquals("CONTROL: before a read it is Connecting, not No agents", Screen.REACHING, Feed().start().screen)
+        assertEquals("CONTROL: before a read it is Connecting, not No agents", Screen.REACHING, Feed().start(now = 100_000).screen)
     }
 
     @Test fun laterReadsHoldRowsStill() {
-        var feed = Agents.read(Feed().start(), 200, list(row("a", talked = "2026-10-27T10:00:00Z"), row("b")), json, 1).feed
+        var feed = Agents.read(Feed().start(now = 100_000), 200, list(row("a", talked = "2026-10-27T10:00:00Z"), row("b")), json, 1).feed
         // b is now talked to most recently: a fresh sort would put it first, a live update must not.
         feed = Agents.read(feed, 200, list(row("b", talked = "2026-10-28T10:00:00Z", state = "working"), row("a"), row("c")), json, 2).feed
         assertEquals(listOf("a", "b", "c"), feed.agents.map { it.session })
         assertEquals("working", feed.agents[1].state)
         // A new run (the tab back on screen) re-sorts on its first read, and until then the list is not current.
-        feed = feed.start()
+        feed = feed.start(now = 100_000)
         assertTrue("the list stays up across runs, marked not current", feed.stale && feed.screen == Screen.LIST)
         feed = Agents.read(feed, 200, list(row("b", talked = "2026-10-28T10:00:00Z"), row("a"), row("c")), json, 3).feed
         assertEquals(listOf("b", "a", "c"), feed.agents.map { it.session })
     }
 
     @Test fun threeMissesSayNotAnswering() {
-        var feed = Agents.read(Feed().start(), 200, list(row("a")), json, 1).feed
+        var feed = Agents.read(Feed().start(now = 100_000), 200, list(row("a")), json, 1).feed
         feed = Agents.read(feed, 0, null, null, 2).feed
         feed = Agents.read(feed, 502, null, "text/html", 3).feed
         assertFalse("two misses: still current", feed.stale)
@@ -69,23 +69,23 @@ class AgentsFeedTest {
     }
 
     @Test fun notAnsweringWithNothingToShowIsTheFailurePage() {
-        var feed = Feed().start()
+        var feed = Feed().start(now = 100_000)
         repeat(3) { feed = Agents.read(feed, 0, null, null, it.toLong()).feed }
         assertEquals(Screen.UNREACHABLE, feed.screen)
-        assertEquals("Try again (a new run) is Connecting again", Screen.REACHING, feed.start().screen)
+        assertEquals("Try again (a new run) is Connecting again", Screen.REACHING, feed.start(now = 100_000).screen)
     }
 
     @Test fun theGatesPageAt200EndsTheSessionAtOnce() {
-        val feed = Agents.read(Feed().start(), 200, list(row("a")), json, 1).feed
+        val feed = Agents.read(Feed().start(now = 100_000), 200, list(row("a")), json, 1).feed
         val r = Agents.read(feed, 200, null, "text/html; charset=utf-8", 2)
         assertTrue("HTML 200 is the session ended: hand back to the board", r.ended)
     }
 
     @Test fun a401EndsTheSessionAfterTheGrace() {
         // No list read in this run: at once.
-        assertTrue(Agents.read(Feed().start(), 401, null, json, 1).ended)
+        assertTrue(Agents.read(Feed().start(now = 100_000), 401, null, json, 1).ended)
         // A list read in this run: 401s for 15 s are tolerated, then it ends.
-        var feed = Agents.read(Feed().start(), 200, list(row("a")), json, 0).feed
+        var feed = Agents.read(Feed().start(now = 100_000), 200, list(row("a")), json, 0).feed
         var r = Agents.read(feed, 401, null, json, 1_000)
         assertFalse(r.ended)
         feed = r.feed

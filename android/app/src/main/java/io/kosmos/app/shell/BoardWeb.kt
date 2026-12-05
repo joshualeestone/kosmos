@@ -36,9 +36,18 @@ class BoardWebViewClient(
     private val isOnline: () -> Boolean,
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
-    /** kosmos#8046 agents: the address a main-frame page settled on, so the Agents tab knows which Mac the board is on. */
-    private val onPageUrl: (String?) -> Unit = {},
+    /** kosmos#8046 agents: the address a main-frame page settled on, and whether its load failed, so the Agents tab
+     *  knows which Mac the board is on. */
+    private val onPageUrl: (url: String?, failed: Boolean) -> Unit = { _, _ -> },
 ) : WebViewClient() {
+
+    /** The main-frame load in progress failed (onReceivedError), until the next one starts. */
+    private var mainFrameFailed = false
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        mainFrameFailed = false
+    }
 
     private val coordinatorHost: String? = runCatching { Uri.parse(coordinatorOrigin).host }.getOrNull()
 
@@ -46,7 +55,7 @@ class BoardWebViewClient(
         super.onPageFinished(view, url)
         // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
         view.evaluateJavascript(SignInTheme.script, null)
-        onPageUrl(url)
+        onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
 
@@ -68,6 +77,7 @@ class BoardWebViewClient(
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
+        mainFrameFailed = true
         val failure = ShellLoad.classify(isOnline(), error.errorCode, request.url.host, coordinatorHost)
         onLoadFailure(failure, request.url.host)
     }

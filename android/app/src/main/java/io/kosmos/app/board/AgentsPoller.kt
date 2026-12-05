@@ -27,9 +27,17 @@ class AgentsPoller(
     private val _state = MutableStateFlow(Agents.TabState())
     val state: StateFlow<Agents.TabState> = _state
 
-    fun pageSettled(pageUrl: String?) { _state.value = Agents.pageSettled(_state.value, pageUrl, coordinatorHost) }
+    fun pageSettled(pageUrl: String?, failed: Boolean) {
+        _state.value = Agents.pageSettled(_state.value, pageUrl, failed, coordinatorHost)
+    }
 
     fun closeBoard() { _state.value = Agents.closeBoard(_state.value) }
+
+    fun loadStarted() { _state.value = Agents.loadStarted(_state.value) }
+
+    fun loadFailed(failure: io.kosmos.app.shell.ShellLoad.LoadFailure) { _state.value = Agents.loadFailed(_state.value, failure) }
+
+    fun loadFinished() { _state.value = Agents.loadFinished(_state.value) }
 
     /** A row tapped: the effect to apply to the WebView (its chat), or null. */
     fun openChat(session: String): Agents.Effect? {
@@ -44,7 +52,7 @@ class AgentsPoller(
      * holds up a read; it is cancelled with the run, and a fetch cancelled part way changes nothing.
      */
     suspend fun run(onEffect: (Agents.Effect) -> Unit): Unit = coroutineScope {
-        _state.value = Agents.startRun(_state.value)
+        _state.value = Agents.startRun(_state.value, now())
         var pictures: Job? = null
         while (isActive) {
             val mac = Agents.target(_state.value) ?: break

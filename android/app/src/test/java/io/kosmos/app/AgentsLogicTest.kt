@@ -5,6 +5,7 @@ import io.kosmos.app.board.Agents.Agent
 import io.kosmos.app.board.Agents.Pill
 import io.kosmos.app.board.Agents.Presence
 import io.kosmos.app.board.Agents.Tone
+import io.kosmos.app.board.Board
 import io.kosmos.app.board.BoardJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -342,5 +343,41 @@ class AgentsLogicTest {
         assertEquals("settled at 4 after three misses", "4", given.ver)
         assertEquals("still showing version 3's bytes", "3", given.bytesVer)
         assertNull(Agents.pictureAfter(null, "3", 404, null, null).bytesVer)
+    }
+
+    // review 2, finding 10: the session the app keeps (Board.sessionCookie, from the gate's Set-Cookie) is the one it
+    // sends, and what it would not keep it does not send.
+    @Test fun theSessionTheAppKeepsIsTheOneItSends() {
+        val mac = "https://studio.kosmosplus.com/"
+        val name = "__Host-kosmos_tunnel_session"
+        // The gate mints 16 random bytes in base64url without padding (gate.rs mint_entry): 22 characters of this alphabet.
+        val alphabet = ('A'..'Z').joinToString("") + ('a'..'z').joinToString("") + ('0'..'9').joinToString("") + "-_"
+        val minted = listOf("q3Z-_9aB0cD1eF2gH3iJ4k", alphabet)
+        for (v in minted) {
+            val kept = Board.sessionCookie(listOf("$name=$v; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000"))
+            assertNotNull(v, kept)
+            val jarPair = kept!!.substringBefore(';')   // CookieManager.getCookie gives back name=value pairs
+            assertEquals(v, Agents.macCookie("other=1; $jarPair"))
+            assertEquals(jarPair, Agents.statusRequest(mac, v)!!.headers["Cookie"])
+        }
+        for (bad in listOf("a b", "a\"b", "a=b", "a,b", "a\\b", "caf\u00e9", "")) {
+            assertNull("kept: $bad", Board.sessionCookie(listOf("$name=$bad; Path=/")))
+            assertNull("sent: $bad", Agents.statusRequest(mac, bad))
+            assertEquals(Board.isCookieToken(bad), Agents.macCookie("$name=$bad") != null)
+        }
+    }
+
+    // review 2, finding 9: a picture over the size cap is settled for its version, not asked for again.
+    @Test fun anOversizePictureIsNotAskedForAgain() {
+        val d = Agent(session = "d", name = "D", role = null, state = "idle", hasAvatar = true, avatarVer = "3")
+        val over = Agents.pictureAfter(null, "3", 200, "image/jpeg", null, oversize = true)
+        assertFalse("settled at once", Agents.pictureNeedsFetch(d, over))
+        assertEquals(0, over.failures)
+        assertTrue("CONTROL: the same answer not over the cap is a miss, asked again",
+            Agents.pictureNeedsFetch(d, Agents.pictureAfter(null, "3", 200, "image/jpeg", null)))
+        val older = Agents.pictureAfter(null, "2", 200, "image/png", byteArrayOf(1))
+        val keptOld = Agents.pictureAfter(older, "3", 200, "image/jpeg", null, oversize = true)
+        assertEquals("the older picture stays shown", "2", keptOld.bytesVer)
+        assertTrue(Agents.pictureNeedsFetch(d.copy(avatarVer = "4"), keptOld))
     }
 }
