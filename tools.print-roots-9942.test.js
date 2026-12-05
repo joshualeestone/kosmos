@@ -233,8 +233,13 @@ test('kosmos#9942 review 5: a link to a real folder is the real folder, and an u
     const ownKeys = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: ownLink }, 'win32').flagged.map((x) => x.key);
     assert.ok(!ownKeys.includes('workers') && !ownKeys.includes('own:AGENT_WORKFORCE_WORKERS'), 'CONTROL: a junction to the sandbox\'s own folder was flagged: ' + JSON.stringify(ownKeys));
   } finally { fs.rmdirSync(ownLink); }
-  const keys2 = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_DATA: 'relative-data' }, 'win32').flagged.map((x) => x.key);
-  assert.ok(keys2.includes('data'), 'an unresolved data store was not flagged: ' + JSON.stringify(keys2));
+  // An unresolved folder is "cannot tell" (the unknown list, which exits 2 like a find), never quiet.
+  const r2 = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_DATA: 'relative-data' }, 'win32');
+  const keys2 = { f: r2.flagged.map((x) => x.key), u: r2.unknown.map((x) => x.key) };
+  assert.ok(keys2.u.includes('data'), 'an unresolved data store was quiet: ' + JSON.stringify(keys2));
+  // CONTROL: the sandbox's own absolute data store is neither.
+  const r3 = roots.report(sandboxEnv(dir), 'win32');
+  assert.ok(!r3.unknown.some((x) => x.key === 'data') && !r3.flagged.some((x) => x.key === 'data'), 'CONTROL: an absolute data store of its own was not read: ' + JSON.stringify({ f: r3.flagged.map((x) => x.key), u: r3.unknown.map((x) => x.key) }));
 });
 
 test('kosmos#9942 (PigeonPete): a tmux program cannot be judged by reading it; a private socket decides; --probe-tmux asks it', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
