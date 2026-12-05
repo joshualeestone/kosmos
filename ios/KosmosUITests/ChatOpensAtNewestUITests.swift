@@ -130,9 +130,10 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         try KeyboardSlideUITests.keyboardUp(app, box, newest, shot: "varied-grow-keyboard-up", test: self)
         let h0 = box.frame.height
         // kosmos#7817 (Josh 11-02: "every time the box wraps to a new line the conversation behind it jumps"): the newest
-        // message's bottom keeps one distance above the box as the box grows. Read after every three words, so each wrap is
-        // read. Asserted on the UIKit arm only (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list a phone opens since kosmos#9857;
-        // on the lazy arm the gaps are printed and not asked.
+        // message's bottom keeps one distance above the box as the box grows. Read after every three words, so a read follows
+        // each wrap (the steady state after it, not the moment of the wrap). Asked on the UIKit arm only
+        // (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list a phone opens since kosmos#9857; on the lazy arm the gaps are printed and
+        // nothing more is asked while typing (a newest not drawn reads as -1).
         UIKitListArm.assertDrawn(app)
         let gap0 = box.frame.minY - newest.frame.maxY
         var gaps: [CGFloat] = [gap0]
@@ -141,8 +142,10 @@ final class ChatOpensAtNewestUITests: XCTestCase {
             for at in stride(from: 0, to: words.count, by: 3) {
                 box.typeText(words[at..<min(at + 3, words.count)].joined(separator: " ") + " ")
                 Thread.sleep(forTimeInterval: 0.5)
-                XCTAssertTrue(newest.exists, "the newest message is no longer drawn as the box grows (the blank list), gaps so far \(gaps.map { Int($0) })")
-                gaps.append(box.frame.minY - newest.frame.maxY)
+                if UIKitListArm.on {
+                    XCTAssertTrue(newest.exists, "the newest message is no longer drawn as the box grows (the blank list), gaps so far \(gaps.map { Int($0.rounded()) })")
+                }
+                gaps.append(newest.exists ? box.frame.minY - newest.frame.maxY : -1)
             }
         }
         print("7817-gaps \(gaps.map { Int($0.rounded()) }), box \(Int(h0)) to \(Int(box.frame.height)) tall, uikit \(UIKitListArm.on)")

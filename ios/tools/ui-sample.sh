@@ -91,6 +91,7 @@ classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 Keyboa
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
 # "Timed out while evaluating UI query" on both CI runs, iOS 26.5, while it passes here). Run it alone on a Mac:
 #   TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/ChatOpensAtNewestUITests
+#   (kosmos#7817: add TEST_RUNNER_KOSMOS_UIKITLIST=1 for the list a phone opens; only then is the box-growth gap asked.)
 # kosmos#7420: the box growing then sending in that long chat is in ChatOpensAtNewestUITests for the same reason.
 # KeyboardSlideUITests' third check (read higher up) used to wait on a clock and flake under load; Mona Lisa's #7627
 # (kbrested-7609) replaced the wait with a marker, so the whole class runs here again. It records the chat's scroll events
