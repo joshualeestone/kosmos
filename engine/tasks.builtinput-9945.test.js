@@ -344,6 +344,51 @@ test('end to end: a wait-only correction with new input present never clears it,
   assert.ok(Date.parse(stored(c.id, c.n).builtAt) > Date.parse(c.markAt));
   assert.equal(stored(c.id, c.n).builtWaitingOn, 'person', 'the plain mark kept the wait');
   assert.equal(live(c.id, c.n), null);
+
+  /* Review 6: a builder whose WHOLE mark is the wait (no note, no file). Repeating that command is the same mark again:
+     with new input it is recorded and clears the row, with none it writes nothing. */
+  const bare = (input) => {
+    const p = projects.create({ name: 'Built input ' + Math.random().toString(36).slice(2), agents: ['rex', 'april'] });
+    const n = tasks.create(p.id, { sentence: 'Ship the thing', who: 'rex' }).number;
+    assert.equal(tasks.setBuilt(p.id, n, { by: 'rex', waitingOn: 'person' }).ok, true);
+    assert.equal(stored(p.id, n).builtNote, undefined, 'premise: the mark has no note');
+    pause(3);
+    if (input) tasks.say(p.id, n, 'please also cover the phone', { person: true });
+    pause(3);
+    return { id: p.id, n, markAt: stored(p.id, n).builtAt, rows: builtRows(p.id, n) };
+  };
+  const d = bare(true);
+  assert.ok(live(d.id, d.n), 'premise: the message lit it');
+  const whole = tasks.setBuilt(d.id, d.n, { by: 'rex', waitingOn: 'person' });
+  assert.equal(whole.sameAgain, true, 'a wait-only mark repeated by its builder was not recorded: ' + JSON.stringify({ changed: whole.changed, waitsOnly: whole.waitsOnly }));
+  assert.ok(Date.parse(stored(d.id, d.n).builtAt) > Date.parse(d.markAt), 'builtAt did not move');
+  assert.equal(builtRows(d.id, d.n), d.rows + 1);
+  assert.equal(stored(d.id, d.n).builtWaitingOn, 'person');
+  assert.equal(live(d.id, d.n), null, 'the repeated wait-only mark did not clear it');
+  const e = bare(false);
+  const idle = tasks.setBuilt(e.id, e.n, { by: 'rex', waitingOn: 'person' });
+  assert.equal(idle.changed, false, 'CONTROL: with no new input the repeated wait-only mark wrote something');
+  assert.equal(stored(e.id, e.n).builtAt, e.markAt, 'CONTROL: builtAt moved with no input');
+  assert.equal(builtRows(e.id, e.n), e.rows);
+  // (arm a above is the third case: a NOTED mark plus a repeated wait-only command stays lit and is not restamped.)
+});
+
+test('end to end: the same mark again with a commit keeps when and by whom the commit was recorded', () => {
+  const { id, n } = freshBuilt();
+  const commit = { sha: 'a'.repeat(40), repo: path.join(os.tmpdir(), 'aw-builtinput-repo'), onRemote: false };
+  assert.equal(tasks.setBuilt(id, n, { by: 'rex', note: 'first cut', commit }).ok, true);
+  const was = stored(id, n);
+  assert.ok(was.landedAt && was.landedCommit === commit.sha, 'premise: the commit was recorded: ' + JSON.stringify(was));
+  pause(3);
+  tasks.say(id, n, 'please also cover the phone', { person: true });
+  pause(3);
+  const re = tasks.setBuilt(id, n, { by: 'rex', note: 'first cut', commit });
+  assert.equal(re.sameAgain, true, 'premise: the same mark with the same commit is the same mark again');
+  const now = stored(id, n);
+  assert.ok(Date.parse(now.builtAt) > Date.parse(was.builtAt), 'CONTROL: the mark itself was restamped');
+  assert.equal(now.landedAt, was.landedAt, 'the same mark again gave an unchanged commit a new time');
+  assert.equal(now.landedBy, was.landedBy);
+  assert.equal(now.landedCommit, commit.sha);
 });
 
 test('end to end: the person sets, changes and clears the done-when checks after the mark; the builder\'s own change does not count', () => {
