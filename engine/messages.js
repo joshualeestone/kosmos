@@ -2874,6 +2874,9 @@ function personNamed(cleaned, roster, from, raw, personKeys) {
    woke no agent either. It claims nothing about the phone: whether a notice goes depends on the route, the person's
    settings and a cooldown, none of which this sees. No double quote: kosmos post reads the note out of the JSON with
    sed up to the first one. */
+/* kosmos#10149: the state of an answer to a check (`check: true` on an agent's room post): nothing was sent. Not one of
+   chat.DELIVERY's states on purpose, so no caller that reads a delivery can take it for one. */
+const CHECKED = 'checked';
 const PERSON_REACH = 'To reach them, use kosmos reply.';
 function personNote(word, wokeNone) {
   const w = printableName(String(word || '').slice(0, 40)) || 'the person';
@@ -2882,7 +2885,7 @@ function personNote(word, wokeNone) {
     : 'This post names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, check }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -3072,7 +3075,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
   const fileKey = fileOf(attachment, attachments);
   const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + '\u0000' + fileKey, stored);
-  if (operator !== true) {
+  /* kosmos#10149: a check sends nothing, so it is never answered as a repeat of a post that did go. */
+  if (operator !== true && check !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
     const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
@@ -3282,6 +3286,20 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const loopQuiet = loopPaused && !oneThrough;
   /* kosmos#8535 review 2: why a quiet post was quiet, taken now, for the note it is given back (roomloop.senderNote). */
   const quietCtx = loopQuiet ? require('./roomloop').quietWhy(projectId, from, askedAll, askedHere.length === 1 ? askedHere[0] : null) : null;
+  /* kosmos#10149: THE CHECK. An agent asks what this post would do before sending it: who it would wake, and the
+     sentence it would be given back (a name that is no member's, a colleague who is not on the project, the person named
+     in a room that does not reach them, an @-word two members share). Everything above only reads; nothing is typed,
+     recorded, charged to the room's budget or spent from a pause's allowance here, and nothing below runs. The answer
+     is as of now: a room paused or a member switched off between the check and the send changes who the send wakes,
+     and the send says so as it always has. `ambiguousNote` stays the last key, as on a sent post (the CLIs read it
+     anchored on the end). Never for the person's own post, which has its own route and no such notes. */
+  if (check === true && operator !== true) {
+    return { state: CHECKED, because: null, id: null, at, outcomes: null,
+      wouldWake: loopQuiet ? [] : askedHere.slice(),
+      others: recipients.filter((m) => m !== from && !offHere.has(m)).length,
+      ...(loopQuiet ? { paused: true } : {}),
+      ...(note4653 ? { ambiguousNote: note4653 } : {}) };
+  }
   /* #3564: the post is charged for the members it is sent to. kosmos#7246 slice 2 (round 3): an agent's post is charged
      only for the members it will wake (addressed, not switched off here, the project not paused, or kosmos#7461 a one-member
      post the pause lets through), as reachedCount
