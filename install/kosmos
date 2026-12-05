@@ -3617,9 +3617,9 @@ POST_BODY_MAX_BYTES=6291456   # #2909: the board's request-READ limit (server.js
 # Uses the caller's locals text/_orig/_trimmed/_keep by bash dynamic scope. $1 = posted|sent|kept,
 # $2 = the usage example named in the refusals.
 _read_piped_message() {
-  local _verb="$1" _usage="$2" _raw _rawn
+  local _verb="$1" _usage="$2" _empty="${3:-}" _raw _rawn   # _empty (kosmos#9937): a caller with no --stdin flag says it its own way
   if [ -t 0 ]; then
-    say "--stdin reads the message from a pipe or file, and nothing was piped in: $_usage"
+    say "${_empty:---stdin reads the message from a pipe or file, and nothing was piped in: $_usage}"
     exit 2
   fi
   # Read at most one byte past the board's limit, raw, into a private file: an accidental huge
@@ -3659,7 +3659,7 @@ _read_piped_message() {
   case "$text" in
     *[![:space:]]*) ;;
     *)
-      say "--stdin reads the message from a pipe or file, and nothing was piped in: $_usage"
+      say "${_empty:---stdin reads the message from a pipe or file, and nothing was piped in: $_usage}"
       exit 2
       ;;
   esac
@@ -6319,21 +6319,21 @@ cmd_claim() {
   fi
   # kosmos#9937: --say claims and announces in one step, so an agent never says it is taking a post before it knows
   # the claim is its own (two agents racing for one post each posted that they had it). The announcement is read from
-  # stdin (or from the words after the post id, as kosmos post takes either) before anything is claimed, and posted
+  # stdin (or from the words after --say, as kosmos post takes either) before anything is claimed, and posted
   # through kosmos post --stdin only once the claim is won.
   # Read through the reader kosmos post --stdin uses (a terminal on stdin, a message over 6 MB, control characters,
   # a cut pipe are all refused here, before the claim), so a won claim is not left with nothing said because the post
   # then refused the text. The words form drops control characters the same way.
-  local _saytext="" text=""
+  local _saytext="" text="" _orig _trimmed _keep   # the reader's working names, as its other callers keep them
   if [ "$saying" = 1 ] && [ "${#words[@]}" -gt 2 ]; then
     _saytext="$(printf '%s' "${words[*]:2}" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177')" || _saytext=""
   elif [ "$saying" = 1 ]; then
-    _read_piped_message claimed "kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after the post id)."
+    _read_piped_message claimed "kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after --say)." "--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after --say)."
     _saytext="$text"
   fi
   if [ "$saying" = 1 ]; then
     case "$_saytext" in *[![:space:]]*) ;; *)
-      say "--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after the post id)."
+      say "--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after --say)."
       exit 2 ;;
     esac
   fi

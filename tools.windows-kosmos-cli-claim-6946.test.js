@@ -234,3 +234,18 @@ test('kosmos#9937 round 2: words before --say past the post id are refused, as f
     assert.equal(r.calls.length, 0, argv.join(' '));
   }
 });
+
+test('kosmos#9937 round 4: nothing on stdin, or a PowerShell pipe, is refused in the claim\'s own words (no --stdin flag named)', async () => {
+  const blank = await run(['claim', 'p', 'm3', '--say'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(' \n'));
+  assert.equal(blank.code, 2);
+  assert.match(blank.err, /none was given, so nothing was claimed: .*\(or as the words after --say\)\./);
+  assert.doesNotMatch(blank.err, /--stdin/);
+  // a PowerShell pipe, the way the wrapper marks it (its arguments in a file, the pipe flag after)
+  const err = []; const calls = [];
+  const code = await cli.main([cli.ARGV_FILE_FLAG, 'x', '--kosmos-ps-pipeline'], { env: { KOSMOS_AGENT_TOKEN: AGENT }, hook: hookStub, out: () => {}, err: (s) => err.push(s),
+    readFile: () => JSON.stringify(['claim', 'p', 'm3', '--say']), readStdin: stdinOf(SAID), fetch: async (u) => { calls.push(u); return { status: 200, text: async () => '{}' }; } });
+  assert.equal(code, 2, err.join('\n'));
+  assert.equal(calls.length, 0);
+  assert.match(err.join('\n'), /^Nothing was claimed: text piped into kosmos in PowerShell does not reach it\. --say posts what you will say/);
+  assert.doesNotMatch(err.join('\n'), /--stdin/);
+});

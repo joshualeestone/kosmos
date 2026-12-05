@@ -67,3 +67,11 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 3 | Sonnet | WARNING: on the Mac, exit 1 includes a reply cut after the retry (the post may be in the room), and its arm said to say it again | FIXED: one look-first line for any failed post after a won claim, both CLIs and the guide; tests and mutants red |
 | 3 | Sonnet | NIT: --say on an already-held claim posts again | NO CHANGE: the agent asked to say it; the guide says rerun only after a timeout |
 | 3 | Sonnet | NIT: --say "" is a word, not stdin | NO CHANGE: refused before the claim, as intended |
+| 4 | Opus | WARNING: two refusals said "the words after the post id"; it is the words after --say | FIXED, both CLIs |
+| 4 | Opus | WARNING: nothing on stdin (and a PowerShell pipe) was refused in kosmos post's words, naming a --stdin flag claim does not have | FIXED: the shared readers take an optional refusal sentence (unchanged for every other caller); claim gives its own. Tests both CLIs; mutants red. Every CLI test that pipes a message or touches claim: 792 files' tests, 783 pass; the one red was #3628 on my test's exit-code check, fixed |
+| 4 | Opus | NIT: exit 2 from the post gets "may or may not be in the room" | NO CHANGE: one look-first line for every failure is the round-3 decision; it is never wrong, only cautious |
+| 4 | Opus | NIT: a leading BOM in the words form differs across CLIs | NOT HERE: kosmos post's readers |
+| 4 | Opus | NIT: the reader's working names leak as globals | FIXED: declared local |
+| 4 | Opus | NIT: the Nothing-was-posted suffix untested on timeout and unreachable | DUPLICATE of round 1 |
+| 4 | Opus | NIT: the guide's stdin form does not work on PowerShell | NO CHANGE: the same line names the words form |
+| 4 | Opus | NIT: the working rules do not name --say | NO CHANGE: the plan's weakest premise, recorded |

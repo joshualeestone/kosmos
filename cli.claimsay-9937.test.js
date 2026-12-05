@@ -62,8 +62,9 @@ function claim(port, args, input) {
     child.on('error', reject);
     child.on('close', (code, signal) => {
       clearTimeout(kill);
-      if (code === null) { reject(new Error('the CLI gave no exit code (' + signal + '). ' + stderr)); return; }
-      resolve({ code, stdout, stderr });
+      const got = { code, stdout, stderr };
+      if (typeof got.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '). ' + stderr)); return; }
+      resolve(got);
     });
     child.stdin.end(input == null ? '' : input);
   });
@@ -113,7 +114,8 @@ test('kosmos#9937: --say with nothing to say claims nothing and sends nothing', 
       const out = await claim(port, ['payroll', 'm3', '--say', ...extra], input);
       assert.equal(out.code, 2, JSON.stringify(input));
       // the words form says so itself; stdin goes through kosmos post's own reader, which names --say in its usage
-      assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed|nothing was piped in: kosmos claim <project-id> <post-id> --say/);
+      assert.match(out.stdout + out.stderr, /none was given, so nothing was claimed: .*\(or as the words after --say\)\./);
+      assert.doesNotMatch(out.stdout + out.stderr, /--stdin/);
     }
     assert.equal(seen.length, 0);
   }));
