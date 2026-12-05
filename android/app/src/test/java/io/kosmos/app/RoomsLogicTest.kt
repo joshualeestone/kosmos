@@ -283,9 +283,9 @@ class RoomsLogicTest {
         assertEquals("You. @cleo kick it off please. Dana has not answered here yet.", Rooms.spoken(waiting, "You", null))
     }
 
-    @Test fun aBlankPostReadAloudSaysNothingRatherThanThrowing() {
+    @Test fun aBlankPostReadAloudNeverThrows() {
         val blank = rows[1].copy(text = "", unanswered = emptyList())
-        assertEquals("", Rooms.spoken(blank, "", null))
+        assertEquals("no name, no words: it still says where to see it", Rooms.moreOnBoard, Rooms.spoken(blank, "", null))
     }
 
     @Test fun aPostWithNoWordsSaysWhereToSeeIt() {
