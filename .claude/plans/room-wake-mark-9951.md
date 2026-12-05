@@ -23,6 +23,6 @@ The pause is in memory on the board (a restart forgets it), so the strip is as t
 the same contract as the sender note and the agents' view.
 
 ## Verification
-- server.room-wake-mark-9951.test.js (3 tests) green; red against the unchanged server (control).
+- server.room-wake-mark-9951.test.js (4 tests) green; red against the unchanged server (control).
 - Related: server.room-held-5800, server.room-paused-8769, cli.room-busy-8769, server.roomnotice-7153,
   server.projects, engine/messages.roomhold-4624, engine/messages: 437/437.
