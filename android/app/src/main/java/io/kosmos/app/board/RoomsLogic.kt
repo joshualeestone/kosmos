@@ -1,0 +1,622 @@
+package io.kosmos.app.board
+
+/**
+ * kosmos#8046 rooms: the Projects list and one project's room, read natively. Ported from ios/Kosmos/BoardRoom.swift
+ * (parseProjects, projectWord, sortProjects, roomRequest, parseRoom, mergeRoom, refreshRoom, foldRefusals,
+ * roomPostRequest, roomPostResult), so both phones read the board the same way. Pure: bodies arrive already parsed
+ * (BoardHttp), times are epoch milliseconds (Agents.isoDate).
+ */
+object Rooms {
+
+    // MARK: requests to the Mac
+
+    /** The board's project id: lower-case letters, digits, - and _ (engine/projects.js idFor), at most 80. */
+    fun isProjectId(s: String): Boolean =
+        s.isNotEmpty() && s.length <= 80 && s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
+
+    /**
+     * A request to the Mac with its gate session, as Agents.statusRequest builds one (the same three headers; a test
+     * holds the two together). null with no session to send.
+     */
+    private fun macRequest(mac: String, method: String, path: String, cookie: String?, body: Map<String, Any>? = null): BoardRequest? {
+        val value = cookie?.takeIf { Board.isCookieToken(it) } ?: return null
+        return BoardRequest(
+            method, mac.trimEnd('/') + "/" + path, body = body,
+            headers = mapOf(
+                "Accept" to "application/json",
+                Agents.fetchSiteHeader to "same-origin",
+                "Cookie" to "${Board.macCookieName}=$value",
+            ),
+        )
+    }
+
+    fun projectsRequest(mac: String, cookie: String?): BoardRequest? = macRequest(mac, "GET", "api/projects", cookie)
+
+    /** The iPhone's page (ProjectsView.pageSize). */
+    const val pageSize = 50
+
+    /**
+     * The newest page of the room's live part (no cursor), or the page before a cursor the Mac gave; the phone only
+     * echoes the cursor. archive=0, as the board's own read.
+     */
+    fun roomRequest(mac: String, project: String, cookie: String?, cursor: String? = null): BoardRequest? {
+        if (!isProjectId(project)) return null
+        val query = "n=$pageSize&archive=0" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+        return macRequest(mac, "GET", "api/project/$project/room?$query", cookie)
+    }
+
+    /** The board box's limit (its maxlength), in UTF-16 units as the browser's maxlength and Kotlin's length count. */
+    const val postMax = 10_000
+
+    /** POST the person's words to the room (the board's pjPostSend). null when there is nothing to send or too much. */
+    fun postRequest(mac: String, project: String, text: String, cookie: String?): BoardRequest? {
+        val said = text.trim()
+        if (!isProjectId(project) || said.isEmpty() || said.length > postMax) return null
+        return macRequest(mac, "POST", "api/project/$project/room", cookie, mapOf("text" to said))
+    }
+
+    /** The room read to its newest post (the iPhone's markSeen, the board's pjMarkSeen): clears its unread count. */
+    fun seenRequest(mac: String, project: String, cookie: String?): BoardRequest? {
+        if (!isProjectId(project)) return null
+        return macRequest(mac, "POST", "api/project/$project/seen", cookie)
+    }
+
+    /**
+     * Whether a read that landed calls for telling the Mac the room is seen: the first one in this visit, and then
+     * whenever the newest row changed (by id, not count: a re-read replacing 50 rows with 50 newer ones is still new).
+     */
+    fun shouldMarkSeen(state: RoomState, lastSeen: String?, seenOnce: Boolean): Boolean {
+        val rows = state.rows ?: return false
+        if (state.failed || state.ended || state.unauthorizedSince != null) return false
+        return !seenOnce || rows.lastOrNull()?.id != lastSeen
+    }
+
+    // MARK: the Projects list (GET /api/projects)
+
+    data class Project(
+        val id: String,
+        val name: String,
+        val description: String = "",
+        /** The Mac's count; null when it is not known ("unknown is not zero"). */
+        val unread: Int? = null,
+        val parent: String? = null,
+        val archived: Boolean = false,
+        val paused: Boolean = false,
+        val createdAt: Long? = null,
+        val needsYou: Int = 0,
+        val needsYouQuestions: Int = 0,
+        val heldForYou: Int = 0,
+        val needsYouHeld: Int = 0,
+        val builtWaiting: Int = 0,
+        val working: Int = 0,
+        val restarting: Int = 0,
+        /** On Mentions only or Muted: its bubble is grey. */
+        val quiet: Boolean = false,
+        /** Session name to shown name, for the room's senders. */
+        val members: Map<String, String> = emptyMap(),
+    )
+
+    data class ProjectList(val projects: List<Project>, val agentsUnreadable: Boolean)
+
+    private fun int(v: Any?): Int? = (v as? Number)?.let { n ->
+        val whole = if (n is Double || n is Float) n.toDouble().takeIf { it % 1.0 == 0.0 }?.toLong() else n.toLong()
+        whole?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()   // out of range: unread, never wrapped round
+    }
+    private fun text(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
+
+    /** `{projects:[...], agentsUnreadable}`. A row with no valid id or no name is dropped. null: not the list. */
+    fun parseProjects(body: Map<String, Any?>?): ProjectList? {
+        val raw = body?.get("projects") as? List<*> ?: return null
+        val rows = raw.mapNotNull { r ->
+            val p = r as? Map<*, *> ?: return@mapNotNull null
+            val id = (p["id"] as? String)?.takeIf { isProjectId(it) } ?: return@mapNotNull null
+            val name = text(p["name"]) ?: return@mapNotNull null
+            val s = p["summary"] as? Map<*, *> ?: emptyMap<String, Any?>()
+            val members = (p["agents"] as? List<*>).orEmpty().mapNotNull { a ->
+                val m = a as? Map<*, *> ?: return@mapNotNull null
+                val session = text(m["sessionName"]) ?: return@mapNotNull null
+                session to (text(m["name"]) ?: session)
+            }.toMap()
+            val notify = p["notify"] as? String
+            Project(
+                id = id, name = name, description = p["description"] as? String ?: "",
+                unread = int(p["unread"]), parent = text(p["parent"]),
+                archived = p["archived"] == true, paused = p["paused"] == true,
+                createdAt = Agents.isoDate(p["createdAt"] as? String),
+                needsYou = int(s["needsYou"]) ?: 0, needsYouQuestions = int(s["needsYouQuestions"]) ?: 0,
+                heldForYou = int(s["heldForYou"]) ?: 0, needsYouHeld = int(s["needsYouHeld"]) ?: 0,
+                builtWaiting = int(s["builtWaiting"]) ?: 0, working = int(s["working"]) ?: 0,
+                restarting = int(s["restarting"]) ?: 0,
+                quiet = notify == "mentions" || notify == "muted", members = members,
+            )
+        }
+        // An id given twice is one row: its last reading, at the first one's place.
+        return ProjectList(rows.associateBy { it.id }.values.toList(), body["agentsUnreadable"] == true)
+    }
+
+    enum class Word(val text: String) {
+        QUESTION("Question"), QUESTION_HELD("Question held"), ISSUE("Issue"), PAUSED("Paused"),
+        WORKING("Working"), RESTARTING("Restarting"), BUILT_WAITING("Built but waiting"),
+    }
+
+    /** The board's one status word (pjPillOf), in its order; none when nothing is running or the agents were unreadable. */
+    fun word(p: Project, agentsUnreadable: Boolean): Word? {
+        val ok = !agentsUnreadable
+        if (ok && p.needsYou > 0 && p.needsYouQuestions == p.needsYou && p.needsYouHeld == p.needsYou && p.heldForYou == 0) return Word.QUESTION_HELD
+        if (ok && p.needsYou > 0 && p.needsYouQuestions == p.needsYou) return Word.QUESTION
+        if (ok && p.needsYou > 0) return Word.ISSUE
+        if (p.heldForYou > 0) return Word.QUESTION
+        if (p.paused && !p.archived) return Word.PAUSED
+        if (ok && p.working > 0) return Word.WORKING
+        if (ok && p.restarting > 0) return Word.RESTARTING
+        if (p.builtWaiting > 0) return Word.BUILT_WAITING
+        return null
+    }
+
+    /** The unread bubble (the board's unreadBadge): none at 0 or unknown, "99+" past 99. */
+    fun unreadBubble(n: Int?): String? = if (n == null || n <= 0) null else if (n > 99) "99+" else n.toString()
+
+    /**
+     * Newest first (the iPhone's default sort): by creation, an undated project after every dated one, ties and undated
+     * ones in the Mac's order. Never by last update: a list that reorders itself reads as the app losing a project.
+     */
+    fun newestFirst(list: List<Project>): List<Project> =
+        list.withIndex().sortedWith { x, y ->
+            val a = x.value.createdAt
+            val b = y.value.createdAt
+            when {
+                a == null && b == null -> x.index.compareTo(y.index)
+                a == null -> 1
+                b == null -> -1
+                a == b -> x.index.compareTo(y.index)
+                else -> b.compareTo(a)
+            }
+        }.map { it.value }
+
+    /** The list as drawn: the open projects, newest first, then the archived ones in a section of their own. */
+    data class Shown(val open: List<Project>, val archived: List<Project>)
+
+    fun shown(list: ProjectList): Shown {
+        val sorted = newestFirst(list.projects)
+        return Shown(sorted.filter { !it.archived }, sorted.filter { it.archived })
+    }
+
+    // MARK: one room (GET /api/project/<id>/room)
+
+    enum class Kind { POST, KOSMOS, EXTERNAL }
+
+    data class Refusal(val key: String?, val who: String?, val doing: String?, val because: String?, val addable: Boolean)
+
+    data class Row(
+        val id: String,
+        val at: Long?,
+        val kind: Kind,
+        /** An agent's session name; null for the person's own post and Kosmos's lines. */
+        val from: String?,
+        val byPerson: Boolean,
+        val text: String,
+        val externalAgent: Boolean = false,
+        /** An outside row shown while this computer waited to be let in: it may not be from anyone in the project. */
+        val unverified: Boolean = false,
+        /** Agents this post addressed that have not answered here yet, names shown. */
+        val unanswered: List<String> = emptyList(),
+        val refusal: Refusal? = null,
+    ) {
+        /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
+        val sender: String get() = when (kind) {
+            Kind.KOSMOS -> "kosmos|$id"
+            Kind.EXTERNAL -> "external|" + (from ?: "")
+            Kind.POST -> if (byPerson) "person" else "agent|" + (from ?: "")
+        }
+    }
+
+    data class Page(
+        val rows: List<Row>,
+        val olderCount: Int,
+        /** The Mac's cursor for the page before this one; null at the start of the room. */
+        val olderCursor: String?,
+        val held: Boolean,
+        /** When the hold should lift on its own (held.until); null when the Mac did not say. */
+        val heldUntil: Long? = null,
+        /** The route's whole-room `unanswered`, names shown; null when the Mac did not send it. */
+        val silent: Map<String, List<String>>? = null,
+    )
+
+    const val unverifiedLine = "Arrived while this computer was waiting to be let in, so it may not be from anyone in this project."
+    const val valveFallback = "This conversation went back and forth for a while without landing, so Kosmos stopped it and asked everyone to bring you in."
+
+    /** BoardLogic.swift sentence: trimmed, first letter upper case, a full stop unless it ends in one of . ! ? */
+    fun sentence(s: String?): String {
+        val said = s.orEmpty().trim()
+        if (said.isEmpty()) return ""
+        return said.replaceFirstChar { it.uppercaseChar() } + (if (said.last() in ".!?") "" else ".")
+    }
+
+    fun refusedLine(names: List<String>, doing: String?, because: String?): String {
+        val who = when (names.size) {
+            0 -> "An agent"
+            1 -> names[0]
+            else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+        }
+        val reason = sentence(because?.takeIf { it.isNotBlank() } ?: "no reason was recorded")
+        if (names.size > 1) return "$who tried to post here and Kosmos stopped them: $reason"
+        return "$who tried to ${doing ?: "post"} here and Kosmos stopped it: $reason"
+    }
+
+    /**
+     * One page of the room route. [names]: session name to shown name (the project's members). A kind this build does
+     * not know is left out, never drawn as something it is not. null: not a room.
+     */
+    fun parseRoom(body: Map<String, Any?>?, names: Map<String, String> = emptyMap()): Page? {
+        val raw = body?.get("rows") as? List<*> ?: return null
+        val silentRaw = body["unanswered"] as? Map<*, *>
+        fun shown(s: String) = names[s] ?: s
+        fun silentFor(id: String): List<String> = (silentRaw?.get(id) as? List<*>).orEmpty().mapNotNull { (it as? String)?.let(::shown) }
+        val rows = mutableListOf<Row>()
+        raw.forEach { r ->
+            val row = r as? Map<*, *> ?: return@forEach
+            val atRaw = row["at"] as? String
+            val at = Agents.isoDate(atRaw)
+            // A Kosmos line carries no id: the Mac's `key` (its place in the room) is its identity, so a re-read page
+            // merges onto it. An older Mac with no keys falls back to the line's own time, kind and words (a refusal's
+            // agent and reason, so two refused at one instant stay two), which stay
+            // the same from one read to the next (the iPhone's fallback is its place on the page, which shifts with
+            // every new post and shows the line twice).
+            val fallbackId = "k|" + ((row["key"] as? String)
+                ?: "${atRaw ?: ""}|${row["kind"] as? String ?: ""}|${listOf("text", "from", "because").joinToString("\u0000") { (row[it] as? String).orEmpty() }}")
+            when (row["kind"]) {
+                "post" -> {
+                    val id = row["id"] as? String ?: return@forEach
+                    val words = row["text"] as? String ?: return@forEach
+                    val byPerson = row["operator"] == true
+                    rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id))
+                }
+                "external" -> {
+                    val words = row["text"] as? String ?: return@forEach
+                    rows += Row(
+                        row["id"] as? String ?: fallbackId, at, Kind.EXTERNAL, row["from"] as? String, false, words,
+                        externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true,
+                    )
+                }
+                "note" -> {
+                    val words = text(row["text"]) ?: return@forEach
+                    rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words)
+                }
+                "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback)
+                "refused" -> {
+                    val key = row["from"] as? String
+                    val who = key?.let(::shown)
+                    val because = row["because"] as? String
+                    val doing = text(row["doing"])
+                    rows += Row(
+                        "r|$fallbackId", at, Kind.KOSMOS, null, false,
+                        refusedLine(listOfNotNull(who), doing, because),
+                        refusal = Refusal(key, who, doing, because, row["addable"] == true),
+                    )
+                }
+                else -> Unit
+            }
+        }
+        val silent = silentRaw?.entries?.mapNotNull { (k, v) ->
+            val id = k as? String ?: return@mapNotNull null
+            id to (v as? List<*>).orEmpty().mapNotNull { (it as? String)?.let(::shown) }
+        }?.toMap()
+        return Page(
+            rows = distinctById(rows),
+            olderCount = maxOf(0, int(body["olderCount"]) ?: 0),
+            olderCursor = text(body["olderCursor"]),
+            held = body["held"] is Map<*, *>,
+            heldUntil = Agents.isoDate((body["held"] as? Map<*, *>)?.get("until") as? String),
+            silent = silent,
+        )
+    }
+
+    /**
+     * One row per id, in the page's order: at its first place, taking its last reading. The lists key their rows by id, so an id given
+     * twice on one page would crash the list.
+     */
+    fun distinctById(rows: List<Row>): List<Row> = rows.associateBy { it.id }.values.toList()
+
+    /**
+     * Rows seen before are replaced by their newer reading, new ones added, all in the Mac's time order: a row with no
+     * time takes the time of the row before it, and ties keep their order. A post written after a page was read can be
+     * dated inside it, so merging by row, not appending, is what keeps it.
+     */
+    fun merge(shown: List<Row>, page: List<Row>): List<Row> {
+        val byId = LinkedHashMap<String, Row>()
+        for (r in shown + page) byId[r.id] = r
+        var carried = Long.MIN_VALUE
+        return byId.values.mapIndexed { i, r ->
+            r.at?.let { carried = it }
+            Triple(carried, i, r)
+        }.sortedWith(compareBy<Triple<Long, Int, Row>>({ it.first }, { it.second })).map { it.third }
+    }
+
+    /** Each post's silence line from a whole-room map; rows are left as they are when the Mac sent none. */
+    fun withSilence(rows: List<Row>, silent: Map<String, List<String>>?): List<Row> {
+        silent ?: return rows
+        return rows.map { if (it.kind == Kind.POST) it.copy(unanswered = silent[it.id].orEmpty()) else it }
+    }
+
+    data class Older(val count: Int, val cursor: String?)
+
+    /**
+     * The newest page re-read onto rows already shown. Overlapping: merged, the older cursor kept. Sharing no row while
+     * the Mac says older rows exist: more than a page arrived meanwhile, so merging would hide a gap no cursor reaches;
+     * the page replaces what was shown and its own cursor takes over.
+     */
+    fun refresh(shown: List<Row>?, older: Older?, page: Page): Pair<List<Row>, Older> {
+        if (shown == null || older == null) return page.rows to Older(page.olderCount, page.olderCursor)
+        val ids = shown.map { it.id }.toSet()
+        // page.rows not empty: a newest page with nothing this build draws (a newer Mac's kinds) is no gap, and replacing
+        // with it would clear the room on every read (the iPhone's refreshRoom lacks this guard).
+        if (page.olderCount > 0 && shown.isNotEmpty() && page.rows.isNotEmpty() && page.rows.none { it.id in ids }) {
+            return page.rows to Older(page.olderCount, page.olderCursor)
+        }
+        return withSilence(merge(shown, page.rows), page.silent) to older
+    }
+
+    /** An earlier page (read with [Older.cursor]) added above what is shown. */
+    fun addOlder(shown: List<Row>, page: Page): Pair<List<Row>, Older> =
+        merge(page.rows, shown) to Older(page.olderCount, page.olderCursor)
+
+    /**
+     * Consecutive refusals for the same reason fold into one line naming every agent once (the board's pjFoldRoomRows):
+     * never one that says what was tried or carries an Add, and only when two or more agents are in the run. The line
+     * takes the run's first id and its last time. Run on the merged rows, so a run split across pages is one.
+     */
+    fun foldRefusals(rows: List<Row>): List<Row> {
+        fun foldable(r: Row): Refusal? = r.refusal?.takeIf { !it.addable && it.doing == null }
+        val out = mutableListOf<Row>()
+        var i = 0
+        while (i < rows.size) {
+            val first = foldable(rows[i])
+            if (first == null) { out += rows[i]; i++; continue }
+            val keys = mutableListOf<String>()
+            val names = mutableListOf<String>()
+            var j = i
+            while (j < rows.size) {
+                val f = foldable(rows[j]) ?: break
+                if ((f.because ?: "") != (first.because ?: "")) break
+                val k = f.key ?: f.who ?: ""
+                if (k !in keys) { keys += k; names += f.who ?: k }
+                j++
+            }
+            if (keys.size > 1) {
+                out += rows[i].copy(at = rows[j - 1].at, text = refusedLine(names, null, first.because), refusal = first)
+            } else {
+                out += rows.subList(i, j)
+            }
+            i = j
+        }
+        return out
+    }
+
+    /** Who a row is from, as the room shows it: "You", an agent's shown name, an outside sender, or Kosmos. */
+    fun senderName(r: Row, names: Map<String, String>): String = when (r.kind) {
+        Kind.KOSMOS -> "Kosmos"
+        Kind.EXTERNAL -> r.from?.takeIf { it.isNotEmpty() } ?: "Someone outside"
+        Kind.POST -> if (r.byPerson) "You" else r.from?.let { names[it] ?: it } ?: "Kosmos"
+    }
+
+    /** Whether a row starts a new run (its sender differs from the row above), so its sender's name is drawn. */
+    fun startsRun(rows: List<Row>, i: Int): Boolean = i == 0 || rows[i - 1].sender != rows[i].sender
+
+    /**
+     * The board's own Projects page on [mac], over the tabs, for what this screen does not do (making a project, Reopen,
+     * reactions, the archive): one project's room when [project] is given (the iPhone's openBoardPage), else the list.
+     */
+    fun boardPage(mac: String, coordinatorHost: String, project: String? = null): String? {
+        val origin = Agents.macOrigin(mac, coordinatorHost) ?: return null
+        if (project == null) return "$origin?tab=projects"
+        return if (isProjectId(project)) "$origin?tab=projects&project=$project" else null
+    }
+
+    /** A post with no words of its own (an attachment, a preview this build does not draw yet) says where to see it. */
+    const val moreOnBoard = "This message has more than words. Open the room on the board page to see it."
+
+    /** The words a row shows: its own, or [moreOnBoard] for a post that has none. */
+    fun shownText(r: Row): String = r.text.ifBlank { moreOnBoard }
+
+    /** What a post says read aloud: who, the words, and the lines under it, as one sentence for the whole row. */
+    fun spoken(r: Row, name: String, time: String?): String = listOfNotNull(
+        name + if (r.kind == Kind.EXTERNAL) (if (r.externalAgent) ", external agent" else ", external") else "",
+        shownText(r),
+        unverifiedLine.takeIf { r.unverified },
+        silenceLine(r),
+        time,
+    ).filter { it.isNotBlank() }.reduceOrNull { said, next -> said + (if (said.trimEnd().last() in ".!?") " " else ". ") + next }
+        .orEmpty()   // a blank row from the Mac says nothing rather than throwing in composition
+
+    /** The iPhone's line under a post (RoomBubble): one sentence per name, as given. */
+    fun silenceLine(r: Row): String? =
+        if (r.unanswered.isEmpty()) null else r.unanswered.joinToString(" ") { "$it has not answered here yet." }
+
+    /** An empty room, in the iPhone's words. */
+    const val emptyRoom = "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request."
+
+    /** The box's placeholder, as the iPhone's. */
+    fun placeholder(projectName: String) = "Message $projectName"
+
+    // MARK: what the screens decide with (the read loops' steps)
+
+    const val pollEveryMs = 5_000L   // the iPhone's room re-reads every 5 s, as the board page's poll
+    const val listUnreadable = "We cannot read your projects right now."
+    const val listUnreadableWhy = "This is not saying you have none, it is saying we cannot see them."
+    const val roomUnreadable = "We cannot read this room right now. What is shown may be behind."
+    /** A room never read, whose first read failed: nothing is shown, so nothing is "behind"; the next read tries again. */
+    const val roomFirstUnreadable = "We cannot read this room right now. Trying again."
+    const val olderFailed = "We could not load earlier messages. Try again"
+
+    /** The iPhone's heldNotice (the board's own words), with when the hold lifts on its own when the Mac said. */
+    fun heldNotice(until: Long?, time: (Long) -> String): String =
+        "This room has reached its limit for agent posts, because it kept going back and forth without a result. " +
+            "Your agents' posts will most likely not go through until you post something yourself or reopen the room." +
+            (until?.let { " Otherwise it should lift on its own by " + time(it) + "." } ?: "") +
+            " An agent whose post was held can still send one summary to wrap things up."
+
+    /**
+     * The Projects list for one Mac. [list] stays as last read while later reads fail (with [failures] counted, so the
+     * screen can say it is behind); [ended]: the Mac's session ended (the board page, with its sign-in, is shown instead).
+     */
+    data class ListState(
+        val mac: String? = null,
+        val list: ProjectList? = null,
+        val failures: Int = 0,
+        val ended: Boolean = false,
+        /** The session ended under a list that was shown: the board page under it is reloaded fresh (Agents' hand-back). */
+        val handBack: Boolean = false,
+        /** When 401s began under a shown list: a gap shorter than [Agents.unauthorizedGraceMs] is not the session's end. */
+        val unauthorizedSince: Long? = null,
+        /** A list was read in this run (Agents' listedThisRun): only such a list has the 401 grace. */
+        val listedThisRun: Boolean = false,
+    )
+
+    /**
+     * A run of the list's read loop begins (the tab up, the app back in front): a list read before it, perhaps before
+     * the app went away long enough for the session to lapse, earns no grace (Agents' Feed.start).
+     */
+    fun listRunStarts(state: ListState): ListState = state.copy(listedThisRun = false, unauthorizedSince = null)
+
+    /** One /api/projects answer for [mac] ([reply] null: no session to send, read as a 401). Another Mac starts fresh. */
+    fun listAfterRead(state: ListState, mac: String, reply: BoardReply?, now: Long): ListState {
+        val base = if (state.mac == mac) state else ListState(mac = mac)
+        val status = reply?.status ?: 401
+        if (Agents.sessionEnded(status, reply?.contentType)) {
+            // The Agents list's rule (Agents.read): 401s under a list already read end the session only after 15 s of
+            // them; the gate's sign-in page, or a 401 before any list, ends it at once.
+            if (status == 401 && base.list != null && !base.ended && base.listedThisRun) {
+                val since = base.unauthorizedSince ?: now
+                if (now - since < Agents.unauthorizedGraceMs) return base.copy(unauthorizedSince = since)
+            }
+            return base.copy(list = null, ended = true, unauthorizedSince = null,
+                handBack = base.handBack || (base.list != null && !base.ended))
+        }
+        val parsed = if (status in 200..299) parseProjects(reply?.body) else null
+        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false, unauthorizedSince = null, listedThisRun = true)
+        else base.copy(failures = base.failures + 1)
+    }
+
+    /** The list is drawn once a Mac has answered with one and its session has not ended since. */
+    fun listShown(state: ListState): Boolean = state.list != null && !state.ended
+
+    /** Whether to say the list shown is behind: several reads in a row have missed. */
+    fun listBehind(state: ListState): Boolean = state.failures >= Agents.failuresBeforeNotAnswering
+
+    data class RoomState(
+        val project: String,
+        val rows: List<Row>? = null,
+        val older: Older? = null,
+        val held: Boolean = false,
+        val heldUntil: Long? = null,
+        /** The newest read could not be read (what is shown may be behind). */
+        val failed: Boolean = false,
+        val loadingOlder: Boolean = false,
+        val olderFailed: Boolean = false,
+        val ended: Boolean = false,
+        /** The number of the newest read applied, so a slower, older read never puts back what a newer one took out. */
+        val landed: Int = 0,
+        /** When 401s began under a read room (the list's grace, so a moment's gap never closes the room). */
+        val unauthorizedSince: Long? = null,
+    )
+
+    /** Read number [read] of the newest page, answered. */
+    fun roomAfterRead(state: RoomState, read: Int, reply: BoardReply?, names: Map<String, String>, now: Long): RoomState {
+        if (read < state.landed) return state
+        val status = reply?.status ?: 401
+        if (Agents.sessionEnded(status, reply?.contentType)) {
+            // The list's grace for 401s, from the room's first read too: the list may still be up inside its own grace,
+            // and a room that closed the moment it opened would say nothing about why.
+            if (status == 401) {
+                val since = state.unauthorizedSince ?: now
+                if (now - since < Agents.unauthorizedGraceMs) return state.copy(unauthorizedSince = since, landed = read)
+            }
+            return state.copy(ended = true, landed = read, unauthorizedSince = null)
+        }
+        val page = if (status in 200..299) parseRoom(reply?.body, names) else null
+        page ?: return state.copy(failed = true, landed = read)
+        val (rows, older) = refresh(state.rows, state.older, page)
+        // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
+        val olderFailed = state.olderFailed && older.cursor == state.older?.cursor
+        return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false,
+            landed = read, unauthorizedSince = null, olderFailed = olderFailed)
+    }
+
+    /** Whether there is an earlier page to read now. */
+    fun canLoadOlder(state: RoomState): Boolean = state.older?.cursor != null && !state.loadingOlder
+
+    /** The earlier page read with [cursor], answered. Dropped when a re-read replaced the room meanwhile (its cursor moved). */
+    fun olderAfterRead(state: RoomState, cursor: String, reply: BoardReply?, names: Map<String, String>): RoomState {
+        if (state.older?.cursor != cursor || state.rows == null) return state.copy(loadingOlder = false)
+        val page = if (reply != null && reply.status in 200..299) parseRoom(reply.body, names) else null
+        page ?: return state.copy(loadingOlder = false, olderFailed = true)
+        val (rows, older) = addOlder(state.rows, page)
+        return state.copy(rows = rows, older = older, loadingOlder = false, olderFailed = false)
+    }
+
+    /** The rows as drawn: refusals folded after every page is merged (a run split across pages is one line). */
+    fun drawn(state: RoomState): List<Row> = foldRefusals(state.rows.orEmpty())
+
+    // MARK: posting (the board's pjPostSend)
+
+    sealed class PostResult {
+        /** Kept. [note]: the Mac's sentence when an @word named two agents. */
+        data class Posted(val note: String?) : PostResult()
+        /** Not kept: the Mac's own sentence. The words go back in the box. */
+        data class Refused(val why: String) : PostResult()
+        /** It may have gone: no answer, or a server error with no sentence of its own. Never said to have failed. */
+        object Unsure : PostResult()
+    }
+
+    const val tooLong = "That is longer than a post can be (10,000 characters). Shorten it and post again."
+    const val unsureLine = "We could not tell whether that was posted. Check the room before posting it again."
+
+    /**
+     * The box's text once words given back ([returned]) are taken: the words themselves into an empty box; the box as it
+     * is when it already holds them (the draft carried them while the room was closed, so they are taken and never come
+     * back a second time); null while it holds other words (they wait).
+     */
+    fun takeReturnedInto(returned: String, text: String): String? = when {
+        text.isBlank() -> returned
+        flat(text) == flat(returned) -> text
+        else -> null
+    }
+
+    /** Words compared as the board compares them: runs of whitespace as one space, trimmed (the iPhone's flatText). */
+    fun flat(s: String): String = s.trim().replace(Regex("(?U)\\s+"), " ")   // (?U): Unicode spaces too, as Swift's
+
+    /**
+     * A post that could not be told, found in the room after all (the iPhone's settledPosts, for one post): the person's
+     * own post with the same words, not among the ones they had before it ([before]), and not older than the newest row
+     * then ([after]).
+     */
+    fun settled(words: String, before: Set<String>, after: Long?, rows: List<Row>): Boolean = rows.any {
+        it.byPerson && it.kind == Kind.POST && flat(it.text) == flat(words) && it.id !in before &&
+            (after == null || it.at == null || it.at > after)
+    }
+
+    /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
+    fun postResult(status: Int, body: Map<String, Any?>?): PostResult {
+        if (status == 0) return PostResult.Unsure
+        val error = text(body?.get("error"))
+        val d = body?.get("delivery") as? Map<*, *>
+        val state = d?.get("state") as? String
+        // A 2xx with no delivery state is unsure here, where the iPhone's roomPostResult refuses it: the Mac answered
+        // yes and may have kept it, so "Not posted" with the words back would invite posting it twice. Unsure goes on
+        // to look for it in the room (settled).
+        if (status in 200..299 && state == null) return PostResult.Unsure
+        if (status !in 200..299 || state == null) {
+            if (status >= 500 && error == null) return PostResult.Unsure
+            return PostResult.Refused(sentence(error ?: "we could not post that"))
+        }
+        if (state == "could_not") return PostResult.Refused(sentence(text(d["because"]) ?: "we could not post that"))
+        return PostResult.Posted(text(d["ambiguousNote"]))
+    }
+
+    /** What a post that did not go says (the iPhone's roomPostLine); [unsureLine] is the longer one under the box. */
+    fun postLine(r: PostResult): String? = when (r) {
+        is PostResult.Posted -> null
+        is PostResult.Refused -> "Not posted. " + r.why
+        PostResult.Unsure -> "Not confirmed. We could not tell whether it was posted."
+    }
+}
