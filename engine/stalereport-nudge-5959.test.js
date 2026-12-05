@@ -446,6 +446,8 @@ test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiti
   assert.equal(out.results.length, 1, JSON.stringify(out));
   assert.equal(sent, 1);
   assert.equal(typedThrough, freshCards, 'the tick did not pass its fresh read through to the sweep');
+  // Review 2: the guard is released once the tick ends, so the next tick runs (already told: no line, but a sweep).
+  assert.deepEqual(await tick(), { results: [] }, 'the tick after a finished one did not run: the busy guard stuck');
 });
 
 test('#9486 slice 11: the server ticks on the shared reading and reads fresh with safeRoster', () => {
