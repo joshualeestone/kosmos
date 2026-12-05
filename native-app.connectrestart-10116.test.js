@@ -32,13 +32,13 @@ test('#10116: the last decision re-reads idle, dialogs, downloads, dictation, th
   const step = body('private func stepConnectRestart(to v: String)');
   const decide = step.slice(step.indexOf('let decide = '));
   assert.ok(decide.length > 100, 'no decide closure');
-  for (const read of ['idleSeconds: Self.systemIdleSeconds()', 'dialogOpen: self.ownDialogOpen', 'front: NSApp.isActive',
-    'downloading: !self.downloadsInFlight.isEmpty', 'listening: VoiceBridge.anyListening', 'hidden: self.connectWindowPutAway',
+  for (const read of ['idleSeconds: self.idleSinceWake()', 'dialogOpen: self.ownDialogOpen', 'front: NSApp.isActive',
+    'downloading: !self.downloadsInFlight.isEmpty', 'listening: VoiceBridge.anyListening', 'busy: Self.macBusyWithoutInput()',
     'freshFound: target != nil, page: page']) {
     assert.ok(decide.includes(read), 'the decision just before a restart does not re-read ' + read);
   }
   // Written only once decided: the guard on .relaunchNow comes before the record, and relaunch comes after it.
-  const go = decide.indexOf('guard step == .relaunchNow, let target else { again(); return }');
+  const go = decide.indexOf('guard step == .relaunchNow, let target else {');
   const kept = decide.indexOf('forKey: Self.connectReturnKey)');
   const relaunch = decide.indexOf('self.relaunch(mine:');
   assert.ok(go > 0 && kept > go && relaunch > kept, 'the page to return to is written before the restart is decided, or after it');
@@ -72,7 +72,9 @@ test('#10116: loadConnect opens the kept page, and only another process uses it 
 test('#10116: one loop per version, and none on a version this app came back from', () => {
   const start = body('private func startConnectRestart(to v: String)');
   assert.match(start, /guard computerMode == \.connect, connectRestartFor != v else \{ return \}/);
-  assert.match(start, /if let came = relaunchedAtVersion, came == runningAppVersion\(\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
+  assert.match(start, /if let came = cameBackAtLaunch, came == runningAppVersion\(\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
+  // review 4: read once at launch, before this process restarts anything (relaunch() writes the live marker as it tries).
+  assert.match(SRC, /startPutAway = consumePutAwayRelaunch\(\)   \/\/ kosmos#10116 review 4\n\s+cameBackAtLaunch = relaunchedAtVersion/);
   // Both unasked install paths start the loop BEFORE the offer is shown, so the bar's words follow it.
   const done = body('private func updateLookDone(_ answer: UpdateAnswer, asked: Bool)');
   assert.equal((done.match(/startConnectRestart\(to: v\)[^\n]*\n\s+showInstalledOffer\(v\)/g) || []).length, 2);
@@ -83,6 +85,29 @@ test('#10116: one loop per version, and none on a version this app came back fro
 test('#10116: the app reads its own microphone, whatever version the page is', () => {
   assert.match(SRC, /private static let live = NSHashTable<VoiceBridge>\.weakObjects\(\)\n\s+static var anyListening: Bool \{ live\.allObjects\.contains \{ \$0\.engine != nil \|\| \$0\.pending \} \}/);
   assert.match(SRC, /self\?\.recheckAfterSettings\(\)\n\s+\}\n\s+VoiceBridge\.live\.add\(self\)\n/);
-  // stopAudio is what lets go of the engine, so anyListening falls back once dictation ends.
-  assert.match(SRC, /\n\s+engine = nil\n/);
+  // stopAudio is what lets go of the engine, so anyListening falls back once dictation ends (review 4: in stopAudio itself).
+  const at = SRC.indexOf('private func stopAudio()');
+  assert.ok(at > 0, 'stopAudio is gone');
+  assert.match(SRC.slice(at, SRC.indexOf('\n    private func ', at + 10)), /\n\s+engine = nil\n/);
+});
+
+test('#10116 review 4: someone at the Mac without input (a call, a video, a presentation) holds the restart', () => {
+  const busy = body('static func displayHeldAwake() -> Bool');
+  assert.match(busy, /IOPMCopyAssertionsStatus\(&out\)/);
+  assert.match(busy, /kIOPMAssertPreventUserIdleDisplaySleep as String/);
+  const mic = body('static func microphoneInUseSomewhere() -> Bool');
+  assert.match(mic, /kAudioDevicePropertyDeviceIsRunningSomewhere/);
+  assert.match(SRC, /static func macBusyWithoutInput\(\) -> Bool \{ displayHeldAwake\(\) \|\| microphoneInUseSomewhere\(\) \}/);
+  // Time asleep never counts as a person away.
+  const idle = body('private func idleSinceWake() -> TimeInterval');
+  assert.match(idle, /return min\(idle, ProcessInfo\.processInfo\.systemUptime - w\)/);
+  assert.match(SRC, /forName: NSWorkspace\.didWakeNotification, object: nil, queue: \.main\) \{ \[weak self\] _ in\n\s+self\?\.lastWakeUptime = ProcessInfo\.processInfo\.systemUptime/);
+});
+
+test('#10116 review 4: a window put away restarts put away, and only an unattended restart passes it on', () => {
+  const at = SRC.indexOf('var relaunchEnv = ProcessInfo.processInfo.environment');
+  const env = SRC.slice(at, SRC.indexOf('conf.environment = relaunchEnv', at));
+  assert.match(env, /relaunchEnv\.removeValue\(forKey: kRelaunchPutAwayEnvKey\)\n\s+if !asked, let away = relaunchPutAway \{ relaunchEnv\[kRelaunchPutAwayEnvKey\] = away \}\n\s+relaunchPutAway = nil/);
+  assert.match(SRC, /switch startPutAway \{\n\s+case "hidden": logLine[^\n]*\n\s+case "mini": window\.makeKeyAndOrderFront\(nil\); window\.miniaturize\(nil\)\n\s+default: window\.makeKeyAndOrderFront\(nil\)\n\s+\}/);
+  assert.match(SRC, /return v == "hidden" \|\| v == "mini" \? v : nil/, 'only the two known states are honoured');
 });

@@ -48,6 +48,8 @@ import ApplicationServices  // #2125 slice 3: AXIsProcessTrusted / AXIsProcessTr
 import UserNotifications    // #3996: whether the person turned Kosmos's badges off
 import Speech               // #4409: dictation, on-device only
 import AVFoundation         // #4409: the microphone, while the mic button is on
+import IOKit.pwr_mgt         // kosmos#10116: a call, video or presentation keeps the display awake
+import CoreAudio             // kosmos#10116: a microphone in use by any app
 import CryptoKit             // kosmos#6589: SHA-256 of a certificate's key, to compare with what the computer vouches for
 
 // MARK: - Install-time configuration
@@ -1871,6 +1873,15 @@ let kRelaunchHandoffTTL: TimeInterval = 30  // a relaunch's fresh copy launches 
    is told so in its launch environment; it then does not activate itself either. A restart the person pressed Restart
    for, or one made while Kosmos was already in front, comes to the front as before. */
 let kRelaunchQuietEnvKey = "KOSMOS_RELAUNCH_QUIET"
+/* kosmos#10116 review 4: a restart made while the window was put away (closed while Kosmos keeps running, or in the Dock)
+   opens the fresh copy the same way, so a laptop that keeps Kosmos running with its window closed still moves onto the
+   update without its window reappearing. "hidden" or "mini"; one-shot, as the quiet key. */
+let kRelaunchPutAwayEnvKey = "KOSMOS_RELAUNCH_PUTAWAY"
+func consumePutAwayRelaunch() -> String? {
+    let v = ProcessInfo.processInfo.environment[kRelaunchPutAwayEnvKey]
+    unsetenv(kRelaunchPutAwayEnvKey)
+    return v == "hidden" || v == "mini" ? v : nil
+}
 /// Whether a relaunch may bring the fresh copy to the front: only if the person asked, or Kosmos was already in front.
 func relaunchMayActivate(asked: Bool, wasActive: Bool) -> Bool { asked || wasActive }
 /// One-shot, as the handoff: read, then unset, so the board this copy starts (it copies the environment) and any later
@@ -2963,6 +2974,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // it is not mistaken for a duplicate (deduping there would quit to nothing).
         let handoff = consumeFreshRelaunchHandoff()
         let launchedQuietly = consumeQuietRelaunch()   // #6158: a restart nobody asked for, made behind another app
+        startPutAway = consumePutAwayRelaunch()   // kosmos#10116 review 4
+        cameBackAtLaunch = relaunchedAtVersion   // review 4: read once, at launch, before this process restarts anything
         let other = otherRunningInstance()
         if shouldDeferToExistingInstance(handoff: handoff, otherRunning: other != nil) {
             logLine("#2124: another Kosmos instance is already running; activating it and exiting this duplicate")
@@ -3321,7 +3334,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         applyLocalLoadRules()   // kosmos#10049: from the first page on; badgeOrigin's didSet keeps them current
         window.contentView = webView
 
-        window.makeKeyAndOrderFront(nil)
+        // kosmos#10116 review 4: a restart made while the window was put away opens it put away (the Dock icon brings it back).
+        switch startPutAway {
+        case "hidden": logLine("#10116: opened with the window closed, as it was before the restart")
+        case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)
+        default: window.makeKeyAndOrderFront(nil)
+        }
     }
 
     private func loadBoard() {
@@ -4217,19 +4235,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /// kosmos#10116: the version a connect restart is waiting to restart onto; one loop at a time.
     private var connectRestartFor: String?
+    /// review 4: how this process's window was asked to open after a restart, and the put-away state to pass to the next one.
+    private var startPutAway: String?
+    private var relaunchPutAway: String?
+    /// review 4: the #1182 marker as it stood at launch. The live value is written by any restart this process tries.
+    private var cameBackAtLaunch: String?
+    /// review 4: the last wake from sleep (systemUptime), so time asleep never counts as a person away.
+    private var lastWakeUptime: TimeInterval?
+    private var connectWakeObserver: NSObjectProtocol?
+    /// review 4: why the loop last waited, so the log says it once per reason.
+    private var connectLastWhy: String?
 
-    /// review 3: the window the person put away: hidden (closed while Kosmos stays running) or in the Dock.
-    private var connectWindowPutAway: Bool { guard let w = window else { return true }; return !w.isVisible || w.isMiniaturized }
+    /// review 4: no key or mouse input is not the whole of "nobody is here". A call, a video or a presentation holds the
+    /// display awake (a power assertion), and a call or a recording runs the microphone in some app.
+    static func macBusyWithoutInput() -> Bool { displayHeldAwake() || microphoneInUseSomewhere() }
+    static func displayHeldAwake() -> Bool {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsStatus(&out) == kIOReturnSuccess, let d = out?.takeRetainedValue() as? [String: Any] else { return false }
+        for key in [kIOPMAssertPreventUserIdleDisplaySleep as String, "PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"] {
+            if let n = d[key] as? Int, n > 0 { return true }
+        }
+        return false
+    }
+    static func microphoneInUseSomewhere() -> Bool {
+        var dev = AudioObjectID(0)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev) == noErr, dev != 0
+        else { return false }
+        var running = UInt32(0)
+        size = UInt32(MemoryLayout<UInt32>.size)
+        addr.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &running) == noErr else { return false }
+        return running != 0
+    }
+    /// review 4: the Mac's idle time, never longer than the time since it last woke.
+    private func idleSinceWake() -> TimeInterval {
+        let idle = Self.systemIdleSeconds()
+        guard let w = lastWakeUptime else { return idle }
+        return min(idle, ProcessInfo.processInfo.systemUptime - w)
+    }
+
+    /// review 4: how the window was put away, for the next process to open it the same way: "mini" (in the Dock), "hidden"
+    /// (closed while Kosmos stays running), or nil (shown).
+    private var connectWindowPutAwayState: String? {
+        guard let w = window else { return "hidden" }
+        return w.isMiniaturized ? "mini" : (!w.isVisible ? "hidden" : nil)
+    }
+    /// review 4: why the restart is waiting, logged once per reason (as #9901), so an app left on an old version can be explained.
+    private func noteConnectWait(_ why: String) {
+        guard connectLastWhy != why else { return }
+        connectLastWhy = why
+        logLine("#10116: waiting to restart onto the installed update: \(why)")
+    }
 
     private func startConnectRestart(to v: String) {
         guard computerMode == .connect, connectRestartFor != v else { return }
         /* review 3 (#1182): this process is the one a restart came back to, at the version it started from. Restarting again
-           cannot help and would repeat every few minutes, so only the offer stays. */
-        if let came = relaunchedAtVersion, came == runningAppVersion() {
+           cannot help and would repeat every few minutes, so only the offer stays. Read as it stood at launch (review 4). */
+        if let came = cameBackAtLaunch, came == runningAppVersion() {
             logLine("#10116: this app came back from a restart at \(came); \(v) is offered, not restarted onto")
             return
         }
         connectRestartFor = v
+        connectLastWhy = nil
+        if connectWakeObserver == nil {
+            connectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.lastWakeUptime = ProcessInfo.processInfo.systemUptime
+            }
+        }
         logLine("#10116: \(v) is installed; restarting onto it once nobody has used this Mac for \(Int(Self.connectRestartIdle)) s (\(Int(max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended))) s with Kosmos in front) and the page says nothing would be lost")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
     }
@@ -4245,11 +4321,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let again = {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectRestartPoll) { [weak self] in self?.stepConnectRestart(to: v) }
         }
-        let idle = Self.systemIdleSeconds()
+        let idle = idleSinceWake()
         // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
         if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
                                    downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
-                                   hidden: connectWindowPutAway) == .wait { again(); return }
+                                   busy: Self.macBusyWithoutInput()) == .wait { noteConnectWait("the Mac is in use, or busy without input"); again(); return }
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4261,11 +4337,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 return
             }
             let target = Self.freshAppURL(theirs: v)
-            let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: Self.systemIdleSeconds(),
+            let step = Self.connectRestartStep(freshFound: target != nil, page: page, idleSeconds: self.idleSinceWake(),
                                                dialogOpen: self.ownDialogOpen, front: NSApp.isActive,
                                                downloading: !self.downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
-                                               hidden: self.connectWindowPutAway)
-            guard step == .relaunchNow, let target else { again(); return }
+                                               busy: Self.macBusyWithoutInput())
+            guard step == .relaunchNow, let target else {
+                self.noteConnectWait(target == nil ? "no app on disk carries it yet" : page == .safe ? "the Mac is in use, or busy without input"
+                    : page == .wouldLose ? "the page says something would be lost" : "the page cannot say (not a board, or holding)")
+                again(); return
+            }
+            self.relaunchPutAway = self.connectWindowPutAwayState
             if let back = Self.connectReturnURL(web.url) {
                 UserDefaults.standard.set(["url": back, "at": Date().timeIntervalSince1970,
                                            "pid": Int(ProcessInfo.processInfo.processIdentifier)], forKey: Self.connectReturnKey)
@@ -6698,13 +6779,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let connectRestartPoll: TimeInterval = 30
     static func connectRestartStep(freshFound: Bool, page: PageSays, idleSeconds: TimeInterval, dialogOpen: Bool,
                                    front: Bool = false, downloading: Bool = false, listening: Bool = false,
-                                   hidden: Bool = false) -> RelaunchStep {
+                                   busy: Bool = false) -> RelaunchStep {
         /* review 2: with Kosmos in front the person may be reading a long thread without touching anything, so the wait is
            #9901's attended time (5 minutes), not 2; and a download of the app's own is never cut off. */
         let quiet = front ? max(connectRestartIdle, relaunchWhatsNewAttended) : connectRestartIdle
-        /* review 3: dictation by the app's own word (an older page may not hold for it), and a window the person put away
-           (closed while Kosmos stays running, or minimised) is not brought back by an unattended restart: it waits until shown. */
-        guard freshFound, !dialogOpen, !downloading, !listening, !hidden, idleSeconds >= quiet else { return .wait }
+        /* review 3: dictation by the app's own word (an older page may not hold for it). review 4: a call, video or
+           presentation (the display held awake, or a microphone in use by any app) is someone here without input. A window
+           put away no longer waits: the restart opens it put away (kRelaunchPutAwayEnvKey). */
+        guard freshFound, !dialogOpen, !downloading, !listening, !busy, idleSeconds >= quiet else { return .wait }
         return page == .safe ? .relaunchNow : .wait
     }
     /* kosmos#10116: where the new window opens after such a restart, so the person comes back to the conversation they had
@@ -7052,9 +7134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let mayActivate = relaunchMayActivate(asked: asked, wasActive: NSApp.isActive)
         conf.activates = mayActivate
         logLine("relaunch: the fresh copy opens " + (mayActivate ? "in front" : "behind the front app, not taking focus (#6158)"))
+        // kosmos#10116 review 4: only an unattended connect restart passes a put-away state, and only this once.
         var relaunchEnv = ProcessInfo.processInfo.environment
         relaunchEnv.removeValue(forKey: kRelaunchQuietEnvKey)
         if !mayActivate { relaunchEnv[kRelaunchQuietEnvKey] = "1" }
+        relaunchEnv.removeValue(forKey: kRelaunchPutAwayEnvKey)
+        if !asked, let away = relaunchPutAway { relaunchEnv[kRelaunchPutAwayEnvKey] = away }
+        relaunchPutAway = nil
         conf.environment = relaunchEnv
             .merging([kRelaunchHandoffEnvKey: String(Date().timeIntervalSince1970)]) { _, new in new }
         writeRelaunchHandoffToken()
@@ -10772,8 +10858,8 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     ran += 2
     for (got, why) in [(AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, listening: true),
                         "#10116 review 3: the app's microphone is on (an older page may not say so): wait"),
-                       (AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, hidden: true),
-                        "#10116 review 3: the window was put away: an unattended restart would bring it back, wait")] {
+                       (AppDelegate.connectRestartStep(freshFound: true, page: .safe, idleSeconds: 9999, dialogOpen: false, busy: true),
+                        "#10116 review 4: a call, video or presentation (no input, someone here): wait")] {
         if got != .wait { bad += 1 }
         print((got == .wait ? "PASS  " : "FAIL  ") + "\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
     }
@@ -10803,7 +10889,7 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
         if got != expect { bad += 1 }
         print((got == expect ? "PASS  " : "FAIL  ") + "start=\(got)".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
     }
-    let kept: [String: Any] = ["url": "https://mini.kosmosplus.com/#/chat/angel", "at": 1000.0, "pid": 7]
+    let kept: [String: Any] = ["url": "https://mini.kosmosplus.com/?tab=detail&agent=angel", "at": 1000.0, "pid": 7]
     start(kept, 1300, 8, true, "#10116: another process, 5 min later: opens it")
     start(kept, 1300, 7, false, "#10116: the same process (a restart that did not happen): not used")
     start(kept, 1000 + 600, 8, false, "#10116: ten minutes or more: not used")
