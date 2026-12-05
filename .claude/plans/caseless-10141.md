@@ -9,8 +9,8 @@ Card #10141 (Mona Lisa, from the node suite's hosted Linux run for #10135). Spli
   naming the removed spelling. isRemoved STAYS EXACT (review 2): before #8112 and #8177 Kosmos recorded removals in
   capitals for agents still running in lowercase, and a caseless isRemoved would read those live agents as removed
   (win32inbox would advance past their messages; startingAgent and sendGate too).
-- engine/create.js nameHeld: a worker folder whose name differs only by capitals holds the name (folderOtherCase, one
-  readdir, only when the exact path is absent), and creation says it is another agent's folder, by its spelling.
+- engine/create.js nameHeld: a worker folder whose name differs only by capitals holds the name (folderOtherCase,
+  a readdir of the workers root; createAgentInner reads it again with folderListed: a few reads per create, harmless), and creation says it is another agent's folder, by its spelling.
 - server.agent-restart-removed-8071.test.js: its Linux arm expected the old behaviour; now one rule on every platform.
 
 ## Rejected
@@ -92,3 +92,13 @@ exact (1). Faked-linux server files pass; main's fail.
   other-capitals folder refusal runs before the job arm. Test added (folder Leo plus its plist); the previous order turns
   it red. On Linux the unit path is case-sensitive, so the same test reaches the same sentence there.
 - [NIT] The job arm's comment was wrong on a folding disk. Rewritten with the fix.
+
+#### Iteration 6: Round 6 (Opus, blind, whole branch; a table of every combination, measured on this disk and a modelled case-sensitive one)
+- Every combination with no other-capitals element answers exactly as main, on both disks (measured).
+- [WARNING, measured] Remove keeps a removed agent's folder, so a removed Leo almost always still has its Leo folder:
+  leo then got the other-capitals folder sentence, which neither says Leo was removed nor how to free the name. Fixed:
+  the removed-in-other-capitals refusal runs before the folder one (when leo has no folder of its own). Test added; the
+  previous order turns it red.
+- [NIT] The restart guard on Linux beside an old capital record: the weakest premise, accepted.
+- [NIT] A Linux unit in other capitals with no folder does not hold the name: listed under Not done.
+- [NIT] The plan's readdir wording: corrected.
