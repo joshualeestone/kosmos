@@ -2,6 +2,7 @@
 /* kosmos#9977 slice 3: the warm update reader in status.js. A reading belongs to the pid it was read
    from: a restart (a new pane leader) clears the line at once, a read that lands for the old pid is dropped, an unread
    pid says nothing, and off macOS nothing is read. warmPaneLeaderPid is the production pid source. */
+require('../test-support/tmpscope');
 process.env.AGENT_WORKFORCE_TMUX_BIN = require('node:path').join(__dirname, '..', 'test-support', 'fake-tmux.sh');   // never this Mac's own tmux
 const test = require('node:test');
 const assert = require('node:assert/strict');
