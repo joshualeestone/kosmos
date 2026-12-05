@@ -186,7 +186,7 @@ function resolveFrom(map, name) {
 function end(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) {
-    return { ok: false, because: 'we could not check what is running on this computer' };
+    return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   }
   // Nothing owned is running under that name: the end state we wanted.
   if (!found.found) return { ok: true, already: true };
@@ -326,7 +326,7 @@ function isOwn(pid) {
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
-const OWN_PID_BECAUSE = 'Kosmos picked out the wrong program to close, so it left it alone; if this keeps happening, quit Kosmos and open it again';
+const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
@@ -398,7 +398,7 @@ function* endSteps(name, opts) {
      byName as before. The test seam (setLive) still answers directly, as it does for end(). */
   const found = liveFn ? resolve(name, opts)
     : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
-  if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
+  if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer', unknown: true };
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
