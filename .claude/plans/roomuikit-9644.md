@@ -1,4 +1,4 @@
-# roomlist-9644: project rooms on the new message list (kosmos#9644)
+# roomuikit-9644: project rooms on the new message list (kosmos#9644; first written as roomlist-9644)
 
 Splinter 12-01 15:19, from Angel's read for Josh. Read on main 62afbc0d24. Plan first; the simulator only after 18:00 and
 after build 79's own checks.
@@ -106,7 +106,7 @@ conversation..." on every keystroke, and after his own post the list far back in
 
 **Finished looks like:** a project room's live part is drawn by ChatList by default; typing with the keyboard up and posts
 arriving keep the newest post on screen; his own post is on screen at once from wherever he was reading; a reply header still
-goes to its post, centred and flashed; Settings can put rooms back on the old list.
+goes to its post, centred and flashed. (No Settings switch since the 12-05 rebase: see below.)
 
 - ChatList: `goTo` + `goToCount` (Coordinator.toRow): the row centred in what shows, laid out and centred again once at its
   real height, held as the reader's place; never scrollToItem. `listId` names the list for UI checks.
@@ -191,3 +191,21 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R11 note for slice 2: ChatList's hosted cells carry only the message-actions and pane-width environment, so \.roomArchived reads false there; true only in the archive, which is still the old list. Carry it when the archive moves.
 - R12 WARNING fixed: the archive opened from the new list is a freshly built old list whose own archive handler never runs; its first appearance now makes that handler's two end moves (iOS 16 to 25 needed them: one scrollTo can land short).
 - R12 NITs accepted: a failed archive open from the boundary row stays unsettled (nothing to load there today); an ask refused while off screen is not repeated on return until the reader moves.
+
+## Rebased onto main 12-05 (Angel): no room switch, so no way back on a phone
+- Main removed the chat's "New chat list" switch and the Settings Chat section for build 84 (kosmos#9857, Josh 12-03).
+  Slice 1's "New room list" toggle and its `kosmos.room.uikitlist` key are gone with it; `uikitRoomChosen()` returns the
+  new list in every Release build, and only Debug's KOSMOS_SAMPLE_ROOMLIST chooses (UI checks). The lines above that name
+  the key, the toggle or "Settings can put rooms back" describe slice 1 before the rebase.
+- Consequence, stated because R3 leaned on the switch: the way back is a build, not a tap. Paging, the reply jump and the
+  pending-to-row swap still have no running check on this slice. Slice 2 (roompaged-9644, run 12-05 06:11: arm and three
+  controls) adds the new list's blank check, search on the same list and the return from the archive to the boundary.
+  The two slices should ship in the same build: slice 1 alone in a build is not the intent.
+- Weakest premise: that nobody needed a phone-side way back while rooms are proven. Recorded on kosmos#9644.
+- Squashed to one commit for the rebase; the 29 commits are on origin/backup/roomuikit-9644-pre-rebase-1205.
+- Review after the rebase, round 1: plan brought in line (this section); `topRead`'s parameter renamed `landingSeen`.
+  Deferred to slice 2, which replaces the code they describe: the three handlers on a filtered search put away (slice 2
+  keeps a filtering search on the new list, so no swap happens) and the missing blank check on the new list (slice 2 adds
+  it). Deferred to a follow-up card: VoiceOver focus after a reply jump on the new list (the `.accessibilityFocused`
+  binding sits in a hosted cell outside RoomView's tree, so the move may do nothing; reasoned, not measured), the
+  `heldByFocus` reset in `toRow`, and the double build on a swap (accepted as R3).
