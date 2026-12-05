@@ -46,3 +46,10 @@ That a person who sets a key aside on such a build reads the line before the nex
 Built after all, because two reviewers named it: asideSaid keeps a successful set-aside's line, and the block, up
 through a read that offers nothing, until a read with its own line, a new press, or leaving the company view replaces
 it. Two web tests (a mutant without the new visibility term turns the first red); static set 4274/0.
+
+### Round 4 (Opus, blind, whole branch): no BLOCKER; one WARNING, two NITs
+- WARNING (accepted): a read showing a key or offering Make did not retire the set-aside hold, so the old line could
+  hold the block up again over a later empty read. Now retired by such a read; a test covers both (a mutant without the
+  retire turns it red).
+- NIT (accepted): a 200 ok with no line of its own no longer counts as a set-aside line.
+- NIT (accepted): the failed-press check now starts from a held flag, so a press that forgot to clear it fails.

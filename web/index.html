@@ -60920,6 +60920,9 @@ function plusAdminKeyShow() {
   const pressLine = !s && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   // Slice 3: on a build that cannot make a key, the read after a set-aside offers nothing, so without this the block
   // (and the line saying the key is aside and why no new one is offered) went the moment that read landed.
+  // Review 4: a read with a key or an offer holds the block up on its own, and retires the set-aside line's hold, so the
+  // line cannot hold it up again over a later read that offers nothing.
+  if (s && (key || s.offer === true)) PLUS_ADMINKEY.asideSaid = false;
   const asideLine = PLUS_ADMINKEY.asideSaid && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine || asideLine);
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
@@ -61006,7 +61009,7 @@ async function plusAdminKeyAside() {
       // to that read, which says the state as it is now; the refusal would sit over a Make that works.
       const stale = r.status === 409;
       done = !!(j && j.ok === true) || stale;
-      PLUS_ADMINKEY.asideSaid = !!(j && j.ok === true) && !stale;   // slice 3
+      PLUS_ADMINKEY.asideSaid = !!(j && j.ok === true && typeof j.because === 'string') && !stale;   // slice 3; review 4: only its own line
       msg.textContent = stale ? '' : j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
     }
   } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
