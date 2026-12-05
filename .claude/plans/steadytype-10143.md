@@ -18,10 +18,12 @@ PR #9935's run 47459399494 (12-05 10:16 CST): the room case failed on both tries
 - Both tests use it for the first line and for "\n<second line>". The existing assertions after typing stay as they were.
 
 ## Weakest premise
-That the box's value keeps the trailing newline after Return while the second line has not started. If the multi-line
-TextField reports it without the newline, the wait times out on "\n" and the test fails on that key; CI shows it.
+That the box reads exactly what was typed. Trailing whitespace is left out of each comparison, so a box that reports
+Return's newline late or not at all until the next key does not fail on the "\n" key; a missing newline still fails on
+the next key, whose comparison includes it. Autocorrect is not expected to change "Line one", "Room one" or their
+seconds; if CI shows it doing so, the failure names what the box read.
 
 ## Not done
 No product change. Typing one key at a time removes typing speed from these tests, and the room's box does work on every
 key (draft save, refill check, dictation, caret state), so the original "Rom one / Room twoo" may be a real race and not
-XCTest. That question is split to kosmos#10145 with its own check (review iteration 1).
+XCTest. That question is split to kosmos#10145 with its own check.
