@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -317,7 +318,7 @@ class AgentsLogicTest {
         assertTrue("the gate's page is not a picture, asked again", Agents.pictureNeedsFetch(d, page))
         val twice = Agents.pictureAfter(page, "3", 502, null, null)
         assertTrue(Agents.pictureNeedsFetch(d, twice))
-        val thrice = Agents.pictureAfter(twice, "3", 0, null, null)
+        val thrice = Agents.pictureAfter(twice, "3", 500, null, null)
         assertFalse("three misses at one version: left until it changes", Agents.pictureNeedsFetch(d, thrice))
         val v4miss = Agents.pictureAfter(got, "4", 500, null, null)
         assertNotNull("an earlier version's picture stays shown", Agents.pictureShown(d, v4miss))
@@ -326,7 +327,10 @@ class AgentsLogicTest {
 
     @Test fun sampleSizeKeepsBothSidesAtTheTarget() {
         assertEquals("a picture already small is decoded whole", 1, Agents.sampleSize(100, 100, 120))
-        assertEquals(1, Agents.sampleSize(239, 4000, 120))
+        assertEquals("the long side over the cap halves it, short side or not", 2, Agents.sampleSize(239, 4000, 120))
+        assertEquals("CONTROL: under the cap the short side decides", 1, Agents.sampleSize(239, 2048, 120))
+        assertEquals("an extreme shape is not decoded at full length", 64, Agents.sampleSize(100_000, 40, 120))
+        assertTrue(100_000 / Agents.sampleSize(100_000, 40, 120) <= Agents.pictureMaxSidePx)
         assertEquals(2, Agents.sampleSize(240, 4000, 120))
         assertEquals("a 4032 x 3024 photo for a 120 px circle", 16, Agents.sampleSize(4032, 3024, 120))
         assertEquals("the short side decides", 4, Agents.sampleSize(8000, 480, 120))
@@ -379,5 +383,26 @@ class AgentsLogicTest {
         val keptOld = Agents.pictureAfter(older, "3", 200, "image/jpeg", null, oversize = true)
         assertEquals("the older picture stays shown", "2", keptOld.bytesVer)
         assertTrue(Agents.pictureNeedsFetch(d.copy(avatarVer = "4"), keptOld))
+    }
+
+    // review 3, finding 15: no answer is not counted (BoardClient.fetchPictures continues past it).
+    @Test fun noAnswerIsNotCountedAsAMiss() {
+        val d = Agent(session = "d", name = "D", role = null, state = "idle", hasAvatar = true, avatarVer = "3")
+        var held: Agents.Picture? = null
+        repeat(5) { held = Agents.pictureAfter(held, "3", 0, null, null) }
+        assertTrue("five blips: still asked", Agents.pictureNeedsFetch(d, held))
+        assertEquals(0, held!!.failures)
+        val older = Agents.pictureAfter(null, "2", 200, "image/png", byteArrayOf(1))
+        assertSame("a held picture is left as it was", older, Agents.pictureAfter(older, "3", 0, null, null))
+        var miss: Agents.Picture? = null
+        repeat(3) { miss = Agents.pictureAfter(miss, "3", 500, null, null) }
+        assertFalse("CONTROL: three real misses settle it", Agents.pictureNeedsFetch(d, miss))
+    }
+
+    @Test fun theAvatarLetterIsAWholeCodePoint() {
+        assertEquals("D", io.kosmos.app.agents.firstLetter("dana"))
+        assertEquals("\uD83D\uDE80", io.kosmos.app.agents.firstLetter("\uD83D\uDE80 rocket"))
+        assertEquals("", io.kosmos.app.agents.firstLetter(""))
+        assertEquals("CONTROL: take(1) would have split it", 1, "\uD83D\uDE80".take(1).length)
     }
 }

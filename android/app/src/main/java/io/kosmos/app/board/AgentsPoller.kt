@@ -31,7 +31,7 @@ class AgentsPoller(
         _state.value = Agents.pageSettled(_state.value, pageUrl, failed, coordinatorHost)
     }
 
-    fun closeBoard() { _state.value = Agents.closeBoard(_state.value) }
+    fun closeBoard(agentsTab: Boolean) { _state.value = Agents.closeBoard(_state.value, agentsTab) }
 
     fun loadStarted() { _state.value = Agents.loadStarted(_state.value) }
 
@@ -59,7 +59,7 @@ class AgentsPoller(
             val c = cookie(mac)
             val reply = Agents.statusRequest(mac, c)?.let { status(it) }
             ensureActive()
-            val step = Agents.afterRead(_state.value, mac, reply, now(), coordinatorHost)
+            val step = Agents.afterRead(_state.value, mac, reply, now())
             _state.value = step.state
             step.effect?.let(onEffect)
             if (step.stop) break

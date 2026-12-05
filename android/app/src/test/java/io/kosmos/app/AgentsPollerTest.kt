@@ -50,7 +50,7 @@ class AgentsPollerTest {
         p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
         p.run { effects.add(it) }   // returns by itself: the step ended the loop
-        assertEquals(listOf(Agents.Effect.ShowBoard), effects)
+        assertEquals(listOf<Agents.Effect>(Agents.Effect.LoadBoard(mac)), effects)
         assertEquals("two reads, none after the hand-back", 2, asked.size)
         assertEquals(mac + "api/status", asked[0])
         assertTrue(p.state.value.boardOver)

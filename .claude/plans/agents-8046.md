@@ -44,8 +44,9 @@ passing `AgentSort.TALKED` for newcomers; `sorted`, the older status order, is p
 `keepingOrder` uses when no sort is given, which the app never does), the memory ring (`contextPercent`/`memBand`), the
 notification ask, the native chat (`ChatView`), chat close/reopen notes (kosmos#8055), the `+` and the empty
 state's Make an agent button (slice 2b), kept pictures on disk (kosmos#7677: pictures are held in memory only),
-the Mac switcher, `macRefused` after two session ends in 30 s (the board page handles the re-sign-in), and the
-"last heard" clock in the not-updating line.
+the Mac switcher, `macRefused` after two session ends in 30 s (the board page handles the re-sign-in), the
+"last heard" clock in the not-updating line, and the Mac's name in the Unreachable state (it reads "Your Mac"
+rather than naming the computer).
 
 ## How it is verified
 Unit tests (JVM) for every pure rule, including the Swift comments' cases: a red pill never says Idle or Working,
@@ -60,7 +61,8 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   entries are the board pages the list covered, so going back through them would show pages the person never chose.
   Elsewhere Back is not taken and behaves as before (the activity closes). `ShellLoad.backAction` is the failure
   page's own button and is not wired to system Back, so nothing competes.
-- The hand-back never reloads a page already on that Mac, and an ended session before any list was shown changes
+- (Its first half superseded in review round 3, finding 14: the hand-back now always reloads.) The hand-back never
+  reloads a page already on that Mac, and an ended session before any list was shown changes
   nothing on screen: a sign-in on the gate page is never covered or thrown away (review finding 1).
 - Device-only (not unit-tested): reading the cookie from CookieManager, the WebView's loadUrl and visibility, the
   lifecycle observer that sets the foreground flag, BackHandler's dispatch, and BitmapFactory decoding itself
@@ -75,7 +77,7 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   still holds the failed page after Close; reloading it is not done here.
 - Finding 7: `BoardWebViewClient` marks a main-frame load failed (`onReceivedError`) until the next `onPageStarted`
   and passes that to `onPageUrl`. `pageSettled` moves `seenMac` only on a Mac's page that loaded; a failed load or any
-  other page (sign-in page, about:blank) keeps it. `pageUrl` records a failed load as null and other pages as they
+  other page (sign-in page, about:blank) keeps it. (Superseded in round 3: `pageUrl` was removed.) `pageUrl` records a failed load as null and other pages as they
   are, so the hand-back reloads the Mac instead of showing a failed or blank page.
 - Finding 8: `Feed.start(now)` carries on the run before when its list was read less than `pollEveryMs` ago and is not
   marked not answering; otherwise it starts afresh as before. The tab bar calls `closeBoard` only with a board page
@@ -94,6 +96,24 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   insensitive; ROOT gives the same order except for locale-specific tailorings, and keeps the order the same on every
   phone and in the tests). `parseAgents`'s deliveryStall line names BoardLogic.swift as its source.
 
+## Decisions (review round 3)
+- Finding 13: `closeBoard(state, agentsTab)` clears the board page's loader and error only when the list then covers
+  the page (`listShown` after the close). A failed hand-back closed with no list yet, or a failed chat closed by
+  pressing another tab, keeps its error pane and Retry, since the failed page is what is in view.
+- Finding 14: the hand-back now always loads the Mac afresh. It is reached only under a shown list (with no list an
+  ended session changes nothing, so a sign-in on the visible gate page is left alone), and the page under the list was
+  hidden, so nobody was mid sign-in there and its session has just ended. That left `Effect.ShowBoard` and
+  `TabState.pageUrl` with no reader, so both were removed, and `afterRead` lost its unused `coordinatorHost`.
+  `pageSettled` still moves `seenMac` only on a Mac's page that loaded (finding 7).
+- Finding 15: a picture answer with status 0 (no answer) leaves the held picture as it was and is asked again on the
+  next read, uncounted, as `BoardClient.fetchPictures`' `continue`.
+- Finding 16: `android/README.md` has a short "Native Agents tab" section pointing here for what is not device-verified.
+- Nits: `sampleSize` also halves until the long side is at most `pictureMaxSidePx` (2048), so an extreme shape is not
+  decoded at full length (the short-side rule alone gave 1 for 100000 x 40). `applyEffect` only loads the URL; the
+  steps that return `LoadBoard` set the loader themselves. `AgentsHost` uses `androidx.lifecycle.compose.LocalLifecycleOwner`,
+  already on the classpath through Compose UI 1.7.3 (`lifecycle-runtime-compose` 2.8.3), so no dependency was added.
+  The avatar letter is the name's first code point (`firstLetter`). The images KDoc no longer names `MainActivity`.
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -106,3 +126,7 @@ AgentsLogicTest (23), AgentsFeedTest (8), AgentsTabTest (7) and AgentsPollerTest
 ## Verified after review round 2 (2026-12-05 02:36, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 275 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (25), AgentsFeedTest (8), AgentsTabTest (12) and AgentsPollerTest (6) present; app-debug.apk built.
+
+## Verified after review round 3 (2026-12-05 03:49, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 279 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (27), AgentsFeedTest (8), AgentsTabTest (14) and AgentsPollerTest (6) present; app-debug.apk built.

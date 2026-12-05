@@ -114,9 +114,8 @@ private fun BoardHost(session: String?) {
     val listShown = Agents.listShown(agentsTab, tabState)
 
     fun applyEffect(effect: Agents.Effect) {
-        if (effect is Agents.Effect.LoadBoard) {
-            poller.loadStarted()
-            webView?.loadUrl(effect.url)
+        when (effect) {
+            is Agents.Effect.LoadBoard -> webView?.loadUrl(effect.url)
         }
     }
 
@@ -125,7 +124,7 @@ private fun BoardHost(session: String?) {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
-                if (tabState.boardOver) poller.closeBoard()
+                if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
@@ -137,7 +136,7 @@ private fun BoardHost(session: String?) {
             if (tabState.boardOver && agentsTab) {
                 // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { poller.closeBoard() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Close", modifier = Modifier.semantics { contentDescription = "Close this page" })
                     }
                 }

@@ -74,6 +74,17 @@ ID. The navy page content does not change between the evidence panels. The mode
 proof is the Android-controlled top and bottom bars switching from the light
 theme surface with dark controls to the near-black surface with light controls.
 
+## Native Agents tab (kosmos#8046)
+
+The Agents tab draws the agent list natively, over the board WebView, ported from the iPhone app. Its rules are in `board/AgentsLogic.kt` (pure, unit-tested), its read loop in `board/AgentsPoller.kt`, and its wiring in `agents/AgentsHost.kt`.
+
+- **Reading.** While the list is on screen and the app is in front, it reads the Mac's `/api/status` every 5 s. It stops when the tab is hidden, a board page is open over it, or the app goes to the background.
+- **The session.** The Mac's gate session (`__Host-kosmos_tunnel_session`) is read from the WebView's cookie jar, where the sign-in put it. The list is drawn only once that Mac has answered with a list, so the gate's own sign-in page is never covered.
+- **Hand-back.** When the session ends (a 401 past a 15 s grace, or the gate's sign-in page where the list should be), the tab hands back to the board page: the Mac is loaded afresh over the tabs, and the person signs in there.
+- **Back.** Android Back closes a board page opened over the list (an agent's chat, or the hand-back) and returns to the list. Elsewhere Back behaves as before.
+
+Not yet verified on a device: the cookie read, the chat link opening the right agent, the lifecycle stop, Back, and picture decoding. The full list and the reasoning are in `.claude/plans/agents-8046.md`.
+
 ## Browser warmup
 
 Before Android Browser Helper launches the TWA, `KosmosLauncherActivity` binds to the browser's Custom Tabs service and calls `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.

@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
@@ -73,7 +73,7 @@ fun AgentsHost(
         if (polls) poller.run(onEffect)
     }
 
-    BackHandler(enabled = Agents.backClosesBoard(agentsTab, state)) { poller.closeBoard() }
+    BackHandler(enabled = Agents.backClosesBoard(agentsTab, state)) { poller.closeBoard(agentsTab = true) }
 
     // Pictures decoded off the main thread, sized for the row, once per agent and picture version.
     val density = LocalDensity.current.density

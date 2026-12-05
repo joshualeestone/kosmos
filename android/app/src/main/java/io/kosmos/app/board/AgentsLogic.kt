@@ -574,8 +574,9 @@ object Agents {
         agent.hasAvatar && isAgentSession(agent.session) && held?.ver != agent.avatarVer
 
     /**
-     * An answer for a picture: an image is taken; a 404 is "no picture" until the version changes; anything else (the
-     * gate's page, a 5xx, no answer) is tried again on the next read, three times per version, then left until the
+     * An answer for a picture: an image is taken; a 404 is "no picture" until the version changes; no answer (status 0)
+     * changes nothing and is asked again on the next read, uncounted, as BoardClient.fetchPictures' `continue`; anything
+     * else (the gate's page, a 5xx) is tried again on the next read, three times per version, then left until the
      * version changes. A picture over the size cap ([oversize]) is left at once until the version changes: asking again
      * would fetch the same bytes. A picture already held (an earlier version) stays shown meanwhile.
      */
@@ -586,6 +587,7 @@ object Agents {
             return Picture(bytes, ver)
         }
         if (status == 404) return Picture(null, ver)
+        if (status == 0) return held ?: Picture(null, null)
         val failures = (if (held != null && held.failingVer == ver) held.failures else 0) + 1
         if (failures >= 3) return Picture(held?.bytes, ver, bytesVer = held?.bytesVer)
         return Picture(held?.bytes, held?.ver, ver, failures, bytesVer = held?.bytesVer)
@@ -600,14 +602,20 @@ object Agents {
         return pictures.filterKeys { listed[it]?.hasAvatar == true }
     }
 
+    /** The longest side a picture is decoded at, whatever its shape. */
+    const val pictureMaxSidePx = 2048
+
     /**
      * The BitmapFactory inSampleSize for a picture of [width] x [height] drawn at [targetPx]: the largest power of two
-     * that keeps both sides at least [targetPx], so a 5 MB photo is never decoded at full size for a 40 dp circle.
+     * that keeps both sides at least [targetPx], so a 5 MB photo is never decoded at full size for a 40 dp circle, and
+     * then larger while the long side is still over [pictureMaxSidePx], so an extreme shape is not decoded at full length.
      */
     fun sampleSize(width: Int, height: Int, targetPx: Int): Int {
         if (width <= 0 || height <= 0 || targetPx <= 0) return 1
         var size = 1
         while (width / (size * 2) >= targetPx && height / (size * 2) >= targetPx) size *= 2
+        val long = maxOf(width, height)
+        while (long / size > pictureMaxSidePx) size *= 2
         return size
     }
 
@@ -621,12 +629,11 @@ object Agents {
      * Everything the Agents tab decides with. [seenMac]: the Mac the board page last settled on. [listMac]: the Mac whose
      * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
      * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's chat, or the hand-back) is open over the
-     * tabs. [pageUrl]: the board page's address now.
+     * tabs.
      */
     data class TabState(
         val seenMac: String? = null,
         val listMac: String? = null,
-        val pageUrl: String? = null,
         val feed: Feed = Feed(),
         val pictures: Map<String, Picture> = emptyMap(),
         val boardOver: Boolean = false,
@@ -650,9 +657,6 @@ object Agents {
     sealed class Effect {
         /** Load this address in the board WebView (it is open over the tabs). */
         data class LoadBoard(val url: String) : Effect()
-        /** Show the board WebView as it is: it is already on this Mac (the gate's own page, or a board page), so a
-         *  sign-in in progress is not thrown away by a reload. */
-        object ShowBoard : Effect()
     }
 
     /** A step's result: the next state, what to do to the WebView (or nothing), and whether the read loop ends. */
@@ -661,14 +665,12 @@ object Agents {
     /**
      * A board page finished at [pageUrl] ([failed]: its load failed, so the WebView shows an error, not that page). Only
      * a Mac's page that loaded moves [TabState.seenMac]; a failed load or any other page (the sign-in page, about:blank)
-     * leaves it, and records the WebView as on no Mac (pageUrl null) unless the page is a Mac's that loaded. Another
-     * computer: its agents and pictures are its own, and its list is not shown until it answers.
+     * leaves it. Another computer: its agents and pictures are its own, and its list is not shown until it answers.
      */
     fun pageSettled(state: TabState, pageUrl: String?, failed: Boolean, coordinatorHost: String): TabState {
         val mac = if (failed) null else macOrigin(pageUrl, coordinatorHost)
-        val onPage = if (failed) null else pageUrl
-        if (mac == null || mac == state.seenMac) return state.copy(pageUrl = onPage)
-        return TabState(seenMac = mac, pageUrl = onPage, boardOver = state.boardOver, load = state.load)
+        if (mac == null || mac == state.seenMac) return state
+        return TabState(seenMac = mac, boardOver = state.boardOver, load = state.load)
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
@@ -695,11 +697,16 @@ object Agents {
     }
 
     /**
-     * Close (the row over the board page, a tab press, or Back): the tab underneath again, without the closed page's
-     * loader or error. With no board page open it changes nothing.
+     * Close (the row over the board page, a tab press, or Back), landing on the Agents tab or not ([agentsTab]): the tab
+     * underneath again. Where the list then covers the board page, the closed page's loader and error go with it; where
+     * the board page stays in view (no list yet, or another tab), they stay, so a failed page keeps its error and Retry.
+     * With no board page open it changes nothing.
      */
-    fun closeBoard(state: TabState): TabState =
-        if (!state.boardOver) state else state.copy(boardOver = false, load = BoardLoad(loading = false))
+    fun closeBoard(state: TabState, agentsTab: Boolean): TabState {
+        if (!state.boardOver) return state
+        val closed = state.copy(boardOver = false)
+        return if (listShown(agentsTab, closed)) closed.copy(load = BoardLoad(loading = false)) else closed
+    }
 
     /**
      * Android Back while a board page is open over the Agents tab closes it, back to the list, rather than walking the
@@ -711,10 +718,11 @@ object Agents {
      * One /api/status answer for [mac] ([reply] null: no session for it in the jar). A list makes [mac] the list's Mac.
      * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
      * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
-     * hands back to the board page, over the tabs, and ends the loop: loaded afresh unless the WebView is already on that
-     * Mac. An answer for a Mac no longer the target is dropped.
+     * hands back to the board page, over the tabs, and ends the loop: always loaded afresh, as the page under the list was
+     * hidden (nobody was signing in on it) and its session has just ended. An answer for a Mac no longer the target is
+     * dropped.
      */
-    fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long, coordinatorHost: String): Step {
+    fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
         val read = if (reply == null) Read(state.feed.copy(unauthorizedSince = null), ended = true)
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
@@ -729,13 +737,7 @@ object Agents {
             ))
         }
         if (state.listMac == null) return Step(state.copy(feed = read.feed))
-        val onIt = macOrigin(state.pageUrl, coordinatorHost) == mac
-        val handed = state.copy(listMac = null, feed = read.feed, boardOver = true)
-        return Step(
-            if (onIt) handed else loadStarted(handed),
-            if (onIt) Effect.ShowBoard else Effect.LoadBoard(mac),
-            stop = true,
-        )
+        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true)), Effect.LoadBoard(mac), stop = true)
     }
 
     /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and

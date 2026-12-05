@@ -65,7 +65,7 @@ import io.kosmos.app.sweep.SweepDots
 @Composable
 fun AgentsScreen(
     feed: Agents.Feed,
-    /** Each agent's picture, decoded off the main thread at the row's size (MainActivity), by session. */
+    /** Each agent's picture, decoded off the main thread at the row's size, by session. */
     images: Map<String, ImageBitmap>,
     onOpen: (Agents.Agent) -> Unit,
     onRetry: () -> Unit,
@@ -247,7 +247,7 @@ private fun Avatar(name: String, image: ImageBitmap?, presence: Agents.Presence,
             Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(AGENT_AVATAR_DP.dp).clip(CircleShape))
         } else {
             Box(modifier = Modifier.size(AGENT_AVATAR_DP.dp).clip(CircleShape).background(p.avatarFill), contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(), color = p.avatarLetter, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(firstLetter(name), color = p.avatarLetter, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         val dot = Modifier.align(Alignment.BottomEnd).offset(x = 1.dp, y = 1.dp).size(12.dp)
@@ -303,4 +303,11 @@ private fun NoticeBubble(text: String) {
     ) {
         Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** The avatar's letter: the name's first code point (a whole emoji or supplementary letter, never half a surrogate pair),
+ *  upper-cased. */
+internal fun firstLetter(name: String): String {
+    if (name.isEmpty()) return ""
+    return name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
 }
