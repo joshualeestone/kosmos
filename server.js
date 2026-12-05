@@ -34076,8 +34076,9 @@ if (require.main === module) {
            the hand-off below sends the person to the newer copy that keeps running. */
         process.stdout.write('You opened an older copy of Kosmos. It did not take over -- the newer one already installed keeps running.\n');
       } else if (r.action === 'left-elsewhere') {
-        /* kosmos#9985: the startup job runs a board from another folder that is still there: left alone, and this
-           launch serves from here. Said, so a person who meant to move Kosmos is not left guessing. */
+        /* kosmos#9985: this board's startup files are not in the account's own folder (a launch with a changed
+           LOCALAPPDATA or USERPROFILE): the person's startup jobs were left as they are, and this launch serves from
+           here. Said, so a person who meant to move Kosmos is not left guessing. */
         process.stdout.write(`${r.because}.\n`);
       } else if (r.action === 'unknown') {
         /* #2973: could not read the job, so nothing was changed. Not "will not start". */

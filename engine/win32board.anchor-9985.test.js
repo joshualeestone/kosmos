@@ -121,6 +121,22 @@ test('kosmos#9985 review 1: Settings\' start-at-sign-in registers no watchdog fr
   assert.ok(r2.calls.some((c) => /\/Create .*Kosmos\\board-watchdog/.test(c)), 'control: the person\'s own launch did not register the watchdog: ' + JSON.stringify(mine));
 });
 
+test('kosmos#9985 review 2: Settings\' switch from a redirected launch turns the person\'s startup job neither off nor on', () => {
+  for (const on of [false, true]) {
+    const r = runner(true);
+    board.setRunner(r);
+    const out = board.setStartAtSignIn(on, { platform: 'win32', env: REDIRECTED, home: HOME, accountHome: HOME, root: ROOT, exists });
+    assert.equal(out.ok, false, JSON.stringify(out));
+    assert.equal(out.refused, 'not-own-anchor');
+    assert.deepEqual(r.calls.filter((c) => c.startsWith('/Change') || c.startsWith('/Create')), [], 'the person\'s startup job was changed from a redirected launch');
+  }
+  // Control: the person's own launch reaches Task Scheduler (here: the task is on, so "off" switches it).
+  const r2 = runner(true);
+  board.setRunner(r2);
+  board.setStartAtSignIn(false, { platform: 'win32', env: PERSON, home: HOME, accountHome: HOME, root: ROOT, exists });
+  assert.ok(r2.calls.some((c) => c.startsWith('/Change /TN Kosmos\\board /DISABLE')), 'control: the person\'s own launch did not switch it: ' + JSON.stringify(r2.calls));
+});
+
 test('kosmos#9985: the boot says it left the startup job alone, and the hand-off needs a task it registered', () => {
   const src = fs.readFileSync(nodePath.join(__dirname, 'win32handoff.js'), 'utf8');
   assert.match(src, /if \(!e \|\| !e\.ok \|\| \(e\.action !== 'registered' && e\.action !== 'refreshed'\)\)/, 'the hand-off now hands off to a task this boot left alone');
