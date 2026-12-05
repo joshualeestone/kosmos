@@ -3685,7 +3685,8 @@ class KosmosLauncher
 
     // #9979: the page for a check of the window's own that failed. Only no answer in time, for less than the patience,
     // is "still starting"; every other way (a listener that answered without proving, a token that cannot be read,
-    // nothing listening past the full check's wait) is a refusal, as before.
+    // nothing listening past the full check's wait) is a refusal, as before. The window asks at the moment it shows the
+    // page (0 ms); the time argument states the patience in one rule, which the probe checks at its edges.
     internal static bool ShowsStillStarting(ReuseCheck why, long noAnswerForMs)
     {
         return why == ReuseCheck.NoAnswer && noAnswerForMs >= 0 && noAnswerForMs < StillStartingPatienceMs;
@@ -3729,7 +3730,7 @@ class KosmosLauncher
     //     10 s timer. Not before each request, after: the most a squatter gets is a few ticks of polls (the session
     //     cookie in them is already dead: a board restart ends every session, #6449, and a squatter can only take
     //     the port once the board has let go of it).
-    // Whenever the answer is no, the window shows NotConfirmedPage and loads nothing more until Kosmos is opened
+    // Whenever the answer is no, the window shows NotConfirmedPage (or, for no answer in time, StillStartingPage, #9979) and loads nothing more until Kosmos is opened
     // again (from the Start menu), or, after a check of its own, until RecoverBoard signs it back in once the board proves again.
     internal enum ReuseCheck { Proved, NotEnforcing, NoListener, NoAnswer, NotProven, TokenUnreadable }
 
@@ -5022,7 +5023,7 @@ class BoardWindowForm : System.Windows.Forms.Form
         webView.Navigate(boardAddress);
     }
 
-    // #6882: a check before reusing the sign-in failed. The window shows why (NotConfirmedPage, as when the opener
+    // #6882: a check before reusing the sign-in failed. The window shows why (NotConfirmedPage, or StillStartingPage for no answer, #9979; as when the opener
     // refuses) and forgets the board's address, so nothing reloads it; opening Kosmos again from the Start menu starts over from the
     // opener (SignInAgain's not-confirmed branch), which proves the board before it signs in.
     // #9979: `why` is the check that failed: no answer in time shows StillStartingPage (RecoverBoard keeps looking and
