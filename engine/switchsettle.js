@@ -60,6 +60,7 @@ async function settle(target, pidBefore, opts = {}) {
   try {
     for (;;) {
       const p = pid(target);
+      // No pid yet (the new session is not up), or still the old one: nothing to read this pass; wait and ask again.
       const text = p && p !== pidBefore ? read(target) : null;
       if (typeof text === 'string' && text) {
         const dialog = status.startupDialogIn(text) || numberedMenuIn(text);
