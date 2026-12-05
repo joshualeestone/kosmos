@@ -91,11 +91,10 @@ A candidate is worth a card when it is:
   act on it.
 
 A line that says nothing went wrong is not actionable, however it is phrased: "nothing is
-broken", "no errors", and an answer to the form's own question such as "Is anything broken? No."
-or "Broken: nothing today" (kosmos#4415, kosmos#9949). A problem word later in such a line still
-counts, and so does a request ("would love", "I wish", "a way to"), so "No, but the export is
-missing" and "No. Would love a way to pin a project" stay candidates. A complaint in words the
-tool does not know ("takes forever to load") after a clean opener is below the bar: a known gap.
+broken", "no errors", or an answer to the form's own question such as "Is anything broken? No."
+or "Broken: nothing today" (kosmos#4415, kosmos#9949). An answered question counts as clean only
+when the rest of the line says nothing more or is itself clean ("Everything else worked fine");
+anything else after it ("No. The board is sluggish after an hour") keeps the line a candidate.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or
 drop anything; the bar is guidance, not a gate.

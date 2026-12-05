@@ -52,8 +52,6 @@ const ACTION = new Set([
   'need', 'needs', 'needed', 'improve', 'better', 'fix',
   'unable', 'blocked', 'blocker', 'refused', 'rejected', 'empty', 'blank', 'lost',
   'duplicate', 'duplicated', 'twice', 'race', 'stale', 'silent', 'silently',
-  // kosmos#9949 review 2: a hang reported in its own words ("the agent froze"), which no word above caught.
-  'froze', 'freeze', 'freezes', 'freezing', 'frozen', 'unresponsive',
   // Visual / layout bugs are a big share of fresh-install feedback and rarely
   // use the words above, so name them explicitly or a real UI report ("the
   // label overlaps the icon") scores as noise.
@@ -111,34 +109,42 @@ const FORM_QUESTIONS = [
 ];
 
 /** kosmos#4415: an item made only of this kind of statement reports that nothing was wrong. */
-const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:new |else )?(?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
+const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:new |else )?(?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\beverything (?:else |i touched |i tried |i used )?(?:worked|works|ran fine|went fine)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
 
 /** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
  *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
- *  above only looks back from a problem word, so such an item was listed as "names something to change or fix
- *  (broken)" (4 of 41 candidates on 2026-12-04). The answered span is rewritten to "nothing wrong" before classifying, so the
- *  item scores exactly as the same words written out do ("Nothing wrong. ..."): a problem word later in the item still
- *  counts, and the clean rule below applies to the whole item as it does on that form.
+ *  above only looks back from a problem word, so such an item was a candidate for "names something to change or fix
+ *  (broken)". The answered span is rewritten to "nothing wrong" ONLY when the rest of the item says nothing more (under
+ *  three content words) or is itself a clean report by the rule in classify(); otherwise the item is left as written,
+ *  so "Is anything broken? No. The board is sluggish after an hour." is still a candidate.
  *
- *  The label must be made ONLY of the words below and hold a PROBLEM word, so a label that names a subject or asks
- *  whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken: nothing in the
- *  logs."). The answer must end its clause or be followed by one of the scope words in the pattern ("today", "so
- *  far", "that I"). feedback-triage.test.js holds a case for each. The label starts on a non-space and holds letters,
- *  spaces, apostrophes and asterisks, at most 60 (the same test file measures a long run of spaces). A constant pattern; nothing here is built from report text. */
+ *  The label must be made only of ASKS_PROBLEM and ASKS_GLUE words and hold a problem word, so a label that names a
+ *  subject or asks whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken:
+ *  nothing in the logs."). The answer must end its clause or be followed by one of the scope words in the pattern.
+ *  The first such label in an item decides; the rest is checked to a depth of three, so the work stays linear.
+ *  feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
 const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
   'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
-  'regression', 'regressions']);
-const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'which', 'anything',
-  'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'saw', 'find', 'found', 'notice', 'noticed', 'run', 'ran', 'into',
-  'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
-const LABEL_ANSWERED = /(^|[.;!\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
+  'regression', 'regressions', 'blocker', 'blockers']);
+const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
+  'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
+  'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
+const LABEL_ANSWERED = /(^|[.;!?\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
   return w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
 }
-function rewriteAnsweredLabels(item) {
-  return String(item == null ? '' : item).replace(LABEL_ANSWERED,
-    (whole, lead, label) => (asksWhetherAnythingWrong(label) ? lead + ' nothing wrong' : whole));
+function rewriteAnsweredLabels(item, depth) {
+  const s = String(item == null ? '' : item);
+  const d = depth || 0;
+  if (d > 3) return s;
+  for (const m of s.matchAll(LABEL_ANSWERED)) {
+    if (!asksWhetherAnythingWrong(m[2])) continue;
+    const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
+    const restSaysNothingMore = tokens(rest).size < 3 || isCleanReport(rest, problemHits(rest));
+    return restSaysNothingMore ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
+  }
+  return s;
 }
 
 /** Stop-words removed before token overlap so two phrasings of one issue match. */
@@ -239,6 +245,48 @@ function isFormQuestion(item) {
   return FORM_QUESTIONS.some((q) => { const qn = normalize(q); return qn === n || (qn.startsWith(n) && n.split(' ').length >= 3); });
 }
 
+/** kosmos#4415: the problem words of an item, an action word negated in its own clause not counted ("no errors",
+ *  "nothing broken"). */
+function problemHits(item) {
+  const actionHits = [];
+  for (const clause of String(item).split(CLAUSE_BREAK)) {
+    const cw = normalize(clause).split(' ').filter(Boolean);
+    const negates = (j) => NEGATORS.has(cw[j]) && !NOT_NEGATING_NEXT.has(cw[j + 1]);
+    cw.forEach((w, i) => {
+      if (!ACTION.has(w)) return;
+      if ((w === 'cannot' || w === 'cant' || w === 'couldnt') && praiseAfter(cw[i + 1], cw[i + 2])) return;   // "cannot wait", "cant recommend it enough"
+      let negated = false;
+      for (let j = i - 1; j >= Math.max(0, i - NEGATION_REACH); j--) {
+        if (negates(j)) { negated = true; break; }
+        if (ACTION.has(cw[j]) && !NEG_CARRIES.has(cw[j + 1])) break;   // another problem word in between took the negation
+      }
+      if (!negated) actionHits.push(w);
+    });
+    // Once per statement: a clause already counted through "cannot"/"cant"/"couldnt" is not counted again (review 4).
+    if (failedTo(cw) && !cw.some((x) => x === 'cannot' || x === 'cant' || x === 'couldnt')) actionHits.push('could not');
+  }
+  return actionHits;
+}
+
+/** kosmos#4415: an item that reports nothing was wrong, given its problemHits. */
+function isCleanReport(item, actionHits) {
+  /* Clean when a clause is a clean phrase and no OTHER clause carries a negation: "could not find the button but it
+     works fine" has a problem in its other clause and is a report; "the queue is idle and ready rather than stuck" is
+     clean. (A problem WORD anywhere already made actionHits non-empty.) */
+  const clauses = String(item).split(CLAUSE_BREAK).map((c) => normalize(c)).filter(Boolean);
+  /* Review 5: a clean phrase with a negation just before it is the OPPOSITE ("not working correctly", "never works
+     correctly", "has not worked well"): only an un-negated clean phrase makes a clause clean. */
+  const cleanClause = (c) => {
+    const m = CLEAN.exec(c);
+    if (!m) return false;
+    const before = c.slice(0, m.index).split(' ').filter(Boolean).slice(-NEGATION_REACH);
+    return !before.some((x) => NEGATORS.has(x));
+  };
+  const cleanAt = clauses.findIndex(cleanClause);
+  return Boolean(!actionHits.length && cleanAt !== -1
+    && clauses.every((c, k) => k === cleanAt || cleanClause(c) || !c.split(' ').some((x) => NEGATORS.has(x) || x === 'cannot' || x === 'cant')));
+}
+
 /**
  * Advisory signal/noise score for one item. Returns { score, reasons }.
  *
@@ -264,36 +312,7 @@ function classify(rawItem) {
     reasons.push('a question from the report form, not an answer');
     return { score: 0, reasons };
   }
-  /* kosmos#4415: an action word negated in its own clause does not count ("no errors", "nothing broken"). */
-  const actionHits = [];
-  for (const clause of String(item).split(CLAUSE_BREAK)) {
-    const cw = normalize(clause).split(' ').filter(Boolean);
-    const negates = (j) => NEGATORS.has(cw[j]) && !NOT_NEGATING_NEXT.has(cw[j + 1]);
-    cw.forEach((w, i) => {
-      if (!ACTION.has(w)) return;
-      if ((w === 'cannot' || w === 'cant' || w === 'couldnt') && praiseAfter(cw[i + 1], cw[i + 2])) return;   // "cannot wait", "cant recommend it enough"
-      let negated = false;
-      for (let j = i - 1; j >= Math.max(0, i - NEGATION_REACH); j--) {
-        if (negates(j)) { negated = true; break; }
-        if (ACTION.has(cw[j]) && !NEG_CARRIES.has(cw[j + 1])) break;   // another problem word in between took the negation
-      }
-      if (!negated) actionHits.push(w);
-    });
-    // Once per statement: a clause already counted through "cannot"/"cant"/"couldnt" is not counted again (review 4).
-    if (failedTo(cw) && !cw.some((x) => x === 'cannot' || x === 'cant' || x === 'couldnt')) actionHits.push('could not');
-    /* kosmos#9949 review 2: two ways a failure is written with no problem word: "had to restart it" (unless "never had
-       to" / "did not have to") and "the button does nothing" (not "does nothing wrong"). */
-    const joined = cw.join(' ');
-    const mustRedo = /(?:^| )(?:(\S+) )?(?:(\S+) )?(?:had|have|has) to (restart|reload|reboot|relaunch|kill|force quit)\b/.exec(joined);
-    const redoNegated = mustRedo && [mustRedo[1], mustRedo[2]].some((x) => NEGATORS.has(x) || x === 'nobody');
-    if (mustRedo && !redoNegated && !/(?:^| )(?:didnt|never|not) have to /.test(joined)) actionHits.push('had to ' + mustRedo[3]);
-    if (/(?:^| )does nothing(?! wrong| bad| harmful| special| else)\b/.test(joined)) actionHits.push('does nothing');
-    /* Review 4: a request is something to change even with no problem word ("Is anything broken? No. Would love a way to
-       pin a project"), which the clean rule below would otherwise clear with the opener. Not when negated ("no need for a
-       way to"; "I do not wish"). */
-    const asks = /(?:^| )(?:(\S+) )?(would love|would be nice|would be great|would like|i wish|wish there|a way to|please add|please make|it would help)\b/.exec(joined);
-    if (asks && !NEGATORS.has(asks[1])) actionHits.push(asks[2]);
-  }
+  const actionHits = problemHits(item);
   /* A short line ending in ":" that starts like a question is an agent's own heading ("What would make it better:"),
      written in its own words so no exact list can hold it; a lead-in that does not ("Export fails with this error:")
      is a report and is kept. A line ending in "?" is only dropped when it is the form's own question (above). */
@@ -302,21 +321,7 @@ function classify(rawItem) {
     reasons.push('a heading, not a report');
     return { score: 0, reasons };
   }
-  /* Clean when a clause is a clean phrase and no OTHER clause carries a negation: "could not find the button but it
-     works fine" has a problem in its other clause and is a report; "the queue is idle and ready rather than stuck" is
-     clean. (A problem WORD anywhere already made actionHits non-empty.) */
-  const clauses = String(item).split(CLAUSE_BREAK).map((c) => normalize(c)).filter(Boolean);
-  /* Review 5: a clean phrase with a negation just before it is the OPPOSITE ("not working correctly", "never works
-     correctly", "has not worked well"): only an un-negated clean phrase makes a clause clean. */
-  const cleanClause = (c) => {
-    const m = CLEAN.exec(c);
-    if (!m) return false;
-    const before = c.slice(0, m.index).split(' ').filter(Boolean).slice(-NEGATION_REACH);
-    return !before.some((x) => NEGATORS.has(x));
-  };
-  const cleanAt = clauses.findIndex(cleanClause);
-  if (!actionHits.length && cleanAt !== -1
-    && clauses.every((c, k) => k === cleanAt || cleanClause(c) || !c.split(' ').some((x) => NEGATORS.has(x) || x === 'cannot' || x === 'cant'))) {
+  if (isCleanReport(item, actionHits)) {
     reasons.push('reports that nothing was wrong');
     return { score: 0, reasons };
   }

@@ -10,31 +10,26 @@ The #4415 negation only looks back from a problem word. Lines that name the word
 Lines written the usual way ("Nothing is broken", "No bugs today") were already below the bar.
 
 ## Decision
-Rewrite the answered span to "nothing wrong" before classifying, only when the label is made of a closed set of
-words that ask whether anything went wrong, and the answer ends its clause or is followed by a time/scope word.
+Rewrite the answered span to "nothing wrong" before classifying, only when (a) the label is made of a closed set of
+words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
+(c) the rest of the item says nothing more (under three content words) or is itself a clean report by the #4415 rule.
+Otherwise the item scores exactly as on main. "Everything (else / I touched) worked" and "nothing new is broken" join
+the clean phrases.
 
-Rejected:
-- A label-length cap with a wh-question exclusion (first version). Review 1 showed it dropped real reports:
-  "Is the crash fixed? No.", "Upload broken: nothing in the logs.", and it backtracked on runs of spaces.
-- Matching only the form's own question exactly. Agents paraphrase it ("Anything broken:", "Any errors?").
+Rejected, in the order tried:
+- A label-length cap with a wh-question exclusion. Review 1: it dropped "Is the crash fixed? No." and "Upload broken:
+  nothing in the logs.", and backtracked on runs of spaces.
+- Rewriting whatever follows. Reviews 3, 4 and 5: the clean rule then cleared a real gap after the answer whenever it
+  used words the tool does not know ("sluggish", "flaky", "takes forever"). Adding those words one review at a time
+  (froze, had to restart, would love) lifted clean lines instead ("I would like to thank the team") and was removed.
+- A neutral blank instead of "nothing wrong": the two real nothing-is-broken items would stay candidates on detail.
 
-Weakest part: the word set is hand-written. A clean answer to a question phrased outside it stays a candidate
-(a false positive, the safe direction). What would change my mind: a day's digest with a nothing-is-broken
-candidate in a phrasing the set misses, or a real report the set swallows.
-
-## Also in this branch
-- "Nothing new is broken" joins the clean phrases (it cleared the bar on detail alone).
-- Review 2: erasing the question's problem word exposed lines whose real gap has no problem word of its own
-  ("the agent froze and I had to restart it", "the button does nothing"). Main kept them only because of the
-  question's word. Added: froze/freeze/frozen/unresponsive, "had to restart/reload/kill" (not negated), "does
-  nothing" (not "did nothing wrong").
-
-- Reviews 3 and 4: rewriting to a clean phrase lets the #4415 clean rule clear a request that follows the answer,
-  exactly as main already does for "Nothing is broken. Would love ...". Fixed for both forms: request wording counts
-  as something to change. A test holds the answered form equal to the written-out form. Left: a complaint in words
-  the tool does not know ("takes forever") after a clean opener is below the bar on both forms, as on main.
+Weakest part: (c) leans on the clean-phrase list. A clean day described in words it lacks stays a candidate (the safe
+direction). What would change my mind: a day's digest with a nothing-is-broken candidate whose rest is clean in a
+phrasing the list misses, or a real report the rule swallows.
 
 ## Evidence
 - This computer's stored reports (31 files, 189 items): 2 flip candidate -> below, both "Anything broken: No. ...";
   none flip the other way. The collected store needs a token this computer does not have.
-- Controls: every below-the-bar fixture scores 1 on main; the timing guard is red on the first pattern (506.7 ms vs 16).
+- Controls: every below-the-bar fixture clears the bar on main; the timing guard is red on the first pattern
+  (506.7 ms vs 16) and with the depth cap removed (412 ms vs 16).
