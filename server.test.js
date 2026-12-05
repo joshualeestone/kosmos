@@ -713,6 +713,8 @@ test('#1938: /api/scan-agents caches the disk walk, and a mutating route invalid
  * why it is cheap enough to run every time.
  */
 const UNREAD_ON_PURPOSE = {
+  missedForYou: 'kosmos#10146: repeating tasks waiting on the person for a missed run, added into counts.waiting for the '
+    + 'app icon (status.waitingTotal); the page shows those tasks themselves in Needs Your Decision (the Tasks route).',
   heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '
     + 'CLI), and the page stopped showing it when the heavy-job box became one line in Settings',
   cloudMachine: '#8959 D1c1: whether this is a cloud computer, for the iPhone app\'s Updates screen (its switch and '
