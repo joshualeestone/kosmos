@@ -5710,15 +5710,24 @@ function calibrateSwarmAllowances(roster, now = Date.now(), tokensFor = null) {
    (as [] it would decide over no agents). Only a pause types, and that reads fresh (swarmSweepDeps). `read`/`fresh` are
    seams for its test. Returns what sweepOnce did, or null for a skipped tick. */
 let swarmSweepBusy = false;
-async function swarmSweepTick(read = sweepRosterWait, fresh = safeRoster) {
+/* Review 1: when the reading was taken. The kept reading's round start when it is the one handed back; NaN otherwise. */
+function swarmReadingAt(roster) { const kept = sweepRosterKept; return kept && kept.roster === roster ? kept.at : NaN; }
+async function swarmSweepTick(read = sweepRosterWait, fresh = safeRoster, now = () => Date.now(), takenAt = swarmReadingAt) {
   if (swarmSweepBusy) return null;   // a tick still waiting on its reading is not joined by the next
   swarmSweepBusy = true;
   try {
     const roster = await read();
     if (!Array.isArray(roster)) return null;
     const swarmMod = require('./engine/swarm');
+    /* Review 1: tokensToday is yesterday's count in a reading taken before local midnight, and sweepOnce judges it
+       against today (an override from yesterday no longer holds), which would pause a swarm for the whole new day. Such
+       a tick is skipped; when the reading's time is not known, so is the first SWEEP_ROSTER_TTL_MS of the day. */
+    const t = now();
+    const day0 = swarmMod.startOfDay(t);
+    const at = takenAt(roster);
+    if (Number.isFinite(at) ? at < day0 : t - day0 < SWEEP_ROSTER_TTL_MS) return null;
     try { calibrateSwarmAllowances(roster); } catch { /* the limit in tokens still holds */ }
-    return swarmMod.sweepOnce(swarmMod.sweepRows(roster), swarmSweepDeps(roster, fresh));
+    return swarmMod.sweepOnce(swarmMod.sweepRows(roster), swarmSweepDeps(roster, fresh), t);
   } finally { swarmSweepBusy = false; }
 }
 function swarmSweepDeps(roster, freshRoster) {
