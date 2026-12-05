@@ -184,6 +184,8 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         // and on the UIKit arm, its bottom at the same distance above the box as the newest held while typing, within 4 pt
         // either way (measured 12-05: 62 before the send and 62 after). The working line ("Dana is working") takes no row
         // of its own (ChatView's WorkingStrip draws it in that space), so it changes nothing here; its frame is printed.
+        // Two different rows (the newest before, the sent message after), both the person's own posts, so the same bubble
+        // padding: a change to that padding fails this too, and the message names both gaps.
         KeyboardSlideUITests.settle(sent); KeyboardSlideUITests.settle(box)
         let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
         let working = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dana is working'")).firstMatch

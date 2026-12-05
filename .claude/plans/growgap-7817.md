@@ -27,7 +27,7 @@ not asked.
 - UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5, 12-04: 4 of 4 pass with the check as it then
   was (one read per long piece), gap 62 pt at every read; recorded frames: 0 blank frames in 2742. The per-three-words
   reads are measured in the 12-05 runs below.
-- UIKit list, branch at d2deb70e3a (before the settle reads and the 90 bound), 17e, 12-05 01:45: pass; gap 62 pt at all 21 reads (box 22 to 130 tall); after the
+- UIKit list, branch at d2deb70e3a (before the settle reads and the after-send gap check), 17e, 12-05 01:45: pass; gap 62 pt at all 21 reads (box 22 to 130 tall); after the
   send the message ends 62 pt above the box.
 - Lazy list, same phone, recorded frames: blanks about 1 s on the first wrap (13 blank stretches). No phone opens it now
   (kosmos#9857), which is why the gap is asked on the UIKit arm only.
