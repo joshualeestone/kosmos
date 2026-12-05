@@ -110,7 +110,9 @@ final class ChatOpensAtNewestUITests: XCTestCase {
     // kosmos#7420 (Josh's phone, build 33, 11-03 18:51): at the newest with the keyboard up, the box grew two lines and the
     // chat went blank (content 27302 estimated against 23470 measured). The varied long chat with the small first page is
     // the sample whose estimate is inflated (measured on the simulator 11-03), so this is the case the uniform chat above
-    // cannot reach. Asks what Josh lost: the newest message on screen, above the box, after the box grows two lines.
+    // cannot reach. Asks what Josh lost: the newest message on screen, above the box, after the box grows two lines; and
+    // (kosmos#7817) on the UIKit arm, the newest at one distance above the box once each wrap has settled (a jump that
+    // settles back between reads is seen only by recorded frames).
     // Here, not in KeyboardSlideUITests: the 260-message chat is too big for a CI runner to query (see ui-sample.sh), so it
     // runs on a Mac with this class. The simulator has never shown Josh's blank; it can show the newest left under the box.
     func testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen() throws {
@@ -128,11 +130,38 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)   // the whole window lands a second after the small first page
         try KeyboardSlideUITests.keyboardUp(app, box, newest, shot: "varied-grow-keyboard-up", test: self)
         let h0 = box.frame.height
-        for _ in 0..<4 {
-            box.typeText("the catalogue pages need the new photos before Monday and the captions checked again ")
-            Thread.sleep(forTimeInterval: 0.8)
+        // kosmos#7817 (Josh 11-02: "every time the box wraps to a new line the conversation behind it jumps"): the newest
+        // message's bottom keeps one distance above the box as the box grows. Read after every three words, once the box and
+        // the newest have stopped moving, so a read follows each wrap (the steady state after it, not the moment of the wrap).
+        // Asked on the UIKit arm only (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list a phone opens since kosmos#9857; on the lazy
+        // arm the gaps are printed and nothing more is asked while typing (a newest not drawn prints as "-").
+        UIKitListArm.assertDrawn(app)
+        func gap() -> CGFloat? {
+            KeyboardSlideUITests.settle(box); KeyboardSlideUITests.settle(newest)
+            guard newest.exists else { return nil }
+            return box.frame.minY - newest.frame.maxY
         }
+        func shown(_ gs: [CGFloat?]) -> String { gs.map { $0.map { String(Int($0.rounded())) } ?? "-" }.joined(separator: ", ") }
+        let gap0 = gap()
+        if UIKitListArm.on { XCTAssertNotNil(gap0, "the newest message is not drawn with the keyboard up (the blank list)") }
+        var gaps: [CGFloat?] = [gap0]
+        let words = "the catalogue pages need the new photos before Monday and the captions checked again".split(separator: " ")
+        for _ in 0..<4 {
+            for at in stride(from: 0, to: words.count, by: 3) {
+                box.typeText(words[at..<min(at + 3, words.count)].joined(separator: " ") + " ")
+                let g = gap()
+                if UIKitListArm.on {
+                    XCTAssertNotNil(g, "the newest message is no longer drawn as the box grows (the blank list), gaps so far \(shown(gaps))")
+                }
+                gaps.append(g)
+            }
+        }
+        print("7817-gaps [\(shown(gaps))], box \(Int(h0)) to \(Int(box.frame.height)) tall, uikit \(UIKitListArm.on)")
         XCTAssertGreaterThan(box.frame.height, h0 + 40, "the message box did not grow by at least two lines")
+        if UIKitListArm.on, let gap0 {
+            let worst = gaps.compactMap { $0.map { abs($0 - gap0) } }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 2, "the newest message moved against the box as it grew: gaps \(shown(gaps))")
+        }
         Thread.sleep(forTimeInterval: 1.5)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "varied-grow-after"; shot.lifetime = .keepAlways; add(shot)
         XCTAssertTrue(newest.exists, "the newest message is no longer drawn after the box grew (the blank list)")
@@ -149,8 +178,23 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         let after = XCTAttachment(screenshot: app.screenshot()); after.name = "varied-grow-sent"; after.lifetime = .keepAlways; add(after)
         let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "captions checked again")).firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "the sent message is not drawn after sending (the blank list)")
-        let g = sent.frame
-        XCTAssertTrue(g.maxY <= box.frame.minY + 2 && g.minY >= app.navigationBars.firstMatch.frame.maxY - 1,
-                      "the sent message is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), box top \(Int(box.frame.minY))")
+        // kosmos#7817, 12-04 on iOS 26.5 (17e): the sent message is the four pieces typed, 12 lines, taller than the room
+        // between the bar and the box, so its top is under the bar by design (the screenshot shows the chat at its newest).
+        // Asked instead, once the message and the box have stopped moving: its bottom on screen above the box (both arms),
+        // and on the UIKit arm, its bottom at the same distance above the box as the newest held while typing, within 4 pt
+        // either way (measured 12-05: 62 before the send and 62 after). The working line ("Dana is working") takes no row
+        // of its own (ChatView's WorkingStrip draws it in that space), so it changes nothing here; its frame is printed.
+        // Two different rows (the newest before, the sent message after), both the person's own posts, so the same bubble
+        // padding: a change to that padding fails this too, and the message names both gaps.
+        KeyboardSlideUITests.settle(sent); KeyboardSlideUITests.settle(box)
+        let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
+        let working = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dana is working'")).firstMatch
+        print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY)), working line \(working.exists ? "\(Int(working.frame.minY))-\(Int(working.frame.maxY))" : "not read")")
+        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40,
+                      "the sent message's end is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
+        if UIKitListArm.on, let gap0 {
+            XCTAssertEqual(boxTop - g.maxY, gap0, accuracy: 4,
+                           "the sent message's end is not where the newest sat while typing: end gap \(Int(boxTop - g.maxY)), before \(Int(gap0.rounded()))")
+        }
     }
 }
