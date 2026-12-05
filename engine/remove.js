@@ -943,15 +943,17 @@ function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
     /* kosmos#7451: `because` keeps why the last close here failed, in win32stop's own words (each is written for a
        person: "we could not check what is running on this computer", the refused own-pid stop, what taskkill said),
-       so the removal and the restart can say it instead of a bare "could not". Null after a close that worked. One
-       object per call of sessionOps, so two removals never read each other's reason. */
+       so the removal and the restart can say it instead of a bare "could not". `keep` overwrites it on every close,
+       and null after a close that worked, so a caller that reuses one sessionOps (worldstarts.js) never reads an
+       earlier agent's reason. */
     /* `unsure`: the close could not even read what is running, so the answer says it MAY still be going. */
     const ops = { win32: true, because: null, unsure: false };
     const keep = (r) => {
       const failed = Boolean(r && r.ok !== true);
-      ops.unsure = failed && r.unknown === true;
+      ops.unsure = failed && (r.unknown === true || r.taskkillUnclear === true);
       ops.because = !failed || r.stillRunning ? null   // a reason that only repeats "still going" is not said twice
         : r.windowsRefused ? 'Windows would not let us close it'   // taskkill's own words stay in the board log
+        : r.taskkillUnclear ? 'we asked Windows to close it and did not get a clear answer'
         : typeof r.because === 'string' && r.because ? r.because : null;
       return Boolean(r && r.ok);
     };
