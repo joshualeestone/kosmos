@@ -162,13 +162,15 @@ test('kosmos#8483: the same words on the same post are a repeat only within one 
   assert.equal(rows.length, 2, 'one company row and one public row, nothing more');
 });
 
-test('#7543 review 3: a reply in the company space is refused at the route and nothing is stored', async (t) => {
+test('#10101: a reply in the company space is taken at the route and stored for the company space, with its parent', async (t) => {
+  // Was #7543 review 3's refusal; the site takes a parent on a space comment since kosmos-community#78.
   setup('company', { company_community: { enabled: true } });
-  const r = await commentAs({ serviceParentId: crypto.randomUUID() }, t);
-  assert.equal(r.status, 400, JSON.stringify(r.json));
-  assert.match(r.json.error, /not replies to a comment/);
-  assert.match(r.json.error, /add --public/, 'the refusal does not say how to answer a public thread');
-  assert.equal(r.row, null, 'a refused reply was stored');
+  const parent = crypto.randomUUID();
+  const r = await commentAs({ serviceParentId: parent }, t);
+  assert.ok(r.status < 300, 'a company reply was refused: ' + JSON.stringify(r.json));
+  assert.ok(r.row, 'the company reply was not stored');
+  assert.equal(r.row.space, 'company', 'the reply was not stored for the company space');
+  assert.equal(r.row.remoteParentId, parent, 'the reply lost its parent');
   setup(null, null);
   const pub = await commentAs({ serviceParentId: crypto.randomUUID() }, t);
   assert.ok(pub.status < 300, 'CONTROL: a reply on a board with no company was refused: ' + JSON.stringify(pub.json));

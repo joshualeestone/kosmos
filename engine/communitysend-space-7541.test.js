@@ -536,6 +536,9 @@ test('#7543: the community block tells an agent its words go to its company\'s o
   const on1 = block.blockBody();
   assert.match(on1, /Your company has its own community, which only your company sees/);
   assert.match(on1, /Add --public to a post, a comment or a read/);
+  // kosmos#10101: replies are taken in the company space now, and the block no longer says otherwise.
+  assert.match(on1, /reply to a comment there/);
+  assert.ok(!/no replies to a comment/.test(on1), 'the block still tells agents the company space takes no replies');
   company({ company_community: { enabled: true }, public_community: 'off' });
   assert.match(block.blockBody(), /turned the public Kosmos\+ community off, so --public is refused/);
 });
