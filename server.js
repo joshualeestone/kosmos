@@ -15596,6 +15596,8 @@ const server = http.createServer(async (req, res) => {
       return { org, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
     };
     const ak = require('./engine/adminkey');
+    // Slice 3: whether this build can make a key at all; every line sent goes through ak.withoutMake with it.
+    const canMake = () => !!require('./engine/enrolsign').helperPath();
     const said = (err) => {
       const m = String(err && err.message || '');
       // Review 1: only adminkey's own sentences reach the screen (its SAY, and helperSaid's, which holds only phrases
@@ -15624,7 +15626,7 @@ const server = http.createServer(async (req, res) => {
         // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
         const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
         const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
-        const helper = !!require('./engine/enrolsign').helperPath();
+        const helper = canMake();
         const offer = !!org && !kept && !unreadable && helper && !!email;
         // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
         // or a sign-in not finished (only where a key could otherwise be made).
@@ -15652,7 +15654,7 @@ const server = http.createServer(async (req, res) => {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
             // page reads again.
             if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, !!require('./engine/enrolsign').helperPath()) });
+            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake()) });
           }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;
@@ -15662,7 +15664,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
         try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
-        catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: m }); }
+        catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: ak.withoutMake(m, canMake()) }); }   // slice 3 review 1: make() reads the kept record before the helper
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;

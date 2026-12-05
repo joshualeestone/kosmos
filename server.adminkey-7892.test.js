@@ -258,3 +258,32 @@ test('#7892 slice 2 review 7: files gone between the read and the move are not s
   const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
   assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.asideNoMake }]);
 });
+
+test('#7892 slice 3 review 1: a pressed Make with another company\'s key or a damaged record says no promise either (CONTROL: the refusal status is unchanged)', async (t) => {
+  const remote = require('./engine/remote');
+  const was = { enrolled: remote.enrolled, read: remote.read };
+  t.after(() => { remote.enrolled = was.enrolled; remote.read = was.read; clear(); });
+  remote.read = () => ({ ...was.read(), email: 'ada@example.com' });
+  remote.enrolled = () => true;
+  enroll();
+  keep({ ...REC, org: 'org_2' });
+  const other = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.deepEqual([other.status, other.json], [409, { ok: false, because: ak.SAY.otherOrgNoMake }]);
+  fs.writeFileSync(recordFile(), 'not json', { mode: 0o600 });
+  const damaged = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.deepEqual([damaged.status, damaged.json], [409, { ok: false, because: ak.SAY.unreadableNoMake }]);
+});
+
+test('#7892 slice 3 review 1: every line the route sends goes through withoutMake with the one helper check', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const a = src.indexOf("if (pathname === '/api/org/adminkey'");
+  const route = src.slice(a, src.indexOf("if (pathname === '/api/org/grants'", a));
+  assert.ok(a > 0 && route.length > 1000, 'premise: the route was found');
+  assert.equal((route.match(/ak\.withoutMake\(/g) || []).length, 3, 'the GET error, the set-aside line and the make refusal');
+  assert.match(route, /const canMake = \(\) => !!require\('\.\/engine\/enrolsign'\)\.helperPath\(\);/);
+  assert.match(route, /const helper = canMake\(\);/);
+  assert.equal((route.match(/helperPath\(/g) || []).length, 1, 'one helper check, so the lines and the offer cannot disagree');
+  // No SAY line is sent as it stands (busy and asideFailed go through a ternary and make no promise).
+  assert.deepEqual(route.match(/because: ak\.SAY\.\w+/g) || [], []);
+  assert.match(route, /because: busy \? ak\.SAY\.busy : ak\.SAY\.asideFailed/, 'premise: the one ternary is still there');
+});
