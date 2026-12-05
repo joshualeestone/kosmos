@@ -2241,6 +2241,45 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// Whether to post: switched on, and not while the person is looking at that very conversation in Kosmos.
     static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
 
+    /* kosmos#9827 slice 2 (Josh 12-05 12:39: his Mac's notices still opened iPhone Mirroring; Splinter's ruling 12:41): while
+       this Mac is IN USE and CAN SHOW Kosmos's own notice, the page tells its board, which then holds the phone's push for
+       a message this Mac shows, so macOS has no iPhone copy to mirror. In use: keyboard, mouse or trackpad touched within
+       macInUseIdleSeconds and the screen not locked. Can show: the switch on, macOS allowing Kosmos, and its alerts not set
+       to None (a notice that only goes to Notification Center is not seen). Anything else says no, and the phone's push
+       goes as before. (PURE, for --kosmos-app-notice-selftest.) */
+    static let macInUseIdleSeconds: Double = 120
+    static func macInUse(idleSeconds: Double, screenLocked: Bool) -> Bool {
+        !screenLocked && idleSeconds.isFinite && idleSeconds >= 0 && idleSeconds < macInUseIdleSeconds
+    }
+    static func macCanShow(on: Bool, authorized: Bool, alertsOn: Bool, bannerStyle: Bool) -> Bool {
+        on && authorized && alertsOn && bannerStyle
+    }
+
+    /// kosmos#9827 slice 2: the page asked whether this Mac is in use and can show a notice; answered by an event.
+    func tellPagePresence() {
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let locked = ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        let use = Self.macInUse(idleSeconds: idle, screenLocked: locked)
+        let on = macNoticesOn
+        let send: (Bool) -> Void = { show in
+            self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-presence', { detail: { use: \(use ? "true" : "false"), show: \(show ? "true" : "false") } }))", completionHandler: nil)
+        }
+        // A bare binary posts nothing, so it can show nothing; not in use or switched off needs no settings read.
+        guard Bundle.main.bundleIdentifier != nil, on, use else { send(false); return }
+        UNUserNotificationCenter.current().getNotificationSettings { st in
+            let show = Self.macCanShow(on: on, authorized: st.authorizationStatus == .authorized,
+                                       alertsOn: st.alertSetting == .enabled, bannerStyle: st.alertStyle != .none)
+            DispatchQueue.main.async { send(show) }
+        }
+    }
+
+    /// kosmos#9827 slice 2: this Mac showed the message (or has it in front), so the board need not send it to the phone.
+    func tellPageShown(_ session: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["session": session]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-shown', { detail: \(json) }))", completionHandler: nil)
+    }
+
     /// Settings, "Notifications on this computer" (the box before Sounds); never set means on (the card: on by default).
     static let macNoticesKey = "KosmosMacMessageNotices"
     var macNoticesOn: Bool {
@@ -2254,11 +2293,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         if let d = body as? [String: Any] {
             if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
             if d["setting"] != nil || d["ask"] != nil { tellPageNoticeSetting(); return }
+            if d["presence"] != nil { tellPagePresence(); return }   // kosmos#9827 slice 2
         }
         // UNUserNotificationCenter needs a real bundle (as for the badge): a bare binary posts nothing.
         guard Bundle.main.bundleIdentifier != nil, let notice = Self.macNotice(from: body) else { return }
         let front = NSApp.isActive && (window?.isKeyWindow ?? false) && !(window?.isMiniaturized ?? true)
-        guard Self.shouldPostMacNotice(on: macNoticesOn, appFront: front, open: notice.open) else { return }
+        guard Self.shouldPostMacNotice(on: macNoticesOn, appFront: front, open: notice.open) else {
+            // kosmos#9827 slice 2: switched on, and the person is reading that conversation in Kosmos now: seen, so the
+            // phone need not ring for it either.
+            if macNoticesOn && front && notice.open { tellPageShown(notice.session) }
+            return
+        }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
@@ -2300,6 +2345,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { err in
             if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
+            // kosmos#9827 slice 2: only a notice macOS took counts as shown; a failure leaves the phone's push to go.
+            else { DispatchQueue.main.async { self.tellPageShown(notice.session) } }
         }
     }
 
@@ -10672,6 +10719,30 @@ if CommandLine.arguments.contains("--kosmos-app-notice-selftest") {
     click("http://127.0.0.1:4317", false, true, .hold, "the own board loaded first, the computer comes next: keep holding")
     click("https://login.kosmosplus.com", false, true, .hold, "the Kosmos+ sign-in loaded first: keep holding")
     click("http://127.0.0.1:4317", false, false, .frontOnly, "CONTROL: a loaded other page, no load just finished: front only")
+    // kosmos#9827 slice 2: when this Mac counts as in use, and when it can show a notice, for the phone's push to wait.
+    func use(_ idle: Double, _ locked: Bool, _ want: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.macInUse(idleSeconds: idle, screenLocked: locked)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why)
+    }
+    use(3, false, true, "touched 3 s ago, unlocked: in use")
+    use(119, false, true, "touched 119 s ago: still in use")
+    use(120, false, false, "CONTROL: 2 minutes untouched: not in use, the phone's push goes at once")
+    use(3, true, false, "CONTROL: screen locked: not in use")
+    use(Double.nan, false, false, "an idle time macOS could not read: not in use")
+    use(-1, false, false, "a negative idle time: not in use")
+    func show(_ on: Bool, _ auth: Bool, _ alerts: Bool, _ banner: Bool, _ want: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.macCanShow(on: on, authorized: auth, alertsOn: alerts, bannerStyle: banner)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why)
+    }
+    show(true, true, true, true, true, "switched on, allowed, alerts shown as banners: can show")
+    show(false, true, true, true, false, "CONTROL: Kosmos's switch off: cannot show")
+    show(true, false, true, true, false, "CONTROL: macOS never allowed Kosmos (or refused): cannot show, the phone's push goes")
+    show(true, true, false, true, false, "alerts turned off in System Settings: cannot show")
+    show(true, true, true, false, false, "alert style None (Notification Center only): cannot show")
     if bad > 0 { print("\nnotice: \(bad) row(s) wrong"); exit(1) }
     print("\nnotice: all good (\(ran) rows)")
     exit(0)
