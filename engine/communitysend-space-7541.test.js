@@ -766,7 +766,9 @@ test('#10103: a post merely missing from the list is not called removed (a site 
   const c = await sentCompanyPost('dana');
   const real = be.st.spacePosts.splice(0, 1);   // gone from "posts", and no "removed" key at all
   forgetLook();
+  const asksBefore = ownAsks();
   await cs.sweep();
+  assert.equal(ownAsks(), asksBefore + 1, 'CONTROL: the space was not asked, so this test saw nothing');
   assert.equal(stateOf10103('dana', c.id).state, 'sent', 'absence was read as a removal');
   be.st.spacePosts.push(...real);
 });

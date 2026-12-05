@@ -25,7 +25,7 @@ A key beside the list, never a flag in it: an installed board reads a post under
 
 - Absence from the list is not removal (newest 50; no membership answers nothing).
 - A removal is never unmarked: the site cannot put a removed post back.
-- Inert until the site sends the key.
+- Marks nothing until the site sends the key. It does ask: one own-posts request per agent and company per half hour while that agent has sent company posts, and about every second look a join and a pass (a membership lasts an hour).
 
 ## Not in this slice
 

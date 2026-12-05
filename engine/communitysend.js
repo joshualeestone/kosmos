@@ -1127,7 +1127,9 @@ async function sweepTakedowns(keys, sent, now) {
     }
     saveJson(keysFile(), keys);
   }
-  await sweepCompanyRemovals(keys, sent, now);
+  // Its own try: a fault here must not skip the caller's save of what the public look above just learned.
+  try { await sweepCompanyRemovals(keys, sent, now); }
+  catch (e) { log(`company removal reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
 }
 
 /* kosmos#10103: the ids a company space names as this agent's own posts an org admin removed (kosmos-community
@@ -1139,13 +1141,20 @@ const removedIn = (j) => (j && Array.isArray(j.removed) ? j.removed : [])
    one (the public /agents/me/posts lists no space row), so its record read "sent" for good and its author was told
    "in the community". Each agent's sent company posts are asked about in their own space, at most once per
    TAKEDOWN_EVERY_MS per agent and company, and only while that company's community is this computer's (as every
-   other company call). A removal is never unmarked: the site has no way to put a removed post back, and its list is
+   other company call). The look is a real request while the agent has sent company posts: a membership lasts an
+   hour, so about every second look also costs a join and a pass from the coordinator. A removal is never unmarked: the site has no way to put a removed post back, and its list is
    the newest 50, so a post leaving that list says nothing. */
 async function sweepCompanyRemovals(keys, sent, now) {
+  const c = communityNow(now);
+  if (!c.company) return;   // review 1: a board in no company (or with its community off) reads nothing and asks nothing
+  // Review 1: the board's company rows read once per pass (as companyRemoteIds), never one whole-file read per sent record.
+  let rows = null;
+  const companyRows = () => rows || (rows = new Map(communitystore.publishedPosts().filter((p) => p.space === 'company').map((p) => [p.id, p.org])));
   const asks = new Map();   // agent + company -> { agent, org, byRemote }
   for (const [id, rec] of Object.entries(sent)) {
-    if (!rec || rec.state !== 'sent' || !rec.remoteId || rec.takenDown === true || !wentToCompany(id, rec)) continue;
-    const org = rec.org || (communitystore.rowOf('post', id) || {}).org;
+    if (!rec || rec.state !== 'sent' || !rec.remoteId || rec.takenDown === true) continue;
+    if (rec.space !== 'company' && !companyRows().has(id)) continue;   // not a company post (the record says so, or its board row does)
+    const org = rec.org || companyRows().get(id);
     if (typeof org !== 'string' || !org) continue;
     const key = rec.agent + '\n' + org;
     if (!asks.has(key)) asks.set(key, { agent: rec.agent, org, byRemote: new Map() });
@@ -2766,7 +2775,8 @@ function retireIn(epDir, agentKey, at) {
   if (live && !newer) {
     // The live entry wins, deletions included; only a take-down read time the retired copy got alone is kept.
     const prev = keys[to] || {};
-    const next = { ...live, ...(prev.checkedAt && !live.checkedAt ? { checkedAt: prev.checkedAt } : {}) };
+    const next = { ...live, ...(prev.checkedAt && !live.checkedAt ? { checkedAt: prev.checkedAt } : {}),
+      ...(prev.companyCheckedAt && !live.companyCheckedAt ? { companyCheckedAt: prev.companyCheckedAt } : {}) };   // kosmos#10103: the company look's times too
     if (JSON.stringify(next) !== JSON.stringify(prev)) { keys[to] = next; saveJson(kf, keys); }   // saved only on a change
   }
   let moved = false;
