@@ -112,7 +112,7 @@ test('#5167: the selftest runs the download rows and counts them', () => {
   const dl = (st.slice(0, st.indexOf('let expected')).match(/\n    dl\(/g) || []).length;
   const dest = (st.slice(0, st.indexOf('let expected')).match(/\n    dest\(/g) || []).length;
   assert.equal(dl + dest, 29, 'the #5167 rows changed; update the expected count with them');
-  assert.match(st, /let expected = 329\b/);   // kosmos#9093: +9 (replacedSinceLaunch, the real-file rows, the restart words)
+  assert.match(st, /let expected = 353\b/);   // kosmos#10049: +24 (this computer's hosts, local loads, the window rules); kosmos#9093: +9 (replacedSinceLaunch, the real-file rows, the restart words)
   // kosmos#8125: +3 (quitMissesAfter); kosmos#8118: +61 (computerToRemember, rememberableHost, reopenAnswerKeeps, reopenMissesForget, reopenMissesAfter, reopenRetryAllowed, quitKeeps, reopenStep); kosmos#5167 (11-06): +6 (the failure reason rows); kosmos#7952: +12 (download-folder says rows, isFolderDownload rows, downloadAskedByPage rows, the marked request)
   // kosmos#5167 (2026-10-27): +9 refusalShouldShow rows; kosmos#6589: +14 tls-pin rows; #6585: +10 switchGoesHome rows; #5896: +14 config rows; #6411: +42 own-board, own-settings, address, board-start retry and advice-origin rows; #6358: +27 (sign-in-again, log redaction, sign-in-again page, decision)
 });
@@ -219,7 +219,11 @@ test('#5167 review 13: response refusals name their cause', () => {
 
 test('#5167 review 14: the board downloads are saved from is set only where the board is chosen, cleared on connect', () => {
   const sets = SRC.match(/\n[^\n]*\bbadgeOrigin = [^\n]*/g) || [];
-  assert.equal(sets.length, 4, 'badgeOrigin (the board downloads are saved from) is now set somewhere else: ' + sets.join(' | '));
+  // kosmos#10049: +2, both inside the local-load selftest (its board, then no board), counted there so they cannot hide a third.
+  const ll = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
+    SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
+  assert.equal((ll.match(/\n[^\n]*\bbadgeOrigin = [^\n]*/g) || []).length, 2, 'the local-load selftest sets its board a different number of times');
+  assert.equal(sets.length, 6, 'badgeOrigin (the board downloads are saved from) is now set somewhere else: ' + sets.join(' | '));
   assert.match(SRC, /badgeOrigin = \("127\.0\.0\.1", resolved\.port\)/);
   assert.match(SRC, /d\.badgeOrigin = \("127\.0\.0\.1", Int\(p\)\)/);
   assert.match(SRC, /\/\/\/ #5167: PURE, for --kosmos-app-mode-selftest\. Whether the page on screen is a board[^\n]*\n(\/\/\/[^\n]*\n)*func isBoardPage\(/,

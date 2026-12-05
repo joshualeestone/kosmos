@@ -738,6 +738,38 @@ else
   echo "==> SKIPPED (no console session): the #5167 download gate needs a window server. Downloads in the app were NOT checked by this build." >&2
 fi
 
+# ---- the board window refuses loads to other ports on this computer (kosmos#10049) ----
+# Measured in a real WKWebView with the app's own delegate: with the app's rules on the window, a board
+# page's loads to another port on this computer do not arrive and the board's own still do. Its first
+# rows are a control run with such loads allowed, where every one must arrive.
+# Needs a window server, like the download gate above: skipped LOUDLY on a box with no console.
+# The verdict is the output, not the exit status; a timeout or a short run is the gate's fault, tested first.
+if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
+  _ll_rc=0
+  _ll_out="$(perl -e 'alarm 150; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-localload-selftest 2>&1)" || _ll_rc=$?
+  printf '%s\n' "$_ll_out" | sed 's/^/    /'
+  case "$_ll_out" in
+    *"localload selftest TIMED OUT"*|*"localload selftest NEVER HAPPENED"*|*"localload selftest: no listener"*)
+      echo "the #10049 local-load gate did not finish (exit $_ll_rc). It could not judge either way, so this is NOT a verdict on the product. Look at the output above." >&2
+      exit 1 ;;
+    *"rows ran, so this proved nothing"*)
+      echo "the #10049 local-load gate ran short, so it could not judge either way. This is the gate, not a verdict on the product." >&2
+      exit 1 ;;
+    *"localload-check: all good"*)
+      [ "$_ll_rc" -eq 0 ] || { echo "the #10049 local-load gate reported all good but exited $_ll_rc. Treat that as the gate being broken." >&2; exit 1; } ;;
+    *"localload-check:"*)
+      echo "the native app lets a board page load from another port on this computer, or refuses the board its own (#10049). Its own rows are above." >&2
+      exit 1 ;;
+    *)
+      [ "$_ll_rc" -eq 142 ] && { echo "the #10049 local-load gate was stopped by the build's own alarm (150s): it timed out, so it could not judge either way." >&2; exit 1; }
+      echo "the #10049 local-load gate did not finish (exit $_ll_rc): a crash, a missing binary or a drifted hatch flag. It printed no verdict." >&2
+      exit 1 ;;
+  esac
+  echo "==> native app: the board window refuses loads to other ports on this computer (#10049)"
+else
+  echo "==> SKIPPED (no console session): the #10049 local-load gate needs a window server. Loads to other local ports were NOT checked by this build." >&2
+fi
+
 # ---- a stray Delete key never leaves the page (kosmos#9673) -------------------
 # WebKit's Backspace (the Mac's Delete key) outside a text field goes Back in a WKWebView, and
 # showing another computer through Kosmos+ is a navigation, so Back left that computer (Josh 12-01).
