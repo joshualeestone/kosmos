@@ -64,6 +64,15 @@ still carries `isDefault`, which is all this change reads.
 - NITs: a missing badge now reads "not given", not "none" (fixed). Not changed: when a signed-in account is listed
   before a signed-in default the check uses the first, as it always has, and does not say the default is another.
 
+## Review round 2 (sonnet)
+- WARNING: a signed-in account listed before a signed-in default is used and the note did not say the default was
+  another (round 1 had it as a NIT). Fixed: the note names the default; nothing else changes there, a first-run
+  question stays a refusal. Two cases.
+- WARNING (the round 1 trade-off again): no change; the PR body says the refusal is weaker on a fallback account.
+- CONVENTION: docs/staging-channel.md did not know the rule. Fixed.
+- NITs fixed from both rounds: no account line when there is no Claude account (a case), "was not used" instead of
+  "sign-in is gone" at the verdict, the test header's list. Kept: the account line is said twice on a pass too.
+
 ## Tests (tools/test-staging-agent-online-check.sh)
 A new account fixture `claude-default-out` (the default row at state none, badge signed_out; a signed-in
 secondary; OpenAI), and nine cases:

@@ -11,6 +11,8 @@
 #   - every created agent is removed, pass or fail; a failed removal is said (kosmos#6906)
 #   - the CALLER exports the fixture's variables    -> same answers (#5849 control)
 #   - a provider not signed in                      -> CANNOT-TELL (2)
+#   - a first-run question on a Claude account the check fell back to -> CANNOT-TELL (2); on the usual one -> FAIL (1);
+#     the trust prompt, auth_failed and a refused create stay FAIL (1) there; the account used is named (kosmos#10086)
 #   - no board.token                                -> CANNOT-TELL (2)
 #
 # The board is faked by a file-backed transport injected through the gate's KOSMOS_AOC_CURL
@@ -129,6 +131,12 @@ case "$route" in
       other=/x/.claude-ended; [ "$a" = claude-default-out-rest-dead ] && other=/x/.claude-dead
       rows='{"provider":"anthropic","dir":"/x/.claude-gone","isDefault":true,"connection":{"state":"none"}}'
       rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"$other\",\"connection\":{\"state\":\"connected\",\"badge\":\"working\",\"loginEnded\":true}}"
+      rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
+      emit "{\"accounts\":[$rows]}" 200
+    elif [ "$a" = claude-default-second ]; then
+      # kosmos#10086 review 2: a signed-in account listed before the signed-in default.
+      rows='{"provider":"anthropic","dir":"/x/.claude-other","connection":{"state":"connected","badge":"working"}}'
+      rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude\",\"isDefault\":true,\"connection\":{\"state\":\"connected\",\"badge\":\"working\"}}"
       rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
       emit "{\"accounts\":[$rows]}" 200
     elif [ "$a" = claude-default-first ]; then
@@ -514,7 +522,7 @@ run_case "#9079 review 3: a connected DEFAULT row first, a dead secondary after:
 # was expected and why; a first-run question met on such a fallback account is cannot-tell (2), never a refusal (1).
 run_case "#10086: the default account signed out: said at the top, passes on the other (0)" 0 --expect "[anthropic] SIGN-IN: this machine's usual Claude account (/x/.claude-gone) was not used: the board reads it as not signed in (state none, badge signed_out). The Claude agent is made on /x/.claude instead." MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=idle
 run_case "#10086: a first-run question on the fallback account -> cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "FAIL: the CLAUDE agent did not come online" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=needs-you-firstrun
-run_case "#10086: ... and the verdict names the sign-in (2)" 2 --expect "This machine's usual Claude sign-in is gone (/x/.claude-gone: the board reads it as not signed in (state none, badge signed_out))" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: ... and the verdict names the sign-in (2)" 2 --expect "This machine's usual Claude account was not used (/x/.claude-gone: the board reads it as not signed in (state none, badge signed_out))" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=needs-you-firstrun
 run_case "#10086: the same on a coded board (2)" 2 --expect "on an account the check fell back to" --reject "FAIL: the CLAUDE agent did not come online" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=coded-other-trustwords
 run_case "#10086: a skipped first row is the usual account too: first-run question -> cannot-tell (2)" 2 --expect "usual Claude account (/x/.claude-dead) was not used: its login has ended" MOCK_ACCOUNTS=claude-ended-first MOCK_AGENT_STATE=needs-you-firstrun
 run_case "#10086: the default out and the other account tested anyway: the sign-in is still named (0)" 0 --expect "SIGN-IN: this machine's usual Claude account (/x/.claude-gone) was not used: the board reads it as not signed in (state none, badge not given). The Claude agent is made on /x/.claude-ended instead." MOCK_ACCOUNTS=claude-default-out-rest-ended MOCK_AGENT_STATE=idle
@@ -523,6 +531,9 @@ run_case "#10086 control: ... and a create the board refuses there for sign-in s
 run_case "#10086 control: the trust prompt on a fallback account is still a refusal (1)" 1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=trust-wedge
 run_case "#10086 control: an auth failure on a fallback account is still a refusal (1)" 1 --expect "auth_failed" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=auth
 run_case "#10086 control: the usual account in use, a first-run question stays a refusal (1)" 1 --expect "first-run wedge" --reject "was not used" MOCK_ACCOUNTS=claude-default-first MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: a signed-in account listed before the signed-in default: the note names the default (0)" 0 --expect "The Claude agent is made on /x/.claude-other, the first signed-in Claude account listed; the default account (/x/.claude) is listed after it." --reject "SIGN-IN" MOCK_ACCOUNTS=claude-default-second MOCK_AGENT_STATE=idle
+run_case "#10086 control: ... and a first-run question there stays a refusal (1)" 1 --expect "first-run wedge" --reject "fell back" MOCK_ACCOUNTS=claude-default-second MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: with no Claude account signed in, no account line is said (2)" 2 --reject "The Claude agent is made on" MOCK_ACCOUNTS=claude-signedout MOCK_AGENT_STATE=idle
 run_case "#10086: with the usual account in use the check still names it (0)" 0 --expect "The Claude agent is made on /x/.claude." --reject "SIGN-IN" MOCK_ACCOUNTS=claude-default-first MOCK_AGENT_STATE=idle
 run_case "agent never appears (shape mismatch) -> cannot-tell" 2 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=noshow
 # kosmos#6906: a populated board is checked, not refused: its agents are removed after (the assertion in run_case).
