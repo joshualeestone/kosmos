@@ -11,13 +11,13 @@ and the exit code were not. After a crash that reads as everyone down when every
 
 ## Finished looks like
 - An agent whose turn ends are not reported (a runner other than Claude Code, on a Mac or Linux), and about which the
-  status reader cannot say or says only "no turn seen to start", is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these answered):", not
+  status reader cannot say, or says only "no turn seen to start" or "a turn started and has not ended", is printed under its own heading, "Cannot tell (nothing Kosmos has says whether these answered):", not
   under "No answer".
 - The last line names them: "0 of 5 running agents answered. Kosmos cannot tell for 5 of them."
 - Exit codes: 0 every agent answered; 1 an agent did not answer (or nothing was asked, or the check could not be
   done); 4 none is known not to have answered, but Kosmos cannot tell for one or more. A missing answer wins.
 - Both CLIs (install/kosmos, tools/windows/kosmos-cli.js) do the same: the words and the code are the engine's.
-- A Claude agent's rows are exactly as on main, including its "cannot tell" rows (a cut, missing or unreadable
+- A Claude agent's rows, and every Windows agent's, are exactly as on main, including its "cannot tell" rows (a cut, missing or unreadable
   history, a wait standing): those stay under "No answer", exit 1, because a hung or stopped agent can be behind them.
 - engine/msgstatus.js gains one field on one return (`waitStanding`); what it decides is unchanged.
 
@@ -116,3 +116,12 @@ no test: the rule is a function with its own cases. [MINOR, words] on Windows th
 its ordinary end, so a healthy non-Claude agent there can still read "No answer", exit 1: main's behaviour, the safe
 side, and stated as such; making the supervisor always mark it is its own change. [NIT] an unknown row with no words
 says why.
+#### Iteration 8
+The cap. [MAJOR] the "window no longer running" test used the start route's `runs`, which is false for a window that
+is only scrolled back, so a healthy Codex agent scrolled back at the last read was told "it is no longer a running
+agent". It now reads `isAgentSession`. [MINOR] an agent missing from a roster read that could not account for every
+pane was taken as gone; now only on a complete read. [MINOR] nothing exercised the server's own reading: the server
+test now changes one agent's window during the wait, to scrolled back (exit 4) and to a shell (exit 1). [NIT] two
+sentences now name all the statuses and the Windows agents.
+NOT REVIEWED: these round 8 fixes had no blind round after them (the cap is eight). They are covered by the tests
+named above, each run with its control, and by the full validation.

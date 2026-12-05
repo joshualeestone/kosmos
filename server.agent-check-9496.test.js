@@ -244,7 +244,7 @@ test('#9496 agents whose runner reports no turn ends are "Cannot tell", exit 4, 
   const dir = path.join(require('./engine/store').ROOT, 'selfreports');
   const away = dir + '.away';
   assert.ok(fs.existsSync(dir), 'the control: these agents had a report history');
-  const panes = (runners) => status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: runners[n] || '' })).join('\n') + '\n');
+  const panes = (runners, more) => status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: runners[n] || '', ...((more && more[n]) || {}) })).join('\n') + '\n');
   // As before(), and a screen with something on it: a blank Codex screen is one still starting, and is not typed into.
   const typing = (screen) => chat.setRunner((args) => {
     if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? screen : '', err: '' };
@@ -258,11 +258,15 @@ test('#9496 agents whose runner reports no turn ends are "Cannot tell", exit 4, 
     const wincli = require('./tools/windows/kosmos-cli.js');
     const h = { resolveUrl: () => base, readBoardToken: () => null,
       agentToken: (e) => (/^[0-9a-f]+$/.test(e.KOSMOS_AGENT_TOKEN || '') ? e.KOSMOS_AGENT_TOKEN : null) };
-    const win = async () => {
+    // `afterSend` runs once, at the CLI's first wait: the check has been started and the pings typed by then.
+    const win = async (afterSend) => {
       const out = [];
+      let first = true;
+      const had = pings().length;
       answercheck.resetForTests();
       const code = await wincli.main(['agent', 'check', '--wait', '10'], { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: h, url: base,
-        sleep: () => new Promise((r) => setTimeout(r, 50)), out: (x) => out.push(x), err: (x) => out.push(x) });
+        sleep: async () => { if (first) { first = false; await until(() => pings().length >= had + 2); if (afterSend) afterSend(); } await new Promise((r) => setTimeout(r, 50)); },
+        out: (x) => out.push(x), err: (x) => out.push(x) });
       return { code, said: out.join('\n') };
     };
     let r = await win();
@@ -280,6 +284,16 @@ test('#9496 agents whose runner reports no turn ends are "Cannot tell", exit 4, 
       assert.match(b.text, /Cannot tell \(nothing Kosmos has says whether these answered\):[\s\S]*0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
       assert.doesNotMatch(b.text, /No answer/);
     }
+    // What the board can see of the window during the wait (the server's own reading of the roster, not a stub).
+    // Scrolled back: still a running agent, so still "Cannot tell", exit 4.
+    r = await win(() => panes({ mara: 'codex', kai: 'codex' }, { kai: { inMode: '1' } }));
+    assert.equal(r.code, 4, r.said);
+    assert.doesNotMatch(r.said, /no longer a running agent|No answer/);
+    // Its window is a shell now (the agent ended, and this runner reports no session end): a missing answer, exit 1.
+    panes({ mara: 'codex', kai: 'codex' });
+    r = await win(() => panes({ mara: 'codex', kai: 'codex' }, { kai: { command: 'zsh' } }));
+    assert.equal(r.code, 1, r.said);
+    assert.match(r.said, /No answer within 10 s:\s+kai  no answer: it is no longer a running agent\s+Cannot tell \(nothing Kosmos has says whether these answered\):\s+mara  /);
     // The control: the same missing history for a Claude agent is a missing answer, and it wins the exit.
     panes({ kai: 'codex' });
     r = await win();

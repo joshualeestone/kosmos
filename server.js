@@ -22916,8 +22916,13 @@ const server = http.createServer(async (req, res) => {
       const readers = msgStatusReaders(roster, me);
       // Its own row only: a message the agent sent back may be an old one, kept and typed (or drained) just now.
       const byId = new Map(readers.rows.filter((r) => r && r.kind === 'message').map((r) => [r.id, r]));
-      // #9496: whether an asked agent is still a running agent window, from the roster just read.
-      const runsNow = (session) => { const c = roster.find((x) => x && x.sessionName === session); return Boolean(c) && runs(c); };
+      /* #9496: whether an asked agent is still an agent's window, from the roster just read. isAgentSession, not `runs`
+         (isAgentPane): a window scrolled back is still a running agent. One missing from the roster is gone only when
+         the read accounted for every pane (roster.complete, kosmos#9217); on a partial read it is taken as running. */
+      const runsNow = (session) => {
+        const c = roster.find((x) => x && x.sessionName === session);
+        return c ? c.isAgentSession === true : roster.complete !== true;
+      };
       const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }), runsNow);
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);

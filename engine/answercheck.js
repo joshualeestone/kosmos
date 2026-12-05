@@ -84,7 +84,7 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
-   start), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
+   start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
    today a runner other than Claude Code, on a Mac or Linux). The check reads an answer from a turn's end, so for such an agent it has nothing to read either way.
    kosmos#9496: five healthy Codex agents read as "No answer". Such a row is neither an answer nor a missing one, and
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
