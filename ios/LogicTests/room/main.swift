@@ -2631,7 +2631,7 @@ do {
     // The look's guards, in order: a newer list, a post drawn, sends filling the screen, a rebuild's own look still coming, then the rule.
     let g = ["guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }",
              "if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05, left <= Board.roomArrivalLook { roomBlankLook(proxy, after: left, why: why); return }",
-             "if endShown && !(store.pending[project.id] ?? []).isEmpty { return }",
+             "if !own && !(store.pending[project.id] ?? []).isEmpty { return }",
              "if !own, let t = roomRebuiltAt, case let d = Date().timeIntervalSince(t), d >= 0, d < Board.rebuildGrace + Board.rebuildCheckBump { return }",
              "guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }",
              "roomRebuiltAt = Date()"].map { room.range(of: $0) }
