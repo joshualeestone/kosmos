@@ -39,3 +39,19 @@ Nothing shipped reads this exit today (searched: no caller of `agent check` in t
 - server.agent-check-9496.test.js: both CLIs against a board whose agents have no report history: "Cannot tell",
   exit 4, no "No answer". Control run by hand: with the old engine it fails (1 !== 4), and with the new engine and the
   old install/kosmos it fails the same way.
+
+## Review record
+#### Iteration 1
+Nothing above minor. [MINOR] the bash reader's private exits 4 and 5 are also exits node uses for its own failures:
+now 40 and 41. [NIT] the help in both CLIs names the third group and exit 4; view()'s comment lists the fields.
+Left: an explicit `answered` case (the status reader is given only the check's own row, so it cannot occur).
+#### Iteration 2
+[MAJOR] a provider stop still standing read as "Cannot tell", exit 4, where before it was "No answer", exit 1. It is
+evidence of no answer: the hook's turn-end idle is what clears one, so no turn has ended since. engine/msgstatus.js now
+marks that case (`providerBlocked`, only while the stop still stands and no turn was seen to end after the message) and
+outcome() reads it as a missing answer. The agent's own question or block stays unknown: it refuses every turn report.
+[MINOR] the mark's test now goes through the real status reader for each reason it cannot say.
+[MINOR, left, on purpose] a board with a report-less agent waits the whole time. "No report history" CAN change by
+waiting: an agent that has never reported gets its history at the end of its first turn, and the reader cannot tell
+that agent from a provider with no report hook. Cutting the wait would call a slow first turn unknown.
+[NIT] the help says 1 is also "the check could not be done".
