@@ -430,6 +430,15 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   assert.match(row.repeatMissedLine, /Kosmos was not running/);
   assert.equal(row.repeatMissedDown, true, 'the page is not told why it is on the person');
   assert.equal(await iconCount(), 1, 'the app icon does not count it (one item however many runs were missed)');
+  // Nobody on it: the page reads it scheduled, never decision, so the row carries no reason and the icon no count.
+  const { parts, who } = stored(n);
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parts: [], who: undefined } : t)) }));
+  row = await rowOf();
+  assert.notEqual(row.state, 'decision');
+  assert.equal('repeatMissedDown' in row, false, 'the reason is sent on a row that is not in Needs Your Decision');
+  assert.equal(await iconCount(), 0);
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parts, who } : t)) }));
+  assert.equal((await rowOf()).repeatMissedDown, true, 'CONTROL: someone on it again');
   // A named agent reviewer is told by missedtell instead: not on the person.
   r = await post(`/api/project/${projectId}/task/${n}/repeat`, { reviewer: 'fixture' }, screen);
   assert.equal(r.status, 200);

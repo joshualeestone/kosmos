@@ -53,6 +53,7 @@ test('#10146: the icon count: one per task, the person-reviewed ones too, never 
 
 test('#10146 review 1: nobody on it (the page reads it scheduled, never decision), or its holder already asks the person: not on the icon', () => {
   assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, parts: [] })] }], NOW, ASLEEP), 0, 'a task nobody is on was counted');
+  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, closedAt: iso(NOW - H) })] }], NOW, ASLEEP), 0, 'a closed task was counted');
   const list = [{ id: 'a', tasks: [daily({ number: 1 })] }];
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', 'a']])), 0, 'counted twice: its holder asks about this project');
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', '*']])), 0, 'counted twice: its holder needs the person for itself');

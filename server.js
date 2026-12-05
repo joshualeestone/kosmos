@@ -26443,7 +26443,7 @@ const server = http.createServer(async (req, res) => {
       /* #5034: with the project's members, so a holder taken off the project does not keep its card red. */
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
-      const missedDown = !missedtell.personReviewMissed(t) && missedtell.unreviewedMissedDown(t, readAt, downsNow);
+      const missedDown = missedtell.unreviewedMissedDown(t, readAt, downsNow);   // never a person-reviewed task (its own rule)
       const runMissed = missedDown || missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
