@@ -25,3 +25,10 @@ with the rest (missedForPersonCount), since no agent's needs-you carries them ei
 That a down time from boardup is the right test for "nobody could have covered it": a board that ran while the agent
 was stopped also leaves the person untold, and stays with the owner's nudge here. What would change it: a report of a
 miss with Kosmos running that the person never heard about.
+
+## Review 1
+- The icon counts only a task someone is on (tasks.taskState reads decision only then), and not one whose open holder
+  the needs-you count already carries (as heldForPersonCount, kosmos#7788 review 6).
+- Tasks that repeat every few minutes are left out: boardup keeps any gap over three minutes as a down time, so a short
+  sleep would flash them red for a run the owner's nudge restarts within minutes.
+- The down-time check runs first, so a board that has not been off answers at once on every status poll.
