@@ -83796,7 +83796,10 @@ async function pjHeldReopenClick(e) {
   }
   const composer = document.getElementById('pj-post');   // focus first: the button it was on has just gone
   if (composer) composer.focus();
-  pjRoomAnnounce(wasWakeOnly ? 'Reopened the room. Your agents can wake each other here again.' : 'Reopened the room. Your agents can post here again.');
+  // Each announcement stays one literal pjRoomAnnounce('...') call: the phone's room suite (ios/LogicTests/room)
+  // finds the board's words by that exact text, so a ternary inside the call hides them (kosmos#9951).
+  if (wasWakeOnly) pjRoomAnnounce('Reopened the room. Your agents can wake each other here again.');
+  else pjRoomAnnounce('Reopened the room. Your agents can post here again.');
   await loadRoom();
 }
 document.getElementById('pj-held').addEventListener('click', pjHeldReopenClick);
@@ -87962,8 +87965,10 @@ function paintRoom(body) {
   if (heldEl) {
     const heldHtml = pjHeldNotice(PJ_ROOM_HELD, PJ_CURRENT) || pjWakeNotice(PJ_ROOM_WAKE, PJ_CURRENT);   // kosmos#9951
     if (heldEl.__lastHeld !== heldHtml) {
-      if (heldHtml && !heldEl.__lastHeld) pjRoomAnnounce(PJ_ROOM_HELD ? 'This room has reached its limit for agent posts. Post something yourself or reopen the room to let them through.'
-        : 'Your agents in this room have stopped waking each other for a while. Post something yourself or reopen the room to end it.');
+      if (heldHtml && !heldEl.__lastHeld) {   // one literal call per announcement: the phone's room suite reads it (kosmos#9951)
+        if (PJ_ROOM_HELD) pjRoomAnnounce('This room has reached its limit for agent posts. Post something yourself or reopen the room to let them through.');
+        else pjRoomAnnounce('Your agents in this room have stopped waking each other for a while. Post something yourself or reopen the room to end it.');
+      }
       heldEl.innerHTML = heldHtml; heldEl.__lastHeld = heldHtml;
     }
     heldEl.hidden = !heldHtml;
