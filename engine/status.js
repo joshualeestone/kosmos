@@ -9684,7 +9684,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        limit and refusal tests below repeat what by 'agent' already rules out (both reports are automatic): kept so the
        field stays off those cards if either report is ever sent another way. */
     const atPrompt = reported.by === 'agent' && !screen.limitReported && !refusedConv.conversationRefused
-      && scraped && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
+      && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
     return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv, ...atPrompt };
   }
   /* #1995: a reported idle/started must not read "at rest and nothing is needed"

@@ -620,12 +620,14 @@ function owed(projects) {
   return out;
 }
 
-function tellText(item) {
+function tellText(item, holderCard = null) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
   const what = item.wake.kind === 'at' ? 'was set to wake you ' + plain(describe(item.wake, Date.now()), 120) : 'was waiting for ' + plain(describe(item.wake), 200);
   return 'Kosmos: your task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + what
     + (item.wake.kind === 'at' ? ', and that time has come.' : ', and ' + plain(item.met && item.met.words, 120) + '.')
-    + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.';
+    + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
+    // A blocked report stands through the agent's next turns (automatic reports do not replace it), so say how to end it.
+    + (holderCard && holderCard.state === 'blocked' ? ' Your card still says you are blocked; if this was what you were waiting for, run kosmos report clear.' : '');
 }
 
 /* Store that the holder was told (or could not be), and record it in the task's history. Only for the wake it was
@@ -662,7 +664,7 @@ function tellableCard(c) {
 
 /**
  * One telling pass, repeatdue.sweep's delivery loop gate for gate (copied, as repeatdue copies missedtell's, because
- * each loop's tuning belongs to its own case). `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen,
+ * each loop's tuning belongs to its own case), except its first gate: [tellableCard], not the idle test alone. `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen,
  * idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
  */
 function sweep(o) {
@@ -718,7 +720,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, cards.get(picked)), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};

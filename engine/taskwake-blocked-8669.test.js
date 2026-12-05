@@ -87,9 +87,19 @@ test('#8669 follow-up: a holder blocked by its own report, at its prompt, is tol
   assert.equal(w.typed.length, 1, 'told');
   assert.equal(r.results[0].act, 'tell');
   assert.match(w.typed[0].text, /was waiting for PR #7 in octo\/hello to merge or close, and it was merged\./);
+  assert.match(w.typed[0].text, / Your card still says you are blocked; if this was what you were waiting for, run kosmos report clear\.$/,
+    'a blocked report outlives the turn it was made in, so the tell says how to end it');
   assert.deepEqual(stored(p.id, t.number).wakeTold, { who: 'ann', reached: true });
   taskwake.sweep(w.o(only(p)));
   assert.equal(w.typed.length, 1, 'once');
+});
+
+test('#8669 follow-up: an idle holder\'s tell does not mention a blocked report', () => {
+  const { p } = wokenTask('IdleText');
+  const w = world(['ann']);
+  taskwake.sweep(w.o(only(p)));
+  assert.equal(w.typed.length, 1, 'CONTROL: the idle holder is told');
+  assert.doesNotMatch(w.typed[0].text, /report clear/);
 });
 
 test('#8669 follow-up: a blocked holder whose screen is busy, remembered, or switched off is still held', () => {

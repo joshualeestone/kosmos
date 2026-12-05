@@ -21,8 +21,13 @@ needs state idle.
 - Telling needs_you holders: that agent waits on the person, and a line would bury the question.
 
 ## Weakest part
-`blockedAtPrompt` rests on one screen reading (scraped IDLE). The settle gate (50 s of sightings, gaps under 90 s)
-is what keeps a between-tools pause from counting; it is the same evidence the idle tell already trusts.
+`blockedAtPrompt` rests on screen readings alone. An idle holder's settle time usually comes from its Stop hook's idle
+report; a blocked holder has none (an agent's own blocked report is not replaced by automatic ones), so for it
+"settled" is the sweep's own sightings: the board's 30 s wake ticks, each reading the prompt, over 50 s with no gap
+over 90 s. A screen that goes busy and back between two ticks is not seen. Accepted: a line typed into a working
+Claude session is queued as its next message, not lost. Would change my mind: a tell measured landing mid-turn.
+- After the tell the card still reads blocked (automatic reports do not replace an agent's own), so the tell to a
+  blocked holder ends with how to clear it (`kosmos report clear`).
 
 ## Not covered
 - duepasttell and the repeat-end tell copy the same gates and still ask for an idle card, so a holder blocked by its
