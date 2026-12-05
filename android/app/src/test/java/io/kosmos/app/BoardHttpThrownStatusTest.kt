@@ -31,6 +31,6 @@ class BoardHttpThrownStatusTest {
         val at = ByteArray(40_000) { 1 }
         assertArrayEquals("at the cap: read whole", at, net.readCapped(ByteArrayInputStream(at), 40_000))
         assertNull("one byte over: refused", net.readCapped(ByteArrayInputStream(ByteArray(40_001)), 40_000))
-        assertEquals(5 * 1024 * 1024, net.maxBodyBytes)
+        assertEquals(5 * 1024 * 1024, UrlBoardNet.maxBodyBytes)
     }
 }

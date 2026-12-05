@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -213,11 +215,16 @@ private fun AgentRow(agent: Agents.Agent, picture: ImageBitmap?, stale: Boolean,
     val showPill = (stale && !Agents.quietBlocked(agent)) || pill != null
     val bubble = if (stale) null else Agents.noticeBubbleText(Agents.noticeCount(agent))
     val label = Agents.rowLabel(agent, stale)
+    val open = onClick
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                this.onClick(label = "Opens the chat") { open(); true }
+            }
             .clickable(onClickLabel = "Opens the chat", role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = label }
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .defaultMinSize(minHeight = 40.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -70,6 +70,9 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   and over it part way through the read): they need a real HttpURLConnection, so only what `pictureAfter` does with
   an `oversize` answer is unit-tested (review round 4, finding 20).
 - Device check: Close over the hand-back changes nothing visible (the gate page stays, only the Close row goes).
+- Device check: leaving the Agents tab by any route other than a tab press (the app sent to the background and back,
+  a deep link, a notification) while a chat or the hand-back is open over the tabs (review round 8, finding 31).
+- Device check: TalkBack reads the row (its label) and its click label, "Opens the chat".
 - Known follow-up: the hidden board page keeps running its own 5 s `/api/status` poll while the native list covers it,
   so the Mac is read twice as often while the list is up.
 
@@ -162,6 +165,16 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
 - Nits: the poller's `cookie` is a suspend function and the app reads CookieManager inside `Dispatchers.IO`. The
   5 MB body cap in `send` applies to every `send` caller (sign-in and the Macs list as well as `/api/status`).
 
+## Decisions (review round 8)
+- Finding 30: the picture job reads the cookie per picture request, and a picture with no cookie at that moment is
+  skipped uncounted (`AgentsPollerTest.eachPictureReadsTheCookieAtItsOwnRequest`,
+  `AgentsPollerTest.aPictureWithNoCookieAtItsRequestIsSkippedUncounted`).
+- Finding 31: deferred to the device; it is in the device-check list above.
+- Nits: `UrlBoardNet.maxBodyBytes` is a companion const and `fetchBytes`' default is it. AgentsPollerTest's wait loops
+  run under `withTimeout(5_000)`. AgentRow sets its role and its "Opens the chat" click action inside
+  `clearAndSetSemantics`, so they do not depend on the order of `clearAndSetSemantics` and `clickable`; TalkBack is
+  in the device-check list. The README's note that the body cap covers every `send` caller was already there.
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -196,4 +209,9 @@ present; app-debug.apk built.
 ## Verified after review round 7 (2026-12-05 04:12, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 288 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (27), AgentsFeedTest (9), AgentsTabTest (19), AgentsPollerTest (6) and BoardHttpThrownStatusTest (3)
+present; app-debug.apk built.
+
+## Verified after review round 8 (2026-12-05 04:16, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 29 test classes, 290 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (27), AgentsFeedTest (9), AgentsTabTest (19), AgentsPollerTest (8) and BoardHttpThrownStatusTest (3)
 present; app-debug.apk built.

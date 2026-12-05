@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +43,8 @@ class AgentsPollerTest {
     private fun poller(
         status: suspend (BoardRequest) -> BoardReply,
         picture: suspend (BoardRequest) -> BoardBytes = { BoardBytes(404, null, null) },
-    ) = AgentsPoller(host, status, picture, cookie = { "tok" }, now = { 1L }, sleep = { yield() })
+        cookie: suspend (String) -> String? = { "tok" },
+    ) = AgentsPoller(host, status, picture, cookie = cookie, now = { 1L }, sleep = { yield() })
 
     @Test fun theHandBackReadsOnAndTheListComesBack() = runBlocking {
         val (status, asked) = scripted(
@@ -54,7 +56,7 @@ class AgentsPollerTest {
         p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
         val job = launch { p.run { effects.add(it) } }
-        while (asked.size < 5) yield()   // the four scripted answers, and the fifth read waiting
+        withTimeout(5_000) { while (asked.size < 5) yield() }   // the four scripted answers, and the fifth read waiting
         assertEquals("one load, the hand-back's: no reload loop", listOf<Agents.Effect>(Agents.Effect.LoadBoard(mac)), effects)
         assertEquals(mac + "api/status", asked[0])
         assertFalse("the hand-back is taken down", p.state.value.boardOver)
@@ -68,7 +70,7 @@ class AgentsPollerTest {
         p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
         val job = launch { p.run { effects.add(it) } }
-        while (asked.size < 4) yield()   // the three scripted answers, and the fourth read waiting
+        withTimeout(5_000) { while (asked.size < 4) yield() }   // the three scripted answers, and the fourth read waiting
         assertTrue("no reload and no board page over the tabs", effects.isEmpty() && !p.state.value.boardOver)
         assertEquals(mac, p.state.value.listMac)
         assertTrue(Agents.listShown(true, p.state.value))
@@ -82,7 +84,7 @@ class AgentsPollerTest {
         val p = poller(status, picture = { pictureAsked = true; gate.await() })
         p.pageSettled(mac, failed = false)
         val job = launch { p.run { } }
-        while (!pictureAsked) yield()
+        withTimeout(5_000) { while (!pictureAsked) yield() }
         job.cancel(); job.join()
         gate.complete(BoardBytes(500, null, null))
         yield()
@@ -97,7 +99,7 @@ class AgentsPollerTest {
         val p = poller(status, picture = { answered = true; BoardBytes(500, null, null) })
         p.pageSettled(mac, failed = false)
         val job = launch { p.run { } }
-        while (!answered || p.state.value.pictures["dana"] == null) yield()
+        withTimeout(5_000) { while (!answered || p.state.value.pictures["dana"] == null) yield() }
         assertEquals(1, p.state.value.pictures["dana"]!!.failures)
         assertFalse(p.state.value.boardOver)
         job.cancel(); job.join()
@@ -111,7 +113,7 @@ class AgentsPollerTest {
             val p = poller(status, picture = { pictures++; answer })
             p.pageSettled(mac, failed = false)
             val job = launch { p.run { } }
-            while (asked.size < 4) yield()   // three reads answered, the fourth waiting
+            withTimeout(5_000) { while (asked.size < 4) yield() }   // three reads answered, the fourth waiting
             repeat(5) { yield() }            // let a picture job launched by the third read finish
             job.cancel(); job.join()
             return pictures
@@ -126,12 +128,44 @@ class AgentsPollerTest {
         val p = poller(status)
         p.pageSettled(mac, failed = false)
         val first = launch { p.run { } }
-        while (asked.size < 2) yield()
+        withTimeout(5_000) { while (asked.size < 2) yield() }
         first.cancel(); first.join()
         assertFalse(p.state.value.feed.stale)
         val second = launch { p.run { } }
         yield()
         assertFalse("now() is the read's own time: still current", p.state.value.feed.stale)
         second.cancel(); second.join()
+    }
+
+    // review 8, finding 30: each picture carries the session as it is when that picture is asked for.
+    @Test fun eachPictureReadsTheCookieAtItsOwnRequest() = runBlocking {
+        val (status, _) = scripted(list("dana", "eli", avatar = true))
+        var jar: String? = "old"
+        val sent = mutableListOf<String?>()
+        val p = poller(status, picture = { r ->
+            sent.add(r.headers["Cookie"])
+            jar = "new"   // a re-sign-in between the first picture and the second
+            BoardBytes(404, null, null)
+        }, cookie = { jar })
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (sent.size < 2) yield() }
+        job.cancel(); job.join()
+        assertEquals(listOf("__Host-kosmos_tunnel_session=old", "__Host-kosmos_tunnel_session=new"), sent.take(2))
+    }
+
+    @Test fun aPictureWithNoCookieAtItsRequestIsSkippedUncounted() = runBlocking {
+        val (status, asked) = scripted(list("dana", avatar = true))
+        var reads = 0
+        var pictures = 0
+        val p = poller(status, picture = { pictures++; BoardBytes(500, null, null) },
+            cookie = { reads++; if (reads == 1) "tok" else null })   // the read has it; the picture does not
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (asked.size < 1 || reads < 2) yield() }
+        repeat(5) { yield() }
+        job.cancel(); job.join()
+        assertEquals("not asked for", 0, pictures)
+        assertNull("not counted as a miss", p.state.value.pictures["dana"])
     }
 }

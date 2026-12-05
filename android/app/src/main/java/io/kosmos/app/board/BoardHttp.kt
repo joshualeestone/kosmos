@@ -69,6 +69,11 @@ object BoardRequests {
  * gate's Set-Cookie comes back as a header and is handed on only where AllowList puts it). Device-only, as SignInHttp.
  */
 class UrlBoardNet : BoardNet {
+    companion object {
+        /** The cap on an answer's body: [send]'s (for every caller) and [fetchBytes]' default for a picture. */
+        const val maxBodyBytes = 5 * 1024 * 1024
+    }
+
     override fun send(request: BoardRequest): BoardReply {
         val bytes = request.body?.let { JSONObject(it).toString().toByteArray(Charsets.UTF_8) }
         return try {
@@ -114,8 +119,6 @@ class UrlBoardNet : BoardNet {
         }
     }
 
-    /** The cap on a JSON answer's body ([send], for every caller), as [fetchBytes] caps a picture. */
-    internal val maxBodyBytes = 5 * 1024 * 1024
 
     /** [input] read whole, or null once it runs past [maxBytes] (the rest is not read). */
     internal fun readCapped(input: java.io.InputStream, maxBytes: Int): ByteArray? {
@@ -143,7 +146,7 @@ class UrlBoardNet : BoardNet {
      * kosmos#8046 agents: a GET whose answer is kept as bytes (an agent's picture, at most [maxBytes]), never following a
      * redirect. Device-only, as [send].
      */
-    fun fetchBytes(request: BoardRequest, maxBytes: Int = 5 * 1024 * 1024): BoardBytes = try {
+    fun fetchBytes(request: BoardRequest, maxBytes: Int = maxBodyBytes): BoardBytes = try {
         val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = false

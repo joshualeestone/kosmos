@@ -64,18 +64,20 @@ class AgentsPoller(
             _state.value = step.state
             step.effect?.let(onEffect)
             if (step.stop) break
-            if (pictures?.isActive != true && _state.value.listMac == mac) pictures = launchPictures(mac, c)
+            if (pictures?.isActive != true && _state.value.listMac == mac) pictures = launchPictures(mac)
             sleep(Agents.pollEveryMs)
         }
         pictures?.cancel()
     }
 
-    private fun CoroutineScope.launchPictures(mac: String, cookie: String?): Job? {
+    /** Each picture's request carries the session as it is at that moment (read per request, as the iPhone does); with
+     *  none at that moment the picture is skipped, uncounted, and asked for again on a later read. */
+    private fun CoroutineScope.launchPictures(mac: String): Job? {
         val wanted = _state.value.feed.agents.filter { Agents.pictureNeedsFetch(it, _state.value.pictures[it.session]) }
         if (wanted.isEmpty()) return null
         return launch {
             for (agent in wanted) {
-                val request = Agents.avatarRequest(mac, agent.session, cookie) ?: continue
+                val request = Agents.avatarRequest(mac, agent.session, cookie(mac)) ?: continue
                 val got = picture(request)
                 ensureActive()
                 _state.value = Agents.afterPicture(_state.value, mac, agent, got)
