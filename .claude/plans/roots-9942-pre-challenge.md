@@ -2,15 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: aa3ee8794ce8acaa13c111228936e9b45fbae16860ae4846761ba84d52d68bce
+diff_hash: a02424949aef3be58cd0cb6f1c33f3c5443df42e5fe75a85751d10d8e95aaf60
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T07:41:05Z
-iterations: 15
+timestamp: 2026-12-05T10:01:03Z
+iterations: 27
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Update, 2026-12-05 04:01 CST (this proof now covers head 3bbcf1cf51d8):** 27 iterations in all. Iterations 1 to 15 are the loop recorded below as first written. Iterations 16 to 24 are the follow-up loop after the PR opened (kosmos#10018), nine blind rounds, alternating Sonnet and Opus, over commits 23b720255d to 5524451bd4. It stopped at its cap with every finding fixed, but its last round's three fixes had no blind round of their own. Splinter then ruled (03:15 CST) that the tool is a finder, never a gate: no "Isolated" and no exit 0. Iterations 25 to 27 are the short loop on that contract (commits ef5435a24b to 3bbcf1cf51), three blind rounds asked only whether anything still reads as a safe verdict. Round 27, the whole-branch read, found no BLOCKER and no WARNING. **Converged stays false**, because the follow-up loop stopped at its cap rather than on a clean round. Validation of this head PASSED at 04:00 CST (log hash 30213f83c1e7; the log counts the old proof file, so it differs from diff_hash, and no code differs).
 
 **Iterations:** 15. These are PigeonPete's loop on the Mac and Linux half. An earlier 9-round loop on the Windows half came before it and is recorded in roots-9942.md.
 **Converged:** No. The loop stopped under the fleet's standing review rule: at most 8 rounds unless a BLOCKER is open, and the last round reads the whole branch. Round 14 had BLOCKERs, so round 15 ran as the whole-branch read. It found **no BLOCKER**, but it did find 4 WARNINGs and 2 NITs. Every one of the six errs on the safe side: a false "cannot tell" or a false flag, never a false "Isolated". All six are DEFERRED to kosmos#10018. This is a stop under that rule, not a round with zero findings, so the field reads false.
@@ -114,3 +116,36 @@ Each round's findings, with file and reason, are in .claude/plans/roots-9942.md 
 - [WARNING] case-insensitive names on Windows --> DEFERRED: kosmos#10018
 - [NIT] the Linux CLI test arm depends on the runner having an install --> DEFERRED: kosmos#10018
 - [NIT] see roots-9942.md round 15 --> DEFERRED: kosmos#10018
+
+#### Iterations 16 to 24 (the follow-up loop, kosmos#10018)
+**Reviewer models:** Sonnet and Opus, alternating, blind
+**Findings:** every round found at least one false "Isolated"; rounds 21, 22 and 23 each found a BLOCKER (the link resolver read from the lexical parent, folded B/.. as text, and rested on a Linux CI test premise). Round 24 ran past the cap because round 23's BLOCKER was open; it found no BLOCKER and three older false-Isolated paths.
+- Every finding --> FIXED, each with a test a mutant turns red. Each commit from 23b720255d to 5524451bd4 lists its round's findings; roots-9942.md has the summary.
+- Round 24's three fixes (session bus, another account's port, .gnupg and other sign-in places) had no blind round of their own; the short loop below read the whole branch after them.
+
+#### Iteration 25 (short loop round 1)
+**Reviewer model:** sonnet, blind
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs; no exit 0 found
+- [WARNING] test helper iso() read 0 as isolated --> FIXED (found())
+- [WARNING] test names and messages said isolated --> FIXED
+- [WARNING] the header promised a board "truly separate" --> FIXED
+- [NIT] a failed check exits 2 like nothing found --> DECLINED (neither is permission; a third code breaks the contract)
+- [NIT] the tmux 'own' value --> FIXED in iteration 26
+
+#### Iteration 26 (short loop round 2)
+**Reviewer model:** opus, blind
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 2 NITs; no exit 0 found
+- [WARNING] the tmux row said 'its own' --> FIXED ('no-real-found')
+- [WARNING] --json had no outcome --> FIXED (result, exit, notProof)
+- [WARNING] NOT A SANDBOX never said stop --> FIXED
+- [WARNING] a round-1 perl edit displaced 'use strict' and left the old helper --> FIXED
+- [CONVENTION] "is its own" in test messages --> FIXED
+
+#### Iteration 27 (short loop round 3, whole branch, the final read)
+**Reviewer model:** sonnet, blind
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+- [NIT] header: exit 2 also covers cannot-tell rows and a failed check --> FIXED
+- [NIT] the check-failure path prints the not-proof line and the --json fields --> FIXED
+- [NIT] "safe to run beside a live board" --> FIXED ("does not disturb a live board")
+- [NIT] test variable names ok and clean --> DECLINED (internal)
+- [NIT] the test-66 message wording --> DECLINED (accurate)
