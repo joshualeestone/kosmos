@@ -26369,11 +26369,15 @@ const server = http.createServer(async (req, res) => {
       const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
-      /* kosmos#9945: a built row's transcript is read once here, for its last activity and for whether new input has
-         arrived since the mark (tasks.builtInputSinceOf). Any other row is read by lastActivityOf, as before. */
+      /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
+         and for whether new input has arrived since the mark (tasks.builtInputSinceOf). Whatever group the row is shown
+         in (built, on hold, needs your decision), since the page draws the "Marked built" line on all of them (review 1).
+         builtInputSinceOf itself answers null for an unmarked or a closed task. Any other row is read by lastActivityOf,
+         as before. */
+      const marked = typeof t.builtAt === 'string' && t.builtAt && state !== 'closed';
       let builtEvents;
-      if (state === 'built') { try { builtEvents = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { builtEvents = []; } }
-      const builtInputAt = state === 'built' ? tasks.builtInputSinceOf(t, builtEvents) : null;
+      if (marked) { try { builtEvents = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { builtEvents = []; } }
+      const builtInputAt = marked ? tasks.builtInputSinceOf(t, builtEvents) : null;
       return Object.assign({}, t, {
         claim,
         waitingOnPerson,
@@ -26544,8 +26548,8 @@ const server = http.createServer(async (req, res) => {
           const here = projectId + '#' + number;
           if (closedHere.has(here) || tasks.progressOf(found).closed) { results.push({ projectId, number, ok: true, already: true }); continue; }
           /* CLOSE FIRST, then the note: a close that fails leaves no note behind to be written a
-             second time on a retry. The note is recorded exactly as tasks.say records it (a 'said'
-             event); say() itself would re-read and re-join the store just to find the task we
+             second time on a retry. The note is recorded as the 'said' event tasks.say records, without
+             a writer (kosmos#9945: the task is closed by then, and nothing reads a closed task's writers); say() itself would re-read and re-join the store just to find the task we
              already hold. Length and emptiness were checked above. A note that cannot be saved does
              not undo the close; the result says so. */
           const t = tasks.close(projectId, number);

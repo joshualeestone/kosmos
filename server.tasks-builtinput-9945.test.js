@@ -4,8 +4,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#9945, the board's half: POST /api/project/:id/task/:n/message records who wrote the message (the person for
  * the screen, the identified agent otherwise, nobody for a caller it could not identify), and GET /api/tasks?view=tasks
- * gives a BUILT row `builtInputAt` when input that is not its builder's has arrived since the mark, and leaves the
- * field out of every other row.
+ * gives every open row that carries a built mark `builtInputAt` when input that is not a marker's has arrived since the
+ * mark, whatever group the row is shown in (built, on hold, needs your decision: the page draws the "Marked built" line
+ * on all of them), and leaves the field out of every other row.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
  *
@@ -117,7 +118,7 @@ test('a caller nobody could identify records no writer, and proves nothing', asy
   assert.equal('builtInputAt' in (await rowOf(at)), false);
 });
 
-test('marking it built again clears the field; a row that is not built never carries it', async () => {
+test('marking it built again clears the field; a row with no mark, and a closed one, never carry it', async () => {
   const at = await fresh();
   await message(at, SCREEN, 'one more thing');
   assert.ok((await rowOf(at)).builtInputAt, 'CONTROL: it was set');
@@ -134,12 +135,71 @@ test('marking it built again clears the field; a row that is not built never car
   assert.equal('builtInputAt' in plain, false);
 
   const done = await fresh();
-  await message(done, SCREEN, 'thanks');
+  await message(done, SCREEN, 'the price on the last page is wrong');
   assert.ok((await rowOf(done)).builtInputAt, 'CONTROL: it was set before the close');
   tasks.close(done.id, done.n);
   const closed = await rowOf(done);
   assert.equal(closed.state, 'closed');
   assert.equal('builtInputAt' in closed, false);
+});
+
+/* Review 1: a marked task reads decision (a hold for the person) or held (its own hold) before it reads built, and its
+   row still shows "Marked built by ... Undo", so the board sends the field for those rows too. */
+test('a built task that is on hold, for the person or by them, carries the field too; one with no input does not', async () => {
+  const forYou = await fresh();
+  tasks.setOnHold(forYou.id, forYou.n, true, { forPerson: true, because: 'needs your yes on the price' });
+  const parked = await fresh();
+  tasks.setOnHold(parked.id, parked.n, true, { viaScreen: true });
+  const quiet = await fresh();
+  tasks.setOnHold(quiet.id, quiet.n, true, { forPerson: true, because: 'needs your yes on the colour' });
+  await tick();
+  await message(forYou, SCREEN, 'yes, and the price is 40 now');
+  await message(parked, SCREEN, 'parked: the brief is changing');
+  const a = await rowOf(forYou);
+  assert.equal(a.state, 'decision', 'premise: a built task on hold for the person is shown under Needs your decision');
+  assert.ok(a.builtAt, 'premise: the hold kept the built mark');
+  assert.equal(a.builtInputAt, lastSaid(forYou).at, 'a built row under Needs your decision did not carry the field');
+  assert.equal(a.lastActivityAt, lastSaid(forYou).at, 'the last activity, read from the same rows');
+  const b = await rowOf(parked);
+  assert.equal(b.state, 'held', 'premise: a built task the person parked is shown on hold');
+  assert.equal(b.builtInputAt, lastSaid(parked).at, 'a built row on hold did not carry the field');
+  const c = await rowOf(quiet);
+  assert.equal(c.state, 'decision');
+  assert.ok(c.builtAt);
+  assert.equal('builtInputAt' in c, false, 'CONTROL: a built row on hold with no input since the mark carried the field');
+  assert.ok(c.lastActivityAt, 'its last activity is still worked out');
+});
+
+async function edit(at, headers, fields) {
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(at.id)}/task/${at.n}/text`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(fields),
+  });
+  const body = await res.text();
+  assert.equal(res.status, 200, body);
+}
+const lastEdited = (at) => taskchat.read(at.id, at.n).filter((e) => e.kind === 'edited').pop();
+
+test('the person editing the title after an agent\'s mark lights it, through the edit route; the builder\'s own edit does not', async () => {
+  // The builder's own task: an agent rewords only a task an agent wrote (setText refuses the person's words).
+  const mine = projects.create({ name: 'Built Input Route ' + (++seq) });
+  projects.addAgent(mine.id, 'rex', board.agents);
+  const own = { id: mine.id, n: tasks.create(mine.id, { sentence: 'Ship the thing', who: 'rex', made: { via: 'process', by: 'rex' } }, board.agents).number };
+  assert.equal(tasks.setBuilt(own.id, own.n, { by: 'rex', note: 'first cut' }).ok, true);
+  await tick();
+  await edit(own, asAgent('rex'), { sentence: 'Ship the thing, tidied' });
+  assert.equal(lastEdited(own).by, 'rex', 'premise: the route records the agent that edited: ' + JSON.stringify(lastEdited(own)));
+  const quiet = await rowOf(own);
+  assert.equal(quiet.sentence, 'Ship the thing, tidied', 'CONTROL: the edit landed');
+  assert.equal('builtInputAt' in quiet, false, 'the builder\'s own edit read as new input');
+
+  const at = await fresh();
+  await edit(at, SCREEN, { sentence: 'Ship the thing on the phone too' });
+  const row = lastEdited(at);
+  assert.equal(row.person, true, 'the screen\'s edit did not record the person: ' + JSON.stringify(row));
+  const after = await rowOf(at);
+  assert.equal(after.sentence, 'Ship the thing on the phone too');
+  assert.equal(after.state, 'built');
+  assert.equal(after.builtInputAt, row.at);
 });
 
 test('without ?view=tasks no row carries the field (the View-all door and the CLI do not pay for it)', async () => {
