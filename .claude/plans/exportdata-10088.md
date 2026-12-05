@@ -85,3 +85,11 @@ Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design r
   release, and isViaScreen is advisory anyway: any local process can send the header). Weakest premise: that an agent
   cannot reach the board's sign-in without its own token; if it can, it could already send Sec-Fetch-Site. What would
   change it: a hard boundary for sandboxed agents that rests on Sec-Fetch-Site, which nothing here relies on today.
+- Review 7, accepted and named: with no Sec-Fetch-Site the only cross-site guard is the Referer, so a sibling site on
+  the same registrable domain (or another local port) with a no-referrer policy could start an unrequested download
+  in a browser that sends no Sec-Fetch-Site. It cannot read the zip; a current browser sends same-site and is refused.
+  The fix that would close it is the Mac app marking its own downloads, at its next release.
+- The empty 204 for a refused download is only for the page's own (a ticket or the app's key on the address), so a
+  script with a sign-in still gets the sentence. The look of a click whose own download is running does not walk the
+  folders again. Over Kosmos+ in old Safari, dlKeyClick can hold the click up to 8 s for a key; the wait's minute
+  starts at the click, so it is short by that much, which nothing depends on.
