@@ -226,9 +226,10 @@ Which fingerprints go in that list:
   Read it from Play Console, App integrity, App signing key certificate. After each
   Play upload, check it in full against what the login site serves: the separate site
   repo's Android release runbook has a `tools/android-publish.sh --check-signing-key
-  <SHA-256>` step for this (site PR 214, recorded on #4761), and `docs/phone-push-go-live.md`
-  "Artifact checks" shows the same file by hand. A mismatch means Play rotated the key,
-  the wrong certificate was copied, or the login site serves an older list; stop the rollout in every case.
+  <SHA-256>` step for this (the site repo's PR 214, recorded on #4761), and
+  `docs/phone-push-go-live.md` "Artifact checks" shows the same file by hand. A mismatch
+  means Play rotated the key, the wrong certificate was copied, or the login site serves
+  an older list; stop the rollout in every case.
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
@@ -296,7 +297,8 @@ with the URL bar.
 "Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
 `statements:list` for that person's own address, and which Mac release served it. Google's
 `statements:list` for one person's address (the review account's, #2854) lists both keys
-(read 2026-12-05 UTC). An upload-key-signed copy showed the URL bar on an emulator on 2026-10-10 (#2854); the
+(read 2026-12-05 UTC). An upload-key-signed copy showed the URL bar on an emulator on 2026-10-10
+(#2854), although that address served both keys and Google reported it linked; the
 cause was not isolated, so a full-screen open is shown for a Play install only.
 
 **Not yet seen on a device:**
