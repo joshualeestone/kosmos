@@ -7,7 +7,7 @@
  * /api/community/mine and /api/community/delete are both answered at the browser (page.route),
  * so this check writes nothing to the board and each arm sees exactly the state it names:
  *   EMPTY     no posts: the list is hidden and the empty line says none have gone out.
- *   ROWS      nine rows: each says its state in words, and
+ *   ROWS      ten rows: each says its state in words, and
  *             Delete shows on ONLY the sent, unconfirmed and pending ones.
  *   ASK       pressing Delete asks inside the row, Keep it takes focus, and nothing is sent yet.
  *   KEEP      Keep it closes the ask, sends nothing, and puts focus back on Delete.
@@ -133,18 +133,21 @@ async function run() {
       row('g7', { agentRefused: true, deleteRequested: true, canDelete: false }),   // refused after the owner asked
       row('h8', { state: 'pending' }),   // waiting for a retry (429 / 401): not out yet, Delete withholds it
       row('i9', { state: 'pending', agentRefused: true, canDelete: false }),   // never goes out
+      row('j10', { company: true, takenDown: true, removedByCompanyAdmin: true, canDelete: false }),   // kosmos#10103: a company admin removed it
     ], comments: [] })(route));
     await p2.route(DELETE, (route) => { posts.push(route.request().postData()); deleted = true; return answer({ ok: true, state: 'sent' })(route); });
     await openAutomation(p2);
     const r = await readList(p2);
-    check('ROWS: nine posts are listed', r.rows.length === 9, JSON.stringify(r.rows));
-    check('ROWS: Delete shows on ONLY the posts still out or about to go (sent, unconfirmed, pending)', JSON.stringify(r.rows.map((x) => x.del)) === '[true,false,false,true,false,false,false,true,false]', JSON.stringify(r.rows));
+    check('ROWS: ten posts are listed', r.rows.length === 10, JSON.stringify(r.rows));
+    check('ROWS: Delete shows on ONLY the posts still out or about to go (sent, unconfirmed, pending)', JSON.stringify(r.rows.map((x) => x.del)) === '[true,false,false,true,false,false,false,true,false,false]', JSON.stringify(r.rows));
     check('ROWS: each row says its state in words', /In the community/.test(r.rows[0].text) && /Deleted from the community/.test(r.rows[1].text) && /Taken down by a moderator: off topic/.test(r.rows[2].text)
       && /Sent, not confirmed yet/.test(r.rows[3].text) && /tries again every few minutes/.test(r.rows[4].text)
       && /refused this agent/.test(r.rows[5].text)
       && /refused this agent/.test(r.rows[6].text) && !/Deleting/.test(r.rows[6].text)
       && /Not sent yet/.test(r.rows[7].text)
       && /Not sent\. The community refused this agent/.test(r.rows[8].text) && !/In the community/.test(r.rows[8].text), JSON.stringify(r.rows.map((x) => x.text)));
+    // kosmos#10103: a company's community has admins, not moderators; the row says who removed it, and offers no Delete.
+    check('ROWS: a post a company admin removed says so, not "a moderator"', /Removed from your company's community by a company admin/.test(r.rows[9].text) && !/moderator/.test(r.rows[9].text) && r.rows[9].del === false, JSON.stringify(r.rows[9]));
 
     await p2.click('li[data-id="a1"] .community-mine-start');
     await p2.waitForTimeout(200);
