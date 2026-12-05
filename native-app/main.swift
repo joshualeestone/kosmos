@@ -2330,6 +2330,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                    dropped (the next message after an answer posts as usual). */
                 DispatchQueue.main.async {
                     self.askNoticePermissionOnce(from: "a message") { granted in
+                        self.tellPageNoticeSetting()   // review 4: Settings, if open, shows the answer at once
                         if granted { self.postMacNotice(notice, from: origin) }
                     }
                 }
