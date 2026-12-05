@@ -930,16 +930,29 @@ const MAC_STEPS = {
 function defaultTmux(platform) {
   return require('./connect').tmuxBinPath(platform || process.platform);
 }
+/* kosmos#7451: the reason a platform gave for a close that failed, as its own sentence (capitalised, with its full stop
+   and a trailing space), to follow "we could not shut it down" or "we could not close its window". Empty when there is
+   none: the Mac's tmux close gives none, so its sentences read exactly as before. A reason can carry taskkill's own
+   words in brackets, which is why it is a sentence of its own and not a bracket inside ours. */
+function closeWhy(sops) {
+  const why = String((sops && sops.because) || '').trim();
+  if (!why) return '';
+  return why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]\)?$/.test(why) ? '' : '.') + ' ';
+}
 function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
-    return {
-      win32: true,
-      end: (session) => Boolean(win32stop.end(session).ok),
-      /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
-         pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
-         { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`). */
-      endSteps: function* (session) { const r = yield* win32stop.endSteps(session); return Boolean(r && r.ok); },
-    };
+    /* kosmos#7451: `because` keeps why the last close here failed, in win32stop's own words (each is written for a
+       person: "we could not check what is running on this computer", the refused own-pid stop, what taskkill said),
+       so the removal and the restart can say it instead of a bare "could not". Null after a close that worked. One
+       object per call of sessionOps, so two removals never read each other's reason. */
+    const ops = { win32: true, because: null };
+    const keep = (r) => { ops.because = r && r.ok !== true && typeof r.because === 'string' && r.because ? r.because : null; return Boolean(r && r.ok); };
+    ops.end = (session) => keep(win32stop.end(session));
+    /* #6183: the session close as a step, for the restart body's async driver. win32stop.endSteps resolves the
+       pid (a read) then yields the taskkill, which remove.js's runAsync runs off the board's thread; wrap its
+       { ok } to the Boolean the sync `end` returns (restartSteps records a step ok as `r !== false`). */
+    ops.endSteps = function* (session) { return keep(yield* win32stop.endSteps(session)); };
+    return ops;
   }
   const tmux = tmuxBin || defaultTmux(platform);
   /* #6173: one body as steps (each tmux call yielded), driven synchronously for `end`. */
@@ -1972,11 +1985,13 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
   }
   const session = found.session;
   if (found.kind === FOUND.OURS) {
-    const ended = step('closed its window', () => sessionOps(platform, tmux).end(session));
+    const sops = sessionOps(platform, tmux);
+    const ended = step('closed its window', () => sops.end(session));
     if (!ended) {
       return {
         outcome: OUTCOME.PARTIAL,
-        because: `${didToJob} we could not shut it down, so it is still going. `
+        // kosmos#7451: why, when the platform said (Windows); the Mac's tmux close gives no reason and reads as before.
+        because: `${didToJob} we could not shut it down, so it is still going. ${closeWhy(sops)}`
           + recordAndSay(false),
         steps,
       };
@@ -2637,7 +2652,7 @@ function* restartSteps(name, cause, platform, startIfDead) {
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
-      because: `we could not close ${shown}'s window, so it is still running the older instructions. `
+      because: `we could not close ${shown}'s window, so it is still running the older instructions. ${closeWhy(sops)}`   // kosmos#7451
         + RESTART_CHANGED_NOTHING,
     };
   }
