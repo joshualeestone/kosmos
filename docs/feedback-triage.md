@@ -92,10 +92,11 @@ A candidate is worth a card when it is:
 
 A line that says nothing went wrong is not actionable, however it is phrased: "nothing is
 broken", "no errors", or a bare answer to the form's own question such as "Is anything broken?
-No." or "Broken: nothing today", with at most a word like "all good" or "thanks" around it
-(kosmos#4415, kosmos#9949). An answered question with anything more before or after it ("No.
-Sync lags.", "No. Everything I touched worked: ...") is scored as written,
-so it stays a candidate: the tool cannot tell a list of what worked from a gap in words it does
+No." or "Broken: nothing today", with nothing around it but a short all-clear from a fixed
+word list ("so far", "all good, thanks", "everything worked") (kosmos#4415, kosmos#9949). A
+negator there ("No. Nothing works.", "No. Not good.") or any other word is a report. An
+answered question with anything more before or after it ("No. Sync lags.", "No. Everything I
+touched worked: ...") is scored as written, so it stays a candidate: the tool cannot tell a list of what worked from a gap in words it does
 not know, and a hidden report costs more than a glance at a clean one.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or

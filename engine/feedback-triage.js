@@ -130,10 +130,18 @@ const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error'
 const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
   'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
-/** Content words allowed around the answer (stop-words are already gone): "None so far.", "Nothing that I hit today.",
- *  "No. All good, thanks!". None of them can carry a report of their own. */
-const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing',
-  'all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'everything', 'works', 'worked']);
+/** Every word allowed around the answer, stop-words included: "None so far.", "Nothing that I hit today.", "No. All good,
+ *  thanks!", "No, everything worked." An allow-list, so a negator ("not", "no", "nothing", "never") or any other word
+ *  leaves the item as written: "No. Nothing works." and "No. Not good." are reports. */
+const ANSWER_SCOPE = new Set(['today', 'so', 'far', 'yet', 'this', 'time', 'to', 'report', 'that', 'i', 'we', 'hit', 'saw',
+  'seen', 'found', 'could', 'find', 'noticed', 'all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you',
+  'everything', 'is', 'was', 'works', 'worked', 'and']);
+/** Around the answer only Latin letters, digits-free punctuation and space are read; anything else ("同步很慢") is text
+ *  the allow-list cannot judge, so the item is left as written. */
+const READABLE = /^[A-Za-z'\s.,;:!?*()\-]*$/;
+function onlyScope(text) {
+  return READABLE.test(text) && normalize(text).split(' ').filter(Boolean).every((w) => ANSWER_SCOPE.has(w));
+}
 const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
@@ -146,9 +154,8 @@ function rewriteAnsweredLabels(item, depth) {
   for (const m of s.matchAll(LABEL_ANSWERED)) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
-    const restWords = tokens(rest.split(' nothing wrong').join(' '));   // a later answered question, already rewritten
-    const onlyScope = (words) => [...words].every((w) => ANSWER_SCOPE.has(w));
-    return onlyScope(tokens(s.slice(0, m.index))) && onlyScope(restWords) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
+    const restLeft = rest.split(' nothing wrong').join(' ');   // a later answered question, already rewritten
+    return onlyScope(s.slice(0, m.index)) && onlyScope(restLeft) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
   }
   return s;
 }
