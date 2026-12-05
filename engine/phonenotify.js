@@ -749,6 +749,10 @@ const MAC_NOTICE_WORDS = { old: 'too old to show notices (a restart of Kosmos th
   ask: 'never asked by macOS yet', denied: 'not allowed by macOS', quiet: 'allowed by macOS but with alerts off or set to None',
   allowed: 'allowed and showing', unknown: 'on an app that does not say which state it is in' };
 const macNoticeLastSaid = new Map();   // 'this Mac' | 'through Kosmos+' -> the state last logged
+/* Review: two Macs on one board in different states alternate on every poll, so a change alone would log a line every
+   5 s. A place and state already logged in the last 10 minutes is not logged again. */
+const MAC_NOTICE_RELOG_MS = 10 * 60 * 1000;
+const macNoticeLoggedAt = new Map();   // place|state -> when it was last logged
 /** A Kosmos app's page said its notice state on the status poll. Logs a line when it changes. Returns whether it logged. */
 function macNoticeSaid(state, viaPlus) {
   try {
@@ -756,11 +760,15 @@ function macNoticeSaid(state, viaPlus) {
     const where = viaPlus === true ? 'through Kosmos+' : 'on this Mac';
     if (macNoticeLastSaid.get(where) === state) return false;
     macNoticeLastSaid.set(where, state);
+    const t = clock();
+    const before = macNoticeLoggedAt.get(where + '|' + state);
+    if (typeof before === 'number' && t - before >= 0 && t - before < MAC_NOTICE_RELOG_MS) return false;
+    macNoticeLoggedAt.set(where + '|' + state, t);
     process.stderr.write('phonenotify: a Kosmos app viewing this board ' + where + ' says its own notices are ' + MAC_NOTICE_WORDS[state] + ' (' + state + ')\n');
     return true;
   } catch { return false; }
 }
-function resetMacNoticeSaidForTests() { macNoticeLastSaid.clear(); }
+function resetMacNoticeSaidForTests() { macNoticeLastSaid.clear(); macNoticeLoggedAt.clear(); }
 /** A Mac's page polled with "in use and can show" (kosmos#9827 slice 2). */
 function macInUse() { macInUseAt = clock(); }
 function macInUseNow() {

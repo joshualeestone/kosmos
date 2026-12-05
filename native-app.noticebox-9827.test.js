@@ -114,7 +114,7 @@ test('macNoticePaint: the Mac app with no notice bridge shows the box as old; a 
   assert.deepEqual(asked, [{ ask: 'setting' }]);
 });
 
-test('the setting listener: a current app\'s state is used; an older app\'s refused reads as denied', () => {
+test('the setting listener: a current app\'s state is used; an older app\'s refused reads as denied in the log, with no buttons', () => {
   const at = SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'");
   const end = SCRIPT.indexOf("for (const [id, msg] of [['mn-ask'");
   assert.ok(at > 0 && end > at);
@@ -126,8 +126,10 @@ test('the setting listener: a current app\'s state is used; an older app\'s refu
   const fire = (detail) => handlers.find(([n]) => n === 'kosmos-notice-setting')[1]({ detail });
   fire({ on: true, refused: false, state: 'ask' });
   fire({ on: true, refused: true });
+  assert.equal(st.state, 'denied', 'an older app\'s refusal: the board hears denied');
   fire({ on: true, refused: false });
-  assert.deepEqual(painted, [['ask', true], ['denied', true], ['unknown', true]]);
+  assert.deepEqual(painted, [['ask', true], ['unknown', true], ['unknown', true]],
+    'an older app (no state) gets no buttons: it has no handler for them');
   fire({ on: false, refused: false, state: 'allowed' });
   assert.equal(st.state, 'off', 'switched off in Kosmos: the board hears off');
 });
