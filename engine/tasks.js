@@ -3374,9 +3374,10 @@ function lastActivityOf(projectId, task, readAlready) {
  * Only input the board can prove came from someone who has not marked it built counts. A marker's own word after the
  * mark ("the file is in the folder") is not new input, and a marker is EVERYONE who has marked it since the mark was
  * set, not only the last (review 1: after a checker's mark, the first builder's own note lit it): an agent's row
- * (`by`) when that agent is in `builtWho` or is `builtBy`; the person's (`person`) when they marked it, last
- * (`builtByPerson`) or before a later agent's mark (`builtFreesAll`, which only the person's mark sets and every later
- * mark keeps). A row that records no writer (every message from before this card, and one from a caller nobody could
+ * (`by`) when that agent is in `builtWho` or is `builtBy`; the person's (`person`) only while the person is the
+ * LATEST marker (`builtByPerson`). A mark of theirs that an agent has since marked over (only `builtFreesAll` still
+ * records it) does not make them the builder: the person writing on a task an agent has marked built is the very case
+ * this exists for. A row that records no writer (every message from before this card, and one from a caller nobody could
  * identify) proves nothing about who wrote it, so it does not count either. Names are compared exactly, as builtFor
  * compares them: a row does not record whether its writer was a paneless caller, which is what the board's looser
  * comparison (server.js sameAgentName, by key) needs to know.
@@ -3391,7 +3392,7 @@ function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
   const markMs = Date.parse(task.builtAt);
   if (!Number.isFinite(markMs)) return null;
-  const personMarked = task.builtByPerson === true || task.builtFreesAll === true;
+  const personMarked = task.builtByPerson === true;   // the latest marker only, never builtFreesAll
   const markers = new Set((Array.isArray(task.builtWho) ? task.builtWho : []).filter((n) => typeof n === 'string' && n));
   if (typeof task.builtBy === 'string' && task.builtBy) markers.add(task.builtBy);
   let ackOnly = null;   // engine/chat.js, required on first use: projects.js (required above) already loads it
