@@ -1,0 +1,83 @@
+# kosmos#10135: the node test files that need a Mac. On a pull request, while the repo variable KOSMOS_CI_NODE_SPLIT is
+# `on`, every node test file NOT listed here runs on hosted ubuntu and only these run on a Mac (tools/node-shard.js,
+# tools/ci-suite-matrix.js). A push to main and the release cut run every node file on a Mac whatever this says.
+#
+# One path a line, relative to the repo, forward slashes. `#` lines and blank lines are not entries. A path that is not
+# a test file in the tree fails every shard, so a rename or a deletion is made here in the same change.
+#
+# A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING the work it exists for (a
+# skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos is wrong on Linux does NOT
+# belong here for good: card the fault, and take the file off this list with the fix.
+#
+# PROVISIONAL: this first list is from one ubuntu run (47574780900, main 2e5b441e17) laid against the Mac run of the
+# same commit, by test name. The per-file reading replaces it, with each file's reason, before the split is turned on.
+cli.agent-delete-leftovers-8547.test.js
+cli.project-remove-member-7405.test.js
+cli.sandbox-4636.test.js
+cli.task-assign-4914.test.js
+engine/agentbrowser.test.js
+engine/agentevents-5683.test.js
+engine/backupsessions.test.js
+engine/backupsnapshot.test.js
+engine/codexsession.test.js
+engine/create.compat-7206.test.js
+engine/create.test.js
+engine/delete-leftover.test.js
+engine/discover.adopt.test.js
+engine/feedbacksend.test.js
+engine/find-9488.test.js
+engine/heavyjobs-9217.test.js
+engine/hookscripts-5774.test.js
+engine/loginexpiry-sandbox-8050.test.js
+engine/machinecost-7978.test.js
+engine/manipcheck-5683.test.js
+engine/muserun.sealed-9817.test.js
+engine/muserun.test.js
+engine/musesignin.test.js
+engine/musestatus.test.js
+engine/orgchartcodex.capture.test.js
+engine/pdfpages-8637.test.js
+engine/pdfpreview-9218.test.js
+engine/projects.open-why-1199.test.js
+engine/projects.test.js
+engine/qwen-review2-5977.test.js
+engine/register.test.js
+engine/remove.redisable-7409.test.js
+engine/remove.test.js
+engine/restoreresume-5536.test.js
+engine/restoresink.test.js
+engine/restoreworld-5536.test.js
+engine/runners.stale-codex-8593.test.js
+engine/seadmin-7116.test.js
+engine/startplugins-5774.test.js
+engine/status.context-ring-canon-2406.test.js
+engine/status.test.js
+engine/trust.canonical-spelling-2129c.test.js
+engine/updating-988.test.js
+engine/usage-world-5532.test.js
+install.fallbacksign-5992.test.js
+install.launchguard-6650.test.js
+install.pkg-verify-6576.test.js
+install.pkg-verify-keylist-6609.test.js
+install.sealed-app-5896.test.js
+install.sharedicon-5913.test.js
+install.update-signer-6468.test.js
+ios.logictests-pipefail-8193.test.js
+server.agent-restart-name-9818.test.js
+server.agent-restart-removed-8071.test.js
+server.compat-accounts-7206.test.js
+server.compat-hidden-7206.test.js
+server.keepawake-7416.test.js
+server.project-find-9761.test.js
+server.reply-file-6726.test.js
+server.runners.test.js
+server.staging-revert-warn-2036.test.js
+server.switch-account-1373.test.js
+server.update-pause-6620.test.js
+supervisor.anthropiccompat-7206.test.js
+supervisor.macrestart-8988.test.js
+tools.pkg-checksum-home-6507.test.js
+tools.print-roots-9942.test.js
+tools.sbom-kosmosse-7116.test.js
+tools.sbom-o05.test.js
+tools.site-deploy-kick-6266.test.js
