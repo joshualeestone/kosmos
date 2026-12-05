@@ -1,0 +1,25 @@
+# winlang-5080: a sure Windows source for the person's language (kosmos#5080 item 2)
+
+**Why:** personlanguage.js writes the agents' language block only on a sure read. Until now only a Mac (`defaults read -g AppleLanguages`), the Settings choice and the test override were sure. Windows read nothing sure, because Node's Intl locale on Windows is the region, not the language. So a Spanish Windows person on Automatic got English agents.
+
+**Measured first** (card comment 2026-12-04, run 47463747569 on windows-latest; the branch is deleted). The registry value `HKCU\Control Panel\International\User Profile` `Languages` followed `Set-WinUserLanguageList es-MX` at once and stayed es-MX under `Set-Culture fr-FR`. Node's Intl followed the region. `GetUserPreferredUILanguages` and the UI culture did not move inside the running sign-in. `Get-WinUserLanguageList` read empty under pwsh 7.
+
+## The change
+- `winPreferred(run, env)` runs `%SystemRoot%\System32\reg.exe query "HKCU\Control Panel\International\User Profile" /v Languages`. It uses an absolute path (never PATH) and a 2 s timeout, as macPreferred does. It takes the first entry of the REG_MULTI_SZ line (entries joined by a literal `\0`) only when that entry is a 2 or 3 letter language tag. Otherwise it returns null, never the second entry.
+- `read()`: on win32 with Automatic chosen, the list is a sure read and comes before Intl. A failed read falls back to Intl and is not sure, so nothing changes, as on a Mac whose `defaults` failed. The Settings choice and the override still come first.
+- Exported for tests. The header comment now names the Windows source and the measurement.
+
+## Tests
+- `engine/personlanguage.win-5080.test.js`:
+  - parsing: the first entry only, a script subtag, a bad first entry, an empty value, an error line, a throw;
+  - the absolute reg.exe path and its arguments;
+  - read order and sureness on win32 and off it;
+  - a Windows-only arm that reads the real registry on the windows CI job.
+- `engine/personlanguage.test.js:190`: its win32 not-sure arm now passes a failing `run`. Without that, on the Windows CI runner the real registry would answer and the arm would go red.
+- Mutants: removing the win32 return gives 1 fail; taking the last entry instead of the first gives 2 fails.
+
+## Weakest premise
+The runner is a service account. The Settings app's "Windows display language" picker might write only the UI language override without reordering the list. If a real box shows that, prefer `UILanguageOverride` when it is set.
+
+## Effect on a running board
+A sure English read on Windows now removes a computer-written block. A computer-written block could only have come from a sure non-English read, which Windows never produced before, so no existing Windows block is touched except one that names Settings, which is unchanged.

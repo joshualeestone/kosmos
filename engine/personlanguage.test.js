@@ -187,7 +187,8 @@ test('#5050 review 2/3: a fallback read neither adds nor strips a block; a sure 
   assert.equal(pl.read({ env: { AGENT_WORKFORCE_PERSON_LOCALE: 'es' }, platform: 'linux' }).sure, true);
   assert.equal(pl.read({ env: {}, platform: 'darwin', run: () => '(\n    "es-MX"\n)\n' }).sure, true);
   assert.equal(pl.read({ env: {}, platform: 'darwin', run: () => { throw new Error('timed out'); }, intl: 'en-US' }).sure, false);
-  assert.equal(pl.read({ env: {}, platform: 'win32', intl: 'es-ES' }).sure, false);
+  // #5080 item 2: Windows's language list is sure; a failed registry read is not, and Node's locale never is.
+  assert.equal(pl.read({ env: {}, platform: 'win32', run: () => { throw new Error('no reg'); }, intl: 'es-ES' }).sure, false);
 });
 
 test('#5050 review 2: a sure read never vouches for an agent (the sweep still refuses a stranger)', () => {

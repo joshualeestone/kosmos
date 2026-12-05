@@ -12,12 +12,16 @@
  * Kosmos instructions stay in English.
  *
  * The language comes from this computer's setting: on a Mac the first preferred language (`defaults read -g
- * AppleLanguages`), the person's choice in Settings (#5080, agent-language.json, which comes before the Mac's setting
+ * AppleLanguages`), on Windows the first language in the person's language list (#5080 item 2, `reg query` of
+ * HKCU\Control Panel\International\User Profile, value Languages), the person's choice in Settings (#5080, agent-language.json, which comes before the Mac's setting
  * on every platform), or the AGENT_WORKFORCE_PERSON_LOCALE override (the test runners set it to en). A sure read (any of
- * those three) is kept for the process until the choice changes; a failed one is retried after FALLBACK_MS (5 minutes).
- * Only those three act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
+ * those) is kept for the process until the choice changes; a failed one is retried after FALLBACK_MS (5 minutes).
+ * Only those act. Node's Intl locale is the only other source, and it is ICU's user locale (the REGION setting on
  * Windows, LANG on Linux), not the display language, so it neither adds a block nor removes one the computer's setting
- * wrote: off a Mac, and on a Mac whose read failed, such a file is left exactly as it is. A sure English read writes no
+ * wrote: on Linux, and on a Mac or Windows computer whose read failed, such a file is left exactly as it is.
+ * The Windows source was measured on GitHub's Windows runner (#5080, 2026-12-04, run 47463747569): the registry list
+ * followed Set-WinUserLanguageList at once and ignored Set-Culture; Node's Intl followed the region; GetUserPreferredUILanguages
+ * and the UI culture did not move inside the running sign-in; Get-WinUserLanguageList read empty under pwsh 7. A sure English read writes no
  * block and removes one an agent already has. The one exception (#5080): with Automatic chosen and no sure read, a block
  * that names Settings as its source is out of date, and is removed.
  *
@@ -100,8 +104,26 @@ function macPreferred(run) {
   } catch { return null; }
 }
 
+/* Windows: the first language in the person's language list, or null. `reg query` prints the REG_MULTI_SZ value on one
+   line with its entries joined by a literal \0:  "    Languages    REG_MULTI_SZ    es-MX\0en-US". The first entry only,
+   as on the Mac: an entry that does not parse is not sure, never the second one. */
+function winPreferred(run, env) {
+  try {
+    const e = env || process.env;
+    const root = e.SystemRoot || e.SYSTEMROOT || 'C:\\Windows';
+    const reg = root.replace(/[\\/]+$/, '') + '\\System32\\reg.exe';   // absolute, as macPreferred is: never whatever is first on PATH
+    const out = (run || ((cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })))(
+      reg, ['query', 'HKCU\\Control Panel\\International\\User Profile', '/v', 'Languages']);
+    const m = /^\s*Languages\s+REG_MULTI_SZ\s+(\S.*?)\s*$/m.exec(String(out));
+    if (!m) return null;
+    const first = m[1].split('\\0')[0].trim();
+    return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(first) ? normalise(first) : null;
+  } catch { return null; }
+}
+
 /**
- * The person's locale and how it was read: `{ tag, sure }`. The override and a Mac's `defaults` answer are sure;
+ * The person's locale and how it was read: `{ tag, sure }`. The override, a Mac's `defaults` answer and Windows's
+ * language list are sure;
  * Node's Intl locale is a fallback (the region setting on Windows, LANG elsewhere, or a Mac whose `defaults` read failed
  * or timed out), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
  * region setting must not put agents into a language the person does not read. `o` is a test seam
@@ -144,6 +166,10 @@ function read(o) {
   if ((opts.platform || process.platform) === 'darwin') {
     const mac = macPreferred(opts.run);
     if (mac) return { tag: mac, sure: true, from: 'computer' };
+  }
+  if ((opts.platform || process.platform) === 'win32') {
+    const win = winPreferred(opts.run, env);
+    if (win) return { tag: win, sure: true, from: 'computer' };
   }
   let tag = null;
   try { tag = normalise(opts.intl !== undefined ? opts.intl : Intl.DateTimeFormat().resolvedOptions().locale); } catch { tag = null; }
@@ -316,4 +342,4 @@ function syncEveryone(roster, opts) {
   return told;
 }
 
-module.exports = { _resetForTests: (src) => { cached = undefined; cachedChoice = undefined; fallbackAt = 0; autoCached = undefined; autoAt = 0; source = src || null; }, _ageFallbackForTests: () => { fallbackAt -= FALLBACK_MS; autoAt -= FALLBACK_MS; }, START, END, SETTINGS_SOURCE, CHOICE_FILE, CHOICES, AUTO, readChoice, setChoice, automatic, hasStaleSettingsBlock, normalise, macPreferred, read, detect, isEnglish, languageName, blockBody, applyTo, tellAgent, syncEveryone };
+module.exports = { _resetForTests: (src) => { cached = undefined; cachedChoice = undefined; fallbackAt = 0; autoCached = undefined; autoAt = 0; source = src || null; }, _ageFallbackForTests: () => { fallbackAt -= FALLBACK_MS; autoAt -= FALLBACK_MS; }, START, END, SETTINGS_SOURCE, CHOICE_FILE, CHOICES, AUTO, readChoice, setChoice, automatic, hasStaleSettingsBlock, normalise, macPreferred, winPreferred, read, detect, isEnglish, languageName, blockBody, applyTo, tellAgent, syncEveryone };
