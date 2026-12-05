@@ -389,17 +389,41 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
    DLL that is not a KnownDLL (CRYPTBASE.DLL) from that folder first; the login shell Claude Code runs at each start reads
    <root>\etc\profile, etc\profile.d\*.sh and etc\bash.bashrc; the launcher puts <root>\mingw64\bin and usr\bin first on
    PATH; Cygwin loads cyg*.dll from its own bin. None of that can be named file by file. So an install the agent cannot
-   write (under Program Files, Program Files (x86) or Windows, where a standard non-admin account cannot write) needs no
-   names, and any other is reported as one the guard cannot cover: the caller says it is not whole (fail closed).
+   write (under the system drive's Program Files or Program Files (x86), where a standard non-admin account cannot write)
+   needs no names, and any other is reported as one the guard cannot cover: the caller says it is not whole (fail closed).
    Returns null when protected (or a relative value, which Claude Code ignores), else the sentence's folder. `env` and
    `real` are seams. */
 /* Review 2: protected only when the path AS WRITTEN and the path it resolves to are both under a protected folder (a
-   junction in a writable folder that points into Program Files can be swapped for a real folder); "Windows" is only
-   System32 and SysWOW64 (Windows\tracing and Windows\Tasks are user-writable, measured with icacls); the value needs a
+   junction in a writable folder that points into Program Files can be swapped for a real folder); nothing under Windows
+   counts (Windows\tracing and Windows\Tasks are user-writable, measured with icacls); the value needs a
    drive letter (a driveless \Program Files\... is read on whatever drive the agent's Claude Code runs on); a protected
    folder that is a whole drive (a ProgramFiles of C:\) counts as none; and only a value Claude Code would use (bash.exe,
    sh.exe, bash or sh by name) is judged. */
 const BASH_FILE = /^(?:bash|sh)(?:\.exe)?$/i;
+/* kosmos#10020 review 4: CLAUDE_CODE_GIT_BASH_PATH as a scheduled-task agent gets it: the registry's user value
+   (HKCU\Environment) and system value (Session Manager\Environment), read NOW, on every scan (a cached logon
+   environment is cold most of the time, and an agent can setx the user value itself). Returns { values, failed }: a read
+   that fails other than "no such value" (exit 1) sets `failed`, and the caller reports it (fail closed). %NAME% in an
+   expandable value is expanded from the board's environment. A seam for tests: setGitBashRegistryReaderForTests. */
+let gitBashRegistryReader = null;
+function setGitBashRegistryReaderForTests(fn) { gitBashRegistryReader = typeof fn === 'function' ? fn : null; }
+function gitBashRegistryValues() {
+  if (gitBashRegistryReader) return gitBashRegistryReader();
+  const out = [];
+  let failed = false;
+  for (const key of ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment']) {
+    try {
+      /* The whole key, not /v: both keys always exist, so any non-zero exit is a real failure (reg exits 1 both for "no such
+         value" and for an error, and its words are in the system's language). The value is found by name, case-blind. */
+      const txt = require('child_process').execFileSync('reg.exe', ['query', key],
+        { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      for (const m of String(txt).matchAll(/^\s*CLAUDE_CODE_GIT_BASH_PATH\s+REG_(?:EXPAND_)?SZ\s+(.*)$/gim)) {
+        out.push(m[1].trim().replace(/%([^%]+)%/g, (x, n) => { const v = envGet(process.env, n); return v === undefined ? x : v; }));
+      }
+    } catch { failed = true; }
+  }
+  return { values: out, failed };
+}
 function gitBashUnprotected(v, env = process.env, real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } }) {
   const w = path.win32;
   if (typeof v !== 'string' || !v || !BASH_FILE.test(w.basename(v.replace(/[\\/]+$/, '')))) return null;   // Claude Code ignores it
@@ -410,10 +434,11 @@ function gitBashUnprotected(v, env = process.env, real = (p) => { try { return f
   const clean = (p) => w.normalize(p).replace(/[\\/]+$/, '').toLowerCase();
   /* Review 3: only the Program Files folders. System32 and SysWOW64 have user-writable subfolders (Tasks, spool\drivers
      \color, measured with icacls), and System32\bash.exe is WSL's, whose start files the person can edit; both are
-     reported. An env value counts only when it is named Program Files or Program Files (x86) (a user-level setx of
-     ProgramFiles to some writable folder must not make it protected); a whole drive never does. */
-  const safe = [envGet(env, 'ProgramFiles'), envGet(env, 'ProgramFiles(x86)'), envGet(env, 'ProgramW6432'), 'C:\\Program Files', 'C:\\Program Files (x86)']
-    .filter((s) => typeof s === 'string' && s && !/^[A-Za-z]:[\\/]*$/.test(s) && /^program files(?: \(x86\))?$/i.test(w.basename(s.replace(/[\\/]+$/, ''))))
+     reported. Review 4: only <SystemDrive>\Program Files and <SystemDrive>\Program Files (x86), never an env
+     ProgramFiles value (C:\Users\x\Program Files and a user-made D:\Program Files are named the same and are writable). A
+     Git in another drive's Program Files is reported (fail closed). */
+  const sd = /^[A-Za-z]:$/.test(String(envGet(env, 'SystemDrive') || '')) ? envGet(env, 'SystemDrive') : 'C:';
+  const safe = [sd + '\\Program Files', sd + '\\Program Files (x86)']
     .flatMap((s) => [clean(s), clean(real(w.normalize(s)))]);
   const under = (p) => safe.some((s) => p === s || p.startsWith(s + '\\'));
   return under(clean(root)) && under(clean(real(w.normalize(root)))) ? null : root;
@@ -1235,11 +1260,12 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
     }
     /* Review 2/3: the same variable set in the Windows environment (what Claude Code's docs suggest for a Git that is not
        in the default place) reaches every agent too. An agent runs as a scheduled task, which gets the logon environment
-       Windows builds from the registry, not the board's: so both the board's and the person's logon environment
-       (childenv.winPersonEnv, the registry's system and user values, as a task would get them) are checked. */
-    let personEnv = {};
-    try { personEnv = require('./childenv').winPersonEnv(process.env) || {}; } catch { personEnv = {}; }
-    for (const fromEnv of new Set([envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH'), envGet(personEnv, 'CLAUDE_CODE_GIT_BASH_PATH')])) {
+       Windows builds from the registry, not the board's: so both the board's and the registry's user and system values
+       (gitBashRegistryValues, read now; a failed read is reported) are checked. */
+    let reg = { values: [], failed: true };
+    try { reg = gitBashRegistryValues() || reg; } catch { reg = { values: [], failed: true }; }
+    if (reg.failed) unsafe.push('CLAUDE_CODE_GIT_BASH_PATH in this computer\'s environment (Kosmos could not read it, so the bash every hook runs in is unknown)');
+    for (const fromEnv of new Set([envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH'), ...(reg.values || [])])) {
       const envRoot = gitBashUnprotected(fromEnv);
       if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
     }
@@ -1333,4 +1359,4 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   return { files, runFiles: files.filter((f) => runRaw.has(f)), pluginDirs: [...new Set(plugins.filter((p) => !p.envRoot).map((p) => p.dir))], envPluginDirs, unsafe: [...new Set(unsafe)] };
 }
 
-module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashUnprotected, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
+module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashUnprotected, gitBashRegistryValues, setGitBashRegistryReaderForTests, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };

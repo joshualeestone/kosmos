@@ -22,7 +22,7 @@ const ENV = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Progr
 const asIs = (p) => p;
 const un = (v, env = ENV) => sc.gitBashUnprotected(v, env, asIs);
 
-test('kosmos#10020: a bash under Program Files, Program Files (x86) or Windows is protected; any other is not', () => {
+test('kosmos#10020: a bash under the system drive\'s Program Files or Program Files (x86) is protected; any other is not', () => {
   assert.equal(un('C:\\Program Files\\Git\\bin\\bash.exe'), null);
   assert.equal(un('C:\\Program Files\\Git\\usr\\bin\\bash.exe'), null);
   assert.equal(un('C:\\program files (x86)\\Git\\bin\\sh.exe'), null, 'case');
@@ -36,8 +36,10 @@ test('kosmos#10020: a bash under Program Files, Program Files (x86) or Windows i
   assert.equal(un('bin\\bash.exe'), null);
 });
 
-test('kosmos#10020: a protected folder named only through the environment counts (another system drive)', () => {
-  assert.equal(un('E:\\Program Files\\Git\\bin\\bash.exe', { ProgramFiles: 'E:\\Program Files' }), null);
+test('kosmos#10020 review 4: the system drive decides which Program Files count; no env ProgramFiles value does', () => {
+  assert.equal(un('E:\\Program Files\\Git\\bin\\bash.exe', { SystemDrive: 'E:' }), null, 'the system drive\'s Program Files');
+  assert.ok(un('C:\\Users\\x\\Program Files\\Git\\bin\\bash.exe', { ProgramFiles: 'C:\\Users\\x\\Program Files' }), 'a writable folder named Program Files passed as protected');
+  assert.ok(un('D:\\Program Files\\Git\\bin\\bash.exe', { ProgramFiles: 'D:\\Program Files' }), 'a user-made D:\\Program Files passed as protected');
 });
 
 test('kosmos#10020 review 2/3: nothing under Windows counts; a driveless value, a whole-drive or wrongly named ProgramFiles and a non-shell value are handled', () => {
@@ -94,14 +96,26 @@ test('kosmos#10020: a value that is not a plain path is reported', WIN_ONLY, () 
   assert.ok(r.unsafe.some((u) => /CLAUDE_CODE_GIT_BASH_PATH \(not a plain path/.test(u)), JSON.stringify(r.unsafe));
 });
 
-test('kosmos#10020 review 3: the variable in the person\'s logon environment (what a scheduled-task agent gets) is reported, not only the board\'s', WIN_ONLY, (t) => {
-  const childenv = require('./childenv');
+test('kosmos#10020 review 3/4: the variable in the registry (what a scheduled-task agent gets) is reported, read at the scan, not only the board\'s', WIN_ONLY, (t) => {
   const old = process.env.CLAUDE_CODE_GIT_BASH_PATH;
-  delete process.env.CLAUDE_CODE_GIT_BASH_PATH;   // the board started before the person set it
-  childenv.setPersonEnvReaderForTests(() => ({ sys: [], vol: [], user: [{ n: 'CLAUDE_CODE_GIT_BASH_PATH', t: 'String', v: 'D:\\PortableGit\\bin\\bash.exe' }] }));
-  t.after(() => { childenv.setPersonEnvReaderForTests(null); if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; });
+  delete process.env.CLAUDE_CODE_GIT_BASH_PATH;   // the board started before the person (or an agent's setx) set it
+  sc.setGitBashRegistryReaderForTests(() => ({ values: ['D:\\PortableGit\\bin\\bash.exe'], failed: false }));
+  t.after(() => { sc.setGitBashRegistryReaderForTests(null); if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; });
   const r = scan(null);
   assert.ok(r.unsafe.some((u) => /D:\\PortableGit\\bin\\bash\.exe, from this computer's environment/.test(u)), JSON.stringify(r.unsafe));
+});
+
+test('kosmos#10020 review 4: a registry read that fails is reported (fail closed)', WIN_ONLY, (t) => {
+  sc.setGitBashRegistryReaderForTests(() => ({ values: [], failed: true }));
+  t.after(() => sc.setGitBashRegistryReaderForTests(null));
+  const r = scan(null);
+  assert.ok(r.unsafe.some((u) => /Kosmos could not read it, so the bash every hook runs in is unknown/.test(u)), JSON.stringify(r.unsafe));
+});
+
+test('kosmos#10020 review 4: the real registry read answers on this machine (both keys exist), and fails on nothing', WIN_ONLY, () => {
+  const r = sc.gitBashRegistryValues();
+  assert.equal(r.failed, false, 'the registry read failed on an ordinary machine');
+  assert.ok(Array.isArray(r.values));
 });
 
 test('kosmos#10020 review 2: the variable set in this computer\'s environment (not a settings env) is reported too', WIN_ONLY, () => {
@@ -115,11 +129,10 @@ test('kosmos#10020 review 2: the variable set in this computer\'s environment (n
 
 test('kosmos#10020 (controls): a Program Files Git, and no value at all, say nothing', WIN_ONLY, (t) => {
   // Review 3: independent of this machine's own environment (a dev box may have the variable set).
-  const childenv = require('./childenv');
   const old = process.env.CLAUDE_CODE_GIT_BASH_PATH;
   delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
-  childenv.setPersonEnvReaderForTests(() => ({ sys: [], vol: [], user: [] }));
-  t.after(() => { childenv.setPersonEnvReaderForTests(null); if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; });
+  sc.setGitBashRegistryReaderForTests(() => ({ values: [], failed: false }));
+  t.after(() => { sc.setGitBashRegistryReaderForTests(null); if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; });
   assert.ok(!says(scan(() => ({ CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe' }))));
   assert.ok(!says(scan(null)));
 });
