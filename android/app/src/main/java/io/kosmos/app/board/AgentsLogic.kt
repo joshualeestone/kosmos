@@ -372,7 +372,7 @@ object Agents {
      *  names keep one order). Stars are not ported. */
     fun sorted(agents: List<Agent>): List<Agent> {
         fun rank(a: Agent) = when (tone(a)) { Tone.NEEDS_YOU, Tone.ASKED -> 0; Tone.WORKING -> 1; Tone.QUIET -> 2 }
-        return agents.sortedWith(compareBy<Agent>({ rank(it) }, { it.name.lowercase() }, { it.session }))
+        return agents.sortedWith(compareBy<Agent>({ rank(it) }, { it.name.lowercase(Locale.ROOT) }, { it.session }))
     }
 
     /**
@@ -629,7 +629,8 @@ object Agents {
      * Everything the Agents tab decides with. [seenMac]: the Mac the board page last settled on. [listMac]: the Mac whose
      * /api/status answered with a list, the only one the native list is drawn for, so a gate sign-in page on [seenMac] is
      * never covered (kosmos#8046 review 1). [boardOver]: a board page (an agent's chat, or the hand-back) is open over the
-     * tabs.
+     * tabs. [handBack]: that page is the hand-back (the Mac's session ended), not a chat the person opened, so the loop
+     * keeps reading under it and takes it down when the Mac answers with a list again (review 4).
      */
     data class TabState(
         val seenMac: String? = null,
@@ -637,6 +638,7 @@ object Agents {
         val feed: Feed = Feed(),
         val pictures: Map<String, Picture> = emptyMap(),
         val boardOver: Boolean = false,
+        val handBack: Boolean = false,
         val load: BoardLoad = BoardLoad(),
     )
 
@@ -670,7 +672,7 @@ object Agents {
     fun pageSettled(state: TabState, pageUrl: String?, failed: Boolean, coordinatorHost: String): TabState {
         val mac = if (failed) null else macOrigin(pageUrl, coordinatorHost)
         if (mac == null || mac == state.seenMac) return state
-        return TabState(seenMac = mac, boardOver = state.boardOver, load = state.load)
+        return TabState(seenMac = mac, boardOver = state.boardOver, handBack = state.handBack, load = state.load)
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
@@ -680,11 +682,12 @@ object Agents {
     fun listShown(agentsTab: Boolean, state: TabState): Boolean = agentsTab && !state.boardOver && state.listMac != null
 
     /**
-     * The loop reads while the Agents tab is up with no board page over it and the app is in front: for the list's Mac,
-     * or, before one has answered, for the Mac the board page is on (the board page stays visible meanwhile).
+     * The loop reads while the Agents tab is up with no board page over it, or only the hand-back's, and the app is in
+     * front: for the list's Mac, or, before one has answered, for the Mac the board page is on (the board page stays
+     * visible meanwhile). Under a chat the person opened it does not read.
      */
     fun polls(agentsTab: Boolean, state: TabState, foreground: Boolean): Boolean =
-        agentsTab && !state.boardOver && foreground && target(state) != null
+        agentsTab && (!state.boardOver || state.handBack) && foreground && target(state) != null
 
     /** A new run (the tab back on screen, the app back in front, Try again); see [Feed.start]. */
     fun startRun(state: TabState, now: Long): TabState = state.copy(feed = state.feed.start(now))
@@ -693,7 +696,7 @@ object Agents {
     fun openChat(state: TabState, session: String, coordinatorHost: String): Step {
         val mac = state.listMac ?: return Step(state)
         val url = chatUrl(mac, session, coordinatorHost) ?: return Step(state)
-        return Step(loadStarted(state.copy(boardOver = true)), Effect.LoadBoard(url))
+        return Step(loadStarted(state.copy(boardOver = true, handBack = false)), Effect.LoadBoard(url))
     }
 
     /**
@@ -704,7 +707,7 @@ object Agents {
      */
     fun closeBoard(state: TabState, agentsTab: Boolean): TabState {
         if (!state.boardOver) return state
-        val closed = state.copy(boardOver = false)
+        val closed = state.copy(boardOver = false, handBack = false)
         return if (listShown(agentsTab, closed)) closed.copy(load = BoardLoad(loading = false)) else closed
     }
 
@@ -718,9 +721,11 @@ object Agents {
      * One /api/status answer for [mac] ([reply] null: no session for it in the jar). A list makes [mac] the list's Mac.
      * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
      * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
-     * hands back to the board page, over the tabs, and ends the loop: always loaded afresh, as the page under the list was
-     * hidden (nobody was signing in on it) and its session has just ended. An answer for a Mac no longer the target is
-     * dropped.
+     * hands back to the board page, over the tabs: always loaded afresh, as the page under the list was hidden (nobody
+     * was signing in on it) and its session has just ended. The loop goes on reading under the hand-back (an ended
+     * session then changes nothing, so nothing reloads), and the first list read takes the hand-back down and shows the
+     * list, as BoardClient.refresh does when the Mac answers again. A chat the person opened is never taken down by a
+     * read. An answer for a Mac no longer the target is dropped.
      */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
@@ -734,10 +739,12 @@ object Agents {
                 pictures = if (listed) prunePictures(state.pictures, read.feed.agents) else state.pictures,
                 // The list coming up covers the board page: whatever its load was doing is not shown under it.
                 load = if (listed && state.listMac == null) BoardLoad(loading = false) else state.load,
+                boardOver = if (listed && state.handBack) false else state.boardOver,
+                handBack = if (listed) false else state.handBack,
             ))
         }
         if (state.listMac == null) return Step(state.copy(feed = read.feed))
-        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true)), Effect.LoadBoard(mac), stop = true)
+        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true)), Effect.LoadBoard(mac))
     }
 
     /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and

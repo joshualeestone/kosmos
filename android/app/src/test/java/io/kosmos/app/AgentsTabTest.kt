@@ -60,7 +60,8 @@ class AgentsTabTest {
         // The board page has since moved off the Mac (a chat on another page is not the case here: the sign-in page).
         s = Agents.pageSettled(s, "https://login.kosmosplus.com/", false, host)
         val ended = Agents.afterRead(s, mac, gatePage, 2)
-        assertTrue(ended.stop)
+        assertFalse("the loop reads on under the hand-back", ended.stop)
+        assertTrue(ended.state.handBack)
         assertEquals("the board page is not on the Mac: load it", Effect.LoadBoard(mac), ended.effect)
         assertTrue(ended.state.boardOver)
         assertNull("the list is not shown again until the Mac answers with one", ended.state.listMac)
@@ -78,7 +79,7 @@ class AgentsTabTest {
         s = Agents.pageSettled(Agents.afterRead(s, mac, list("dana"), 1).state, "https://studio.kosmosplus.com/?tab=detail&agent=dana", false, host)
         val ended = Agents.afterRead(s, mac, gatePage, 2)
         assertEquals(Effect.LoadBoard(mac), ended.effect)
-        assertTrue(ended.stop && ended.state.boardOver && ended.state.load.loading)
+        assertTrue(ended.state.boardOver && ended.state.handBack && ended.state.load.loading)
         // CONTROL: with no list shown (the gate page in view, maybe mid sign-in) the same answer does nothing to it.
         val uncovered = Agents.afterRead(Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000), mac, gatePage, 2)
         assertNull(uncovered.effect)
@@ -229,5 +230,42 @@ class AgentsTabTest {
         assertEquals("the other tab shows the failed page: its error stays", ShellLoad.LoadFailure.MAC_UNREACHABLE, otherTab.load.failure)
         // CONTROL: the same close landing on the Agents tab, where the list covers the page, clears it.
         assertNull(Agents.closeBoard(failed, agentsTab = true).load.failure)
+    }
+
+    // review 4, finding 18: the hand-back is read under, and the Mac answering with a list again takes it down.
+    @Test fun aGoodReadUnderTheHandBackBringsTheListBack() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val handed = Agents.afterRead(s, mac, gatePage, 2).state
+        assertTrue("read under the hand-back", Agents.polls(true, handed, foreground = true))
+        assertFalse("not in the background", Agents.polls(true, handed, foreground = false))
+        // Still signed out: the board page stays, and nothing reloads it (no loop).
+        val still = Agents.afterRead(handed, mac, unauthorized, 3)
+        assertNull(still.effect)
+        assertTrue(still.state.boardOver && still.state.handBack)
+        assertNull(Agents.afterRead(still.state, mac, gatePage, 4).effect)
+        // Signed in on it: the next read is a list, so the hand-back goes and the list is shown.
+        val back = Agents.afterRead(still.state, mac, list("dana"), 5)
+        assertNull(back.effect)
+        assertFalse(back.stop)
+        assertFalse(back.state.boardOver || back.state.handBack)
+        assertTrue(Agents.listShown(true, back.state))
+    }
+
+    @Test fun aGoodReadNeverClosesAChatThePersonOpened() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val chat = Agents.openChat(s, "dana", host).state
+        assertFalse(chat.handBack)
+        assertFalse("no reading under a chat", Agents.polls(true, chat, foreground = true))
+        // Even a read that lands (one in the air when the chat opened) leaves the chat open.
+        val read = Agents.afterRead(chat, mac, list("dana"), 2).state
+        assertTrue(read.boardOver)
+        assertFalse(Agents.listShown(true, read))
+        // A chat opened after a hand-back is the person's own: it is not taken down either.
+        val handed = Agents.afterRead(s, mac, gatePage, 3).state
+        val relisted = Agents.afterRead(handed, mac, list("dana"), 4).state
+        val chat2 = Agents.openChat(relisted, "dana", host).state
+        assertTrue(Agents.afterRead(chat2, mac, list("dana"), 5).state.boardOver)
     }
 }

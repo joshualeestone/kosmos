@@ -66,7 +66,9 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   nothing on screen: a sign-in on the gate page is never covered or thrown away (review finding 1).
 - Device-only (not unit-tested): reading the cookie from CookieManager, the WebView's loadUrl and visibility, the
   lifecycle observer that sets the foreground flag, BackHandler's dispatch, and BitmapFactory decoding itself
-  (its sample size is tested).
+  (its sample size is tested). Also `UrlBoardNet.fetchBytes`' two size-cap branches (over the cap by Content-Length,
+  and over it part way through the read): they need a real HttpURLConnection, so only what `pictureAfter` does with
+  an `oversize` answer is unit-tested (review round 4, finding 20).
 - Known follow-up: the hidden board page keeps running its own 5 s `/api/status` poll while the native list covers it,
   so the Mac is read twice as often while the list is up.
 
@@ -114,6 +116,16 @@ through the shared heavy queue. Not run on a device or emulator: the cookie read
   already on the classpath through Compose UI 1.7.3 (`lifecycle-runtime-compose` 2.8.3), so no dependency was added.
   The avatar letter is the name's first code point (`firstLetter`). The images KDoc no longer names `MainActivity`.
 
+## Decisions (review round 4)
+- Finding 18: `TabState.handBack` says the board page over the tabs is the hand-back, not a chat the person opened.
+  `polls` keeps reading under the hand-back (not under a chat), and the hand-back step no longer ends the loop. While
+  the Mac still answers with an ended session nothing changes (no list, so no reload: no loop). The first list read
+  takes the hand-back down (`boardOver` false) and shows the list, as BoardClient.refresh does when the Mac answers
+  again. A chat opened by a row tap is never taken down by a read, including one opened after a hand-back. The Close
+  row stays over the hand-back, so the person can still close it by hand.
+- Finding 20: the two `fetchBytes` size-cap branches are named in the device-only list above and in the README.
+- Nit: `sorted` lower-cases names with `Locale.ROOT`, as the collator.
+
 ## Verified (2026-12-04 22:48, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
@@ -130,3 +142,7 @@ AgentsLogicTest (25), AgentsFeedTest (8), AgentsTabTest (12) and AgentsPollerTes
 ## Verified after review round 3 (2026-12-05 03:49, through the shared heavy queue)
 `:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 279 tests, 0 failures, 0 errors, 0 skipped;
 AgentsLogicTest (27), AgentsFeedTest (8), AgentsTabTest (14) and AgentsPollerTest (6) present; app-debug.apk built.
+
+## Verified after review round 4 (2026-12-05 03:53, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 28 test classes, 281 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (27), AgentsFeedTest (8), AgentsTabTest (16) and AgentsPollerTest (6) present; app-debug.apk built.

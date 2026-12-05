@@ -44,17 +44,22 @@ class AgentsPollerTest {
         picture: suspend (BoardRequest) -> BoardBytes = { BoardBytes(404, null, null) },
     ) = AgentsPoller(host, status, picture, cookie = { "tok" }, now = { 1L }, sleep = { yield() })
 
-    @Test fun theHandBackEndsTheLoopWithItsEffect() = runBlocking {
-        val (status, asked) = scripted(list("dana"), BoardReply(200, null, contentType = "text/html"))
+    @Test fun theHandBackReadsOnAndTheListComesBack() = runBlocking {
+        val (status, asked) = scripted(
+            list("dana"), BoardReply(200, null, contentType = "text/html"),   // the hand-back
+            BoardReply(401, null, contentType = json),                       // still signed out
+            list("dana"),                                                    // signed in on the board page
+        )
         val p = poller(status)
         p.pageSettled(mac, failed = false)
         val effects = mutableListOf<Agents.Effect>()
-        p.run { effects.add(it) }   // returns by itself: the step ended the loop
-        assertEquals(listOf<Agents.Effect>(Agents.Effect.LoadBoard(mac)), effects)
-        assertEquals("two reads, none after the hand-back", 2, asked.size)
+        val job = launch { p.run { effects.add(it) } }
+        while (asked.size < 5) yield()   // the four scripted answers, and the fifth read waiting
+        assertEquals("one load, the hand-back's: no reload loop", listOf<Agents.Effect>(Agents.Effect.LoadBoard(mac)), effects)
         assertEquals(mac + "api/status", asked[0])
-        assertTrue(p.state.value.boardOver)
-        assertNull(p.state.value.listMac)
+        assertFalse("the hand-back is taken down", p.state.value.boardOver)
+        assertTrue(Agents.listShown(true, p.state.value))
+        job.cancel(); job.join()
     }
 
     @Test fun aColdLaunchOnTheGatePageIsNotCoveredUntilAListIsRead() = runBlocking {
