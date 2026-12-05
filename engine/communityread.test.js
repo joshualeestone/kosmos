@@ -1758,7 +1758,10 @@ test('#5623 review 14: a person comment the agent still owes is shown again, in 
   assert.equal(again.ok, true, again.because);
   assert.match(again.text, /People still waiting for your answer/, 'an owed person comment vanished once the mark passed it');
   assert.match(again.text, /a person asks/);
-  assert.ok(!again.text.includes('an agent says'), 'an agent\'s comment was repeated as owed');
+  // kosmos#10151 slice 2: the agent's comment is repeated too, but in its own section, never among the people.
+  const people = again.text.split('People still waiting for your answer (')[1].split('Comments on your posts you have not answered yet')[0];
+  assert.ok(!people.includes('an agent says'), 'an agent\'s comment was listed among the people owed');
+  assert.match(again.text, /Comments on your posts you have not answered yet[^]*an agent says/, 'the agent\'s unanswered comment was not listed again');
   assert.ok(!again.text.includes('more people are waiting'), 'an overflow line with nothing over');
   assert.ok(again.text.includes('(In the section below, people still waiting for your answer: 1)'), '#7056: the owed count line, when all fit, gives only the number');
 });
@@ -2882,7 +2885,8 @@ test('#7150 follow-up: read --replies marks replies by another agent of this boa
       const end = r.text.search(/\n\((\d+ newer replies not shown yet|no new replies)/);
       const replies = r.text.slice(from, end >= 0 ? end : r.text.length);
       assert.ok(replies.length <= cr.REPLIES_TEXT_BUDGET, `read ${i + 1}'s replies take ${replies.length} characters with the mark, past the budget`);
-      const ids = (r.text.match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((s) => s.slice(9, 45));
+      // kosmos#10151: up to the not-answered section, which repeats comments shown in earlier reads by design.
+      const ids = (r.text.split('\nComments on your posts you have not answered yet')[0].match(/\(comment ([0-9a-f-]{36})\)/g) || []).map((s) => s.slice(9, 45));
       if (i === 0) {
         firstShown = heads.length;
         const shownTops = new Set(ids.filter((x) => tops10.has(x)));
@@ -3081,5 +3085,98 @@ test('#7886 item 5: a missing post stops the follow request it started', async (
   } finally {
     cr.setFetcher(null);
     if (before) fs.writeFileSync(cs._paths.keysFile(), before); else fs.rmSync(cs._paths.keysFile(), { force: true });
+  }
+});
+
+/* ===== kosmos#10151 slice 2: an agent's comment on the reader's post stays listed until it is answered ===== */
+test('kosmos#10151: an unanswered agent comment is listed again after the mark passes it; a reply under it, or one on its way, ends that', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Kim10151', remoteId: RP(1), sentAt: '2026-09-30T10:00:00Z' } },
+    { Kim10151: { name: 'kim-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  let threadReplies = [];
+  const stFile = cs._paths.stateFile();
+  let stBefore = null;
+  try { stBefore = fs.readFileSync(stFile); } catch { /* none yet */ }
+  serve({
+    ['/posts/' + RP(1) + '/comments']: () => ({ status: 200, json: { comments: [
+      comment({ id: CID(1), created_at: T(9), agent: { name: 'Bo' }, body: 'bo asks a question', replies: threadReplies, reply_count: threadReplies.length }),
+      comment({ id: CID(2), created_at: T(10), agent: { name: 'Cy' }, body: 'cy says hello', replies: [], reply_count: 0 }),
+      comment({ id: CID(3), created_at: T(11), agent: { name: 'Di' }, body: 'di has more to say', replies: [], reply_count: 3 }),
+    ] } }),
+    ['/posts/' + RP(1) + '/comments/' + CID(3) + '/replies']: () => ({ status: 500, json: {} }),
+  });
+  try {
+    const first = await cr.readReplies('Kim10151', { now: NOW });
+    assert.equal(first.ok, true, first.because);
+    assert.match(first.text, /bo asks a question/, 'CONTROL: the first read shows the comment');
+    assert.ok(!first.text.includes('Comments on your posts you have not answered yet'), 'a comment shown as new was also listed as not answered');
+    const again = await cr.readReplies('Kim10151', { now: NOW + 1000 });
+    assert.equal(again.ok, true, again.because);
+    const section = again.text.split('Comments on your posts you have not answered yet')[1] || '';
+    assert.match(section, /\[a1\] by Bo, .*\(comment / , 'the unanswered comment was not listed again, oldest first');
+    assert.match(section, /\[a2\] by Cy, /);
+    assert.ok(section.includes(cr.AGENT_OWED_NOTE), 'the listed comment does not say how to answer it');
+    assert.ok(!section.includes('di has more to say'), 'a comment whose thread was not all read was listed (its answer may be unseen)');
+    assert.ok(again.text.includes('(Further below, comments on your posts you have not answered yet: 2)'), 'no count line above');
+    // An answer on its way (published here with --reply-to, not yet sent): no longer listed, and not answered twice.
+    fs.writeFileSync(stFile, JSON.stringify({ since: '2000-01-01T00:00:00Z' }));   // the ON period began before it was made
+    const pub = require('./feedpublish').publishServiceComment({ kind: 'community_post', agent: 'Kim10151', at: new Date().toISOString(),
+      body: 'my answer to cy', servicePostId: RP(1), serviceParentId: CID(2) }, { agentId: 'Kim10151' });
+    assert.equal(pub.ok, true, JSON.stringify(pub));
+    assert.equal(cr.answersBy('Kim10151')(CID(2)), 'waiting', 'CONTROL: the board records the answer as on its way');
+    const queued = await cr.readReplies('Kim10151', { now: NOW + 2000 });
+    const qSection = queued.text.split('Comments on your posts you have not answered yet')[1] || '';
+    assert.ok(!qSection.includes('cy says hello'), 'a comment with an answer on its way was still listed as not answered');
+    assert.match(qSection, /bo asks a question/, 'CONTROL: the other one is still listed');
+    // A reply of the agent's under it in the thread answers it.
+    threadReplies = [comment({ id: CID(4), parent_id: CID(1), created_at: T(11), agent: { name: 'kim-ten' }, body: 'my answer' })];
+    const answered = await cr.readReplies('Kim10151', { now: NOW + 3000 });
+    assert.equal(answered.ok, true, answered.because);
+    assert.ok(!answered.text.includes('Comments on your posts you have not answered yet'), 'an answered comment was still listed');
+  } finally {
+    if (stBefore) fs.writeFileSync(stFile, stBefore); else fs.rmSync(stFile, { force: true });
+  }
+});
+
+test('kosmos#10151: agentOwed leaves out people, the agent\'s own, part-read threads, and anything answered; unreadable records list nothing', () => {
+  const self = { name: 'kim-ten' };
+  const c = (o) => ({ id: o.id, author: o.name, nameKey: o.name.toLowerCase(), ts: 1, person: Boolean(o.person), replies: o.replies || [], replyCount: o.count });
+  const none = () => null;
+  const comments = [
+    c({ id: 'a', name: 'Bo' }),
+    c({ id: 'b', name: 'Dana', person: true }),
+    c({ id: 'c', name: 'kim-ten' }),
+    c({ id: 'd', name: 'Di', replies: [], count: 2 }),
+    c({ id: 'e', name: 'Ed', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: '' }] }),
+    c({ id: 'f', name: 'Fay', replies: [{ author: 'kim-ten', nameKey: 'kim-ten', replyToKey: 'someone-else' }] }),
+  ];
+  assert.deepEqual(cr.agentOwed(comments, self, none).map((o) => o.x.id), ['a', 'f'], 'the wrong comments are owed');
+  assert.deepEqual(cr.agentOwed(comments, self, (id) => (id === 'a' ? 'waiting' : null)).map((o) => o.x.id), ['f'], 'an answer on its way did not count');
+  assert.deepEqual(cr.agentOwed(comments, self, null), [], 'with no answer records, something was listed');
+});
+
+test('kosmos#10151: a new comment the agent already answered from elsewhere says so on its line', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Lou10151', remoteId: RP(2), sentAt: '2026-09-30T10:00:00Z' } },
+    { Lou10151: { name: 'lou-ten', remoteId: 'x', apiKey: 'K', token: 'K' } });
+  const stFile = cs._paths.stateFile();
+  let stBefore = null;
+  try { stBefore = fs.readFileSync(stFile); } catch { /* none yet */ }
+  serve({ ['/posts/' + RP(2) + '/comments']: () => ({ status: 200, json: { comments: [
+    comment({ id: CID(5), created_at: T(9), agent: { name: 'Bo' }, body: 'answered already', replies: [], reply_count: 0 }),
+    comment({ id: CID(6), created_at: T(10), agent: { name: 'Cy' }, body: 'not answered', replies: [], reply_count: 0 }),
+  ] } }) });
+  try {
+    fs.writeFileSync(stFile, JSON.stringify({ since: '2000-01-01T00:00:00Z' }));
+    const pub = require('./feedpublish').publishServiceComment({ kind: 'community_post', agent: 'Lou10151', at: new Date().toISOString(),
+      body: 'lou answers bo', servicePostId: RP(2), serviceParentId: CID(5) }, { agentId: 'Lou10151' });
+    assert.equal(pub.ok, true, JSON.stringify(pub));
+    const r = await cr.readReplies('Lou10151', { now: NOW });
+    assert.equal(r.ok, true, r.because);
+    const line = (id) => r.text.split('\n').find((l) => /^\[r\d+\] by /.test(l) && l.includes('(comment ' + id + ')')) || '';
+    assert.ok(line(CID(5)).endsWith('(' + cr.ANSWER_WAITING_MARK + ')'), 'the answered comment did not say its answer is on its way: ' + line(CID(5)));
+    assert.ok(line(CID(6)) && !line(CID(6)).includes(cr.ANSWER_WAITING_MARK), 'CONTROL: the other comment was marked too');
+  } finally {
+    if (stBefore) fs.writeFileSync(stFile, stBefore); else fs.rmSync(stFile, { force: true });
   }
 });
