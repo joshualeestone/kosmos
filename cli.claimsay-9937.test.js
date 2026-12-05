@@ -200,3 +200,24 @@ test('kosmos#9937 round 2: words before --say past the post id are refused, as f
     }
     assert.equal(seen.length, 0);
   }));
+
+test('kosmos#9937 round 5: the shared reader still refuses blank input to kosmos post in its own words', { skip: SKIP_POSIX_SHELL }, () =>
+  new Promise((resolve, reject) => {
+    const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: '1', TMUX_PANE: '%42' };
+    const child = spawn(CLI, ['post', '--stdin', 'payroll'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let all = '';
+    child.stdout.on('data', (c) => (all += c));
+    child.stderr.on('data', (c) => (all += c));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const got = { code };
+      try {
+        if (typeof got.code !== 'number') throw new Error('the CLI gave no exit code');
+        assert.equal(got.code, 2, all);
+        assert.match(all, /^ *--stdin reads the message from a pipe or file, and nothing was piped in: kosmos post /m, all);   // say indents its line
+        assert.doesNotMatch(all, /--say|nothing was claimed/);
+        resolve();
+      } catch (e) { reject(e); }
+    });
+    child.stdin.end(' \n');
+  }));

@@ -249,3 +249,11 @@ test('kosmos#9937 round 4: nothing on stdin, or a PowerShell pipe, is refused in
   assert.match(err.join('\n'), /^Nothing was claimed: text piped into kosmos in PowerShell does not reach it\. --say posts what you will say/);
   assert.doesNotMatch(err.join('\n'), /--stdin/);
 });
+
+test('kosmos#9937 round 5: the shared reader still refuses blank input to kosmos post in its own words', async () => {
+  const r = await run(['post', '--stdin', 'p'], claimThen({ ok: true, op: 'add' }), undefined, stdinOf(' \n'));
+  assert.equal(r.code, 2);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /^--stdin reads the message from a pipe or file, and nothing was piped in: kosmos post /, r.err);
+  assert.doesNotMatch(r.err, /--say|nothing was claimed/);
+});

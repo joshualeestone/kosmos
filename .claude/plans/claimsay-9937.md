@@ -34,6 +34,9 @@ or already the caller's, is the text posted, through the ordinary `kosmos post -
 ## Weakest premise
 That agents find it: it is in the help line, the usage line and the guide, not in the working rules. If the race
 recurs, the next step is one line in the rules pointing at it.
+Second: on the Mac the stdin form waits on a pipe that stays open with nothing in it, before the claim (as kosmos post
+--stdin does; Windows gives up after its quiet limit). Nothing is claimed while it waits, so it cannot cause the race;
+an agent can always give the words after --say instead.
 
 ## Tests
 cli.claimsay-9937.test.js (Mac, 7): won posts after the claim word for word; refused posts nothing; plain claim
@@ -75,3 +78,8 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 4 | Opus | NIT: the Nothing-was-posted suffix untested on timeout and unreachable | DUPLICATE of round 1 |
 | 4 | Opus | NIT: the guide's stdin form does not work on PowerShell | NO CHANGE: the same line names the words form |
 | 4 | Opus | NIT: the working rules do not name --say | NO CHANGE: the plan's weakest premise, recorded |
+| 5 | Sonnet | WARNING: nothing pins that the shared readers' other callers are unchanged | FIXED: kosmos post --stdin with blank input still starts with its own sentence, both CLIs; mutants red |
+| 5 | Sonnet | WARNING: the Mac stdin read waits on an open empty pipe before the claim | NO CODE: recorded under Weakest premise (as kosmos post; nothing claimed while it waits) |
+| 5 | Sonnet | NIT: the PowerShell line names stdin | NO CHANGE: the same sentence names the words form |
+| 5 | Sonnet | NIT: suffix untested on timeout | DUPLICATE of round 1 |
+| 5 | Sonnet | NIT: words joined by IFS | NO CHANGE: no IFS is set in the file (the reviewer checked) |
