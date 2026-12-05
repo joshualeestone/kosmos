@@ -11912,10 +11912,10 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    the flow left of the name (no gap kept for the bubble), the dots follow the name, and only the NAME shortens: the
    star and dots never shrink, and a row with an unread bubble keeps the bubble's room on the right. */
 .myagents-list .lrow > .lname { padding-right: 0; }
-.myagents-list .lrow[data-has-msgs] > .lname { padding-right: 30px; }
+.myagents-list .lrow[data-has-msgs] > .lname { padding-right: 40px; }   /* room for a "99+" bubble (review 2) */
 .myagents-list .lrow > .lname .astar { position: relative; top: auto; right: auto; order: -1; flex: none; transform: none; width: 26px; height: 20px; margin-inline: -6px -2px; }
 /* the star's touch area reaches past its box, as in the rail (::before is the #8705 burst, so ::after) */
-.myagents-list .lrow > .lname .astar::after { content: ''; position: absolute; inset: -12px -4px; }
+.myagents-list .lrow > .lname .astar::after { content: ''; position: absolute; inset: -4px; }   /* not down into the role line or up into the row above (review 2) */
 .myagents-list .lrow > .lname .lwork { display: inline-flex; flex: none; order: 1; align-self: center; height: 10px; }
 /* kosmos#10115 done-when 8 (Josh 12:50: the unfilled stars "almost look like a bright silver outline star"): an unfilled
    star is dimmed toward the ground so it reads as unselected, kept at 3:1 or more against the row (measured in the

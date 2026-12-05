@@ -258,7 +258,7 @@ const read = () => {
       /* kosmos#10115 (Josh 12-05): picture, star, name, working dots, unread bubble at the far right; the unfilled star dimmed. */
       const row10115 = await page.evaluate(() => {
         const keep = { n: LAST[0].name, r: LAST[0].running, s: LAST[0].state, c: LAST[0].context, u: LAST[0].dmUnread };
-        LAST[0].dmUnread = 2;   // an earlier step opened this agent, which reads its messages
+        LAST[0].dmUnread = 150;   // "99+", the widest bubble (review 2); an earlier step opened this agent, which reads its messages
         LAST[0].name = 'A very long display name that cannot possibly fit in this column';
         LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 };
         paintMyAgents();
@@ -294,41 +294,82 @@ const read = () => {
       ok(t + ' #10115 a long name shortens; the dots and the bubble stay whole inside the row', row10115.truncated && row10115.inRow, JSON.stringify(row10115));
       ok(t + ' #10115 the dots are the board\'s one working glyph, hidden from a screen reader', row10115.dotsGlyph === true, JSON.stringify(row10115));
       ok(t + ' #10115 CONTROL: a row that is not working has no dots', row10115.idleDots === false, JSON.stringify(row10115));
-      ok(t + ' #10115 the unfilled star takes the --star-off token, not the muted ink', /color-mix/.test(row10115.token) && row10115.offColor === row10115.probe && row10115.offColor !== row10115.nameColor, JSON.stringify(row10115));
+      ok(t + ' #10115 the unfilled star takes the --star-off token, not the muted ink', /color-mix/.test(row10115.token) && row10115.offColor === row10115.probe, JSON.stringify(row10115));
       ok(t + ' #10115 the filled star is still the bright gold', /^rgb/.test(row10115.onColor || '') && row10115.onColor !== row10115.offColor, JSON.stringify(row10115));
 
-      const contrast = await page.evaluate(() => {
-        // Done-when 8: every unfilled star at 3:1 or more against its own row (the row's wash composited over its ground).
-        const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return /^color\(srgb/.test(c) ? { r: m[0] * 255, g: m[1] * 255, b: m[2] * 255, a: m[3] === undefined ? 1 : m[3] } : { r: m[0], g: m[1], b: m[2], a: m[3] === undefined ? 1 : m[3] }; };
+      const measure = async (look) => page.evaluate((lk) => {
+        // Done-when 8: every unfilled star at 3:1 or more against its own row, and clearly dimmer than the row's name.
+        // Colors are parsed to numbers (the browser writes one color as rgb() or as color(srgb ...)); the row's wash is
+        // composited over its ground, and a working row's pulse at its peak (10% #2f7d5a) over that (review 2).
+        if (lk === 'new') document.documentElement.setAttribute('data-look', 'new'); else document.documentElement.removeAttribute('data-look');
+        const rgb = (c) => {
+          const m = String(c).match(/-?[\d.]+(?:e-?\d+)?/g);
+          if (!/^(rgba?|color)\(/.test(c) || !m) return null;
+          const n = m.map(Number);
+          return /^color\(srgb/.test(c) ? { r: n[0] * 255, g: n[1] * 255, b: n[2] * 255, a: n[3] === undefined ? 1 : n[3] } : { r: n[0], g: n[1], b: n[2], a: n[3] === undefined ? 1 : n[3] };
+        };
         const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
         const over = (top, base) => ({ r: top.r * top.a + base.r * (1 - top.a), g: top.g * top.a + base.g * (1 - top.a), b: top.b * top.a + base.b * (1 - top.a), a: 1 });
-        const LAST0 = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context };
+        const keep = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context };
         LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 };
         paintMyAgents();
-        const out = [];
+        const out = []; let unparsed = 0;
         for (const row of document.querySelectorAll('#my-agents-list .lrow')) {
           const star = row.querySelector('.astar:not(.on)'); if (!star) continue;
           const cs = getComputedStyle(row);
-          let ground = rgb(cs.backgroundColor);
+          let ground = rgb(cs.backgroundColor) || { r: 0, g: 0, b: 0, a: 0 };
           if (ground.a < 1) ground = over(ground, rgb(getComputedStyle(document.body).backgroundColor));
-          const wash = (cs.backgroundImage.match(/(rgba?|color)\([^)]*\)/) || [])[0];
-          const bg = wash ? over(rgb(wash), ground) : ground;
-          const fg = over(rgb(getComputedStyle(star).color), bg);
-          const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
-          out.push({ agent: row.dataset.agent, working: row.classList.contains('working'), ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 });
+          const washText = (cs.backgroundImage.match(/[a-z]+\([^()]*(?:\([^()]*\)[^()]*)*\)/g) || []).filter((x) => !/gradient/.test(x));
+          const washes = washText.map(rgb); if (washes.some((w) => !w)) unparsed += 1;
+          let bg = ground; for (const w of washes.filter(Boolean)) bg = over(w, bg);
+          const working = row.classList.contains('working');
+          const peak = working ? over({ r: 47, g: 125, b: 90, a: 0.10 }, bg) : bg;
+          const fg = (b) => over(rgb(getComputedStyle(star).color), b);
+          const name = rgb(getComputedStyle(row.querySelector('.namego')).color);
+          out.push({ agent: row.dataset.agent, working, ratio: ratio(fg(bg), bg), peak: ratio(fg(peak), peak), nameRatio: ratio(over(name, bg), bg) });
         }
-        LAST[0].running = LAST0.r; LAST[0].state = LAST0.s; LAST[0].context = LAST0.c;
+        LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c;
         paintMyAgents();
+        document.documentElement.removeAttribute('data-look');
+        return { look: lk, unparsed, rows: out };
+      }, look);
+      for (const look of ['classic', 'new']) {
+        const m = await measure(look);
+        const tl = t + ' [' + look + ' look]';
+        ok(tl + ' #10115 PRECONDITION: a working row and a row not working were measured, every color read', m.unparsed === 0 && m.rows.some((c) => c.working) && m.rows.some((c) => !c.working), JSON.stringify(m));
+        ok(tl + ' #10115 every unfilled star is at 3:1 or more against its row, the working pulse at its peak included', m.rows.length > 0 && m.rows.every((c) => c.ratio >= 3 && c.peak >= 3), JSON.stringify(m));
+        ok(tl + ' #10115 every unfilled star is clearly dimmer than its name (at most 0.8 of the name\'s contrast)', m.rows.every((c) => c.ratio <= 0.8 * c.nameRatio), JSON.stringify(m));
+      }
+      const hits = await page.evaluate(() => {
+        // Review 2: the star's touch area must not take a click meant for the role line or for the row above.
+        const out = [];
+        for (const row of document.querySelectorAll('#my-agents-list .lrow')) {
+          const star = row.querySelector('.astar'); const role = row.querySelector('.ltitle'); if (!star || !role) continue;
+          const sb = star.getBoundingClientRect(); const rb = role.getBoundingClientRect();
+          const at = (x, y) => { const el = document.elementFromPoint(x, y); return Boolean(el && el.closest('.astar')); };
+          out.push({ agent: row.dataset.agent, roleStart: at(rb.left + 3, rb.top + rb.height / 2), aboveStar: at(sb.left + sb.width / 2, sb.top - 10), onStar: at(sb.left + sb.width / 2, sb.top + sb.height / 2) });
+        }
         return out;
       });
-      ok(t + ' #10115 PRECONDITION: a working row and a row not working were measured', contrast.some((c) => c.working) && contrast.some((c) => !c.working), JSON.stringify(contrast));
-      ok(t + ' #10115 every unfilled star is at 3:1 or more against its row', contrast.length > 0 && contrast.every((c) => c.ratio >= 3), JSON.stringify(contrast));
-      const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
-      const before = await star.evaluate((el) => getComputedStyle(el).color);
-      await star.hover();
-      const hovered = await star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove(); return { now: getComputedStyle(el).color, ink }; });
-      await page.mouse.move(0, 0);
-      ok(t + ' #10115 hovering an unfilled star brings back full ink', hovered.now === hovered.ink && before !== hovered.ink, JSON.stringify({ before, hovered }));
+      ok(t + ' #10115 PRECONDITION: a click on the star reaches the star', hits.length > 1 && hits.every((h) => h.onStar), JSON.stringify(hits));
+      ok(t + ' #10115 a click on the role line, or 10 px above the star, does not star the agent', hits.every((h) => !h.roleStart && !h.aboveStar), JSON.stringify(hits));
+      const starInk = async (how) => {
+        const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
+        const read = () => star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove();
+          const n = (c) => (c.match(/-?[\d.]+/g) || []).slice(0, 3).map(Number).map((v) => (/^color\(/.test(c) ? v * 255 : v));
+          const a = n(getComputedStyle(el).color); const b = n(ink); return a.length === 3 && b.length === 3 && a.every((v, k) => Math.abs(v - b[k]) < 1.5); });
+        const before = await read();
+        if (how === 'hover') await star.hover(); else { await page.mouse.move(0, 0); await star.focus(); await page.keyboard.press('Shift'); }
+        const now = await read();
+        if (how === 'hover') await page.mouse.move(0, 0); else await star.evaluate((el) => el.blur());
+        return { before, now };
+      };
+      const hov = await starInk('hover');
+      ok(t + ' #10115 an unfilled star is not full ink, and hovering it brings full ink back', hov.before === false && hov.now === true, JSON.stringify(hov));
+      await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');   // keyboard modality, so :focus-visible applies
+      const foc = await starInk('focus');
+      ok(t + ' #10115 keyboard focus on an unfilled star brings full ink back', foc.before === false && foc.now === true, JSON.stringify(foc));
 
       const boardList = await page.evaluate(() => {
         // The board's own list row carries the same span; it must not show there.

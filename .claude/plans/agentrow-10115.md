@@ -43,3 +43,12 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   color in dark) left for the design reviewer.
 - 12-05 12:55 Josh asked for flat rows (edge to edge, no rounding, no gaps). Rounded since f19928ce65 (11-09, #8303).
   Shots of both sets plus an 11-09 BEFORE are in the folder; the CSS waits for his pick.
+- Round 2 (opus, blind, whole branch): no BLOCKER. W1 a "99+" bubble covered the dots by 3px: the bubble room is 40px
+  and the check's working row carries 150 unread. W2 the star's touch area took clicks on the role line and 10px into
+  the row above: inset -4px all round, and a hit test pins both. W3 two "dimmed" assertions compared one color written
+  two ways (rgb() vs color(srgb)) and could not fail: colors are parsed to numbers, and the star must be at most 0.8 of
+  its name's contrast. W4 the contrast check skipped the working pulse and the new look: it composites the pulse at its
+  10% peak and runs both looks. N3 focus-visible is checked as well as hover. N1 (bubble height) left for the design
+  reviewer; N2 (needs-you while working shows no dots) is in scope as written ("only while working"); N4 noted.
+  Check: 230 passing. Mutants: bubble room 30px (4 red), touch area -12px (4), star at full ink light (8) and dark (8),
+  dark at 58% (4), hover only (4).
