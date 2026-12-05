@@ -831,7 +831,11 @@ async function main() {
         if (!st) { console.log('no state: ' + JSON.stringify(r).slice(0, 200)); process.exit(0); }
         const had = st.job && st.job.waitUntilMs;
         if (had) { bs.writeState(org, member, Object.assign({}, st, { job: Object.assign({}, st.job, { waitUntilMs: 1 }) })); }
-        console.log(had ? 'wait was until ' + new Date(had).toISOString() + ', now past' : 'no wait kept');
+        // Control B (12-05): "now past" is said from the state read back, not from having asked for the write, so
+        // a write that did not happen (or did not land) cannot pass the check below.
+        const after = bs.readState(org, member);
+        const now = after && after.state && after.state.job ? after.state.job.waitUntilMs : undefined;
+        console.log(!had ? 'no wait kept' : 'wait was until ' + new Date(had).toISOString() + (now === 1 ? ', now past' : ', NOT moved (reads ' + now + ')'));
       `, orgId, member], { cwd: REPO, env: boardEnv(K), encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     } catch (e) { unwaited = 'failed: ' + String(e.stderr || e.message || e).slice(0, 300); }
     info('a day later: coordinator rows aged ' + aged + '; K: ' + unwaited);
