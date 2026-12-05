@@ -589,10 +589,10 @@ const POST_BODY_MAX_BYTES = 6 * 1024 * 1024; /* #2909: the board's request-READ 
 
 /* #2909: read a --stdin message for post / msg (and reply, #4582). Returns { text } or { code } (a
    refusal already said). verb = posted|sent|kept; usage = the example named in the refusals. */
-async function readPipedMessage(ctx, verb, usage, empty) {   // empty (kosmos#9937): a caller with no --stdin flag says it its own way
+async function readPipedMessage(ctx, verb, usage, empty, psInstead) {   // empty, psInstead (kosmos#9937): a caller with no --stdin flag says it its own way
   /* #5946: what PowerShell piped is not on node's stdin, and this read waits up to two minutes on a pipe that stays
      open, so a PowerShell pipe is refused at once. */
-  if (ctx.psPipeline && empty) { ctx.err('Nothing was ' + verb + ': text piped into kosmos in PowerShell does not reach it. ' + empty); return { code: 2 }; }
+  if (ctx.psPipeline && psInstead) { ctx.err('Nothing was ' + verb + ': text piped into kosmos in PowerShell does not reach it. ' + psInstead); return { code: 2 }; }
   if (ctx.psPipeline) {
     ctx.err('Nothing was ' + verb + ': text piped into kosmos in PowerShell does not reach it, so --stdin has nothing to read there.');
     /* Its own line: it names --stdin, which has nothing to read there, and why a plain argument fails. */
@@ -5040,7 +5040,8 @@ async function verbClaim(ctx, args) {
   if (saying) {
     if (words.length > 2) sayText = words.slice(2).join(' ').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');   // as readPipedMessage drops them
     else {
-      const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after --say).', SAY_NONE);
+      const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after --say).', SAY_NONE,
+        'Give what you will say as the words after --say instead (one quoted string, or a here-string).');
       if (got.code !== undefined) return got.code;
       sayText = got.text;
     }
