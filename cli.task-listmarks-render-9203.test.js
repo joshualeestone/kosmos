@@ -91,6 +91,7 @@ const FIXTURES = [
   { isClosed: true, closedUnrun: true },
   { onHold: true },
   { onHold: true, onHoldUntil: { task: 4 } },
+  { onHold: true, builtAt: BUILT, builtInputAt: '2026-11-22T10:00:00.000Z' },   // kosmos#9945 review 3: held rows say the mark with it
   { onHold: true, onHoldUntil: { at: '2099-01-01 09:00' }, onHoldByPerson: true, onHoldForPerson: true, projectPaused: true, builtAt: BUILT },
   { onHold: true, onHoldUntil: { at: '2000-01-01 09:00' }, holdUntilMet: true, onHoldByPerson: true, onHoldForPerson: true },
   { builtAt: BUILT },

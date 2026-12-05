@@ -96,6 +96,8 @@ test('inputWords: the fixed words for a marked row with a time that is a date, n
   for (const x of [IDLE, NO_DATE, NOT_TEXT, UNMARKED, null, undefined, {}]) assert.equal(tasklist.inputWords(x), '', JSON.stringify(x));
   assert.equal(tasklist.inputWords({ builtAt: '', builtInputAt: INPUT }), '', 'an empty mark time is no mark');
   assert.equal(tasklist.inputWords({ ...LIT, builtForCaller: false }), '', 'review 2: a mark that does not cover the caller says nothing');
+  assert.equal(tasklist.inputWords(LIT, 'built'), '  (' + WORDS + ')');
+  assert.equal(tasklist.inputWords(LIT, 'held'), '  (marked built, ' + WORDS + ')', 'review 3');
   assert.equal(tasklist.inputWords({ ...LIT, builtForCaller: true }), '  (' + WORDS + ')', 'CONTROL: one that does, says it');
 });
 
@@ -117,11 +119,11 @@ test('the open compact group never prints it; the blocked group says it on a hel
   const rows = [HELD, heldPlain, base(10, 'Label text', { onHold: true, builtAt: BUILT })];
   const lines = tasklist.compactLines({ tasks: rows, count: rows.length, listState: 'held' }, 'blocked', 'p').lines;
   const plain = tasklist.compactLines({ tasks: rows.map(without), count: rows.length, listState: 'held' }, 'blocked', 'p').lines;
-  assert.equal(rowFor(lines, HELD), rowFor(plain, HELD) + '  (' + WORDS + ')');
+  assert.equal(rowFor(lines, HELD), rowFor(plain, HELD) + '  (marked built, ' + WORDS + ')', 'review 3: a held row says the mark too');
   assert.equal(count(lines.join('\n')), 1, lines.join('\n'));
   const across = tasklist.acrossLines({ tasks: rows, listState: 'held', all: true }, 'blocked', { now: NOW, project: '' }).lines;
   assert.equal(count(across.join('\n')), 1, across.join('\n'));
-  assert.match(rowFor(across, HELD), /\(new input since built\)$/);
+  assert.match(rowFor(across, HELD), /\(marked built, new input since built\)$/);
 });
 
 test('the across lists (--all, --mine) say it on a built row only, after whether the person saw it', () => {
