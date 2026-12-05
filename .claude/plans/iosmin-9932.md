@@ -5,6 +5,11 @@
 **Measured:** IPHONEOS_DEPLOYMENT_TARGET = 16.0 (two lines, project Debug and Release; no target overrides it). The GitHub macOS runner's `xcrun simctl list runtimes` in run 47386232364 lists iOS 26.2, 26.4 and 26.5, and every UI test ran on one of them.
 
 **Change:** both lines to 26.0; ios/README.md and one comment in web/index.html that stated the old floor.
+Then (CI, 12-04): at the 26.0 target Xcode 26.6 could not type-check ContentView's body chain in reasonable time
+(ContentView.swift:569 of the merged tree, run 47443724502); Xcode 27 can. Two .onAppear bodies moved into methods
+(wireFreshSignIn, wireOwnComputers), called from the same places, so behaviour is unchanged. Measured here with
+-warn-long-expression-type-checking=300: before, one ContentView expression took 372 ms; after, none reached 300 ms.
+Only CI's Xcode 26.6 can confirm it.
 
 **Why 26.0 and not 26.2:** 26.0 and 26.1 are not drawn by CI either. 26.0 is the major-version floor; a point release inside one major version is a much smaller risk than ten major versions, and a phone on 26.0 or 26.1 is offered the 26.x update by the system. Choosing 26.2 would shut out phones over a point release for little gain.
 
