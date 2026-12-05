@@ -25,7 +25,7 @@ test('the default row reads the BARE entry and any other row its folder entry (#
     { dir: '/h/.claude', isDefault: true, label: null },
     { dir: '/h/.claude-account-b', isDefault: false, label: 'account-b' },
     { dir: '/h/.claude-key', isDefault: false, label: 'key', apiKey: true },
-  ]);
+  ], { realHome: '/h' });
   assert.deepStrictEqual(rows.map((r) => r.account), ['default', 'account-b']);
   const kc = fakeKeychain({ DEFAULT: cred(NOW + 10 * 24 * H), '/h/.claude-account-b': cred(NOW + 2 * 24 * H) });
   const r = sd.readSigninDates({ rows, now: NOW, readCred: kc.readCred });
@@ -37,17 +37,17 @@ test('the default row reads the BARE entry and any other row its folder entry (#
 });
 
 test('the default sign-in is read even when AI Models does not list it; dropped only when unlisted AND unreadable', () => {
-  assert.deepStrictEqual(sd.rowsToRead([]).map((r) => [r.account, r.ccd, r.dropIfUnreadable]), [['default', undefined, true]]);
-  assert.deepStrictEqual(sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }]).map((r) => r.account), ['default', 'x']);
+  assert.deepStrictEqual(sd.rowsToRead([], { realHome: '/h' }).map((r) => [r.account, r.ccd, r.dropIfUnreadable]), [['default', undefined, true]]);
+  assert.deepStrictEqual(sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }], { realHome: '/h' }).map((r) => r.account), ['default', 'x']);
   // unlisted and unreadable: no default sign-in on this machine, so no row (review 2: not cannot-tell forever)
   const kc = fakeKeychain({ '/h/.claude-x': cred(NOW + 30 * 24 * H) });
-  const none = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }]), now: NOW, readCred: kc.readCred });
+  const none = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }], { realHome: '/h' }), now: NOW, readCred: kc.readCred });
   assert.deepStrictEqual([none.accounts.map((a) => a.account), none.worst], [['x'], 'ok']);
   // unlisted but readable (the 12-05 case: an ended default with no account record): read and told
   const kc2 = fakeKeychain({ DEFAULT: cred(NOW - H) });
-  assert.strictEqual(sd.readSigninDates({ rows: sd.rowsToRead([]), now: NOW, readCred: kc2.readCred }).worst, 'ended');
+  assert.strictEqual(sd.readSigninDates({ rows: sd.rowsToRead([], { realHome: '/h' }), now: NOW, readCred: kc2.readCred }).worst, 'ended');
   // listed and unreadable: kept, cannot tell
-  const listed = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude', isDefault: true }]), now: NOW, readCred: () => null });
+  const listed = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude', isDefault: true }], { realHome: '/h' }), now: NOW, readCred: () => null });
   assert.deepStrictEqual([listed.accounts.map((a) => [a.account, a.state]), listed.worst], [[['default', 'unreadable']], 'unreadable']);
   // nothing at all: cannot tell, never ok
   const r = sd.readSigninDates({ rows: [], now: NOW, readCred: () => null });
@@ -56,14 +56,14 @@ test('the default sign-in is read even when AI Models does not list it; dropped 
 
 test('review 2, the #3417 pin: a global CLAUDE_CONFIG_DIR makes the default read that folder entry, and its row is not read twice', () => {
   const list = [{ dir: '/h/.claude', isDefault: true }, { dir: '/h/.claude-work1', label: 'work1' }, { dir: '/h/.claude-b', label: 'b' }];
-  const rows = sd.rowsToRead(list, { pinned: '/h/.claude-work1' });
+  const rows = sd.rowsToRead(list, { pinned: '/h/.claude-work1', realHome: '/h' });
   assert.deepStrictEqual(rows.map((r) => [r.account, r.ccd]), [['default', '/h/.claude-work1'], ['b', '/h/.claude-b']]);
   const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H), '/h/.claude-work1': cred(NOW + 24 * H), '/h/.claude-b': cred(NOW + 30 * 24 * H) });
   const r = sd.readSigninDates({ rows, now: NOW, readCred: kc.readCred });
   assert.deepStrictEqual(kc.asked, [le.serviceNameFor('/h/.claude-work1'), le.serviceNameFor('/h/.claude-b')]);
   assert.strictEqual(r.accounts.find((a) => a.account === 'default').state, 'soon');   // the pinned date, not the bare one
   // no pin ('' none, null tmux could not be asked): the bare entry, as create.claudeProbeDir reads it
-  for (const pinned of ['', null]) assert.strictEqual(sd.rowsToRead(list, { pinned })[0].ccd, undefined);
+  for (const pinned of ['', null]) assert.strictEqual(sd.rowsToRead(list, { pinned, realHome: '/h' })[0].ccd, undefined);
 });
 
 test('names: AI Models labels as they are; a folder name not in that shape prints as row.<n>, which no label can equal', () => {
@@ -73,7 +73,7 @@ test('names: AI Models labels as they are; a folder name not in that shape print
     { dir: '/h/.claude-work1', label: 'work1' },
     { dir: '/h/.claude-x', label: 'default' },
     { dir: '/h/.claude-row-2', label: 'row-2' },
-  ]);
+  ], { realHome: '/h' });
   assert.deepStrictEqual(rows.map((r) => r.account), ['default', 'row.2', 'work1', 'row.4', 'row-2']);
 });
 
@@ -167,7 +167,7 @@ test('main with accounts: the schema-1 key set is pinned, and exit and text foll
   const said = [];
   const list = () => [{ dir: '/h/.claude', isDefault: true }, { dir: '/h/.claude-b', label: 'b' }];
   const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(NOW + 24 * H) });
-  const code = sd.main(['--json'], { out: (t) => said.push(t), err: () => {}, list, pinned: () => '', readCred: kc.readCred, now: NOW });
+  const code = sd.main(['--json'], { out: (t) => said.push(t), err: () => {}, list, pinned: () => '', readCred: kc.readCred, now: NOW, realHome: '/h' });
   const r = JSON.parse(said[0]);
   assert.deepStrictEqual(Object.keys(r), ['schema', 'readAt', 'warnDays', 'worst', 'accounts']);
   assert.strictEqual(r.accounts.length, 2);
@@ -197,8 +197,12 @@ function filesNaming(root, pattern) {
       const r = rel ? rel + '/' + e.name : e.name;
       if (e.name === 'node_modules' || e.name === '.git' || e.isSymbolicLink()) continue;   // .git: a worktree's is a file naming its branch
       if (e.isDirectory()) { walk(path.join(dir, e.name), r); continue; }
-      if (!e.isFile() || fs.statSync(path.join(dir, e.name)).size > 5e6) continue;
-      const buf = fs.readFileSync(path.join(dir, e.name));
+      if (!e.isFile()) continue;
+      let buf;
+      try {   // review 3: a file that vanished or cannot be read is skipped, never a red
+        if (fs.statSync(path.join(dir, e.name)).size > 5e6) continue;
+        buf = fs.readFileSync(path.join(dir, e.name));
+      } catch { continue; }
       if (buf.subarray(0, 8000).includes(0)) continue;   // a binary file
       if (pattern.test(buf.toString('utf8'))) found.push(r);
     }
@@ -237,4 +241,41 @@ test('pinnedDefault asks tmux quietly: a pin is read, none is empty, and tmux\'s
   } finally {
     if (was === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = was;
   }
+});
+
+test('review 3: a default row that is not the real ~/.claude (a sandbox) is read by its own folder, as claudeProbeDir does', () => {
+  const list = [{ dir: '/sandbox/.claude', isDefault: true }];
+  assert.deepStrictEqual(sd.rowsToRead(list, { pinned: '/h/.claude-work1', realHome: '/h' })[0].ccd, '/sandbox/.claude');
+  // control: the same list with the real home there reads the pin
+  assert.deepStrictEqual(sd.rowsToRead(list, { pinned: '/h/.claude-work1', realHome: '/sandbox' })[0].ccd, '/h/.claude-work1');
+});
+
+test('review 3: main hands the pin to the rows (the default reads the pinned entry through main too)', () => {
+  const kc = fakeKeychain({ '/h/.claude-work1': cred(NOW + 30 * 24 * H) });
+  const said = [];
+  const code = sd.main(['--json'], { out: (t) => said.push(t), err: () => {}, list: () => [{ dir: '/h/.claude', isDefault: true }],
+    pinned: () => '/h/.claude-work1', readCred: kc.readCred, now: NOW, realHome: '/h' });
+  assert.deepStrictEqual(kc.asked, [le.serviceNameFor('/h/.claude-work1')]);
+  assert.deepStrictEqual([code, JSON.parse(said[0]).accounts[0].state], [0, 'ok']);
+  // a stdout that cannot be written is exit 2, never a throw
+  assert.strictEqual(sd.main([], { out: () => { throw Object.assign(new Error('EPIPE'), { code: 'EPIPE' }); }, err: () => {},
+    list: () => [], pinned: () => '', readCred: kc.readCred, now: NOW }), 2);
+});
+
+test('review 3: pinnedDefault asks each tmux in turn until one can talk to the server; none is null', () => {
+  const fail = (status, stderr) => { const e = new Error('tmux'); e.status = status; e.stderr = stderr; throw e; };
+  const calls = [];
+  const exists = (f) => f === '/opt/homebrew/bin/tmux' || f === '/usr/local/bin/tmux';
+  const ask = (answers) => sd.pinnedDefault({ exists, exec: (bin, args, opts) => { calls.push([bin, 'TMUX' in opts.env]); return answers[bin](); } });
+  // the first tmux is another version: it is skipped, the second answers with the pin
+  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, 'protocol version mismatch (client 9, server 8)'),
+    '/usr/local/bin/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-work1\n' }), '/h/.claude-work1');
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux']);
+  assert.ok(calls.every((c) => c[1] === false), 'TMUX is never passed on');
+  // tmux's own "nothing pinned" ends the search
+  calls.length = 0;
+  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, 'unknown variable: CLAUDE_CONFIG_DIR') }), '');
+  assert.strictEqual(calls.length, 1);
+  // nobody can ask (not executable, timed out, and PATH's tmux missing): cannot tell
+  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(126, ''), '/usr/local/bin/tmux': () => fail(null, ''), tmux: () => fail(null, '') }), null);
 });

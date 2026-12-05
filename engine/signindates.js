@@ -23,7 +23,9 @@
  * WHICH CREDENTIAL (the #2129 class): an agent made from any non-default row runs with the row's folder set and reads
  * that folder's hashed entry. One made from the default row runs with CLAUDE_CONFIG_DIR unset (the bare entry), UNLESS
  * the tmux server carries a global CLAUDE_CONFIG_DIR (#3417): then the supervisor sets that folder on every default
- * pane, and the release gate's probe (create.claudeProbeDir) uses it too. The default row follows the same rule.
+ * pane, and the release gate's probe (create.claudeProbeDir) uses it too. The default row follows the same rule,
+ * including claudeProbeDir's condition that it applies only to the person's real ~/.claude. The pin is asked through
+ * a tmux that can talk to the live server (pinnedDefault); when none can, it reads as no pin, as claudeProbeDir does.
  *
  * A KEYCHAIN DIALOG: `security find-generic-password` can raise one when the reader is not on the item's ACL. The read
  * is bounded (loginexpiry's 5 s timeout), so an unanswered dialog reads as `unreadable` with a long readMs, never a
@@ -48,8 +50,8 @@
  *   reads as unreadable. readMs is milliseconds. Accounts are sorted by endsAt, soonest
  *   first, unreadable last, ties in AI Models' order.
  *
- * stderr may carry loginexpiry's one-line refusal (no path or token), for example in a sandboxed board home off
- * macOS, where every row then reads unreadable. On macOS a sandbox reads the real keychain unless
+ * stderr carries nothing from tmux or `security`. It may carry loginexpiry's one-line refusals (no path or token):
+ * off macOS in a sandboxed board home, where every row then reads unreadable, and off macOS for a row it cannot place. On macOS a sandbox reads the real keychain unless
  * KOSMOS_BC_LOGIN_UNTIL_MS stands in for it (loginexpiry.sandboxCred).
  */
 const le = require('./loginexpiry');
@@ -71,9 +73,15 @@ const MAX_DATE_MS = Date.UTC(9999, 11, 31);           // beyond it a date is not
  * Names are AI Models' own row labels, which a person on this machine already sees there. A label not in Kosmos's
  * shape (a hand-made folder) prints as row.<n>, its place in the list: Kosmos labels never hold a dot, so it cannot
  * collide with one. */
-function rowsToRead(list, { pinned = null } = {}) {
+function realHomeDir() { try { return require('os').userInfo().homedir; } catch { return null; } }
+
+function rowsToRead(list, { pinned = null, realHome = realHomeDir() } = {}) {
   const rows = Array.isArray(list) ? list : [];
-  const defCcd = pinned ? pinned : undefined;
+  /* Review 3, as create.claudeProbeDir: the pin (or the bare entry) applies only when the default row IS the person's
+     real ~/.claude. A default row anywhere else (a sandboxed board) is read by its own folder. */
+  const defRow = rows.find((a) => a && a.isDefault === true && a.dir);
+  const realDef = !defRow || (realHome != null && require('path').resolve(defRow.dir) === require('path').join(realHome, '.claude'));
+  const defCcd = !realDef ? defRow.dir : pinned ? pinned : undefined;
   const defService = le.serviceNameFor(defCcd);
   const listed = rows.some((a) => a && a.isDefault === true);
   const out = [{ account: 'default', isDefault: true, ccd: defCcd, dropIfUnreadable: !listed }];
@@ -85,25 +93,35 @@ function rowsToRead(list, { pinned = null } = {}) {
   return out;
 }
 
-/* The tmux server's global CLAUDE_CONFIG_DIR (sessionccd.globalClaudeDir's answer: a folder, '' none, null could not
- * ask), asked through the first tmux that exists in the supervisor's own order (AGENT_WORKFORCE_TMUX_BIN, the known
- * places, Kosmos's own copy beside this app, then PATH), so a launchd job with a short PATH still asks the right
- * server. stderr is kept out: tmux says "unknown variable" when nothing is pinned, and that is not this tool's line. */
-function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } } } = {}) {
+/* The tmux server's global CLAUDE_CONFIG_DIR: a folder, '' (none), or null (cannot tell), in sessionccd.globalClaudeDir's
+ * terms. Review 3: like the supervisor (agent-supervisor.sh) and status.tmuxRepick, a candidate counts only if it can
+ * talk to the live server: a tmux of another version answers status 1 with a protocol error, which globalClaudeDir
+ * alone would read as "none". So each candidate in the supervisor's order (AGENT_WORKFORCE_TMUX_BIN, the known places,
+ * Kosmos's own copy beside this app, then PATH) is asked in turn: an answer, or tmux's own "unknown variable" / "no
+ * server running", ends the search; anything else (a mismatch, not executable, a timeout) tries the next; none left
+ * is null. stderr is captured, never printed. */
+const PIN_NONE = /unknown variable|no server running|error connecting to/i;
+function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } }, exec } = {}) {
   const { execFileSync } = require('child_process');
   const path = require('path');
-  const cands = [process.env.AGENT_WORKFORCE_TMUX_BIN, '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux',
-    path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')].filter((c) => c && exists(c));
-  const bin = cands[0] || 'tmux';
+  const run1 = exec || ((bin, args, opts) => execFileSync(bin, args, opts));
   const env = { ...process.env };
   delete env.TMUX;   // the default server the supervisor uses, not a pane's (sessionccd review 2)
-  const run = (args) => {
-    try { return { ran: true, status: 0, out: execFileSync(bin, args, { encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }) }; } catch (e) {
-      const status = e && typeof e.status === 'number' ? e.status : null;
-      return { ran: status !== null, status, out: '' };
+  const cands = [...new Set([process.env.AGENT_WORKFORCE_TMUX_BIN, '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux',
+    path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')].filter((c) => c && exists(c)))];
+  cands.push('tmux');   // PATH last, as the supervisor does
+  for (const bin of cands) {
+    let got;
+    try {
+      got = { ran: true, status: 0, out: run1(bin, ['show-environment', '-g', 'CLAUDE_CONFIG_DIR'], { encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'pipe'] }) };
+    } catch (e) {
+      const said = String((e && e.stderr) || '');
+      if (e && e.status === 1 && PIN_NONE.test(said)) return '';
+      continue;   // could not ask through this one
     }
-  };
-  return require('./sessionccd').globalClaudeDir({ run });
+    return require('./sessionccd').globalClaudeDir({ run: () => got });
+  }
+  return null;
 }
 
 function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now } = {}) {
@@ -157,15 +175,15 @@ function parseArgs(argv) {
 /* out, err, list and readCred are seams (a test must never read the real keychain: on macOS loginexpiry reads it
  * even under node --test). */
 function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t), list = () => require('./accounts').list(),
-  pinned = pinnedDefault, readCred, now } = {}) {
+  pinned = pinnedDefault, readCred, now, realHome } = {}) {
   let opts;
   try { opts = parseArgs(argv); } catch (e) { err('signin-dates: ' + e.message); err('usage: signindates.js [--json] [--warn-days N]   (N 0 to 60, default 3)'); return 64; }
   let report;
-  try { report = readSigninDates({ rows: rowsToRead(list(), { pinned: pinned() }), warnDays: opts.warnDays, readCred, ...(now != null ? { now } : {}) }); } catch (e) {
+  try { report = readSigninDates({ rows: rowsToRead(list(), { pinned: pinned(), ...(realHome !== undefined ? { realHome } : {}) }), warnDays: opts.warnDays, readCred, ...(now != null ? { now } : {}) }); } catch (e) {
     err('signin-dates: could not read the accounts (' + String((e && e.code) || 'error') + ')');   // never e.message: it can hold a path
     return 2;
   }
-  out(opts.json ? JSON.stringify(report, null, 2) : textOf(report));
+  try { out(opts.json ? JSON.stringify(report, null, 2) : textOf(report)); } catch { return 2; }   // a closed stdout: nobody read it
   return exitCodeFor(report.worst);
 }
 
