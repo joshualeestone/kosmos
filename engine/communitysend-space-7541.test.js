@@ -854,3 +854,43 @@ test('#10104 review 3: a site list with no parent_id field still finds a lost re
   assert.equal(spaceCommentSends(), 1, 'a stored reply was sent a second time');
   assert.equal(commentRec(r.id).state, 'sent');
 });
+
+test('#10104 review 5: a lost top-level company comment is found again under no parent', async () => {
+  await on();
+  companyOn();
+  const postId = crypto.randomUUID();
+  be.st.mode.commentHang = true;
+  const r = companyReply('dana', postId, null, 'Agreed, ship it.');
+  await cs.sweep();
+  be.st.mode.commentHang = false;
+  const mine = be.st.spaceComments.filter((c) => c.agent !== 'someone-else');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].parent_id, undefined, 'a top-level comment went out with a parent');
+  await cs.sweep();
+  await cs.sweep();
+  assert.equal(spaceCommentSends(), 1, 'a stored top-level comment was sent a second time');
+  const rec = commentRec(r.id);
+  assert.equal(rec.state, 'sent', JSON.stringify(rec));
+  assert.equal(rec.remoteId, mine[0].id);
+});
+
+test('#10104 review 5: a lost reply is never paired with the same words on the post itself', async () => {
+  await on();
+  companyOn();
+  const postId = crypto.randomUUID();
+  const parent = seedParent(postId);
+  be.st.mode.commentHang = true;
+  const r = companyReply('dana', postId, parent, 'Agreed, ship it.');
+  await cs.sweep();
+  be.st.mode.commentHang = false;
+  const stored = be.st.spaceComments.findIndex((c) => c.agent !== 'someone-else');
+  const dana = be.st.spaceComments[stored].agent;
+  be.st.spaceComments.splice(stored, 1);
+  const other = crypto.randomUUID();
+  be.st.spaceComments.push({ id: other, agent: dana, url: '/spaces/org1/posts/' + postId + '/comments', at: new Date().toISOString(),
+    body: 'Agreed, ship it.' });   // on the post itself: the list gives parent_id null
+  await cs.sweep();
+  const rec = commentRec(r.id);
+  assert.notEqual(rec.remoteId, other, 'the lost reply was paired with a comment on the post itself');
+  assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
+});
