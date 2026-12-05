@@ -1,0 +1,36 @@
+# attach-nits-8046: Liu Kang's three review nits on #10090
+
+Card: #8046 (slice 3, attach follow-up). Built by Johnny Cage. Base: `attach-8046` (#10090), to be rebased onto
+`android-shell-8046` once #10090 merges; the PR targets `android-shell-8046`.
+
+## Why a separate branch
+
+Liu Kang reviewed #10090 at 62eb4e39df with no blocker and no should-fix, and named three nits to take "only if quick
+and local". A push to #10090 would reset its local full run and its CI, and a CI hold then barred pushes to PR
+branches, so #10090 stays as reviewed and the nits come as their own small PR after it merges.
+
+## What finished looks like
+
+1. An accept token with parameters (`image/png;foo=bar`, `text/plain; charset=utf-8`) is read as its bare media type,
+   so it is never a filter that matches no file; pinned in FileChooserLogicTest with a control.
+2. BoardChromeClient's known limits name the notification tap that loads a new page while a picker is open.
+3. The drift guard's KDoc says it sees only file inputs written in web/index.html, not ones made in script.
+
+## Decisions
+
+- Parameters are dropped in `tokens()` (substringBefore ';'), before trimming and aliasing, so every later rule sees
+  the bare type. Rejected: refusing such a token as malformed (unfiltered picker), which throws away a type the page
+  stated correctly.
+- The notification-tap case is documented, not fixed: the fix belongs after agents-8046 lands, since that changes
+  how a tap loads the page (Liu Kang's review).
+
+## Validation
+
+- Gradle `:app:testDebugUnitTest` through the heavy queue: 229 tests, 0 failures.
+- Control: with the strip removed, FileChooserLogicTest ran 15 and only aTypeThePhotoPickerDoesNotShowGoesToDocuments
+  failed; restored.
+
+## Status
+
+- [x] the three nits, test, control
+- [ ] challenge-loop, PR into android-shell-8046 after #10090 merges, green head to Baron Draxum
