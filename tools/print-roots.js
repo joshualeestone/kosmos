@@ -798,7 +798,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
         if (!lands) unknown.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads nowhere yet', value: at, source: 'the first sign-in writes through it, to wherever it points' });
         else if (!stays(lands)) flagged.push({ key: 'link:' + at, label: 'a link in a sign-in place that leads out of the sandbox', value: at + ' -> ' + lands, source: 'a link out of the sandbox' });
         else if (!shallow || !inPackageTree(lands)) walk(lands, depth, start);
-        else cutShort.add(pkg);
+        else { let dir = false; try { dir = fs.statSync(lands).isDirectory(); } catch { /* gone */ } if (dir) cutShort.add(pkg); }
         return;
       }
       if (!st.isDirectory()) return;
@@ -831,7 +831,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     if (cutShort.size) {
       const one = cutShort.size === 1;
       notes.push('Links: ' + cutShort.size + ' ' + PACKAGE_TREES.join(' or ') + ' folder' + (one ? ' was' : 's were')
-        + ' checked only at the top level and one level into @scope and .bin folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox outside every package folder were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
+        + ' checked only at the top level and one level into @scope and .bin folders, and links from ' + (one ? 'it' : 'them') + ' into the sandbox outside every node_modules folder were followed; folders deeper inside ' + (one ? 'it' : 'them') + ' were not checked.');
     }
   }
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
