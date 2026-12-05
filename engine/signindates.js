@@ -85,6 +85,27 @@ function rowsToRead(list, { pinned = null } = {}) {
   return out;
 }
 
+/* The tmux server's global CLAUDE_CONFIG_DIR (sessionccd.globalClaudeDir's answer: a folder, '' none, null could not
+ * ask), asked through the first tmux that exists in the supervisor's own order (AGENT_WORKFORCE_TMUX_BIN, the known
+ * places, Kosmos's own copy beside this app, then PATH), so a launchd job with a short PATH still asks the right
+ * server. stderr is kept out: tmux says "unknown variable" when nothing is pinned, and that is not this tool's line. */
+function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } } } = {}) {
+  const { execFileSync } = require('child_process');
+  const path = require('path');
+  const cands = [process.env.AGENT_WORKFORCE_TMUX_BIN, '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux',
+    path.join(__dirname, '..', '..', 'tmux', 'bin', 'tmux')].filter((c) => c && exists(c));
+  const bin = cands[0] || 'tmux';
+  const env = { ...process.env };
+  delete env.TMUX;   // the default server the supervisor uses, not a pane's (sessionccd review 2)
+  const run = (args) => {
+    try { return { ran: true, status: 0, out: execFileSync(bin, args, { encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }) }; } catch (e) {
+      const status = e && typeof e.status === 'number' ? e.status : null;
+      return { ran: status !== null, status, out: '' };
+    }
+  };
+  return require('./sessionccd').globalClaudeDir({ run });
+}
+
 function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now } = {}) {
   const accounts = [];
   for (const r of rows) {
@@ -136,7 +157,7 @@ function parseArgs(argv) {
 /* out, err, list and readCred are seams (a test must never read the real keychain: on macOS loginexpiry reads it
  * even under node --test). */
 function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t), list = () => require('./accounts').list(),
-  pinned = () => require('./sessionccd').globalClaudeDir(), readCred, now } = {}) {
+  pinned = pinnedDefault, readCred, now } = {}) {
   let opts;
   try { opts = parseArgs(argv); } catch (e) { err('signin-dates: ' + e.message); err('usage: signindates.js [--json] [--warn-days N]   (N 0 to 60, default 3)'); return 64; }
   let report;
@@ -152,4 +173,4 @@ function main(argv, { out = (t) => console.log(t), err = (t) => console.error(t)
  *   ~/.local/share/kosmos/runtime/bin/node ~/.local/share/kosmos/app/engine/signindates.js --json */
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { rowsToRead, readSigninDates, exitCodeFor, textOf, parseArgs, main };
+module.exports = { rowsToRead, readSigninDates, exitCodeFor, textOf, parseArgs, main, pinnedDefault };

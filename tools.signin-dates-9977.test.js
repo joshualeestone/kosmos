@@ -213,3 +213,28 @@ test('privacy (Splinter 12-05): no file in the repository but the reader, its wr
   const all = filesNaming(path.join(__dirname, 'tools'), /signin-?dates/i);
   assert.ok(all.includes('signin-dates.js'), JSON.stringify(all));
 });
+
+test('pinnedDefault asks tmux quietly: a pin is read, none is empty, and tmux\'s own words never reach stderr',
+  { skip: process.platform === 'win32' && 'its tmux stand-ins are sh scripts; Windows has no tmux pin to read' }, () => {
+  const fs = require('fs');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-tmux-'));
+  const stub = (name, body) => { const f = path.join(dir, name); fs.writeFileSync(f, '#!/bin/sh\n' + body + '\n'); fs.chmodSync(f, 0o755); return f; };
+  const pinnedBin = stub('pinned', 'echo "CLAUDE_CONFIG_DIR=/h/.claude-work1"');
+  const noneBin = stub('none', 'echo "unknown variable: CLAUDE_CONFIG_DIR" >&2; exit 1');
+  const was = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  try {
+    process.env.AGENT_WORKFORCE_TMUX_BIN = pinnedBin;
+    assert.strictEqual(sd.pinnedDefault(), '/h/.claude-work1');
+    process.env.AGENT_WORKFORCE_TMUX_BIN = noneBin;
+    assert.strictEqual(sd.pinnedDefault(), '');
+    // the stderr line: run the same ask in a child and read what it printed
+    const r = spawnSync(process.execPath, ['-e', "require(" + JSON.stringify(path.join(__dirname, 'engine', 'signindates.js')) + ").pinnedDefault()"],
+      { encoding: 'utf8', env: { ...process.env, AGENT_WORKFORCE_TMUX_BIN: noneBin } });
+    assert.strictEqual(r.stderr, '');
+    // control: the stub really does print it, so an empty stderr above is the reader keeping it out
+    assert.match(spawnSync(noneBin, [], { encoding: 'utf8' }).stderr, /unknown variable/);
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = was;
+  }
+});
