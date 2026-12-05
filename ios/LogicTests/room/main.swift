@@ -1465,7 +1465,7 @@ check(boardPage.contains(".ownseal-phone { font: var(--text-callout) var(--font-
 let roomBody = roomView.components(separatedBy: "var body: some View {").dropFirst().first ?? ""
 let sealDraw = "if let seal = store.ownSealLine(project.id) {\n                Text(seal).font(.callout).foregroundColor(Palette.tertiary)"
 check(roomBody.contains("if searchMode { searchBar }\n            // kosmos#7137") && roomBody.contains(sealDraw)
-      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            thread\n")?.lowerBound ?? roomBody.startIndex),
+      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            roomList   // kosmos#9644\n")?.lowerBound ?? roomBody.startIndex),
       "the room draws the line in callout and the third colour, above the conversation")
 let projectsSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
 // kosmos#7614 review 4: post ids repeat across computers, so a switch forgets the posts deleted on the one before.
@@ -2581,6 +2581,9 @@ do {
 do {
     let req = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false])
     check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open", "kosmos#9644: POST /api/phone/room-open")
+    let uikitReq = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false], uikit: true)
+    check(uikitReq?.httpMethod == "POST" && uikitReq?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open-uikit" && uikitReq?.httpBody != nil,
+          "kosmos#9644 slice 2: a room on the new list goes to /api/phone/room-open-uikit")
     let room = roomTraceSource
     check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
     check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
@@ -2595,7 +2598,7 @@ do {
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")
     check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }"), "kosmos#9644: another computer's room is never counted on this one's board, and the new showing starts from the posts drawn")
-    check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
+    check(room.contains("Board.roomOpenRequest(mac: $0, body: body, uikit: uikit)") && room.contains("sentAt = countEpoch, uikit = roomUIKit") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
 }
 // kosmos#9644 slice 1: the room's banner keeps the chat's rule: the check mark only on the computer's answer.
 do {
@@ -2619,7 +2622,7 @@ do {
     check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                if roomDiagSendState != .sending {\n                    roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing, never over one still Sending")
     // kosmos#9644 review 1: counts and reports go only to the computer the showing was counted on, and a report carries
     // only the ring since its showing started, with the rebuild line already in it.
-    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
+    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch, uikit = roomUIKit\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
     check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
     // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")

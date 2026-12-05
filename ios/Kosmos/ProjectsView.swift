@@ -450,7 +450,11 @@ final class RoomStore: ObservableObject {
             // a sample post is kept as a real one is. It stays in the air that long, then its row is in the room in the same
             // update that takes the pending bubble away (a read showing it kept). Without the switch the post vanishes, as before.
             // KOSMOS_SAMPLE_ROOM_ANSWER=<seconds>: Dana answers each kept post that long after it, a few lines long.
-            guard let wait = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_SEND") else { pending[project]?.removeAll { $0.id == item.id }; return }
+            // kosmos#9644: KOSMOS_SAMPLE_ROOM_KEEPPOST=1 keeps the post on its way in the room, so a check can see where it is drawn.
+            guard let wait = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_SEND") else {
+                if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_KEEPPOST"] != "1" { pending[project]?.removeAll { $0.id == item.id } }
+                return
+            }
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             sampleKeep(["from": "operator", "operator": true, "text": item.text], in: project, replacing: item.id)
             if let answer = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_ANSWER") {
