@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ fun RoomsHost(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    SideEffect { poller.macIs(mac) }   // the read loops also check it before their first read
     val list by poller.list.collectAsState()
     val room by poller.room.collectAsState()
     val boardOver by poller.boardOver.collectAsState()
@@ -88,6 +90,12 @@ fun RoomsHost(
 
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says.
     LaunchedEffect(room?.ended) { if (room?.ended == true) poller.close() }
+
+    // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
+    // Agents tab's hand-back), where the person can sign in again.
+    LaunchedEffect(list.handBack) {
+        if (list.handBack && projectsTab) list.mac?.let { m -> Rooms.boardPage(m, coordinatorHost)?.let(onLoadBoard) }
+    }
 
     val shown = roomsListShown(projectsTab, mac, list, boardOver)
     // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
@@ -127,6 +135,7 @@ fun RoomsHost(
             behind = Rooms.listBehind(list),
             onOpen = { poller.open(it.id, it.members) },
             onOpenBoard = { openBoard(null) },
+            onOpenArchived = { openBoard(it.id) },
             modifier = modifier,
         )
     }

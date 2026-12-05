@@ -52,12 +52,29 @@ class RoomsPoller(
 
     /** Reads [mac]'s projects every [Rooms.pollEveryMs] until cancelled (the tab hidden, a room opened, the app away). */
     suspend fun runList(mac: String) {
+        macIs(mac)
         while (coroutineContext.isActive) {
             val reply = Rooms.projectsRequest(mac, cookie(mac))?.let { send(it) }
             coroutineContext.ensureActive()
             _list.value = Rooms.listAfterRead(_list.value, mac, reply)
             sleep(Rooms.pollEveryMs)
         }
+    }
+
+    private var forMac: String? = null
+
+    /**
+     * The board moved to another computer: its open room, and its unsent words and box lines, belonged to the one before,
+     * so they go (a draft written for one computer is never posted to another; a room id can be the same on both).
+     */
+    fun macIs(mac: String?) {
+        if (mac == null || mac == forMac) return
+        if (forMac != null) {
+            _room.value = null
+            _drafts.value = emptyMap()
+            _boxes.value = emptyMap()
+        }
+        forMac = mac
     }
 
     /** The list's latest reading of the open room's members, so a sender who joined meanwhile is shown by name. */
@@ -84,6 +101,7 @@ class RoomsPoller(
 
     /** Reads the open room's newest page now, then every [Rooms.pollEveryMs] (or sooner when [wake]d), until cancelled. */
     suspend fun runRoom(mac: String) {
+        macIs(mac)
         while (coroutineContext.isActive) {
             val project = _room.value?.project ?: return
             val read = ++reads

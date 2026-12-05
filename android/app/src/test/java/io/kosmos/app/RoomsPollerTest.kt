@@ -51,6 +51,29 @@ class RoomsPollerTest {
         val s = p.list.value
         assertTrue("the gate's sign-in page where the list should be: the session ended", s.ended)
         assertFalse("so the board page shows, not the list", Rooms.listShown(s))
+        assertTrue("and, a list having been shown, the page under it is reloaded fresh (Agents' hand-back)", s.handBack)
+    }
+
+    @Test fun anEndedSessionBeforeAnyListHandsNothingBack() {
+        val cold = Rooms.listAfterRead(Rooms.ListState(), mac, BoardReply(401, null, contentType = json))
+        assertTrue(cold.ended)
+        assertFalse("nothing was shown, so the board page (maybe mid sign-in) is left as it is", cold.handBack)
+        val signedIn = Rooms.listAfterRead(Rooms.listAfterRead(Rooms.ListState(), mac, projects("a")), mac, BoardReply(401, null, contentType = json))
+        assertTrue(signedIn.handBack)
+        assertTrue("still ended on the next read: still handed back, never a second reload", Rooms.listAfterRead(signedIn, mac, BoardReply(401, null, contentType = json)).handBack)
+        assertFalse("signed in again: the list is back and the hand-back over", Rooms.listAfterRead(signedIn, mac, projects("a")).handBack)
+    }
+
+    @Test fun anotherComputerDropsTheRoomAndItsWords() {
+        val p = RoomsPoller({ awaitCancellation() }, { "tok" })
+        p.macIs(mac)
+        p.open("spring", emptyMap())
+        p.setDraft("spring", "for the first computer")
+        p.macIs(mac)
+        assertEquals("the same computer: nothing changes", "spring", p.room.value?.project)
+        p.macIs("https://other.kosmosplus.com/")
+        assertNull("another computer: the room is closed", p.room.value)
+        assertNull("and words written for the first are never posted to it", p.drafts.value["spring"])
     }
 
     @Test fun aMissedReadKeepsTheListAndCounts() {

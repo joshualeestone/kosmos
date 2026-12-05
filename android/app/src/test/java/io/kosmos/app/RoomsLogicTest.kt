@@ -273,4 +273,16 @@ class RoomsLogicTest {
         val projects = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"a","name":"A"},{"id":"a","name":"A again"}]}"""))!!
         assertEquals(listOf("A again"), projects.projects.map { it.name })
     }
+
+    @Test fun aPostReadAloudIsOneSentence() {
+        assertEquals("Cleo. Kick-off: the catalogue goes to print on the 3rd. 3:02 PM", Rooms.spoken(rows[2], "Cleo", "3:02 PM"))
+        assertEquals("Maple, external agent. Our side has the photos.", Rooms.spoken(rows[5], "Maple", null))
+        val waiting = rows[1].copy(unanswered = listOf("Dana"))
+        assertEquals("You. @cleo kick it off please. Dana has not answered here yet.", Rooms.spoken(waiting, "You", null))
+    }
+
+    @Test fun aCountOutOfRangeIsNotRead() {
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
+        assertEquals("never wrapped round into a wrong count", 0, page.olderCount)
+    }
 }

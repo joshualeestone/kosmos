@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +48,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsPalette
 import io.kosmos.app.agents.agentsPalette
+import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
+import io.kosmos.app.board.RoomsPoller
+import androidx.compose.foundation.layout.PaddingValues
 import io.kosmos.app.sweep.SweepDots
 
 /**
@@ -68,6 +72,8 @@ fun ProjectsScreen(
     onOpen: (Rooms.Project) -> Unit,
     /** The board's own Projects page (making a project, the archive and the rest are there). */
     onOpenBoard: () -> Unit,
+    /** An archived project, on the board page. */
+    onOpenArchived: (Rooms.Project) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -86,7 +92,7 @@ fun ProjectsScreen(
             Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
             return@Column
         }
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             if (behind) item(key = "banner") { Banner(p, Rooms.listUnreadable + " " + Rooms.listUnreadableWhy) }
             if (shown.open.isEmpty()) {
                 item(key = "all-archived") {
@@ -114,9 +120,11 @@ fun ProjectsScreen(
                             .padding(vertical = 12.dp),
                     )
                 }
+                // An archived project is not a live room: its row says so and opens on the board page (the iPhone's
+                // ArchivedRow and openRequested, which never open an archived room).
                 if (showArchived) itemsIndexed(shown.archived, key = { _, pr -> "archived:" + pr.id }) { i, project ->
                     CardRow(p, first = i == 0, last = i == shown.archived.lastIndex) {
-                        ProjectRow(p, project, list.agentsUnreadable) { onOpen(project) }
+                        ArchivedRow(p, project) { onOpenArchived(project) }
                     }
                 }
             }
@@ -138,9 +146,9 @@ private fun CardRow(p: AgentsPalette, first: Boolean, last: Boolean, content: @C
 
 /** The board's word colours (ProjectsView.wordColor): questions calm blue, an issue red, working green, the rest grey. */
 private fun wordColor(p: AgentsPalette, w: Rooms.Word): Color = when (w) {
-    Rooms.Word.QUESTION, Rooms.Word.QUESTION_HELD -> p.pillWord(io.kosmos.app.board.Agents.Pill.ASKS)
-    Rooms.Word.ISSUE -> p.pillWord(io.kosmos.app.board.Agents.Pill.PROBLEM)
-    Rooms.Word.WORKING -> p.pillWord(io.kosmos.app.board.Agents.Pill.WORKING)
+    Rooms.Word.QUESTION, Rooms.Word.QUESTION_HELD -> p.pillWord(Agents.Pill.ASKS)
+    Rooms.Word.ISSUE -> p.pillWord(Agents.Pill.PROBLEM)
+    Rooms.Word.WORKING -> p.pillWord(Agents.Pill.WORKING)
     else -> p.secondary
 }
 
@@ -163,7 +171,7 @@ private fun ProjectRow(p: AgentsPalette, project: Rooms.Project, agentsUnreadabl
             if (word != null) {
                 if (word == Rooms.Word.WORKING) {
                     Text(word.text, color = wordColor(p, word), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.background(p.pillGround(io.kosmos.app.board.Agents.Pill.WORKING), RoundedCornerShape(50))
+                        modifier = Modifier.background(p.pillGround(Agents.Pill.WORKING), RoundedCornerShape(50))
                             .padding(horizontal = 8.dp, vertical = 2.dp))
                 } else {
                     Text(word.text, color = wordColor(p, word), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -179,6 +187,19 @@ private fun ProjectRow(p: AgentsPalette, project: Rooms.Project, agentsUnreadabl
         if (project.description.isNotEmpty()) {
             Text(project.description, color = p.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+@Composable
+private fun ArchivedRow(p: AgentsPalette, project: Rooms.Project, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
+            .clickable(role = Role.Button, onClickLabel = "Open on the board page", onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(project.name, color = p.primary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Archived", color = p.secondary, fontSize = 13.sp)
     }
 }
 
@@ -215,7 +236,7 @@ fun RoomScreen(
     draft: String,
     onDraft: (String) -> Unit,
     /** A post on its way, and what the last one came to, for this room (the poller's Box). */
-    box: io.kosmos.app.board.RoomsPoller.Box,
+    box: RoomsPoller.Box,
     /** Posts the words (run by the host, so the answer is kept if this screen goes). */
     onPost: (String) -> Unit,
     /** The board's own page for this room (Reopen, reactions and the rest are there). */
@@ -238,7 +259,8 @@ fun RoomScreen(
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
     val atTop by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1 } }
-    LaunchedEffect(atTop, state.older?.cursor) { if (atTop && Rooms.canLoadOlder(state)) onLoadOlder() }
+    // At the top, the earlier page reads by itself; after a failure only Try again reads it.
+    LaunchedEffect(atTop, state.older?.cursor) { if (atTop && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder() }
 
     // A post kept: back to the newest post, where it shows once the room's read brings it. Only when a post ends, never
     // on opening the room.
@@ -264,10 +286,10 @@ fun RoomScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.rows == null && !state.failed -> AndroidView(modifier = Modifier.align(Alignment.Center), factory = { SweepDots(it) })
-                rows.isEmpty() && state.rows != null -> Text(Rooms.emptyRoom, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
+                rows.isEmpty() && state.rows != null && state.older?.cursor == null -> Text(Rooms.emptyRoom, color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                     // Reversed: item 0 is the newest, drawn at the bottom.
                     val n = rows.size
                     itemsIndexed(rows.asReversed(), key = { _, r -> r.id }) { ri, row ->
@@ -275,7 +297,7 @@ fun RoomScreen(
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
                             name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) })
                     }
-                    if (state.older?.cursor != null || state.olderFailed) item(key = "older") {
+                    if (state.loadingOlder || state.olderFailed) item(key = "older") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             if (state.olderFailed) TextButton(onClick = onLoadOlder) { Text(Rooms.olderFailed, color = p.primary) }
                             else AndroidView(factory = { SweepDots(it) })
@@ -326,9 +348,7 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
     Column(
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
         modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)
-            // Read aloud, every post says who wrote it: rows that draw no name (later in a run, or the person's own) carry
-            // it as their description, read before the merged words; the first of a run already shows it.
-            .semantics(mergeDescendants = true) { if (!first || mine) contentDescription = name },
+            .clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
     ) {
         if (first && !mine) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {

@@ -82,7 +82,10 @@ object Rooms {
 
     data class ProjectList(val projects: List<Project>, val agentsUnreadable: Boolean)
 
-    private fun int(v: Any?): Int? = (v as? Number)?.let { n -> if (n is Double || n is Float) n.toDouble().takeIf { it % 1.0 == 0.0 }?.toInt() else n.toInt() }
+    private fun int(v: Any?): Int? = (v as? Number)?.let { n ->
+        val whole = if (n is Double || n is Float) n.toDouble().takeIf { it % 1.0 == 0.0 }?.toLong() else n.toLong()
+        whole?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()   // out of range: unread, never wrapped round
+    }
     private fun text(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
 
     /** `{projects:[...], agentsUnreadable}`. A row with no valid id or no name is dropped. null: not the list. */
@@ -386,6 +389,15 @@ object Rooms {
         return if (isProjectId(project)) "$origin?tab=projects&project=$project" else null
     }
 
+    /** What a post says read aloud: who, the words, and the lines under it, as one sentence for the whole row. */
+    fun spoken(r: Row, name: String, time: String?): String = listOfNotNull(
+        name + if (r.kind == Kind.EXTERNAL) (if (r.externalAgent) ", external agent" else ", external") else "",
+        r.text,
+        unverifiedLine.takeIf { r.unverified },
+        silenceLine(r),
+        time,
+    ).filter { it.isNotBlank() }.reduce { said, next -> said + (if (said.trimEnd().last() in ".!?") " " else ". ") + next }
+
     /** The iPhone's line under a post (RoomBubble): one sentence per name, as given. */
     fun silenceLine(r: Row): String? =
         if (r.unanswered.isEmpty()) null else r.unanswered.joinToString(" ") { "$it has not answered here yet." }
@@ -415,22 +427,31 @@ object Rooms {
      * The Projects list for one Mac. [list] stays as last read while later reads fail (with [failures] counted, so the
      * screen can say it is behind); [ended]: the Mac's session ended (the board page, with its sign-in, is shown instead).
      */
-    data class ListState(val mac: String? = null, val list: ProjectList? = null, val failures: Int = 0, val ended: Boolean = false)
+    data class ListState(
+        val mac: String? = null,
+        val list: ProjectList? = null,
+        val failures: Int = 0,
+        val ended: Boolean = false,
+        /** The session ended under a list that was shown: the board page under it is reloaded fresh (Agents' hand-back). */
+        val handBack: Boolean = false,
+    )
 
     /** One /api/projects answer for [mac] ([reply] null: no session to send, read as a 401). Another Mac starts fresh. */
     fun listAfterRead(state: ListState, mac: String, reply: BoardReply?): ListState {
         val base = if (state.mac == mac) state else ListState(mac = mac)
         val status = reply?.status ?: 401
-        if (Agents.sessionEnded(status, reply?.contentType)) return base.copy(list = null, ended = true)
+        if (Agents.sessionEnded(status, reply?.contentType)) {
+            return base.copy(list = null, ended = true, handBack = base.handBack || (base.list != null && !base.ended))
+        }
         val parsed = if (status in 200..299) parseProjects(reply?.body) else null
-        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false)
+        return if (parsed != null) base.copy(list = parsed, failures = 0, ended = false, handBack = false)
         else base.copy(failures = base.failures + 1)
     }
 
     /** The list is drawn once a Mac has answered with one and its session has not ended since. */
     fun listShown(state: ListState): Boolean = state.list != null && !state.ended
 
-    /** Whether to say the list could not be read: never read, or behind after several misses in a row. */
+    /** Whether to say the list shown is behind: several reads in a row have missed. */
     fun listBehind(state: ListState): Boolean = state.failures >= Agents.failuresBeforeNotAnswering
 
     data class RoomState(
