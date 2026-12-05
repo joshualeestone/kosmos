@@ -130,8 +130,9 @@ const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error'
 const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
   'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
-/** Every word allowed around the answer, stop-words included: "None so far.", "Nothing that I hit today.", "No. All good,
- *  thanks!", "No, everything worked." An allow-list, so a negator ("not", "no", "nothing", "never") or any other word
+/** Every word allowed around the answer, stop-words included: scope words and the glue of an all-clear ("None so far.",
+ *  "None that I could find.", "No. All good, thanks!", "No, everything worked."). The glue alone ("I hit that") says
+ *  nothing either way; no sentence made only of these words reports a problem. An allow-list, so a negator ("not", "no", "nothing", "never") or any other word
  *  leaves the item as written: "No. Nothing works." and "No. Not good." are reports. */
 const ANSWER_SCOPE = new Set(['today', 'so', 'far', 'yet', 'this', 'time', 'to', 'report', 'that', 'i', 'we', 'hit', 'saw',
   'seen', 'found', 'could', 'find', 'noticed', 'all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you',
@@ -143,9 +144,13 @@ function onlyScope(text) {
   return READABLE.test(text) && normalize(text).split(' ').filter(Boolean).every((w) => ANSWER_SCOPE.has(w));
 }
 const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
+const WH = new Set(['what', 'whats', 'which']);
+const SEEK = new Set(['find', 'found', 'see', 'seen', 'saw', 'notice', 'noticed']);
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
-  return w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
+  // "Did you find what went wrong? No." asks for the cause, and its "No" is the problem.
+  const asksForCause = w.some((x) => WH.has(x)) && w.some((x) => SEEK.has(x));
+  return !asksForCause && w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
 }
 function rewriteAnsweredLabels(item, depth) {
   const s = String(item == null ? '' : item);
