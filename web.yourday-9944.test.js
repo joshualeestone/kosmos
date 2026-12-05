@@ -91,7 +91,7 @@ test('kosmos#9944: lists show 5 on a wide screen and 3 on a narrow one, then "an
     const h = els['tsk-day-body'].innerHTML;
     assert.match(h, /Finished today \(10\)/);
     assert.match(h, new RegExp('and ' + (10 - cap) + ' more'), 'finished, cap ' + cap);
-    assert.match(h, new RegExp('data-tile="decision">and ' + (6 - cap) + ' more</button>'), 'waiting, cap ' + cap + ': a button to the tile that lists them all');
+    assert.match(h, new RegExp('data-day-more="decision" aria-label="and ' + (6 - cap) + ' more: show them all under Needs Your Decision">and ' + (6 - cap) + ' more</button>'), 'waiting, cap ' + cap + ': a button to the tile that lists them all');
     assert.match(h, new RegExp('<li class="tsk-day-more">and ' + (10 - cap) + ' more</li>'), 'finished, cap ' + cap);
     assert.equal((h.match(/data-day-task=/g) || []).length, cap);
     assert.equal((h.match(/data-day-open=/g) || []).length, cap);
@@ -152,7 +152,8 @@ test('kosmos#9944: the tile\'s paint hands the band the same two arrays it count
   assert.match(PAGE, /if \(\(b = el\('\[data-day-open\]'\)\)\) \{ tskOpenTask\(b\.dataset\.dayOpen\)/);
   assert.match(PAGE, /if \(\(b = el\('\[data-day-task\]'\)\)\) \{ tskOpenDayTask\(b\.dataset\.dayTask\)/);
   assert.match(PAGE, /if \(\(b = el\('\[data-day-agent\]'\)\)\) \{ openDetail\(b\.dataset\.dayAgent\)/);
-  assert.match(PAGE, /TSK_FOCUS_KEYS = \['data-day-open', 'data-day-task', 'data-day-agent',/);
+  assert.match(PAGE, /TSK_FOCUS_KEYS = \['data-day-open', 'data-day-task', 'data-day-agent', 'data-day-more',/);
+  assert.match(PAGE, /if \(\(b = el\('\[data-day-more\]'\)\)\) \{ TSK\.tile = b\.dataset\.dayMore; tskPaint\(\);/, '"and N more" always picks the tile, never toggles it off');
   assert.match(PAGE, /@media \(pointer: coarse\) \{ #panel-tasks \.tsk-day-open \{ min-height: 44px; \} \}/);
 });
 
@@ -268,4 +269,74 @@ test('kosmos#9944: a save whose answer is lost re-reads with the save still held
   assert.equal(reads, 2, 'the first paint and the save\'s own re-read; the repaint during the save did not read');
   assert.equal(h.tog.getAttribute('aria-checked'), 'true', 'what the board holds');
   assert.match(h.note.textContent, /could not save/);
+});
+
+/* Focus through the real tskFocusMark / tskFocusRestore, on a stand-in DOM: enough of closest, querySelectorAll and
+   getClientRects for the selectors those two functions use. */
+function focusDom() {
+  const doc = { activeElement: null };
+  const mk = (tag, { id = '', cls = '', attrs = {} } = {}) => ({
+    tagName: tag.toUpperCase(), id, cls: cls.split(' ').filter(Boolean), attrs: { ...attrs }, kids: [], parent: null,
+    dataset: { key: attrs['data-key'] },
+    hasAttribute(k) { return k in this.attrs; }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    getClientRects() { return [1]; }, focus() { doc.activeElement = this; },
+    add(...k) { for (const c of k) { c.parent = this; this.kids.push(c); } return this; },
+    clear() { this.kids = []; return this; },
+    matches(sel) {
+      return sel.split(',').map((x) => x.trim()).some((one) => {
+        const m = one.match(/^([a-z]*)((?:#[\w-]+)?)((?:\.[\w-]+)*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/);
+        if (!m) throw new Error('stand-in DOM cannot read ' + one);
+        if (m[1] && m[1].toUpperCase() !== this.tagName) return false;
+        if (m[2] && m[2].slice(1) !== this.id) return false;
+        for (const c of m[3].split('.').filter(Boolean)) if (!this.cls.includes(c)) return false;
+        if (m[4] && !(m[4] in this.attrs)) return false;
+        if (m[5] !== undefined && this.attrs[m[4]] !== m[5]) return false;
+        return true;
+      });
+    },
+    closest(sel) { for (let e = this; e; e = e.parent) if (e.matches && e.matches(sel)) return e; return null; },
+    all() { return this.kids.flatMap((k) => [k, ...k.all()]); },
+    querySelectorAll(sel) { const parts = sel.split(' '); return this.all().filter((e) => e.matches(parts[parts.length - 1])); },
+    contains(x) { for (let e = x; e; e = e.parent) if (e === this) return true; return false; },
+  });
+  const panel = mk('section', { id: 'panel-tasks' });
+  const day = mk('div', { id: 'tsk-day' });
+  const tiles = mk('div', { id: 'tsk-tiles' });
+  const groups = mk('div', { id: 'tsk-groups' });
+  const projsel = mk('select', { id: 'tsk-projsel' });
+  panel.add(projsel, day, tiles, groups);
+  const byId = { 'panel-tasks': panel, 'tsk-day': day, 'tsk-tiles': tiles, 'tsk-groups': groups, 'tsk-projsel': projsel };
+  doc.getElementById = (id) => byId[id] || null;
+  doc.querySelector = (sel) => { const m = sel.match(/^#tsk-groups \.tsk-row\[data-key="([^"]*)"\]$/); return m ? groups.kids.find((r) => r.attrs['data-key'] === m[1]) || null : null; };
+  const fns = grab('const TSK_FOCUS_KEYS') .split('\n')[0] + '\n' + grab('function tskFocusMark(') + '\n' + grab('function tskFocusRestore(');
+  // eslint-disable-next-line no-new-func
+  const api = new Function('document', 'CSS', fns + '\nreturn { tskFocusMark, tskFocusRestore };')(doc, { escape: (x) => x });
+  const band = (...keys) => { day.clear(); for (const k of keys) day.add(mk('button', { cls: 'tsk-day-open', attrs: { 'data-day-open': k } })); return day.kids; };
+  const row = (k) => { const r = mk('div', { cls: 'tsk-row', attrs: { 'data-key': k } }); r.add(mk('button', { cls: 'tl', attrs: { 'data-open-task': k } })); groups.add(r); return r.kids[0]; };
+  return { doc, api, band, row, projsel };
+}
+
+test('kosmos#9944: a band row keeps focus across a repaint, and a row that went hands it to the band\'s first row', () => {
+  const f = focusDom();
+  let [a, b] = f.band('p1#4', 'p1#5');
+  b.focus();
+  let mark = f.api.tskFocusMark(f.doc.activeElement);
+  [a, b] = f.band('p1#4', 'p1#5');
+  f.api.tskFocusRestore(mark);
+  assert.equal(f.doc.activeElement, b, 'CONTROL: the same row, rebuilt, has focus');
+  mark = f.api.tskFocusMark(f.doc.activeElement);
+  [a] = f.band('p1#4');
+  f.api.tskFocusRestore(mark);
+  assert.equal(f.doc.activeElement, a, 'its row went: the band\'s first row, not the project dropdown');
+});
+
+test('kosmos#9944: focus on a task in the list stays in the list when the band shows the same task', () => {
+  const f = focusDom();
+  f.band('p1#4');
+  const title = f.row('p1#4');
+  title.focus();
+  const mark = f.api.tskFocusMark(f.doc.activeElement);
+  f.band('p1#4');
+  f.api.tskFocusRestore(mark);
+  assert.equal(f.doc.activeElement, title, 'the list row, never the band row for the same task');
 });

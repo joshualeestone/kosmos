@@ -86,9 +86,21 @@ test('kosmos#9944: the route leaves out archived and paused projects and closes 
 
 test('kosmos#9944: an unreadable project store answers ok: false, never an empty list', async () => {
   const real = projects.readAll;
-  projects.readAll = () => null;
-  try {
-    assert.deepEqual((await get('/api/your-day')).json, { ok: false, on: true });
-  } finally { projects.readAll = real; }
+  for (const broken of [() => { const e = new Error('damaged'); e.code = 'UNREADABLE'; throw e; }, () => null]) {
+    projects.readAll = broken;   // the real readAll throws on a damaged file; null is the other shape the route refuses
+    try {
+      assert.deepEqual((await get('/api/your-day')).json, { ok: false, on: true });
+    } finally { projects.readAll = real; }
+  }
   assert.equal((await get('/api/your-day')).json.ok, true, 'CONTROL: readable again, it answers');
+});
+
+test('kosmos#9944: with a timezone set, "today" is the person\'s day', async () => {
+  const pd = require('./engine/persondigest');
+  for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {   // UTC+14 and UTC-11: always two different days
+    assert.equal((await post('/api/settings', { timezone: zone })).status, 200);
+    const got = (await get('/api/your-day')).json;
+    assert.equal(got.date, pd.dayKeyIn(zone)(new Date()), zone);
+  }
+  assert.notEqual(pd.dayKeyIn('Pacific/Kiritimati')(new Date()), pd.dayKeyIn('Pacific/Pago_Pago')(new Date()), 'CONTROL: the two zones are on different days');
 });

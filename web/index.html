@@ -4739,7 +4739,8 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
 @media (pointer: coarse) { #panel-tasks .tsk-day-open { min-height: 44px; } }
 .tsk-day-p { color: var(--k-ink-2); }
 .tsk-day-why { display: block; color: var(--k-ink-2); }
-.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; }
+li.tsk-day-more { font-size: .8125rem; color: var(--k-ink-2); padding: 4px 0 0; }
+.tsk-day-open.tsk-day-more { color: var(--k-ink-2); }
 .tsk-day-none, .tsk-day-err { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
 /* #4053: one shared tile height (Josh's taller tiles), across rows too: a lone short tile on a wrapped row
    would otherwise size to itself. */
@@ -76386,7 +76387,7 @@ function tskDayShown() { return window.matchMedia && window.matchMedia('(max-wid
 /* "and N more"; for Waiting it is a button that picks the Needs Your Decision tile, which lists every one (review round 3). */
 function tskDayMore(rest, tile) {
   if (!(rest > 0)) return '';
-  return tile ? '<li><button type="button" class="tsk-day-open tsk-day-more" data-tile="' + esc(tile) + '">and ' + rest + ' more</button></li>'
+  return tile ? '<li><button type="button" class="tsk-day-open tsk-day-more" data-day-more="' + esc(tile) + '" aria-label="' + esc('and ' + rest + ' more: show them all under Needs Your Decision') + '">and ' + rest + ' more</button></li>'
     : '<li class="tsk-day-more">and ' + rest + ' more</li>';
 }
 function tskDayRow(attr, value, project, number, words, why) {
@@ -76454,8 +76455,9 @@ async function tskDayRead() {
   } catch { r = null; }
   if (mine !== TSK_DAY.gen) return;
   const prev = TSK_DAY.read;
-  /* A read that fails (no answer, or the board saying it could not read its projects) keeps the switch's Off (a blip never
-     shows a band the person turned off), and keeps a good answer no older than two re-read periods (20 minutes), so a slow
+  /* A read that fails (no answer, or the board saying it could not read its projects) keeps the switch's Off (a failed
+     read never shows a band the person turned off; a settings file the board cannot parse reads as on there, as every
+     switch does), and keeps a good answer no older than two re-read periods (20 minutes), so a slow
      poll or one store blip does not flash the error line. The board's own day decides what
      "today" is: the page never compares days, so a browser in another time zone changes nothing. */
   if (r && r.ok === false && r.on !== false) r = null;
@@ -77131,7 +77133,7 @@ async function tskBulkClose() {
    same control: an agent's button repeats on every row it holds, and a row and its checkbox share a
    key. The dropdowns (#3949: project, Created:, Group by, Sort) keep their own focus, since a repaint
    replaces only their options. */
-const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
+const TSK_FOCUS_KEYS = ['data-day-open', 'data-day-task', 'data-day-agent', 'data-day-more', 'data-fold', 'data-close-parent', 'data-unbuild', 'data-open-task', 'data-open-project', 'data-agent', 'data-tile', 'data-proj', 'data-key'];
 function tskFocusMark(el) {
   const panel = document.getElementById('panel-tasks');
   if (!el || !panel || !panel.contains(el)) return null;
@@ -77182,6 +77184,9 @@ document.getElementById('panel-tasks').addEventListener('click', (e) => {
   if ((b = el('[data-day-open]'))) { tskOpenTask(b.dataset.dayOpen); return; }   // kosmos#9944: the Your day band
   if ((b = el('[data-day-task]'))) { tskOpenDayTask(b.dataset.dayTask); return; }
   if ((b = el('[data-day-agent]'))) { openDetail(b.dataset.dayAgent); return; }
+  /* "and N more" always picks the tile (never un-picks it) and moves focus to it, so the change below is announced by the
+     tile's own pressed state (review round 5). */
+  if ((b = el('[data-day-more]'))) { TSK.tile = b.dataset.dayMore; tskPaint(); const t = document.querySelector('#tsk-tiles [data-tile="' + CSS.escape(TSK.tile) + '"]'); if (t) t.focus(); return; }
   if ((b = el('[data-open-project]'))) { tskOpenProject(b.dataset.openProject); return; }
   if ((b = el('[data-agent]'))) { openDetail(b.dataset.agent); return; }
   /* #4880 (Josh 10/01): a click anywhere in a row outside its controls (its text included) opens the task, as its
