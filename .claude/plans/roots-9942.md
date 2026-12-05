@@ -246,3 +246,27 @@ The BLOCKER keeps the loop open past 8 (review-usage rule 1); round 9 is a whole
   there the probe only narrows a non-own socket to the real listing.
 - NIT (declined, as rounds 5 and 7): the "writes nothing" test reads only the sandbox; the logger run is the check.
 - Live: product exit 1; no spawn, no write.
+
+### PigeonPete's loop, round 9 (Sonnet, blind, whole branch): one BLOCKER, four WARNINGs, two NITs
+Round 10 is a whole-branch read of these fixes (a BLOCKER was open at 9).
+- BLOCKER (measured): CLAUDE_CONFIG_DIR was judged only when AGENT_WORKFORCE_CONFIG_ROOT was unset, but trust.js,
+  orgchartfile.js and status.js read it directly. A sandbox config root plus an inherited real CLAUDE_CONFIG_DIR read
+  Isolated while trust entries go to the real folder. It is its own setting row now; the round 3 test that asserted
+  the old precedence is inverted (board-claude keeps configRoots' pick, set:CLAUDE_CONFIG_DIR is flagged). Mutant red.
+- WARNING (accepted, safe direction): the port. How the board is started cannot be read, so both are judged: PORT
+  (node server.js) and KOSMOS_PORT, else this account's port (the kosmos command). The test sandbox sets a KOSMOS_PORT
+  of its own. Mutant red.
+- WARNING (reasoned, accepted as wording): on Linux the systemd unit does not pass an inherited token to agents; the
+  row is kept (gh and Claude Code read it from whatever process starts them, the board included) with that wording.
+- WARNING (measured, accepted): "writes nothing" now has a whole-process test: the tool run as a child with a logger
+  preloaded on every spawn and write function, for a sandbox and for the product, with a control script that does
+  write and spawn. Mutants (a stray write, a stray spawn at load) both red. Its first version could not fail twice
+  over: a recursion in the logger killed the child, and "exit 0, 1 or 2" accepted that death; it now asserts the
+  tool's own first line and writes its log through a descriptor opened before wrapping.
+- WARNING (declined, stated): --probe-tmux calls a program that lists none of the real server's sessions isolated; a
+  wrapper that hides list-sessions but proxies the rest would pass. Opt-in only; a fresh sandbox lists none, so
+  requiring sessions would make the probe useless.
+- NIT (accepted): stale comments (precedence, the Review 7 block over the wrong function, two stacked blocks, an
+  identical ternary).
+- NIT (accepted in part): GEMINI_CLI_TRUSTED_FOLDERS_PATH added. KOSMOS_BOARD_TOKEN_FILE is set by the board for its
+  children (round 5), and the sign-in socket names are sockets the board creates.
