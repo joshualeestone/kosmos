@@ -33,10 +33,11 @@ test('kosmos#9977 slice 3: the agent list names a Claude Code update waiting for
     fleet.stranger('cy', { state: 'idle' }),
   ]);
   const asked = [];
-  st.setClientUpdateReaderForTests(async (target) => {
-    asked.push(target);
-    if (/^(ann|cy)\b/.test(target)) return { running: '2.1.336', installed: '2.1.337' };
-    return null;   // bob: current
+  const pids = new Map();
+  st.setClientUpdateSeamsForTests({
+    platform: 'darwin',   // the reader is macOS only; the route is the same everywhere
+    pidOf: (target) => { asked.push(target); const n = /^(\w+)/.exec(target)[1]; if (!pids.has(n)) pids.set(n, String(100 + pids.size)); return pids.get(n); },
+    read: async (pid) => (pid === pids.get('ann') || pid === pids.get('cy') ? { running: '2.1.336', installed: '2.1.337' } : null),   // bob: current
   });
   const server = await srv.start(0);
   try {
@@ -58,7 +59,7 @@ test('kosmos#9977 slice 3: the agent list names a Claude Code update waiting for
     assert.ok(text.includes('\n  it runs Claude Code 2.1.336; 2.1.337 is installed and takes over when the agent restarts'), text);
     assert.equal((text.match(/it runs Claude Code/g) || []).length, 1, 'only one agent has the line: ' + text);
   } finally {
-    st.setClientUpdateReaderForTests(null);
+    st.setClientUpdateSeamsForTests(null);
     await new Promise((r) => server.close(r));
   }
 });

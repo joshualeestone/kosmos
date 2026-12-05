@@ -10248,33 +10248,44 @@ function win32JobCcd(name, readJob) {
 }
 
 /* kosmos#9977 slice 3: agents whose Claude Code was updated on disk and still run the old version until they restart
-   (engine/clientupdate.js). A pane's leader is its Claude process, and the login notice's warm read above already has
-   its pid (paneCcdReadWarm), so this asks tmux nothing of its own: a pane whose pid that read has not landed yet says
-   nothing until it has. The pid can be up to one login TTL old; a pid that has gone reads as nothing (ps fails).
-   Read off the thread and kept warm the same way: a snapshot never waits on lsof. Read again after
-   CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. Windows and an injected
-   roster say nothing. */
+   (engine/clientupdate.js, macOS only). A pane's leader is its Claude process, and the login notice's warm read above
+   already has its pid (paneCcdReadWarm), so this asks tmux nothing of its own. Each reading is tied to the pid it was
+   read from: when the pane's pid changes (a restart, which is how an update is taken) or cannot be read, the line goes
+   at once and a fresh read starts, and a read that lands for a pid no longer the pane's is dropped. The pid itself can
+   be one login TTL old, so a just-restarted agent can keep its line until that read lands (minutes, never longer).
+   Read off the thread and kept warm the same way: a snapshot never waits on ps or lsof. Read again after
+   CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. */
 const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
-const clientUpdateWarm = new Map();   // target -> { at, asking, got, seen }
-let clientUpdateReader = null;        // tests: (target, pid) => Promise<{ running, installed } | null>
-const readPidClientUpdate = (target, pid) => require('./clientupdate').readProcess(pid, (c, a) => shDetailAsync(c, a));
+const clientUpdateWarm = new Map();   // target -> { at, asking, got, pid, seen }
+let clientUpdateSeams = null;         // tests: { platform, pidOf(target) -> pid | null, read(pid) -> Promise<update | null> }
+function warmPaneLeaderPid(target) {
+  const w = paneCcdWarm.get(target);
+  return w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
+}
 function computeClientUpdates(panes, nowMs, opts = {}) {
-  if (!clientUpdateReader && (paneSource || (opts.platform || process.platform) === 'win32')) return [];
+  const seams = clientUpdateSeams;
+  if (!seams && paneSource) return [];
+  if ((opts.platform || (seams && seams.platform) || process.platform) !== 'darwin') return [];   // the reader is macOS only
+  const pidOf = seams ? seams.pidOf : warmPaneLeaderPid;
+  const read = seams ? seams.read : (pid) => require('./clientupdate').readProcess(pid, (c, a) => shDetailAsync(c, a));
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
     && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
   for (const [t, old] of clientUpdateWarm) if (!old.asking && nowMs - old.seen > 2 * CLIENT_UPDATE_TTL_MS) clientUpdateWarm.delete(t);
   const readings = [];
   for (const p of ours) {
+    const raw = pidOf(p.target);
+    const pid = /^\d+$/.test(String(raw || '')) ? String(raw) : null;
     let e = clientUpdateWarm.get(p.target);
-    if (!e) { e = { at: -Infinity, asking: false, got: null, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
+    if (!e) { e = { at: -Infinity, asking: false, got: null, pid, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
     e.seen = nowMs;
-    const w = paneCcdWarm.get(p.target);
-    const pid = w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
-    if (!e.asking && (pid || clientUpdateReader) && nowMs - e.at >= CLIENT_UPDATE_TTL_MS) {
+    if (e.pid !== pid) { e.pid = pid; e.got = null; e.at = -Infinity; }   // restarted, or unread: nothing is known now
+    if (pid && !e.asking && nowMs - e.at >= CLIENT_UPDATE_TTL_MS) {
       e.asking = true; e.at = nowMs;
-      Promise.resolve().then(() => (clientUpdateReader || readPidClientUpdate)(p.target, pid))
-        .then((got) => { e.got = got || null; }, () => { e.got = null; }).then(() => { e.asking = false; });
+      const forPid = pid;
+      Promise.resolve().then(() => read(forPid))
+        .then((got) => { if (e.pid === forPid) e.got = got || null; }, () => { if (e.pid === forPid) e.got = null; })
+        .then(() => { e.asking = false; });
     }
     readings.push([p.name, e.got]);
   }
@@ -11457,7 +11468,9 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
   computeClientUpdates,
-  setClientUpdateReaderForTests: (fn) => { clientUpdateReader = fn; clientUpdateWarm.clear(); },
+  warmPaneLeaderPid,
+  paneCcdWarmForTests: () => paneCcdWarm,
+  setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); },
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into
