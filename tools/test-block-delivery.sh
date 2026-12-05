@@ -275,6 +275,76 @@ case "$row" in
   *) bad "ambiguous doctrine misread: $row" ;;
 esac
 
+# --- #9975: the community block ----------------------------------------------
+# It once had no case here and read CANNOT TELL on every machine. What the board-start refresh writes depends on the
+# switch (community.json) and the org policy (org-policy-applied.json), both under the data root, so each mode gets its
+# own sandbox home. The default sandbox home has neither file: the switch reads ON (no file is on) and no policy allows.
+B='<!-- kosmos:community:start -->\nx\n<!-- kosmos:community:end -->\n'
+root_of() { AGENT_WORKFORCE_HOME="$1" node -e "process.stdout.write(require('./engine/store').ROOT)"; }
+crow() { KOSMOS_WORKERS_DIR="$2" AGENT_WORKFORCE_HOME="$1" node tools/check-block-delivery.js 2>&1 | grep -E '^  community '; }
+
+mkdir -p "$T/cm-all/a" "$T/cm-all/b" "$T/cm-all/zz-livecheck-s"
+for d in a b; do printf "# agent\n$B" > "$T/cm-all/$d/CLAUDE.md"; done
+printf '# seat\n' > "$T/cm-all/zz-livecheck-s/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-all")"
+case "$row" in
+  "") bad "community: no row at all" ;;
+  *"CANNOT TELL"*) bad "community: still CANNOT TELL with a readable switch and no policy (the #9975 case is gone): $row" ;;
+  *"2/3"*"2 "*"delivered to all entitled"*) ok "community ON: every agent of ours carries it, and a test seat without it is not counted as missing ($row)" ;;
+  *) bad "community ON, all delivered, misread: $row" ;;
+esac
+
+mkdir -p "$T/cm-part/a" "$T/cm-part/b"
+printf "# agent\n$B" > "$T/cm-part/a/CLAUDE.md"; printf '# agent\n' > "$T/cm-part/b/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-part")"
+case "$row" in
+  *"UNDELIVERED to 1"*) ok "community ON: an agent without the block is UNDELIVERED" ;;
+  *) bad "community ON, one missing, misread: $row" ;;
+esac
+
+mkdir -p "$T/cm-seat/a" "$T/cm-seat/zz-livecheck-s"
+for d in a zz-livecheck-s; do printf "# agent\n$B" > "$T/cm-seat/$d/CLAUDE.md"; done
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seat")"
+case "$row" in
+  *"STALE on zz-livecheck-s"*) ok "community ON: a test seat carrying the block is STALE (the refresh takes a seat's section out)" ;;
+  *) bad "community ON, seat carrying it, misread: $row" ;;
+esac
+
+# Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
+OFF_HOME="$T/cm-off-home"; mkdir -p "$(root_of "$OFF_HOME")"
+printf '{"on":false}\n' > "$(root_of "$OFF_HOME")/community.json"
+row="$(crow "$OFF_HOME" "$T/cm-part")"
+case "$row" in
+  *"STALE on a"*"nothing to deliver"*) ok "community OFF: an agent still carrying the block is STALE, nothing to deliver" ;;
+  *) bad "community OFF, one carrying it, misread: $row" ;;
+esac
+mkdir -p "$T/cm-none/a"; printf '# agent\n' > "$T/cm-none/a/CLAUDE.md"
+row="$(crow "$OFF_HOME" "$T/cm-none")"
+case "$row" in
+  *"correctly absent"*) ok "community OFF: no agent carrying it is correctly absent" ;;
+  *) bad "community OFF, none carrying it, misread: $row" ;;
+esac
+
+# Policy STOPS outside contact: every agent of ours, test seats included, is written the stopped lines.
+STOP_HOME="$T/cm-stop-home"; mkdir -p "$(root_of "$STOP_HOME")"
+printf '{"version":1,"policy":{"outside_contact":{"enabled":false}}}\n' > "$(root_of "$STOP_HOME")/org-policy-applied.json"
+mkdir -p "$T/cm-stop/a" "$T/cm-stop/zz-livecheck-s"
+printf "# agent\n$B" > "$T/cm-stop/a/CLAUDE.md"; printf '# seat\n' > "$T/cm-stop/zz-livecheck-s/CLAUDE.md"
+row="$(crow "$STOP_HOME" "$T/cm-stop")"
+case "$row" in
+  *"2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: a test seat is entitled to the stopped lines, so one without them is UNDELIVERED" ;;
+  *) bad "community STOPPED, seat without the stopped lines, misread: $row" ;;
+esac
+
+# A switch file that cannot be read is CANNOT TELL, never "nothing to deliver" (which would call every carrier STALE).
+BAD_HOME="$T/cm-bad-home"; mkdir -p "$(root_of "$BAD_HOME")"
+printf 'not json' > "$(root_of "$BAD_HOME")/community.json"
+row="$(crow "$BAD_HOME" "$T/cm-all")"
+case "$row" in
+  *"CANNOT TELL"*) ok "community: an unreadable switch is CANNOT TELL, not STALE" ;;
+  *) bad "community, unreadable switch, misread: $row" ;;
+esac
+
 # --- the population floor ----------------------------------------------------
 mkdir -p "$T/empty"
 KOSMOS_WORKERS_DIR="$T/empty" node tools/check-block-delivery.js >/dev/null 2>&1
