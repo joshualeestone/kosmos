@@ -287,7 +287,9 @@ async function readBounded(res, ms, max) {
 /** kosmos#9976: the answer's text is passed on only when it is one PreToolUse hook JSON line, as the Mac CLI checks. */
 function keepHookLine(t) {
   const s = String(t || '').replace(/\n$/, '');
-  return s.startsWith(KEEP_HOOK_PREFIX) && !/[\r\n]/.test(s) ? s : '';
+  if (!s.startsWith(KEEP_HOOK_PREFIX) || /[\r\n]/.test(s)) return '';
+  try { JSON.parse(s); } catch { return ''; }   // Claude Code reads it as JSON: a malformed line is never passed on
+  return s;
 }
 /**
  * POST one keep-copy request to /api/undo/keep, the call `kosmos keep-copy` makes on the Mac. The board keeps a copy
@@ -314,7 +316,9 @@ async function keepCopy(req, io) {
        stalled body must not hold the edit. kosmos#9976: so the body is read only on a 200, for at most
        KEEP_BODY_MS and KEEP_BODY_BYTES, and whatever is left is cancelled; any other answer is cancelled unread. */
     let hook = '';
-    if (res && res.status === 200) hook = keepHookLine(await readBounded(res, o.bodyMs || KEEP_BODY_MS, KEEP_BODY_BYTES));
+    // The body's wait is KEEP_BODY_MS or what is left of the keep bound, whichever ends first: the abort above still
+    // covers the read, and a read it cuts short is '' (the notice dropped, the edit never held past the bound).
+    if (res && res.status === 200) hook = keepHookLine(await readBounded(res, KEEP_BODY_MS, KEEP_BODY_BYTES));
     else if (res && res.body && typeof res.body.cancel === 'function') { try { await res.body.cancel(); } catch { /* already done */ } }
     return { ok: !!(res && res.ok), status: res && res.status, hook };
   } catch (err) {

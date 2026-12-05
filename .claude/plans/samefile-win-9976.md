@@ -17,7 +17,9 @@ nothing.
 
 ## Design
 - **The body is read only on a 200**, through `readBounded`: at most KEEP_BODY_MS (500 ms) and KEEP_BODY_BYTES
-  (4096), then the rest is cancelled. A refusal is cancelled unread, as before. The fetch's own abort (the 3 s keep
+  (4096), then the rest is cancelled. In practice min(KEEP_BODY_MS, what is left of the 3 s keep bound): the fetch's
+  abort still covers the read, and a read it cuts short drops the notice. A notice is also dropped if it does not
+  parse as JSON. A refusal is cancelled unread, as before. The fetch's own abort (the 3 s keep
   bound) still covers the whole call.
 - **Passed on only when it is one PreToolUse hook JSON line** (`keepHookLine`), as the Mac CLI and hook check: an
   older board answers JSON (`{"kept":...}`), which is dropped; so is a half line from a body cut short.
