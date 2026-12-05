@@ -2,15 +2,43 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosmin-9932
-diff_hash: 81bf85345d9fde05acb87448a4c59ecf98e5ea18a8d7f119497ece63ace7c6a4
+diff_hash: f7538d7760d10d0f1633b61774c7ed04d185672fdb1988bed4a5369adc57592e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T23:03:55Z
-iterations: 2
+timestamp: 2026-12-05T01:08:49Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 6 (2 on the deployment target alone, then 4 after CI's Xcode 26.6 could not type-check ContentView)
+**Converged:** Yes. Iteration 6 (opus) found only NITs and confirmed the modifier order, view identity and every
+source-text test that reads ContentView.swift.
+**Final validation:** passed on eac584ba87 (4382 tests, 0 failed); subdir audit passed. The app compiles on Xcode 27;
+no part of body's chain reaches 100 ms there. Only CI's Xcode 26.6 can confirm the type-check fix.
+
+### Reopened: CI's Xcode 26.6 type-check timeout (ContentView body chain)
+
+#### Iteration 3 (sonnet)
+- [WARNING] the two moved methods sat between knockIfWaiting's doc comment and knockIfWaiting --> FIXED (cd96e35e67)
+- [CONVENTION] the plan did not record the ContentView change --> FIXED (cd96e35e67)
+- [NIT] a dated build-log comment on the methods --> FIXED (cd96e35e67)
+#### Iteration 4 (opus)
+- [WARNING] the fix's margin on Xcode 26.6 was untested; a ViewModifier split is sturdier --> CONFIRMED by CI (run
+  47452958801 still timed out) and FIXED (dbd3ae89d2): body in three parts, the New Agent sheet a method
+- [WARNING] about 200 deprecated-onChange warnings at 26.0, not in the plan --> FIXED (fc567fc9e3): recorded
+- [NIT] copy naming older iOS versions now moot --> recorded in the plan, kept with the code
+- [NIT] the moved methods did not name their cards --> FIXED (fc567fc9e3)
+#### Iteration 5 (sonnet)
+- [WARNING] the #9932 and #8791 comments sat above newAgentSheet, not the methods they describe --> FIXED (eac584ba87)
+- [NIT] how the three parts nest was not said --> FIXED (eac584ba87)
+- [NIT] web/index.html's comment beside the new floor reads as moot --> kept on purpose (plan)
+#### Iteration 6 (opus)
+- [NIT] x3: the #9932 note covers both methods but sits on one; a dated README record; pre-26 comments --> left as NITs
+- Confirmed: order identical at both cut points, same concrete view type, every quoted string still found.
+
+## First run (the deployment target alone, 12-04 afternoon)
 
 **Iterations:** 2
 **Converged:** Yes
