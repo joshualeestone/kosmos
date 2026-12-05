@@ -87,6 +87,14 @@ struct RoomView: View {
     // its send, belonging to the report it was sent for (a retry is the same id).
     @State private var roomDiagReport: String?
     @State private var roomDiagDone = false
+    // kosmos#9644 slice 2: whether the report offered was made by a rebuild (the old list's) or by the new list's look, which
+    // reports and never rebuilds; sent with the report, as the chat's (Board.chatDiagBody's rebuilt).
+    @State private var roomDiagRebuilt = true
+    // kosmos#9644 slice 2: the new list's blank look (roomDiagCheckUIKit): bumped when its last post leaves the screen, when the
+    // posts arrive, and twice after opening; a look under a finger asks again a second later (roomDiagRetrying).
+    @State private var roomDiagTick = 0
+    @State private var roomDiagRetrying = false
+    @State private var roomEverDrew = false   // a post was drawn by the new list in this showing
     @State private var roomDiagSendKey: (report: String, id: String)?
     @State private var roomDiagSendState: Board.ChatDiagSend = .ready
     @State private var roomDrawn: Set<String> = []   // kosmos#7957: the posts on screen, of this list only
@@ -309,7 +317,7 @@ struct RoomView: View {
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
                 // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
                 // report still Sending is never replaced (roomBlankLook).
-                roomDiagDone = false; roomRebuiltAt = nil; roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil   // review 2: rows kept from an earlier visit open now
+                roomDiagDone = false; roomEverDrew = false; roomRebuiltAt = nil; roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil   // review 2: rows kept from an earlier visit open now
                 // Review 6: an earlier showing's banner is not this one's (the chat's goes with the chat); one still Sending
                 // stays, so its answer lands where the person can see it.
                 if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }
@@ -393,7 +401,7 @@ struct RoomView: View {
             // Review 2: seeded from the posts drawn now, as on appearing: rows the store has not swapped yet fire no new
             // onAppear, so a fixed "not drawn" would stay and count the new computer's showing as left blank.
             openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
-            roomDiagReport = nil; roomDiagDone = false; roomDiagSendKey = nil; roomDiagSendState = .ready   // kosmos#9644
+            roomDiagReport = nil; roomDiagDone = false; roomEverDrew = false; roomDiagSendKey = nil; roomDiagSendState = .ready   // kosmos#9644
             roomRebuiltAt = nil; roomArrivedAt = nil; ownSend = nil   // kosmos#9644 review 1: as roomDiagDone, a showing starts
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
@@ -418,7 +426,7 @@ struct RoomView: View {
             if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false } else if phase == .active, visible {
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)
                 if endedInBackground {
-                    endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)
+                    endedInBackground = false; roomDiagDone = false; roomEverDrew = false; ChatView.trace(Self.ringMark)
                     if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }   // review 7, as onAppear
                     roomRebuiltAt = nil; roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil   // kosmos#9644 review 1: as roomDiagDone, a showing starts (review 2: with rows held, it opens now)
                 }
@@ -461,7 +469,7 @@ struct RoomView: View {
     // kosmos#9644 slice 1: the room's report, in the chat's shape (its heading is the one the board requires): what happened,
     // versions, the list, the room's numbers, then the shared ring of recent events (numbers and event names only).
     static let ringMark = "room: showing starts"
-    private func roomDiagText() -> String {
+    private func roomDiagText(what: String = "no post drawn, list rebuilt") -> String {
         let info = Bundle.main.infoDictionary
         // Review 1: the ring is shared with chats, so only the lines since this showing's mark. If the mark has scrolled out
         // of the 80 lines, all of them, mostly the room's (chats alive in other tabs add only app active and background).
@@ -469,9 +477,9 @@ struct RoomView: View {
         let since = ring.lastIndex(where: { $0.hasSuffix(Self.ringMark) }).map { Array(ring[$0...]) } ?? ring
         let posts = items.filter { if case .row = $0.kind { return true } else { return false } }.count   // review 1: not day lines
         return (["Kosmos iPhone chat diagnostic (kosmos#9644, a project room)",
-                 "what: no post drawn, list rebuilt",
+                 "what: \(what)",
                  "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
-                 "list room",
+                 "list room \(uikitShowing ? "uikit" : "lazy")",   // kosmos#9644 slice 2: the board's list field stays room
                  "posts \(posts), drawn \(roomDrawn.count), rebuilds \(roomRebuilds), searching \(searchMode), archive \(archiveShown != nil)",
                  "recent events:"] + since).joined(separator: "\n")
     }
@@ -532,7 +540,7 @@ struct RoomView: View {
         roomDiagSendState = .sending
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: true, list: "room", app: app,
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: roomDiagRebuilt, list: "room", app: app,
                                       ios: UIDevice.current.systemVersion, model: Board.deviceModel())
         let client = self.client, sentAt = countEpoch   // review 1: the computer the report was made on
         ChatView.trace("room diag: sending the report")
@@ -948,6 +956,38 @@ struct RoomView: View {
         .accessibilityElement(children: .contain)
     }
 
+    // kosmos#9644 slice 2: the new list's blank check, the twin of the chat's (ChatView.diagCheckUIKit). It reports and never
+    // repairs: the old list's rebuild is the blank Josh sees, and nothing in this list lands by an estimate. Once per showing
+    // (roomDiagDone, shared with the old list's report), after the looks (Board.diagCheckWaits) and ChatView.blankConfirm again,
+    // so a list empty for an instant (a page landing, cells reconfigured) is never reported. Needs a post drawn in this showing,
+    // or the posts here past Board.endNeverShownAfter. Never under a finger, over a search or the archive (the old list draws
+    // those), or while the person's own sends fill the screen at the end. roomDrawn counts hosted cells' onAppear, which
+    // prefetching can keep set off screen, so this can miss a blank, as the chat's can.
+    private func roomDiagCheckUIKit() {
+        let posts = items.count
+        let settled = (roomArrivedAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
+        let sendShowing = endShown && !(store.pending[project.id] ?? []).isEmpty
+        if roomDrawn.isEmpty, visible, uikitShowing, !roomDiagDone, roomScrolling {
+            guard !roomDiagRetrying else { return }
+            roomDiagRetrying = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { roomDiagRetrying = false; roomDiagTick &+= 1 }
+            return
+        }
+        guard visible, uikitShowing, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !sendShowing, posts > 0,
+              roomEverDrew || settled else { return }
+        let at = roomListEpoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm) {
+            guard at == roomListEpoch, visible, uikitShowing, scenePhase == .active, !roomDiagDone, roomDrawn.isEmpty, !items.isEmpty,
+                  !(endShown && !(store.pending[project.id] ?? []).isEmpty), !roomScrolling else { return }
+            roomDiagDone = true
+            ChatView.trace("room: no post drawn (uikit), reported, not repaired")   // before the report, so it carries it
+            // Never over a report still Sending, whose answer would then match nothing (as roomBlankLook).
+            guard roomDiagSendState != .sending else { return }
+            roomDiagReport = roomDiagText(what: "no post drawn, reported, not repaired"); roomDiagRebuilt = false
+            UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
+        }
+    }
+
     // kosmos#7957 (CI, twice on one PR): the hold placed the list by id and the room stayed blank; a second scroll does not help a
     // list that draws nothing (kosmos#7420), a new one opened at the newest does. A blank screen keeps no place worth holding.
     // In the chat's order (recoverEmpty): a new list with no anchor, its end asked for once it exists, then one look more, since
@@ -985,7 +1025,7 @@ struct RoomView: View {
             if !roomDiagDone {
                 roomDiagDone = true
                 if roomDiagSendState != .sending {
-                    roomDiagReport = roomDiagText()
+                    roomDiagReport = roomDiagText(); roomDiagRebuilt = true
                     UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
                 }
             }
@@ -1105,8 +1145,8 @@ struct RoomView: View {
                 // .id as the chat's row, so a reused cell is a new row to SwiftUI (its appear, its thumbnails, its state).
                 return AnyView(itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id)
                     .padding(.vertical, 3)
-                    .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); openCount.rows(empty: false) } }
-                    .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true) } } })
+                    .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); roomEverDrew = true; openCount.rows(empty: false) } }
+                    .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 } } })
             }
             if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).id(id).padding(.vertical, 3)) }
             switch id {
@@ -1162,6 +1202,7 @@ struct RoomView: View {
         .onChange(of: rows.isEmpty) { empty in
             guard !empty else { return }
             openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty)   // a slow load is not a blank
+            roomDiagTick &+= 1   // slice 2: posts that arrive and never draw are looked at
             // The list told "at the end" when it was built, before the posts were read, and tells again only on a change: the
             // first read settles here, or the top would never ask for earlier pages (review 1).
             if atBottom { settledAtBottom = true }
@@ -1176,6 +1217,17 @@ struct RoomView: View {
             }
         }
         .onAppear { if atBottom && !rows.isEmpty { settledAtBottom = true } }   // opened again with its posts already read
+        // kosmos#9644 slice 2: a list that never draws has no post leave, so it is looked at once the never-drew clock has passed,
+        // and again later, as the chat's (ChatView, build 79). Only for this list: a swap is a new epoch.
+        .onAppear {
+            let at = roomListEpoch
+            for wait in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if at == roomListEpoch, visible { roomDiagTick &+= 1 } }
+            }
+        }
+        .onChange(of: roomDiagTick) { _ in
+            for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { roomDiagCheckUIKit() } }
+        }
         #if DEBUG
         .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
         #endif

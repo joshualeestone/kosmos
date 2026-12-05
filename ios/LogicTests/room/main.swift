@@ -2580,7 +2580,7 @@ do {
     check(room.contains("if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }"), "kosmos#9644 review 6: a new showing drops an earlier showing's banner unless it is still Sending")
     check(room.contains("let excused = !visible || searchMode"), "kosmos#9644 review 7: a room under its own info page is never counted as left blank")
     check(room.contains("countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on\n                ChatView.trace(Self.ringMark)"), "kosmos#9644 review 7: back from the info page, the ring is marked again")
-    check(room.contains("endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
+    check(room.contains("endedInBackground = false; roomDiagDone = false; roomEverDrew = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
     check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")
@@ -2615,6 +2615,18 @@ do {
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
     check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false, seen: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+    // kosmos#9644 slice 2: the new list's blank is reported too, never repaired, once per showing, and sent saying so.
+    let checkAt = room.range(of: "private func roomDiagCheckUIKit() {")
+    let nextAt = room.range(of: "private func roomBlankLook(")
+    let checkBody = checkAt.flatMap { a in nextAt.map { n in a.upperBound < n.lowerBound ? String(room[a.upperBound..<n.lowerBound]) : "" } } ?? ""
+    check(checkAt != nil && checkBody.contains("roomDiagReport = roomDiagText(what: \"no post drawn, reported, not repaired\"); roomDiagRebuilt = false")
+          && checkBody.contains("guard roomDiagSendState != .sending else { return }") && checkBody.contains("roomDiagDone = true")
+          && !checkBody.contains("roomListEpoch &+= 1"), "kosmos#9644 slice 2: the new list's blank is offered as a report, once per showing, and never rebuilds the list")
+    check(checkBody.contains("DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm)"), "kosmos#9644 slice 2: a blank on the new list is reported only if it holds for blankConfirm")
+    check(room.contains("rebuilt: roomDiagRebuilt, list: \"room\"") && room.contains("roomDiagReport = roomDiagText(); roomDiagRebuilt = true"), "kosmos#9644 slice 2: a room report says whether a rebuild made it")
+    check(room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 }") && room.contains("for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { roomDiagCheckUIKit() } }"),
+          "kosmos#9644 slice 2: the new list's last post leaving starts its blank look")
+    check(room.contains("\"list room \\(uikitShowing ? \"uikit\" : \"lazy\")\""), "kosmos#9644 slice 2: a room report names the list that drew it")
 }
 // kosmos#9644: a room whose posts arrive is looked at once the opening has settled, and at each new newest post after that,
 // and repairs itself if none drew (the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in
