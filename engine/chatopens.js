@@ -21,8 +21,7 @@
  * lost there rather than counted into the lazy numbers, which an unknown field would have been (an older clean() ignores it).
  *
  * #9644 slice 1: a project room's showings are counted apart too, under its build's `room` block with the same four
- * numbers (POST /api/phone/room-open). Rooms draw with the lazy list today; the block lets a room's blanks be counted
- * before rooms move to the new list, and compared after.
+ * numbers (POST /api/phone/room-open).
  *
  * #9644 slice 2: a room drawn by the new UIKit list is counted apart from one drawn by the lazy list, under its build's
  * `roomuikit` block (POST /api/phone/room-open-uikit), as a chat's two lists are. So `room` stays the lazy list's rooms,
