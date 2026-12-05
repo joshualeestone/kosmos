@@ -286,6 +286,14 @@ test('kosmos#10032: a saved trust with an unfinished restart does not say "Nothi
   assert.match(r.because, /^Its folder trust is saved\. alice is not running/, JSON.stringify(r));
   assert.doesNotMatch(r.because, /Nothing was changed/);
 
+  /* Review 1: a sandboxed board's refusal says "Nothing has changed."; a lowercase reason is raised after the lead. */
+  const sandboxed = { outcome: 'refused', steps: [], refusedBy: 'sandbox', because: 'this board is a sandbox and did not create alice. Nothing has changed.' };
+  const sb = answer(sandboxed, wrote);
+  assert.equal(sb.because, 'Its folder trust is saved. This board is a sandbox and did not create alice.', JSON.stringify(sb));
+  const notStarted = { outcome: 'refused', steps: [], because: 'it was not started: it is quiet hours. Nothing was changed.' };
+  assert.equal(answer(notStarted, wrote).because, 'Its folder trust is saved. It was not started: it is quiet hours.');
+  /* An agent's name is never re-cased: "alice" above stays "alice". */
+
   /* Controls: nothing was written, so the restart's sentence is true and stays. */
   for (const t of [{ wrote: false, because: 'no job' }, { wrote: true, runner: 'claude', already: true }, undefined]) {
     assert.equal(answer(partial, t).because, partial.because, JSON.stringify(t));

@@ -982,12 +982,16 @@ function sessionOps(platform, tmuxBin) {
       begin();
       const it = win32stop.endSteps(session);
       let next = it.next();
-      while (!next.done) {
-        const s = next.value;
-        if (s && Array.isArray(s.exec) && /^taskkill(\.exe)?$/i.test(String(s.exec[0]))) ops.mayHaveClosed = true;   // kosmos#10032
-        let back;
-        try { back = yield s; } catch (err) { next = it.throw(err); continue; }
-        next = it.next(back);
+      try {
+        while (!next.done) {
+          const s = next.value;
+          if (s && Array.isArray(s.exec) && /^taskkill(\.exe)?$/i.test(String(s.exec[0]))) ops.mayHaveClosed = true;   // kosmos#10032
+          let back;
+          try { back = yield s; } catch (err) { next = it.throw(err); continue; }
+          next = it.next(back);
+        }
+      } finally {
+        if (!next.done) it.return();   // a driver that gives up (gen.return at its cap) closes the inner one too, as yield* did
       }
       return keep(next.value);
     };
@@ -2534,7 +2538,10 @@ const RESTART_MAY_HAVE_CLOSED = 'It may have closed anyway, so restart it again 
    (switchRestartWhy) and engine/accountmove.js, so the two cannot drift. */
 function restartWhyAfterSave(back, opts) {
   const why = String((back && back.because) || '').trim();
-  const tails = opts && opts.keepNextStep ? [RESTART_CHANGED_NOTHING] : [RESTART_CHANGED_NOTHING, RESTART_MAY_HAVE_CLOSED];
+  /* kosmos#10032 review 1: a sandboxed board's refusal ends "Nothing has changed." (its own spelling, pinned elsewhere),
+     equally false once something was saved. */
+  const nothing = [RESTART_CHANGED_NOTHING, 'Nothing has changed.'];
+  const tails = opts && opts.keepNextStep ? nothing : nothing.concat([RESTART_MAY_HAVE_CLOSED]);
   const tail = tails.find((t) => why.endsWith(t));
   const kept = tail ? why.slice(0, -tail.length).trim() : why;
   return kept && !/[.!?]\)?$/.test(kept) ? kept + '.' : kept;

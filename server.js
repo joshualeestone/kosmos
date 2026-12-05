@@ -8889,7 +8889,15 @@ async function cardsForResolve() {
 function trustRestartAnswer(out, trusted) {
   const saved = !!(trusted && trusted.wrote === true && !trusted.already);
   if (!saved || !out || out.outcome === removal.OUTCOME.RESTARTED) return { ...out, trusted };
-  return { ...out, trusted, because: ('Its folder trust is saved. ' + (switchRestartWhy(out, { keepNextStep: true }) || '')).trim() };
+  return { ...out, trusted, because: savedThenWhy('Its folder trust is saved.', out) };
+}
+/* kosmos#10032 review 1: "<what was saved>. <the restart's reason>", with that reason's own "Nothing was changed." left
+   out. Most restart reasons begin with an ordinary word ("it was not started", "we could not close ..."), raised here
+   to start the sentence; one that begins with an agent's name keeps it as written (a name is never re-cased). */
+const SAVED_THEN_RAISE = /^(it|its|we|this|that|there|the|something|nothing|your|our)\b/;
+function savedThenWhy(lead, out) {
+  const why = switchRestartWhy(out, { keepNextStep: true }) || '';
+  return (lead + ' ' + (SAVED_THEN_RAISE.test(why) ? why.charAt(0).toUpperCase() + why.slice(1) : why)).trim();
 }
 function switchRestartWhy(back, opts) {
   return removal.restartWhyAfterSave(back, opts);   // kosmos#10029: one helper, shared with engine/accountmove.js
@@ -13162,7 +13170,7 @@ const server = http.createServer(async (req, res) => {
         if (out.outcome === removal.OUTCOME.RESTARTED) { sendJson(res, 200, { ok: true, ...out, because: 'It is starting without those files.' }); return; }
         /* Saved but not cleanly restarted (refused, or partial): not a success, so the page gives the button back. */
         // kosmos#10029: without the restart's "Nothing was changed." (the answer WAS saved); a may-have-closed next step stays.
-        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: 'Your answer is saved. ' + (switchRestartWhy(out, { keepNextStep: true }) || '') });
+        sendJson(res, out.outcome === removal.OUTCOME.REFUSED ? 400 : 200, { ok: false, ...out, because: savedThenWhy('Your answer is saved.', out) });
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
