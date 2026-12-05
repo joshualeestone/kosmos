@@ -1071,3 +1071,27 @@ test('kosmos#10029: Windows refused our pid after /T had ended its children: MAY
     reset(name);
   }
 });
+
+test('kosmos#10029: a restart whose close may have landed keeps its RESTARTING record; one that closed nothing clears it', async () => {
+  const run = async (name, ownPids, taskkill) => {
+    recordRemote();
+    remove.setAsyncRunner(async (file) => (/taskkill/i.test(file) ? taskkill : { ok: true, stdout: '' }));
+    boardShowsLive(name);
+    killReads(name);
+    stop.setAlive(() => true);
+    writeBaseline(name, 100, 'old');
+    stop.setOwnPids(() => ownPids);
+    remove.setDryRun(false);
+    try {
+      const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+      assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+      return disruption.active(name);
+    } finally {
+      stop.setOwnPids(null);
+      reset(name);
+    }
+  };
+  assert.ok(await run('winrsmaykeep', [], { ok: false, code: null, stdout: '', stderr: 'it did not answer within its time limit' }),
+    'a close that may have landed lost its restarting record');
+  assert.ok(!(await run('winrsownclear', [4242], { ok: true, stdout: '' })), 'a refused stop closed nothing, so the record is cleared');
+});

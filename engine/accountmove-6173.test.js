@@ -343,13 +343,11 @@ test('a move whose restart never answers does not hold a process open (its cap t
   assert.equal(r.status, 0, String(r.stderr));
 });
 
-test('kosmos#10029: the account move and the switch answer share one helper, with its full-stop repair', () => {
+test('kosmos#10029: restartWhyAfterSave drops either closing sentence and repairs the full stop', () => {
   const remove = require('./remove');
-  const { switchRestartWhy } = require('../server');
-  for (const back of [{ because: 'spawn EPERM' }, { because: 'it was refused (code 5)' },
-    { because: 'x. ' + remove.RESTART_CHANGED_NOTHING }, { because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }]) {
-    assert.equal(switchRestartWhy(back), remove.restartWhyAfterSave(back), JSON.stringify(back));
-  }
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_CHANGED_NOTHING }), 'x.');
+  assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }), 'x.');
+  assert.equal(remove.restartWhyAfterSave({ because: 'it was refused (code 5)' }), 'it was refused (code 5).');
   assert.equal(remove.restartWhyAfterSave({ because: 'spawn EPERM' }), 'spawn EPERM.', 'a thrown message gets its full stop');
   assert.equal(remove.restartWhyAfterSave({ because: 'x. ' + remove.RESTART_MAY_HAVE_CLOSED }, { keepNextStep: true }), 'x. ' + remove.RESTART_MAY_HAVE_CLOSED);
 });
