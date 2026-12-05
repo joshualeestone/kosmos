@@ -1,4 +1,4 @@
-# wakegh-8669: a PR or branch wake's refusal names the gh tool, never Connections
+# wakegh-8669: a PR or branch wake says which GitHub connection it reads (the gh tool)
 
 Card: kosmos#8669 (task wakes). Follow-up to Baron Draxum's 0.8.10 review comment on the card (2026-11-18).
 
