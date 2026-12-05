@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: winrest-9689
-diff_hash: 3ba41303176e64a6cec83c5b5a13f6a546324b8bd5fa1858810876a5112feca2
+diff_hash: 9ca1d3d037d9083c66781676c36ffc96a551924633022f45c6af257bcdf8f18c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T00:15:19Z
+timestamp: 2026-12-05T03:56:24Z
 iterations: 2
 converged: true
 ---
@@ -14,7 +14,8 @@ converged: true
 
 **Branch:** winrest-9689 (kosmos#9689: seven test files that were red in the Windows nightly; no product code).
 **Iterations:** 2, one blind reviewer at a time, each reading the whole branch. Converged: round 2 found nothing above a nit and changed nothing.
-**Final validation:** validation helper PASSED on 5949148112 at this hash (rc 0, 2026-12-04 18:05 CST, one queued turn); subdir audit rc 0.
+**Final validation:** validation helper PASSED on 02bf5654e6 at this hash (rc 0, 2026-12-04 21:56 CST, one queued turn, after the rebase below: 70 chosen test files and the gates); subdir audit rc 0. Before the rebase it passed on 5949148112 (18:05 CST).
+**Rebased onto main after the reviews:** main took the same fix to engine/musefront.failing-9817.test.js through another change (kosmos#9941), which conflicted. Resolved by keeping main's lines, so this branch no longer changes that file: six files, not seven. No other line changed in the rebase.
 **Measured on Windows:** hand-started nightly on e4bec7f078, run 47444709233, 10 shards, 0 red. The head after it changed one comment and added the plan.
 **Measured on a Mac, round 2, each file alone:** the seven edited files 19, 25, 9, 5, 9, 12 and 21 passed with 0 failed and 0 skipped; fixture-discipline 20, no-name-refs 4, no-brand-refs 4, engine/windows-tests-1777 31.
 **Not shown:** four of the seven files (engine/musefront.failing-9817, server.avatar-cache-9004, server.room-connections-9837, test-support.failing-files-reporter-9703) have never run on Windows in this form. They moved from the nightly to the pull request's Windows job, so that job's run on this pull request is their first. Each file's own PASS line is what counts there, not the total. No mutation of the What's New tool was run against the rewritten recorder.
