@@ -2853,11 +2853,14 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
      a live dialog that has no "Yes" row of its own, which would keep this label. */
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
-  /* kosmos#9948: before the Bypass entry, whose words can be anywhere on screen (an answered Bypass dialog above it).
-     `notBelow`: the newest dialog wins, so a leftover copy of this heading ABOVE a live Bypass dialog labels nothing
-     and the Bypass entry (with its "the default answer exits") takes it (review round 4). */
-  { re: /^Autocompact now defaults to .{1,24} tokens$/, notBelow: /Bypass Permissions/i, because: AUTOCOMPACT_BECAUSE },
-  { re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
+  /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
+     the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
+     nothing (review rounds 4 and 6). Before the Bypass entry, whose words can be anywhere on screen. */
+  { re: /^Autocompact now defaults to .{1,24} tokens$/, selected: /^(?:Use|Keep) \S/, because: AUTOCOMPACT_BECAUSE },
+  /* `family`: only for a dialog let in by its own answer rows (`No, exit` / `Yes, ...`), never by kosmos#9948's generic
+     rule alone: its words match anywhere, and a `bypass permissions on` footer or an agent's own sentence above an
+     unknown notice would otherwise label it with a default that exits (review round 6). */
+  { family: true, re: /Bypass Permissions/i, because: 'it is asking you to accept Bypass Permissions mode before it can start, and the default answer exits' },
 ]);
 /* No "and the default answer exits" here: that is verified only for the LABELLED
    dialogs (bypass, trust), which default to `No, exit`. An unlabelled confirm dialog the
@@ -5279,7 +5282,13 @@ function consentPrompt(tail) {
      the footer must be the bottom row, so a confirm footer quoted in the agent's own output higher up does not count. */
   const generic = CONSENT_PROMPT_CONFIRM.test(rows[last])
     && raw.slice(Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH), last).some((row) => CONSENT_PROMPT_SELECTED.test(row));
-  if (!((hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept)) || generic)) return null;
+  const family = (hasExit && hasAccept) || (hasConfirm && (hasExit || hasAccept));
+  if (!(family || generic)) return null;
+  /* The live highlighted row, chrome off: the last `❯ ` option row within reach above the bottom row. */
+  let liveSelected = null;
+  for (let i = last - 1; i >= Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH); i -= 1) {
+    if (CONSENT_PROMPT_SELECTED.test(raw[i])) { liveSelected = rows[i]; break; }
+  }
   const cap = (s) => (s.length > 240 ? cutUnits(s, 240) + '…' : s);
   let because = CONSENT_PROMPT_GENERIC_BECAUSE;
   let headingRow = null;
@@ -5288,10 +5297,9 @@ function consentPrompt(tail) {
   for (const h of CONSENT_PROMPT_HEADINGS) {
     /* #6063: a heading that names its own answer row labels only the live dialog (see the list above). */
     let idx;
-    if (!h.accept) {
-      idx = h.notBelow ? rows.map((row) => h.re.test(row)).lastIndexOf(true) : rows.findIndex((row) => h.re.test(row));
-      if (idx !== -1 && h.notBelow && rows.slice(idx + 1).some((row) => h.notBelow.test(row))) idx = -1;
-    }
+    if (h.family && !family) idx = -1;
+    else if (h.selected && !(liveSelected !== null && h.selected.test(liveSelected))) idx = -1;
+    else if (!h.accept) idx = rows.findIndex((row) => h.re.test(row));
     else if (lastAccept !== -1 && h.accept.test(rows[lastAccept])) idx = rows.slice(0, lastAccept).map((row) => h.re.test(row)).lastIndexOf(true);
     else idx = -1;
     if (idx !== -1) { because = h.because; headingRow = rows[idx]; break; }
