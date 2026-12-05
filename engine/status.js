@@ -5306,12 +5306,12 @@ function consentPrompt(tail) {
   return { because, evidence: cap(evidence) };
 }
 
-/* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)
-   standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
-   caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
 /* A colour capture's escapes off (OSC, such as hyperlinks, and CSI): kosmos#9948's dialog reads take plain rows. */
 function stripEscapes(text) { return String(text == null ? '' : text).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, ''); }
 
+/* kosmos#9948: the consent-family dialog (trust, bypass, imports, the auto-compact notice, or one we have no words for)
+   standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
+   caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
 function startupDialogIn(text) {
   const plain = stripEscapes(text);
   return consentPrompt(plain.replace(/\s+$/, '').split('\n').slice(-25).join('\n'));
