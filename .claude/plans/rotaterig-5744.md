@@ -64,3 +64,12 @@ Both are files of the throwaway sandbox.
 That deleting the `backupkeys` folder is what "lost its key" looks like on a real computer. A new install also loses
 the backup state and the device key; this run keeps both. A lost device key is a different computer to the
 coordinator and is not this card.
+
+## Left as they are after review 3 (three notes, none changes a verdict)
+- "Every object of the first backup is still in the bucket at the same size" cannot go red against this fake bucket
+  while the client keeps sending `if-none-match: *`: the bucket has no delete and refuses a second write. It is a
+  guard on that header, not evidence about the rotation. It passed in both controls too.
+- If the sandbox check ever refused the delete, R1 would go red and R2 and R3 would still run, one state write
+  included. That write goes through the board's own data root, which `boardEnv(K)` pins inside the sandbox.
+- With `FEDPROOF_KEEP=1` the kept `reader-handoff.json` names the epoch 1 key folder, which this mode has deleted
+  on purpose. A kept rotate run cannot be read back with that handoff.
