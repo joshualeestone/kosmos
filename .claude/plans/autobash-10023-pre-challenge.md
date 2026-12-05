@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: autobash-10023
-diff_hash: 1619a2e8fc27ffd3d1efc19c7972fbddbaebdd3fe5443a6b952c0bbfa0a490a1
+diff_hash: e0918acf050ebc7f54d6e540fc7eb396ed568fc21951877e4eebaef0fad21dc5
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by the startcommands, hookscripts and policy test files with the no-schtasks preload)
 subdir_audit: passed
 timestamp: 2026-12-05T22:29:50Z
@@ -36,3 +36,6 @@ Each round's findings are given by what they changed, not how; every fix has a t
 
 #### Iteration 5
 - Nothing above NIT.
+
+#### External blind review (PigeonPete, after iteration 5)
+- No BLOCKER, no WARNING. [NIT] the Program Files sentence did not say what to do: FIXED. [NIT] the PATH sentence read as if the Git itself were writable: FIXED (PATH decides it). [NIT] the decision's two reads could be seams so Mac and Linux run the table: NOT DONE, the Windows shards run it.
