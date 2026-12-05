@@ -5849,8 +5849,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         // kosmos#10049: only a link the person clicks takes their browser to another port on this computer. A page
         // can ask for a new window with no click (a form it submits itself, a link it "clicks" itself); that is
-        // refused, and quietly: nobody pressed anything, so there is nobody to tell. (A page's own window.open with
-        // no click never gets this far: the web view refuses it before asking.)
+        // refused, and quietly: nobody pressed anything, so there is nobody to tell. (A page's own window.open to
+        // another port on this computer never gets this far while the rules are on the window: they refuse it first.)
         if !AppDelegate.localLoadsAllowedForSelftest, !pickedFromMenu, isOtherLocalLoad(url, board: badgeOrigin),
            !isPersonsClick(linkActivated: navigationAction.navigationType == .linkActivated, buttonNumber: navigationAction.buttonNumber, otherLocal: true) {
             logLine("#10049: refused a new window nobody clicked for, to another port on this computer")

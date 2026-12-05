@@ -48,14 +48,16 @@ test('#10049: a frame inside the page is refused by the delegate too', () => {
   const act = SRC.slice(at, SRC.indexOf('@objc(webView:decidePolicyForNavigationResponse:decisionHandler:)'));
   assert.match(act, /!frame\.isMainFrame,\n\s+isOtherLocalLoad\(navigationAction\.request\.url, board: badgeOrigin\) \{\n[^\n]*\n\s+decisionHandler\(\.cancel\)\n\s+return/,
     'a frame\'s load to another port on this computer is no longer cancelled');
-  assert.ok(act.indexOf('isOtherLocalLoad(') < act.indexOf('guard computerMode == .connect || computerMode == .run'),
+  assert.ok(act.indexOf('isOtherLocalLoad(') > 0 && act.indexOf('isOtherLocalLoad(') < act.indexOf('guard computerMode == .connect || computerMode == .run'),
     'the frame check comes after the guard that allows every frame');
 });
 
 test('#10049: a new window nobody clicked for is not handed to the browser; every rule allows a user@ part', () => {
   const at = SRC.indexOf('createWebViewWith configuration: WKWebViewConfiguration');
   const fn = SRC.slice(at, SRC.indexOf('THE REFUSAL SPEAKS', at));
-  assert.ok(fn.indexOf('personPickedOpenLinkUntil = .distantPast   // one pick, one window') < fn.indexOf('guard let url = navigationAction.request.url'), 'the pick is no longer ended before the first return, so it can outlive its window');
+  const endsPick = fn.search(/\n        \(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast/);   // the code line, at the start of its line
+  const firstReturn = fn.indexOf('guard let url = navigationAction.request.url');
+  assert.ok(endsPick > 0 && firstReturn > 0 && endsPick < firstReturn, 'the pick is no longer ended before the first return, so it can outlive its window');
   assert.match(fn, /!pickedFromMenu, isOtherLocalLoad\(url, board: badgeOrigin\),\n\s+!isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated, buttonNumber: navigationAction\.buttonNumber, otherLocal: true\) \{\n[^\n]*\n\s+return nil/,
     'a form the page submits to a new window, or a link it clicks itself, reaches the browser');
   const nav = SRC.slice(SRC.indexOf('@objc(webView:decidePolicyForNavigationAction:decisionHandler:)'), SRC.indexOf('@objc(webView:decidePolicyForNavigationResponse:decisionHandler:)'));
@@ -63,7 +65,7 @@ test('#10049: a new window nobody clicked for is not handed to the browser; ever
     'in the same window, a link the page clicks itself counts as the person\'s click');
   assert.match(SRC, /func isPersonsClick\(linkActivated: Bool, buttonNumber: Int, otherLocal: Bool\) -> Bool \{\n    linkActivated && \(!otherLocal \|\| buttonNumber != 0\)\n\}/);
   assert.match(SRC, /self\.localLoadRulesText = nil   \/\/ so the next call/, 'a failed compile is never tried again for the same board');
-  assert.ok(fn.indexOf('isOtherLocalLoad(') < fn.indexOf('NSWorkspace.shared.open(url)'), 'the check comes after the browser is opened');
+  assert.ok(fn.indexOf('isOtherLocalLoad(') > 0 && fn.indexOf('isOtherLocalLoad(') < fn.indexOf('NSWorkspace.shared.open(url)'), 'the check comes after the browser is opened');
   assert.equal((SRC.match(/browserOpenForSelftest = \{/g) || []).length, 1, 'something outside the selftest takes over the browser hand-off');
   assert.equal((SRC.match(/frameCheckOffForSelftest = true/g) || []).length, 1, 'the frame check is turned off somewhere besides the one selftest arm');
   const rules = SRC.slice(SRC.indexOf('func localLoadRules('), SRC.indexOf('/// #6411: PURE', SRC.indexOf('func localLoadRules(')));
@@ -77,7 +79,7 @@ test('#10049: the person\'s pick from the right-click menu is known, once, and o
   assert.match(cls, /id == "WKMenuItemIdentifierOpenLink" \|\| id == "WKMenuItemIdentifierOpenLinkInNewWindow"/, 'one of the two menu items is no longer watched');
   assert.match(cls, /web\?\.personPickedOpenLinkUntil = Date\(\)\.addingTimeInterval\(1\)\n\s+NSApp\.sendAction\(action, to: target, from: sender\)/, 'the pick is not noted, or not handed on to the web view');
   assert.match(SRC, /let web = KosmosWKWebView\(frame: frame, configuration: config\)/, 'the board window is a plain web view again, so a menu pick is refused');
-  assert.match(SRC, /\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast   \/\/ one pick, one window/, 'one pick lets more than one window through');
+  assert.match(SRC, /\n        \(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast   \/\/ one pick, one window/, 'one pick lets more than one window through');
   assert.match(SRC, /if navigationAction\.navigationType == \.linkActivated, navigationAction\.buttonNumber != 0, navigationAction\.targetFrame != nil \{\n\s+\(webView as\? KosmosWKWebView\)\?\.personPickedOpenLinkUntil = \.distantPast\n/, 'a link navigation no longer ends the pick');
   const ends = SRC.indexOf('if navigationAction.navigationType == .linkActivated, navigationAction.buttonNumber != 0, navigationAction.targetFrame != nil {');
   assert.ok(ends > 0 && ends < SRC.indexOf('if navigationAction.shouldPerformDownload, let url = navigationAction.request.url'), 'the pick is ended after a return for a download, so a picked download link leaves it on');
