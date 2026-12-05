@@ -6908,6 +6908,15 @@ do {
     // kosmos#9644 review 1: the look after a room's posts first arrive comes after the opening retries (2.3 s, RoomView.endRetries,
     // which this suite does not compile) and before the ring gives up.
     check(Board.roomArrivalLook > 2.3 && Board.roomArrivalLook < Board.blankRingGivesUp, "the arrival look waits out the opening and comes before the give-up")
+    // kosmos#9644: after the person's own post the room keeps to the newest until they scroll, for a bounded time.
+    check(Board.ownSendPullsToEnd(sinceSend: 3, scrolledSince: false, visible: true, searching: false, archive: false), "just posted, not scrolled: kept to the newest")
+    check(!Board.ownSendPullsToEnd(sinceSend: nil, scrolledSince: false, visible: true, searching: false, archive: false), "no post of theirs")
+    check(!Board.ownSendPullsToEnd(sinceSend: Board.ownSendWindow, scrolledSince: false, visible: true, searching: false, archive: false) && !Board.ownSendPullsToEnd(sinceSend: 600, scrolledSince: false, visible: true, searching: false, archive: false), "at 20 s and beyond it is over")
+    check(!Board.ownSendPullsToEnd(sinceSend: -1, scrolledSince: false, visible: true, searching: false, archive: false), "a clock set back is not a fresh send")
+    check(!Board.ownSendPullsToEnd(sinceSend: 3, scrolledSince: true, visible: true, searching: false, archive: false), "they scrolled since: their place is theirs")
+    check(!Board.ownSendPullsToEnd(sinceSend: 3, scrolledSince: false, visible: false, searching: false, archive: false), "another screen on top")
+    check(!Board.ownSendPullsToEnd(sinceSend: 3, scrolledSince: false, visible: true, searching: true, archive: false), "in a search")
+    check(!Board.ownSendPullsToEnd(sinceSend: 3, scrolledSince: false, visible: true, searching: false, archive: true), "in the archive")
 
     // kosmos#7596: the + panel's rules.
     check(AttachChoice.allCases.map(\.title) == ["Camera", "All photos", "Files"], "the tray offers Camera, All photos and Files, in that order")
