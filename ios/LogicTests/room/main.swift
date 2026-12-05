@@ -2649,6 +2649,10 @@ do {
     check(g[2] != nil, "kosmos#9644 review 1: a look that is not the rebuild's own waits for the rebuild's")
     check(!g.contains(where: { $0 == nil }) && zip(g, g.dropFirst()).allSatisfy { $0.0!.upperBound <= $0.1!.lowerBound },
           "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a send filling the screen, a search, a scroll or a room off screen")
+    // kosmos#9964: the room's list of posts, like the chat's (ChatView), lets a drag take the keyboard down. The one other
+    // scroll view in the file that names the rule is the mention list, which never does.
+    check(room.contains("            .scrollDismissesKeyboard(.interactively)\n"), "kosmos#9964: a drag on a room's posts takes the keyboard down")
+    check(room.components(separatedBy: ".scrollDismissesKeyboard(.interactively)").count == 2, "kosmos#9964: on the posts' list only")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
