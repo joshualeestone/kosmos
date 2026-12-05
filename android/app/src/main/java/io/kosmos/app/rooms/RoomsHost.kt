@@ -55,7 +55,7 @@ fun RoomsHost(
     mac: String?,
     coordinatorHost: String,
     /** Loads an address in the board WebView, which then shows over the tab until [RoomsPoller.closeBoard]. */
-    onLoadBoard: (String) -> Unit,
+    onLoadBoard: (String) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
@@ -104,8 +104,7 @@ fun RoomsHost(
 
     fun openBoard(project: String?) {
         val url = mac?.let { Rooms.boardPage(it, coordinatorHost, project) } ?: return
-        poller.openBoard()
-        onLoadBoard(url)
+        if (onLoadBoard(url)) poller.openBoard()   // never a Close bar over a page that was not loaded
     }
 
     val projects = list.list

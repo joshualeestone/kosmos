@@ -198,7 +198,7 @@ private fun BoardHost(session: String?) {
                 AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
                 RoomsHost(
                     poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
-                    onLoadBoard = { url -> poller.loadStarted(); webView?.loadUrl(url) },
+                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); it.loadUrl(url); true } ?: false },
                 )
             }
         }

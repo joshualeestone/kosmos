@@ -212,7 +212,7 @@ object Rooms {
     fun sentence(s: String?): String {
         val said = s.orEmpty().trim()
         if (said.isEmpty()) return ""
-        return said.substring(0, 1).uppercase() + said.substring(1) + (if (said.last() in ".!?") "" else ".")
+        return said.replaceFirstChar { it.uppercaseChar() } + (if (said.last() in ".!?") "" else ".")
     }
 
     fun refusedLine(names: List<String>, doing: String?, because: String?): String {

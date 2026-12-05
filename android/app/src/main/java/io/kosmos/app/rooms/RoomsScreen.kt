@@ -262,12 +262,11 @@ fun RoomScreen(
     // At the top, the earlier page reads by itself; after a failure only Try again reads it.
     LaunchedEffect(atTop, state.older?.cursor) { if (atTop && !state.olderFailed && Rooms.canLoadOlder(state)) onLoadOlder() }
 
-    // A post kept: back to the newest post, where it shows once the room's read brings it. Only when a post ends, never
-    // on opening the room.
-    var wasSending by remember(project.id) { mutableStateOf(sending) }
-    LaunchedEffect(sending) {
-        if (wasSending && !sending && line == null) listState.scrollToItem(0)
-        wasSending = sending
+    // A newer post arrived: a list keyed by id stays on the row it showed, so the new one would land out of sight.
+    // Brought into view when the person was at the newest post, or when it is their own.
+    val newest = rows.lastOrNull()
+    LaunchedEffect(newest?.id) {
+        if (newest != null && (newest.byPerson || listState.firstVisibleItemIndex <= 1)) listState.scrollToItem(0)
     }
 
     Column(modifier = modifier.fillMaxSize().background(p.ground).imePadding()) {

@@ -253,6 +253,8 @@ class RoomsLogicTest {
         assertEquals("It is quiet hours.", Rooms.sentence("  it is quiet hours "))
         assertEquals("Done!", Rooms.sentence("done!"))
         assertEquals("", Rooms.sentence(null))
+        assertEquals("a leading emoji is never split in half", "🔥 done.", Rooms.sentence("🔥 done"))
+        assertEquals("Élan.", Rooms.sentence("élan"))
     }
 
     @Test fun theBoardPageForWhatThisScreenDoesNotDo() {
