@@ -4,6 +4,8 @@
 #
 # One path a line, relative to the repo, forward slashes. `#` lines and blank lines are not entries. A path that is not
 # a test file in the tree fails every shard, so a rename or a deletion is made here in the same change.
+# A pull request's run reads this file from the pull request itself. Taking a line out sends that file to ubuntu at
+# once, so the same change shows what it does there: read the file's row in the ubuntu job, not only its green.
 #
 # A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING work it does on a Mac (a
 # skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
