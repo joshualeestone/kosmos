@@ -150,23 +150,23 @@ class RoomsPollerTest {
         p.setDraft("spring", "first")
         p.submit(mac, "spring", "first")
         assertEquals("refused: back in the box", "first", p.drafts.value["spring"])
-        assertEquals("Not posted. It is quiet hours.", p.box.value.line)
+        assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
         p.setDraft("spring", "second")
-        assertNull("typing clears the line", p.box.value.line)
+        assertNull("typing clears the line", p.boxes.value["spring"]?.line)
         p.submit(mac, "spring", "second")
         assertEquals("unsure: back in the box too (the iPhone's RoomStore.post)", "second", p.drafts.value["spring"])
-        assertEquals(Rooms.unsureLine, p.box.value.line)
+        assertEquals(Rooms.unsureLine, p.boxes.value["spring"]?.line)
         p.submit(mac, "spring", "third")
         assertEquals("kept: the box stays empty", "", p.drafts.value["spring"])
-        assertFalse(p.box.value.sending)
-        assertNull(p.box.value.line)
+        assertFalse(p.boxes.value["spring"]?.sending == true)
+        assertNull(p.boxes.value["spring"]?.line)
     }
 
     @Test fun wordsTypedMeanwhileAreNeverOverwritten() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
         val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
         val job = launch { p.submit(mac, "spring", "old words") }
-        withTimeout(5_000) { while (!p.box.value.sending) yield() }
+        withTimeout(5_000) { while (p.boxes.value["spring"]?.sending != true) yield() }
         p.setDraft("spring", "new words")
         gate.complete(reply(null, 502))
         job.join()
@@ -197,6 +197,36 @@ class RoomsPollerTest {
         assertTrue(io.kosmos.app.rooms.roomsListShown(true, mac, list, boardOver = p.boardOver.value))
         assertFalse("another tab: never", io.kosmos.app.rooms.roomsListShown(false, mac, list, false))
         assertFalse("another Mac's list: never", io.kosmos.app.rooms.roomsListShown(true, "https://other.kosmosplus.com/", list, false))
+    }
+
+    @Test fun aPostInOneRoomNeverChangesAnothersBox() = runBlocking {
+        val a = CompletableDeferred<BoardReply>()
+        val b = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ r -> if (r.url.contains("/alpha/")) a.await() else b.await() }, { "tok" }, sleep = { yield() })
+        val ja = launch { p.submit(mac, "alpha", "to alpha") }
+        val jb = launch { p.submit(mac, "beta", "to beta") }
+        withTimeout(5_000) { while (p.boxes.value["alpha"]?.sending != true || p.boxes.value["beta"]?.sending != true) yield() }
+        a.complete(reply(mapOf("delivery" to mapOf("state" to "placed"))))
+        ja.join()
+        assertTrue("beta's post is still on its way after alpha's lands", p.boxes.value["beta"]?.sending == true)
+        p.submit(mac, "beta", "again")
+        assertTrue("and a second Post there while it is is not sent", p.boxes.value["beta"]?.sending == true)
+        b.complete(reply(mapOf("delivery" to mapOf("state" to "placed"))))
+        jb.join()
+        assertFalse(p.boxes.value["beta"]?.sending == true)
+    }
+
+    @Test fun aWakeLeftFromAnotherRoomIsDropped() = runBlocking {
+        val sleeping = CompletableDeferred<Unit>()
+        val (send, asked) = scripted(room(postRow("m1", 1)))
+        val p = RoomsPoller(send, { "tok" }, sleep = { sleeping.complete(Unit); awaitCancellation() })
+        p.wake()   // left over (a post landed with no room loop waiting)
+        p.open("spring", emptyMap())
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { sleeping.await() }
+        yield(); yield()
+        job.cancel()
+        assertEquals("one read, then the wait: the old wake did not cut it short", 1, asked.size)
     }
 
     /** Puts a room state in place, as reads would have (the poller's state is otherwise only moved by its own steps). */

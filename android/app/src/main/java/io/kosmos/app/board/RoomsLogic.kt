@@ -288,16 +288,16 @@ object Rooms {
     }
 
     /**
-     * Rows seen before are replaced by their newer reading, new ones added, all in the Mac's time order: a row with no
-     * time takes the time of the row before it, and ties keep their order. A post written after a page was read can be
-     * dated inside it, so merging by row, not appending, is what keeps it.
-     */
-    /**
      * One row per id, in the page's order, each taking its last reading. The lists key their rows by id, so an id given
      * twice on one page would crash the list.
      */
     fun distinctById(rows: List<Row>): List<Row> = rows.associateBy { it.id }.values.toList()
 
+    /**
+     * Rows seen before are replaced by their newer reading, new ones added, all in the Mac's time order: a row with no
+     * time takes the time of the row before it, and ties keep their order. A post written after a page was read can be
+     * dated inside it, so merging by row, not appending, is what keeps it.
+     */
     fun merge(shown: List<Row>, page: List<Row>): List<Row> {
         val byId = LinkedHashMap<String, Row>()
         for (r in shown + page) byId[r.id] = r

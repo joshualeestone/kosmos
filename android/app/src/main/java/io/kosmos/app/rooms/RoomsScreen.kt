@@ -225,17 +225,28 @@ fun RoomScreen(
     val p = agentsPalette()
     val context = LocalContext.current
     val rows = Rooms.drawn(state)
-    val sending = box.project == project.id && box.sending
-    val line = box.line.takeIf { box.project == project.id }
+    val sending = box.sending
+    val line = box.line
     var tooLong by remember(project.id) { mutableStateOf(false) }
+    // The field's own text, so typing never waits a frame for the poller (a field fed back through a flow drops keys
+    // and breaks the keyboard's composing). The poller keeps a copy for a tab switch, and words it gives back after a
+    // post that did not go come in here when the field is empty.
+    var text by remember(project.id) { mutableStateOf(draft) }
+    LaunchedEffect(draft) { if (text.isEmpty() && draft.isNotEmpty()) text = draft }
+    val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val listState = rememberLazyListState()
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
     val atTop by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1 } }
     LaunchedEffect(atTop, state.older?.cursor) { if (atTop && Rooms.canLoadOlder(state)) onLoadOlder() }
 
-    // A post kept: back to the newest post, where it shows once the room's read brings it.
-    LaunchedEffect(sending) { if (!sending && line == null && rows.isNotEmpty()) listState.scrollToItem(0) }
+    // A post kept: back to the newest post, where it shows once the room's read brings it. Only when a post ends, never
+    // on opening the room.
+    var wasSending by remember(project.id) { mutableStateOf(sending) }
+    LaunchedEffect(sending) {
+        if (wasSending && !sending && line == null) listState.scrollToItem(0)
+        wasSending = sending
+    }
 
     Column(modifier = modifier.fillMaxSize().background(p.ground).imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(p.card)) {
@@ -262,7 +273,7 @@ fun RoomScreen(
                     itemsIndexed(rows.asReversed(), key = { _, r -> r.id }) { ri, row ->
                         val i = n - 1 - ri
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
-                            name = Rooms.senderName(row, project.members), time = row.at?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) })
+                            name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) })
                     }
                     if (state.older?.cursor != null || state.olderFailed) item(key = "older") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
@@ -274,25 +285,27 @@ fun RoomScreen(
             }
         }
 
-        if (state.held) Banner(p, Rooms.heldNotice(state.heldUntil) { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) })
+        if (state.held) Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) })
         if (state.failed) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().background(p.card).padding(8.dp)) {
             OutlinedTextField(
-                value = draft,
-                onValueChange = { onDraft(it); tooLong = false },
+                value = text,
+                onValueChange = { text = it; onDraft(it); tooLong = false },
                 placeholder = { Text(Rooms.placeholder(project.name), color = p.secondary) },
                 maxLines = 6,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = p.primary, unfocusedTextColor = p.primary,
                     focusedBorderColor = p.secondary, unfocusedBorderColor = p.separator, cursorColor = p.primary),
                 modifier = Modifier.weight(1f),
             )
-            val canPost = !sending && draft.isNotBlank()
+            val canPost = !sending && text.isNotBlank()
             TextButton(
                 onClick = {
-                    if (draft.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
-                    onPost(draft)
+                    if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
+                    val words = text
+                    text = ""
+                    onPost(words)
                 },
                 enabled = canPost,
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -313,7 +326,9 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
     Column(
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
         modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)
-            .semantics(mergeDescendants = true) { },
+            // Read aloud, every post says who wrote it: rows that draw no name (later in a run, or the person's own) carry
+            // it as their description, read before the merged words; the first of a run already shows it.
+            .semantics(mergeDescendants = true) { if (!first || mine) contentDescription = name },
     ) {
         if (first && !mine) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {

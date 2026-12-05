@@ -35,10 +35,12 @@ class RoomsPoller(
     private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
     val drafts: StateFlow<Map<String, String>> = _drafts
 
-    /** The box's state for the open room: a post on its way, and the line saying what the last one came to. */
-    data class Box(val project: String? = null, val sending: Boolean = false, val line: String? = null)
-    private val _box = MutableStateFlow(Box())
-    val box: StateFlow<Box> = _box
+    /** A room's box: a post on its way, and the line saying what the last one came to. */
+    data class Box(val sending: Boolean = false, val line: String? = null)
+    /** Each room's box, by project: a post in one room never changes another's. */
+    private val _boxes = MutableStateFlow<Map<String, Box>>(emptyMap())
+    val boxes: StateFlow<Map<String, Box>> = _boxes
+    private fun setBox(project: String, b: Box) { _boxes.value = _boxes.value + (project to b) }
 
     /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
     private val _boardOver = MutableStateFlow(false)
@@ -58,10 +60,14 @@ class RoomsPoller(
         }
     }
 
+    /** The list's latest reading of the open room's members, so a sender who joined meanwhile is shown by name. */
+    fun members(members: Map<String, String>) { names = members }
+
     /** A project tapped: its room, empty until its first read. [members]: session to shown name, for the senders. */
     fun open(project: String, members: Map<String, String>) {
         if (_room.value?.project != project) _room.value = Rooms.RoomState(project)
         names = members
+        wakeUp.tryReceive()   // a wake left over from another room must not cut this one's first wait short
     }
 
     /** Back from the room. */
@@ -69,7 +75,7 @@ class RoomsPoller(
 
     fun setDraft(project: String, words: String) {
         _drafts.value = _drafts.value + (project to words)
-        if (_box.value.project == project) _box.value = _box.value.copy(line = null)
+        _boxes.value[project]?.let { if (it.line != null) setBox(project, it.copy(line = null)) }
     }
 
     /** The board page is opened over the tab (the caller loads it); closed by [closeBoard]. */
@@ -102,6 +108,7 @@ class RoomsPoller(
 
     /** The iPhone's roomPostRefusedBeforeSending line for no connection (here: no session for the Mac to send). */
     private val notConnected = "We cannot reach your computer right now, so nothing was posted."
+    private val nothingToPost = "There is nothing to post."
 
     /** Ask the room's loop to read now (after a post), instead of reading beside it. */
     fun wake() { wakeUp.trySend(Unit) }
@@ -131,15 +138,15 @@ class RoomsPoller(
      * never loses the answer.
      */
     suspend fun submit(mac: String, project: String, words: String) {
-        if (_box.value.sending && _box.value.project == project) return
+        if (_boxes.value[project]?.sending == true) return
         setDraft(project, "")
-        _box.value = Box(project, sending = true)
+        setBox(project, Box(sending = true))
         val result = try {
             post(mac, project, words)
         } catch (e: CancellationException) {
             // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back.
             giveBack(project, words)
-            _box.value = Box(project, line = Rooms.unsureLine)
+            setBox(project, Box(line = Rooms.unsureLine))
             throw e
         }
         val line = when (result) {
@@ -148,7 +155,7 @@ class RoomsPoller(
             Rooms.PostResult.Unsure -> Rooms.unsureLine
         }
         if (result !is Rooms.PostResult.Posted) giveBack(project, words)
-        _box.value = Box(project, line = line)
+        setBox(project, Box(line = line))
     }
 
     private fun giveBack(project: String, words: String) {
@@ -161,7 +168,9 @@ class RoomsPoller(
      */
     suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)
-        val request = Rooms.postRequest(mac, project, text, cookie(mac))
+        if (text.isBlank()) return Rooms.PostResult.Refused(nothingToPost)
+        val session = cookie(mac) ?: return Rooms.PostResult.Refused(notConnected)
+        val request = Rooms.postRequest(mac, project, text, session)
             ?: return Rooms.PostResult.Refused(notConnected)
         val reply = send(request)
         val result = Rooms.postResult(reply.status, reply.body)
