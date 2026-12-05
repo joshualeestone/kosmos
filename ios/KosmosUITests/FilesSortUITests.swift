@@ -6,7 +6,9 @@ import XCTest
 // Z to A put the same one on top, and so do Oldest first and A to Z. So every pick is read twice: the sort button's own
 // label names the saved order (which tells each pair apart), and the order picked next always moves the other file
 // to the top (so a pick that did not take, or a menu that drew nothing new, fails). The files alone cannot tell Oldest
-// first from A to Z: that each comparator is right is ios/LogicTests/files' job, not this check's. Newest first is the default; the
+// first from A to Z: that each comparator is right is ios/LogicTests/files' job, not this check's.
+// The sample hands both screens the files newest first, so the default's top file alone cannot fail: the button's label
+// is what reads the default, and the agent's A to Z after a relaunch is what shows a saved order is applied on opening. Newest first is the default; the
 // chosen order is kept on this phone per screen, across a relaunch, and the agent's choice does not move the project's.
 final class FilesSortUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
@@ -95,32 +97,17 @@ final class FilesSortUITests: XCTestCase {
     }
 
     // A check that stops early would leave its order saved on the simulator, which ui-sample.sh keeps for the retry
-    // (-retry-tests-on-failure) and for the classes after it. A check that passes ends on Newest first itself; after a
-    // failure this puts both screens back, best effort: it asserts nothing, so it can never fail a check.
+    // (-retry-tests-on-failure) and for the classes after it. One launch that forgets both orders puts it back, with no
+    // screen to drive (as DiagnosticSwitchUITests does; review 3: a reset that tapped through the screens could stop
+    // partway). A check that passes ends on Newest first itself.
     private func resetOrdersIfFailed() {
         addTeardownBlock { [self] in
             guard testRun?.hasSucceeded == false else { return }
             let app = XCUIApplication()
-            for env in [["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_INFO": "files", "KOSMOS_SAMPLE_FILES": "1"],
-                        ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_FILES": "1"]] {
-                app.terminate()
-                app.launchEnvironment = env
-                app.launch()
-                let way = env["KOSMOS_SAMPLE_OPEN"] != nil ? app.buttons["agent-files-all"] : app.buttons["room-info"]
-                guard way.waitForExistence(timeout: 20) else { continue }
-                way.tap()
-                if env["KOSMOS_SAMPLE_OPEN"] == nil {
-                    let files = app.buttons["project-files"]
-                    for _ in 0..<4 where !(files.exists && files.isHittable) { app.swipeUp() }
-                    guard files.waitForExistence(timeout: 5) else { continue }
-                    files.tap()
-                }
-                let sort = app.buttons["files-sort"]
-                if sort.waitForExistence(timeout: 10), sort.label != "Sort: Newest first" {
-                    sort.tap()
-                    if app.buttons["Newest first"].waitForExistence(timeout: 5) { app.buttons["Newest first"].tap() }
-                }
-            }
+            app.terminate()
+            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_FILES_SORT_UNSET": "1"]
+            app.launch()
+            _ = app.staticTexts["Cleo"].waitForExistence(timeout: 20)
             app.terminate()
         }
     }
@@ -174,8 +161,9 @@ final class FilesSortUITests: XCTestCase {
         XCTAssertEqual(top(app, "project after relaunch"), newer, "the project's Z to A was not kept across a relaunch")
         pick(app, "Newest first", "project")
         app.terminate()
-        // And the agent's screen back on Newest first.
+        // The agent's screen kept its own A to Z through the project's picks (review 3), then back on Newest first.
         openAgentFiles(app)
+        assertOrder(app, "A to Z", "agent after the project's picks")
         pick(app, "Newest first", "agent")
         app.terminate()
     }

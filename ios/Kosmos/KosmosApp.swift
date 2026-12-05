@@ -23,6 +23,11 @@ struct KosmosApp: App {
         #if DEBUG
         // kosmos#9833: KOSMOS_SAMPLE_DIAG_UNSET=1 forgets "Show diagnostic messages", so a check sees a phone that never set it.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_UNSET"] == "1" { UserDefaults.standard.removeObject(forKey: Board.showDiagnosticsKey) }
+        // kosmos#8632: KOSMOS_SAMPLE_FILES_SORT_UNSET=1 forgets both Files orders (an agent's and a project's), so a check
+        // that stopped partway leaves no order behind for its retry or the classes after it.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FILES_SORT_UNSET"] == "1" {
+            for owner in [Board.FilesOwner.agent(""), .project("")] { UserDefaults.standard.removeObject(forKey: Board.filesSortKey(owner)) }
+        }
         #endif
     }
 
