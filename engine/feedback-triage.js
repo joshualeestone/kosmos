@@ -114,7 +114,7 @@ const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|
 /** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
  *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
  *  above only looks back from a problem word, so such an item was a candidate for "names something to change or fix
- *  (broken)". The answered span is rewritten to "nothing wrong" ONLY when nothing comes before the label and nothing
+ *  (broken)". The answered span is read as all-clear ONLY when nothing comes before the label and nothing
  *  follows the answer but scope words (ANSWER_SCOPE) or another such answered question. Any other words, on either
  *  side, leave the item exactly as written: the label's problem word is what keeps "Is anything broken? No. Sync
  *  lags." and "The board is sluggish. Is anything broken? No." candidates, since neither gap holds a problem word.
@@ -130,19 +130,30 @@ const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error'
 const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'whats', 'which',
   'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
-/** Every word allowed around the answer, stop-words included: scope words and the glue of an all-clear ("None so far.",
- *  "None that I could find.", "No. All good, thanks!", "No, everything worked."). The glue alone ("I hit that") says
- *  nothing either way; no sentence made only of these words reports a problem. An allow-list, so a negator ("not", "no", "nothing", "never") or any other word
- *  leaves the item as written: "No. Nothing works." and "No. Not good." are reports. */
+/** Every word allowed around the answer, stop-words included. An allow-list, so a negator ("not", "no", "nothing",
+ *  "never") or any other word leaves the item as written: "No. Nothing works." and "No. Not good." are reports.
+ *  ANSWER_SCOPE words say when or how it was looked for ("None so far.", "None that I could find."). ALL_CLEAR words
+ *  ("No. All good, thanks!", "No, everything worked.") are allowed too, EXCEPT in the clause of a "nothing"/"none"/"zero"
+ *  answer: that word governs what follows it, so "Nothing that I saw works." says everything is broken. */
 const ANSWER_SCOPE = new Set(['today', 'so', 'far', 'yet', 'this', 'time', 'to', 'report', 'that', 'i', 'we', 'hit', 'saw',
-  'seen', 'found', 'could', 'find', 'noticed', 'all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you',
-  'everything', 'is', 'was', 'works', 'worked', 'and']);
+  'seen', 'found', 'could', 'find', 'noticed']);
+const ALL_CLEAR = new Set(['all', 'good', 'fine', 'great', 'ok', 'okay', 'thanks', 'thank', 'you', 'everything', 'is', 'was',
+  'works', 'worked', 'and']);
+const QUANTIFIER_ANSWER = new Set(['nothing', 'none', 'zero']);
 /** Around the answer only Latin letters, digits-free punctuation and space are read; anything else ("同步很慢") is text
  *  the allow-list cannot judge, so the item is left as written. */
 const READABLE = /^[A-Za-z'\s.,;:!?*()\-]*$/;
-function onlyScope(text) {
-  return READABLE.test(text) && normalize(text).split(' ').filter(Boolean).every((w) => ANSWER_SCOPE.has(w));
+function onlyScope(text, scopeOnly) {
+  return READABLE.test(text) && normalize(text).split(' ').filter(Boolean)
+    .every((w) => ANSWER_SCOPE.has(w) || (!scopeOnly && ALL_CLEAR.has(w)));
 }
+/** After a "nothing"/"none"/"zero" answer, its own clause (up to the next . ; ! or line) may hold scope words only. */
+function restIsClear(rest, answer) {
+  if (!QUANTIFIER_ANSWER.has(answer.toLowerCase())) return onlyScope(rest);
+  const cut = rest.search(/[.;!\n]/);
+  return cut < 0 ? onlyScope(rest, true) : onlyScope(rest.slice(0, cut), true) && onlyScope(rest.slice(cut));
+}
+const REWRITTEN = '\uE000';   // marks a rewritten answer; never in a report, so stripping it strips only our own marks
 const LABEL_ANSWERED = /(^|[.;!?\n])[ \t]*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 const WH = new Set(['what', 'whats', 'which']);
 const SEEK = new Set(['find', 'found', 'see', 'seen', 'saw', 'notice', 'noticed']);
@@ -159,8 +170,8 @@ function rewriteAnsweredLabels(item, depth) {
   for (const m of s.matchAll(LABEL_ANSWERED)) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
-    const restLeft = rest.split(' nothing wrong').join(' ');   // a later answered question, already rewritten
-    return onlyScope(s.slice(0, m.index)) && onlyScope(restLeft) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
+    const restLeft = rest.split(REWRITTEN).join(' ');   // a later answered question, already rewritten
+    return onlyScope(s.slice(0, m.index)) && restIsClear(restLeft, m[3]) ? s.slice(0, m.index) + m[1] + REWRITTEN + rest : s;
   }
   return s;
 }

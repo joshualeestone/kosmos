@@ -2,7 +2,8 @@
 
 ## Finished looks like
 - A fixture of negated and non-negated lines sorts correctly, including the mixed case (engine/feedback-triage.test.js, "#9949").
-- A real day's digest shows no nothing-is-broken candidate.
+- A bare answer to the form's question shows no nothing-is-broken candidate (the real store's two have more after
+the answer and stay candidates, so the PR says Addresses, not Closes).
 
 ## What was live
 The #4415 negation only looks back from a problem word. Lines that name the word first and answer after it
@@ -13,7 +14,7 @@ Lines written the usual way ("Nothing is broken", "No bugs today") were already 
 Rewrite the answered span to "nothing wrong" before classifying only when (a) the label is made of a closed set of
 words that ask whether anything went wrong, (b) the answer ends its clause or is followed by a time/scope word, and
 (c) nothing comes before the label or follows the answer but scope or all-clear words (today, so far, all good,
-thanks) or another such answered
+thanks; scope words only in the clause of a nothing/none/zero answer, which governs it) or another such answered
 question. Every other item scores exactly as on main.
 
 Rejected, in the order tried:
