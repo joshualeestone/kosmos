@@ -306,6 +306,13 @@ test('#10147: a built task refused never-run is told to take the mark off first,
   assert.match(said, /was marked built, so it ran/, said);
   assert.doesNotMatch(said, /--clear/, 'an agent should not be told to take off the person\'s mark');
   assert.match(said, /the person marked it built, so ask them to take that mark off, or close it with --replaced-by <task-number> when another task covers it/, said);
+  // Another agent's mark (its note is theirs): the closer is pointed at its author, never at clearing it; its own: a clear.
+  const maras = newTask('Built by mara');
+  assert.ok(tasks.setBuilt(pid, maras, { by: 'mara' }).ok);
+  assert.equal(tasks.byNumber(projects.readAll().find((p) => p.id === pid), maras).builtBy, 'mara', 'the fixture mark has no author');
+  assert.throws(() => tasks.close(pid, maras, { notRun: true, closedBy: 'rex' }),
+    (e) => /mara marked it built, so ask them to take that mark off, or close it with --replaced-by/.test(e.message) && !/--clear/.test(e.message));
+  assert.throws(() => tasks.close(pid, maras, { notRun: true, closedBy: 'mara' }), /--clear\), then close it with --not-run/);
   // A closed task is told it stays closed, never offered a clear, even with a built mark left on its record.
   const shut = newTask('Closed with a mark left');
   tasks.close(pid, shut);
