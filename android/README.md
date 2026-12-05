@@ -211,8 +211,8 @@ else in this module.
 
 For the app to open that page full-screen (no URL bar), the coordinator must serve
 `https://login.kosmosplus.com/.well-known/assetlinks.json`. The exact content is
-`tools/assetlinks.template.json`: package `io.kosmos.app` and the SHA-256 of the
-certificate that signed the installed APK. Serving rules Chrome enforces: HTTPS
+`tools/assetlinks.template.json`: package `io.kosmos.app` and the SHA-256 of each
+certificate that may sign an installed copy (below). Serving rules Chrome enforces: HTTPS
 with a valid certificate, a 200 with **no redirect**, `Content-Type:
 application/json`, and no auth.
 
@@ -225,7 +225,7 @@ Which fingerprints go in that list:
   ours; without that fingerprint in the list every Play install shows a URL bar.
   Read it from Play Console, App integrity, App signing key certificate, and after
   each Play upload compare it with what the login site serves (the site repo's
-  `tools/android-publish.sh --check-signing-key`). The same two keys must be on a
+  `tools/android-publish.sh --check-signing-key <SHA-256>`). The same two keys must be on a
   person's own address too, which their Mac's connector serves, so a new key
   reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
