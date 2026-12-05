@@ -11,7 +11,8 @@
  *   - 'prompt'  its input box is on screen on every read across STEADY_MS (a box drawn for a moment before a dialog
  *               covers it is not a prompt); the frames are not compared, only the box's presence;
  *   - 'dialog'  a startup dialog (status.startupDialogIn: trust, bypass, imports, the auto-compact notice, or one with no
- *               words of ours) stands where the box should be, on two reads in a row;
+ *               words of ours) stands where the box should be, on two reads in a row (or on the last read of the
+ *               budget: the last thing on screen is said, not dropped);
  *   - 'unsure'  neither within the budget (still starting, or a screen we cannot read), said as that.
  *
  * Only reads under a pane pid DIFFERENT from the one before the restart count: the old session's last frame showed a

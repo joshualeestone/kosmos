@@ -319,3 +319,39 @@ test('kosmos#8618 route: a switch to Claude takes a model\'s full id as well as 
   assert.ok(r.body.because.endsWith('pick a model from the list: ' + listed + '. A model\'s full id works too, such as ' + defaultId), r.body.because);
   assert.equal(store.readProfile(other).provider, 'google', 'a refused switch changed the provider');
 });
+
+/* kosmos#9948 (review round 9): the route's watch end to end, not only its source. The pane's pid and colour capture are
+   injected (status seams); the budget is set past the 3 s steady window, so 'prompt' and 'dialog' are both reachable.
+   CONTROL inside: a screen that never changes from the OLD pid reads 'unsure', never 'prompt'. */
+test('kosmos#9948: a switch onto Claude says where the new session got to (dialog, prompt, and the old pid never counts)', { skip: SKIP_FAKE_RUNNER }, async () => {
+  const status = require('./engine/status');
+  const NBSP = ' ';
+  const NOTICE = ['  Autocompact now defaults to 400K tokens', '', '  ❯ Use 400K', '    Keep 1M', '', '  Enter to confirm · Esc to cancel'].join('\n');
+  const BOX = ['⏺ Done.', '', '─'.repeat(40), `❯${NBSP}`, '─'.repeat(40)].join('\n');
+  const was = process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS;
+  const run = async (name, screen, pids) => {
+    let calls = 0;
+    status.setPanePidRead(() => pids(calls++));
+    status.setAnsiCapture(() => screen);
+    try { return await switchTo(name, { provider: 'anthropic' }); }
+    finally { status.setPanePidRead(null); status.setAnsiCapture(null); }
+  };
+  process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '5000';
+  try {
+    const a = born('srv-sm-9948a'); await switchTo(a, { provider: 'google' });
+    let r = await run(a, NOTICE, (i) => (i === 0 ? '100' : '200'));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.reached, 'dialog', JSON.stringify(r.body));
+    assert.match(r.body.because, /stopped before its prompt: it is asking whether to keep its old setting/);
+
+    const b = born('srv-sm-9948b'); await switchTo(b, { provider: 'google' });
+    r = await run(b, BOX, (i) => (i === 0 ? '100' : '200'));
+    assert.equal(r.body.reached, 'prompt', JSON.stringify(r.body));
+    assert.match(r.body.because, /It is starting again now, and it will look idle until you say something to it\./);
+
+    const c = born('srv-sm-9948c'); await switchTo(c, { provider: 'google' });
+    r = await run(c, BOX, () => '100');   // CONTROL: the pid never changes, so the box is the old session's
+    assert.equal(r.body.reached, 'unsure', JSON.stringify(r.body));
+    assert.match(r.body.because, /did not see it reach its prompt within 5 seconds/);
+  } finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS; else process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = was; }
+});

@@ -117,5 +117,7 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
 
 - `node --test engine/switchsettle-9948.test.js`: all pass, with controls: reverting chat.js reds the two refusal tests;
   turning the generic rule off reds six.
+- `server.switch-model-5429.test.js` drives the provider route end to end with the pane's pid and capture injected:
+  'dialog', 'prompt', and (control) a pid that never changes reads 'unsure'.
 - Switch, page and chat suites: lastworked-5959, server.switch-*, cli.agent-model-8666, web.change-dialog,
   engine/status*, engine/chat*, engine/trust*: green, except load-timing tests that pass alone (load average 52).
