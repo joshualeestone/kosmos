@@ -934,6 +934,11 @@ function setStartAtSignIn(on, opts) {
   if (typeof on !== 'boolean') return { ok: false, because: 'we were not told whether to turn it on or off' };
   const platform = o.platform || process.platform;
   if (platform !== 'win32') return { ok: false, because: 'only Kosmos on Windows starts from a sign-in task' };
+  /* kosmos#9985 review 2: a board whose anchor is not the account's own turns the person's startup job neither on nor off
+     (Settings' switch). An uninstall is the person's act on the install that asked for it, with that install's folders,
+     and is left to the uninstaller. */
+  const notOwn = notOwnAnchorRefusal(o, 'the job that starts the board at logon');
+  if (notOwn) return { ok: false, refused: 'not-own-anchor', because: notOwn.because };
   const live = typeof o.liveExecutionAllowed === 'function' ? o.liveExecutionAllowed() : liveExec.liveExecutionAllowed();
   if (!runFn && !live) return { ok: false, because: 'this Kosmos is not allowed to change Task Scheduler, so nothing was changed' };
   /* #7498 review 3: the watchdog gets what is left of two schtasks timeouts from the start of this request (as
@@ -1163,7 +1168,7 @@ function withWatchdog(o, task) {
    would never register the logon task; it says so at boot. `o.accountHome` is the test seam for the account's home.
    Returns null when the board may register. */
 function sameAnchor(a, b) {
-  const norm = (d) => { let x = path.win32.normalize(String(d)); try { x = fs.realpathSync.native(x); } catch { /* not on disk: as written */ } return path.win32.normalize(x).replace(/\+$/, '').toLowerCase(); };
+  const norm = (d) => { let x = path.win32.normalize(String(d)); try { x = fs.realpathSync.native(x); } catch { /* not on disk: as written */ } return path.win32.normalize(x).replace(/[\\/]+$/, '').toLowerCase(); };
   return norm(a) === norm(b);
 }
 function accountAnchorDir(o) {
