@@ -421,6 +421,8 @@ function pruneAttempts(attempts, now, opts) {
  *     scrape trigger, the ONLY class-1 trigger (#4169). Absent -> nothing is handled.
  *   - log(record): optional, called once per NON-none agent with {name, session, act, handled, because, arm, prompt}
  *     (#4169: `arm` is which trigger fired, 'trust-dialog' today; `prompt` is the screen line or report behind it).
+ *   - confirm(sessionName): optional (kosmos#9486), the agent's card read afresh, or null. With it, a restart or an
+ *     escalation stands only if the plan says the same on that card, and the log reads arm/prompt from it.
  * @returns {{results: Array, attempts: Map}}
  */
 function sweepOnce(o) {
@@ -432,6 +434,19 @@ function sweepOnce(o) {
   const deps = { trustAgentFolder: o && o.trustAgentFolder, restart: o && o.restart, RESTARTED: o && o.RESTARTED };
   const log = (o && typeof o.log === 'function') ? o.log : null;
   const heldByMove = o && o.heldByMove;   // #6173: remove.heldByMove
+  /* kosmos#9486: the plan may come from a reading up to 20 s old. When the caller can read an agent afresh
+     (`confirm(session)` -> its card now, or null), a restart or an escalation is made only if the plan says the same on
+     that card: a restart throws the agent's context away, and an escalation is a red line a person reads. Null when
+     there is no confirm (the plan stands) is told apart from a confirm that could not read (no fresh plan). */
+  const hasConfirm = Boolean(o && typeof o.confirm === 'function');
+  const planAgain = (session) => {
+    try {
+      const live = o.confirm(session);
+      if (!live) return null;
+      const standing = standingFromAgent(live, isTrustDialogEvidence);
+      return { ...planClass1Handle(standing, book.get(session) || [], now, opts), standing };
+    } catch { return null; }
+  };
   const results = [];
   for (const agent of roster) {
     const session = agent && agent.sessionName;   // the KEY the executor + loop-guard use
@@ -441,6 +456,14 @@ function sweepOnce(o) {
     let standing = null;
     try { standing = standingFromAgent(agent, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); }
     catch (err) { results.push({ session, name: display, act: 'none', because: 'plan threw: ' + String((err && err.message) || err) }); continue; }
+    if (plan.act === 'escalate' && hasConfirm) {
+      const again = planAgain(session);
+      if (!again || again.act !== 'escalate') {
+        results.push({ session, name: display, act: 'wait', because: 'no longer stuck on the folder-trust dialog when read again' });
+        continue;
+      }
+      standing = again.standing;   // the log reads the card that confirmed it
+    }
     if (plan.act !== 'trust-and-restart') {
       results.push({ session, name: display, act: plan.act, because: plan.because });
       // escalate is logged too: it is the "a person should look" divergence signal.
@@ -453,6 +476,15 @@ function sweepOnce(o) {
     if (typeof heldByMove === 'function' && heldByMove(session)) {
       results.push({ session, name: display, act: 'wait', because: 'an account move will restart it' });
       continue;
+    }
+    /* kosmos#9486: no attempt is counted when the plan does not hold on the fresh card (see planAgain above). */
+    if (hasConfirm) {
+      const again = planAgain(session);
+      if (!again || again.act !== 'trust-and-restart') {
+        results.push({ session, name: display, act: 'wait', because: 'no longer on the folder-trust dialog when read again just before acting' });
+        continue;
+      }
+      standing = again.standing;   // the log reads the card that confirmed it
     }
     // Record the attempt regardless of the outcome: a restart that throws or refuses still
     // counts toward the loop-guard, so a persistently-stuck agent escalates instead of being

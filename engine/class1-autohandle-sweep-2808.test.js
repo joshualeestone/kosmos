@@ -289,3 +289,82 @@ test('#6173 review 2: an agent an account move holds is left to the move: no tru
     assert.ok(d.calls.some((c) => c[0] === 'restart' && c[1] === b.keyOf.notmoved), 'the control: an agent no move holds is still handled');
   } finally { b.restore(); }
 });
+
+/* kosmos#9486: the plan may come from a reading up to 20 s old, so with `confirm` the sweep acts only if the plan holds
+   on the agent's card read again, and counts no attempt when it does not. */
+test('kosmos#9486: confirm -- acted on only while the fresh card still shows the trust dialog; otherwise wait, no attempt', () => {
+  const b = installBoard([{ name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const k = b.keyOf.trustdlg;
+    const card = b.agents.find((c) => c.sessionName === k);
+    const answered = { ...card, state: 'idle', stateEvidence: null };   // the dialog answered since the reading
+    for (const [live, why] of [[answered, 'answered'], [null, 'gone']]) {
+      const d = fakeDeps();
+      const book = new Map();
+      let asked = 0;
+      const { results } = class1.sweepOnce({ roster: b.agents, attempts: book, now: 1e6, confirm: () => { asked += 1; return live; }, ...d });
+      assert.equal(asked, 1, why);
+      assert.deepEqual(d.calls, [], why + ': it acted on the old reading');
+      assert.equal(results.find((r) => r.session === k).act, 'wait', why);
+      assert.equal((book.get(k) || []).length, 0, why + ': an attempt was counted');
+    }
+    /* CONTROL: still on the dialog when read again -> acted on, as before. */
+    const d = fakeDeps();
+    const { results } = class1.sweepOnce({ roster: b.agents, attempts: new Map(), now: 1e6, confirm: () => card, ...d });
+    assert.equal(results.find((r) => r.session === k).act, 'trust-and-restart');
+    assert.deepEqual(d.calls.map((c) => c[0]), ['trust', 'restart']);
+    /* A confirm that throws is no fresh card: wait. */
+    const t = fakeDeps();
+    const thrown = class1.sweepOnce({ roster: b.agents, attempts: new Map(), now: 1e6, confirm: () => { throw new Error('tmux'); }, ...t });
+    assert.equal(thrown.results.find((r) => r.session === k).act, 'wait');
+    assert.deepEqual(t.calls, []);
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486: confirm is asked only for an agent planned for a restart or an escalation', () => {
+  const b = installBoard([
+    { name: 'busy', paneState: 'working', report: { state: 'working', because: 'building', auto: true } },
+    { name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+  ]);
+  try {
+    const asked = [];
+    class1.sweepOnce({ roster: b.agents, attempts: new Map(), now: 1e6, confirm: (s) => { asked.push(s); return null; }, ...fakeDeps() });
+    assert.deepEqual(asked, [b.keyOf.trustdlg], 'confirm was asked for the wrong agents');
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486: the board\'s class-1 timer keeps its gates first, plans on the shared reading, and passes confirm', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf('const class1Sweep = setInterval(async () => {');
+  assert.ok(at > 0);
+  const body = src.slice(at, src.indexOf('finally { class1Busy = false; }', at));
+  const gate = body.indexOf('if (!liveExecution.liveExecutionAllowed()) return;');
+  const wait = body.indexOf('const roster = await sweepRosterWait();');
+  assert.ok(gate > 0 && wait > gate, 'the live-execution gate no longer comes before the reading');
+  assert.equal(/safeRoster\(\)/.test(body.slice(0, body.indexOf('confirm:'))), false, 'a blocking read before the plan');
+  /* Review 2: the gate and the brake are asked again AFTER the wait, before anything can act. */
+  const after = body.slice(wait, body.indexOf('class1autohandle.sweepOnce('));
+  assert.match(after, /if \(!liveExecution\.liveExecutionAllowed\(\)\) return;/, 'the live-execution gate is not re-asked after the wait');
+  assert.match(after, /if \(process\.env\.AGENT_WORKFORCE_CLASS1_AUTOHANDLE_OFF === '1'\) return;/, 'the brake is not re-asked after the wait');
+  assert.match(body, /class1autohandle\.sweepOnce\(\{\s*roster,\s*confirm:/);
+});
+
+test('kosmos#9486: confirm -- an escalation is logged only while the fresh card still shows the dialog', () => {
+  const b = installBoard([{ name: 'trustdlg', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const k = b.keyOf.trustdlg;
+    const card = b.agents.find((c) => c.sessionName === k);
+    const spent = () => new Map([[k, [1e6 - 1000, 1e6 - 2000, 1e6 - 3000, 1e6 - 4000, 1e6 - 5000]]]);   // past the loop-guard
+    const logged = [];
+    const plain = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act), ...fakeDeps() });
+    assert.equal(plain.results[0].act, 'escalate', 'CONTROL: these attempts escalate without confirm');
+    logged.length = 0;
+    const answered = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act),
+      confirm: () => ({ ...card, state: 'idle', stateEvidence: null }), ...fakeDeps() });
+    assert.equal(answered.results[0].act, 'wait');
+    assert.deepEqual(logged, [], 'an answered dialog was logged as escalated');
+    const still = class1.sweepOnce({ roster: b.agents, attempts: spent(), now: 1e6, log: (r) => logged.push(r.act), confirm: () => card, ...fakeDeps() });
+    assert.equal(still.results[0].act, 'escalate');
+    assert.deepEqual(logged, ['escalate']);
+  } finally { b.restore(); }
+});
