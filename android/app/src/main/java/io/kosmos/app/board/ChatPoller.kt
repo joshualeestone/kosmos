@@ -33,7 +33,6 @@ class ChatPoller(
         /** The Mac's session ended: the chat stops reading, and its host hands back to the board page (which signs in
          *  again), as the Agents list does with an ended session (Agents.afterRead's `ended`). */
         val signedOut: Boolean = false,
-        val lastHeard: Long? = null,
         /** The last read the Mac answered (ChatView's lastRead): what "Last checked" says, never a failed attempt. */
         val lastChecked: Long? = null,
         val pending: List<Chat.Pending> = emptyList(),
@@ -56,17 +55,30 @@ class ChatPoller(
     private var readsStarted = 0
     private var readApplied = 0
 
-    /** Reads until cancelled (the chat closed, the app in the background) or the session ends. */
+    /** The chat is on screen: [run] is reading for it. Only then is anything marked seen, since /seen from a screen
+     *  also acks the needs-you pushes and emails (a Try again finishing after the chat closed marks nothing). */
+    private var showing = false
+    /** Marked seen once in this opening, after the first read the Mac answered (not before: nothing was shown yet). */
+    private var seenThisOpening = false
+
+    /** Reads until cancelled (the chat closed, the app in the background) or the session ends. A second run on the same
+     *  poller while one is going (two hosts composed at once) returns at once: one loop, one set of requests. */
     suspend fun run() {
-        _state.value = _state.value.copy(signedOut = false)
-        seen()
-        while (coroutineContext.isActive) {
-            val firstPage = readOnce()
-            if (_state.value.signedOut) break
-            // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810). Only
-            // then: a whole-window read that fails waits like any other, never a tight loop.
-            if (firstPage) continue
-            sleep(Chat.pollEveryMs)
+        if (showing) return
+        showing = true
+        seenThisOpening = false
+        try {
+            _state.value = _state.value.copy(signedOut = false)
+            while (coroutineContext.isActive) {
+                val firstPage = readOnce()
+                if (_state.value.signedOut) break
+                // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
+                // Only then: a whole-window read that fails waits like any other, never a tight loop.
+                if (firstPage) continue
+                sleep(Chat.pollEveryMs)
+            }
+        } finally {
+            showing = false
         }
     }
 
@@ -92,12 +104,16 @@ class ChatPoller(
         val shownNewest = s.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
         val hadThread = s.thread != null
         apply(read, wholeWindow = tail == null)
-        // An agent row newer than the newest shown before, wherever it falls in this read (a Kosmos line or the person's
-        // own send can land after it). Older rows a whole window brings under a first page are not new.
-        if (read is Chat.ThreadRead.Got && hadThread) {
-            val rows = read.thread.rows
-            val from = shownNewest?.let { at -> rows.indexOfLast { it.atRaw == at } } ?: -1
-            if (rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
+        // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
+        // than the newest shown before, wherever it falls in the read (a Kosmos line or the person's own send can land
+        // after it). Older rows a whole window brings under a first page are not new.
+        if (showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
+            if (!seenThisOpening) { seenThisOpening = true; seen() }
+            else if (read is Chat.ThreadRead.Got && hadThread) {
+                val rows = read.thread.rows
+                val from = shownNewest?.let { at -> rows.indexOfLast { it.atRaw == at } } ?: -1
+                if (rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
+            }
         }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
     }
@@ -110,13 +126,13 @@ class ChatPoller(
                 // A first page that already holds the whole conversation counts as the whole window: no second read.
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
                 failures = 0, refused = null,
-                lastHeard = t, lastChecked = t, pending = Chat.settled(s.pending, read.thread),
+                lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             )
             // A 304 says what is shown is current, so a refusal shown over it is over too.
-            Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastHeard = t, lastChecked = t)
+            Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastChecked = t)
             // As the iPhone's ChatView.read: with no whole window yet, the reason is shown on its own, not over a first page.
             is Chat.ThreadRead.Refused -> s.copy(
-                refused = read.why, failures = 0, lastHeard = t, lastChecked = t,
+                refused = read.why, failures = 0, lastChecked = t,
                 thread = if (s.fullRead) s.thread else null, etag = if (s.fullRead) s.etag else null,
             )
             Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
@@ -230,7 +246,9 @@ class ChatPoller(
             return
         }
         val s = _state.value
-        val line = Chat.failedLine(row, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
+        // The row as the latest read shows it (a read may have landed while the session was read): placed by now, no retry.
+        val now = s.thread?.rows?.firstOrNull { it.atRaw == at } ?: row
+        val line = Chat.failedLine(now, s.thread?.let { Chat.newestMineAt(it.rows) }, flying = at in s.flying) ?: return
         if (!line.canRetry) return
         _state.value = s.copy(flying = s.flying + at, note = null)
         // The row stays flying through the read after, so no moment shows its old "try again" between the answer and the

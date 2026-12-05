@@ -92,7 +92,7 @@ class ChatPalette(val dark: Boolean) {
 }
 
 @Composable
-fun chatPalette() = ChatPalette(isSystemInDarkTheme())
+fun chatPalette(): ChatPalette { val dark = isSystemInDarkTheme(); return remember(dark) { ChatPalette(dark) } }
 
 /**
  * kosmos#8046 slice 3: one agent's conversation, ported from ios/Kosmos/ChatView.swift (origin/main): bubbles (the
@@ -155,7 +155,8 @@ fun ChatScreen(
                         if (state.loading || state.signedOut) Loading(p)   // signed out: the host is handing back
                         else Failure(state.refused ?: Chat.unreachableTitle(macName), p, onOpenBoard)
                     }
-                    val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
+                    // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
+                    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
                     // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted.
                     for (pending in state.pending) key(pending.id) {
                         SentRow(pending, name, p, ::time, maxWidth, agentRunning, pending.id in state.retrying,

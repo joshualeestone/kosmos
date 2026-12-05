@@ -45,11 +45,13 @@ class ChatPollerTest {
     private fun ChatPoller.runToEnd() = runBlocking { try { run() } catch (_: Stop) {} }
 
     @Test fun firstPageThenWholeWindowAtOnceThenTheTag() {
-        val m = Mac(seen, thread("a", etag = "e1", older = 1), thread("a", "b", etag = "e2"), BoardReply(304, null))
+        val m = Mac(thread("a", etag = "e1", older = 1), seen, thread("a", "b", etag = "e2"), BoardReply(304, null))
         val sleeps = mutableListOf<Long>()
         val p = poller(m, sleeps)
         p.runToEnd()
-        assertEquals("dana/seen", m.asked[0].url.substringAfter("/api/agent/"))
+        // Seen once, after the first read the Mac answered, not before anything was shown.
+        assertEquals("dana/seen", m.asked[1].url.substringAfter("/api/agent/"))
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
         assertEquals(listOf("dana/thread?tail=30|", "dana/thread|", "dana/thread|e2"), m.reads())
         // No wait between the first page and the whole window; one between each later read.
         assertEquals(listOf(5_000L, 5_000L), sleeps)
@@ -58,7 +60,7 @@ class ChatPollerTest {
     }
 
     @Test fun aFirstPageHoldingEverythingIsTheWholeWindow() {
-        val m = Mac(seen, thread("a", etag = "e1"), BoardReply(304, null))
+        val m = Mac(thread("a", etag = "e1"), seen, BoardReply(304, null))
         val sleeps = mutableListOf<Long>()
         val p = poller(m, sleeps)
         p.runToEnd()
@@ -68,7 +70,7 @@ class ChatPollerTest {
     }
 
     @Test fun aFailedWholeWindowReadWaitsRatherThanLooping() {
-        val m = Mac(seen, thread("a", older = 1), BoardReply(0, null), BoardReply(0, null))
+        val m = Mac(thread("a", older = 1), seen, BoardReply(0, null), BoardReply(0, null))
         val sleeps = mutableListOf<Long>()
         poller(m, sleeps).runToEnd()
         assertEquals(listOf("dana/thread?tail=30|", "dana/thread|", "dana/thread|"), m.reads())
@@ -76,16 +78,18 @@ class ChatPollerTest {
     }
 
     @Test fun threeMissedReadsIsNotAnswering() {
-        val m = Mac(seen, BoardReply(0, null), BoardReply(503, null), BoardReply(0, null))
+        val m = Mac(BoardReply(0, null), BoardReply(503, null), BoardReply(0, null))
         val p = poller(m)
         p.runToEnd()
+        // Nothing was shown, so nothing was marked seen (a seen also acks the needs-you emails).
+        assertTrue(m.asked.none { it.url.endsWith("/seen") })
         assertEquals(3, p.state.value.failures)
         assertTrue(p.state.value.notAnswering)
         assertFalse(p.state.value.loading)
     }
 
     @Test fun anEndedSessionStopsReading() {
-        val m = Mac(seen, BoardReply(200, null, contentType = "text/html"), thread("never read"))
+        val m = Mac(BoardReply(200, null, contentType = "text/html"), thread("never read"))
         val p = poller(m)
         p.runToEnd()
         assertTrue(p.state.value.signedOut)
@@ -148,7 +152,7 @@ class ChatPollerTest {
     }
 
     @Test fun anEndedSessionIsNotNotAnswering() {
-        val m = Mac(seen, BoardReply(401, null))
+        val m = Mac(BoardReply(401, null))
         val p = poller(m)
         p.runToEnd()
         assertTrue(p.state.value.signedOut)
@@ -181,8 +185,8 @@ class ChatPollerTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         var waitOnce = false
         // Try again's own read afterwards gets no answer, so it cannot put back what a lost write took away.
-        // `seen` answers the mark-seen that follows the read bringing Dana's new message.
-        val m = Mac(first, later, seen, BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json), BoardReply(0, null))
+        // Read outside a run (no chat showing), so nothing is marked seen.
+        val m = Mac(first, later, BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")), contentType = json), BoardReply(0, null))
         val p = ChatPoller(mac, "dana", m.net, { if (waitOnce) { waitOnce = false; gate.await() }; "tok" })
         p.readOnce()
         val row = p.state.value.thread!!.rows.single()
@@ -292,12 +296,11 @@ class ChatPollerTest {
     @Test fun aNewReplyFromTheAgentIsMarkedSeenWhileOpen() = runBlocking {
         val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
             mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"))), contentType = json)
-        val m = Mac(thread("hi"), thread("hi"), reply, seen)
+        // The opening's seen after the first read; none for a read with nothing new; one for Dana's new reply.
+        val m = Mac(thread("hi"), seen, thread("hi"), reply, seen)
         val p = poller(m)
-        p.readOnce(); p.readOnce()
-        assertTrue(m.asked.none { it.url.endsWith("/seen") })   // nothing new from the agent
-        p.readOnce()
-        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+        p.runToEnd()
+        assertEquals(listOf("thread", "seen", "thread", "thread", "seen"), m.asked.map { it.url.substringAfterLast('/').substringBefore('?') })
     }
 
     @Test fun olderAgentRowsUnderAFirstPageAreNotNewSoNoSecondSeen() = runBlocking {
@@ -307,21 +310,42 @@ class ChatPollerTest {
             contentType = json)
         val whole = BoardReply(200, mapOf("messages" to listOf(row("2026-12-05T09:00:00Z", "old reply", true),
             row("2026-12-05T09:30:00Z", "older", false), row("2026-12-05T10:00:05Z", "hi", false))), contentType = json)
-        val m = Mac(first, whole)
+        val m = Mac(first, seen, whole)
         val p = poller(m)
-        p.readOnce(); p.readOnce()
+        p.runToEnd()
         assertEquals(3, p.state.value.thread!!.rows.size)
-        assertEquals(0, m.asked.count { it.url.endsWith("/seen") })
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })   // the opening's one; the older reply is not new
     }
 
     @Test fun aReplyFollowedByAKosmosLineInTheSameReadIsStillMarkedSeen() = runBlocking {
         val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
             mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"),
             mapOf("at" to "2026-12-05T10:00:06Z", "text" to "Dana started", "kind" to "kosmos"))), contentType = json)
-        val m = Mac(thread("hi"), reply, seen)
+        val m = Mac(thread("hi"), seen, reply, seen)
+        val p = poller(m)
+        p.runToEnd()
+        assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun nothingIsMarkedSeenWhenNoChatIsShowing() = runBlocking {
+        // A Try again finishing after the chat closed reads with no run going: a new reply is not marked seen.
+        val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"))), contentType = json)
+        val m = Mac(thread("hi"), reply)
         val p = poller(m)
         p.readOnce(); p.readOnce()
-        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+        assertEquals(0, m.asked.count { it.url.endsWith("/seen") })
+    }
+
+    @Test fun aSecondRunOnTheSamePollerReturnsAtOnce() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+        var calls = 0
+        val p = ChatPoller(mac, "dana", { calls++; gate.await() }, { "tok" })
+        val first = launch { p.run() }
+        kotlinx.coroutines.yield()
+        p.run()                       // returns at once: no second loop
+        assertEquals(1, calls)
+        first.cancel(); first.join()
     }
 
     @Test fun aRefusalBeforeTheWholeWindowShowsTheReasonAlone() = runBlocking {
