@@ -32452,7 +32452,8 @@ function start(port = PORT) {
            invisibly, while the suite's full-card fixture passed. The
            paneRoster-vs-snapshot confusion this file's own docblock
            warns about, one more time. */
-        try { messages.sweepUnanswered(safeRoster()); } catch { /* the line still shows */ }
+        /* kosmos#9486: read only when a nudge is due (most minutes none is), and then fresh at the send. */
+        try { messages.sweepUnanswered(() => safeRoster()); } catch { /* the line still shows */ }
         /* #4588 PR B: room posts held for an Antigravity agent while the shared Google quota was out are told once
            its timers are released (engine/roomhold.js flushReleased), when no idle report arrives to flush them. */
         try {

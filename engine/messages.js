@@ -4253,6 +4253,13 @@ function unanswered(projectId, now) {
  * from the store rather than believed.
  */
 function sweepUnanswered(roster, now) {
+  /* kosmos#9486: `roster` may be a function, read at most once and only when a nudge is due. Most minutes nothing is,
+     and the board's snapshot then is never taken; when one is, the roster is read fresh at the send. */
+  let rosterRead;
+  const rosterNow = () => {
+    if (rosterRead === undefined) { try { rosterRead = typeof roster === 'function' ? roster() : roster; } catch { rosterRead = null; } }
+    return rosterRead;
+  };
   /* ⚠️ Check-then-act against a snapshot, single-writer by assumption:
      two processes sharing one data dir could both read no-nudge-row and
      both type the line. One board per data dir is the product's shape
@@ -4305,11 +4312,11 @@ function sweepUnanswered(roster, now) {
            at-most-once on our own bad input would silence the pair
            forever with zero keystrokes ever typed. Skipped without a
            row, so a later sweep with a full roster still fires. */
-        const card = (roster || []).find((c) => c && c.sessionName === name);
+        const card = (rosterNow() || []).find((c) => c && c.sessionName === name);
         if (!card || !card.target) continue;
         const line = '[the room has not seen an answer to ' + postId
           + '; to answer, run: kosmos post --in-reply-to ' + postId + ' ' + projectId + ']';
-        const sent = chat.deliverAutomatic(name, line, roster);
+        const sent = chat.deliverAutomatic(name, line, rosterNow());
         /* #4588 PR B: held (the shared Google quota, #5743/#5754 an answer awaited on its screen, or #5805 a usage limit), nothing typed. No row, so the pair's one nudge is still unspent, and
            unanswered() has only a lower age bound (UNANSWERED_AFTER_MS), so the post is still due after a long pause. */
         if (sent && sent.held === true) continue;
