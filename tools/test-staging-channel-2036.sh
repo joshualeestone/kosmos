@@ -554,6 +554,8 @@ FAILSTUB="$T/stub-render-gate-after.sh"; printf '#!/usr/bin/env bash\n[ -f "%s" 
 out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $FAILSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sbc" 2>&1)"; rc=$?
 [ "$rc" = 1 ] && [ -f "$ALOG" ] && has "$out" "board-renders gate FAILED" && [ ! -f "$Sbc/dist/latest.json" ] && pass "promote: the run's FAIL record refuses" || bad "promote render-auto fail (rc=$rc, out=$out)"
 # An interrupt during the run stops the promote (board-render-auto exits 2 on INT, which must not read as "nothing").
+# bash cannot trap a signal ignored at start: if this arm ever fails with rc=0, check the runner did not start the
+# suite with SIGINT ignored (a background perl wrapper passes that on).
 Sbi="$(make_site)"; bash "$PUBLISH" "$Sbi" >/dev/null 2>&1; rm -f "$ALOG"
 INTSTUB="$T/stub-render-auto-int.sh"; printf '#!/usr/bin/env bash\nkill -INT "$PPID"\nsleep 1\nexit 2\n' > "$INTSTUB"
 out="$(KOSMOS_PROMOTE_RENDER_AUTO_CMD="bash $INTSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbi" 2>&1)"; rc=$?
