@@ -736,6 +736,9 @@ if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
     *"rows ran, so this proved nothing"*)
       echo "the #10049 local-load gate ran short, so it could not judge either way. This is the gate, not a verdict on the product." >&2
       exit 1 ;;
+    *"localload-check: the board did not load its own page"*)
+      echo "the native app refused the board its own page under the local-load rules (#10049). Its own rows are above." >&2
+      exit 1 ;;
     *"localload-check: all good"*)
       [ "$_ll_rc" -eq 0 ] || { echo "the #10049 local-load gate reported all good but exited $_ll_rc. Treat that as the gate being broken." >&2; exit 1; } ;;
     *"localload-check:"*)

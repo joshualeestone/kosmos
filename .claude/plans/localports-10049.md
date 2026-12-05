@@ -24,6 +24,11 @@ changing now; it follows once that has merged.
   too; the delegate's check is a second hold and writes the log line.
 - A new window nobody clicked for (a form the page submits itself to a new window) to another port on this
   computer is no longer handed to the person's browser. This was so on main before this card; review 1 found it.
+- `isPersonsClick`: a link the PAGE "clicks" itself (its own click() or a made-up mouse event) to another port on
+  this computer is not the person's click, in the same window or a new one. The web view calls both a link
+  activation; it reports a button for a real click or key press and none for the page's own (measured here: mouse
+  1, Return key 1, click() 0, made-up event 0). Review 2 found this, on main before this card too. For every
+  other address a link activation counts as before.
 - `AppDelegate.localLoadsAllowedForSelftest`: set only by the download selftest (whose stand-in for "another site"
   is localhost on the board's own port, which this change refuses to load at all) and by the new selftest's control
   arm.
@@ -40,7 +45,10 @@ changing now; it follows once that has merged.
   (about a quarter of a second with none). Rejected: leaving the old ones on meanwhile. Review 1 measured that
   they refuse the new board its own page, 5 times of 5. Also rejected: holding the board's load back until the
   compile ends, which puts a wait and a new failure path in front of every start.
-- Setting the same board again (a reload) compiles nothing.
+- Setting the same board again (a reload) compiles nothing. A compile that failed is tried again at the next set.
+- A page script that calls click() on a local link from inside the person's own click on something else is
+  refused as well: it reports no button. The board page's message links are plain links, which the person
+  clicks directly. Rejected: trusting any link activation, which is what let the page click for the person.
 - A bracketed IPv6 address is refused whatever it is. The board window has no use for one.
 - The board's own address is let through only as plain 127.0.0.1 and its port, which is what the app loads. The
   same port spelled another way is not the board's address and is refused.
@@ -62,9 +70,11 @@ compiles them differently the app logs it and runs without them; it does not bre
 
 ## Proof
 
-- `--kosmos-app-mode-selftest`: 24 new rows (353): which hosts are this computer (6 controls), which loads are
+- `--kosmos-app-mode-selftest`: 28 new rows (357), 4 of them for `isPersonsClick`: which hosts are this computer (6 controls), which loads are
   refused (2 controls), the rules with a board, with none, and with a board address that is not plain 127.0.0.1.
-- `--kosmos-app-localload-selftest`, new, 38 rows, in a real web view with the app's own delegate and two local
+- `--kosmos-app-localload-selftest`, new, 43 rows (the last five: the board loads from a page that is not the
+  board under its rules; a link the page clicks is not handed to the browser, same window and new; a link the
+  person presses is, both ways, as the control). Of them 38 rows, in a real web view with the app's own delegate and two local
   listeners. The first 10 rows are a control with local loads allowed: every load must arrive, and the new window
   must reach the browser hand-off (which the selftest takes over, so nothing opens). Then: the delegate's check
   alone; the rules alone (the delegate's frame check off) put on a page already showing; a page loaded under both;

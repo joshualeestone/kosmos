@@ -55,10 +55,15 @@ test('#10049: a frame inside the page is refused by the delegate too', () => {
 test('#10049: a new window nobody clicked for is not handed to the browser; every rule allows a user@ part', () => {
   const at = SRC.indexOf('createWebViewWith configuration: WKWebViewConfiguration');
   const fn = SRC.slice(at, SRC.indexOf('THE REFUSAL SPEAKS', at));
-  assert.match(fn, /navigationAction\.navigationType != \.linkActivated,\n\s+isOtherLocalLoad\(url, board: badgeOrigin\) \{\n[^\n]*\n\s+return nil/,
-    'a form the page submits to a new window reaches the browser');
+  assert.match(fn, /isOtherLocalLoad\(url, board: badgeOrigin\),\n\s+!isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated, buttonNumber: navigationAction\.buttonNumber, otherLocal: true\) \{\n[^\n]*\n\s+return nil/,
+    'a form the page submits to a new window, or a link it clicks itself, reaches the browser');
+  const nav = SRC.slice(SRC.indexOf('@objc(webView:decidePolicyForNavigationAction:decisionHandler:)'), SRC.indexOf('@objc(webView:decidePolicyForNavigationResponse:decisionHandler:)'));
+  assert.match(nav, /let clicked = isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated, buttonNumber: navigationAction\.buttonNumber,\n\s+otherLocal: !AppDelegate\.localLoadsAllowedForSelftest && isOtherLocalLoad\(url, board: badgeOrigin\)\)\n\s+switch connectLinkDecision\(for: url, clicked: clicked,/,
+    'in the same window, a link the page clicks itself counts as the person\'s click');
+  assert.match(SRC, /func isPersonsClick\(linkActivated: Bool, buttonNumber: Int, otherLocal: Bool\) -> Bool \{\n    linkActivated && \(!otherLocal \|\| buttonNumber != 0\)\n\}/);
+  assert.match(SRC, /self\.localLoadRulesText = nil   \/\/ so the next call/, 'a failed compile is never tried again for the same board');
   assert.ok(fn.indexOf('isOtherLocalLoad(') < fn.indexOf('NSWorkspace.shared.open(url)'), 'the check comes after the browser is opened');
-  assert.equal((SRC.match(/browserOpenForSelftest = /g) || []).length, 1, 'something outside the selftest takes over the browser hand-off');
+  assert.equal((SRC.match(/browserOpenForSelftest = \{/g) || []).length, 1, 'something outside the selftest takes over the browser hand-off');
   assert.equal((SRC.match(/frameCheckOffForSelftest = true/g) || []).length, 1, 'the frame check is turned off somewhere besides the one selftest arm');
   const rules = SRC.slice(SRC.indexOf('func localLoadRules('), SRC.indexOf('/// #6411: PURE', SRC.indexOf('func localLoadRules(')));
   assert.equal((rules.match(/\"action\":\{\"type\":\"block\"\}/g) || []).length, 4);
@@ -69,9 +74,10 @@ test('#10049: the live selftest counts its rows and has its control, and the bun
   const hatch = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
   assert.ok(hatch.length > 1000, 'the --kosmos-app-localload-selftest hatch is gone');
-  assert.match(hatch, /let expected = 38[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
+  assert.match(hatch, /let expected = 43[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
   for (const row of ['CONTROL, local loads allowed: ', 'delegate alone: a frame', 'the rules alone, put on a showing page: ', 'a page loaded under the rules: ', 'with no board of its own, a load to the old board',
-    'a new window nobody clicked for', 'a board set after none loads its own page straight away']) {
+    'a new window nobody clicked for', 'a board set after none loads its own page straight away',
+    'under its rules, the board loads from a page that is not the board', 'a link the PAGE clicks, to another port', 'CONTROL: a link the person presses']) {
     assert.ok(hatch.includes('"' + row), 'the selftest no longer checks: ' + row);
   }
   assert.match(hatch, /d\.webView = web/, 'the hatch does not wire webView as the app does, so no rules would be put on it');
