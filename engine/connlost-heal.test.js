@@ -389,7 +389,7 @@ test('kosmos#9486: the tick asks its gate again after the reading, and passes fr
   assert.equal(freshReads, 1, 'the tick did not pass fresh() to the sweep');
 });
 
-test('kosmos#9486 review 3: a card that could not be read, or was read from a held screen, is no reading', async () => {
+test('kosmos#9486 reviews 3-4: a card that could not be read is no reading; one read from an older screen still counts', async () => {
   const h = harness();
   const rows = lost();
   // The producer's own shapes for those two cards (status.stateReadFields): unknown + 'unreadable', and a held screen.
@@ -400,9 +400,9 @@ test('kosmos#9486 review 3: a card that could not be read, or was read from a he
   const e = h.book.get(rows[0].sessionName);
   assert.equal(e.sweeps, 1, 'an unreadable card reset the run of lost sweeps');
   assert.equal(e.evidence, rows[0].stateEvidence);
-  await sweep(h, held, 46000);                // a held screen: not another lost sweep either
-  assert.equal(h.book.get(rows[0].sessionName).sweeps, 1, 'a held screen counted as a fresh lost sweep');
-  const { results } = await sweep(h, rows, 61000);   // the next real reading: sweep 2, the retry goes out
+  // Review 4: a card read from an older screen still shows the lost connection: it counts (the fresh check guards the send).
+  const { results } = await sweep(h, held, 61000);
+  assert.equal(h.book.get(rows[0].sessionName).nudges.length, 1, 'a card read from an older screen did not count as a lost sweep');
   assert.equal(results[0].act, 'nudge', 'a pane that missed one gather never reached its retry');
   // CONTROL: a real recovered reading still resets it.
   const h2 = harness();

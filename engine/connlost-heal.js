@@ -101,12 +101,14 @@ async function sweepOnce(o) {
     if (!session) continue;
     seen.add(session);
     const display = agent.name || session;
-    /* kosmos#9486 slice 4 review 3: a card whose screen could not be read this time (stateRead 'unreadable', which the
-       shared reading gives a pane that missed its gather) or was read from a held screen (screenRead 'remembered') is
-       NO reading: neither a recovery nor another lost sweep. Its entry is left as it was (and kept, as seen), so a
-       pane that misses every other gather under load still reaches MIN_SWEEPS on the readings that did land. */
-    // Asked with `in`, as status.stateIsRemembered does: most cards carry neither field.
-    if (('stateRead' in agent && agent.stateRead === 'unreadable') || ('screenRead' in agent && agent.screenRead === 'remembered')) continue;
+    /* kosmos#9486 slice 4 review 3: a card whose screen could not be read this time (stateRead 'unreadable', state
+       unknown: the shared reading gives it to a pane that missed its gather) is NO reading: neither a recovery nor
+       another lost sweep. Its entry is left as it was (and kept, as seen), so a pane that misses some gathers under
+       load still reaches MIN_SWEEPS on the readings that did land. Review 4: a card read from a slightly older screen
+       (screenRead 'remembered', common on the shared reading under load) DOES count: it still shows the lost
+       connection and its evidence, and the fresh() check below confirms it on a live read before anything is sent.
+       Asked with `in`, as status.stateIsRemembered does: most cards carry no such field. */
+    if ('stateRead' in agent && agent.stateRead === 'unreadable') continue;
     if (agent.state !== 'connection_lost' || typeof agent.stateEvidence !== 'string' || !agent.stateEvidence) {
       const prev = book.get(session);
       if (!prev) continue;
