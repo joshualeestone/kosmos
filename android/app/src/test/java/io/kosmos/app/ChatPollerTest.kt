@@ -327,6 +327,17 @@ class ChatPollerTest {
         assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
     }
 
+    @Test fun anOldQuestionTheWholeWindowBringsUnderAFirstPageIsNotNew() = runBlocking {
+        val first = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:05Z", "text" to "hi")),
+            "olderCount" to 1), contentType = json)
+        val whole = BoardReply(200, mapOf("messages" to listOf(
+            mapOf("at" to "2026-12-05T09:00:00Z", "text" to "Run the migration?", "from" to "dana", "kind" to "question"),
+            mapOf("at" to "2026-12-05T10:00:05Z", "text" to "hi"))), contentType = json)
+        val m = Mac(first, seen, whole)
+        poller(m).runToEnd()
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })   // the opening's one only
+    }
+
     @Test fun anUndatedQuestionArrivingWhileOpenIsMarkedSeen() = runBlocking {
         // A live question read off the agent's screen has no `at`: it is still a needs-you to acknowledge.
         val asked = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),

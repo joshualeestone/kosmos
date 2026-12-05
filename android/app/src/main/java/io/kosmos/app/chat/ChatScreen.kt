@@ -4,6 +4,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -159,10 +161,13 @@ fun ChatScreen(
                     }
                     // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
-                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted.
-                    for (pending in state.pending) key(pending.id) {
-                        SentRow(pending, name, p, time, maxWidth, agentRunning, pending.id in state.retrying,
-                            onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted; scrolls, so
+                    // several failed sends on a small screen all stay in reach.
+                    Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp).verticalScroll(rememberScrollState())) {
+                        for (pending in state.pending) key(pending.id) {
+                            SentRow(pending, name, p, time, maxWidth, agentRunning, pending.id in state.retrying,
+                                onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                        }
                     }
                 }
             }

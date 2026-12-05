@@ -112,23 +112,28 @@ class ChatPoller(
         // Try again's failed read could drop the read that would have settled its message, and it would be sent twice).
         if (read != Chat.ThreadRead.NoAnswer) readApplied = n
         // The state as it is now (an overlapping read may have applied meanwhile), not as this read began.
-        val shownNewest = _state.value.thread?.rows?.lastOrNull { it.atRaw != null }?.atRaw
+        val shownNewest = _state.value.thread?.rows?.let { Chat.newestAt(it) }?.let { Agents.isoDate(it) }
         val hadThread = _state.value.thread != null
         val shownIds = _state.value.thread?.rows?.mapTo(HashSet()) { it.id }.orEmpty()
+        // Whether a whole window had landed before this read: if not, this read may be the whole window arriving under a
+        // first page, and the rows it adds above are older ones, not new.
+        val wasWhole = _state.value.fullRead
         apply(read, wholeWindow = tail == null)
         // Seen only while the chat shows: once, after this opening's first answered read; then again for an agent row newer
-        // than the newest shown before, wherever it falls in the read (a Kosmos line or the person's own send can land
-        // after it). Older rows a whole window brings under a first page are not new.
+        // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
+        // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
+        // first page are not new.
         if (showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
             if (!seenThisOpening) { seenThisOpening = true; seen() }
             else if (read is Chat.ThreadRead.Got && hadThread) {
-                val rows = read.thread.rows
-                val from = shownNewest?.let { at -> rows.indexOfLast { it.atRaw == at } } ?: -1
-                // A question or permission not shown before counts too, dated or not (a live one has no `at`; a reported
-                // one is dated by when it was asked): a needs-you to acknowledge, as the iPhone's markDmSeen (ackDue).
-                val newAsk = rows.any { it.id !in shownIds &&
-                    (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) }
-                if (newAsk || rows.drop(from + 1).any { it.who == Chat.Who.AGENT && it.atRaw != null }) seen()
+                fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)
+                // A question or permission not shown before counts too (a needs-you to acknowledge, as the iPhone's
+                // markDmSeen ackDue): a live one with no `at`, a dated one newer than shown, or any once the whole window
+                // was already in (a reported one is dated by when it was asked, so it can sit above the newest).
+                val newAsk = read.thread.rows.any { it.id !in shownIds &&
+                    (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) &&
+                    (it.atRaw == null || wasWhole || newer(it)) }
+                if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seen()
             }
         }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
