@@ -1384,8 +1384,8 @@ const plusDraftVerify = (want) => async (page) => {
 };
 
 const SCREENS = [
-  { name: 'plus-draft', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => plusDraftAt(page, '/'), verify: plusDraftVerify('Kosmos+') },
-  { name: 'plus-enterprise-draft', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => plusDraftAt(page, '/enterprise/'), verify: plusDraftVerify('Enterprise') },
+  { name: 'plus-draft', owner: 'PigeonPete', noServiceWorker: true, fullPage: true, go: async (page) => plusDraftAt(page, '/'), verify: plusDraftVerify('Your computer decides who gets in') },
+  { name: 'plus-enterprise-draft', owner: 'PigeonPete', noServiceWorker: true, fullPage: true, go: async (page) => plusDraftAt(page, '/enterprise/'), verify: plusDraftVerify('Enterprise') },
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
   /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
@@ -5067,7 +5067,7 @@ async function run() {
                   err.leak = true;
                   throw err;
                 }
-                await page.screenshot({ path: path.join(out, file), scale: SIZES[sz].scale || args.scale });
+                await page.screenshot({ path: path.join(out, file), scale: SIZES[sz].scale || args.scale, fullPage: !!sc.fullPage });
                 /* The page re-renders on its tick, so the scan above and the shot are two reads:
                    scan again, and a hit painted in between deletes the shot before anything
                    else can pick it up. */
