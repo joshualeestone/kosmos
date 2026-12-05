@@ -33,7 +33,9 @@ test.beforeEach(() => stepup.resetForTests());
 const SID = 'c'.repeat(64);
 const now = () => Math.floor(Date.now() / 1000);
 const VIA = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9' };
-const req = (extra) => ({ method: 'POST', headers: { ...VIA, ...extra } });
+const req = (extra, method = 'POST') => ({ method, headers: { ...VIA, ...extra } });
+// kosmos#10088: the export is a GET (the others in REMOTE_STEP_UP_OUTLIVES are POSTs): each is asked with its own method.
+const methodOf = (route) => (route === '/api/export/download' ? 'GET' : 'POST');
 const CAPS = new Set(['session-headers', 'session-id']);
 const ticket = { [stepup.SESSION_HEADER]: SID };
 async function raisedCookie() {
@@ -65,11 +67,11 @@ test('kosmos#9852: a code typed earlier in the session opens what ends with the 
   assert.equal(remoteStepUpRefusal(held, '/api/connect/start', now(), CAPS), null, 'CONTROL: the hold is still there after ten minutes');
   assert.equal(remoteStepUpRefusal(held, '/api/personal-backup/off', now(), CAPS), null, 'CONTROL: a backup route that hands nothing back');
   for (const route of REMOTE_STEP_UP_OUTLIVES) {
-    assert.equal(remoteStepUpRefusal(held, route, now(), CAPS), REMOTE_STEP_UP_HERE, route + ' handed its answer to a code eleven minutes old');
+    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: old }, methodOf(route)), route, now(), CAPS), REMOTE_STEP_UP_HERE, route + ' handed its answer to a code eleven minutes old');
   }
   const fresh = await raisedCookie();   // typed again, as the page asks
   for (const route of REMOTE_STEP_UP_OUTLIVES) {
-    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: fresh }), route, now(), CAPS), null, route + ' still refused a code just typed');
+    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: fresh }, methodOf(route)), route, now(), CAPS), null, route + ' still refused a code just typed');
   }
 });
 
