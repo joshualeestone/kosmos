@@ -574,3 +574,13 @@ test('#9486 slice 3: the room read and POST /api/react find their caller from a 
   const afterRead = route.slice(route.indexOf('await safeRosterUnheld'));
   assert.equal((afterRead.match(/\bawait\b/g) || []).length, 1, 'something awaits between the read and messages.react, so claims could reorder');
 });
+
+test('#9486 slice 4: the runner restart sweep takes the shared reading, and a fresh read off the thread for its last check', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf("require('./engine/runnerrestart').makeTick({");
+  assert.ok(at > 0, 'the runner restart sweep is not where this test looks');
+  const block = src.slice(at, src.indexOf('});', at));
+  assert.match(block, /roster: \(\) => sweepRosterWait\(\),/, 'the runner restart sweep does not await the shared reading');
+  assert.match(block, /fresh: \(\) => safeRosterUnheld\(\{ after: true \}\),/, 'the last check before a restart is not a fresh read off the thread');
+  assert.doesNotMatch(block, /safeRoster\(\)/, 'the runner restart sweep still makes a blocking roster read');
+});

@@ -32535,7 +32535,8 @@ function start(port = PORT) {
           require('node:child_process').execFile(cmd, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024 },
             (err, out) => resolve(err ? null : String(out || '')));
         }),
-        roster: () => safeRoster(),
+        roster: () => sweepRosterWait(),   // kosmos#9486 slice 4: the sweeps' shared reading, awaited, never a blocking read
+        fresh: () => safeRosterUnheld({ after: true }),   // kosmos#9486 slice 4: the just-before check reads NOW, off the thread
         isIdle: (c) => require('./engine/agentnudge').nudgeableCard(c),
         // kosmos#9374: the agent's job model, to tell an agent its older Codex refuses from one it serves.
         modelOf: (session) => create.plannedModelOf(session),
