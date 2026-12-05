@@ -179,3 +179,17 @@ test('#10088: one download at a time, and the place is given back when a downloa
   }
   assert.equal((await get('/api/export/download', { 'sec-fetch-site': 'same-origin' })).status, 200, 'the place came back after a failed run');
 });
+
+test('#10088: through the board, a remote request for the download or its look meets the remote sign-in gate', async () => {
+  // The gate's answer to an age needs this computer's Kosmos+ connector, which a test board has not got; the age itself is
+  // the test above. This one proves the routes reach the gate, for the click and for the look, as GETs.
+  const t = Math.floor(Date.now() / 1000);
+  const remote = { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 3 * 86400), 'x-kosmos-session-second': '1' };
+  for (const p of ['/api/export/download', '/api/export/download?check=1']) {
+    const r = await get(p, remote);
+    assert.ok(![200, 204].includes(r.status), p + ' let a remote request through: ' + r.status);
+    assert.match(r.body.toString(), /"code":"remote_step_up/, p + ' was refused, but not by the remote sign-in gate: ' + r.body.toString());
+    assert.ok(!r.body.includes(Buffer.from('three beds')), p + ' gave a remote request the work');
+  }
+  assert.equal((await get('/api/export/summary', remote)).status, 200, 'CONTROL: the same remote request is answered on the ungated summary');
+});

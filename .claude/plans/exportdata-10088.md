@@ -51,3 +51,10 @@ Kosmos. Weakest premise: a person downloading over a long remote session is aske
   between the page's look and the click) shows it as a page. The button PR looks first (?check=1 meets the same gate).
 - A click walks the folders again after the look's summary (no listing is kept between requests): measured 586 ms for
   14,006 files, so about 21 s at the walk's 500,000-file cap, inside the tunnel's 120 s for a response head.
+- The response head goes once the walk has found the zip can be made (writeExport's `started`), not at the first stored
+  file: a long run of skipped files at the start would otherwise hold the head past the tunnel's 120 s (review 7).
+- A worker that never says it is ready counts as one that cannot start, and its files are scanned here at once; only a
+  worker that said ready and then goes quiet fails closed (review 7).
+- Each file sent off-thread is still read, CRC'd and copied to the worker on the board's thread: measured for a 64 MB
+  file (the largest that goes in) at 8 to 12 ms read, 2 to 13 ms CRC, 60 to 97 ms copy, three runs on this Mac, so
+  about a tenth of a second at worst, between yields.
