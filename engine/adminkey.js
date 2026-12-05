@@ -53,10 +53,10 @@ const SAY = {
   asideFailed: 'The admin key could not be set aside. Nothing was deleted. Try again.',
   aside: 'The admin key is set aside. You can make a new one.',
   // Slice 3 (round 8 of slice 2): a build with no kosmos-se cannot make a key, so its lines promise no new one.
-  asideNoMake: 'The admin key is set aside. This Kosmos cannot make a new one until it is updated.',
-  otherOrgNoMake: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make a new one until it is updated.',
-  unreadableNoMake: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make a new one until it is updated.',
-  keyGoneNoMake: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. This Kosmos cannot make a new one until it is updated.',
+  asideNoMake: 'The admin key is set aside. This Kosmos cannot make admin keys.',
+  otherOrgNoMake: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
+  unreadableNoMake: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
+  keyGoneNoMake: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. This Kosmos cannot make admin keys.',
 };
 
 /* Slice 3: the same stuck-state line, said without the promise of a new key when this build cannot make one. Only the

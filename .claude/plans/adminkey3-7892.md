@@ -6,11 +6,11 @@ make a new one." are untrue on a build with no kosmos-se helper.
 
 ## Decision
 Soften, not refuse: adminkey.withoutMake(line, canMake) swaps the four promising lines for versions that say "This
-Kosmos cannot make a new one until it is updated." The route decides stuck/asideable from the plain lines and wraps
+Kosmos cannot make admin keys." The route decides stuck/asideable from the plain lines and wraps
 only what it sends. Refusing a set-aside was rejected: clearing a damaged or foreign key is still worth doing.
 
 ## Weakest premise
-"until it is updated" assumes the cause is an old build; a helper that is present but not runnable reads the same.
+That a person who sets a key aside on such a build reads the line before the next read hides the box (round 2).
 
 ## Review rounds
 
@@ -21,3 +21,13 @@ only what it sends. Refusing a set-aside was rejected: clearing a damaged or for
   the checkout). A source pin requires three withoutMake sends, one helperPath() call, and no plain SAY send.
 - NIT (accepted): the route reads the helper once (canMake), so the offer and the lines cannot disagree.
 - NIT (accepted): a route test for a pressed Make with another company's key or a damaged record.
+
+### Round 2 (Opus, blind, whole branch): no BLOCKER; two WARNINGs, two NITs
+- WARNING (accepted): nothing checked the route on a build WITH a helper. A route test stubs enrolsign.helperPath and
+  gets the plain lines, with a no-helper control; a mutant hard-coding `false` on the GET turns it red.
+- WARNING (declined, residual for the next slice): after a set-aside the page reads again, gets no offer and no error,
+  and hides the box, so the no-make line goes with it. That is slice 2's page behaviour (review 4: once a read lands
+  the state decides); keeping a press's line past a read is page work of its own.
+- NIT (accepted): "until it is updated" is untrue where an update never adds kosmos-se (Linux, Windows, a checkout).
+  Now "This Kosmos cannot make admin keys."
+- NIT (declined): the premise test fails loudly on a checkout with a hand-built bin/kosmos-se, never falsely passes.
