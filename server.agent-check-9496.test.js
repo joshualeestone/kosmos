@@ -236,6 +236,42 @@ test('#9496 the Windows CLI does the same', async () => {
   assert.match(no.out, /No answer within 10 s:/);
 });
 
+// kosmos#9496, staged on a real board 2026-12-05: five healthy Codex agents all read "No answer", 0 of 5, exit 1, because a
+// Codex agent writes no end-of-turn report and so has no report history. Here nobody has one (the folder is moved away
+// for the test): both CLIs say they cannot tell, under that heading, and exit 4, never "No answer" and never 0.
+test('#9496 agents with no report history are "Cannot tell", exit 4, on both CLIs', async () => {
+  const dir = path.join(require('./engine/store').ROOT, 'selfreports');
+  const away = dir + '.away';
+  assert.ok(fs.existsSync(dir), 'the control: these agents had a report history');
+  fs.renameSync(dir, away);
+  try {
+    const wincli = require('./tools/windows/kosmos-cli.js');
+    const out = [];
+    const h = { resolveUrl: () => base, readBoardToken: () => null,
+      agentToken: (e) => (/^[0-9a-f]+$/.test(e.KOSMOS_AGENT_TOKEN || '') ? e.KOSMOS_AGENT_TOKEN : null) };
+    answercheck.resetForTests();
+    const code = await wincli.main(['agent', 'check', '--wait', '10'], { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: h, url: base,
+      sleep: () => new Promise((r) => setTimeout(r, 50)), out: (x) => out.push(x), err: (x) => out.push(x) });
+    const said = out.join('\n');
+    assert.equal(code, 4, said);
+    assert.match(said, /Cannot tell \(nothing Kosmos has says whether these answered\):\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+(?:kai|mara)  there is no report history for (?:kai|mara)\s+0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
+    assert.doesNotMatch(said, /No answer/);
+    if (process.platform === 'win32') return;
+    const env = { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(server.address().port), TMPDIR: os.tmpdir(),
+      AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: tokens.writer };
+    if (!fs.existsSync(path.join(HOME, 'engine'))) fs.symlinkSync(path.join(__dirname, 'engine'), path.join(HOME, 'engine'));
+    answercheck.resetForTests();
+    const r = await run('bash', [path.join(__dirname, 'install', 'kosmos'), 'agent', 'check', '--wait=10'], { env, timeout: 60000 })
+      .then((x) => ({ code: 0, text: x.stdout + x.stderr }), (e) => ({ code: e.code, text: String(e.stdout) + String(e.stderr) }));
+    assert.equal(r.code, 4, r.text);
+    assert.match(r.text, /Cannot tell \(nothing Kosmos has says whether these answered\):[\s\S]*0 of 2 running agents answered\. Kosmos cannot tell for 2 of them\./);
+    assert.doesNotMatch(r.text, /No answer/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });   // anything written meanwhile; the history from before comes back
+    fs.renameSync(away, dir);
+  }
+});
+
 // Last: it leaves a kept message for kai, which every later send to kai would wait behind.
 test('#9496 a ping is never kept to be typed later', async () => {
   const messages = require('./engine/messages');

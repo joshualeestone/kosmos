@@ -78,6 +78,8 @@ test('only a turn that ended after the message is an answer; only an agent nothi
     assert.match(r.words, words);
     if (secs !== undefined) assert.equal(r.secs, secs);
     assert.equal(ac.view(id, 'writer', () => st).done, kind !== 'waiting', JSON.stringify(st));
+    // kosmos#9496 (the Codex board): only a row Kosmos cannot tell about is marked, so only it leaves "No answer".
+    assert.equal(r.unsure === true, /^cannot tell: /.test(r.words), 'unsure and the words disagree: ' + JSON.stringify(r));
   }
   assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
 });
@@ -140,6 +142,31 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.equal(ac.lines([yes, fast], 60).lines.length, 4);
   assert.deepEqual(ac.lines([{ ...yes, words: 'finished the turn it was in' }], 60).lines[1], '  Mara (mara)  12 s (finished the turn it was in)');
   assert.equal(ac.lines([], 60).code, 1);
+});
+
+// kosmos#9496, staged 2026-12-05: five healthy Codex agents (no end-of-turn report, so no history) all read "No answer",
+// 0 of 5, exit 1. A row Kosmos cannot tell about is neither an answer nor a missing one.
+test('a row Kosmos cannot tell about has its own heading and its own exit, and never hides a missing answer', () => {
+  const yes = { name: 'Mara', session: 'mara', kind: 'answered', secs: 12, words: 'answered' };
+  const no = { name: 'al', session: 'al', kind: 'waiting', words: 'no answer: it has not started a turn' };
+  const dunno = (n) => ({ name: n, session: n.toLowerCase(), kind: 'waiting', unsure: true, words: 'cannot tell: there is no report history for ' + n.toLowerCase() });
+  assert.deepEqual(ac.lines([dunno('Alexa'), dunno('Felix')], 90), { code: 4, lines: [
+    'Cannot tell (nothing Kosmos has says whether these answered):',
+    '  Alexa (alexa)  there is no report history for alexa', '  Felix (felix)  there is no report history for felix',
+    '0 of 2 running agents answered. Kosmos cannot tell for 2 of them.'] });
+  const mixed = ac.lines([yes, dunno('Alexa')], 90);
+  assert.equal(mixed.code, 4, 'one answered and one unknown is not every agent answering');
+  assert.equal(mixed.lines[mixed.lines.length - 1], '1 of 2 running agents answered. Kosmos cannot tell for 1 of them.');
+  assert.ok(!mixed.lines.some((l) => /^No answer/.test(l)), 'a row Kosmos cannot tell about is under No answer');
+  // A missing answer wins: the exit is 1 and it keeps its heading, with the unknown row under its own.
+  const both = ac.lines([yes, no, dunno('Alexa')], 90);
+  assert.equal(both.code, 1);
+  assert.deepEqual(both.lines.slice(2), ['No answer within 90 s:', '  al  no answer: it has not started a turn',
+    'Cannot tell (nothing Kosmos has says whether these answered):', '  Alexa (alexa)  there is no report history for alexa',
+    '1 of 3 running agents answered. Kosmos cannot tell for 1 of them.']);
+  // The mark is read strictly: a row that only says the words, without it, is still a missing answer.
+  assert.equal(ac.lines([{ ...dunno('Alexa'), unsure: undefined }], 90).code, 1);
+  assert.equal(ac.lines([{ ...yes, unsure: true }], 90).code, 0, 'an answered row is never unknown');
 });
 
 test('--wait: a whole number from 10 to 600, 90 when not given', () => {
