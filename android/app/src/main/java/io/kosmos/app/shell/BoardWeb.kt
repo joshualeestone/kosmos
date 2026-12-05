@@ -139,6 +139,8 @@ class BoardTextSizeScript(
     private val documentStart: () -> Boolean = {
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false)
     },
+    /** The page's load progress; passed in because Robolectric's WebView does not keep one (review 11). */
+    private val progress: () -> Int = { webView.progress },
 ) {
     private var handler: ScriptHandler? = null
     private var applied: Double? = null
@@ -177,7 +179,7 @@ class BoardTextSizeScript(
         if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) return
         // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it; the
         // next load's own finish asks again.
-        if (webView.progress < 100) return
+        if (progress() < 100) return
         if (applied == null) applied = factor   // defensive: the WebView's factory arms it before the first load
         val asked = load
         webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }

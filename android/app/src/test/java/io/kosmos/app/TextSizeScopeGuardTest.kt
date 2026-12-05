@@ -25,7 +25,8 @@ class TextSizeScopeGuardTest {
 
     fun unwrapped(files: Map<String, String>): List<String> = files.filter { (_, text) ->
         val code = text.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }.joinToString("\n")
-        opens.containsMatchIn(code) && !code.contains("AppTextSizeScope")
+        // One wrap per window: a file that mentions the wrapper (or defines it) does not pass a second, unwrapped one.
+        opens.findAll(code).count() > Regex("""AppTextSizeScope\s*\{""").findAll(code).count()
     }.keys.sorted()
 
     @Test fun everyWindowOfItsOwnIsWrapped() {
@@ -45,6 +46,8 @@ class TextSizeScopeGuardTest {
         assertEquals(listOf("d.kt"), unwrapped(mapOf("d.kt" to "DatePickerDialog(onDismissRequest = {}) {}")))
         assertEquals(listOf("a.kt"), unwrapped(mapOf("a.kt" to "AlertDialog(onDismissRequest = {}) { Text(\"x\") }")))
         assertEquals(emptyList<String>(), unwrapped(mapOf("b.kt" to "Dialog(onDismissRequest = {}) { AppTextSizeScope { Text(\"x\") } }")))
+        assertEquals("one wrap does not cover two windows", listOf("e.kt"), unwrapped(mapOf("e.kt" to
+            "fun AppTextSizeScope(content: () -> Unit) {}\nPopup() { AppTextSizeScope { } }\nDialog(onDismissRequest = {}) { }")))
         assertEquals("a comment is not a call", emptyList<String>(), unwrapped(mapOf("c.kt" to "// a Popup( here is only words")))
     }
 }

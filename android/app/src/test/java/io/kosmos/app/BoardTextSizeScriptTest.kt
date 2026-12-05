@@ -17,7 +17,8 @@ import org.robolectric.Shadows.shadowOf
 class BoardTextSizeScriptTest {
     private val origin = "https://login.kosmosplus.com"
     private val web = WebView(ApplicationProvider.getApplicationContext())
-    private val script = BoardTextSizeScript(web, origin, documentStart = { false })
+    private var progress = 100
+    private val script = BoardTextSizeScript(web, origin, documentStart = { false }, progress = { progress })
 
     @Test fun eachPageStartGetsItsOriginsZoom() {
         script.started("https://login.kosmosplus.com/?tab=settings", 1.375)
@@ -78,5 +79,43 @@ class BoardTextSizeScriptTest {
         script.apply(1.375)                               // a step while the probe is out
         script.probeAnswered("false", asked)
         assertEquals("the newest factor, not the one at load", 138, web.settings.textZoom)
+    }
+
+    /** Review 11: afterLoad end to end, answered through the WebView's own callback. */
+    @Test fun afterLoadAsksAndAPxAnswerSetsTheZoom() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        script.afterLoad(1.25)
+        assertEquals("the probe was asked", true, shadowOf(web).lastEvaluatedJavascript?.contains("s-sec-text") == true)
+        shadowOf(web).lastEvaluatedJavascriptCallback.onReceiveValue("false")
+        assertEquals(125, web.settings.textZoom)
+    }
+
+    @Test fun anAnswerArrivingAfterTheNextLoadStartedIsDropped() {
+        web.loadUrl("https://login.kosmosplus.com/a")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        script.afterLoad(1.25)
+        val answer = shadowOf(web).lastEvaluatedJavascriptCallback
+        web.loadUrl("https://login.kosmosplus.com/b")
+        script.started(web.url, 1.25)
+        answer.onReceiveValue("false")
+        assertEquals("page a's answer does not move page b's zoom", 100, web.settings.textZoom)
+    }
+
+    @Test fun noProbeWhileALoadIsInProgressOrOffTheBoard() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.started(web.url, 1.25)
+        script.apply(1.25)
+        val before = shadowOf(web).lastEvaluatedJavascript
+        progress = 40
+        script.afterLoad(1.25)
+        assertEquals("a finish during the next load is not probed", before, shadowOf(web).lastEvaluatedJavascript)
+        progress = 100
+        web.loadUrl("http://192.168.1.20:7777/")
+        script.started(web.url, 1.25)
+        script.afterLoad(1.25)
+        assertEquals("a page off the board's origin is not probed", before, shadowOf(web).lastEvaluatedJavascript)
     }
 }

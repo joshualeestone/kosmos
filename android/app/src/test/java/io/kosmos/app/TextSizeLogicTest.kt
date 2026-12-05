@@ -79,7 +79,7 @@ class TextSizeLogicTest {
         assertFalse(TextSizeLogic.showsReset(1))
         for (s in listOf(0, 2, 3, 4)) assertTrue("step $s", TextSizeLogic.showsReset(s))
         assertEquals("Text size, 112.5 percent", TextSizeLogic.spokenShown(1f, 2))
-        assertEquals("Text size, 100 percent", TextSizeLogic.spokenShown(1f, 1))
+        assertEquals("Text size, 100 percent (default)", TextSizeLogic.spokenShown(1f, 1))
     }
 
     @Test fun theCssNumberIsAPlainDecimalInAnyLocale() {
