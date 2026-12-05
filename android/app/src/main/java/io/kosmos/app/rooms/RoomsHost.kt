@@ -87,8 +87,8 @@ fun roomsPressStillOwes(result: String?): Boolean =
 /**
  * A native list has just come up over the WebView ([wasShown] false, [shown] true) while the board is on a room ([page],
  * the WebView's current address, carries project=, as the board's own address does for a room): opened there by the
- * person (after a hand-back's sign-in, or before the Mac first answered) or by a tapped notification. It would stay
- * loaded under the list, so its reload is owed.
+ * person (after a hand-back's sign-in, or before the Mac first answered). It would stay loaded under the list, so its
+ * reload is owed. (A tapped notification's page never names a project.)
  */
 fun roomsShownOwesReload(wasShown: Boolean, shown: Boolean, page: String?): Boolean {
     if (wasShown || !shown || page == null) return false

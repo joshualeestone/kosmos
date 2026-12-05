@@ -124,7 +124,10 @@ Mac. The plan's device list below is what still needs a phone.
   hand-back's sign-in or before the Mac first answered, stayed loaded when the list first covered it; any native list
   (Projects or Agents) coming up over a room page now owes the reload (roomsShownOwesReload, review 5: from the
   WebView's current address, since the board shows a room through history.replaceState, which fires no page load;
-  and under the Agents list too, where a tapped notification's room page could otherwise stay).
+  and under the Agents list too: a room opened on the board, then Agents pressed, which has no door script).
+- Not fixed (review 6 nit): a press whose door does open can still trip the first-cover check when the list comes up
+  before the page's address has changed (the door runs asynchronously); the cost is one hidden reload under the list,
+  never over a page in view, and it cannot loop.
 - Not fixed (review 5 nit): two tab presses inside one door round trip can make the first's late refusal owe a reload
   the second already made unneeded; the cost is one extra hidden reload under the list.
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until

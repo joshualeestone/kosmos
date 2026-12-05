@@ -200,9 +200,10 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
     var roomsWasOver by remember { mutableStateOf(false) }
     var roomsReloadOwed by remember { mutableStateOf(false) }
-    // A native list (Projects or Agents) first covering a room page the WebView is on (one the person opened on the
-    // board, which the board's own address shows through history.replaceState, or a tapped notification's) owes it the
-    // same reload (roomsShownOwesReload). webView.url, not the last loaded page, follows the board's address changes.
+    // A native list (Projects or Agents) first covering a room page the WebView is on owes it the same reload
+    // (roomsShownOwesReload): a room the person opened on the board before the Projects list showed, then left by the
+    // list coming up or by a press on Agents, which has no door script to move the board. webView.url, not the last
+    // loaded page, follows the board's address (it shows a room through history.replaceState).
     var nativeWasShown by remember { mutableStateOf(false) }
     LaunchedEffect(nativeShown) {
         if (roomsShownOwesReload(nativeWasShown, nativeShown, webView?.url)) roomsReloadOwed = true
