@@ -163,3 +163,9 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R5 WARNING fixed: the settle trigger no longer retries over the "could not load" line.
 - R5 NIT accepted: the flash and focus run when the jump could not move (as the old list for a post not loaded).
 - R5 NIT open to CI: the post checks rely on BubbleText exposing its words (a failure there is loud, not a false pass).
+- Mona 20:11 (m9832): her slow-first-read stage (KOSMOS_SAMPLE_ROOM_SLOW=3) did NOT reproduce the blank on the old list, with or without her self-repair. So there is no reproducing stage to prove the move against; slice 1's proof is RoomListUITests on the new list (positive behaviour), not a before/after on a staged blank.
+- R6 WARNING fixed: the room cells no longer add the old list's 12 pt sides on top of ChatList's 16 (link cards overflowed on 375 and 390 pt phones).
+- R6 WARNING fixed: room cells carry .id(item.id) as the chat's rows, so a reused cell is a new row (appear, thumbnails, state).
+- R6 WARNING fixed: the landing hold ends a second after each landing (keyed to that landing), the backstop's own ask included, so a landing that changes no ids never holds the top.
+- R6 WARNING fixed: the "could not load" line and the archive boundary are hidden under the magnifier, as the old list did.
+- R6 NIT accepted: the new list's top inset is ChatList's 12 pt (the old list's 8).

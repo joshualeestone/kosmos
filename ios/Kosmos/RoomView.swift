@@ -1075,8 +1075,8 @@ struct RoomView: View {
         let sends = store.pending[project.id] ?? []
         let cursor = store.older[project.id]?.cursor
         let read = store.rows[project.id] != nil
-        let top: [String] = (cursor != nil && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])
-            + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: false) ? ["archiveBoundary"] : [])
+        let top: [String] = (cursor != nil && !searchMode && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])   // hidden under the magnifier, as the old list
+            + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: searchMode) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
         // Each id once: the list's diffable source throws on a repeat.
@@ -1085,17 +1085,19 @@ struct RoomView: View {
         let listAt = roomListEpoch
         ChatList(ids: ids, cell: { id in
             if let item = byId[id] {
-                return AnyView(itemView(item).accessibilityFocused($focusedPost, equals: item.id)
-                    .padding(.horizontal, 12).padding(.vertical, 3)
+                // ChatList's cell already has the 16 pt sides (the old list's 12 on top of them squeezed link cards, review 6);
+                // .id as the chat's row, so a reused cell is a new row to SwiftUI (its appear, its thumbnails, its state).
+                return AnyView(itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id)
+                    .padding(.vertical, 3)
                     .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); openCount.rows(empty: false) } }
                     .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true) } } })
             }
-            if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).padding(.horizontal, 12).padding(.vertical, 3)) }
+            if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).id(id).padding(.vertical, 3)) }
             switch id {
             case "earlier-failed":   // ChatList's own name: drawn in place over a reader at the top (review 2)
                 return AnyView(Button("We could not load earlier messages. Try again") { loadOlderUIKit() }
                     .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
-            case "archiveBoundary": return AnyView(archiveBoundary.padding(.horizontal, 12))
+            case "archiveBoundary": return AnyView(archiveBoundary)
             case "empty": return AnyView(emptyRoom)
             case "room-failed":
                 return AnyView(Text("We cannot read this room right now. What is shown may be behind.")
@@ -1164,9 +1166,12 @@ struct RoomView: View {
             await store.loadOlder(project.id)
             roomOlderLoading = false
             roomLandings &+= 1
-            guard again else { return }
+            let mine = roomLandings
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                roomLandingHold = false   // a top reading lost to a landing never holds the next ask forever
+                // A landing that changed no ids sends no top reading: the hold ends here, for this landing only (review 6).
+                guard roomLandings == mine else { return }
+                roomLandingHold = false
+                guard again else { return }
                 if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
             }
         }
