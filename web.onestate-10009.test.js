@@ -53,6 +53,7 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
     pageFnSource('memberInStep'),
     pageFnSource('workingSampleIsStale'),
     pageFnSource('agentStateOf'),
+    pageFnSource('boardReadingStale'),
     pageFnSource('memberPresent'),
     pageFnSource('boardCardOf'),
     pageFnSource('memberWithOneState'),
@@ -172,4 +173,13 @@ test('kosmos#10009 review 7: out of step, the member is marked pending, so the n
   assert.equal(r.pjPending, true, 'an out-of-step member would be listed with words and a Dismiss key the engine has not given');
   const inStep = overlay([card('a', { state: 'idle' })]).memberWithOneState(member('a', { state: 'idle' }));
   assert.notEqual(inStep.pjPending, true, 'CONTROL: in step, nothing is pending');
+});
+
+test('kosmos#10009 review 8: a stale board reading does not make an off-roster member present either', () => {
+  const now = Date.now();
+  const m = member('a', { present: false, tied: false, state: 'unknown' });
+  const stale = overlay([card('a', { state: 'stopped', running: false })], undefined, { lastAt: now - 60000, pjAt: now });
+  assert.equal(stale.memberPresent(m), false, 'a minute-old board card made a member we cannot see read as present');
+  const fresh = overlay([card('a', { state: 'stopped', running: false })], undefined, { lastAt: now - 2000, pjAt: now });
+  assert.equal(fresh.memberPresent(m), true, 'CONTROL: a fresh board card does');
 });

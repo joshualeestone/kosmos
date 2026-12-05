@@ -74220,7 +74220,12 @@ function agentStateOf(card) {
 /* Review 4: one presence rule for a member, the row's and the needs-you notice's: on the projects roster, or with a card
    on the board poll. */
 function memberPresent(m) {
-  return !!m && (m.present === true || (typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
+  return !!m && (m.present === true || (!boardReadingStale() && typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
+}
+/* Review 6/8: the board reading well behind the projects one (the board poll failing while projects answers). Neither
+   its state nor its presence is used then. */
+function boardReadingStale() {
+  return typeof PJ_READ_AT !== 'undefined' && typeof LAST_AT !== 'undefined' && PJ_READ_AT - LAST_AT > ONE_STATE_STALE_MS;
 }
 function boardCardOf(sessionName) {
   return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
@@ -74236,7 +74241,7 @@ function memberWithOneState(m) {
   if (!m || typeof m !== 'object' || m.oneState === true) return m;
   /* Review 6: a board reading well behind the projects one (the board poll failing while projects answers) is not laid
      over a fresher member: the projects reading stands until the board poll answers again. */
-  if (typeof PJ_READ_AT !== 'undefined' && typeof LAST_AT !== 'undefined' && PJ_READ_AT - LAST_AT > ONE_STATE_STALE_MS) return m;
+  if (boardReadingStale()) return m;
   const one = agentStateOf(boardCardOf(m.sessionName));
   if (!one) return m;
   const over = { oneState: true };
@@ -74270,8 +74275,8 @@ function memberDotClass(row) {
   if (row.isNamedOurs === false) return ' pjd pjd-unk';
   /* lrow's not-running branch, with its two exceptions: a restart, and the needs-trust arm (which
      draws `attn notrunning needstrust`, no `off`; here it is the unsure dot, below). The trust arm reads lrow's own field, needsTrust,
-     which rides the same board poll as `running`; a member row's state comes from the projects poll,
-     so it is the fallback only when the board card is not there. */
+     which rides the same board poll as `running`; since kosmos#10009 a member row's state comes from that same
+     board card too (memberWithOneState), and the projects poll's reading only when there is no card. */
   const trust = row.needsTrust === true || (!('needsTrust' in row) && row.state === 'needs_trust');
   /* A trust-stuck agent's presence is UNSURE (CARD_ST.needs_trust, drawn hollow on the grid card):
      never the green all-clear, which would sit beside the red needs-you triangle on the same face.
@@ -74499,7 +74504,7 @@ function pjMember(m, suppressTold, withMinus, hideState) {
        from the same stateCopyOf/cardStOf the rest of the app uses. Always in the markup, and
        display:none unless the new look is on, so today's room column still prints no status
        text (#3212, Josh 6.72) and a toggle needs no repaint. */
-    /* kosmos#10009 review 2: a row calmed here (#6341's quiet, an untied window, a projects reading out of step) has no red
+    /* kosmos#10009 review 2: a row calmed here (#6341's quiet, an untied window) has no red
        dot either, in the new look: 'quiet' has no colour rule. The word stays the agent's own. */
     + (hideState && present ? '<span class="pj-member-st" data-st="' + esc(rowSt === 'quiet' ? 'quiet' : cardStOf(liveM).st) + '" title="' + esc(stateCopyOf(liveM).label) + '">' + esc(stateCopyOf(liveM).label) + '</span>' : '')
     /* #520 piece ten, then #762: the mock's minus, at the row's end, shown
