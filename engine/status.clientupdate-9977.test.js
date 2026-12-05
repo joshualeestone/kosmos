@@ -2,6 +2,7 @@
 /* kosmos#9977 slice 3: the warm update reader in status.js. A reading belongs to the pid it was read
    from: a restart (a new pane leader) clears the line at once, a read that lands for the old pid is dropped, an unread
    pid says nothing, and off macOS nothing is read. warmPaneLeaderPid is the production pid source. */
+process.env.AGENT_WORKFORCE_TMUX_BIN = require('node:path').join(__dirname, '..', 'test-support', 'fake-tmux.sh');   // never this Mac's own tmux
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const st = require('./status');
@@ -77,4 +78,49 @@ test('a reading is read again after the TTL, and the real liveness check reads t
   st.setClientUpdateSeamsForTests({ platform: 'darwin', pidOf: (t) => (t.startsWith('me') ? String(process.pid) : '99999999'), read: async (p) => { seen.push(p); return null; } });
   try { st.computeClientUpdates([pane('me'), pane('gone')], 3e12, {}); await tick(); } finally { st.setClientUpdateSeamsForTests(null); }
   assert.deepEqual(seen, [String(process.pid)], 'this process read as gone, or a free pid read as alive');
+});
+
+test('on the held snapshot path (a board nobody has open in a browser), the login read\'s pid reaches the update read', { skip: require('../test-support/skip-on-win32').skipOnWin32('a #!/bin/sh fake tmux; nothing is read off macOS anyway') }, async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { line } = require('../test-support/fleet');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clientupdate-held-'));
+  const bin = path.join(dir, 'tmux');
+  fs.writeFileSync(bin, `#!/bin/sh
+case "$*" in
+  *pane_pid*) printf '%s\\n' '${process.pid}'; exit 0 ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    list-panes) printf '%s\\n' '${line({ session: 'held-discord' })}'; exit 0 ;;
+    list-sessions) printf 'held-discord\\t1700000000\\n'; exit 0 ;;
+    capture-pane) printf 'idle\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  let t = realNow() + 12 * 60 * 60 * 1000;   // past anything an earlier test cached
+  Date.now = () => t;
+  const reads = [];
+  st.setClientUpdateSeamsForTests({ platform: 'darwin', read: async (p) => { reads.push(p); return U; } });   // pid source and liveness left real
+  try {
+    st.snapshot();                              // the held path: the login read runs here, synchronously
+    const have = [...st.paneCcdWarmForTests().values()].some((e) => e.got && e.got.pid === String(process.pid));
+    assert.ok(have, 'the held path\'s login read was not kept, so the update notice has no pid on a board with no page open');
+    t += 1000;
+    const board = st.snapshot();
+    await tick();
+    assert.deepEqual(reads, [String(process.pid)], 'the real pid source did not hand the login read\'s pid to the update read');
+    t += 1000;
+    const again = st.snapshot();
+    assert.ok((again.clientUpdates || []).some((g) => g.running === U.running), 'the notice did not reach the snapshot: ' + JSON.stringify(again.clientUpdates));
+    assert.ok(board, 'premise');
+  } finally {
+    Date.now = realNow;
+    st.setClientUpdateSeamsForTests(null);
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
