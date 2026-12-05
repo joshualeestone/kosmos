@@ -119,7 +119,8 @@ object Chat {
     /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
     fun sameWords(s: String): String = s.foldSpaces { isSpace(it) }
 
-    /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it. Not a
+    /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it (one
+     *  known difference: Java's isWhitespace also counts the separators U+001C to U+001F, which JS does not). Not a
      *  regex: Java's plain `\s` is ASCII only, and the `(?U)` flag that widens it on a desktop JVM is a syntax error on
      *  Android's ICU engine (it crashed the chat on a device while every JVM test passed). */
     private fun isSpace(c: Char): Boolean = Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFEFF'
@@ -497,8 +498,9 @@ object Chat {
     }
 
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
-    // would end at a no-break space on a device and not in the tests. Listed, both end it there.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // would end at a no-break space on a device and not in the tests. Listed (the vertical tab too, which only the JVM's
+    // `\s` has), both end it there.
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**`,
      *  `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), and plain web addresses linked. Line breaks are kept. */

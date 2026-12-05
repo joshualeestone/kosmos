@@ -261,8 +261,11 @@ private fun Conversation(
         // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
         val ownSend = state.pending.size > pendingCount
         // Only older rows added (the whole window landing under a first page): nothing new to offer.
-        val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
-        val onlyOlder = opened && !ownSend && newest == newestShown
+        val newestRow = thread.rows.lastOrNull { it.atRaw != null }
+        val newest = newestRow?.id
+        // Nothing new to offer when only older rows came, or when the newest is the person's own (a send settling into
+        // its row).
+        val onlyOlder = opened && !ownSend && (newest == newestShown || newestRow?.who == Chat.Who.PERSON)
         shownCount = lines.size
         pendingCount = state.pending.size
         newestShown = newest
@@ -424,6 +427,8 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
                 if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
                 BasicTextField(
                     value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                     textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
                     cursorBrush = SolidColor(p.link),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp)

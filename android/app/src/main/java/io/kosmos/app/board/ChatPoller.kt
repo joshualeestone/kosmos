@@ -65,8 +65,9 @@ class ChatPoller(
     private var runGeneration = 0
 
     /** Reads until cancelled (the chat closed, the app in the background) or the session ends. A second run on the same
-     *  poller (two hosts at once, or a rotation's new run starting before the old one has unwound) takes over: the older
-     *  loop stops at its next turn, so there is one loop, and never none. */
+     *  poller (a rotation's new run starting before the old one has unwound) takes over: the older loop stops at its
+     *  next turn, so a rotation leaves one loop, never none. Two hosts composed at once are not supported: the older one
+     *  would stop reading if the newer one went away first (the wiring shows one chat at a time). */
     suspend fun run() {
         val generation = ++runGeneration
         showing = true
