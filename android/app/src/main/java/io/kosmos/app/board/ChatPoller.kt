@@ -61,15 +61,19 @@ class ChatPoller(
     /** Marked seen once in this opening, after the first read the Mac answered (not before: nothing was shown yet). */
     private var seenThisOpening = false
 
+    /** Which run() is the current one: a newer run takes over, and an older loop stops at its next turn. */
+    private var runGeneration = 0
+
     /** Reads until cancelled (the chat closed, the app in the background) or the session ends. A second run on the same
-     *  poller while one is going (two hosts composed at once) returns at once: one loop, one set of requests. */
+     *  poller (two hosts at once, or a rotation's new run starting before the old one has unwound) takes over: the older
+     *  loop stops at its next turn, so there is one loop, and never none. */
     suspend fun run() {
-        if (showing) return
+        val generation = ++runGeneration
         showing = true
         seenThisOpening = false
         try {
             _state.value = _state.value.copy(signedOut = false)
-            while (coroutineContext.isActive) {
+            while (coroutineContext.isActive && generation == runGeneration) {
                 val firstPage = readOnce()
                 if (_state.value.signedOut) break
                 // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
@@ -78,7 +82,7 @@ class ChatPoller(
                 sleep(Chat.pollEveryMs)
             }
         } finally {
-            showing = false
+            if (generation == runGeneration) showing = false
         }
     }
 

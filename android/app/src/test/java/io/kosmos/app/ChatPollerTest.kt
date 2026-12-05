@@ -337,15 +337,21 @@ class ChatPollerTest {
         assertEquals(0, m.asked.count { it.url.endsWith("/seen") })
     }
 
-    @Test fun aSecondRunOnTheSamePollerReturnsAtOnce() = runBlocking {
-        val gate = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+    @Test fun aNewerRunTakesOverAndTheOlderLoopStops() = runBlocking {
+        val gates = ArrayDeque<kotlinx.coroutines.CompletableDeferred<BoardReply>>()
         var calls = 0
-        val p = ChatPoller(mac, "dana", { calls++; gate.await() }, { "tok" })
-        val first = launch { p.run() }
+        val p = ChatPoller(mac, "dana", { calls++; kotlinx.coroutines.CompletableDeferred<BoardReply>().also { gates.add(it) }.await() },
+            { "tok" }, sleep = { kotlinx.coroutines.yield() })
+        val older = launch { p.run() }
         kotlinx.coroutines.yield()
-        p.run()                       // returns at once: no second loop
-        assertEquals(1, calls)
-        first.cancel(); first.join()
+        val newer = launch { p.run() }   // a rotation's run, before the older has unwound: it reads, never stalls
+        kotlinx.coroutines.yield()
+        assertEquals(2, calls)
+        gates.removeFirst().complete(BoardReply(0, null))   // the older loop's read lands: it stops at its next turn
+        older.join()
+        assertEquals(2, calls)
+        assertTrue(newer.isActive)
+        newer.cancel(); newer.join()
     }
 
     @Test fun aRefusalBeforeTheWholeWindowShowsTheReasonAlone() = runBlocking {
