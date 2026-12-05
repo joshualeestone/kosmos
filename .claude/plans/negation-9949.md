@@ -22,6 +22,13 @@ Weakest part: the word set is hand-written. A clean answer to a question phrased
 (a false positive, the safe direction). What would change my mind: a day's digest with a nothing-is-broken
 candidate in a phrasing the set misses, or a real report the set swallows.
 
+## Also in this branch
+- "Nothing new is broken" joins the clean phrases (it cleared the bar on detail alone).
+- Review 2: erasing the question's problem word exposed lines whose real gap has no problem word of its own
+  ("the agent froze and I had to restart it", "the button does nothing"). Main kept them only because of the
+  question's word. Added: froze/freeze/frozen/unresponsive, "had to restart/reload/kill" (not negated), "does
+  nothing" (not "did nothing wrong").
+
 ## Evidence
 - This computer's stored reports (31 files, 189 items): 2 flip candidate -> below, both "Anything broken: No. ...";
   none flip the other way. The collected store needs a token this computer does not have.

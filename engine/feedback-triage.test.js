@@ -212,7 +212,7 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   const below = [
     'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken? Nothing that I hit today.',
     'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
-    'What broke today? Nothing.', 'Nothing new is broken since my last report.',
+    'What broke today? Nothing.', 'Is anything broken or wrong? No.', 'Nothing new is broken since my last report.',
   ];
   for (const l of below) {
     const c = t.classify(l);
@@ -222,6 +222,10 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     // Mixed: nothing broke, and a real gap.
     'Is anything broken? No, but the settings page is slow to open.': 'slow',
     'Broken: nothing today, but the export button is missing on the phone.': 'missing',
+    // Mixed, and the gap is in words with no problem word of its own (review 2): the question's word is gone, so these
+    // need their own.
+    'Anything wrong? Nothing, the agent froze and I had to restart it.': 'froze',
+    'Anything broken? No.  The sync button does nothing on mobile.': 'does nothing',
     // The answer is not "nothing went wrong".
     'Broken: nothing works after the update.': 'broken',
     'Broken: nothing on the settings page responds.': 'broken',
@@ -245,6 +249,9 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     const c = t.classify(l);
     assert.ok(c.score > 0, 'a real report fell below the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
     assert.match(c.reasons.join(' | '), new RegExp('names something to change or fix \\([^)]*\\b' + word + '\\b'), l);
+  }
+  for (const l of ['I never had to restart the board today.', 'I did not have to restart anything.', 'The agent did nothing wrong all day.']) {
+    assert.doesNotMatch(t.classify(l).reasons.join(' | '), /had to|does nothing/, 'control: a negated or praising phrase counted: ' + l);
   }
   // Through the digest: a day of clean answers and one real report gives exactly one candidate.
   const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any errors? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});

@@ -52,6 +52,8 @@ const ACTION = new Set([
   'need', 'needs', 'needed', 'improve', 'better', 'fix',
   'unable', 'blocked', 'blocker', 'refused', 'rejected', 'empty', 'blank', 'lost',
   'duplicate', 'duplicated', 'twice', 'race', 'stale', 'silent', 'silently',
+  // kosmos#9949 review 2: a hang reported in its own words ("the agent froze"), which no word above caught.
+  'froze', 'freeze', 'freezes', 'freezing', 'frozen', 'unresponsive',
   // Visual / layout bugs are a big share of fresh-install feedback and rarely
   // use the words above, so name them explicitly or a real UI report ("the
   // label overlaps the icon") scores as noise.
@@ -127,7 +129,7 @@ const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error'
   'regression', 'regressions']);
 const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'which', 'anything',
   'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'saw', 'find', 'found', 'notice', 'noticed', 'run', 'ran', 'into',
-  'go', 'went', 'new', 'else', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
+  'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
 const LABEL_ANSWERED = /(^|[.;!\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
@@ -278,6 +280,12 @@ function classify(rawItem) {
     });
     // Once per statement: a clause already counted through "cannot"/"cant"/"couldnt" is not counted again (review 4).
     if (failedTo(cw) && !cw.some((x) => x === 'cannot' || x === 'cant' || x === 'couldnt')) actionHits.push('could not');
+    /* kosmos#9949 review 2: two ways a failure is written with no problem word: "had to restart it" (unless "never had
+       to" / "did not have to") and "the button does nothing" (not "did nothing wrong"). */
+    const joined = cw.join(' ');
+    const mustRedo = /(?:^| )(?:(\S+) )?(?:had|have|has) to (restart|reload|reboot|relaunch|kill|force quit)\b/.exec(joined);
+    if (mustRedo && !NEGATORS.has(mustRedo[1]) && !/(?:^| )(?:didnt|never|not) have to /.test(joined)) actionHits.push('had to ' + mustRedo[2]);
+    if (/(?:^| )(?:does|did|do) nothing(?! wrong| bad| harmful)\b/.test(joined)) actionHits.push('does nothing');
   }
   /* A short line ending in ":" that starts like a question is an agent's own heading ("What would make it better:"),
      written in its own words so no exact list can hold it; a lead-in that does not ("Export fails with this error:")
