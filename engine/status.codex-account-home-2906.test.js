@@ -260,9 +260,9 @@ test('#9496: codexAnswerTo reads the agent\'s OWN session for the message and th
   const done = { type: 'event_msg', timestamp: '2026-12-05T13:00:04.000Z', payload: { type: 'task_complete' } };
   put(HOME_B, [user]);                 // the truth: taken in, not finished
   put(HOME_BOARD, [user, said, done]);       // a decoy at the same folder in the board's account: finished
-  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: null });
+  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: null, failedAt: null });
   put(HOME_B, [user, said, done]);
-  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: '2026-12-05T13:00:04.000Z' });
+  assert.deepEqual(status.codexAnswerTo('kilo', need), { found: true, receivedAt: '2026-12-05T13:00:01.000Z', completeAt: '2026-12-05T13:00:04.000Z', failedAt: null });
   // An agent with no Codex job has no session to read, whatever lies in the board's account.
   assert.deepEqual(status.codexAnswerTo('nobody-here', need), { found: false });
 });
