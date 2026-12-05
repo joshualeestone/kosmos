@@ -9239,7 +9239,7 @@ const server = http.createServer(async (req, res) => {
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
     // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
-    const head = () => { if (!started) { started = true; res.writeHead(200, headers); } };
+    const head = () => { if (!started) { started = true; res.writeHead(200, headers); res.flushHeaders(); } };   // writeHead alone sends nothing until the first write
     const put = (buf) => { head(); return zipPut(res, buf); };
     require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now, started: head })
       .then(() => { if (!res.writableEnded) res.end(); })
