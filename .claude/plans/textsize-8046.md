@@ -30,7 +30,7 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
 - MainActivity.kt (shared with agents-8046 and attach-8046), only: AppTextSize around MaterialTheme in onCreate; in
   BoardHost the factor and script state, Scaffold topBar on the Settings tab, the script armed in the WebView factory,
   onMainFrameStarted and onMainFrameFinished calling it.
-- Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest and BoardTextSizeScriptTest
+- Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest, TextSizeScopeGuardTest (every Dialog, Popup, menu or sheet is wrapped) and BoardTextSizeScriptTest
   (Robolectric: the saved step, and the zoom lifecycle, respectively).
 - The probe's answer is dropped if another load has started since, and uses the newest factor (review 6).
 - This branch's web/index.html already has the #9468 rem rule and the s-sec-text section (both came in c787078332);
@@ -45,6 +45,10 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
 - A late onPageFinished (after the next load started) is not probed: progress < 100 then (review 10).
 - The saved step is read in the first composition (one small int from SharedPreferences): kept, as moving it to
   onCreate would add lines to the shared MainActivity (review 11 NIT).
+- The value label is onSurface: Mona's Palette.primary on iOS is the primary text colour, Material's onSurface, not
+  its accent primary (which the glyphs and Reset use, as Palette.link) (review 12 NIT).
+- A finish with progress below 100 is not probed, and nothing asks again on that load: if a WebView ever reported
+  the real final load that way, an older Mac's px page would keep zoom 100. To confirm on the device (review 12 NIT).
 - Not done (review 8 NIT): skipping the probe when onPageFinished's url differs from the WebView's. The board rewrites
   its own address within a section (AppTabs.follow), so the two often differ on the same page, and the skip would lose
   the px fallback there; the load counter already drops answers from an earlier load.
