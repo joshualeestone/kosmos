@@ -18,6 +18,10 @@ ruling out the card's case (older work already covered it). So an agent marked i
 - install/kosmos and tools/windows/kosmos-cli.js: `--replaced-by` help says "another task, older or newer, covers it";
   `--not-run` adds "(withdrawn: never needed)".
 - engine/tasks.test.js: three assertions on the taught lines.
+- engine/tasks.js: `--not-run` on a task with only a built mark is still refused (it may have been built), but the
+  refusal now also names the way to "never run": take the mark off (`task built ... --clear`), then `--not-run`. Without
+  it the refusal pointed only at a plain close, which reads as done. A met check or a recorded run gets no such advice.
+- cli.task-8734.test.js: that refusal, the clear-then-not-run path, and the met-check case.
 
 ## Weakest premise
 That the reporting agent missed the states because nobody taught them, not because the board's task page lacks a way

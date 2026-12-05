@@ -262,3 +262,27 @@ test('#8734 item 3: the Windows CLI says the refusal in the board\'s words', asy
   assert.match(w.err + w.out, /cannot be closed as never run/);
   assert.equal(isClosed(n), false);
 });
+
+/* kosmos#10147: a task marked built only because it turned out not to be needed has a way to "never run": the refusal
+   names taking the mark off first, and after that --not-run closes it as never run. A met check is real work, so its
+   refusal does not offer that way. */
+test('#10147: a built task refused never-run is told to take the mark off first, and then it closes as never run', async () => {
+  const close = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(pid)}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const built = newTask('Built but never needed');
+  assert.ok(tasks.setBuilt(pid, built, { by: 'mara' }).ok);
+  let r = await close(built, { notRun: true });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, new RegExp('if it was never needed, take the built mark off first \\(kosmos task built <project-id> ' + built + ' --clear\\), then close it with --not-run'));
+  assert.equal(isClosed(built), false);
+  assert.ok(tasks.clearBuilt(pid, built, { by: 'mara' }).ok);
+  r = await close(built, { notRun: true });
+  assert.equal(r.status, 200, await r.text());
+  const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), built);
+  assert.equal(t.closedUnrun, true, 'cleared then closed --not-run is not recorded as never run');
+  const checked = newTask('Checked, met');
+  tasks.setDoneWhen(pid, checked, ['the page loads']);
+  tasks.setCheckResult(pid, checked, 1, true, 'it loads', { by: 'mara' });
+  r = await close(checked, { notRun: true });
+  assert.equal(r.status, 400);
+  assert.doesNotMatch((await r.json()).error, /--clear/, 'a met check is offered the clear-first way');
+});
