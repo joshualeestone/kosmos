@@ -7,9 +7,10 @@ import XCTest
 // label names the saved order (which tells each pair apart), and the order picked next always moves the other file
 // to the top (so a pick that did not take, or a menu that drew nothing new, fails). The files alone cannot tell Oldest
 // first from A to Z: that each comparator is right is ios/LogicTests/files' job, not this check's.
-// The sample hands both screens the files newest first, so the default's top file alone cannot fail: the button's label
-// is what reads the default, and the agent's A to Z after a relaunch is what shows a saved order is applied on opening. Newest first is the default; the
-// chosen order is kept on this phone per screen, across a relaunch, and the agent's choice does not move the project's.
+// Newest first is the default; the chosen order is kept on this phone per screen, across a relaunch, and the agent's
+// choice does not move the project's. The sample hands both screens the files newest first, so the default's top file
+// alone cannot fail: the button's label is what reads the default, and the agent's A to Z after a relaunch is what
+// shows a saved order is applied on opening.
 final class FilesSortUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -59,8 +60,11 @@ final class FilesSortUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [closed], timeout: 5)
     }
 
-    private func openAgentFiles(_ app: XCUIApplication) {
+    // `fresh`: this launch forgets both saved orders first (review 4), so a check starts on Newest first whatever a run
+    // before it left (one killed before its teardown). Only a check's first launch: a relaunch must keep what it reads.
+    private func openAgentFiles(_ app: XCUIApplication, fresh: Bool = false) {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_FILES": "1"]
+        if fresh { app.launchEnvironment["KOSMOS_SAMPLE_FILES_SORT_UNSET"] = "1" }
         app.launch()
         // The chat's info button opens the agent's page, as a person opens it.
         let info = app.buttons["Dana\u{2019}s profile and AI settings"]
@@ -129,7 +133,7 @@ final class FilesSortUITests: XCTestCase {
     func testAgentFilesSortsFourWaysAndKeepsTheChoice() {
         resetOrdersIfFailed()
         let app = XCUIApplication()
-        openAgentFiles(app)
+        openAgentFiles(app, fresh: true)
         cycle(app, "agent")
         pick(app, "A to Z", "agent")
         shot(app, "agent-a-to-z")
@@ -146,7 +150,7 @@ final class FilesSortUITests: XCTestCase {
         resetOrdersIfFailed()
         let app = XCUIApplication()
         // The agent's screen set to A to Z first, and seen to take: the project's keeps its own order (Newest first).
-        openAgentFiles(app)
+        openAgentFiles(app, fresh: true)
         pick(app, "A to Z", "agent")
         XCTAssertEqual(top(app, "agent"), older, "the agent's A to Z did not take")
         app.terminate()
