@@ -1183,12 +1183,6 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   /* Review 11: CLAUDE_CODE_SHELL_PREFIX in a settings env is a command Claude Code puts in front of every hook. */
   if (settingsEnv.CLAUDE_CODE_SHELL_PREFIX !== undefined) take([{ line: settingsEnv.CLAUDE_CODE_SHELL_PREFIX }], baseVars, 'the settings env (CLAUDE_CODE_SHELL_PREFIX)');
   else if (envValues.has('CLAUDE_CODE_SHELL_PREFIX')) unsafe.push('CLAUDE_CODE_SHELL_PREFIX (set two ways in the settings env, so the program every hook runs through is unknown)');
-  /* kosmos#8451 review 7: on Windows, CLAUDE_CODE_GIT_BASH_PATH in a settings env is the bash every hook runs IN, so each
-     value any tier gives is named as the program it is (one that does not exist yet too: the agent could create it, and
-     Claude Code would then use it). */
-  if ((platform || process.platform) === 'win32') {
-    for (const t of gitBashTiers) if (typeof t.CLAUDE_CODE_GIT_BASH_PATH === 'string') take([{ exec: true, program: t.CLAUDE_CODE_GIT_BASH_PATH, args: [] }], baseVars, 'the settings env (CLAUDE_CODE_GIT_BASH_PATH)');
-  }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
      take the agent's own work away: named instead. */
   const never = new Set([...foldersFrom(agentDir), ...(home ? [path.resolve(home)] : []), ...homes.map((h) => path.resolve(h))]);
