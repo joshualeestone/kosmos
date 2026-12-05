@@ -19,15 +19,34 @@ process.env.AGENT_WORKFORCE_HOME = mk('home');
 process.env.AGENT_WORKFORCE_DATA = mk('data');
 process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
 process.env.AGENT_WORKFORCE_PROJECTS = mk('projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const store = require('./store');
 const ss = require('./win32streamstate');
 const diagnostics = require('./diagnostics');
+const fleet = require('../test-support/fleet');
+const status = require('./status');
 const { assertSandboxedDataRoot } = require('../test-support/data-root-sandbox');
 
 assertSandboxedDataRoot(SANDBOX, [store.ROOT]);
+
+/* Real cards from the real producer (fixture-discipline.test.js: no hand-built cards), made once and copied. */
+const CARD_NAMES = ['homer', 'other', 'big', 'h', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5'];
+const REAL = (() => {
+  const board = fleet.install(CARD_NAMES.map((n) => fleet.agent(n, { runner: 'claude' })));
+  try {
+    const agents = status.snapshot().agents;
+    return Object.fromEntries(CARD_NAMES.map((n) => {
+      const c = agents.find((x) => x.sessionName === n);
+      assert.ok(c, 'fixture: no real card for ' + n);
+      return [n, c];
+    }));
+  } finally { board.restore(); }
+})();
+const cardsFor = (...names) => names.map((n) => ({ ...REAL[n] }));
 
 const SECRET = 'PRIVATE-WORDS-7f3a';
 const init = { type: 'system', subtype: 'init', cwd: '/home/' + SECRET, session_id: SECRET };
@@ -136,11 +155,11 @@ test('#10083: the default writer puts it where traceFor reads it, and the diagno
   const t = ss.traceFor('homer');
   assert.ok(t && Array.isArray(t.entries) && t.entries.length === 3, 'read back from ' + ss.tracePath('homer'));
   assert.equal(ss.traceFor('nobody'), null);
-  const file = diagnostics.build({ cards: [{ sessionName: 'homer', name: 'Homer' }, { sessionName: 'other', name: 'Other' }],
+  const file = diagnostics.build({ cards: cardsFor('homer', 'other'),
     readStallTrace: (n) => ss.traceFor(n), now: new Date() });
   assert.deepEqual(file.agents[0].stallTrace.entries.map((x) => x.kind), ['started', 'wrote', 'deadline']);
   assert.equal(file.agents[1].stallTrace, null);
-  const thrown = diagnostics.build({ cards: [{ sessionName: 'homer' }], readStallTrace: () => { throw new Error('x'); } });
+  const thrown = diagnostics.build({ cards: cardsFor('homer'), readStallTrace: () => { throw new Error('x'); } });
   assert.deepEqual(thrown.agents[0].stallTrace, { unreadable: true });
 });
 
@@ -184,7 +203,7 @@ test('#10083 review 2: traceFor refuses an oversized file and trims a long one; 
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify({ entries: [], pad: 'x'.repeat(1600 * 1024) }));
   assert.deepEqual(ss.traceFor('big'), { tooLarge: true, entries: [] });
-  const tooBig = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now: new Date() });
+  const tooBig = diagnostics.build({ cards: cardsFor('big'), readStallTrace: (n) => ss.traceFor(n), now: new Date() });
   assert.deepEqual(tooBig.agents[0].stallTrace, { tooLarge: true }, 'review 6: said as too large, not as old');
   fs.writeFileSync(p, JSON.stringify({ made: '2026-11-01T00:00:00.000Z', since: '2026-11-01T00:00:00.000Z', count: 2,
     entries: Array.from({ length: ss.TRACE_MAX + 10 }, (_, n) => ({ kind: 'wrote', n })) }));
@@ -193,9 +212,9 @@ test('#10083 review 2: traceFor refuses an oversized file and trims a long one; 
   assert.equal(t.entries[0].n, 10, 'the newest are kept');
   assert.equal(t.cut, true, 'review 7: a trimmed file says so');
   const now = new Date('2026-11-05T00:00:00.000Z');
-  const recent = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now });
+  const recent = diagnostics.build({ cards: cardsFor('big'), readStallTrace: (n) => ss.traceFor(n), now });
   assert.equal(recent.agents[0].stallTrace.entries.length, ss.TRACE_MAX);
-  const later = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now: new Date('2026-11-20T00:00:00.000Z') });
+  const later = diagnostics.build({ cards: cardsFor('big'), readStallTrace: (n) => ss.traceFor(n), now: new Date('2026-11-20T00:00:00.000Z') });
   assert.deepEqual(later.agents[0].stallTrace, { made: '2026-11-01T00:00:00.000Z', since: '2026-11-01T00:00:00.000Z', count: 2, entries: ss.TRACE_MAX, old: true });
 });
 
@@ -256,7 +275,7 @@ test('#10083 review 3: one shape whose reader state changed is two entries, not 
 });
 
 test('#10083 review 3 NIT 1: a trace whose age cannot be read is carried as old', () => {
-  const file = diagnostics.build({ cards: [{ sessionName: 'h' }], now: new Date(),
+  const file = diagnostics.build({ cards: cardsFor('h'), now: new Date(),
     readStallTrace: () => ({ made: 'garbage', since: 'x', count: 1, entries: [{ kind: 'wrote' }] }) });
   assert.deepEqual(file.agents[0].stallTrace, { made: 'garbage', since: 'x', count: 1, entries: 1, old: true });
 });
@@ -294,7 +313,7 @@ test('#10083 review 5 W1, review 7: traces share a budget; over it the newest en
     wroteAfterReport: false, lastResultAt: '2026-12-05T12:37:57.900Z' };
   const big = { made: new Date().toISOString(), since: 'x', count: 1, entries: Array.from({ length: 1200 }, (_, n) =>
     ({ at: '2026-12-05T12:38:00.000Z', kind: 'assistant', sub: true, blocks: ['tool_use', 'text', 'thinking'], n, after })) };
-  const cards = Array.from({ length: 6 }, (_, n) => ({ sessionName: 'a' + n }));
+  const cards = cardsFor('a0', 'a1', 'a2', 'a3', 'a4', 'a5');
   const file = diagnostics.build({ cards, now: new Date(), readStallTrace: () => big });
   const traces = file.agents.map((a) => a.stallTrace);
   const whole = traces.filter((x) => Array.isArray(x.entries) && x.cut !== true).length;
