@@ -441,6 +441,10 @@ A Windows build follows the same rule: staging first, prod only after Josh's go.
       attest `installer=pass`.
     - The installer answer needs `--for-setup-sha <sha|none>`, like `--for-sha` for the zip. If
       the staged installer has changed since (a `-ReplaceVersioned` re-stage), the run refuses (exit 3).
+    - Like every V2 answer it is the operator's word; keep the run's id. A record written before
+      these checks existed is refused, so verify such a build again.
+    - At the promote, `publish-r2.ps1` refuses unless the record's `setup_sha256` is the staged
+      installer's sha (or `none` for both).
     - **Get Josh's go before running the build.** Running it moves `engine-path` (which the box's
       logon tasks run) onto the scratch folder, and `e2e-zip.js` drives the board on the live
       port. The checklist has you note `engine-path` first, put the box back afterwards

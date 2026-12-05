@@ -674,9 +674,9 @@ test('#7890 V1 setup: half a pair, a mismatch, a sidecar naming another file, or
     ['other name', withSetup(release, { sidecar: `${sha256(SETUP_BYTES)}  setup.ps1\n` }), /names the file "setup\.ps1"/],
     ['no sha', withSetup(release, { sidecar: 'nonsense\n' }), /names no sha256/],
     ['empty', withSetup(release, { script: Buffer.alloc(0), sidecar: `${sha256('')}  ${SETUP_NAME}\n` }), /is empty/],
-    // Only a 404 for BOTH means none was staged: both refused (403) is a fail, never `none`.
-    ['both 403', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 }, [`/${SETUP_NAME}.sha256`]: { body: 'no', status: 403 } }, /answered HTTP 403/],
-    ['script 403', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 } }, /answered HTTP 403/],
+    // Only a 404 for BOTH means none was staged: anything else missing is a fail, never `none`.
+    ['script 410', { ...release.routes, [`/${SETUP_NAME}`]: { body: 'gone', status: 410 } }, /answered HTTP 410/],
+    ['script over the cap', withSetup(release, { script: Buffer.alloc(2 * 1024 * 1024, 0x41), sidecar: null }), /over the|more than the/],
   ];
   for (const [label, routes, why] of arms) {
     const result = await verifyAgainst(routes);
@@ -691,10 +691,14 @@ test('#7890 V1 setup: a 5xx for the script or for its sidecar is cannot-tell, no
   const onScript = withSetup(release);
   onScript[`/${SETUP_NAME}`] = { body: 'busy', status: 503 };
   const onSidecar = { ...release.routes, [`/${SETUP_NAME}.sha256`]: { body: 'busy', status: 503 } };   // script 404
-  for (const [label, routes] of [['script', onScript], ['sidecar', onSidecar]]) {
+  // A host that will not serve the key (401, 403) says nothing about the build either.
+  const refused = { ...release.routes, [`/${SETUP_NAME}`]: { body: 'no', status: 403 }, [`/${SETUP_NAME}.sha256`]: { body: 'no', status: 403 } };
+  const unauthorised = withSetup(release);
+  unauthorised[`/${SETUP_NAME}.sha256`] = { body: 'no', status: 401 };
+  for (const [label, routes, status] of [['script', onScript, 503], ['sidecar', onSidecar, 503], ['both 403', refused, 403], ['sidecar 401', unauthorised, 401]]) {
     const result = await verifyAgainst(routes);
     assert.equal(result.verdict, 'cannot-tell', label);
-    assert.match(result.reason, /HTTP 503/, label);
+    assert.match(result.reason, new RegExp(`HTTP ${status}`), label);
   }
 });
 
@@ -742,6 +746,14 @@ test('#7890 the gate refuses a pass record whose setup_sha256 is neither a sha25
   }
 });
 
+test('#7890 a record written before this change (no setup or installer check, no setup_sha256) is refused by the gate', () => {
+  const old = spec.REQUIRED_CHECKS.filter((check) => check.id !== 'setup' && check.id !== 'installer')
+    .map((check) => ({ id: check.id, label: check.label, by: check.by, result: 'pass' }));
+  const record = { version: VERSION, sha256: 'a'.repeat(64), source_sha: 'c'.repeat(40), checks: old, at: '2026-12-01T00:00:00Z', result: 'pass' };
+  const { problems } = spec.validateRecord(record, { version: VERSION, sha256: 'a'.repeat(64) });
+  for (const want of [/setup_sha256/, /required check setup\b/, /required check installer\b/]) assert.ok(problems.some((p) => want.test(p)), `${want}: ${problems}`);
+});
+
 test('#7890 win-setup-staged.yml runs only when started by hand', () => {
   const yml = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'win-setup-staged.yml'), 'utf8');
   const on = /^on:\n((?:[ ].*\n)+)/m.exec(yml);
@@ -751,6 +763,7 @@ test('#7890 win-setup-staged.yml runs only when started by hand', () => {
   assert.match(yml, /KOSMOS_UPDATE_CHANNEL: staging/);
   assert.match(yml, /\$s = irm \$env:SETUP_URL/);
   assert.match(yml, /\$s \| iex/);
+  assert.match(yml, /-EncodedCommand \$enc/, 'the child script is passed encoded, so 5.1 cannot strip its quotes');
   for (const input of ['version', 'zip_sha', 'setup_sha']) assert.match(yml, new RegExp(`\\n      ${input}:\\n`), `input ${input}`);
   // Inputs reach the scripts only through env, never pasted into a run: block (a crafted input could run code).
   const uses = yml.split('\n').filter((line) => line.includes('${{ inputs.'));

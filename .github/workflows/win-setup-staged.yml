@@ -76,7 +76,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           '@
             $env:SETUP_URL = $url
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $child
+            # -EncodedCommand, not -Command: Windows PowerShell 5.1 drops the double quotes inside a native argument.
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc
             if ($LASTEXITCODE -ne 0) { "FAIL: irm | iex exited $LASTEXITCODE"; exit 1 }
           }
       - name: Check the staged build installed and the board answers

@@ -9,8 +9,9 @@ in the verification record; then -Promote can require the record's installer sha
 - **A (this branch):** the record carries `setup_sha256`; V1 checks the staged script against its sidecar
   (automated check `setup`); V2 gains an operator check `installer`, run on a fresh GitHub Windows runner by a
   dispatch-only workflow, never on the release box.
-- **B (next):** `publish-r2.ps1 -Promote` refuses when the record's `setup_sha256` is not the staged script's
-  (or `none` when none is staged).
+- **B (folded in after review round 2):** `publish-r2.ps1 -Promote` refuses when the record's `setup_sha256` is not
+  the staged script's (or `none` when none is staged). Without it, an installer staged after a record of `none`
+  (setup-<v>.ps1 is created when absent, under the same zip sha) would publish untested.
 
 ## Measured (12-04)
 - The staged script is served only from the bucket's root: dl.chaoskosmos.com/setup-0.8.47.ps1 is 200,
@@ -66,3 +67,13 @@ latest-win-staging.json). The workflow asserts the installed version, so if this
 - tools/test-promote-channel-win.sh and tools/test-publish-r2-3725.sh build records from REQUIRED_CHECKS, so they
   carry the new checks; run both.
 - A test that the workflow has only `workflow_dispatch`.
+
+## Known limits (stated, not fixed)
+- A dispatch-only workflow can be started only once it is on the default branch, so neither route has run yet. The
+  first dispatch after merge is the real test. Measured parts: the irm | iex child, encoded, run through pwsh 7 on this
+  Mac against the live setup-0.8.47.ps1: a wrong sha fails before iex (exit 1); the right one hashes 605f413bab70 and
+  runs the installer, whose own refusal on a Mac comes back as exit 1.
+- The installer answer is the operator's word, as every V2 answer is; the run id goes in their notes, not the record.
+- Records written before this change lack the new checks and are refused: a verified, unpromoted build is verified
+  again (no such build is waiting tonight: 0.8.47 is promoted).
+- A 401 or 403 on the installer is cannot tell (the host, not the build), like a 5xx.

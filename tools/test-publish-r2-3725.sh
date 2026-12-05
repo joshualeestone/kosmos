@@ -165,7 +165,7 @@ SHA_A=$(shasum -a 256 "$TMP/a.zip" | cut -d' ' -f1)
 fake() { : > "$FAKE/.calls"; KOSMOS_PUBLISH_R2_FAKE_DIR="$FAKE" KOSMOS_WIN_VERIFY_DIR="$VDIR" KOSMOS_WIN_PROMOTE_LOG="$ALOG" "$PWSH" -NoProfile -File "$PS1" -CredentialFile "$TMP/cred.env" "$@" > "$TMP/out" 2>&1; }
 # Writes to the bucket's CONTENT: publish.lock (taken and removed by every write run) is not one.
 writes() { grep '^PUT ' "$FAKE/.calls" | grep -vc '^PUT publish\.lock ' || true; }
-record() { node -e 'const s=require(process.argv[1]);const [v,sha,res,out]=process.argv.slice(2);const c={};for(const r of s.REQUIRED_CHECKS)c[r.id]={result:"pass"};if(res==="fail")c.msg={result:"fail"};require("fs").writeFileSync(out,JSON.stringify(s.buildRecord({version:v,sha256:sha,sourceSha:"a".repeat(40),setupSha:"none",checkResults:c,at:"2026-09-25T12:00:00Z"})))' "$HERE/lib/win-staging-record.js" 9.9.1 "$SHA_A" "$1" "$VDIR/win-staging-$SHA_A.json"; }
+record() { node -e 'const s=require(process.argv[1]);const [v,sha,res,out]=process.argv.slice(2);const c={};for(const r of s.REQUIRED_CHECKS)c[r.id]={result:"pass"};if(res==="fail")c.msg={result:"fail"};require("fs").writeFileSync(out,JSON.stringify(s.buildRecord({version:v,sha256:sha,sourceSha:"a".repeat(40),setupSha:(process.env.REC_SETUP||"none"),checkResults:c,at:"2026-09-25T12:00:00Z"})))' "$HERE/lib/win-staging-record.js" 9.9.1 "$SHA_A" "$1" "$VDIR/win-staging-$SHA_A.json"; }
 promote() { fake -Promote -ApprovedVersion 9.9.1 -ApprovedSha "$SHA_A" -ApprovalRef 1789228393.821399 "$@"; }
 refuses_clean() { # <label> <expected substring>   (after a fake run): refused, said why, wrote nothing
   if [ "$rc" -eq 1 ] && grep -qF -- "$2" "$TMP/out" && [ "$(writes)" -eq 0 ]; then pass "$1"; else fail "$1: rc=$rc writes=$(writes) out=$(tail -2 "$TMP/out")"; fi
@@ -182,6 +182,8 @@ else fail "staging order: rc=$rc order=[$order] $(tail -2 "$TMP/out")"; fi
 git -C "$HERE" cat-file blob HEAD:tools/windows/setup.ps1 > "$TMP/setup-head.ps1"
 [ -s "$TMP/setup-head.ps1" ] || fail "could not read tools/windows/setup.ps1 at HEAD, so the installer checks below compare with nothing"
 SETUP_SHA=$(shasum -a 256 "$TMP/setup-head.ps1" | cut -d' ' -f1)
+# kosmos#7890: a record names the installer it was verified with; here, the one staging stages.
+export REC_SETUP="$SETUP_SHA"
 if cmp -s "$FAKE/setup-9.9.1.ps1" "$TMP/setup-head.ps1" && [ "$(cat "$FAKE/setup-9.9.1.ps1.sha256")" = "$SETUP_SHA  setup-9.9.1.ps1" ]; then pass "#7883 staging uploads tools/windows/setup.ps1 as setup-<v>.ps1 with its own sidecar"
 else fail "#7883 staged script: $(shasum -a 256 "$FAKE/setup-9.9.1.ps1" 2>&1) side=$(cat "$FAKE/setup-9.9.1.ps1.sha256" 2>&1)"; fi
 # The headers that make it safe were SENT: a create-only zip, no-cache on what gets overwritten.
@@ -265,6 +267,10 @@ printf '%s  setup-9.9.1.ps1\n' "$(printf '0%.0s' $(seq 64))" > "$FAKE/setup-9.9.
 promote; rc=$?; refuses_clean "#7883 a staged script whose sidecar names other bytes: refused, nothing written" "does not name setup-9.9.1.ps1's bytes"
 # A build staged before staging carried a script: prod moves, setup.ps1 is left exactly as it was, and it says so.
 rm -f "$FAKE/setup-9.9.1.ps1.sha256"; mv "$FAKE/setup-9.9.1.ps1" "$TMP/setup-ver.keep"; cp "$FAKE/setup.ps1" "$TMP/setup-live.keep"
+# kosmos#7890: a record that verified an installer cannot promote a build with none staged...
+promote; rc=$?; refuses_clean "#7890 a record that verified an installer refuses a promote with none staged, nothing written" "the record verified installer $SETUP_SHA, but the staged installer is none"
+# ...and one verified with none staged promotes it.
+REC_SETUP=none record pass
 promote; rc=$?
 if [ "$rc" -eq 0 ] && grep -qF "NOTICE (#7883): no setup-9.9.1.ps1 was staged with this build" "$TMP/out" && ! grep -q '^PUT setup' "$FAKE/.calls" && cmp -s "$FAKE/setup.ps1" "$TMP/setup-live.keep"; then
   pass "#7883 a promote of a build staged without a script leaves setup.ps1 untouched, and says so"
@@ -274,6 +280,10 @@ LIVE_SHA=$(shasum -a 256 "$TMP/setup-live.keep" | cut -d' ' -f1)
 if grep 'approval=given' "$ALOG" | tail -1 | grep -qF " setup_source=none setup_left=$LIVE_SHA setup_sha256=none "; then pass "#7890 a promote that leaves setup.ps1 records the sha it left (setup_left)"
 else fail "#7890 setup_left: $(grep 'approval=given' "$ALOG" | tail -1)"; fi
 mv "$TMP/setup-ver.keep" "$FAKE/setup-9.9.1.ps1"; mv "$TMP/setup-side.keep" "$FAKE/setup-9.9.1.ps1.sha256"
+# kosmos#7890: the reverse, an installer staged after a record that verified none (a re-stage under the same zip):
+# refused, since no installer check ran it.
+promote; rc=$?; refuses_clean "#7890 an installer staged after a record of none is refused, nothing written" "the record verified installer none, but the staged installer is $SETUP_SHA"
+record pass
 # Josh's go is logged with the installer it will publish.
 # (The two promotes above with a staged script logged its sha; the last one, staged without a script, logged none.)
 if [ "$(grep -c "setup_sha256=$SETUP_SHA approval=given " "$ALOG")" -eq 2 ] && grep 'approval=given' "$ALOG" | tail -1 | grep -qF ' setup_sha256=none '; then pass "#7883 the approval line names the installer's sha, or none"
@@ -342,7 +352,7 @@ else fail "#7883 source-commit control: rc=$rc $(tail -2 "$TMP/out")"; fi
 # The promote does not take the staged installer on trust: a zip that records its commit has the installer read again
 # from git, so a staged copy swapped afterwards (with a sidecar to match) is refused before anything is written.
 SHA42=$(shasum -a 256 "$TMP/s42.zip" | cut -d' ' -f1)
-node -e 'const s=require(process.argv[1]);const [v,sha,out]=process.argv.slice(2);const c={};for(const r of s.REQUIRED_CHECKS)c[r.id]={result:"pass"};require("fs").writeFileSync(out,JSON.stringify(s.buildRecord({version:v,sha256:sha,sourceSha:"a".repeat(40),setupSha:"none",checkResults:c,at:"2026-09-25T12:00:00Z"})))' "$HERE/lib/win-staging-record.js" 9.9.42 "$SHA42" "$VDIR/win-staging-$SHA42.json"
+node -e 'const s=require(process.argv[1]);const [v,sha,out]=process.argv.slice(2);const c={};for(const r of s.REQUIRED_CHECKS)c[r.id]={result:"pass"};require("fs").writeFileSync(out,JSON.stringify(s.buildRecord({version:v,sha256:sha,sourceSha:"a".repeat(40),setupSha:(process.env.REC_SETUP||"none"),checkResults:c,at:"2026-09-25T12:00:00Z"})))' "$HERE/lib/win-staging-record.js" 9.9.42 "$SHA42" "$VDIR/win-staging-$SHA42.json"
 printf 'swapped after staging\n' > "$FAKE/setup-9.9.42.ps1"
 printf '%s  setup-9.9.42.ps1\n' "$(shasum -a 256 "$FAKE/setup-9.9.42.ps1" | cut -d' ' -f1)" > "$FAKE/setup-9.9.42.ps1.sha256"
 fake -Promote -ApprovedVersion 9.9.42 -ApprovedSha "$SHA42" -ApprovalRef 1789228393.821399; rc=$?
