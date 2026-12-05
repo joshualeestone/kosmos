@@ -29,6 +29,12 @@ changing now; it follows once that has merged.
   activation; it reports a button for a real click or key press and none for the page's own (measured here: mouse
   1, Return key 1, click() 0, made-up event 0). Review 2 found this, on main before this card too. For every
   other address a link activation counts as before.
+- `KosmosWKWebView`: the board window's web view, with one addition. "Open Link" and "Open Link in New Window"
+  from the right-click menu reach the app exactly as a page opening a window by itself does, so the first version
+  of the fix above refused the person's own pick (review 3, measured). The web view now notes the pick as it is
+  made and the next new window within 2 s is the person's; one pick, one window.
+- From the Kosmos+ site's page, the scripted hand-off to the browser (checkout) no longer applies to an address
+  on this computer.
 - `AppDelegate.localLoadsAllowedForSelftest`: set only by the download selftest (whose stand-in for "another site"
   is localhost on the board's own port, which this change refuses to load at all) and by the new selftest's control
   arm.
@@ -61,6 +67,11 @@ changing now; it follows once that has merged.
 - A board the app was pointed at by a name other than plain 127.0.0.1 (the KOSMOS_URL override with localhost,
   say) gets no way through and is refused whole. Every use in the repo is 127.0.0.1.
 - A ws:// address on the board's own port is refused too. The page opens none today.
+- A page that runs script can lay an unseen link over the whole window, so the person's next real click anywhere
+  is "their click" on it and opens their browser at that address. That follows from letting a real click through
+  at all; what the page can no longer do is go there with no click.
+- The selftest compiles its rules under the same name as every other unbundled run on a computer (one folder,
+  one identifier). Twelve runs at once showed no interference (review 3).
 - A board on port 80 would be refused its own page (the web view drops ":80" from the address and the rule that
   lets the board through names its port). Not a configuration the app uses.
 - A page script that opens a new window to another local port from inside the person's click (window.open in a
@@ -76,9 +87,11 @@ compiles them differently the app logs it and runs without them; it does not bre
 
 - `--kosmos-app-mode-selftest`: 28 new rows (357), 4 of them for `isPersonsClick`: which hosts are this computer (6 controls), which loads are
   refused (2 controls), the rules with a board, with none, and with a board address that is not plain 127.0.0.1.
-- `--kosmos-app-localload-selftest`, new, 43 rows (the last five: the board loads from a page that is not the
+- `--kosmos-app-localload-selftest`, new, 44 rows. The last six: the board loads from a page that is not the
   board under its rules; a link the page clicks is not handed to the browser, same window and new; a link the
-  person presses is, both ways, as the control). Of them 38 rows, in a real web view with the app's own delegate and two local
+  person presses is, both ways, as the control; and the person's pick of Open Link in New Window from the
+  right-click menu is. A board refused its own loads prints a wrong row and a verdict the build reads as the
+  product's fault. It runs in a real web view with the app's own delegate and two local
   listeners. The first 10 rows are a control with local loads allowed: every load must arrive, and the new window
   must reach the browser hand-off (which the selftest takes over, so nothing opens). Then: the delegate's check
   alone; the rules alone (the delegate's frame check off) put on a page already showing; a page loaded under both;

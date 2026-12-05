@@ -221,7 +221,7 @@ test('#9827: the bundle build runs the notice selftest and needs its verdict lin
 });
 
 test('#9827: while notices are on, a hidden window keeps polling (WebKit would slow it), from macOS 14', () => {
-  const make = SWIFT.slice(SWIFT.indexOf('static func makeWebView('), SWIFT.indexOf('let web = WKWebView(frame: frame, configuration: config)'));
+  const make = SWIFT.slice(SWIFT.indexOf('static func makeWebView('), SWIFT.indexOf('let web = KosmosWKWebView(frame: frame, configuration: config)'));
   assert.match(make, /if #available\(macOS 14\.0, \*\), delegate\.macNoticesOn \{ config\.preferences\.inactiveSchedulingPolicy = \.none \}/,
     'without it the page that sees a message stops polling exactly when the window is behind other apps');
 });
