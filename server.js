@@ -32514,7 +32514,10 @@ function start(port = PORT) {
       /* #2628: the SAME launch env the #634 boot guard audits. A named world's roots
          in process.env must never make a real board read as a sandboxed fixture
          (and so run token-off); both guards judge "sandboxed" from one input. */
-      boardAuthState.on = boardauth.enforced(LAUNCH_ENV_OVERRIDES);
+      /* relay#928: the token check and "a real board" are two questions. On Windows the token is checked on every board;
+         the real-board-only steps below still key on enforced(). */
+      const realBoard = boardauth.enforced(LAUNCH_ENV_OVERRIDES);
+      boardAuthState.on = boardauth.tokenEnforced(LAUNCH_ENV_OVERRIDES, process.platform);
       if (boardAuthState.on) {
         try {
           boardAuthState.token = boardauth.ensureToken();
@@ -32527,9 +32530,9 @@ function start(port = PORT) {
       }
       /* kosmos#7409: a removed agent stays off after a machine move (engine/remove.js reapplyAtBoardStart); a real board
          only, never a sandboxed fixture. */
-      removal.reapplyAtBoardStart({ enforcing: boardAuthState.on });
+      removal.reapplyAtBoardStart({ enforcing: realBoard });
       // #1760: an existing install's data root and message log are made owner-only (a real board only, as above).
-      if (boardAuthState.on) {
+      if (realBoard) {
         try {
           const mode = store.secureRoot();
           messages.secureLog();
@@ -32556,7 +32559,7 @@ function start(port = PORT) {
               const isTest = store.isTestProcess(process.env);
               const realRoot = isTest ? store.realDefaultRoot(process.platform) : null;
               const realParent = realRoot ? path.win32.dirname(realRoot).toLowerCase() + '\\' : null;
-              rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
+              rootacl.protectDataRoots({ enforced: realBoard, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
             } catch (err) {
               process.stderr.write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
             }
