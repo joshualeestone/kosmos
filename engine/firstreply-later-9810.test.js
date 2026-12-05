@@ -278,3 +278,17 @@ test('round 8: a later-book entry about older messages does not retire the first
     paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } })());
   assert.equal(sent.length, 1, 'the first-contact reminder goes');
 });
+
+test('kosmos#9486: a later reminder held because the agent was busy at the send says so, and spends nothing', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [agent(s, at(60 * MIN)), person(at(30 * MIN))];
+  const book = new Map();
+  const out = sweep(roster, book, rows, NOW, () => ({ held: true, heldBy: 'busy' }));
+  assert.equal(out.results.length, 1, JSON.stringify(out.results));
+  assert.equal(out.results[0].act, 'remind-held');
+  assert.match(out.results[0].because, /no longer idle at the send/);
+  /* CONTROL: another hold keeps the plain words. */
+  assert.equal(sweep(roster, new Map(), rows, NOW, () => ({ held: true, heldBy: 'menu' })).results[0].because, 'held, nothing typed');
+  /* Nothing spent: the next sweep, delivering, sends it at once. */
+  assert.equal(sweep(roster, book, rows, NOW + 1000).results[0].delivered, true);
+});

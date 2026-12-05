@@ -32704,6 +32704,8 @@ function start(port = PORT) {
       // under the data root (owed-reply-book.json), so an update does not remind every waiting agent again.
       const OWED_REPLY_BOOK = firstreplyNudge.loadLaterBook();
       const persistOwedReplyBook = () => firstreplyNudge.saveLaterBook(OWED_REPLY_BOOK);
+      let firstreplyFreshFor = null;   // kosmos#9486: the decision reading the fresh one below was read for
+      let firstreplyFresh = null;
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
         /* kosmos#9486 slice 6 (12-05 02:00 to 04:00 CST, this Mac's 0.8.47 board: 14.6 s held over 7 [loop-held] lines):
@@ -32717,8 +32719,11 @@ function start(port = PORT) {
         persistLater: persistOwedReplyBook,
         /* kosmos#9486: fresh at the send. The decision's idle came from a reading up to 20 s old, so the fresh card must
            still read idle from a live look (plan's own rule, #5949), or it is held: nothing typed, no try spent. */
-        deliver: (session, text) => {
-          const fresh = safeRoster();
+        /* Review 2: ONE fresh read per tick, however many reminders are due (each tick hands every send the same decision
+           reading, so a new one means a new tick). */
+        deliver: (session, text, decided) => {
+          if (firstreplyFreshFor !== decided) { firstreplyFreshFor = decided; firstreplyFresh = safeRoster(); }
+          const fresh = firstreplyFresh;
           if (!stillIdleIn(fresh, session)) return { held: true, heldBy: 'busy' };
           return chat.deliverAutomatic(session, text, fresh, undefined, undefined);
         },

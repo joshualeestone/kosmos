@@ -498,10 +498,10 @@ function sweepLater(o) {
         if (fp === 'nudge' || fp === 'wait') continue;
       }
       const display = card.name || session;
-      let state = null; let held = false;
-      try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); }
+      let state = null; let held = false; let heldBy = null;
+      try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && r.heldBy; }
       catch (err) { state = 'threw: ' + String((err && err.message) || err); }
-      if (held) { results.push({ session, name: display, act: 'remind-held', delivered: false, delivery: state, because: 'held, nothing typed' }); continue; }
+      if (held) { results.push({ session, name: display, act: 'remind-held', delivered: false, delivery: state, because: heldBy === 'busy' ? 'held: it was no longer idle at the send (kosmos#9486), nothing typed' : 'held, nothing typed' }); continue; }
       const D = o.DELIVERY || {};
       const delivered = D.PLACED != null && state === D.PLACED;
       const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);

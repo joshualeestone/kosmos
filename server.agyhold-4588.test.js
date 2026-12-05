@@ -260,7 +260,7 @@ function windowAfter(anchor) {
 
 const AUTOMATIC = [
   ['autohandoff', 'lastBand: autohandoffBands,', /deliver:\s*\(session, textToSend\)\s*=>\s*\{\s*try\s*\{\s*return chat\.deliverAutomatic\(session, textToSend, roster,/],
-  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text\)\s*=>\s*\{\s*const fresh = safeRoster\(\);[\s\S]*?return chat\.deliverAutomatic\(session, text, fresh,/],   // kosmos#9486: fresh at the send, still idle
+  ['firstreply-nudge', 'book: FIRSTREPLY_BOOK,', /deliver:\s*\(session, text, decided\)\s*=>\s*\{[\s\S]*?firstreplyFresh = safeRoster\(\);[\s\S]*?return chat\.deliverAutomatic\(session, text, fresh,/],   // kosmos#9486: fresh at the send, still idle
   ['account-notify', 'accountNotify.sweepOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, safeRoster\(\),/],   // #7693: fresh at the send
   ['recommender', 'recommender.runOnce({', /deliver:\s*\(session, text\)\s*=>\s*chat\.deliverAutomatic\(session, text, roster,/],
   ['assigner ask', 'give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),', /ask:\s*\(session, text, roster\)\s*=>\s*chat\.deliverAutomatic\(session, text, sendRoster\(\) \|\| roster\)/],
