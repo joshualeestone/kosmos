@@ -30933,7 +30933,7 @@ function macNoticeAppPresent() {
   try { const m = window.webkit && window.webkit.messageHandlers; return !!(m && (m.kosmosNotify || m.kosmosBadge)); } catch { return false; }
 }
 const MAC_NOTICE_STATE_WORDS = {
-  old: 'Kosmos on this Mac is an older version that cannot show notifications. Quit Kosmos and open it again to turn them on.',
+  old: 'Kosmos on this Mac is an older version that cannot show notifications. Quit Kosmos and open it again; if this line is still here, update Kosmos under Updates.',
   ask: 'macOS has not asked yet whether Kosmos may show notifications on this Mac.',
   quiet: 'macOS lets Kosmos notify, but its alerts are off or set to None, so nothing appears on screen.',
   allowed: 'macOS shows notifications from Kosmos on this Mac.',
