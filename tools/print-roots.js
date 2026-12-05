@@ -97,7 +97,7 @@ const SIGNIN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLAUDE
 // ssh agent, so a git push from an agent goes out with their keys; the Bedrock token and custom headers are Claude Code's.)
 // Any other variable shaped like a key or token (CODEX_API_KEY, GOOGLE_API_KEY, VERCEL_TOKEN, the token-door names):
 // a program the board starts may read it natively, so it is judged too, never printed.
-const SIGNIN_SHAPE = /(^|_)(TOKEN|KEY|KEY_ID|SECRET|PAT|PASSWORD|PASSWD)$/;
+const SIGNIN_SHAPE = /(^|_)(TOKEN|AUTHTOKEN|KEY|APIKEY|KEY_ID|SECRET|PAT|PASSWORD|PASSWD|AUTH_CONFIG)$/i;   // judged in any case (npm, github_token)
 // Where the programs the board starts keep sign-ins and settings under a home, by default.
 const SIGNIN_PLACES = ['.claude', '.claude.json', '.codex', '.gemini', '.grok', '.config', '.config/gh', '.local', '.local/share',
   '.ssh', '.gitconfig', '.git-credentials', '.netrc', '.aws', '.docker', '.kube', '.npmrc'];
@@ -189,8 +189,9 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
      real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge, except
      KOSMOS_HOME, judged unset below (the kosmos command's install). */
   for (const [names, label, where] of SETTING_FOLDERS) {
-    for (const k of names.filter((n) => env[n])) {   // every name set, since a program the board starts may read the other
-      const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
+    // every name set, in any case (npm reads npm_config_userconfig, and npm sets it in every script it runs)
+    for (const k of Object.keys(env).filter((n) => env[n] && names.includes(n.toUpperCase())).sort()) {
+      const parts = ['AGENT_WORKFORCE_SCAN_ROOTS', 'KUBECONFIG'].includes(k.toUpperCase()) ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
       parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
     }
   }
@@ -279,7 +280,13 @@ function relation(a, b, platform = process.platform) {
    (worlds.preWorldEnv), compared as relation() reads folders (links resolved, case folded on a Mac). */
 function insideOwn(dir, env, before = env, platform = process.platform) {
   if (!dir) return false;
-  return ownFolders(env, before, platform).some((d) => { const r = relation(dir, d, platform); return r === 'same' || r === 'inside'; });
+  const own = ownFolders(env, before, platform);
+  const inOwn = (x) => own.some((d) => { const r = relation(x, d, platform); return r === 'same' || r === 'inside'; });
+  if (!inOwn(dir)) return false;
+  if (platform !== process.platform) return true;
+  /* and where it lands: a link to a folder not made yet, anywhere on the path, is made through (kosmos#10018) */
+  const lands = landing(dir);
+  return lands !== TOO_MANY_LINKS && (lands === path.resolve(String(dir)) || inOwn(lands));
 }
 /* a sandbox folder counts as the sandbox's own only when it is away from the real install:
    not the account's profile or around it, and not the same as, around, or inside one of the product's own folders. A
@@ -630,9 +637,16 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      ssh reads through the passwd entry whatever HOME says. The Linux counterpart of the Mac Keychain row: a sandbox under
      the same account shares them, and says so: when this account has a real install (its product data folder exists).
      Under an account with no install of its own there is nothing of the person's to share. */
+  /* kosmos#10018: the account shares more than a Kosmos install: its ~/.ssh, its Claude folder and its keyring are the
+     person's whether or not they ever started Kosmos. So the account rows fire when any of them exists, not only the
+     product's data folder. (opts.accountHasInstall still decides it outright, for tests.) */
   const accountHasInstall = typeof opts.accountHasInstall === 'boolean' ? opts.accountHasInstall : (() => {
     const real = rootsFor(withoutSandbox(env), platform, accountProfile()).find((x) => x.key === 'data');
-    try { return Boolean(real) && fs.statSync(real.value).isDirectory(); } catch { return false; }
+    const j = platform === 'win32' ? path.win32 : path.posix;
+    const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+    const places = [real && real.value, j.join(accountProfile(), '.ssh'), j.join(accountProfile(), '.claude'),
+      uid !== null && platform === 'linux' ? '/run/user/' + uid + '/bus' : null].filter(Boolean);
+    return places.some((p) => { try { fs.statSync(p); return true; } catch { return false; } });
   })();
   /* kosmos#10018: the temp folder the sandbox's board and agents write in (os.tmpdir(): TEMP or TMP on Windows, TMPDIR
      elsewhere) holds the live folders every board on the account shares (kosmos-report-throttle, kosmos-agent-browser,
@@ -701,7 +715,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      CLOUDFLARE_API_TOKEN to every agent pane, gh reads GH_TOKEN or GITHUB_TOKEN before its folder, and Claude Code
      reads CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY. One inherited from the person's shell is their real sign-in,
      whatever folders the sandbox moved. The value is never printed. */
-  if (sandboxed) for (const k of Object.keys(env).filter((n) => SIGNIN_VARS.includes(n) || SIGNIN_SHAPE.test(n)).sort()) {
+  if (sandboxed) for (const k of Object.keys(env).filter((n) => SIGNIN_VARS.includes(n.toUpperCase()) || SIGNIN_SHAPE.test(n)).sort()) {
     if (env[k]) flagged.push({ key: 'token:' + k, label: 'a sign-in in the environment (' + k + '): gh, Claude Code and the agent supervisor read it from the process that starts them', value: 'set (not shown)', source: k });
   }
   let tmux = null;
