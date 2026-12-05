@@ -6268,20 +6268,16 @@ cmd_react() {
 }
 
 # kosmos#9937: kosmos claim --say posts what it was given once the claim is the caller's. The post runs in a subshell
-# with set -e as kosmos post has it on its own (a command left of || would run without it). If the post was refused
-# (1, 2) the claim is still held, so say so; if it may have arrived (3: unconfirmed, or slow), say to look before saying
-# it again, never to say it again.
+# with set -e as kosmos post has it on its own (a command left of || would run without it). Any failure leaves the
+# claim held, and the post may still have arrived (3: unconfirmed or slow; 1: a reply cut after the retry), so one
+# line for all of them: look at the room before saying anything again, never "say it again".
 _say_after_claim() {
   local _rc
   set +e
   ( set -e; printf '%s' "$_saytext" | cmd_post --stdin "$project" )
   _rc=$?
   set -e
-  case "$_rc" in
-    0) ;;
-    3) say "The claim is yours, and that post may already be in the room: run kosmos room before saying anything again." ;;
-    *) say "The claim is still yours: say in the room what you are doing with it, or kosmos claim $project $post --release to give it back." ;;
-  esac
+  [ "$_rc" -eq 0 ] || say "The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim $project $post --release gives the claim back)."
   exit "$_rc"
 }
 
