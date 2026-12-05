@@ -459,7 +459,8 @@ const newLook = async (page) => {
   await page.waitForTimeout(900);
 };
 /* kosmos#10115: the My Agents rows screen, in either look. The rows are flat since Josh's 12-05 12:55 ruling. */
-async function myAgentsRow10115(page, data, look) {
+async function myAgentsRow10115(page, data, look, cons) {
+    if (cons) await stubConsolidatedStyle(page);   // review 8: the consolidated layout, read-stubbed for this screen only
     { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
     await page.route('**/api/status*', async (r) => {
       try {
@@ -479,6 +480,7 @@ async function myAgentsRow10115(page, data, look) {
     await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
     if (look === 'new') await newLook(page);
     await at(page, '?agent=' + data.chatAgent);
+    if (cons) await page.waitForFunction(() => document.documentElement.getAttribute('data-layout') === 'consolidated', null, { timeout: 8000 });
     await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
     await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
     await page.waitForTimeout(600);
@@ -3801,6 +3803,7 @@ const SCREENS = [
      star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
   { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new'), after: myAgentsRow10115After },
   { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic'), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-cons', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', true), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },

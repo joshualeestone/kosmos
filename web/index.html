@@ -11957,6 +11957,16 @@ body.has-myagents.myagents-folded #panel-detail, body.has-myagents.myagents-fold
 @media (pointer: coarse) { .myagents-head .fold { width: 44px; height: 44px; } }
 .myagents-folded .myagents-head .railname, .myagents-folded .myagents-head .plus { display: none; }
 .myagents-folded .myagents-list .lrow { grid-template-columns: 40px; padding: 8px 2px; justify-content: center; }
+/* kosmos#10115 review 8: the consolidated layout's shared .lrow rules (border 0, 9px radius, 6px sides, no box-shadow,
+   the star's right: 26px, the name's 54px) outrank the My Agents rules above; restate them here so My Agents is flat
+   there too, keeps its dividers and the open agent's outline, and keeps the star beside the name. */
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow { padding: 8px 16px; border: 0; border-radius: 0; }
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow.current { box-shadow: inset 0 0 0 1px var(--k-ink-2); }
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow > .lname { padding-right: 0; }
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow:has(> .dmbadge) > .lname { padding-right: 40px; }
+html[data-layout="consolidated"] body.consolidated .myagents-list .lrow > .lname .astar { right: auto; }
+html[data-layout="consolidated"] body.consolidated.myagents-folded .myagents-list .lrow { padding: 8px 2px; }
 /* Folded, the name stays for the keyboard and screen readers, out of sight. */
 .myagents-folded .myagents-list .lrow > .lname { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .myagents-folded .myagents-list .lrow > .lname .astar, .myagents-folded .myagents-list .lrow > .lname .lwork, .myagents-folded .myagents-list .lrow > .ltitle { display: none; }
