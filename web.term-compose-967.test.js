@@ -97,6 +97,12 @@ test('kosmos#967: the terminal composer is wired -- markup, endpoint, gating', (
  * `duringFetch` runs while the request is in flight (simulate opening another
  * agent); `hang: true` leaves the fetch pending so a re-entrant call can be
  * observed hitting the TERM_SENDING guard. */
+/* kosmos#9923: the page's own phone file hold (its constants and two functions), so every send here passes through it. */
+function phoneHold() {
+  const line = (sig) => { const at = SCRIPT.indexOf(sig); assert.notEqual(at, -1, sig); return SCRIPT.slice(at, SCRIPT.indexOf('\n', at)) + '\n'; };
+  return line('const PHONE_FILE_LINE = ') + line('const PHONE_FILE_LINE_ELSEWHERE = ') + line('const PHONE_FILE_WARNED = ')
+    + line('const PHONE_FILE_ARM_MS = ') + lift(SCRIPT, 'holdsPhoneFileAddress') + '\n' + lift(SCRIPT, 'phoneFileHold') + '\n';
+}
 function runSendTerm({ deliveryState, delivery, ok = true, errorBody, throws = false,
                        boxText = 'hello world', current = CURRENT, duringFetch, hang = false } = {}) {
   const els = {
@@ -122,7 +128,7 @@ function runSendTerm({ deliveryState, delivery, ok = true, errorBody, throws = f
   const paintTalk = async (sessionName, agentName) => { paintCalls.push({ sessionName, agentName }); };
   const make = new Function('CURRENT', 'document', 'fetch', 'paintTalk',
     'let TERM_SENDING = false;\nlet TERM_FLIGHT = null;\nlet TERM_DRAFTS = {};\n'
-    + 'function phoneFileHold() { return false; }   // the kosmos#9923 hold is pinned in web.pastefile-9923.test.js\n' + lift(SCRIPT, 'placedWords') + '\n' + lift(SCRIPT, 'sendTerm') + '\nreturn sendTerm;');
+    + phoneHold() + lift(SCRIPT, 'placedWords') + '\n' + lift(SCRIPT, 'sendTerm') + '\nreturn sendTerm;');
   const sendTerm = make(current, document, fetch, paintTalk);
   return { sendTerm, els, getPosted: () => posted, getPosts: () => posts, getPaintCalls: () => paintCalls };
 }
@@ -228,4 +234,19 @@ test('kosmos#967: a second send while one is in flight is refused and does not P
   await sendTerm();           // the re-entrant press hits the TERM_SENDING guard and returns
   assert.match(els['d-term-say-msg'].textContent, /Still sending/i, 'the second press is told a send is in flight');
   assert.equal(getPosts(), 1, 'only the first send POSTed -- the guard prevented a double delivery');
+});
+
+test('kosmos#9923: a phone file address is held on the first press (no POST, the box kept) and sent on the second', async () => {
+  const words = 'file:///var/mobile/Library/SMS/Attachments/a.pdf';
+  const h = runSendTerm({ deliveryState: 'placed', boxText: words });
+  await h.sendTerm();
+  assert.equal(h.getPosts(), 0, 'the first press sends nothing');
+  assert.equal(h.els['d-term-say'].value, words, 'the words stay in the box');
+  assert.equal(h.els['d-term-send'].disabled, false, 'and Send stays usable');
+  assert.match(h.els['d-term-say-msg'].textContent, /not the file/);
+  await h.sendTerm();
+  assert.equal(h.getPosts(), 1, 'the second press on the same words sends them');
+  const plain = runSendTerm({ deliveryState: 'placed', boxText: 'hello' });
+  await plain.sendTerm();
+  assert.equal(plain.getPosts(), 1, 'CONTROL: ordinary words go on the first press');
 });

@@ -16,7 +16,19 @@ Weakest premise: that the report came through one of these two composers. The sh
 piece 2 (an iOS 26.x simulator run).
 
 ## Change
-- web/index.html: `PHONE_FILE_LINE`, `PHONE_FILE_WARNED`, `holdsPhoneFileAddress` (the iPhone app's pattern: the scheme
-  in any case, the path as iOS writes it), `phoneFileHold(key, text, el)`. It is called in `sendTalk` after the choice
-  guard and in `pjPostSend` after "Say something first", where the line is also read out (pjRoomAnnounce).
-- web.pastefile-9923.test.js: the pattern with its controls, the hold state, and where both composers call it.
+- web/index.html: `holdsPhoneFileAddress` (the iPhone app's pattern: the scheme in any case, `/private` optional, the
+  path as iOS writes it; no lookbehind, because iOS 16.0 to 16.3 cannot parse one and the whole script would stop) and
+  `phoneFileHold(key, text, el, line)`. The first press shows the line; a second press on the same words within two
+  minutes (`PHONE_FILE_ARM_MS`), for the same box and recipient, sends them; a send or an edit re-arms it. The same line
+  shown again is cleared first so a screen reader speaks it again.
+- Six boxes, each held after its own refusals and before its first state change:
+  - `sendTalk` (`talk:<agent>`) and `pjPostSend` (`room:<project>`): these have the + button, so the line says "+ button";
+  - `pjSend` (`thread:<project>:<picked agent>`), `sendTerm` (`term:<agent>`), `tkSayPost` (`task:<project>#<n>`) and
+    `asbSend` on its guide-agent path (`asb:<agent>`): no + button, so `PHONE_FILE_LINE_ELSEWHERE` points to the chat
+    or the room.
+- Left out, on purpose: Retry on a sent bubble (the words already went once); the hosted setup assistant (no agent);
+  the New task dialog and an agent's instructions (forms written on purpose, not a pasted message). If a report shows
+  an address coming through New task, hold it there too.
+- Tests: web.pastefile-9923.test.js (pattern with controls, hold state, arm life, wording, every call site's place, no
+  lookbehind on the page); web.term-compose-967.test.js runs sendTerm with the real hold (no POST on the first press,
+  one on the second, a control); the two task harnesses get a stand-in.

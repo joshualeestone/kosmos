@@ -60,7 +60,7 @@ function harness({ inputValue = 'a note', openNum = 7 } = {}) {
   const src = fnSource('tkSayPost');
   const tkSayPost = new Function(
     'document', 'pjById', 'PJ_CURRENT', 'fetch', 'paintTaskActivity', 'encodeURIComponent',
-    'function phoneFileHold() { return false; }   // the kosmos#9923 hold is pinned in web.pastefile-9923.test.js\n' + src + '\n; return tkSayPost;',
+    'const PHONE_FILE_LINE_ELSEWHERE = "";\nfunction phoneFileHold() { return false; }   // the kosmos#9923 hold is pinned in web.pastefile-9923.test.js\n' + src + '\n; return tkSayPost;',
   )(doc, () => project, project.id, fetchStub, () => {}, encodeURIComponent);
   return { tkSayPost, input, msg, go, fetchCalls: () => fetchCalls, release: () => release && release() };
 }
