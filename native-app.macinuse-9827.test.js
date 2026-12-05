@@ -66,9 +66,14 @@ test('the app answers the page\'s question, and says "shown" only for a notice m
   assert.match(SWIFT, /if let err \{ DispatchQueue\.main\.async \{ logLine\("#9827: the notice was not posted: [^"]*"\) \} \}\s*\/\/[^\n]*\n\s*else \{ DispatchQueue\.main\.async \{ self\.tellPageShown\(notice\.session\) \} \}/);
   // Not posted because the person reads that conversation in front: seen. Not posted because switched off: not seen.
   assert.match(SWIFT, /if macNoticesOn && front && notice\.open \{ tellPageShown\(notice\.session\) \}/);
+  const inUse = SWIFT.slice(SWIFT.indexOf('func macInUseNow()'), SWIFT.indexOf('func tellPagePresence()'));
+  assert.match(inUse, /CGEventSource\.secondsSinceLastEventType\(\.combinedSessionState/);
+  assert.match(inUse, /CGSSessionScreenIsLocked/);
   const presence = SWIFT.slice(SWIFT.indexOf('func tellPagePresence()'), SWIFT.indexOf('func tellPageShown('));
-  assert.match(presence, /CGEventSource\.secondsSinceLastEventType\(\.combinedSessionState/);
-  assert.match(presence, /CGSSessionScreenIsLocked/);
+  assert.match(presence, /let use = macInUseNow\(\)/);
+  // Review 2: an idle or locked Mac viewing the same board (the mini, while Josh uses his laptop) never says "shown".
+  const shownFn = SWIFT.slice(SWIFT.indexOf('func tellPageShown('), SWIFT.indexOf('func tellPageShown(') + 300);
+  assert.match(shownFn, /^func tellPageShown\(_ session: String\) \{\s*guard macInUseNow\(\) else \{ return \}/);
   assert.match(presence, /authorized: st\.authorizationStatus == \.authorized,\s*alertsOn: st\.alertSetting == \.enabled, bannerStyle: st\.alertStyle != \.none/);
   assert.match(presence, /guard Bundle\.main\.bundleIdentifier != nil, on, use else \{ send\(false\); return \}/);
 });
