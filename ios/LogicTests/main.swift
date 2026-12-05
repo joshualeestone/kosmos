@@ -6614,6 +6614,13 @@ do {
     // A showing that opens squeezed (the squeeze outlives the previous showing's reset).
     plain.squeezeStarted(now: t0); plain.reset(); plain.shown(rowsDrawn: false, now: t0 + 1); plain.squeezeEnded(now: t0 + 20)
     check((plain.finish(hasRows: true, excused: false, app: "0.1.0 (53)", now: t0 + 21)?["closedBlank"] as? Bool) == false, "a showing that opens squeezed restarts its clock when the squeeze ends")
+    // kosmos#9955: a list not yet laid out after the keyboard went down is held for squeezeGrace (1.5 s), then checked.
+    check(Board.squeezeHeld(listHeight: 0, keyboardUp: false, endedAgo: 1.0), "keyboard down 1 s ago, list not laid out: held")
+    check(!Board.squeezeHeld(listHeight: 0, keyboardUp: false, endedAgo: 2.0), "CONTROL: 2 s after, a list with no height is checked as a fault")
+    check(!Board.squeezeHeld(listHeight: 400, keyboardUp: false, endedAgo: 0.2), "CONTROL: a list laid out again is not held")
+    check(!Board.squeezeHeld(listHeight: 0, keyboardUp: false, endedAgo: nil), "CONTROL: no squeeze ever, no height: a fault")
+    check(Board.squeezeHeld(listHeight: 0, keyboardUp: true, endedAgo: nil), "a squeeze is held")
+    check(Board.squeezeGrace < 1.8, "the grace ends before the last look after the squeeze (1.8 s)")
     check(Board.keyboardCover(frameHeight: 309, frameMinY: 121, screenHeight: 430) == 309, "a keyboard on screen covers its height (Josh's landscape 309)")
     check(Board.keyboardCover(frameHeight: 336, frameMinY: 430, screenHeight: 430) == 0 && Board.keyboardCover(frameHeight: 0, frameMinY: 100, screenHeight: 430) == 0,
           "CONTROL: a frame below the screen (hardware keyboard) or with no height covers nothing")

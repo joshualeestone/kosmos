@@ -175,7 +175,7 @@ struct RoomView: View {
             if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
             thread
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
-                .background(GeometryReader { g in Color.clear.onAppear { threadHeight = g.size.height }
+                .background(GeometryReader { g in Color.clear.onAppear { let before = roomSqueezed; threadHeight = g.size.height; roomSqueezeChanged(from: before) }
                     .onChange(of: g.size.height) { now in
                         let before = roomSqueezed; threadHeight = now
                         roomSqueezeChanged(from: before)   // kosmos#9955
@@ -929,7 +929,7 @@ struct RoomView: View {
     // kosmos#9955: as the chat's squeezeChanged: the blank count hears a squeeze start, and its end looks again.
     private func roomSqueezeChanged(from before: Bool) {
         if !before && roomSqueezed { openCount.squeezeStarted() }
-        if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }
+        if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEndedAt = Date(); roomSqueezeEnded &+= 1 }
     }
 
     // kosmos#9955: as the chat's lookAfterSqueeze: up to three looks (1.8 s) for a list still laying out after the keyboard.
@@ -951,7 +951,7 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
-            if visible, roomSqueezed {   // kosmos#9955: the look after the squeeze checks it (off screen, roomBlankRebuilds declines)
+            if visible, roomHeld {   // kosmos#9955: the look after the squeeze checks it (off screen, roomBlankRebuilds declines)
                 if ChatView.diagRing.last?.contains("room: keyboard leaves the list no height") != true { ChatView.trace("room: keyboard leaves the list no height, not rebuilt") }
                 return
             }
@@ -1109,7 +1109,7 @@ struct RoomView: View {
             #endif
             // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
             .modifier(BlankListRing(isBlank: {
-                roomDrawn.isEmpty && !roomScrolling && !roomSqueezed && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
+                roomDrawn.isEmpty && !roomScrolling && !roomHeld && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
                                                                        sending: !(store.pending[project.id] ?? []).isEmpty, visible: visible, searching: searchMode)
             }, tryAgain: {
                 roomRebuilds = 0
@@ -1848,6 +1848,10 @@ struct RoomView: View {
     @State private var threadHeight: CGFloat = 0
     @State private var roomSqueezeEnded = 0   // kosmos#9955: bumped when a squeeze ends, by the keyboard or the list's height
     private var roomSqueezed: Bool { Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) }
+    @State private var roomSqueezeEndedAt: Date?   // kosmos#9955, as the chat's held
+    private var roomHeld: Bool {
+        Board.squeezeHeld(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp, endedAgo: roomSqueezeEndedAt.map { Date().timeIntervalSince($0) })
+    }
     @State private var roomKeyboardUp = false   // kosmos#9955: the ring and every roomBlankLook skip a list it leaves no height; a squeeze ending looks again
     // The rows' own height, measured, so the list is exactly as tall as its rows up to the cap (review 2: a maximum
     // under fixedSize is never offered more than the content, so it capped nothing).

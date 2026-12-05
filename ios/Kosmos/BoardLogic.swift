@@ -1034,6 +1034,12 @@ enum Board {
     static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
     // The squeeze ending, by the list growing or the keyboard going down: the chat then looks at the list again.
     static func squeezeEnded(before: Bool, after: Bool) -> Bool { before && !after }
+    // kosmos#9955: a list whose keyboard went down under squeezeGrace ago and has not yet laid out again is still the
+    // squeeze's: a check already scheduled skips it, and the look after the squeeze (its last at 1.8 s) checks it.
+    static let squeezeGrace: Double = 1.5
+    static func squeezeHeld(listHeight: Double, keyboardUp: Bool, endedAgo: Double?) -> Bool {
+        squeezedByKeyboard(listHeight: listHeight, keyboardUp: keyboardUp) || (listHeight < 1 && (endedAgo.map { $0 < squeezeGrace } ?? false))
+    }
     // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
     // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {

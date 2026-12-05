@@ -16,6 +16,9 @@ Rejected: keying on height alone (would silence a genuine collapse); a landscape
 100 pt is left by the keyboard on a 15 Pro Max, so a cap buys a sliver of one bubble).
 Weakest premise: that the list's height (diagViewport, threadHeight) and the keyboard value are current at each check.
 Each height is written by the list's own GeometryReader on every size change; the keyboard by will-show and will-hide.
+The checks read Board.squeezeHeld: the squeeze, or one that ended under 1.5 s ago on a list not yet laid out again
+(a check scheduled before it ends skips that moment; the look after the squeeze, last at 1.8 s, checks it). A list's
+first size report (onAppear) goes through the same start/end handling.
 Known edges: a chat created with the keyboard already up reads no keyboard (checked as before); a chat kept alive off
 screen can hold a keyboard raised elsewhere until will-hide clears it, which errs toward skipping a check only if its
 list also has no height. The call sites are SwiftUI views with no unit test; the logic tests pin the rules.
