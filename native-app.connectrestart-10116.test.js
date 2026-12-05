@@ -74,7 +74,8 @@ test('#10116: one loop per version, and none on a version this app came back fro
   assert.match(start, /guard computerMode == \.connect, connectRestartFor != v else \{ return \}/);
   assert.match(start, /if let came = cameBackAtLaunch, came == runningAppVersion\(\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
   // review 4: read once at launch, before this process restarts anything (relaunch() writes the live marker as it tries).
-  assert.match(SRC, /startPutAway = consumePutAwayRelaunch\(\)   \/\/ kosmos#10116 review 4\n\s+cameBackAtLaunch = relaunchedAtVersion/);
+  assert.match(SRC, /startPutAway = consumePutAwayRelaunch\(\)   \/\/ kosmos#10116 review 4\n(\s+\/\/[^\n]*\n)+\s+cameBackAtLaunch = handoff \? relaunchedAtVersion : nil/,
+    'review 5: a launch the person made is never a came-back, whatever the stored marker says');
   // Both unasked install paths start the loop BEFORE the offer is shown, so the bar's words follow it.
   const done = body('private func updateLookDone(_ answer: UpdateAnswer, asked: Bool)');
   assert.equal((done.match(/startConnectRestart\(to: v\)[^\n]*\n\s+showInstalledOffer\(v\)/g) || []).length, 2);
@@ -108,6 +109,20 @@ test('#10116 review 4: a window put away restarts put away, and only an unattend
   const at = SRC.indexOf('var relaunchEnv = ProcessInfo.processInfo.environment');
   const env = SRC.slice(at, SRC.indexOf('conf.environment = relaunchEnv', at));
   assert.match(env, /relaunchEnv\.removeValue\(forKey: kRelaunchPutAwayEnvKey\)\n\s+if !asked, let away = relaunchPutAway \{ relaunchEnv\[kRelaunchPutAwayEnvKey\] = away \}\n\s+relaunchPutAway = nil/);
-  assert.match(SRC, /switch startPutAway \{\n\s+case "hidden": logLine[^\n]*\n\s+case "mini": window\.makeKeyAndOrderFront\(nil\); window\.miniaturize\(nil\)\n\s+default: window\.makeKeyAndOrderFront\(nil\)\n\s+\}/);
-  assert.match(SRC, /return v == "hidden" \|\| v == "mini" \? v : nil/, 'only the two known states are honoured');
+  assert.match(SRC, /switch startPutAway \{\n\s+case "hidden": logLine[^\n]*\n\s+case "mini": window\.makeKeyAndOrderFront\(nil\); window\.miniaturize\(nil\)[^\n]*\n\s+case "apphidden": window\.makeKeyAndOrderFront\(nil\); NSApp\.hide\(nil\)[^\n]*\n\s+default: window\.makeKeyAndOrderFront\(nil\)\n\s+\}/);
+  assert.match(SRC, /return v == "hidden" \|\| v == "mini" \|\| v == "apphidden" \? v : nil/, 'only the three known states are honoured');
+  // review 5: Cmd-H is read before the window, whose isVisible is false under it too.
+  assert.match(body('private var connectWindowPutAwayState: String?'), /\{\n\s+if NSApp\.isHidden \{ return "apphidden" \}/);
+});
+
+test('#10116 review 5: the microphone check is input only, and the wait log names one reason', () => {
+  const mic = body('static func microphoneInUseSomewhere() -> Bool');
+  assert.match(mic, /if #available\(macOS 14\.0, \*\) \{[\s\S]*kAudioProcessPropertyIsRunningInput[\s\S]*?return false\n\s+\}/);
+  // 13.x: a device that also plays sound out is not read (its running flag is true for music).
+  assert.match(mic, /mScope: kAudioObjectPropertyScopeOutput[\s\S]*?outStreams > 0 \{ return false \}[\s\S]*kAudioDevicePropertyDeviceIsRunningSomewhere/);
+  const why = body('private func connectWaitWhy(idle: TimeInterval) -> String');
+  for (const r of ['a dialog of Kosmos', 'a download is running', 'dictation is on', 'the display is held awake by', 'a microphone is in use', 'the Mac was used in the last']) {
+    assert.ok(why.includes(r), 'the wait log has no reason of its own for: ' + r);
+  }
+  assert.doesNotMatch(SRC, /noteConnectWait\("the Mac is in use, or busy without input"\)/);
 });

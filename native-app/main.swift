@@ -1880,7 +1880,7 @@ let kRelaunchPutAwayEnvKey = "KOSMOS_RELAUNCH_PUTAWAY"
 func consumePutAwayRelaunch() -> String? {
     let v = ProcessInfo.processInfo.environment[kRelaunchPutAwayEnvKey]
     unsetenv(kRelaunchPutAwayEnvKey)
-    return v == "hidden" || v == "mini" ? v : nil
+    return v == "hidden" || v == "mini" || v == "apphidden" ? v : nil
 }
 /// Whether a relaunch may bring the fresh copy to the front: only if the person asked, or Kosmos was already in front.
 func relaunchMayActivate(asked: Bool, wasActive: Bool) -> Bool { asked || wasActive }
@@ -2975,7 +2975,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let handoff = consumeFreshRelaunchHandoff()
         let launchedQuietly = consumeQuietRelaunch()   // #6158: a restart nobody asked for, made behind another app
         startPutAway = consumePutAwayRelaunch()   // kosmos#10116 review 4
-        cameBackAtLaunch = relaunchedAtVersion   // review 4: read once, at launch, before this process restarts anything
+        // review 4: read once, at launch, before this process restarts anything. review 5: and only when this launch IS a restart
+        // (the handoff), since the marker is stored and nothing clears it in connect mode: a launch the person made later is not a came-back.
+        cameBackAtLaunch = handoff ? relaunchedAtVersion : nil
         let other = otherRunningInstance()
         if shouldDeferToExistingInstance(handoff: handoff, otherRunning: other != nil) {
             logLine("#2124: another Kosmos instance is already running; activating it and exiting this duplicate")
@@ -3337,7 +3339,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // kosmos#10116 review 4: a restart made while the window was put away opens it put away (the Dock icon brings it back).
         switch startPutAway {
         case "hidden": logLine("#10116: opened with the window closed, as it was before the restart")
-        case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)
+        case "mini": window.makeKeyAndOrderFront(nil); window.miniaturize(nil)   // shown, then to the Dock (it is seen briefly)
+        case "apphidden": window.makeKeyAndOrderFront(nil); NSApp.hide(nil)   // review 5: Cmd-H, so Cmd-Tab brings the window back
         default: window.makeKeyAndOrderFront(nil)
         }
     }
@@ -4257,19 +4260,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         return false
     }
+    /// review 5: input only. A headset or audio interface is one device both ways, and "running somewhere" on it is also true
+    /// while sound plays OUT, so the device reading alone would hold the restart for music. macOS 14 and later ask each
+    /// process whether it is taking input; 13 trusts the device reading only for an input-only device.
     static func microphoneInUseSomewhere() -> Bool {
+        if #available(macOS 14.0, *) {
+            var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            var size = UInt32(0)
+            guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else { return false }
+            var procs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+            guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &procs) == noErr else { return false }
+            addr.mSelector = kAudioProcessPropertyIsRunningInput
+            for p in procs {
+                var running = UInt32(0)
+                var rs = UInt32(MemoryLayout<UInt32>.size)
+                if AudioObjectGetPropertyData(p, &addr, 0, nil, &rs, &running) == noErr, running != 0 { return true }
+            }
+            return false
+        }
         var dev = AudioObjectID(0)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev) == noErr, dev != 0
         else { return false }
+        var outStreams = UInt32(0)
+        addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+                                          mElement: kAudioObjectPropertyElementMain)
+        if AudioObjectGetPropertyDataSize(dev, &addr, 0, nil, &outStreams) == noErr, outStreams > 0 { return false }
         var running = UInt32(0)
         size = UInt32(MemoryLayout<UInt32>.size)
-        addr.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+        addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                          mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &running) == noErr else { return false }
         return running != 0
     }
+
     /// review 4: the Mac's idle time, never longer than the time since it last woke.
     private func idleSinceWake() -> TimeInterval {
         let idle = Self.systemIdleSeconds()
@@ -4280,8 +4307,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// review 4: how the window was put away, for the next process to open it the same way: "mini" (in the Dock), "hidden"
     /// (closed while Kosmos stays running), or nil (shown).
     private var connectWindowPutAwayState: String? {
+        if NSApp.isHidden { return "apphidden" }   // review 5: the whole app hidden; its window reads not visible too
         guard let w = window else { return "hidden" }
         return w.isMiniaturized ? "mini" : (!w.isVisible ? "hidden" : nil)
+    }
+
+    /// review 5: the one reason the rule waits, read again from the same signals, so a Mac stuck on one can be told apart.
+    private func connectWaitWhy(idle: TimeInterval) -> String {
+        if ownDialogOpen { return "a dialog of Kosmos's own is open" }
+        if !downloadsInFlight.isEmpty { return "a download is running" }
+        if VoiceBridge.anyListening { return "dictation is on" }
+        if Self.displayHeldAwake() { return "the display is held awake by " + (Self.displayHolders() ?? "another app") }
+        if Self.microphoneInUseSomewhere() { return "a microphone is in use" }
+        let quiet = NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle
+        if idle < quiet { return "the Mac was used in the last \(Int(quiet / 60)) minutes" }
+        return "the page or the app on disk"
+    }
+    /// review 5: which apps hold the display awake (names only), for the log.
+    static func displayHolders() -> String? {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&out) == kIOReturnSuccess, let d = out?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return nil }
+        let names = d.compactMap { pid, list -> String? in
+            guard list.contains(where: { ($0["AssertType"] as? String) == (kIOPMAssertPreventUserIdleDisplaySleep as String)
+                                         && (($0["AssertLevel"] as? Int) ?? 255) > 0 }) else { return nil }
+            return NSRunningApplication(processIdentifier: pid_t(pid.int32Value))?.localizedName ?? "pid \(pid)"
+        }
+        return names.isEmpty ? nil : names.sorted().joined(separator: ", ")
     }
     /// review 4: why the restart is waiting, logged once per reason (as #9901), so an app left on an old version can be explained.
     private func noteConnectWait(_ why: String) {
@@ -4325,7 +4376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Asked first without the page: most polls are a person at the Mac, and the page is not bothered then.
         if Self.connectRestartStep(freshFound: true, page: .safe, idleSeconds: idle, dialogOpen: ownDialogOpen, front: NSApp.isActive,
                                    downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
-                                   busy: Self.macBusyWithoutInput()) == .wait { noteConnectWait("the Mac is in use, or busy without input"); again(); return }
+                                   busy: Self.macBusyWithoutInput()) == .wait { noteConnectWait(connectWaitWhy(idle: idle)); again(); return }
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4342,7 +4393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                                downloading: !self.downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
                                                busy: Self.macBusyWithoutInput())
             guard step == .relaunchNow, let target else {
-                self.noteConnectWait(target == nil ? "no app on disk carries it yet" : page == .safe ? "the Mac is in use, or busy without input"
+                self.noteConnectWait(target == nil ? "no app on disk carries it yet" : page == .safe ? self.connectWaitWhy(idle: self.idleSinceWake())
                     : page == .wouldLose ? "the page says something would be lost" : "the page cannot say (not a board, or holding)")
                 again(); return
             }
