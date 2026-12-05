@@ -174,3 +174,6 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - R7 CONVENTION accepted: @State roomUIKit's initial read runs on each init (one UserDefaults read; @State keeps the first).
 - R7 NIT fixed: the far-up check waits for a drawn post instead of reading once.
 - R7 NITs accepted: goToCount used on a refused jump (as R4/R5); heldByFocus cleared by the next at-end; a post in the same transaction as a swap; idempotent handlers on both sides.
+- R8 WARNING fixed: flashed, adding, addFailed and fileStates were read only inside hosted cells, built outside the room's body, so SwiftUI might not redraw on a change (the reply flash never clearing). threadUIKit's body now reads them, and ChatList's apply reconfigures the visible cells on every update. The chat's conversationUIKit reads fileStates the same way: a follow-up card, not this slice.
+- R8 NIT accepted: the line cells have no 3 pt vertical padding (visual, up to 6 pt tighter than the old list's spacing).
+- R8 NIT accepted: the one-second settle after a search is put away does not check `visible` (harmless, settles off screen).

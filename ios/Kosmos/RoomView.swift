@@ -1085,6 +1085,10 @@ struct RoomView: View {
         var seen = Set<String>()
         let ids = (top + shown.map(\.id) + sends.map { "pending:" + $0.id } + tail + ["end"]).filter { seen.insert($0).inserted }
         let listAt = roomListEpoch
+        // The cells read these only inside the hosted cell, which the list builds outside this body, so SwiftUI would not see
+        // them change: read here, a change re-runs this body and the list redraws its visible cells (the flash clearing after
+        // a reply jump, an Add in flight or refused, a file card's state; review 8).
+        let _ = (flashed, adding, addFailed, fileStates)
         ChatList(ids: ids, cell: { id in
             if let item = byId[id] {
                 // ChatList's cell already has the 16 pt sides (the old list's 12 on top of them squeezed link cards, review 6);
