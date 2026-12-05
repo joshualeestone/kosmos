@@ -12987,7 +12987,7 @@ const server = http.createServer(async (req, res) => {
       const onACard = cards.some((c) => c && (String(c.name).toLowerCase() === lower || (c.shown != null && String(c.shown).trim().toLowerCase() === lower)));
       let removedAs = null;
       if (!card && !r.exact && !onACard) {
-        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { /* kosmos#10141: without case on every platform, as live agents already are (engine/remove.js). */ const caseless = true; removedAs = rn.names.find((n) => (caseless ? String(n).toLowerCase() === lower : String(n) === String(asked).trim())) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
+        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) { /* kosmos#10141: without case on every platform, as live agents already are (engine/remove.js). */ removedAs = rn.names.find((n) => String(n).toLowerCase() === lower) || null; }   /* review 2: case as the POST's removed check reads it */ } catch { removedAs = null; }
       }
       if (removedAs) { sendJson(res, 200, { ok: true, name: String(removedAs) }); return; }
       if (!card && !r.exact && !onACard) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }

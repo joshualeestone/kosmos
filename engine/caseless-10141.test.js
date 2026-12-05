@@ -58,3 +58,12 @@ test('kosmos#10141: a worker folder in other capitals holds the name, without as
   fs.rmSync(nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, 'Leo'), { recursive: true, force: true });
   assert.equal(create.folderOtherCase('leo'), false, 'CONTROL: nothing there, still held');
 });
+
+test('kosmos#10141 review 1: forgetting one of a pair that differs only by capitals succeeds, and keeps the other', () => {
+  removed(['Leo', 'leo']);
+  remove.setRunner(() => ({ ok: true, stdout: '' }));   // a runner, so dry-run can be left; forget never runs it
+  remove.setDryRun(false);
+  assert.equal(remove.forget('Leo'), true, 'the other spelling\'s record read as this forget failing');
+  assert.deepEqual(JSON.parse(fs.readFileSync(remove.REMOVED_FILE, 'utf8')).map((x) => x.name), ['leo']);
+  remove.setDryRun(true);
+});

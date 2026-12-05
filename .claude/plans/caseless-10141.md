@@ -32,3 +32,15 @@ folderOtherCase and nameHeld for an adopted Leo, with controls. The two server f
 linux (failed 2 on main the same way). Mutants: isRemoved exact (2 red), folderOtherCase exact (1 red), lookup
 Mac-only (server-as-linux red). nameHeld without the fold stays green on this Mac only (its disk folds case); the
 nameHeld assertion turns it red on Linux CI.
+
+#### Iteration 1: Round 1 (Sonnet, blind)
+- [WARNING, reasoned] A pair already on Linux's removed list that differs only by capitals (Leo and leo): restore and
+  forget checked `!isRemoved(clean)` after writing, so the other spelling's record made them report failure. Fixed:
+  both check this record exactly. Test: forget('Leo') with both on the list succeeds and leaves leo; the old check red.
+  Existing live pairs on Linux (two adopted folders) are accepted as the weakest premise above: the removed one now
+  covers both in the restart guard and the board's hiding.
+- [NIT] messages.js still matches the removed list exactly for delivery. Not changed: the card names the restart lookup,
+  the guard and creation, and delivery to a removed agent is its own behaviour on every platform.
+- [NIT] nameHeld's assertion proves nothing on a case-folding disk. Accepted; folderOtherCase's own assertions cover it,
+  and Linux CI runs it for real.
+- [NIT] The dead ternary in the server lookup. Fixed.
