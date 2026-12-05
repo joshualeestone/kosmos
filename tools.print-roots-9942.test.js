@@ -735,3 +735,21 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(sock, 'default')), 'a link to a socket outside, in its own socket folder, passed');
   for (const k of ['AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_CUSTOM_HEADERS']) assert.ok(lin({ ...sb, [k]: 'x' }).flagged.some((x) => x.key === 'token:' + k), k);
 });
+
+test('kosmos#10018: on Windows a folder inside the account temp folder (AppData\\Local\\Temp) is the sandbox own; the rest of AppData is not', () => {
+  // The Windows CI runner's os.tmpdir() is under AppData, so every sandbox the other arms make sat in an "account tree".
+  const p = 'C:\\Users\\tester';
+  const anchors = { profile: p, real: [p + '\\AppData\\Local\\Kosmos'], trees: [p + '\\AppData', p + '\\.ssh'], temp: p + '\\AppData\\Local\\Temp' };
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\kpr-sb\\data', anchors, 'win32'), true, 'a sandbox under the temp folder was not trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp', anchors, 'win32'), false, 'the temp folder itself was trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Roaming\\kpr-sb', anchors, 'win32'), false, 'the rest of AppData was trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\TempX\\sb', anchors, 'win32'), false, 'a sibling named like Temp was trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local', anchors, 'win32'), false, 'a folder around the temp folder was trusted');
+  // A product folder under temp is still the product's: the real anchors are checked first.
+  const inTempReal = Object.assign({}, anchors, { real: [p + '\\AppData\\Local\\Temp\\Kosmos'] });
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\Kosmos\\data', inTempReal, 'win32'), false, 'a real folder under temp was trusted');
+  // Mac and Linux have no temp exception: their temp is outside the trees.
+  const posix = { profile: '/home/t', real: [], trees: ['/home/t/.config', '/home/t/Library'], temp: null };
+  assert.equal(roots.trustedOwn('/tmp/kpr-sb', posix, 'linux'), true);
+  assert.equal(roots.trustedOwn('/home/t/.config/sb', posix, 'linux'), false);
+});
