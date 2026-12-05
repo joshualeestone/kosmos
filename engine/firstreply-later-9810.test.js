@@ -162,14 +162,14 @@ test('a pane that keeps refusing is logged on the first try and at give-up, not 
   assert.equal(logs.length, 2, 'first try and give-up: ' + JSON.stringify(logs));
 });
 
-test('makeTick runs the later sweep with its book, and not under its own brake', () => {
+test('makeTick runs the later sweep with its book, and not under its own brake', async () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const rows = [agent(s, at(60 * MIN)), person(at(30 * MIN))];
   const deps = (env) => ({ allowed: () => true, env, roster: () => roster, book: new Map(), laterBook: new Map(), now: () => NOW,
     thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null, deliver: () => ({ state: DELIVERY.PLACED }), DELIVERY });
-  assert.equal(nudge.makeTick(deps({}))().later.length, 1);
-  assert.equal(nudge.makeTick(deps({ AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF: '1' }))().later, undefined, 'the brake');
-  assert.equal(nudge.makeTick(deps({ AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '1' }))(), null, 'the first-reply brake stops both');
+  assert.equal((await nudge.makeTick(deps({}))()).later.length, 1);
+  assert.equal((await nudge.makeTick(deps({ AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF: '1' }))()).later, undefined, 'the brake');
+  assert.equal((await nudge.makeTick(deps({ AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '1' }))()), null, 'the first-reply brake stops both');
 });
 
 test('through the real chat store: an answer written in the session is not sent, so the reminder comes; a real reply stops it', () => {
@@ -208,18 +208,18 @@ test('round 5: an agent that never replied is reminded of the messages after its
   assert.equal(nudge.laterOwed({ messages: [person(at(90 * MIN), 'only')] }, null, s).state, 'clear', 'CONTROL: one message is first contact');
 });
 
-test('round 6: one tick, an agent that never replied and two messages: the first-contact reminder alone, and it spends the later slot', () => {
+test('round 6: one tick, an agent that never replied and two messages: the first-contact reminder alone, and it spends the later slot', async () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const rows = [person(at(30 * MIN), 'first'), person(at(20 * MIN), 'second')];
   const sent = []; const laterBook = new Map(); const book = new Map();
   const deps = { allowed: () => true, env: {}, roster: () => roster, book, laterBook, now: () => NOW, thread: () => ({ messages: rows }),
     paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
-  const out = nudge.makeTick(deps)();
+  const out = (await nudge.makeTick(deps)());
   assert.equal(sent.length, 1, 'one message: ' + JSON.stringify(sent));
   assert.equal(out.later.length, 0);
   assert.equal(laterBook.get(s).count, 1, 'the first-contact reminder spent the later slot');
-  assert.equal(nudge.makeTick(deps)().later.length, 0, 'and the next tick does not send the later one at once');
-  assert.equal(nudge.makeTick({ ...deps, now: () => NOW + 61 * MIN })().later.length, 1, 'it comes on schedule, an hour later');
+  assert.equal((await nudge.makeTick(deps)()).later.length, 0, 'and the next tick does not send the later one at once');
+  assert.equal((await nudge.makeTick({ ...deps, now: () => NOW + 61 * MIN })()).later.length, 1, 'it comes on schedule, an hour later');
 });
 
 test('round 6: the later reminder waits while the first-contact one is still to come', () => {
@@ -230,19 +230,19 @@ test('round 6: the later reminder waits while the first-contact one is still to 
   assert.equal(nudge.sweepLater({ ...base, book: new Map([[s, { nudgedAt: NOW - 30 * MIN, tries: 1 }]]) }).results.length, 1, 'CONTROL: once it was sent');
 });
 
-test('round 7: a first-contact reminder about weeks-old messages spends no later slot (nothing old is put back on the schedule)', () => {
+test('round 7: a first-contact reminder about weeks-old messages spends no later slot (nothing old is put back on the schedule)', async () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const rows = [person(at(21 * 24 * 60 * MIN), 'first'), person(at(20 * 24 * 60 * MIN), 'second')];
   const laterBook = new Map(); const sent = [];
   const deps = { allowed: () => true, env: {}, roster: () => roster, book: new Map(), laterBook, now: () => NOW, thread: () => ({ messages: rows }),
     paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
-  nudge.makeTick(deps)();
+  (await nudge.makeTick(deps)());
   assert.equal(sent.length, 1, 'the one-time reminder still goes, as before');
   assert.equal(laterBook.size, 0);
-  assert.equal(nudge.makeTick({ ...deps, now: () => NOW + 2 * 60 * MIN })().later.length, 0, 'and no later reminder follows');
+  assert.equal((await nudge.makeTick({ ...deps, now: () => NOW + 2 * 60 * MIN })()).later.length, 0, 'and no later reminder follows');
 });
 
-test('round 7: after a restart, a later reminder already sent is not followed by the one-time first-contact one', () => {
+test('round 7: after a restart, a later reminder already sent is not followed by the one-time first-contact one', async () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const rows = [person(at(3 * 60 * MIN), 'first'), person(at(2 * 60 * MIN), 'second')];
   const sent = [];
@@ -250,11 +250,11 @@ test('round 7: after a restart, a later reminder already sent is not followed by
   const book = new Map();   // the first-contact book is in memory: empty after a restart
   const deps = { allowed: () => true, env: {}, roster: () => roster, book, laterBook, now: () => NOW, thread: () => ({ messages: rows }),
     paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
-  nudge.makeTick(deps)();
+  (await nudge.makeTick(deps)());
   assert.equal(sent.length, 0, JSON.stringify(sent));
   assert.ok(book.get(s) && book.get(s).nudgedAt === NOW - 2 * MIN, 'it counts as sent');
   const sent2 = [];
-  nudge.makeTick({ ...deps, book: new Map(), laterBook: new Map(), deliver: (x, t) => { sent2.push(t); return { state: DELIVERY.PLACED }; } })();
+  (await nudge.makeTick({ ...deps, book: new Map(), laterBook: new Map(), deliver: (x, t) => { sent2.push(t); return { state: DELIVERY.PLACED }; } })());
   assert.equal(sent2.length, 1, 'CONTROL: with no later reminder sent, the first-contact one goes');
 });
 
@@ -269,12 +269,12 @@ test('round 8: one card that throws does not stop the sweep for the cards after 
   assert.deepEqual(sent, [real.sessionName]);
 });
 
-test('round 8: a later-book entry about older messages does not retire the first-contact reminder for new ones', () => {
+test('round 8: a later-book entry about older messages does not retire the first-contact reminder for new ones', async () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const rows = [person(at(20 * MIN), 'new first message')];
   const sent = [];
   const laterBook = new Map([[s, { forAt: at(29 * 24 * 60 * MIN), count: 4, lastAt: NOW - 28 * 24 * 60 * MIN, tries: 0 }]]);
-  nudge.makeTick({ allowed: () => true, env: {}, roster: () => roster, book: new Map(), laterBook, now: () => NOW, thread: () => ({ messages: rows }),
-    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } })();
+  (await nudge.makeTick({ allowed: () => true, env: {}, roster: () => roster, book: new Map(), laterBook, now: () => NOW, thread: () => ({ messages: rows }),
+    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } })());
   assert.equal(sent.length, 1, 'the first-contact reminder goes');
 });
