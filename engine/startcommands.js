@@ -417,7 +417,7 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
   for (const o of (vars && Array.isArray(vars[GIT_BASH_TIERS]) ? vars[GIT_BASH_TIERS] : [])) envs.push(envLayer(env, o));
   const out = [];
   const add = (x) => { const n = w.normalize(x); if (!out.includes(n)) out.push(n); };
-  const tmp = /^\/tmp(?:\/(.*))?$/.exec(q);
+  const tmp = /^\/tmp(?:\/(.*))?$/i.exec(q);   // review 5: the /tmp mount is posix=0, so /TMP is it too (measured); / itself is case-sensitive
   if (tmp) {
     for (const e of envs) {
       // Review 2, measured with a fresh mount table: neither set, /tmp is the profile folder itself (GetTempPath's order).
@@ -511,8 +511,18 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
      Bash (an MCP server, an exec-form hook) or a line with MSYS_NO_PATHCONV=1 / MSYS2_ARG_CONV_EXCL gets /opt/x.js as
      written and reads it on its own drive (C:\opt\x.js, measured), and one name too many is harmless. A POSIX path whose
      Git folder cannot be found is still reported: what bash runs there is unknown. */
+  /* Review 5: the drive-relative form with its drive: a program started without Git Bash reads /opt/x.js on the drive of
+     the folder it runs in (C:\opt\x.js), and a rule for a driveless \opt\x.js covers nothing. So /opt/x.js resolved
+     against each folder this line may be in (their drives; off Windows that is /opt/x.js itself, as before). */
+  const driveForms = (p) => {
+    const out = [];
+    const roots = new Set();
+    for (const d of (cwds.length ? cwds : [cwd])) if (typeof d === 'string' && !d.includes('\0') && path.isAbsolute(d)) roots.add(path.parse(d).root);
+    for (const root of roots) { const r = path.resolve(root, p); if (!out.includes(r)) out.push(r); }
+    return out.length ? out : [path.normalize(p)];
+  };
   const absOf = (p) => {
-    const out = [path.normalize(p)];
+    const out = driveForms(p);
     const r = gitBashPaths(p, { vars });
     if (r) { for (const a of r) if (!out.includes(a)) out.push(a); }
     else unsafe.push(`a path in Git Bash's own folders (${p}), and Kosmos could not find where Git is installed`);
@@ -521,7 +531,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   /* Review 1: code a Windows program reads (node -e, python -c, a heredoc given to one) is not read through Git Bash's
      mounts: node resolves /opt/x.js against its own drive (C:\opt\x.js, measured). So the drive-relative form, as
      before, and Git Bash's form too (one too many names is harmless; a Windows path is unchanged by either). */
-  const codeAbsOf = (p) => { const out = [path.normalize(p)]; for (const a of (gitBashPaths(p, { vars }) || [])) if (!out.includes(a)) out.push(a); return out; };
+  const codeAbsOf = (p) => { const out = driveForms(p); for (const a of (gitBashPaths(p, { vars }) || [])) if (!out.includes(a)) out.push(a); return out; };
   const posixHere = (p) => process.platform === 'win32' && /^\/(?!\/)/.test(p);
   const sealedHere = (p) => process.platform !== 'win32' && SEALED.test(p);
   /* Review 4: the folders this line may be in. `cd` (pushd) moves it, and a relative path is read from every folder

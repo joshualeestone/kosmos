@@ -48,6 +48,12 @@ test('kosmos#8451 review 1: `..` is resolved before the mounts, as cygpath does'
   assert.deepEqual(win('/bin/../etc/x.sh'), [GIT + '\\etc\\x.sh']);
 });
 
+test('kosmos#8451 review 5: /TMP is the same mount as /tmp (posix=0, measured); / itself is case-sensitive', () => {
+  assert.deepEqual(win('/TMP/x.sh'), ['C:\\Users\\me\\AppData\\Local\\Temp\\x.sh']);
+  assert.deepEqual(win('/Tmp/x.sh'), ['C:\\Users\\me\\AppData\\Local\\Temp\\x.sh']);
+  assert.deepEqual(win('/BIN/x'), [GIT + '\\BIN\\x'], 'control: /BIN is not /bin under Git');
+});
+
 test('kosmos#8451 review 1: /tmp is TMP, else TEMP, else the profile folder itself (Git Bash\'s order, measured)', () => {
   assert.deepEqual(win('/tmp/x', { TMP: 'C:\\a', TEMP: 'C:\\b' }), ['C:\\a\\x']);
   assert.deepEqual(win('/tmp/x', { TEMP: 'C:\\b' }), ['C:\\b\\x']);
@@ -169,7 +175,9 @@ test('kosmos#8451 review 3: a POSIX path keeps its drive-relative name too (a pr
   withEnv(GITENV, () => {
     for (const line of ['MSYS_NO_PATHCONV=1 node /opt/x.js', 'node /opt/x.js']) {
       const r = parse(line);
-      assert.ok(r.paths.some((p) => /^(?:[A-Za-z]:)?\\opt\\x\.js$/i.test(p)), line + ': the file node reads on its own drive is not named: ' + JSON.stringify(r.paths));
+      // Review 5: with its drive (the agent folder's, C:), which is a rule the guard can use; a driveless \opt\x.js is not.
+      assert.ok(lower(r.paths).includes('c:\\opt\\x.js'), line + ': the file node reads on its own drive is not named: ' + JSON.stringify(r.paths));
+      assert.ok(!r.paths.some((p) => /^\\opt\\/.test(p)), line + ': a driveless name is still given: ' + JSON.stringify(r.paths));
       assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'opt', 'x.js').toLowerCase()), line + ': Git Bash\'s form is not named');
     }
   });
@@ -199,7 +207,7 @@ test('kosmos#8451 review 3: a line that cds through too many folders is reported
 test('kosmos#8451 review 1: code a Windows program reads (node -e, python -c) keeps its drive-relative path, and Git\'s too', WIN_ONLY, () => {
   withEnv(GITENV, () => {
     const r = parse('node -e "require(\'/hooks/x.js\')"');
-    assert.ok(r.paths.some((p) => /^(?:[A-Za-z]:)?\\hooks\\x\.js$/i.test(p)), 'the file node loads (\\hooks\\x.js on its drive) is not named: ' + JSON.stringify(r.paths));
+    assert.ok(lower(r.paths).includes('c:\\hooks\\x.js'), 'the file node loads (C:\\hooks\\x.js, its folder\'s drive) is not named: ' + JSON.stringify(r.paths));
     assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'hooks', 'x.js').toLowerCase()), JSON.stringify(r.paths));
   });
 });
