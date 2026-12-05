@@ -157,6 +157,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Load-bearing order: the launcher and the effects above are registered on every composition, before this return,
+    // so Android's answer still arrives after a recreation while the card is not offered. Keep the return below them.
     if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed)) return null
     return NotifyAsk(
         allow = allow@{
