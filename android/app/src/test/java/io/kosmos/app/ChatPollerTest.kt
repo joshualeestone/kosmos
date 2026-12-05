@@ -32,9 +32,10 @@ class ChatPollerTest {
         fun reads() = asked.filter { it.method == "GET" }.map { it.url.substringAfter("/api/agent/") + "|" + (it.headers["If-None-Match"] ?: "") }
     }
 
-    private fun thread(vararg texts: String, etag: String = "e") = BoardReply(200, mapOf("messages" to texts.mapIndexed { i, t ->
+    /** [older]: rows the Mac has before this page; above 0, a first page is not yet the whole window. */
+    private fun thread(vararg texts: String, etag: String = "e", older: Int = 0) = BoardReply(200, mapOf("messages" to texts.mapIndexed { i, t ->
         mapOf("at" to "2026-12-05T10:00:0${i}Z", "text" to t)
-    }), contentType = json, etag = etag)
+    }, "olderCount" to older), contentType = json, etag = etag)
 
     private val seen = BoardReply(200, mapOf("seen" to true), contentType = json)
 
@@ -44,7 +45,7 @@ class ChatPollerTest {
     private fun ChatPoller.runToEnd() = runBlocking { try { run() } catch (_: Stop) {} }
 
     @Test fun firstPageThenWholeWindowAtOnceThenTheTag() {
-        val m = Mac(seen, thread("a", etag = "e1"), thread("a", "b", etag = "e2"), BoardReply(304, null))
+        val m = Mac(seen, thread("a", etag = "e1", older = 1), thread("a", "b", etag = "e2"), BoardReply(304, null))
         val sleeps = mutableListOf<Long>()
         val p = poller(m, sleeps)
         p.runToEnd()
@@ -56,8 +57,18 @@ class ChatPollerTest {
         assertTrue(p.state.value.fullRead)
     }
 
+    @Test fun aFirstPageHoldingEverythingIsTheWholeWindow() {
+        val m = Mac(seen, thread("a", etag = "e1"), BoardReply(304, null))
+        val sleeps = mutableListOf<Long>()
+        val p = poller(m, sleeps)
+        p.runToEnd()
+        assertEquals(listOf("dana/thread?tail=30|", "dana/thread|e1"), m.reads())
+        assertEquals(listOf(5_000L, 5_000L), sleeps)
+        assertTrue(p.state.value.fullRead)
+    }
+
     @Test fun aFailedWholeWindowReadWaitsRatherThanLooping() {
-        val m = Mac(seen, thread("a"), BoardReply(0, null), BoardReply(0, null))
+        val m = Mac(seen, thread("a", older = 1), BoardReply(0, null), BoardReply(0, null))
         val sleeps = mutableListOf<Long>()
         poller(m, sleeps).runToEnd()
         assertEquals(listOf("dana/thread?tail=30|", "dana/thread|", "dana/thread|"), m.reads())

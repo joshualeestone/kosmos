@@ -90,7 +90,7 @@ class ChatPoller(
         apply(read, wholeWindow = tail == null)
         if (read is Chat.ThreadRead.Got && before != null && Chat.followKey(read.thread) != before &&
             read.thread.rows.lastOrNull { it.atRaw != null }?.who == Chat.Who.AGENT) seen()
-        return tail != null && read is Chat.ThreadRead.Got
+        return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
     }
 
     private fun apply(read: Chat.ThreadRead, wholeWindow: Boolean) {
@@ -98,7 +98,9 @@ class ChatPoller(
         val t = now()
         _state.value = when (read) {
             is Chat.ThreadRead.Got -> s.copy(
-                thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow, failures = 0, refused = null,
+                // A first page that already holds the whole conversation counts as the whole window: no second read.
+                thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow || read.thread.olderCount == 0,
+                failures = 0, refused = null,
                 lastHeard = t, lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             )
             // A 304 says what is shown is current, so a refusal shown over it is over too.

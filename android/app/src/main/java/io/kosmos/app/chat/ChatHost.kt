@@ -117,7 +117,12 @@ fun ChatHost(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
         // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
-        onSend = { text -> ChatPollers.scope(poller).async { poller.send(text) }.await() },
+        onSend = { text ->
+            val scope = ChatPollers.scope(poller)
+            // A chat left open across clear() (an account change) sends nothing: false puts the words back in the box.
+            if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
+            else scope.async { poller.send(text) }.await()
+        },
         onRetryPending = { id -> ChatPollers.scope(poller).launch { poller.retryPending(id) } },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { poller.retryRow(row) } },
         onDelete = { poller.delete(it) },

@@ -107,7 +107,6 @@ object Chat {
 
     // MARK: what can be sent
 
-    /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
     /** A deny-only permission the Mac described well enough to act on (the iPhone's parseDenyOnly): a choice 1 to 9, and
      *  a label and the question asked, both non-empty. Anything less is not read as a permission. */
     fun denyOnly(any: Any?): Boolean {
@@ -117,6 +116,7 @@ object Chat {
             (d["label"] as? String)?.isNotEmpty() == true && (d["asked"] as? String)?.isNotEmpty() == true
     }
 
+    /** Every run of whitespace one space, ends trimmed: how the board counts and compares (cleanMessage). */
     fun sameWords(s: String): String = s.foldSpaces { isSpace(it) }
 
     /** Any Unicode white space, a no-break space included, as the board's JS `\s` and Swift's isWhitespace read it. Not a
