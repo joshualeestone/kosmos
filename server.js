@@ -8971,10 +8971,12 @@ function runsClaudeCode(name) {
 /* #7470: a restart's reason, said after a switch that WAS saved. The restart's own "Nothing was changed." is true of
    the restart and false of the switch, so it is left out here (removal.RESTART_CHANGED_NOTHING, one spelling). */
 /* kosmos#10029: and its "It may have closed anyway, so restart it again..." (RESTART_MAY_HAVE_CLOSED), since every
-   switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). */
-function switchRestartWhy(back) {
+   switch answer gives its own next step ("Start or restart it from its card to put ... into effect"). A caller with no
+   next step of its own (the plain restart route, `keepNextStep`) keeps that one. */
+function switchRestartWhy(back, opts) {
   const why = String((back && back.because) || '').trim();
-  const tail = [removal.RESTART_CHANGED_NOTHING, removal.RESTART_MAY_HAVE_CLOSED].find((t) => why.endsWith(t));
+  const tails = opts && opts.keepNextStep ? [removal.RESTART_CHANGED_NOTHING] : [removal.RESTART_CHANGED_NOTHING, removal.RESTART_MAY_HAVE_CLOSED];
+  const tail = tails.find((t) => why.endsWith(t));
   const kept = tail ? why.slice(0, -tail.length).trim() : why;
   // Review 1: a reason with no full stop (a thrown error's message) still ends its sentence. Under dry-run the
   // restart adds its own "(Nothing actually happened ...)" after the constant, which is left whole: true there.
@@ -13088,7 +13090,7 @@ const server = http.createServer(async (req, res) => {
           /* Set up, but the restart itself did not take: the job is there now and starts the agent at the next login. */
           /* switchRestartWhy drops the engine's "Nothing was changed." tail, which is no longer true once the job is in. */
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;   // kosmos#10029
           }
         }
         if (setAside) {
@@ -13096,7 +13098,7 @@ const server = http.createServer(async (req, res) => {
              name inside the agent's own .kosmos folder, null when no conversation had been saved. */
           out = { ...out, newConversation: true, keptAs: setAside.kept };
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
-            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;
+            out.because = `${switchRestartWhy(out, { keepNextStep: true }) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;   // kosmos#10029
           }
         }
         /* kosmos#8724: refused only for want of a job, on a linked window of exactly that name: say what Kosmos can do. */
