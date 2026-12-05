@@ -38,7 +38,7 @@ test('the web view makeWebView builds is inspectable', () => {
   assert.match(code, /\bweb\.isInspectable\s*=\s*true\b/, 'makeWebView must set web.isInspectable = true (kosmos#9667)');
   // In every build, unconditionally: the line follows the constructor with nothing but comments between, so moving it
   // under #if DEBUG, an if, or an #available that never holds fails here.
-  assert.match(code, /let web = WKWebView\(frame: frame, configuration: config\)\s*\n\s*web\.isInspectable\s*=\s*true\b/,
+  assert.match(code, /let web = KosmosWKWebView\(frame: frame, configuration: config\)\s*\n\s*web\.isInspectable\s*=\s*true\b/,
     'web.isInspectable = true must come straight after the web view is built, under no condition (kosmos#9667)');
   assert.doesNotMatch(code, /^\s*#if\b/m, 'makeWebView has a compile-time branch: a second WKWebView in it could skip isInspectable (kosmos#9667)');
 });

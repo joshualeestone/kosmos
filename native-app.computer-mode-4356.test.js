@@ -250,7 +250,7 @@ test('#4356 + #5169: connect, run and both computers follow the main-frame navig
   const policy = body('func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,');
   assert.match(policy, /guard computerMode == \.connect \|\| computerMode == \.run \|\| computerMode == \.both,\n\s+let url = navigationAction\.request\.url,\n\s+let frame = navigationAction\.targetFrame, frame\.isMainFrame\n\s+else \{ decisionHandler\(\.allow\); return \}/,
     'the #5169 fix no longer covers run and both computers, so a foreign link or redirect can replace their board again');
-  assert.match(policy, /let clicked = isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated,[^\n]*\n[^\n]*\n\s+switch connectLinkDecision\(for: url, clicked: clicked, board: badgeOrigin, fromKosmosPlusPage: isKosmosPlusSiteURL\(committedPageURL\)\)/,
+  assert.match(policy, /let clicked = isPersonsClick\(linkActivated: navigationAction\.navigationType == \.linkActivated,[^\n]*\n[^\n]*\n\s+switch connectLinkDecision\(for: url, clicked: clicked, board: badgeOrigin, fromKosmosPlusPage: isKosmosPlusSiteURL\(committedPageURL\) && !otherLocal\)/,
     'the policy no longer passes the board origin and the Kosmos+-site flag #5169 added');
   assert.match(SRC, /let kosmosPlusSignIn = URL\(string: "https:\/\/login\.kosmosplus\.com\/"\)!/, 'connect does not load the sign-in the phone apps load');
 });
