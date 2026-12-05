@@ -11808,7 +11808,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    outlined pill in its own ink, so it reads as unavailable rather than missing. */
 :root[data-look="new"] body:not(.consolidated):not(.plus-active) :is(#panel-detail .dsec:not(#d-sec-talk), #panel-settings) .dbox :is(.btn, .btn-quiet):not(.cpost) { border-radius: 999px; }
 :root[data-look="new"] body:not(.consolidated):not(.plus-active) :is(#panel-detail .dsec:not(#d-sec-talk), #panel-settings) .dbox :is(.btn, .btn-quiet):not(.uprime):not(.danger-btn) { background: var(--nl-raise); box-shadow: none; }
-:root[data-look="new"] body:not(.consolidated):not(.plus-active) :is(#panel-detail .dsec:not(#d-sec-talk), #panel-settings) .dbox :is(.btn, .btn-quiet):not(.uprime):not(.danger-btn):not(:disabled):hover { background: linear-gradient(rgba(198,154,50,.14), rgba(198,154,50,.14)), var(--nl-raise); }
+:root[data-look="new"] body:not(.consolidated):not(.plus-active) :is(#panel-detail .dsec:not(#d-sec-talk), #panel-settings) .dbox :is(.btn, .btn-quiet):not(.uprime):not(.danger-btn):not(:disabled):not([aria-disabled="true"]:not(.dl-busy)):hover { background: linear-gradient(rgba(198,154,50,.14), rgba(198,154,50,.14)), var(--nl-raise); }
 :root[data-look="new"] body:not(.consolidated):not(.plus-active) :is(#panel-detail .dsec:not(#d-sec-talk), #panel-settings) .dbox :is(.btn, .btn-quiet):not(.uprime):not(.danger-btn):disabled { background: transparent; border-color: currentColor; box-shadow: none; }
 /* #4470, the last page in the card's order, the phone (and what it showed on a desktop too). An agent's message has
    no bubble in the new look, so its avatar no longer sits beside a bubble's tail: it goes to the top, beside the name
