@@ -2693,10 +2693,10 @@ function* restartSteps(name, cause, platform, startIfDead) {
        instructions -- nothing was disrupted. Clear the record we set above so
        this still-live agent does not read as RESTARTING if it later stops for a
        real reason. */
-    /* kosmos#10029: unless the close may have landed (sops.mayHaveClosed): then its death is ours, and the record keeps
-       it reading as RESTARTING. The record lapses by itself (disruption.js WINDOW_MS, 180 s), so a close that did not
-       land shows as restarting for at most that long. */
-    if (!sops.mayHaveClosed) disruption.clear(clean);
+    /* kosmos#10029 (review 8): cleared even when the close may have landed. Keeping it was tried and reverted: once its
+       window lapses, status.js carries it on as "not back yet" until a live reading, so a codex agent whose supervisor
+       the close took (nothing restarts it) would read as restarting indefinitely. */
+    disruption.clear(clean);
     return {
       outcome: OUTCOME.PARTIAL,
       steps,
