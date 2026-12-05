@@ -365,7 +365,7 @@ function read(dir, home) {
    words. A count of what its model sent back (an event_msg token_count whose last_token_usage has output tokens)
    stands in for words: measured, all 22 healthy turn ends had one in the turn and none of the 4 failed ends did.
    Review 7: only a NEW count. Codex writes the last count again without a new reply (9 of the 106 real count rows
-   repeat the one before, 3 of them straight after a user message), so a count is taken only when its
+   repeat the one before, 3 of them after a user message with no model reply between), so a count is taken only when its
    total_token_usage differs from the count before it in what is read, or when it is the first count of a file read
    from its start. Not measured, and said so: the 4 failed ends were all a FIRST model call failing in a new session
    on 0.149; what a turn writes when a later call fails after a good one (a limit reached mid-turn) is not known, and
@@ -392,6 +392,7 @@ function read(dir, home) {
    not having it: a healthy agent shown as missing, so the caller keeps an answer once it has read one. */
 const ANSWER_TAIL = 4 * 1024 * 1024;
 const ANSWER_FILES = 5;
+const ANSWER_CLOCK_SLACK_MS = 60 * 1000;
 function answerIn(file, want, tail) {
   const st = fs.statSync(file);
   const from = Math.max(0, st.size - tail);
@@ -460,13 +461,17 @@ function answerTo(dir, home, needle, tail, since) {
     // Review 5: a session whose head could not be opened or read may be the one that holds the message, so it counts
     // as unreadable too. Review 6: only that. A head that was read and is no session start (an empty file, a first
     // line cut at the head reader's limit) is passed over as before, or one such file would hide every missing answer.
-    if (!meta) { if (HEAD_UNREAD.has(file)) unreadable = true; continue; }
-    if (!meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
-    let a;
-    // Review 7: a session not written since the message was sent cannot hold it. It is passed over and not counted,
-    // so finished older runs in the same folder neither use up the five nor get read on every poll.
+    // Review 7: a session not written since the check began cannot hold its message. It is passed over and not
+    // counted, so finished older runs in the same folder neither use up the five nor get read on every poll.
     // The message is known not to be in such a file, which is still "not there" (an agent it never reached).
-    if (since > 0) { try { if (fs.statSync(file).mtimeMs < since - 2000) { stale = true; continue; } } catch { /* the read below says so */ } }
+    // Review 8: asked BEFORE the head is judged, so an old file that cannot be opened hides nothing. Both times are
+    // this computer's clock; a minute is allowed for one set back just after the check began.
+    let old = false;
+    if (since > 0) { try { old = fs.statSync(file).mtimeMs < since - ANSWER_CLOCK_SLACK_MS; } catch { /* the read below says so */ } }
+    if (!meta) { if (!old && HEAD_UNREAD.has(file)) unreadable = true; continue; }
+    if (!meta.cwd || trust.canonicalOnDisk(meta.cwd) !== mine) continue;
+    if (old) { stale = true; continue; }
+    let a;
     // Review 4: a session that cannot be read is passed over, and then nothing is claimed about a message not found.
     try { a = answerIn(file, want, tail > 0 ? tail : ANSWER_TAIL); } catch { unreadable = true; read += 1; if (read >= ANSWER_FILES) break; continue; }
     read += 1;

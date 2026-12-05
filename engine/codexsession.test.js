@@ -352,7 +352,7 @@ test('answerTo: a turn that ended with no words but a count of what the model se
   assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(1.003, 40), ansCount(2, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
   // One that moved, then repeats of it: still the model's reply.
   assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansCount(2.5, 44), ansEv(3, 'task_complete')]), [t(3), null, null]);
-  // The shape of 9 real interrupted turns: a count that moved, the turn interrupted, then the same count written again.
+  // Invented order (in the 9 real cases the repeat comes just before the interruption): a repeat after an interrupted turn is no reply.
   assert.deepEqual(end([ansEv(0, 'task_started'), ansCount(0.9, 40), ansUser(1, NEED), ansCount(2, 44), ansEv(2.5, 'turn_aborted'), ansEv(2.6, 'task_started'), ansCount(2.7, 44), ansEv(3, 'task_complete')]), [null, null, t(3)]);
   // A count with no running total cannot be told from a repeat: not taken.
   assert.deepEqual(end([ansEv(0, 'task_started'), ansUser(1, NEED), count(2, { last_token_usage: { output_tokens: 12 } }), ansEv(3, 'task_complete')]), [null, null, t(3)]);
@@ -385,15 +385,26 @@ test('answerTo: sessions not written since the send are passed over and not coun
   const old = [];
   for (let i = 0; i < 5; i += 1) old.push(ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, 'a finished run'), ansSaid(2, 'ok'), ansEv(3, 'task_complete')]));
   const sent = Date.now();
-  for (const f of old) fs.utimesSync(f, new Date(sent - 60000), new Date(sent - 60000));
+  for (const f of old) fs.utimesSync(f, new Date(sent - 600000), new Date(sent - 600000));
   assert.deepEqual(codex.answerTo(wd, undefined, NEED), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null }, 'control: with no send time the five newer ones are all that is read');
   assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
   // The agent's own session not written since the send either: the message cannot be in it, so it is "not there"
   // (an agent the message never reached), not "cannot tell".
-  fs.utimesSync(mine, new Date(sent - 60000), new Date(sent - 60000));
+  fs.utimesSync(mine, new Date(sent - 600000), new Date(sent - 600000));
   assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
-  // Within the two seconds allowed for clocks, a file is still read.
-  fs.utimesSync(mine, new Date(sent - 1000), new Date(sent - 1000));
+  // Review 8: an OLD session that cannot be opened hides nothing; one written since the check began still does.
+  const realOpen = fs.openSync;
+  const blocked = ansWrite(wd, [ansEv(0, 'task_started'), ansUser(1, 'another run')]);
+  try {
+    fs.openSync = (f, ...rest) => { if (f === blocked) throw new Error('no access'); return realOpen(f, ...rest); };
+    codex._resetForTests();
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: false }, 'control: written since, cannot be opened');
+    fs.utimesSync(blocked, new Date(sent - 600000), new Date(sent - 600000));
+    codex._resetForTests();
+    assert.deepEqual(codex.answerTo(wd, undefined, NEED, undefined, sent), { found: true, receivedAt: null, completeAt: null, failedAt: null, quietAt: null, abortedAt: null });
+  } finally { fs.openSync = realOpen; codex._resetForTests(); fs.unlinkSync(blocked); }
+  // Within the minute allowed for clocks, a file is still read.
+  fs.utimesSync(mine, new Date(sent - 30000), new Date(sent - 30000));
   assert.equal(codex.answerTo(wd, undefined, NEED, undefined, sent).completeAt, t(3));
 });
 
