@@ -425,7 +425,11 @@ final class RoomStore: ObservableObject {
         notes[project] = nil   // the last post's line goes at the next press, as on the board
         pending[project, default: []].append(item)
         #if DEBUG
-        if Self.sample { pending[project]?.removeAll { $0.id == item.id }; return }
+        // kosmos#9644: KOSMOS_SAMPLE_ROOM_KEEPPOST=1 keeps the post on its way in the room, so a check can see where it is drawn.
+        if Self.sample {
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_KEEPPOST"] != "1" { pending[project]?.removeAll { $0.id == item.id } }
+            return
+        }
         #endif
         let epoch = client.chatEpoch
         let result: Board.RoomPostResult
