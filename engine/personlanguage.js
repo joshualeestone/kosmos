@@ -109,21 +109,23 @@ function macPreferred(run) {
 /* Windows: the first language in the person's language list, or null. `reg query` prints the REG_MULTI_SZ value on one
    line with its entries joined by a literal \0:  "    Languages    REG_MULTI_SZ    es-MX\0en-US". The first entry only,
    as on the Mac: an entry that does not parse is not sure, never the second one. */
-function winPreferred(run, env) {
+const WIN_LANG_KEY = 'HKCU\\Control Panel\\International\\User Profile';
+function winPreferred(run, env, key = WIN_LANG_KEY) {   // `key`: a test seam (the Windows CI arm reads a scratch key it wrote)
   try {
     const e = env || process.env;
     const root = e.SystemRoot || e.SYSTEMROOT || 'C:\\Windows';
     const reg = root.replace(/[\\/]+$/, '') + '\\System32\\reg.exe';   // absolute, as macPreferred is: never whatever is first on PATH
     const out = (run || ((cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })))(
-      reg, ['query', 'HKCU\\Control Panel\\International\\User Profile', '/v', 'Languages']);
+      reg, ['query', key, '/v', 'Languages']);
     const m = /^[ \t]*Languages[ \t]+REG_MULTI_SZ[ \t]+(\S.*?)[ \t\r]*$/m.exec(String(out));   // one line, never the next
     if (!m) return null;
     const first = m[1].split('\\0')[0].trim();
     // A private-use language (qaa to qtz, such as Windows's pseudo-locale qps-ploc) or a special code (und, zxx, mul,
     // mis) is no language a person reads.
     // `[-_]` as on the Mac: Windows spells a sort order with an underscore (es-ES_tradnl), which normalise reads.
-    if (!/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$/.test(first) || /^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(first)) return null;
-    return normalise(first);
+    if (!/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]+)*$/.test(first)) return null;
+    const tag = normalise(first);   // the exclusion reads the normalised tag, so an underscore spelling cannot slip past it
+    return tag && !/^(q[a-t][a-z]|und|zxx|mul|mis)(-|$)/i.test(tag) ? tag : null;
   } catch { return null; }
 }
 

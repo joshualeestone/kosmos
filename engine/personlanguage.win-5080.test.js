@@ -22,6 +22,7 @@ test('#5080: the first entry of the Windows language list, and only the first', 
   assert.equal(pl.winPreferred(() => REG('')), null);
   assert.equal(pl.winPreferred(() => REG('qps-ploc\\0en-US')), null, 'a pseudo-locale is not a language a person reads');
   assert.equal(pl.winPreferred(() => REG('qaa\\0en-US')), null, 'nor is any private-use language');
+  assert.equal(pl.winPreferred(() => REG('qps_ploc\\0en-US')), null, 'nor its underscore spelling');
   for (const special of ['und', 'zxx', 'mul', 'mis']) assert.equal(pl.winPreferred(() => REG(special + '\\0en-US')), null, special);
   assert.equal(pl.winPreferred(() => REG('quz-PE\\0en-US')), 'qu-PE', 'CONTROL: Quechua (quz, canonical qu) is a real language, outside the private-use range');
   assert.equal(pl.winPreferred(() => REG('') + 'es-MX\r\n'), null, 'an empty value never takes the next line');
@@ -43,14 +44,27 @@ test('#5080: on Windows the list is a sure read and comes before Node\'s locale 
   assert.deepEqual([got.tag, got.sure, got.from], ['es-MX', true, 'computer']);
   const failed = pl.read({ env: {}, platform: 'win32', choice: AUTO, run: () => { throw new Error('x'); }, intl: 'fr-FR' });
   assert.deepEqual([failed.tag, failed.sure], ['fr-FR', false], 'CONTROL: a failed read falls back to the region, not sure');
-  assert.equal(pl.read({ env: {}, platform: 'linux', choice: AUTO, run: () => REG('es-MX'), intl: 'fr-FR' }).sure, false, 'reg is never asked off Windows');
+  const asked = [];
+  assert.equal(pl.read({ env: {}, platform: 'linux', choice: AUTO, run: (cmd) => { asked.push(cmd); return REG('es-MX'); }, intl: 'fr-FR' }).sure, false);
+  assert.equal(asked.some((c) => /reg\.exe$/i.test(c)), false, 'reg is never asked off Windows');
   assert.equal(pl.read({ env: {}, platform: 'win32', choice: { ok: true, choice: 'en' }, run: () => REG('es-MX') }).tag, 'en', 'the Settings choice still comes first');
 });
 
-test('#5080: on a real Windows computer the registry answers with a well-formed tag', { skip: process.platform !== 'win32' && 'Windows only' }, (t) => {
+test('#5080: on Windows, real reg.exe output of a two-entry list parses to its first entry (a scratch key, removed after)', { skip: process.platform !== 'win32' && 'Windows only' }, () => {
+  const { execFileSync } = require('node:child_process');
+  const reg = (process.env.SystemRoot || 'C:\\Windows') + '\\System32\\reg.exe';
+  const key = 'HKCU\\Software\\KosmosTest5080-' + process.pid;
+  execFileSync(reg, ['add', key, '/v', 'Languages', '/t', 'REG_MULTI_SZ', '/d', 'es-MX\\0en-US', '/f'], { stdio: 'ignore', windowsHide: true });
+  try {
+    assert.equal(pl.winPreferred(undefined, undefined, key), 'es-MX', 'the separator and the line shape are what reg.exe prints');
+  } finally { execFileSync(reg, ['delete', key, '/f'], { stdio: 'ignore', windowsHide: true }); }
+});
+
+test('#5080: on a real Windows computer the person\'s own list answers with a well-formed tag', { skip: process.platform !== 'win32' && 'Windows only' }, (t) => {
   const tag = pl.winPreferred();
   console.log('MEASURED: #5080 this Windows computer\'s language list starts with ' + tag);
   // No value at all is a computer (or runner image) with no language list, not a defect of this code: said, not red.
+  // The arm above is the one that can fail on a parse; this one records what the runner holds.
   if (tag === null) { t.skip('no Languages value on this computer'); return; }
   assert.ok(tag && /^[a-z]{2,3}(-|$)/i.test(tag), 'reg.exe read the language list: ' + tag
     + ' (if this is null on CI, the runner image has no Languages value: an image change, not this PR)');
