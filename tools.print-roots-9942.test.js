@@ -1073,6 +1073,12 @@ test('kosmos#9942 (measured 12-05): a TMPDIR inside a moved HOME is the sandbox\
   const r = roots.report(env);
   const flagged = r.flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
   assert.deepEqual(flagged, [], 'a TMPDIR inside the moved HOME made the sandbox read as sharing the real install: ' + flagged.join(', '));
+  /* and run as a command, the way a tester runs it: there os.tmpdir() IS this TMPDIR (review 1: a guard on os.tmpdir()
+     passed in-process and put every row back from the command line) */
+  fs.mkdirSync(env.TMPDIR, { recursive: true });
+  const cli = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), '--json'], { env, encoding: 'utf8' });
+  const cliKeys = JSON.parse(cli.stdout).flagged.filter((x) => !SHARED.includes(x.key)).map((x) => x.key);
+  assert.deepEqual(cliKeys, [], 'from the command line, a TMPDIR inside the moved HOME read as shared: ' + cliKeys.join(', '));
   // control: the same sandbox with TMPDIR AROUND the moved home (its parent) is still not the sandbox's own
   const around = roots.report({ ...env, TMPDIR: dir, TEMP: dir, TMP: dir });
   assert.notEqual(found(around), 'nothing found', 'a TMPDIR around the moved home passed as the sandbox\'s own');
@@ -1080,4 +1086,10 @@ test('kosmos#9942 (measured 12-05): a TMPDIR inside a moved HOME is the sandbox\
   const inTree = path.join(roots.accountProfile(), '.config', 'roots-9942-not-made', 'home');
   const tree = roots.report({ ...env, HOME: inTree, TMPDIR: path.join(inTree, 'tmp'), TEMP: path.join(inTree, 'tmp'), TMP: path.join(inTree, 'tmp') });
   assert.notEqual(found(tree), 'nothing found', 'a moved HOME inside ~/.config passed its TMPDIR as the sandbox\'s own');
+  // control (review 1): a moved HOME at or around a fixed temp folder never makes a temp folder inside it the sandbox's own
+  for (const h of ['/var', '/tmp']) {
+    const t2 = path.join(h, 'roots-9942-not-made');
+    const wide = roots.report({ ...env, HOME: h, TMPDIR: t2, TEMP: t2, TMP: t2 });
+    assert.ok(wide.flagged.some((x) => /^tmpdir:/.test(x.key)), 'a HOME at or around ' + h + ' made a temp folder inside it the sandbox\'s own');
+  }
 });

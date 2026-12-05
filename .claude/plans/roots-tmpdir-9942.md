@@ -19,6 +19,10 @@ Rejected: adding HOME to SANDBOX_VARS (it would change what marks a sandbox and 
 That a moved HOME passing this narrower test is never the real board's home. The full trustedOwn check (with links
 followed) still runs on HOME itself in untrustedOwn, so a HOME that fails it is still flagged on its own row.
 
+Also by design (review 1 NIT): a moved HOME inside the profile but outside every real folder and account tree
+(such as ~/zz/sub) passes, as trustedOwn already allows; HOME at or around /tmp, /var/tmp, /private/tmp or
+os.tmpdir() never does (review 1 guard).
+
 ## Tests
 - New test: sandboxEnv without AGENT_WORKFORCE_HOME reads nothing beyond the by-design rows; controls: TMPDIR around
   the moved home, and a moved home inside ~/.config, still read shared. Skipped on Windows (test folders sit in AppData).
@@ -26,3 +30,16 @@ followed) still runs on HOME itself in untrustedOwn, so a HOME that fails it is 
 - Whole file: 62 tests, 55 pass, 7 Windows skips, 0 fail.
 
 ## Review rounds
+
+### Round 1 (Sonnet, blind): no BLOCKER; one WARNING, two NITs
+- WARNING (accepted): movedHome was never checked against the temp folders, so a HOME around a caller temp folder
+  could drop it. Tried a guard against os.tmpdir() and the fixed temp folders: the in-process tests passed, but from
+  the command line (where os.tmpdir() IS the env's TMPDIR) it put all 7 rows back. Then a guard against the fixed
+  folders alone: its removal mutant survived, because the fixed folders are never filtered from temps and other rows
+  flag such a HOME. DECIDED: no guard (unobservable code); the controls (HOME at /tmp and around /var/tmp keep a tmpdir
+  row) pin the behaviour, and the test now also runs the command, which caught the first guard (mutant M1 red).
+  Residual: report(env) called in-process with an env whose TMPDIR is not the process's own drops that TMPDIR when it
+  sits inside a moved HOME. The CLI always judges its own environment, so the only such callers are tests.
+- NIT (accepted): the plan now names the HOME-under-the-profile case as by design.
+- NIT (partly accepted): controls for HOME at the profile and a TMPDIR link out of the home were measured correct by
+  the reviewer; the HOME-around-temp control is added, the other two are left (they pin unchanged rules).

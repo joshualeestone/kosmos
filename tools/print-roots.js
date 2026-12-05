@@ -326,11 +326,14 @@ function realAnchors(env, platform) {
      HOME "hold" a real temp folder, and five more rows read real with it. A moved home away from the real install
      (not at or around the profile, not at, around or inside a real folder or an account tree: the rule ownFolders
      uses, without the temp folders, which are what is being decided) is the sandbox's too, so a temp folder strictly
-     inside it is not the caller's real one. */
+     inside it is not the caller's real one. Only the CALLER's are dropped: the fixed ones (/tmp, /private/tmp, /var/tmp,
+     the account's AppData\Local\Temp) always stay. Not checked against os.tmpdir(): run as a command, os.tmpdir() IS
+     this TMPDIR, so that check refused the very case this rule is for (review 1, measured from the command line). */
   const homeVar = platform === 'win32' ? 'USERPROFILE' : 'HOME';
   const clash = (d, x) => ['same', 'around', 'inside'].includes(relation(d, x, platform));
   const movedHome = env[homeVar] && j.isAbsolute(String(env[homeVar])) && !['same', 'around'].includes(relation(env[homeVar], profile, platform))
-    && !real.some((rv) => clash(env[homeVar], rv)) && !trees.some((t) => clash(env[homeVar], t)) ? env[homeVar] : null;
+    && !real.some((rv) => clash(env[homeVar], rv)) && !trees.some((t) => clash(env[homeVar], t))
+    ? env[homeVar] : null;
   const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
     .filter((t) => !SANDBOX_VARS.some((k) => env[k] && relation(t, env[k], platform) === 'inside'))
     .filter((t) => !(movedHome && relation(t, movedHome, platform) === 'inside'));
