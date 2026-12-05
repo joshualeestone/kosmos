@@ -76,7 +76,7 @@ class ChatPoller(
             _state.value = _state.value.copy(signedOut = false)
             while (coroutineContext.isActive && generation == runGeneration) {
                 if (_state.value.signedOut) break   // a send found the session ended: no read with the dead cookie
-                val firstPage = readOnce()
+                val firstPage = readOnce(markSeen = true)
                 if (_state.value.signedOut) break
                 // The newest page landed: read the whole window straight away rather than after a wait (kosmos#7810).
                 // Only then: a whole-window read that fails waits like any other, never a tight loop.
@@ -95,7 +95,9 @@ class ChatPoller(
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
      *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
      *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354). */
-    suspend fun readOnce(): Boolean {
+    /** [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
+     *  its message on "sending" for the request's whole timeout. */
+    suspend fun readOnce(markSeen: Boolean = false): Boolean {
         val n = ++readsStarted
         val s = _state.value
         val (tail, tag) = Chat.threadAsk(s.fullRead, s.thread != null, s.etag)
@@ -123,7 +125,7 @@ class ChatPoller(
         // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
         // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
         // first page are not new.
-        if (showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
+        if (markSeen && showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
             if (!seenThisOpening) { seenThisOpening = true; seen() }
             else if (read is Chat.ThreadRead.Got && hadThread) {
                 fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)

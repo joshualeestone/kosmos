@@ -278,7 +278,10 @@ private fun Conversation(
         shownCount = lines.size
         pendingCount = state.pending.size
         newestShown = newest
-        if (!opened || wasAtEnd || ownSend) { list.scrollToItem(lines.size - 1); opened = true; unseen = false }
+        if (!opened || wasAtEnd || ownSend) {
+            // To the very end of the last item, so a last bubble taller than the screen shows its end (the offset is clamped).
+            list.scrollToItem(lines.size - 1, Int.MAX_VALUE); opened = true; unseen = false
+        }
         else if (!onlyOlder) unseen = true
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
@@ -346,7 +349,7 @@ private fun FailedLineView(line: Chat.FailedLine, p: ChatPalette, onRetry: () ->
     if (line.canRetry) {
         Row(
             Modifier.padding(start = 6.dp, end = 6.dp).minimumInteractiveComponentSize()
-                .clickable(role = Role.Button, onClickLabel = "Try again", onClick = onRetry)
+                .clickable(role = Role.Button, onClickLabel = Chat.tryAgainAction, onClick = onRetry)
                 .clearAndSetSemantics { contentDescription = spoken; role = Role.Button },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -370,15 +373,15 @@ private fun SentRow(
         Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
             // A button only when tapping does something; otherwise only the long press (Copy, Delete) is offered.
             role = if (pending.failed && agentRunning) Role.Button else null,
-            onClickLabel = if (pending.failed && agentRunning) "Try again" else null,
+            onClickLabel = if (pending.failed && agentRunning) Chat.tryAgainAction else null,
             onLongClickLabel = "More",
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
             onLongClick = { menu = true },
         )) {
             Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Copy") }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
-                if (pending.deletable) DropdownMenuItem(text = { Text("Delete") }, onClick = { onDelete(pending.id); menu = false })
+                DropdownMenuItem(text = { Text(Chat.copyAction) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction) }, onClick = { onDelete(pending.id); menu = false })
             }
         }
         val small = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)
@@ -394,7 +397,7 @@ private fun SentRow(
                 Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp,
                     // Read without the "!" glyph, as the failed line is.
                     modifier = small.semantics { contentDescription = if (retrying) "sending…" else line }.minimumInteractiveComponentSize().then(
-                        if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = "Try again") { onRetry(pending.id) }
+                        if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = Chat.tryAgainAction) { onRetry(pending.id) }
                         else Modifier))
                 s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
             }

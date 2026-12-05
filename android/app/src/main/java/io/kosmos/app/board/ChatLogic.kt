@@ -32,6 +32,9 @@ object Chat {
     const val newMessagesLine = "New messages ↓"
     const val notUpdating = "Not updating."
     const val computerNotAnswering = "Your computer isn't answering"
+    const val copyAction = "Copy"
+    const val deleteAction = "Delete"
+    const val tryAgainAction = "Try again"
     const val retryNoAnswer =
         "We could not reach Kosmos, so we cannot tell whether it went. Look at the conversation before trying again."
 
