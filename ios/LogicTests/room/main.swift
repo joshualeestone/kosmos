@@ -2624,7 +2624,7 @@ do {
     // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
-    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+    check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false, seen: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
 }
 // kosmos#9644: a room whose posts arrive is looked at once the opening has settled, and at each new newest post after that,
 // and repairs itself if none drew (the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in
@@ -2636,6 +2636,7 @@ do {
     check(room.contains("                if !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }\n"), "kosmos#9644: a new newest post starts the look too")
     check(room.components(separatedBy: "roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil").count == 3, "kosmos#9644 review 2: a showing that starts with posts held opens now (appearing, and back from the background)")
     check(room.contains("ChatView.trace(\"room keyboard hold: placed by id\"); roomBlankLook(proxy, own: true) }"), "kosmos#9644 review 3: the keyboard hold's look waits for nothing, as on main")
+    check(room.contains("if !own && !seen { roomBlankLook(proxy, why: why, seen: true); return }"), "kosmos#9644 review 5: an added look rebuilds only a blank it has found twice, a look apart")
     check(room.contains("if !rows.isEmpty && !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the room opened\") }"), "kosmos#9644 review 3: a room opened with its posts held is looked at too")
     check(room.contains("if visible { roomBlankLook(proxy, why: \"the keyboard went down\") }"), "kosmos#9644 review 2: the keyboard going down is looked at, as in a chat (kosmos#7420)")
     check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why, own: true)"), "kosmos#9644: the look after a rebuild keeps the first look's reason, and is the rebuild's own")
