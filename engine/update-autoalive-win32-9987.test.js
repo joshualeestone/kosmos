@@ -9,7 +9,8 @@
  *
  * Harness as in update-autoretry-win32-9915.test.js: a "restart" is update.resetCache() with the install root kept on
  * disk; begin() is the injected setWindowsInstaller seam; the witness window is setWindowsHelperWitnessMs. With no update
- * journal under the root, the witness reads the helper as never having begun the swap, which is the case on the card.
+ * journal in the update anchor (the sandbox's, set below), the witness reads the helper as never having begun the swap,
+ * which is the case on the card.
  */
 require('../test-support/tmpscope');
 const test = require('node:test');
