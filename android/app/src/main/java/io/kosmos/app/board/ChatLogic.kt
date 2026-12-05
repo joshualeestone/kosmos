@@ -365,6 +365,8 @@ object Chat {
             }
             if (state == "placed") return SendResult.Taken
             if (state == "unconfirmed") return SendResult.Unconfirmed
+            // Not delivered and no row kept: a refusal. With no reason it becomes Failed(null) as no answer does, so Try
+            // again reads first; that only costs a read, since it sends only if the conversation does not hold it.
             return SendResult.Refused(str(d["because"]))
         }
         if (reply.status == 0 || reply.status >= 500) return SendResult.NoAnswer

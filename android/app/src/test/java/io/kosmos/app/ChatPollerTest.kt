@@ -210,6 +210,29 @@ class ChatPollerTest {
         assertEquals(listOf("a", "b"), p.state.value.thread!!.rows.map { it.text })
     }
 
+    @Test fun a304AfterARefusalClearsIt() = runBlocking {
+        val m = Mac(thread("a", etag = "e1"), thread("a", etag = "e1"), BoardReply(404, mapOf("error" to "No such agent"), contentType = json), BoardReply(304, null))
+        val p = poller(m)
+        p.readOnce(); p.readOnce(); p.readOnce()
+        assertEquals("No such agent", p.state.value.refused)
+        p.readOnce()
+        assertNull(p.state.value.refused)
+    }
+
+    @Test fun anOlderFullReadLandingAfterANewer304ChangesNothing() = runBlocking {
+        val slow = kotlinx.coroutines.CompletableDeferred<BoardReply>()
+        var n = 0
+        val net: suspend (BoardRequest) -> BoardReply = { when (n++) { 0 -> thread("a", etag = "e1"); 1 -> thread("a", etag = "e1"); 2 -> slow.await(); else -> BoardReply(304, null) } }
+        val p = ChatPoller(mac, "dana", net, { "tok" })
+        p.readOnce(); p.readOnce()                       // first page, then the whole window (e1)
+        val older = launch { p.readOnce() }              // starts first, answers last, with an older conversation
+        kotlinx.coroutines.yield()
+        p.readOnce()                                     // newer: 304, what is shown is current
+        slow.complete(thread("stale", etag = "e0")); older.join()
+        assertEquals("e1", p.state.value.etag)
+        assertEquals(listOf("a"), p.state.value.thread!!.rows.map { it.text })
+    }
+
     @Test fun anEndedSessionOnASendHandsBack() = runBlocking {
         val m = Mac(BoardReply(200, null, contentType = "text/html"))
         val p = poller(m)

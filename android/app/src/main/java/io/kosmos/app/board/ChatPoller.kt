@@ -101,7 +101,8 @@ class ChatPoller(
                 thread = read.thread, etag = read.etag, fullRead = s.fullRead || wholeWindow, failures = 0, refused = null,
                 lastHeard = t, lastChecked = t, pending = Chat.settled(s.pending, read.thread),
             )
-            Chat.ThreadRead.Unchanged -> s.copy(failures = 0, lastHeard = t, lastChecked = t)
+            // A 304 says what is shown is current, so a refusal shown over it is over too.
+            Chat.ThreadRead.Unchanged -> s.copy(failures = 0, refused = null, lastHeard = t, lastChecked = t)
             is Chat.ThreadRead.Refused -> s.copy(refused = read.why, failures = 0, lastHeard = t, lastChecked = t)
             Chat.ThreadRead.SignedOut -> s.copy(signedOut = true)
             Chat.ThreadRead.NoAnswer -> s.copy(failures = s.failures + 1)

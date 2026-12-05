@@ -107,6 +107,7 @@ fun ChatScreen(
     state: ChatPoller.State,
     draft: String,
     onDraft: (String) -> Unit,
+    /** Called on the main thread, as every callback here: the poller and ChatPollers are single-threaded by design. */
     onSend: suspend (String) -> Boolean,
     onRetryPending: suspend (String) -> Unit,
     onRetryRow: suspend (Chat.Row) -> Unit,
