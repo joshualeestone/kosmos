@@ -16994,7 +16994,8 @@ window.kosmosMeasureScrollbarWidth();
         .s7-app.s7-k{background:transparent;
           box-shadow:0 3px 10px rgba(0,0,0,.28);display:grid;place-items:center;position:relative;z-index:2}
         /* kosmos#10040: #firstrun in the selector, or `#firstrun .fc-k` (the header icon, 42px) outranks this rule and
-           the icon spills out of its 40px tile (an id beats classes; #10010 found the same on the Windows taskbar). */
+           the icon spills out of its 40px tile (an id beats classes). The Windows taskbar tile's rule below has the
+           same defect; kosmos#10010 fixes it. */
         #firstrun .s7-app.s7-k .fc-k{width:40px;height:40px;flex:0 0 40px;border-radius:10px;display:block}
         .s7-arrow{position:absolute;top:0;left:14%;right:10%;height:34px;pointer-events:none}
         /* install-flow-9screen: only the system (prefers-color-scheme) dark rules

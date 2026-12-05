@@ -7,9 +7,9 @@
  * icon) outranked the tile's class-only `.s7-app.s7-k .fc-k`, since an id beats classes. #10010 found the same on the
  * Windows taskbar tile; render-runmark-10010.js's icon arm is the pattern.
  *
- * Arms: the icon is 40x40 and inside its tile. Control: a 42px rule forced onto the tile icon (the size main drew)
- * makes the icon arm fail; that it reached the icon on main itself was measured by running this check on main's
- * code (6 FAIL), recorded in the plan.
+ * Arms: the tile is 40x40, and the icon is 40x40 and inside it. Control: main's cascade rebuilt in the page (the
+ * page's own tile rule renamed back to the class-only `.s7-app.s7-k .fc-k`, no size forced), so the header rule's
+ * 42px reaches the icon again and the icon arms fail: the check proves the cause on every run.
  *
  * Hermetic: web/index.html over file://, no board; the page's fetches are stubbed before it loads.
  *
@@ -24,17 +24,21 @@ const PAGE = require('node:url').pathToFileURL(nodePath.join(__dirname, '..', '.
 const fails = [];
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
 
-/* In the page: stamp the Mac, show the success screen's dock, and measure the Kosmos tile and its icon. `old` forces
-   the size main drew (42px) onto the tile's icon, for the control. */
+/* In the page: stamp the Mac, show the success screen's dock, and measure the Kosmos tile and its icon. `old`
+   renames the page's own tile rule back to main's class-only selector, for the control. */
 const SETUP = ({ theme, old }) => {
   const meta = document.querySelector('meta[name="kosmos-platform"]');
   if (meta) meta.setAttribute('content', 'darwin');
   if (typeof applyPlatformCopy === 'function') applyPlatformCopy(document);
   if (theme) document.documentElement.setAttribute('data-theme', theme); else document.documentElement.removeAttribute('data-theme');
   if (old) {
-    const s = document.createElement('style');
-    s.textContent = '#firstrun .s7-app.s7-k .fc-k{width:42px!important;height:42px!important;flex:0 0 42px!important}';
-    document.head.appendChild(s);
+    let renamed = 0;
+    const walk = (rules) => { for (const r of rules) {
+      if (r.selectorText === '#firstrun .s7-app.s7-k .fc-k') { r.selectorText = '.s7-app.s7-k .fc-k'; renamed += 1; }
+      else if (r.cssRules) walk(r.cssRules);
+    } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch (e) { /* a sheet it may not read */ } }
+    if (renamed !== 1) return { error: 'control: the tile rule was found ' + renamed + ' times, not once' };
   }
   const tile = document.querySelector('.s7-dock .s7-app.s7-k');
   if (!tile) return { error: 'no Kosmos tile in the dock drawing' };
@@ -50,6 +54,7 @@ const SETUP = ({ theme, old }) => {
     drawn: box.width > 0 && box.height > 0 && !!ib && ib.width > 0,
     inFirstrun: !!tile.closest('#firstrun'),
     iconSize: ib ? [Math.round(ib.width), Math.round(ib.height)] : null,
+    tileSize: [Math.round(box.width), Math.round(box.height)],
     iconInTile: !!ib && ib.left >= box.left - 0.5 && ib.top >= box.top - 0.5 && ib.right <= box.right + 0.5 && ib.bottom <= box.bottom + 0.5,
     says: (ib ? 'icon ' + Math.round(ib.width) + 'x' + Math.round(ib.height) : 'no icon') + ' in tile ' + Math.round(box.width) + 'x' + Math.round(box.height),
   };
@@ -77,10 +82,12 @@ const SETUP = ({ theme, old }) => {
     if (r.error) { say(false, label + ': ' + r.error); continue; }
     say(r.drawn && r.inFirstrun, label + ': the Kosmos dock tile and its icon are drawn, inside the first-run screen');
     say(r.iconInTile, label + ': the Kosmos icon stays inside its tile (the first-run header icon rule does not reach it)', r.says);
+    say(r.tileSize[0] === 40 && r.tileSize[1] === 40, label + ': the Kosmos tile is 40x40', r.says);
     say(!!r.iconSize && r.iconSize[0] === 40 && r.iconSize[1] === 40, label + ': the Kosmos icon is the tile rule\'s 40x40', r.says);
   }
   const old = await read('light', 'light', true);
-  say(!old.error && old.iconInTile === false, 'CONTROL: with 42px forced onto the tile icon, the icon arm fails', old.error || old.says);
+  say(!old.error && old.iconInTile === false && !!old.iconSize && old.iconSize[0] === 42,
+    'CONTROL: with main\'s class-only tile rule, the header rule\'s 42px reaches the icon and the icon arms fail', old.error || old.says);
   say(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
   console.log(fails.length ? 'FAILED: ' + fails.length : 'ALL PASS');
