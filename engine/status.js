@@ -7276,6 +7276,24 @@ function newestReplyAt(text) {
   return null;
 }
 
+/* kosmos#9965: whether the agent's session that started at `startMs` (ms, tmux's start, whole seconds) has answered
+   anything: true when its transcript's newest reply (newestReplyAt: a real assistant row, not an API error or a
+   `<synthetic>` row) is at or after that start, false when it is before it, and null when it cannot be told (no start,
+   no transcript found, or no reply with a readable timestamp in the tail). Claude Code writes no transcript before a
+   session's first message, so a fresh session's newest transcript is the previous session's, whose last reply is
+   older than this start: that reads false. Only the Mac and Linux job starts a NEW conversation every time (the Windows
+   supervisor resumes the same one, so a session there keeps its context with no new turn): the caller decides where
+   this question means "has nothing in context". Never throws. */
+function repliedSinceStart(agentName, exactSession, startMs) {
+  if (!Number.isFinite(startMs)) return null;
+  try {
+    const file = transcriptFor(agentName, exactSession);
+    if (!file) return null;
+    const at = newestReplyAt(tailBytes(file, 65536).text);
+    return at === null ? null : at >= startMs;
+  } catch { return null; }
+}
+
 /* kosmos#8601 review 1: whether the agent's job names a Claude model other than `readId` (the transcript's). Only a
    full id the job names itself counts (`claude-...`, which is what the model picker writes): a job with no model, or a
    short name like "opus", cannot be compared with a transcript's full id, so it is "no" and the reading stands, as
@@ -11278,6 +11296,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
      transcript is the most-shipped defect in this codebase, and the two would
      disagree the first time the synthetic-row rule below moves. */
   readModel,
+  repliedSinceStart, // kosmos#9965
   // ⚠️ EXPORTED so `engine/chat.js` can show the person the part of the screen
   // that produced the NEEDS_YOU verdict. It is exported rather than copied for
   // the reason `countAgents` is: a private second copy is two derivations of

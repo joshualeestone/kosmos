@@ -240,3 +240,42 @@ test('the board says whether the agent is still busy beside the fresh file', asy
   state = 'idle';
   assert.equal(d.isFresh('mara', got.before).busy, false);
 });
+
+/* kosmos#9965: a session that has answered nothing since it started is not asked (it would rebuild a handoff from notes,
+   and the next session would act on that). Only a measured "no reply since this start", only for Claude on a Mac or
+   Linux pane, where every start is a new conversation. */
+test('kosmos#9965: a fresh session that has answered nothing is not asked, and nothing is typed to it', async (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
+  t.after(() => board.restore());
+  const sent = recordSends(t);
+  const seen = [];
+  const d = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin',
+    repliedSince: (name, session, start) => { seen.push([name, session, start]); return false; } });
+  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'its session had only just started and had answered nothing yet, so it had nothing to hand over.' });
+  assert.equal(sent.length, 0, 'a fresh session was still asked');
+  assert.deepEqual(seen, [['mara', 'mara-discord', 4242000]], 'read for this agent, its own session, from the start read at the ask');
+});
+
+test('kosmos#9965 CONTROL: a session that has answered since its start, or cannot be told, is asked as before', async (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
+  t.after(() => board.restore());
+  for (const replied of [true, null, 'throws']) {
+    const sent = recordSends(t);
+    const d = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 100, platform: 'darwin',
+      repliedSince: () => { if (replied === 'throws') throw new Error('unreadable'); return replied; } });
+    assert.equal((await d.ask('mara')).asked, true, 'replied=' + replied + ' was not asked');
+    assert.equal(sent.length, 1, 'replied=' + replied);
+  }
+});
+
+test('kosmos#9965: on Windows (the supervisor resumes the same conversation) and for another runner, it is asked', async (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
+  t.after(() => board.restore());
+  recordSends(t);
+  const onWin = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 100, platform: 'win32', repliedSince: () => false });
+  assert.equal((await onWin.ask('mara')).asked, true, 'a resumed Windows session was skipped');
+  const codex = server._moveHandoffDepsForTest({ roster: () => cardIn('idle', { runner: 'codex' }), startedAt: async () => 100, platform: 'darwin', repliedSince: () => false });
+  assert.equal((await codex.ask('mara')).asked, true, 'a Codex agent was judged by the Claude transcript rule');
+  const linux = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 100, platform: 'linux', repliedSince: () => false });
+  assert.equal((await linux.ask('mara')).asked, false, 'CONTROL: Linux starts a new conversation too, so it is skipped');
+});
