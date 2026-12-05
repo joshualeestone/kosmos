@@ -46,3 +46,14 @@ file), not watched on a restarted agent.
   not list it" while an old section may. Two failures in a row; the error is an understatement of what it knows.
 - NIT (accepted): a test that the Mac and Windows kosmos post hints are the same text (a mutant on one turns it red).
 - NIT (accepted): the wiring test counts all four joined callers, sayJoinedForTask included.
+
+### Round 3 (Sonnet, blind, whole branch): no BLOCKER; two WARNINGs (one a symmetry check), one NIT; no code change
+- WARNING (declined, decided): the web project page still shows the no-file case as a RETRY notice ("X has no
+  instructions file, and Kosmos will not create one. Give X some instructions, then try again."). Kept: it is a
+  standing notice with a real fix, it never says "may not know", and the web has no record of whether the line was
+  placed (the told verdict stores no delivery). The phone's line is the one-shot add result the card is about.
+- WARNING (no defect): the web remove path matches the phone's removal wording.
+- NIT (declined): the phone matches only the singular reason; the plural is a GROUP_BECAUSE rewrite the member
+  route never returns. The new Node test pins the singular to tellAgent's stored text.
+- Measured for the card: Splinter's launcher (launch-discord-bot.sh) passes no --continue/--resume, so a restart is a
+  fresh session and the project is forgotten; "may" covers agents resumed by hand.
