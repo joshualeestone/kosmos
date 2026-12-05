@@ -241,6 +241,10 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     'Upload broken: nothing in the logs.', 'Export crashes: nothing in the console.',
     'Agent stuck: nothing on screen for ten minutes.', 'Export still failing: no.',
     'Why does export crash? No idea, it just does.',
+    // A negative statement after the answer in plain words, a second question answered no, or a script the tool cannot read.
+    'Any errors? None, nothing works.', 'Is anything broken? No. Nothing works.', 'Any errors? None. Nothing worked today.',
+    'Is anything broken? No. Not good.', 'Is anything broken? No. Not everything works.', 'Any errors? None. Not all good.',
+    'Is anything broken? No. Everything ok? No.', 'Any crashes? No. Fine? No.', 'Any errors? None. \u540c\u6b65\u5f88\u6162',
     // A sentence BEFORE the question, in words the tool does not know.
     'How are tasks going? Slowly, the board takes a minute to load. Is anything broken? No.',
     'The board is sluggish after an hour. Is anything broken? No.', 'Would be nice to have dark mode. Is anything broken? No.',
@@ -287,8 +291,8 @@ test('#9949: a long run of spaces or newlines costs about what the same length o
 });
 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
-   Twice the chain must cost under three times as much (linear is about two, quadratic about four), which holds on a
-   machine of any speed. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that. */
+   Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
+   with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that. */
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
   const one = Math.max(16, leastCpuMs(() => t.classify('Any errors? None. '.repeat(2240))));
