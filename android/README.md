@@ -224,9 +224,9 @@ Which fingerprints go in that list:
   Signing, Play re-signs the app, so a Play install is signed by Google's key, not
   ours; without that fingerprint in the list every Play install shows a URL bar.
   Read it from Play Console, App integrity, App signing key certificate. After each
-  Play upload, compare it in full with `tools/assetlinks.template.json` and with what
-  the login site serves (the curl line under "Artifact checks" in
-  `docs/phone-push-go-live.md`); a mismatch means Play rotated it, so stop the rollout.
+  Play upload, check it in full against what the login site serves: the Android release
+  runbook's `--check-signing-key` step does this. A mismatch means Play rotated the key
+  or the wrong certificate was copied; stop the rollout either way.
   The same two keys must be on a person's own address too, which their Mac's
   connector serves, so a new key reaches people only with a Mac release.
 - Never the debug key in production: it is per-machine and public.
@@ -290,9 +290,9 @@ If Chrome refuses to follow the `intent://` link, the page notices it is still o
 screen after a moment, says so, and the next tap opens the address in the browser view
 with the URL bar.
 
-**Seen on a device on 2026-10-13** (a Play-installed copy, #4761): "Open my Kosmos"
-opened a person's own address full screen, so Chrome followed the `intent://` link
-after the handoff fetch and dropped the URL bar for the runtime-added origin.
+**Reported from a device on 2026-10-13** (a Play-installed copy, relayed on #4761):
+"Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
+`statements:list` for that person's own address, and which Mac release served it.
 
 **Not yet seen on a device:**
 - What Back does from the board, and whether repeated opens stack boards in the task.
