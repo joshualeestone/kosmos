@@ -37,6 +37,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsHost
 import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
+import io.kosmos.app.rooms.RoomsHost
+import io.kosmos.app.rooms.rememberRoomsPoller
+import io.kosmos.app.rooms.roomsListShown
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -112,6 +115,12 @@ private fun BoardHost(session: String?) {
     val tabState by poller.state.collectAsState()
     val agentsTab = selected == AppTabs.Tab.AGENTS
     val listShown = Agents.listShown(agentsTab, tabState)
+    // kosmos#8046 rooms: the native Projects list and room (rooms/RoomsHost), for the Mac the board is on.
+    val rooms = rememberRoomsPoller()
+    val projectsTab = selected == AppTabs.Tab.PROJECTS
+    val roomsList by rooms.list.collectAsState()
+    val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList)
+    val nativeShown = listShown || roomsShown
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {
@@ -165,14 +174,14 @@ private fun BoardHost(session: String?) {
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
-                    update = { it.visibility = if (listShown) View.INVISIBLE else View.VISIBLE },
+                    update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
                 )
 
-                if (!listShown && tabState.load.loading && tabState.load.failure == null) {
+                if (!nativeShown && tabState.load.loading && tabState.load.failure == null) {
                     AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
                 }
 
-                if (!listShown) tabState.load.failure?.let { f ->
+                if (!nativeShown) tabState.load.failure?.let { f ->
                     BoardErrorPane(
                         failure = f,
                         onRetry = {
@@ -183,6 +192,7 @@ private fun BoardHost(session: String?) {
                 }
 
                 AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
+                RoomsHost(poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState))
             }
         }
     }

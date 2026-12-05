@@ -46,6 +46,9 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - Attach in rooms (Johnny Cage's attach-8046), and chat with one agent (Sub-Zero's chat-8046).
 - Reactions, replies and mentions, delete, the archive view, search, Add to project, Reopen a held room, project info,
   the sort menu, creating a project (the + keeps opening the board's own form, as today).
+- The parent/child tree and its connector lines, and the members' faces: the list is flat, newest first. A sub-project
+  is listed as its own row. The iPhone's default order is also newest first, so the order matches; the nesting does not.
+- A held room says so in the iPhone's words (heldNotice), but without the Reopen button.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
   (#8625). Google Play has its own policy on apps with user-generated content. Whether it applies to a room the person
   shares with their own agents and outside members is to be measured and written on #8046, not assumed here.
@@ -57,5 +60,10 @@ Mac. The plan's device list below is what still needs a phone.
 
 ## Not device-verified (to fill in as built)
 - The list and room against a current Mac through the real gate.
-- Keyboard and box on a real device; Back from the room on gesture navigation.
+- Keyboard and box on a real device (imePadding with the tab bar under it may double the gap); Back from the room on
+  gesture navigation.
 - Dark mode on a real screen.
+- Reaching the top of the room reads the earlier page (the reversed list's far end); the spinner there and Try again.
+- A room whose session ends while open closes back to the list, whose next read then hands to the board page.
+- The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address
+  (Agents.target falls back to seenMac), so a cold start on Today then Projects is the path to check.
