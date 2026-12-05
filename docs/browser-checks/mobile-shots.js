@@ -3221,6 +3221,23 @@ const SCREENS = [
     await at(page, '?first-run=1');
     await page.waitForSelector('#firstrun', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#9827 (Josh 12-05 12:54: "Do we have anything in settings on the app that would allow me to find that easily, or
+     adjust it, or link out to it?"): Settings, Computer, "Notifications on this computer" in each state this Mac can be in.
+     The app's bridge is stood in for, and answers as the app would (tellPageNoticeSetting); old is an app with the Dock
+     badge bridge and no notice bridge. */
+  ...['ask', 'denied', 'allowed', 'old'].map((st) => ({ name: 'mac-notice-box-' + st + '-9827', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    await page.addInitScript((state) => {
+      const answer = () => setTimeout(() => window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: true, refused: state === 'denied', state } })), 0);
+      const handlers = { kosmosBadge: { postMessage() {} } };
+      if (state !== 'old') handlers.kosmosNotify = { postMessage(m) { if (m && m.ask === 'setting') answer(); } };
+      window.webkit = { messageHandlers: handlers };
+    }, st);
+    await at(page, '?tab=settings&sec=mac');
+    await page.waitForSelector('#mn-box:not([hidden])', { timeout: 8000 });
+    await page.waitForSelector(st === 'denied' ? '#mn-refused:not([hidden])' : '#mn-state:not([hidden])', { timeout: 5000 });
+    await page.evaluate(() => document.getElementById('mn-box').scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(300);
+  } })),
   /* kosmos#7205: the setup choice screen the Mac app shows first (its dot field, the two-computer drawings, the three
      options). The app's bridge is stood in for (it only records), and ?mode=unreadable asks even after first run. */
   { name: 'setup-choice-7205', owner: 'Mona Lisa', go: async (page) => {
