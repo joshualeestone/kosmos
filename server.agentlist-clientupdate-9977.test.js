@@ -36,6 +36,7 @@ test('kosmos#9977 slice 3: the agent list names a Claude Code update waiting for
   const pids = new Map();
   st.setClientUpdateSeamsForTests({
     platform: 'darwin',   // the reader is macOS only; the route is the same everywhere
+    alive: () => true,
     pidOf: (target) => { asked.push(target); const n = /^(\w+)/.exec(target)[1]; if (!pids.has(n)) pids.set(n, String(100 + pids.size)); return pids.get(n); },
     read: async (pid) => (pid === pids.get('ann') || pid === pids.get('cy') ? { running: '2.1.336', installed: '2.1.337' } : null),   // bob: current
   });
