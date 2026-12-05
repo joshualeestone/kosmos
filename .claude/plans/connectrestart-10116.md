@@ -10,9 +10,9 @@
   - never asks, because the Restart bar is the question; the bar promises a restart by itself only while that loop runs;
   - the whole Mac idle for 2 minutes, or 5 with Kosmos in front; time asleep never counts;
   - waits while: a dialog of the app's own is open, a download of its own runs, its microphone is on, the display is held awake by any app (a call, a video, a presentation), or any app is taking microphone input (sound going out does not count; on macOS 13 only an input-only microphone is read, so a headset call there is seen only if the call app keeps the display awake);
-  - nobody using the Mac for 24 hours of uptime while only the display or a microphone holds it (a keep-awake app, a virtual microphone): the bar stops promising and says to restart; the restart still waits for the hold to end;
+  - 24 hours of uptime waiting with nobody using the Mac, whatever holds it (a keep-awake app, a virtual microphone, the other computer switched off, a sign-in page): the bar stops promising and says to restart; the restart still happens once the hold ends;
   - only the page answer "safe" restarts; anything else waits, and the log says once per reason why (one reason per signal, naming the app that holds the display awake);
-  - a window closed (Kosmos kept running) restarts closed; one in the Dock is shown briefly and goes back to the Dock; with Kosmos hidden (Cmd-H) it restarts hidden, unless its window was closed first (then closed);
+  - a window closed (Kosmos kept running) restarts closed; one in the Dock is shown briefly and goes back to the Dock; with Kosmos hidden (Cmd-H) it restarts hidden, unless its window was closed first (then closed) or was in the Dock (then as the Dock case);
   - comes back on the same computer page, keeping only the board's place keys (tab, agent, project, task, docs, sec), read once, within 10 minutes, by another process;
   - a process that came back from a restart still at its own version offers only (no loop); a launch the person made is never counted as a came-back; a later version gets its own try;
   - a failed restart goes back to the idle-gated loop; after the failure limit the bar says plainly to restart.

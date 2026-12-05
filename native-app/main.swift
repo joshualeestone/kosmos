@@ -4251,23 +4251,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// review 4: the #1182 marker as it stood at launch. The live value is written by any restart this process tries.
     private var cameBackAtLaunch: String?
     private var cameBackFor: String?
-    /// review 6/7: since when (systemUptime) nobody has used the Mac while only the display or a microphone held it busy.
+    /// review 6/7/8: since when (systemUptime) the loop has waited with nobody using the Mac.
     private var connectBusySince: TimeInterval?
     /// review 7: set once the ceiling passed for this loop; the bar then says plainly to restart. The loop keeps going.
     private var connectPromiseDropped = false
-    /// review 6: held busy without use this long (a keep-awake app, a virtual microphone), the bar stops promising a restart.
+    /// review 6/8: waiting this long with nobody at the Mac (a keep-awake app, the other computer switched off), the bar stops promising.
     static let connectBusyCeiling: TimeInterval = 24 * 3600
-    /// review 7: the clock: starts when only the display or a microphone holds an unused Mac, keeps its start while that
-    /// lasts, and is cleared by anything else (a person, a dialog, a download, dictation, or a poll that reached the page).
+    /// review 7/8: the clock: starts when the loop waits with nobody using the Mac, keeps its start while that lasts, and a
+    /// person using the Mac clears it.
     static func connectBusyClock(since: TimeInterval?, now: TimeInterval, heldBusyOnly: Bool) -> TimeInterval? {
         heldBusyOnly ? (since ?? now) : nil
     }
-    /// review 7: a typed answer, not a log string: nobody used the Mac for the wait, and only the display or a microphone holds it.
-    private func connectHeldBusyOnly(idle: TimeInterval) -> Bool {
-        let quiet = NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle
-        return !ownDialogOpen && downloadsInFlight.isEmpty && !VoiceBridge.anyListening && idle >= quiet
-            && (Self.displayHeldAwake() || Self.microphoneInUseSomewhere())
+    /// review 8: nobody has used the Mac for the wait (2 min, 5 with Kosmos in front). Whatever the loop waits on, that is
+    /// what the ceiling counts: a promise of a restart "while you are away" that has not come in 24 hours away is withdrawn.
+    private func connectUnused(idle: TimeInterval) -> Bool {
+        idle >= (NSApp.isActive ? max(Self.connectRestartIdle, Self.relaunchWhatsNewAttended) : Self.connectRestartIdle)
     }
+    /// review 7/8: the clock runs on uptime (sleep stops it; a wake resets it) while the loop waits with nobody at the Mac, and a
+    /// person clears it. At the ceiling only the bar's words change: the loop keeps going.
+    private func connectWaitedUnused(_ v: String, idle: TimeInterval, why: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        connectBusySince = Self.connectBusyClock(since: connectBusySince, now: now, heldBusyOnly: connectUnused(idle: idle))
+        guard let since = connectBusySince, !connectPromiseDropped, now - since >= Self.connectBusyCeiling else { return }
+        connectPromiseDropped = true
+        logLine("#10116: nobody has used this Mac for 24 hours of uptime and the restart still waits (\(why)); the bar now says to restart")
+        if installedUpdate == v { showInstalledOffer(v) }
+    }
+
     /// review 6: refuse only the version the restart came back from; a later one gets its own try. A marker from before the
     /// target was stored (cameFor nil) refuses as before.
     static func cameBackRefuses(came: String?, cameFor: String?, running: String?, v: String) -> Bool {
@@ -4408,19 +4418,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                    downloading: !downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
                                    busy: Self.macBusyWithoutInput()) == .wait {
             let why = connectWaitWhy(idle: idle)
-            // review 7: the clock runs only while nobody uses the Mac and only the display or a microphone holds it, on uptime
-            // (sleep stops it; a wake resets it). At the ceiling only the bar's words change: the loop keeps going.
-            connectBusySince = Self.connectBusyClock(since: connectBusySince, now: ProcessInfo.processInfo.systemUptime,
-                                                     heldBusyOnly: connectHeldBusyOnly(idle: idle))
-            if let since = connectBusySince, !connectPromiseDropped,
-               ProcessInfo.processInfo.systemUptime - since >= Self.connectBusyCeiling {
-                connectPromiseDropped = true
-                logLine("#10116: nobody has used this Mac for 24 hours of uptime, but \(why); the bar now says to restart, and the restart still waits")
-                if installedUpdate == v { showInstalledOffer(v) }
-            }
+            connectWaitedUnused(v, idle: idle, why: why)
             noteConnectWait(why); again(); return
         }
-        connectBusySince = nil   // review 7: the first check passed, so nothing held it busy
         guard let web = webView else { again(); return }
         var decided = false
         let decide = { [weak self] (page: PageSays) in
@@ -4437,6 +4437,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                                downloading: !self.downloadsInFlight.isEmpty, listening: VoiceBridge.anyListening,
                                                busy: Self.macBusyWithoutInput())
             guard step == .relaunchNow, let target else {
+                // review 8: a wait on the page or the app on disk counts toward the ceiling too (the other computer switched off).
+                self.connectWaitedUnused(v, idle: self.idleSinceWake(), why: page == .wouldLose ? "the page says something would be lost"
+                    : page == .safe && target == nil ? "no app on disk carries it yet" : "the page cannot say")
                 self.noteConnectWait(target == nil ? "no app on disk carries it yet" : page == .safe ? self.connectWaitWhy(idle: self.idleSinceWake())
                     : page == .wouldLose ? "the page says something would be lost" : "the page cannot say (not a board, or holding)")
                 again(); return
@@ -11020,10 +11023,10 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
         if got != expect { bad += 1 }
         print((got == expect ? "PASS  " : "FAIL  ") + "since=\(got.map { String(Int($0)) } ?? "nil")".padding(toLength: 18, withPad: " ", startingAt: 0) + why)
     }
-    clock(nil, 500, true, 500, "#10116 review 7: held busy, nobody using it: the clock starts now")
-    clock(500, 9000, true, 500, "#10116 review 7: still held: it keeps its start")
-    clock(500, 9000, false, nil, "#10116 review 7: a person, a dialog, or a poll that reached the page: cleared")
-    clock(nil, 9000, false, nil, "#10116 review 7: CONTROL: not held, no clock")
+    clock(nil, 500, true, 500, "#10116 review 7: waiting, nobody using it: the clock starts now")
+    clock(500, 9000, true, 500, "#10116 review 7: still waiting unused: it keeps its start")
+    clock(500, 9000, false, nil, "#10116 review 8: a person used the Mac: cleared")
+    clock(nil, 9000, false, nil, "#10116 review 8: a person at the Mac with no clock running: none starts")
     let expected = 62
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
