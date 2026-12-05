@@ -3436,7 +3436,7 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
    roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
    own. Three kinds of reader: every sweep that ticks each minute (delivery stalls, Gemini and Antigravity quota, account
-   notices, the crashloop and stuck tick, the Assigner while on; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
+   notices, the crashloop and stuck tick, the Assigner while on, the first-reply nudge; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
    this one, or one round when it is stale), so they pay about one round per stale minute between them, as the blocking
    reads did, and never keep a poll running. The usage poll's plan PEEKS (sweepRosterPeek), just after its outside-agents
    read awaited one. Only permgrow asks lazily, on a tick that could act, through sweepRoster(), which never waits;
