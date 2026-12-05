@@ -10,6 +10,8 @@
  *   - the session close's live read: `claude agents --json`, answered by a stub claude.exe that waits STUB_DELAY_MS
  *     (tools/windows/stub-claude-agents-9403.cs), so a read that holds the thread shows as at least that much lag.
  * Only the restart's own commands (/End, /Run, taskkill) are faked; they are async steps already (#6183).
+ * NOT COVERED: the board roster the restart asks for (status.paneRosterAsync) is a fixed pane source here. On a real board
+ * it is win32roster's cached read, which reads synchronously when cold (no read for 30 s); that is a separate question.
  *
  * Arm A, the async restart (what an account move runs): three agents, one after another, with an event-loop probe.
  *   PASS when every agent restarts, the stub really ran and real schtasks /Query calls were made, NONE of them through a
@@ -43,7 +45,7 @@ const say = (what, ok, detail) => {
 const calls = [];
 const isSchtasksQuery = (file, args) => /schtasks(\.exe)?$/i.test(String(file)) && Array.isArray(args) && args[0] === '/Query';
 const kindOf = (file, args) => (isSchtasksQuery(file, args) ? 'query' : /claude/i.test(path.basename(String(file))) ? 'claude' : 'other');
-for (const [fn, sync] of [['execFile', false], ['execFileSync', true]]) {
+for (const [fn, sync] of [['execFile', false], ['spawn', false], ['execFileSync', true], ['spawnSync', true], ['execSync', true]]) {
   const real = cp[fn];
   cp[fn] = function counted(file, args, ...rest) {
     calls.push({ kind: kindOf(file, args), sync });
@@ -144,7 +146,7 @@ async function main() {
      modules the restart loads on first use are loaded before the measured window. */
   cp.spawnSync(STUB, ['agents', '--json'], { encoding: 'utf8', windowsHide: true });
   seed([WARM_NAME]);
-  const warm = await remove.restartAsync(WARM_NAME, 'account', { platform: 'win32', startIfDead: true });
+  const warm = await remove.restartAsync(WARM_NAME, 'account', { platform: 'win32' });
   say('warm-up: the first async restart ran', warm.outcome === remove.OUTCOME.RESTARTED, warm.outcome + (warm.because ? ': ' + warm.because : ''));
 
   /* ---- Arm A: the async restart, three agents in a row, as an account move runs them ---- */
@@ -156,14 +158,17 @@ async function main() {
   const outcomes = [];
   let allRestarted = true;
   for (const name of ASYNC_NAMES) {
-    const out = await remove.restartAsync(name, 'account', { platform: 'win32', startIfDead: true });
+    const out = await remove.restartAsync(name, 'account', { platform: 'win32' });
     if (out.outcome !== remove.OUTCOME.RESTARTED) allRestarted = false;
     outcomes.push(name + '=' + out.outcome + (out.outcome === remove.OUTCOME.RESTARTED ? '' : ' (' + out.because + ')'));
   }
   const tookA = Date.now() - t0;
+  /* The last agent's tail runs with no timer turn after its last read; count it, or a block there is never seen. */
+  await sleep(50);
+  maxGap = Math.max(maxGap, Date.now() - last);
   clearInterval(probe);
   say('async: every agent restarted', allRestarted, outcomes.join(', '));
-  say('async: the stub `claude agents --json` really ran during the move, through execFile', stubRuns() - stubA >= 1 && count(fromA, 'claude', false) >= 1,
+  say('async: the stub `claude agents --json` really ran during the move, through execFile', stubRuns() - stubA === ASYNC_NAMES.length && count(fromA, 'claude', false) >= ASYNC_NAMES.length,
     'runs ' + (stubRuns() - stubA) + ', async ' + count(fromA, 'claude', false));
   say('async: real schtasks /Query calls were made', count(fromA, 'query', false) >= 1, 'async ' + count(fromA, 'query', false));
   say('async: no schtasks /Query through execFileSync', count(fromA, 'query', true) === 0, 'sync ' + count(fromA, 'query', true));
@@ -171,20 +176,18 @@ async function main() {
   say('async: the board thread was never held for ' + LAG_LIMIT_MS + ' ms (longest gap between 5 ms probe ticks)', maxGap < LAG_LIMIT_MS,
     'longest gap ' + maxGap + ' ms over a move of ' + tookA + ' ms');
 
-  /* ---- Arm B, the control: the sync restart, on other agents. (The sync live read is uncached; the pause only lets
-     win32job's 2 s presence memo lapse, which the restart steps also clear.) ---- */
-  await sleep(2500);
+  /* ---- Arm B, the control: the sync restart, on other agents never queried (no presence memo; the live read is uncached). ---- */
   seed(SYNC_NAMES);
   remove.setRunner(() => ({ ok: true, stdout: '' }));   // the sync restart's /End, /Run and taskkill, faked as in the unit test's control
   const fromB = calls.length, stubB = stubRuns();
   const held = [];
   for (const name of SYNC_NAMES) {
     const s = Date.now();
-    const out = remove.restart(name, 'restart', { platform: 'win32', startIfDead: true });
+    const out = remove.restart(name, 'restart', { platform: 'win32' });
     held.push(Date.now() - s);
     if (out.outcome !== remove.OUTCOME.RESTARTED) say('control: ' + name + ' restarted', false, out.outcome + ': ' + out.because);
   }
-  say('control: the sync restart read `claude agents --json` synchronously', count(fromB, 'claude', true) >= 1 && stubRuns() - stubB >= 1,
+  say('control: the sync restart read `claude agents --json` synchronously', count(fromB, 'claude', true) >= SYNC_NAMES.length && stubRuns() - stubB === SYNC_NAMES.length,
     'sync ' + count(fromB, 'claude', true) + ', stub runs ' + (stubRuns() - stubB));
   say('control: the sync restart asked schtasks /Query synchronously', count(fromB, 'query', true) >= 1, 'sync ' + count(fromB, 'query', true));
   say('control: the sync restart held the thread for at least the stub\'s ' + STUB_DELAY_MS + ' ms (so the probe above could have seen it)',

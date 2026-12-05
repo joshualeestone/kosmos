@@ -27,6 +27,8 @@ own workflow, triggered by its own paths and by hand.
 - Only the restart's own commands (/End, /Run, taskkill) stay faked: they were already async steps (#6183).
 
 ## Not done here
+- The board roster read (status.paneRosterAsync -> win32roster cachedRun) is a fixed pane source here; on a real board a
+  cold cache (no read for 30 s) reads synchronously. Review round 2 found it; noted on the card as its own question.
 - No product code changes.
 - The workflow is not a required check.
 - A real account move on Josh's PC with a second Claude account stays open on the card, if anyone still wants it after
