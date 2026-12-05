@@ -216,7 +216,7 @@ test('the usage-limit reading is kept, and never its words', () => {
   p.event({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: '2026-12-05T20:00:00Z' } });
   const [a, b] = linesOf(s.file);
   assert.deepStrictEqual(a.limit, { status: 'rejected', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 1796500000, rateLimitType: 'five_hour' });
-  assert.deepStrictEqual(b.limit, { status: 'allowed', resetsAt: Date.parse('2026-12-05T20:00:00Z') });
+  assert.deepStrictEqual(b.limit, { status: 'allowed', resetsAt: '?' }, 'a text reset time is none to the publisher, so none here');
   assert.ok(!fs.readFileSync(s.file, 'utf8').includes('never to be kept'));
 });
 
@@ -258,6 +258,44 @@ test('a new process starts its tool-call numbers over; a rekey says whether the 
   p.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_B', name: 'Bash' }] } });
   p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_A' }] } });   // the old process's call
   const l = linesOf(s.file);
-  assert.deepStrictEqual(l.map((x) => x.blocks || x.same), [undefined, ['tool_use#1'], true, false, undefined, ['tool_use#2'], ['tool_result>3']]);
+  assert.deepStrictEqual(l.map((x) => x.blocks || x.same), [undefined, ['tool_use#1'], true, false, undefined, ['tool_use#1'], ['tool_result>2']]);
   assert.ok(!/sid-|toolu_/.test(fs.readFileSync(s.file, 'utf8')));
+});
+
+test('a rekey with no usable id is marked invalid and changes nothing', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.started(1, 'sid-one');
+  p.rekey('');
+  p.rekey(null);
+  p.rekey('sid-one');
+  const r = linesOf(s.file).filter((x) => x.call === 'rekey');
+  assert.deepStrictEqual(r.map((x) => [x.valid, x.same]), [[false, false], [false, false], [true, true]]);
+});
+
+test('restarts on a nearly full file never take it past the cap', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const max = 400;
+  fs.writeFileSync(s.file, 'x'.repeat(max - 60) + '\n');   // just under the cap, not marked full
+  for (let i = 0; i < 4; i += 1) {
+    const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: max });
+    p.wrote(); p.wrote();
+    s.clock.step(FLAG_CHECK_MS);
+  }
+  const text = fs.readFileSync(s.file, 'utf8');
+  assert.ok(Buffer.byteLength(text) <= max, Buffer.byteLength(text) + ' bytes');
+  assert.ok((text.match(/trace-full/g) || []).length <= 1);
+});
+
+test('a file deleted while on starts with its own trace-on line', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.wrote(); p.wrote();
+  fs.rmSync(s.file);
+  s.clock.step(FLAG_CHECK_MS);
+  p.wrote();
+  assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8').split('\n')[0]).call, 'trace-on');
 });

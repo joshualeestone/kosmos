@@ -10,7 +10,9 @@
  * agent runs, with no restart. While on, every call into the publisher is appended to `<key>.jsonl`
  * beside it: the time, which call, and for a stream event only its shape (type, subtype, whether it is
  * a subagent's, the stop reason, the kinds of its content blocks, is_error). Never a message's words, a
- * tool's input or output, or an id: nothing a person wrote or an agent read ever reaches the file.
+ * tool's input or output, or a session, message or tool id (a tool call is a small number instead; the process id is
+ * kept): nothing a person wrote or an agent read ever reaches the file. While on, the tool-call numbers are held in
+ * memory for the life of the process: fine for a capture of hours or days, not to leave on for weeks.
  *
  * The per-turn runners (codex, Gemini, Grok: win32codexsup) feed the same publisher some `result`
  * events of their own making, so on those agents a `result` line is not always one the runner streamed.
@@ -88,7 +90,7 @@ function shapeOf(e, ordinal) {
     if (i.overageInUse === true) r.overageInUse = true;
     if (typeof i.overageStatus === 'string') r.overageStatus = word(i.overageStatus);
     if (typeof i.resetsAt === 'number' && Number.isFinite(i.resetsAt)) r.resetsAt = i.resetsAt;
-    else if (typeof i.resetsAt === 'string') r.resetsAt = Number.isFinite(Date.parse(i.resetsAt)) ? Date.parse(i.resetsAt) : '?';
+    else if (i.resetsAt !== undefined && i.resetsAt !== null) r.resetsAt = '?';   // the publisher reads only a number, so text counts as none, as live
     if (typeof i.rateLimitType === 'string') r.rateLimitType = word(i.rateLimitType);
     s.limit = r;
   }
@@ -133,9 +135,11 @@ function traced(name, publisher, opts) {
            the marker, usually a little under the cap) is full for this one too. */
         if (full && now_ < fullAt) full = false;
         if (!full && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
+        if (now_ < size) wasOn = false;   // deleted or cut: the new file gets its own trace-on line
         size = now_;
-        /* Turned on (or this process started with it on): said once, so a replay knows where the record begins. */
-        if (!wasOn && !full) { wasOn = true; append(JSON.stringify({ t: new Date(t).toISOString(), call: 'trace-on' }) + '\n'); }
+        /* Turned on (or this process started with it on): said once, so a replay knows where the record begins. It goes
+           through the same room check as every other line. */
+        if (!wasOn && !full) { wasOn = true; write({ t: new Date(t).toISOString(), call: 'trace-on' }); }
       }
       if (!on) wasOn = false;
     }
@@ -153,24 +157,26 @@ function traced(name, publisher, opts) {
       } finally { fs.closeSync(fd); }
     } catch { return false; }
   }
-  function append(line) {
-    try { fs.appendFileSync(fileOf(), line); size += Buffer.byteLength(line); } catch { /* changes nothing else */ }
-  }
-  function record(call, extra) {
+  /* Every line goes through here. Room is always kept for the one marker, so one supervisor's file never passes the cap. */
+  function write(obj) {
     try {
-      if (!enabled() || full) return;
-      const line = JSON.stringify({ t: new Date(now()).toISOString(), call, ...(typeof extra === 'function' ? extra() : extra || {}) }) + '\n';
-      const marker = JSON.stringify({ t: new Date(now()).toISOString(), call: 'trace-full' }) + '\n';
+      if (full) return;
+      const line = JSON.stringify(obj) + '\n';
+      const marker = JSON.stringify({ t: obj.t, call: 'trace-full' }) + '\n';
       const bytes = Buffer.byteLength(line);
-      /* Room is always kept for the one marker, so the file never passes the cap. */
       if (size + bytes + Buffer.byteLength(marker) > maxBytes) {
-        fs.appendFileSync(fileOf(), marker);
-        size += Buffer.byteLength(marker);
+        if (size + Buffer.byteLength(marker) <= maxBytes) { fs.appendFileSync(fileOf(), marker); size += Buffer.byteLength(marker); }
         full = true; fullAt = size;
         return;
       }
       fs.appendFileSync(fileOf(), line);
       size += bytes;
+    } catch { /* a trace that cannot be written changes nothing else */ }
+  }
+  function record(call, extra) {
+    try {
+      if (!enabled() || full) return;
+      write({ t: new Date(now()).toISOString(), call, ...(typeof extra === 'function' ? extra() : extra || {}) });
     } catch { /* a trace that cannot be written changes nothing else */ }
   }
   const wrapped = Object.create(null);
@@ -181,11 +187,17 @@ function traced(name, publisher, opts) {
       if (k === 'event') record('event', () => shapeOf(args[0], ordinal));   // shaped only when it is written
       /* The publisher branches on whether a session id came, and on keepEarlier: kept as booleans, never the id. */
       else if (k === 'started') {
-        ids.clear();
+        ids.clear(); nextId = 0;
         lastKey = typeof args[1] === 'string' && args[1] !== '' ? args[1] : null;
         record('started', { pid: Number.isInteger(args[0]) ? args[0] : null, sid: lastKey !== null });
       } else if (k === 'restarting') record('restarting', { keepEarlier: !!(args[0] && args[0].keepEarlier === true) });
-      else if (k === 'rekey') { const same = args[0] === lastKey; if (typeof args[0] === 'string' && args[0]) lastKey = args[0]; record('rekey', { same }); }
+      else if (k === 'rekey') {
+        /* The publisher ignores a rekey with no usable id: said as valid:false, and it changes nothing here either. */
+        const valid = typeof args[0] === 'string' && args[0] !== '';
+        const same = valid && args[0] === lastKey;
+        if (valid) lastKey = args[0];
+        record('rekey', { valid, same });
+      }
       else record(k);
       return fn.apply(publisher, args);
     };
