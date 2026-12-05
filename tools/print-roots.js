@@ -9,16 +9,21 @@
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
- * Exit 0 only when the environment is a sandbox and nothing in it is the real install's ("Isolated"); 1 when something
- * is ("NOT ISOLATED"), or when no sandbox setting is set at all ("NOT A SANDBOX": a tester who forgot to export them);
- * 2 when something cannot be told. One row on each platform means a full sandbox under the person's own account still
- * reads NOT ISOLATED: on a Mac the Keychain sign-in its default-account agents share, on Windows the account's Claude
- * folder they use, and on Linux what the account shares (below). Network endpoints (the relay,
- * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
+ * It is a FINDER of what a sandbox shares with the real install, never a proof that it shares nothing. Two outcomes:
+ *   exit 1, "SHARED": it found something of the real install's (marked), or no sandbox setting is set at all ("NOT A
+ *     SANDBOX": a tester who forgot to export them). A reason to stop.
+ *   exit 2, "NO SHARED FOLDER FOUND in N checks": it found nothing. This is not proof of isolation.
+ * 🛑 Nothing may treat exit 2 as permission, and nothing may gate on it as a pass: a caller may only use exit 1 as a
+ * reason to stop. (kosmos#10018: nine blind review rounds each found another way a search could miss something
+ * shared, so the tool says only what it found.) There is no exit 0.
+ * One row on each platform means a full sandbox under the person's own account always reads SHARED: on a Mac the
+ * Keychain sign-in its default-account agents share, on Windows the account's Claude folder they use, and on Linux
+ * what the account shares (below). Network endpoints (the relay, the community site) are out of scope: it lists
+ * folders, files, the port, the sign-in and the tmux server.
  *
- * On Linux a sandbox under the same account reads NOT ISOLATED too: the account's keyring (over D-Bus), /run/user/<uid>
+ * On Linux a sandbox under the same account reads SHARED too: the account's keyring (over D-Bus), /run/user/<uid>
  * and ~/.ssh (read through the passwd entry) are found from the uid, not the environment. Its other rows are what to
- * fix; "Isolated" is for a sandbox run under an account with no install of its own. What it does NOT cover: a sign-in kept in a variable or
+ * fix. What it does NOT cover: a sign-in kept in a variable or
  * file a tool reads by a name not listed below, and a copied or hard-linked sign-in file. It judges every name it knows (the engine's folder
  * settings, the common sign-in files, and any variable named like a token, key, secret, PAT or password), and links
  * inside the sandbox's sign-in places.
@@ -452,7 +457,7 @@ function launcherPick(env) {
   return cliRepicks(env) && !!env.AGENT_WORKFORCE_TMUX_BIN && env.KOSMOS_TMUX_BIN_PICKED_AS === env.AGENT_WORKFORCE_TMUX_BIN;
 }
 
-/* which tmux server the board's agents would be on: 'isolated', 'real' or 'unknown'.
+/* which tmux server the board's agents would be on: 'own', 'real' or 'unknown'.
    No file test can tell a stub from a small wrapper that runs the real tmux (an asdf shim), so this does not try: it says 'unknown' unless what it can read decides it, and with probe set it
    ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
 function tmuxVerdict(env, probe = null, before = env) {
@@ -461,7 +466,7 @@ function tmuxVerdict(env, probe = null, before = env) {
   let inert = Boolean(env.AGENT_WORKFORCE_TMUX_BIN);
   try { inert = require(path.join(ENGINE, 'sandbox')).audit(env).tmuxInert; } catch { /* the fallback above is the same rule */ }
   // a socket folder of its own decides first: every tmux the board runs (its own, a re-picked one, a bare tmux) talks to it.
-  if (ownSocketDir(env, before)) return { verdict: 'isolated', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
+  if (ownSocketDir(env, before)) return { verdict: 'own', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
   if (!inert) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN and no socket folder of its own: the real tmux on the default socket (engine/sandbox.js refuses such a board unless told to start a half sandbox)' };
   if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
   /* judged by the FILE the board would run: a bare name is found on PATH (bin/agent-supervisor.sh
@@ -484,7 +489,7 @@ function tmuxVerdict(env, probe = null, before = env) {
   const pathNote = other ? { verdict: 'unknown', why: 'engine/runningas.js lists panes with the tmux on PATH (' + onPath + '), a program reading cannot judge (--probe-tmux asks AGENT_WORKFORCE_TMUX_BIN, not it)' } : null;
   if (!probe) return pathNote || { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program (' + binFile + '); reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
   const v = probe === probeTmux ? probeTmux(env, undefined, undefined, undefined, before) : probe(env);
-  return v.verdict === 'isolated' && pathNote ? pathNote : v;
+  return v.verdict === 'own' && pathNote ? pathNote : v;
 }
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const realOf = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
@@ -504,7 +509,7 @@ function whichIn(env, name) {
 const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/home/linuxbrew/.linuxbrew/bin/tmux', '/usr/bin/tmux'];
 /* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
    removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
-   the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
+   the real server; the real server listing sessions and none of them shared means its own; otherwise unknown. */
 function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }, before = env) {
   const names = (r) => (r && r.status === 0 && !r.error ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
   const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
@@ -524,7 +529,7 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
   const shared = mine.filter((n) => real.includes(n));
   if (shared.length) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN lists the real server\'s sessions (' + shared.slice(0, 3).join(', ') + ')' };
-  return { verdict: 'isolated', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
+  return { verdict: 'own', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
 }
 
 function report(env = process.env, platform = process.platform, opts = {}) {
@@ -711,7 +716,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     /* which way the board is started cannot be read, so both are judged: `node server.js` listens on PORT, and
        the kosmos command on KOSMOS_PORT, else this account's port, whatever PORT says. */
     const ports = [listens, calls, Number(env.KOSMOS_PORT) || own];
-    /* kosmos#10018: a board under ANOTHER account (the case Isolated is for) is on that account's port, anywhere
+    /* kosmos#10018: a board under ANOTHER account (the case a sandbox under another account is for) is on that account's port, anywhere
        install/kosmos can hand one out: 16180 to 16180 + 3999. Any of those is a real board's. */
     const hit = ports.find((n) => real.has(n) || (n >= 16180 && n <= 16180 + 3999));
     if (hit !== undefined) flagged.push({ key: 'port', label: 'the port the board listens on, or its agents call', value: hit + ', a real board\'s',
@@ -738,7 +743,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     if (tmux.verdict === 'real') flagged.push(row);
     else if (tmux.verdict === 'unknown') unknown.push(row);
   }
-  /* a board engine/sandbox.js refuses to start (a half sandbox) is not Isolated, whatever the rows say: the
+  /* a board engine/sandbox.js refuses to start (a half sandbox) is never quiet, whatever the rows say: the
      tester's next step fails. Counted as cannot tell, with the reason. */
   if (sandboxed && sandboxVerdict && sandboxVerdict.partial) {
     unknown.push({ key: 'refused', label: 'whether the board starts at all', value: 'cannot tell', source: 'engine/sandbox.js counts this a half sandbox and refuses to start it' });
@@ -791,9 +796,11 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
 
-/* 0 Isolated and nothing else, so `print-roots && start-board` can never start on the real install; 1 a real folder or
-   server, or no sandbox at all; 2 cannot tell. */
-function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : r.unknown && r.unknown.length ? 2 : 0; }
+/* kosmos#10018 (Splinter's ruling, 2026-12-05): this is a finder of shared folders, never a proof of isolation. Two
+   outcomes only, and never 0: 1 when it found something of the real install's (or no sandbox at all), a reason to
+   stop; 2 when it found nothing, which is NOT permission. Nothing may gate on 2 as a pass. Nine review rounds each
+   found a way a search could miss something shared, so the tool cannot know it found everything. */
+function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : 2; }
 
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
@@ -808,9 +815,10 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
   if (r.sandboxed) {
     const n = r.flagged.length;
     const u = (r.unknown || []).length;
-    write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above).'
-      : u ? 'CANNOT TELL: ' + u + ' of these' + ' could not be decided (marked above); nothing is called isolated.'
-      : 'Isolated: none of these folders is the real install\'s.');
+    const checks = r.rows.length + r.flagged.filter((f) => !r.rows.some((x) => x.key === f.key)).length
+      + (r.unknown || []).filter((f) => !r.rows.some((x) => x.key === f.key)).length;
+    write(n ? 'SHARED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above). Stop and fix them before starting a board with this environment.'
+      : 'NO SHARED FOLDER FOUND in ' + checks + ' checks' + (u ? ' (' + u + ' could not be decided, marked above)' : '') + '. This is not proof of isolation: a search cannot know it found everything, so nothing may treat this as permission to start.');
   } else write('NOT A SANDBOX: no sandbox setting is set, so these are the real install\'s own folders.');
 }
 
