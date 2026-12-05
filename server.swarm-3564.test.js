@@ -273,3 +273,133 @@ test('#3564 a swarm that is not running still reaches the board as a swarm: sett
   assert.ok(row('sleepysolo'), 'CONTROL: the plain agent is on the board too');
   assert.equal(row('sleepysolo').swarm, null, 'an ordinary stopped agent was given a swarm field');
 });
+
+/* kosmos#9486 slice 5: the minute tick decides from the shared reading and types by a fresh one. The shared reading here
+   is deliberately stale (the lead's pane target is wrong in it), so a key that reached the old target would be caught. */
+test('kosmos#9486: the limit tick decides on the shared reading, and its keys go by one fresh read, only when it pauses', async () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  lead('hive9', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  lead('calm9', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const board = fleetMod.install([fleetMod.agent('hive9', { state: 'idle' }), fleetMod.agent('calm9', { state: 'idle' })]);
+  const calls = [];
+  chat.setRunner((args) => { calls.push(args); return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; });
+  chat.setDryRun(false);
+  try {
+    const own = board.agents.find((c) => c.sessionName === 'hive9');
+    assert.ok(own && own.isNamedOurs === true && own.target, 'precondition: the fixture card is ours and has a target');
+    const tokens = { hive9: 5000, calm9: 10 };
+    const shared = board.agents.map((c) => ({ ...c, target: c.sessionName === 'hive9' ? 'stale-session:9.9' : c.target, swarm: { tokensToday: tokens[c.sessionName] } }));
+    let freshReads = 0;
+    const fresh = () => { freshReads += 1; return board.agents; };
+
+    /* No reading: the tick is skipped, nothing paused, nothing read fresh. */
+    assert.equal(await tick(async () => null, fresh, () => Date.now(), () => Date.now()), null);
+    assert.equal(freshReads, 0);
+    assert.equal(swarm.settingsOf(store.readProfile('hive9')).active, true, 'a tick with no reading paused a swarm');
+
+    const did = await tick(async () => shared, fresh, () => Date.now(), () => Date.now());
+    assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive9', 'paused']], JSON.stringify(did));
+    assert.equal(freshReads, 1, 'the stop chord and the Escape share ONE fresh read');
+    const keys = calls.filter((a) => a[0] === 'send-keys');
+    assert.deepEqual(keys.map((a) => a[a.length - 1]), ['C-x', 'C-k', 'C-x', 'C-k', 'Escape']);
+    for (const a of keys) {
+      assert.ok(a.join(' ').includes(own.target), 'a key did not go by the fresh reading: ' + a.join(' '));
+      assert.ok(!a.join(' ').includes('stale-session'), 'a key went by the stale shared reading: ' + a.join(' '));
+    }
+
+    /* Nothing over its limit: no fresh read at all (calm9 alone, hive9 already paused). */
+    calls.length = 0;
+    await tick(async () => shared, fresh, () => Date.now(), () => Date.now());
+    assert.equal(freshReads, 1, 'a tick that paused nobody read fresh');
+    assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0);
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+test('kosmos#9486: a fresh read that fails falls back to the shared reading for the keys', () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { swarmSweepDeps } = require('./server');
+  lead('hive10', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const board = fleetMod.install([fleetMod.agent('hive10', { state: 'idle' })]);
+  const calls = [];
+  chat.setRunner((args) => { calls.push(args); return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; });
+  chat.setDryRun(false);
+  try {
+    const own = board.agents.find((c) => c.sessionName === 'hive10');
+    let reads = 0;
+    const d = swarmSweepDeps(board.agents, () => { reads += 1; throw new Error('tmux is down'); });
+    assert.equal(d.interrupt('hive10').ok, true);
+    assert.equal(d.stopHelpers('hive10').ok, true);
+    assert.equal(reads, 1, 'a failed fresh read is not retried within one pause');
+    const keys = calls.filter((a) => a[0] === 'send-keys');
+    assert.ok(keys.length > 0 && keys.every((a) => a.join(' ').includes(own.target)), JSON.stringify(keys));
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+/* kosmos#9486 slice 5 review 1: a reading taken before local midnight carries yesterday's tokensToday, which must not be
+   judged against the new day (a swarm switched back on over its limit yesterday would be paused for all of today). */
+test('kosmos#9486: a tick whose reading predates local midnight is skipped; the same reading after midnight is judged', async () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  const now = Date.now();
+  const day0 = swarm.startOfDay(now);
+  const yesterday = new Date(swarm.startOfDay(day0 - 12 * 3600e3)).toISOString();   // dayKey's own spelling (review 2)
+  lead('hive11', { ...swarm.birthProfile({ dailyTokenLimit: 1000 }) });
+  const s = swarm.settingsOf(store.readProfile('hive11'));
+  store.writeProfile('hive11', { swarm: { ...s, limitOverrideDay: yesterday } });
+  const board = fleetMod.install([fleetMod.agent('hive11', { state: 'idle' })]);
+  chat.setRunner(() => ({ ran: true, spawnFailed: false, status: 0, out: '', err: '' }));
+  chat.setDryRun(false);
+  try {
+    const shared = board.agents.map((c) => ({ ...c, swarm: { tokensToday: 5000 } }));
+    const at = () => day0 + 3000;   // three seconds into the day
+    assert.equal(await tick(async () => shared, () => board.agents, at, () => day0 - 5000), null, 'a reading from before midnight was judged');
+    assert.equal(swarm.settingsOf(store.readProfile('hive11')).active, true, 'a pre-midnight reading paused the swarm');
+    /* Time unknown: the first 20 s of the day are skipped too. */
+    assert.equal(await tick(async () => shared, () => board.agents, at, () => NaN), null);
+    assert.equal(swarm.settingsOf(store.readProfile('hive11')).active, true);
+    /* Control: the same reading taken after midnight is judged (over its limit, no override today: paused). */
+    const did = await tick(async () => shared, () => board.agents, at, () => day0 + 1000);
+    assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive11', 'paused']], JSON.stringify(did));
+  } finally { chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
+
+test('kosmos#9486: a tick still waiting on its reading is not joined by the next', async () => {
+  const { _swarmSweepTickForTest: tick } = require('./server');
+  let release;
+  let reads = 0;
+  const slow = () => { reads += 1; return new Promise((r) => { release = r; }); };
+  const first = tick(slow, () => [], () => Date.now(), () => Date.now());
+  try {
+    assert.equal(await tick(slow, () => [], () => Date.now(), () => Date.now()), null, 'a second tick joined the first');
+    assert.equal(reads, 1, 'the second tick asked for a reading of its own');
+  } finally { release(null); assert.equal(await first, null); }   // review 3: never leave the busy flag set for later tests
+  /* The flag is cleared: the next tick reads again. */
+  assert.equal(await tick(async () => { reads += 1; return null; }, () => [], () => Date.now(), () => Date.now()), null);
+  assert.equal(reads, 2);
+});
+
+/* Review 2: the default reading time (swarmReadingAt) is the shared reading's own round start, through the real
+   sweepRosterWait. The tick's clock is moved a day on, so that reading is from before "today": skipped. Control: the
+   same reading on today's clock is judged. */
+test('kosmos#9486: through the real shared reading, a reading from before the tick\'s day is skipped', async () => {
+  const fleetMod = require('./test-support/fleet');
+  const chat = require('./engine/chat');
+  const { _swarmSweepTickForTest: tick, _sweepRosterForTest: sr } = require('./server');
+  lead('hive12', swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const board = fleetMod.install([fleetMod.agent('hive12', { state: 'idle' })]);
+  const shared = board.agents.map((c) => ({ ...c, swarm: { tokensToday: 5000 } }));
+  chat.setRunner(() => ({ ran: true, spawnFailed: false, status: 0, out: '', err: '' }));
+  chat.setDryRun(false);
+  sr.reset(); sr.setRead(async () => shared);
+  try {
+    const t0 = Date.now();   // review 3: before the reading's round, so the control's day holds that reading across midnight
+    assert.equal(await tick(undefined, () => board.agents, () => Date.now() + 86400e3), null, 'a reading from before the tick\'s day was judged');
+    assert.equal(swarm.settingsOf(store.readProfile('hive12')).active, true);
+    const did = await tick(undefined, () => board.agents, () => t0);
+    assert.deepEqual(did.map((d) => [d.name, d.action]), [['hive12', 'paused']], 'CONTROL: the same reading today was not judged: ' + JSON.stringify(did));
+  } finally { sr.reset(); sr.setRead(null); chat.setRunner(null); chat.setDryRun(true); board.restore(); }
+});
