@@ -4,19 +4,25 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.view.View
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,8 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.kosmos.app.agents.AgentsHost
+import io.kosmos.app.agents.rememberAgentsPoller
+import io.kosmos.app.board.Agents
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -87,61 +98,91 @@ fun BoardApp() {
 private fun BoardHost(session: String?) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
+    val coordinatorHost = remember { context.getString(R.string.hostName) }
     val boardUrl = remember { context.getString(R.string.launchUrl) }
 
-    var loading by remember { mutableStateOf(true) }
-    var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
 
+    // kosmos#8046 slice 2: the native Agents list (agents/AgentsHost). The poller also holds the board WebView's load
+    // state, so closing a page over the list, or the list coming up, clears its loader and error (Agents steps).
+    val poller = rememberAgentsPoller(coordinatorHost)
+    val tabState by poller.state.collectAsState()
+    val agentsTab = selected == AppTabs.Tab.AGENTS
+    val listShown = Agents.listShown(agentsTab, tabState)
+
+    fun applyEffect(effect: Agents.Effect) {
+        when (effect) {
+            is Agents.Effect.LoadBoard -> webView?.loadUrl(effect.url)
+        }
+    }
+
     Scaffold(
         bottomBar = {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
+                // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
+                val reachesBoard = Agents.tabPressReachesBoard(tabState)
+                if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
-                // is a no-op here for now. The full native-screen + PressTracker lifecycle is a following increment.
-                AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
+                if (reachesBoard) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
             }
         },
     ) { innerPadding ->
-        androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        webView = this
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true // the board keeps its session in localStorage (kosmos#7042)
-                        webViewClient = BoardWebViewClient(
-                            context = ctx,
-                            coordinatorOrigin = coordinatorOrigin,
-                            isOnline = { isOnline(ctx) },
-                            onLoadFailure = { f, _ -> failure = f; loading = false },
-                            onMainFrameFinished = { loading = false },
-                        )
-                        // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
-                        BoardSessionScripts(this, coordinatorOrigin).apply(session)
-                        loadUrl(boardUrl)
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            if (tabState.boardOver && agentsTab) {
+                // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Close", modifier = Modifier.semantics { contentDescription = "Close this page" })
                     }
-                },
-            )
-
-            if (loading && failure == null) {
-                AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
+                }
             }
-
-            failure?.let { f ->
-                BoardErrorPane(
-                    failure = f,
-                    onRetry = {
-                        failure = null
-                        loading = true
-                        webView?.reload()
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            webView = this
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true // the board keeps its session in localStorage (kosmos#7042)
+                            webViewClient = BoardWebViewClient(
+                                context = ctx,
+                                coordinatorOrigin = coordinatorOrigin,
+                                isOnline = { isOnline(ctx) },
+                                onLoadFailure = { f, _ -> poller.loadFailed(f) },
+                                onMainFrameFinished = { poller.loadFinished() },
+                                onPageUrl = { url, failed -> poller.pageSettled(url, failed) },
+                            )
+                            // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
+                            BoardSessionScripts(this, coordinatorOrigin).apply(session)
+                            loadUrl(boardUrl)
+                        }
                     },
+                    // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
+                    // it takes no touches meant for the list.
+                    update = { it.visibility = if (listShown) View.INVISIBLE else View.VISIBLE },
                 )
+
+                if (!listShown && tabState.load.loading && tabState.load.failure == null) {
+                    AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
+                }
+
+                if (!listShown) tabState.load.failure?.let { f ->
+                    BoardErrorPane(
+                        failure = f,
+                        onRetry = {
+                            poller.loadStarted()
+                            webView?.reload()
+                        },
+                    )
+                }
+
+                AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
             }
         }
     }
