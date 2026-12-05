@@ -31,7 +31,7 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   BoardHost the factor and script state, Scaffold topBar on the Settings tab, the script armed in the WebView factory,
   onMainFrameStarted and onMainFrameFinished calling it.
 - Tests: TextSizeLogicTest (logic, linear density, the board guard), TextSizeStoreTest and BoardTextSizeScriptTest
-  (Robolectric: the saved step, the zoom lifecycle).
+  (Robolectric: the saved step, and the zoom lifecycle, respectively).
 - The probe's answer is dropped if another load has started since, and uses the newest factor (review 6).
 - This branch's web/index.html already has the #9468 rem rule and the s-sec-text section (both came in c787078332);
   only #9831's --msg-text-size / --msg-text-leading are origin/main's, so here a message has the 18 line height only
@@ -41,6 +41,7 @@ Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
   after onPageFinished (review 9). Carrying the last answer by origin would be wrong: the px sign-in step shares it.
 - Dialogs, popups, menus and sheets: wrap their content in AppTextSizeScope; TextSizeScopeGuardTest fails on one
   without it (none exist yet; review 9).
+- A late onPageFinished (after the next load started) is not probed: progress < 100 then (review 10).
 - Not done (review 8 NIT): skipping the probe when onPageFinished's url differs from the WebView's. The board rewrites
   its own address within a section (AppTabs.follow), so the two often differ on the same page, and the skip would lose
   the px fallback there; the load counter already drops answers from an earlier load.
@@ -71,7 +72,7 @@ crowds, the fallback is one "Text size" row that opens the same panel.
   the panel, not of a conversation).
 - A board Settings page reached some other way (a notification) shows under Today, where the panel is not; the
   Settings tab, one tap away, always has it.
-- The panel is at most 45% of the screen and scrolls inside itself past that, so the page under it always has room.
+- The panel is at most 45% of the screen (plus the status bar's inset on top) and scrolls inside itself past that, so the page under it always has room.
 
 ## Deliberate, after review 4
 - **LinearDensity at 100% too.** At the default step native text follows the phone's scale linearly, not Android 14's

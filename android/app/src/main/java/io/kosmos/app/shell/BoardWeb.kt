@@ -175,6 +175,9 @@ class BoardTextSizeScript(
      *  the WebView has no document-start feature, put the style on now (review 1). */
     fun afterLoad(factor: Double) {
         if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) return
+        // A finish delivered after the next load started would probe that half-loaded page (review 10): skip it; the
+        // next load's own finish asks again.
+        if (webView.progress < 100) return
         if (applied == null) applied = factor   // defensive: the WebView's factory arms it before the first load
         val asked = load
         webView.evaluateJavascript(TextSizeLogic.remProbe) { answer -> probeAnswered(answer, asked) }

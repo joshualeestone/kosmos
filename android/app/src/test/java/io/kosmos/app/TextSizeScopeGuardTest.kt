@@ -11,7 +11,7 @@ import java.io.File
  * AppTextSizeScope. Any source file that opens one must also use AppTextSizeScope.
  */
 class TextSizeScopeGuardTest {
-    private val opens = Regex("""\b(Dialog|AlertDialog|BasicAlertDialog|Popup|DropdownMenu|ModalBottomSheet)\s*\(""")
+    private val opens = Regex("""\b(Dialog|AlertDialog|BasicAlertDialog|DatePickerDialog|TimePickerDialog|Popup|DropdownMenu|ExposedDropdownMenu|ModalBottomSheet)\s*\(""")
 
     private fun srcMain(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
@@ -34,7 +34,15 @@ class TextSizeScopeGuardTest {
         assertEquals("open a Dialog/Popup/menu/sheet only inside AppTextSizeScope", emptyList<String>(), unwrapped(files))
     }
 
+    /** Review 10: nothing else fails if the root stops providing the linear density, so pin it here. */
+    @Test fun theRootProvidesTheLinearDensity() {
+        val panel = srcMain().walkTopDown().first { it.name == "TextSizePanel.kt" }.readText()
+        val root = panel.substringAfter("fun AppTextSize(").substringBefore("\n}\n")
+        assertTrue(root, root.contains("LocalDensity provides LinearDensity("))
+    }
+
     @Test fun theGuardCanFail() {
+        assertEquals(listOf("d.kt"), unwrapped(mapOf("d.kt" to "DatePickerDialog(onDismissRequest = {}) {}")))
         assertEquals(listOf("a.kt"), unwrapped(mapOf("a.kt" to "AlertDialog(onDismissRequest = {}) { Text(\"x\") }")))
         assertEquals(emptyList<String>(), unwrapped(mapOf("b.kt" to "Dialog(onDismissRequest = {}) { AppTextSizeScope { Text(\"x\") } }")))
         assertEquals("a comment is not a call", emptyList<String>(), unwrapped(mapOf("c.kt" to "// a Popup( here is only words")))
