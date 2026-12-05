@@ -99,7 +99,8 @@ function warnNowWith({ content, latest, channel, look = true }) {
     updates.setInstalledRoot(() => null);
     updates.setFetcher(async () => {
       if (LATEST === null) throw new Error('offline');
-      return { ok: true, json: async () => ({ version: LATEST }) };
+      // kosmos#10142: a pointer every arm can read (the Linux arm also needs a sha256 and its build's name).
+      return { ok: true, json: async () => ({ version: LATEST, sha256: 'a'.repeat(64), versioned: updates.linuxBuildName(LATEST) }) };
     });
     (async () => {
       if (LOOK) await updates.refresh().catch(() => {});
