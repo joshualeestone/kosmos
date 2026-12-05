@@ -78,7 +78,6 @@ fun rememberBoardChromeClient(): WebChromeClient {
     }
 }
 
-
 /**
  * The document pickers ask only for files that can actually be read. androidx adds no CATEGORY_OPENABLE (read from
  * activity 1.9.2's bytecode), so the picker would also list virtual files, such as a Google Doc in Drive, which no app

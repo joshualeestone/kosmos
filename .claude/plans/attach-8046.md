@@ -64,6 +64,9 @@ instructions import, the org chart.
   back to the same plain ACTION_OPEN_DOCUMENT (read from its bytecode). One function adds the category to that intent
   only; the fallback branch itself is not driven in a test, since only SDK 35 and 36 Robolectric jars are on this Mac
   (iter 8).
+- An exact image or video type the photo picker does not index (an SVG) goes to the document picker filtered to the
+  accept's types, since an empty photo picker is a dead end (PHOTO_TYPES, iter 9). Rejected: sending every exact list
+  there, which would take the board's own picture inputs away from the person's photos.
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView

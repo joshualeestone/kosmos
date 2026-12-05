@@ -31,7 +31,6 @@ package io.kosmos.app.shell
  */
 object FileChooserLogic {
 
-    /** The photo picker's kinds, mirroring ActivityResultContracts.PickVisualMedia's VisualMediaType. */
     /** The photo picker's kinds. Images and videos together are a whole-kind choice: exact types of each are not kept. */
     enum class Media { IMAGES, VIDEOS, IMAGES_AND_VIDEOS }
 
@@ -47,6 +46,19 @@ object FileChooserLogic {
 
     /** Every file: the document picker's unfiltered filter. */
     const val ANY = "*/*"
+
+    /**
+     * The exact types the photo picker shows: photos and videos a phone takes or keeps. Any other image or video type
+     * (an SVG, say) is not in its index, so it would open a picker with nothing to choose, the same dead end as a filter
+     * that hides the right file; those go to the document picker, filtered to the accept's types instead (iter 9). A
+     * wildcard (any image, any video) is always the photo picker.
+     */
+    val PHOTO_TYPES = setOf(
+        "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif", "image/bmp",
+        "video/mp4", "video/3gpp", "video/webm", "video/quicktime", "video/x-matroska",
+    )
+
+    private fun inPhotoPicker(token: String) = token == "image/*" || token == "video/*" || token in PHOTO_TYPES
 
     /**
      * WebChromeClient.FileChooserParams' modes, declared here so this file stays Android-free (as ShellLoad does for
@@ -68,7 +80,7 @@ object FileChooserLogic {
 
         val images = tokens.filter { it.startsWith("image/") }
         val videos = tokens.filter { it.startsWith("video/") }
-        if (images.size + videos.size == tokens.size) {
+        if (images.size + videos.size == tokens.size && tokens.all { inPhotoPicker(it) }) {
             return when {
                 videos.isEmpty() -> Picker.Photos(Media.IMAGES, images.singleOrNull()?.takeUnless { it == "image/*" }, multiple)
                 images.isEmpty() -> Picker.Photos(Media.VIDEOS, videos.singleOrNull()?.takeUnless { it == "video/*" }, multiple)

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.shell.OpenableDocument
 import io.kosmos.app.shell.OpenableDocuments
 import io.kosmos.app.shell.OpenablePhoto
+import io.kosmos.app.shell.OpenablePhotos
 import io.kosmos.app.shell.openable
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -49,6 +50,9 @@ class OpenableDocumentTest {
         val photo = OpenablePhoto().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
         assertFalse(photo.action == Intent.ACTION_OPEN_DOCUMENT)
         assertFalse(photo.hasCategory(Intent.CATEGORY_OPENABLE))
+        val photos = OpenablePhotos().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        assertFalse(photos.action == Intent.ACTION_OPEN_DOCUMENT)
+        assertFalse(photos.hasCategory(Intent.CATEGORY_OPENABLE))
     }
 
     @Test fun controlTheStockContractLacksIt() {

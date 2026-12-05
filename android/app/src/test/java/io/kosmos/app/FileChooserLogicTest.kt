@@ -79,6 +79,18 @@ class FileChooserLogicTest {
         assertFalse(FileChooserLogic.pickerFor(arrayOf(""), 2).multiple)
     }
 
+    @Test fun aTypeThePhotoPickerDoesNotShowGoesToDocuments() {
+        // An SVG is a picture the photo picker does not index: an empty photo picker would be a dead end.
+        assertEquals(Picker.Documents(listOf("image/svg+xml"), false), pick("image/svg+xml"))
+        // One such type in a list takes the whole list to the documents, filtered to it.
+        assertEquals(Picker.Documents(listOf("image/png", "image/svg+xml"), true), pick("image/png,image/svg+xml", multiple = true))
+        // Its neighbours: a known photo type, and a wildcard, stay in the photo picker.
+        assertEquals(Picker.Photos(Media.IMAGES, "image/heic", false), pick("image/heic"))
+        assertEquals(Picker.Photos(Media.VIDEOS, null, false), pick("video/*"))
+        // Every type the board's own picture inputs use is one the photo picker shows.
+        listOf("image/png", "image/jpeg", "image/webp", "image/gif").forEach { assertTrue(it, it in FileChooserLogic.PHOTO_TYPES) }
+    }
+
     @Test fun noAcceptIsEveryFile() {
         assertEquals(Picker.Documents(listOf(ANY), false), FileChooserLogic.picker(null, false))
         assertEquals(Picker.Documents(listOf(ANY), false), FileChooserLogic.picker(emptyList(), false))
