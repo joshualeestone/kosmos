@@ -836,6 +836,7 @@ test('#10104 review 3: a lost top-level company comment is never paired with the
   // if it had not run.
   const rec = commentRec(r.id);
   assert.notEqual(rec.remoteId, other, 'the lost top-level comment was paired with a reply');
+  assert.notEqual(rec.state, 'sent', JSON.stringify(rec));
   assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
 });
 
@@ -892,5 +893,6 @@ test('#10104 review 5: a lost reply is never paired with the same words on the p
   await cs.sweep();
   const rec = commentRec(r.id);
   assert.notEqual(rec.remoteId, other, 'the lost reply was paired with a comment on the post itself');
+  assert.notEqual(rec.state, 'sent', JSON.stringify(rec));
   assert.ok(rec.lookedAt && !rec.lookFails && rec.lookComplete === true, 'the look did not get an answer: ' + JSON.stringify(rec));
 });
