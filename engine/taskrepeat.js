@@ -405,13 +405,6 @@ function recordBy(rule, at, now = Date.now()) {
 function restingOf(t) {
   return Boolean(t && (t.onHold === true || t.projectPaused === true || t.projectArchived === true));
 }
-/* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
-   task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
-   "The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
-   due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
-   yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
-   did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
-   in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
 /* Slice B: the missed slots inside each down time (`downs`, engine/boardup.js, as ms pairs), newest down time first,
    from the same first slot and grace that missedRuns counts from. Each down time is found by seeking to it (nextAfter),
    not by walking every missed slot, so a recent one is seen even past the count's cap. At most MISSED_CAP different
@@ -436,6 +429,13 @@ function missedWhileDown(t, now = Date.now(), downs = []) {
   }
   return { count: offSet.size, capped };
 }
+/* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
+   task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
+   "The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
+   due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
+   yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
+   did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
+   in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
 function missedLine(t, now = Date.now(), downs = []) {
   if (restingOf(t)) return '';
   const missed = missedRuns(t, now);
