@@ -39,42 +39,49 @@ const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
 /* An error whose message is a sentence for the person (the route forwards only these; any other is replaced). */
 function said(message) { const e = new Error(message); e.said = true; return e; }
 
-/* One worker for one export, started at the first large file. A worker that cannot START (none can be made, or it fails
-   before it is online) answers here instead: the same answer, slower. A worker that dies or misanswers mid-file fails
-   CLOSED for the files it held ("it could not be checked", as the scan itself does), and the next large file gets a new
+/* One worker for one export, started at the first large file. A worker that cannot START (none can be made, or it    before it says ready) answers here instead: the same answer, slower. A worker that dies or misanswers mid-file    CLOSED for the files it held ("it could not be checked", as the scan itself does), and the next large file gets a new
    worker, up to MAX_RESTARTS; past that, large files are left out rather than scanned on the board's thread. close()
    ends it. Its scanner is always the real backupscan (the worker loads its own copy); a test that injects
    deps.backupscan gets that one only below offThreadBytes, or gives scanWorkerFile. */
 const MAX_RESTARTS = 2;
-function offThreadScanner(scan, workerFile) {
+// One file's answer is waited for this long; past it the worker is ended and the file left out (a scan that never ends
+// would otherwise hold the download, and its one-at-a-time place, until the board restarts).
+const SCAN_WAIT_MS = 60 * 1000;
+function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
   let w = null, online = false, cannotStart = false, restarts = 0, next = 0;
   const waiting = new Map();
   const here = (rel, buf) => scan.scanFile(rel, buf);
   const UNCHECKED = { action: 'skip', why: 'it could not be checked' };
-  const fail = () => {
+  // Every handler names its own worker: an old worker's late exit must never touch the next one.
+  const fail = (me) => {
+    if (me !== w) return;
     const wasOnline = online;
     const left = [...waiting.values()];
     waiting.clear();
-    if (w) { w.terminate().catch(() => {}); w = null; }
-    online = false;
+    w = null; online = false;
+    me.terminate().catch(() => {});
     if (!wasOnline) cannotStart = true;
     else restarts += 1;
-    for (const r of left) (wasOnline ? r.skip : r.here)();
+    for (const r of left) { clearTimeout(r.timer); (wasOnline ? r.skip : r.here)(); }
   };
   const start = () => {
-    try { w = new (require('node:worker_threads').Worker)(workerFile || require('node:path').join(__dirname, 'dataexport-scan-worker.js'), { resourceLimits: WORKER_LIMITS }); } catch { cannotStart = true; w = null; return; }
-    w.once('online', () => { online = true; });
-    w.on('message', (m) => {
+    let me;
+    try { me = new (require('node:worker_threads').Worker)(workerFile || require('node:path').join(__dirname, 'dataexport-scan-worker.js'), { resourceLimits: WORKER_LIMITS }); } catch { cannotStart = true; return; }
+    w = me;
+    me.on('message', (m) => {
+      if (me !== w) return;
+      if (m && m.ready === true) { online = true; return; }   // its scanner loaded (dataexport-scan-worker.js)
       const r = waiting.get(m && m.id);
       if (!r) return;
       waiting.delete(m.id);
+      clearTimeout(r.timer);
       if (!m.ok) { r.skip(); return; }
       const data = m.data ? Buffer.from(m.data.buffer, m.data.byteOffset, m.data.byteLength) : m.data;
       r.resolve({ action: m.action, why: m.why, data, redacted: m.redacted });
     });
-    w.on('messageerror', fail);
-    w.on('error', fail);
-    w.on('exit', () => { if (waiting.size) fail(); w = null; online = false; });
+    me.on('messageerror', () => fail(me));
+    me.on('error', () => fail(me));
+    me.on('exit', () => { if (me === w && waiting.size) fail(me); if (me === w) { w = null; online = false; } });
   };
   return {
     scan(rel, buf) {
@@ -82,10 +89,15 @@ function offThreadScanner(scan, workerFile) {
       if (restarts > MAX_RESTARTS) return Promise.resolve({ action: 'skip', why: 'it could not be checked off the board\u2019s thread' });
       if (!w) start();
       if (!w) return Promise.resolve(here(rel, buf));
+      const me = w;
       return new Promise((resolve) => {
         const id = ++next;
-        waiting.set(id, { resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) });
-        try { w.postMessage({ id, rel, buf }); } catch { waiting.delete(id); resolve(UNCHECKED); }
+        const r = { resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) };
+        // No answer in time: as a worker that died mid-file (fails closed, counts as a restart).
+        r.timer = setTimeout(() => { if (waiting.has(id)) { online = true; fail(me); } }, waitMs);
+        if (r.timer.unref) r.timer.unref();
+        waiting.set(id, r);
+        try { me.postMessage({ id, rel, buf }); } catch { waiting.delete(id); clearTimeout(r.timer); resolve(UNCHECKED); }
       });
     },
     close() { if (w) { w.terminate().catch(() => {}); w = null; } },
@@ -228,7 +240,7 @@ async function writeExport(input, put, deps = {}) {
   const { MAX_FILE: maxFile, MAX_TEXT: maxText } = p.snap;
   const mb = (n) => Math.round(n / 1024 / 1024);
   const offAt = Number.isSafeInteger(deps.offThreadBytes) ? deps.offThreadBytes : OFF_THREAD_BYTES;
-  const scanner = offThreadScanner(p.scan, deps.scanWorkerFile);
+  const scanner = offThreadScanner(p.scan, deps.scanWorkerFile, deps.scanWaitMs);
   try {
   const pause = p.snap.yielder();   // as the backup's loop: a run of skipped files writes nothing, so nothing else waits
   for (const f of c.files) {
@@ -247,7 +259,8 @@ async function writeExport(input, put, deps = {}) {
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };
     try { zipwrite.localHeader(entry); } catch { skipped.push({ path: f.path, why: 'its name cannot be written into a zip' }); continue; }
-    if (d.redacted && d.redacted.length) masked.push(f.path);
+    // With the kinds found, so the person knows what to change (secretmask's kind names, never the values).
+    if (d.redacted && d.redacted.length) masked.push(`${f.path} (${d.redacted.map((x) => x && x.kind).filter(Boolean).join(', ') || 'a credential'})`);
     await add(entry, d.data);
   }
   } finally { scanner.close(); }
