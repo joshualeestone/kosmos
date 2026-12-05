@@ -11,6 +11,8 @@ Card: kosmos#9951 (Addresses, not Closes).
 ## Decisions
 - Reuse the #5800 strip and its Reopen button rather than a new element: Reopen already clears the wake pause
   (messages.reopenRoom calls roomloop.clear), and the person's own post ends it too, so the same two ways out apply.
+  Reopen also writes the valve's reopen marker (messages.reopenRoom), which restarts the valve's window; harmless, and
+  the person pressing it is exactly the signal both limits wait for.
 - The valve's hold wins when both are on (it is stricter, and its words already say the person's post ends it).
 - Only a LIVE pause is drawn, not "at the cap, no pause yet": that state has no until-time a person can act on, and the
   agents' view already covers it. Rejected: drawing it, which would show a warning that may never become a pause.
