@@ -246,14 +246,66 @@ const read = () => {
         const row = list.querySelector('.lrow[data-agent="mark"]');
         const name = row.querySelector('.namego'); const mark = row.querySelector('.lname b > :not(.namego)');
         const n = name.getBoundingClientRect(); const m = mark ? mark.getBoundingClientRect() : null; const star = row.querySelector('.astar').getBoundingClientRect();
-        const out = { hasMark: Boolean(mark), sameLine: m ? Math.abs((n.top + n.bottom) / 2 - (m.top + m.bottom) / 2) <= 3 : null, afterName: m ? m.left >= n.right - 1 : null, clearOfStar: m ? m.right <= star.left + 1 : null, shown: m ? m.width > 4 : null, truncated: name.scrollWidth > name.clientWidth, rowH: row.getBoundingClientRect().height, plainH };
+        const out = { hasMark: Boolean(mark), sameLine: m ? Math.abs((n.top + n.bottom) / 2 - (m.top + m.bottom) / 2) <= 3 : null, afterName: m ? m.left >= n.right - 1 : null, clearOfStar: m ? star.right <= n.left + 1 : null, shown: m ? m.width > 4 : null, truncated: name.scrollWidth > name.clientWidth, rowH: row.getBoundingClientRect().height, plainH };
         LAST[1].instructions = keep.i; LAST[1].name = keep.n; LAST[1].running = false; LAST[1].state = 'stopped'; LAST[1].context = null;
         paintMyAgents();
         return out;
       });
       ok(t + ' the stale triangle sits beside the name, on its line', staleRow.hasMark && staleRow.sameLine && staleRow.afterName && staleRow.shown, JSON.stringify(staleRow));
-      ok(t + ' a long name truncates and leaves it visible, clear of the star', staleRow.truncated && staleRow.clearOfStar, JSON.stringify(staleRow));
+      ok(t + ' a long name truncates and leaves it visible; the star sits left of the name (#10115)', staleRow.truncated && staleRow.clearOfStar, JSON.stringify(staleRow));
       ok(t + ' the row is no taller for it', Math.abs(staleRow.rowH - staleRow.plainH) <= 2, JSON.stringify(staleRow));
+
+      /* kosmos#10115 (Josh 12-05): picture, star, name, working dots, unread bubble at the far right; the unfilled star dimmed. */
+      const row10115 = await page.evaluate(() => {
+        const keep = { n: LAST[0].name, r: LAST[0].running, s: LAST[0].state, c: LAST[0].context, u: LAST[0].dmUnread };
+        LAST[0].dmUnread = 2;   // an earlier step opened this agent, which reads its messages
+        LAST[0].name = 'A very long display name that cannot possibly fit in this column';
+        LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 };
+        paintMyAgents();
+        const list = document.getElementById('my-agents-list');
+        const box = (el) => { if (!el || getComputedStyle(el).display === 'none') return null; const b = el.getBoundingClientRect(); return b.width > 0 ? b : null; };
+        const row = list.querySelector('.lrow[data-agent="dario"]');
+        const rb = row.getBoundingClientRect();
+        const star = box(row.querySelector('.astar')); const name = box(row.querySelector('.namego'));
+        const dots = box(row.querySelector('.lwork')); const badge = box(row.querySelector('.dmbadge'));
+        const nm = row.querySelector('.namego');
+        const idle = list.querySelector('.lrow[data-agent="jen"]');
+        const starOff = list.querySelector('.lrow[data-agent="dario"] .astar:not(.on)');
+        const starOn = list.querySelector('.lrow .astar.on');
+        const out = {
+          working: row.classList.contains('working'),
+          boxes: [star, name, dots, badge].map((b) => b ? [Math.round(b.left), Math.round(b.right)] : null), rowR: Math.round(rb.right),
+          order: Boolean(star && name && dots && badge) && star.right <= name.left + 1 && name.right <= dots.left + 1 && dots.right <= badge.left + 1,
+          inRow: Boolean(dots && badge) && dots.right <= rb.right && badge.right <= rb.right + 1 && dots.width >= 10,
+          truncated: nm.scrollWidth > nm.clientWidth,
+          idleDots: Boolean(box(idle.querySelector('.lwork'))),
+          dotsGlyph: Boolean(row.querySelector('.lwork.act')) && row.querySelectorAll('.lwork i').length === 3 && row.querySelector('.lwork').getAttribute('aria-hidden') === 'true',
+          offColor: getComputedStyle(starOff).color, token: getComputedStyle(list).getPropertyValue('--star-off').trim(),
+          probe: (() => { const d = document.createElement('i'); d.style.color = 'var(--star-off)'; list.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; })(),
+          onColor: starOn ? getComputedStyle(starOn.querySelector('path')).fill : null,
+          nameColor: getComputedStyle(nm).color,
+        };
+        LAST[0].name = keep.n; LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c; LAST[0].dmUnread = keep.u;
+        paintMyAgents();
+        return out;
+      });
+      ok(t + ' #10115 PRECONDITION: the row is a working row', row10115.working === true, JSON.stringify(row10115));
+      ok(t + ' #10115 star, name, dots, then the bubble, left to right, none overlapping', row10115.order === true, JSON.stringify(row10115));
+      ok(t + ' #10115 a long name shortens; the dots and the bubble stay whole inside the row', row10115.truncated && row10115.inRow, JSON.stringify(row10115));
+      ok(t + ' #10115 the dots are the board\'s one working glyph, hidden from a screen reader', row10115.dotsGlyph === true, JSON.stringify(row10115));
+      ok(t + ' #10115 CONTROL: a row that is not working has no dots', row10115.idleDots === false, JSON.stringify(row10115));
+      ok(t + ' #10115 the unfilled star takes the --star-off token, not the muted ink', /color-mix/.test(row10115.token) && row10115.offColor === row10115.probe && row10115.offColor !== row10115.nameColor, JSON.stringify(row10115));
+      ok(t + ' #10115 the filled star is still the bright gold', /^rgb/.test(row10115.onColor || '') && row10115.onColor !== row10115.offColor, JSON.stringify(row10115));
+
+      const boardList = await page.evaluate(() => {
+        // The board's own list row carries the same span; it must not show there.
+        const d = document.createElement('div'); d.className = 'lrow working'; d.innerHTML = '<div class="lname"><b>x</b>' + LROW_WORK + '</div>';
+        document.getElementById('alist').appendChild(d);
+        const shown = getComputedStyle(d.querySelector('.lwork')).display !== 'none';
+        d.remove();
+        return shown;
+      });
+      ok(t + ' #10115 the dots show only in My Agents, not in the board\'s own list', boardList === false, String(boardList));
 
       const wiring = await page.evaluate(() => tick.toString().includes('keepStarFocus(paintMyAgents)'));
       ok(t + ' every poll repaints the column', wiring === true);
