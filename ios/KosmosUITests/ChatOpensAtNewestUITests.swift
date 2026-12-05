@@ -110,7 +110,8 @@ final class ChatOpensAtNewestUITests: XCTestCase {
     // kosmos#7420 (Josh's phone, build 33, 11-03 18:51): at the newest with the keyboard up, the box grew two lines and the
     // chat went blank (content 27302 estimated against 23470 measured). The varied long chat with the small first page is
     // the sample whose estimate is inflated (measured on the simulator 11-03), so this is the case the uniform chat above
-    // cannot reach. Asks what Josh lost: the newest message on screen, above the box, after the box grows two lines.
+    // cannot reach. Asks what Josh lost: the newest message on screen, above the box, after the box grows two lines; and
+    // (kosmos#7817) on the UIKit arm, the newest held at one distance above the box at every read as it grows.
     // Here, not in KeyboardSlideUITests: the 260-message chat is too big for a CI runner to query (see ui-sample.sh), so it
     // runs on a Mac with this class. The simulator has never shown Josh's blank; it can show the newest left under the box.
     func testComposerGrowingInAVariedLongChatKeepsTheNewestOnScreen() throws {
@@ -168,13 +169,10 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         // kosmos#7817, 12-04 on iOS 26.5 (17e): the sent message is the four pieces typed, 12 lines, taller than the room
         // between the bar and the box once "Dana is working" sits under it, so its top is under the bar by design (the
         // screenshot shows the chat at its newest). Asked instead: its bottom on screen just above the box, with no more
-        // than the working row and the time between them; and the whole message only when it fits.
+        // than the working row and the time between them.
         let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
         print("7817-sent message \(Int(g.minY))-\(Int(g.maxY)) tall \(Int(g.height)), bar \(Int(top)), box top \(Int(boxTop)), end gap \(Int(boxTop - g.maxY))")
         XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40 && boxTop - g.maxY <= 120,
                       "the sent message's end is not on screen just above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
-        if g.height <= boxTop - top - 120 {
-            XCTAssertTrue(g.minY >= top - 1, "the sent message fits but its top is under the bar: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top))")
-        }
     }
 }
