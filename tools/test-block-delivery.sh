@@ -286,7 +286,9 @@ cfile() {
   node -e '
     const fs = require("fs"); const p = require("./engine/projects"); const cb = require("./engine/communityblock");
     const [file, kind] = process.argv.slice(1);
-    const body = kind === "rules" ? cb.blockBody() : kind === "stopped" ? cb.stoppedBody(false)
+    const rules = cb.blockBody();
+    const body = kind === "rules" ? rules : kind === "stopped" ? cb.stoppedBody(false)
+      : kind === "old" ? rules.slice(0, rules.indexOf(cb.SAFETY) + cb.SAFETY.length) + "\nAn older rule since rewritten.\n"
       : kind === "family" ? cb.stoppedBody(true) : null;
     fs.writeFileSync(file, body === null ? "# agent\n" : p.spliceBlock("# agent\n", body, cb.START, cb.END));
   ' "$1" "$2"
@@ -475,6 +477,20 @@ case "$row" in
   *) bad "community STOPPED with an unreadable switch, misread: $row" ;;
 esac
 
+# While ON only the rules' first safety line is read, by design (the board rewrites the block at each start): older
+# wording around it reads delivered. Pinned so that tightening or loosening this is a deliberate change.
+mkdir -p "$T/cm-old/a" "$T/cm-old/b"
+cfile "$T/cm-old/a/CLAUDE.md" rules; cfile "$T/cm-old/b/CLAUDE.md" old
+if grep -q "An older rule since rewritten" "$T/cm-old/b/CLAUDE.md" && ! cmp -s "$T/cm-old/a/CLAUDE.md" "$T/cm-old/b/CLAUDE.md"; then
+  row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-old")"
+  case "$row" in
+    *"2/2      2 "*"delivered to all entitled"*) ok "community ON: older wording beside the safety line reads delivered (by design, one line is judged)" ;;
+    *) bad "community ON, older wording, misread: $row" ;;
+  esac
+else
+  bad "community ON: the older-wording fixture did not differ from the rules"
+fi
+
 # Two community sections in one file: the refresh refuses to touch it, so it is named, not counted.
 mkdir -p "$T/cm-dup/a" "$T/cm-dup/b"
 cfile "$T/cm-dup/a/CLAUDE.md" rules
@@ -482,6 +498,7 @@ cfile "$T/cm-dup/b/CLAUDE.md" rules
 cat "$T/cm-dup/a/CLAUDE.md" >> "$T/cm-dup/b/CLAUDE.md"
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-dup")"
 case "$row" in
+  *"UNDELIVERED"*) bad "community ON, a doubled section is also reported undelivered: $row" ;;
   *"CANNOT TELL on b"*) ok "community ON: a file with two community sections is CANNOT TELL, not delivered" ;;
   *) bad "community ON, a doubled section, misread: $row" ;;
 esac

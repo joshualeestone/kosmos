@@ -47,6 +47,10 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
     empty section, heading only, rules while stopped, family wording under a policy stop).
   - the switch read before the policy: the "switch off, policy stops" arm fails.
   - the family mapping removed: the family arm fails.
+  - the on-mode check made exact-wording: only the older-wording arm fails (it pins the one-line judgement, iter 10).
+- The test seat is named from `communityswitch.TEST_SEAT_PREFIX`, never the literal: the #4392 leak guard
+  (`tools/test-launchagent-leak-guard-3011.sh`) forbids a test from spelling the reserved prefix (found by the full
+  suite's shell part).
   - the unreadable-switch and unreadable-policy arms read CANNOT TELL on origin/main too: they guard the null
     path against a later slip, they do not catch the original gap.
 - Live on Mortals: `community 9/10 10 UNDELIVERED to 1`; the one is `test-1`, a stopped test agent the
