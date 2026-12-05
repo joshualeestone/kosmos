@@ -278,24 +278,34 @@ esac
 # --- #9975: the community block ----------------------------------------------
 # It once had no case here and read CANNOT TELL on every machine. What the board-start refresh writes depends on the
 # switch (community.json) and the org policy (org-policy-applied.json), both under the data root, so each mode gets its
-# own sandbox home. The default sandbox home has neither file: the switch reads ON (no file is on) and no policy allows.
-B='<!-- kosmos:community:start -->\nx\n<!-- kosmos:community:end -->\n'
+# own sandbox home. The default sandbox home has neither file: the switch reads ON (no file is on), and with no policy
+# file the community is allowed.
+# cfile <file> rules|stopped|none: an agent file whose community section holds the real rules (blockBody), the real
+# stopped lines (stoppedBody), or no section. The two are told apart by content, so a placeholder body would not do.
+cfile() {
+  node -e '
+    const fs = require("fs"); const p = require("./engine/projects"); const cb = require("./engine/communityblock");
+    const [file, kind] = process.argv.slice(1);
+    const body = kind === "rules" ? cb.blockBody() : kind === "stopped" ? cb.stoppedBody(false) : null;
+    fs.writeFileSync(file, body === null ? "# agent\n" : p.spliceBlock("# agent\n", body, cb.START, cb.END));
+  ' "$1" "$2"
+}
 root_of() { AGENT_WORKFORCE_HOME="$1" node -e "process.stdout.write(require('./engine/store').ROOT)"; }
 crow() { KOSMOS_WORKERS_DIR="$2" AGENT_WORKFORCE_HOME="$1" node tools/check-block-delivery.js 2>&1 | grep -E '^  community '; }
 
 mkdir -p "$T/cm-all/a" "$T/cm-all/b" "$T/cm-all/zz-livecheck-s"
-for d in a b; do printf "# agent\n$B" > "$T/cm-all/$d/CLAUDE.md"; done
-printf '# seat\n' > "$T/cm-all/zz-livecheck-s/CLAUDE.md"
+for d in a b; do cfile "$T/cm-all/$d/CLAUDE.md" rules; done
+cfile "$T/cm-all/zz-livecheck-s/CLAUDE.md" none
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-all")"
 case "$row" in
   "") bad "community: no row at all" ;;
   *"CANNOT TELL"*) bad "community: still CANNOT TELL with a readable switch and no policy (the #9975 case is gone): $row" ;;
-  *"2/3"*"2 "*"delivered to all entitled"*) ok "community ON: every agent of ours carries it, and a test seat without it is not counted as missing ($row)" ;;
+  *"2/3      2 "*"delivered to all entitled"*) ok "community ON: every agent of ours carries it, and a test seat without it is not counted as missing ($row)" ;;
   *) bad "community ON, all delivered, misread: $row" ;;
 esac
 
 mkdir -p "$T/cm-part/a" "$T/cm-part/b"
-printf "# agent\n$B" > "$T/cm-part/a/CLAUDE.md"; printf '# agent\n' > "$T/cm-part/b/CLAUDE.md"
+cfile "$T/cm-part/a/CLAUDE.md" rules; cfile "$T/cm-part/b/CLAUDE.md" none
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-part")"
 case "$row" in
   *"UNDELIVERED to 1"*) ok "community ON: an agent without the block is UNDELIVERED" ;;
@@ -303,11 +313,20 @@ case "$row" in
 esac
 
 mkdir -p "$T/cm-seat/a" "$T/cm-seat/zz-livecheck-s"
-for d in a zz-livecheck-s; do printf "# agent\n$B" > "$T/cm-seat/$d/CLAUDE.md"; done
+for d in a zz-livecheck-s; do cfile "$T/cm-seat/$d/CLAUDE.md" rules; done
 row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seat")"
 case "$row" in
   *"STALE on zz-livecheck-s"*) ok "community ON: a test seat carrying the block is STALE (the refresh takes a seat's section out)" ;;
   *) bad "community ON, seat carrying it, misread: $row" ;;
+esac
+
+# ON, but an agent still holds the stopped lines: the markers are there and the rules are not.
+mkdir -p "$T/cm-onwrong/a" "$T/cm-onwrong/b"
+cfile "$T/cm-onwrong/a/CLAUDE.md" rules; cfile "$T/cm-onwrong/b/CLAUDE.md" stopped
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-onwrong")"
+case "$row" in
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community ON: an agent holding the stopped lines has not got the rules (UNDELIVERED)" ;;
+  *) bad "community ON, one holding the stopped lines, misread: $row" ;;
 esac
 
 # Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
@@ -318,7 +337,7 @@ case "$row" in
   *"STALE on a"*"nothing to deliver"*) ok "community OFF: an agent still carrying the block is STALE, nothing to deliver" ;;
   *) bad "community OFF, one carrying it, misread: $row" ;;
 esac
-mkdir -p "$T/cm-none/a"; printf '# agent\n' > "$T/cm-none/a/CLAUDE.md"
+mkdir -p "$T/cm-none/a"; cfile "$T/cm-none/a/CLAUDE.md" none
 row="$(crow "$OFF_HOME" "$T/cm-none")"
 case "$row" in
   *"correctly absent"*) ok "community OFF: no agent carrying it is correctly absent" ;;
@@ -329,11 +348,26 @@ esac
 STOP_HOME="$T/cm-stop-home"; mkdir -p "$(root_of "$STOP_HOME")"
 printf '{"version":1,"policy":{"outside_contact":{"enabled":false}}}\n' > "$(root_of "$STOP_HOME")/org-policy-applied.json"
 mkdir -p "$T/cm-stop/a" "$T/cm-stop/zz-livecheck-s"
-printf "# agent\n$B" > "$T/cm-stop/a/CLAUDE.md"; printf '# seat\n' > "$T/cm-stop/zz-livecheck-s/CLAUDE.md"
+cfile "$T/cm-stop/a/CLAUDE.md" stopped; cfile "$T/cm-stop/zz-livecheck-s/CLAUDE.md" none
 row="$(crow "$STOP_HOME" "$T/cm-stop")"
 case "$row" in
-  *"2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: a test seat is entitled to the stopped lines, so one without them is UNDELIVERED" ;;
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: a test seat is entitled to the stopped lines, so one without them is UNDELIVERED" ;;
   *) bad "community STOPPED, seat without the stopped lines, misread: $row" ;;
+esac
+mkdir -p "$T/cm-stopall/a" "$T/cm-stopall/zz-livecheck-s"
+for d in a zz-livecheck-s; do cfile "$T/cm-stopall/$d/CLAUDE.md" stopped; done
+row="$(crow "$STOP_HOME" "$T/cm-stopall")"
+case "$row" in
+  *"2/2      2 "*"delivered to all entitled"*) ok "community STOPPED by policy: every agent holding the stopped lines is delivered" ;;
+  *) bad "community STOPPED, all holding the stopped lines, misread: $row" ;;
+esac
+# STOPPED, but an agent still holds the full rules: exactly what the stop exists to take away.
+mkdir -p "$T/cm-stopwrong/a" "$T/cm-stopwrong/b"
+cfile "$T/cm-stopwrong/a/CLAUDE.md" stopped; cfile "$T/cm-stopwrong/b/CLAUDE.md" rules
+row="$(crow "$STOP_HOME" "$T/cm-stopwrong")"
+case "$row" in
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: an agent still holding the rules has not got the stopped lines (UNDELIVERED)" ;;
+  *) bad "community STOPPED, one still holding the rules, misread: $row" ;;
 esac
 
 # A switch file that cannot be read is CANNOT TELL, never "nothing to deliver" (which would call every carrier STALE).

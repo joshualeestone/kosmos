@@ -23,12 +23,16 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
   failed read into "no", which would make "could not look" read as "nothing to deliver" and call every
   carrier STALE.
 - One memoised read (`communityMode`) so `hasContent` and `entitled` cannot disagree.
+- A carrier counts only when its section holds the kind the mode writes (`communityblock.isStoppedSection`):
+  the rules while ON, the stopped lines while STOPPED. The wrong kind is UNDELIVERED (challenge-loop iter 1).
+- Not covered by an arm: a family's Kosmos, the second route into STOPPED; it runs the same code path.
 - Connected agents are not handled: their files live outside the workers folder, so the tool never lists them.
 
 ## Validation
 
-- `bash tools/test-block-delivery.sh`: 0 failures. With origin/main's checker: 6 failures (the seventh arm,
-  an unreadable switch, reads CANNOT TELL both ways; it guards the new null path).
+- `bash tools/test-block-delivery.sh`: 0 failures. With origin/main's checker: the ON/OFF/STOPPED arms fail
+  (the unreadable-switch arm reads CANNOT TELL both ways; it guards the new null path). With the kind check
+  (`isStoppedSection`) removed: the two wrong-kind arms fail.
 - Live on Mortals: the row reads `community 9/10 10 UNDELIVERED to 1`; the one is `test-1`, a stopped
   test agent the board's refresh never reaches (dmfiles reads the same for it).
 - `engine/windows-coupling-audit-1732.test.js`, `engine/personlanguage.test.js`: 34/34.
