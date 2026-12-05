@@ -1182,9 +1182,15 @@ function ownerRefusal(owner) {
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
 /* kosmos#10026: the automatic-updates switch on a board that does not own its install. Such a board never installs on its
    own (autoInstallWouldStart), whatever the switch says, so GET and PUT /api/autoupdate carry this sentence as heldHere
-   and the switch's caption shows it in place of "New versions install themselves". Null on the install's own board. */
+   and the switch's caption shows it in place of "New versions install themselves". Null on the install's own board.
+   Null too where the board never installs on its own (canSelfInstall, the same gate autoGatesBesidesOwner reads): on a
+   Kosmos Cloud computer the switch is the nightly update's off switch (engine/cloudnightly.js), which asks no owner, so
+   "no effect here" would be false there whatever board.pid says. */
 const AUTO_HELD_HERE = 'This board does not update its install, so this setting has no effect here.';
-function autoHeldHere(platform = updatePlatform()) { return installOwner(platform) === 'this' ? null : AUTO_HELD_HERE; }
+function autoHeldHere(platform = updatePlatform()) {
+  if (!platformGate.canSelfInstall(platform)) return null;
+  return installOwner(platform) === 'this' ? null : AUTO_HELD_HERE;
+}
 /* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
    once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
 function updateOwnerRefusal(platform = updatePlatform()) {
