@@ -782,7 +782,8 @@ enum Board {
 
     // kosmos#7354 (Josh 10-27, Mona Lisa's design): the red count on an agent's avatar: one when it needs the person, plus
     // its unread replies; nothing for the guide, which the Mac leaves out of both. This is the Mac's waitingTotal (engine/status.js) agent by
-    // agent, so the rows add up to the tab's number less the rooms' unread, which the Projects tab shows.
+    // agent, so the rows add up to the Mac's number less the tasks held for the person (kosmos#9745: rooms' unread is no
+    // longer in it; the Projects tab shows that).
     static func noticeCount(_ a: Agent) -> Int {
         a.isGuide ? 0 : (a.needsYou ? 1 : 0) + max(0, a.dmUnread)   // the Mac counts nothing of the guide's (server.js countAgents)
     }
@@ -792,8 +793,9 @@ enum Board {
     // was looking for); nothing at 0.
     static func noticeBubbleText(_ n: Int) -> String? { n <= 0 ? nil : (n <= 99 ? String(n) : "99+") }
     // kosmos#7342: the Agents tab's badge is the rows' own counts added up, so the bubbles always explain it. The Mac's
-    // waiting total also counts unread project-room posts, which the Projects tab shows; counted here too they could
-    // never be found on this list (Josh: "292" with no row saying whose). nil (the person turned the count off) is none.
+    // waiting total also counted unread project-room posts until kosmos#9745 (and still counts tasks held for the
+    // person), which this list cannot show; counted here they could never be found on it (Josh: "292" with no row
+    // saying whose). nil (the person turned the count off) is none.
     // Review 1: none while the list is shown as not updating, since its rows then show no bubbles either.
     static func agentsTabBadge(waiting: Int?, agents: [Agent], stale: Bool = false) -> Int {
         guard waiting != nil, !stale else { return 0 }

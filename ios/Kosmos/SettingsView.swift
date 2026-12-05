@@ -29,7 +29,7 @@ struct SettingsView: View {
     var allowCode: String? = nil
     var askComputer: (String) -> Void = { _ in }
     // kosmos#9745: the icon number is off in iOS while notifications are on (PushNotificationManager.badgesOff), and a
-    // fresh read of that on each visit (a change made in iOS Settings is seen when the person comes back).
+    // fresh read of that on each visit and on each return to the front (a change made in iOS Settings is seen then).
     var badgesOff: Bool = false
     var rereadPermission: () -> Void = {}
 
@@ -43,6 +43,7 @@ struct SettingsView: View {
 
     @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase   // kosmos#9745: back from iOS Settings, read the Badges switch again
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
     @State private var saving: (key: String, on: Bool)?
@@ -72,6 +73,8 @@ struct SettingsView: View {
                 List {
                     profile
                     notifications
+                    // kosmos#9745: this iPhone's own iOS switch, so its own section (the one above is the computer's).
+                    if badgesOff { Section { badgesOffRow } }
                     computer
                     // Only while the app really asks for it: the lock is off by default (KosmosConfig.requireBiometricUnlock,
                     // a product decision still open, #718), and a line saying it is on would be untrue.
@@ -137,7 +140,9 @@ struct SettingsView: View {
         }
         .navigationViewStyle(.stack)
         .task { await read() }
-        .onAppear { rereadPermission() }   // kosmos#9745
+        // kosmos#9745: on each visit, and on coming back to the front (from iOS Settings, where the line's button goes).
+        .onAppear { rereadPermission() }
+        .onChange(of: scenePhase) { phase in if phase == .active { rereadPermission() } }
     }
 
     // MARK: Profile (kosmos#7266 slice B)
@@ -204,8 +209,6 @@ struct SettingsView: View {
                     ForEach(Settings.Kind.allCases, id: \.self) { kind in switchRow(s, kind: kind) }
                 }
             }
-            // kosmos#9745: this phone's own switch, not the computer's, so it shows whatever the computer answered.
-            if badgesOff { badgesOffRow }
         } header: {
             Text("Phone notifications")
         } footer: {
@@ -229,8 +232,7 @@ struct SettingsView: View {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("settings-badges-off")
+        .accessibilityIdentifier("settings-badges-off")   // the line and its button stay two VoiceOver stops
     }
 
     private func key(_ kind: Settings.Kind?) -> String { kind?.rawValue ?? "master" }

@@ -16235,8 +16235,9 @@ test('#2863: an agent\'s DM replies surface as a.dmUnread, cleared by POST /api/
 });
 
 // #3996: counts.waiting, the Dock badge's number, on the real /api/status payload: needs-you and DMs
-// (and held tasks) added, and it falls when a thread is read. kosmos#9745: project room unread is not in it.
-test('#3996: /api/status carries counts.waiting = needsYou + every DM unread + held, never projects unread', async (t) => {
+// (and held tasks) added, and it falls when a thread is read. kosmos#9745's room-unread exclusion is pinned in
+// engine/status.waiting-3996.test.js (this fixture has no room posts).
+test('#3996: /api/status carries counts.waiting = needsYou + every DM unread + held', async (t) => {
   const chat = require('./engine/chat');
   const made = fleet.install([
     fleet.agent('zora', { state: 'idle', displayName: 'Zora', role: 'a tester' }),

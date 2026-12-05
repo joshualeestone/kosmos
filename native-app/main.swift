@@ -5985,8 +5985,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /* #3996 (Josh, 2026-09-26: "a total number of waiting notifications on the kosmos app icon in
        the dock, like Messages app shows"): the red number on the Dock icon. The board works the
-       number out (engine/status.js waitingTotal: needs-you + unread DMs + unread project messages,
-       the page's own three counters) and serves it as counts.waiting on /api/status; this only
+       number out (engine/status.js waitingTotal: needs-you + unread DMs + tasks held for the person;
+       unread project messages stay in the app, kosmos#9745) and serves it as counts.waiting on /api/status; this only
        shows it.
        TWO SOURCES, ONE NUMBER. While the page is polling the board (every 5 s) it hands the app its
        counts.waiting (pageSaidWaiting), so the app asks nothing extra of the board's heaviest
