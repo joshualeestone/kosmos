@@ -303,7 +303,7 @@ exit 0
     st.sessionStartedAtFromTmux('one-discord');
     assert.equal(spawned(), first, 'the list was stamped when the read began, so it aged during the read');
     // About 1.5 s old: fresh for a plain reader, but within a second of aging, so the route's margin refills it.
-    await st.sessionsRefill();
+    await st.sessionsRefill(5000);   // review 4: a wait well past the read, so this measures the margin, not the bound
     assert.equal(spawned(), first + 1, 'a list within a second of aging was not refilled by the route');
     // CONTROL: without the margin the same age is served as is.
     offset += 1500;
