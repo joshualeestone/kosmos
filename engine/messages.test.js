@@ -5270,3 +5270,37 @@ test('kosmos#8569: a post into a room whose every other member is switched off a
     });
   } finally { projects.setSwarmOn(pid, 'mara', true); projects.setSwarmOn(pid, 'april', true); }
 });
+
+test('kosmos#9486: the unanswered sweep reads a roster function only when a nudge is due, once, and nudges as before', () => {
+  withFleet(room3(), (board) => {
+    fs.rmSync(messages.LOG, { force: true });
+    const tmux = arm([]);
+    messages.setUnansweredAfterForTests(0);
+    try {
+      let reads = 0;
+      const roster = () => { reads += 1; return board.agents; };
+      /* Nothing asked yet: nothing is due, so the board is never read. */
+      assert.deepEqual(messages.sweepUnanswered(roster).nudged, []);
+      assert.equal(reads, 0, 'the sweep read the board with no nudge due');
+      const sent = messages.sendPost({ operator: true, project: 'henderson-lease', projectName: 'Henderson Lease', text: '@mara @leo are we set?' }, board.agents, MEMBERS);
+      assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because || '');
+      const first = messages.sweepUnanswered(roster);
+      assert.deepEqual(first.nudged.map((n) => n.to).sort(), ['leo', 'mara'], JSON.stringify(first));
+      assert.equal(reads, 1, 'two nudges read the board more than once');
+      assert.equal(tmux.pastedMessages().filter((t) => typeof t === 'string' && t.includes('has not seen an answer')).length, 2);
+      /* Both nudged: the next minute reads nothing. */
+      assert.deepEqual(messages.sweepUnanswered(roster).nudged, []);
+      assert.equal(reads, 1);
+      /* A roster function that throws nudges nobody and spends no row. */
+      fs.rmSync(messages.LOG, { force: true });
+      const again = messages.sendPost({ operator: true, project: 'henderson-lease', projectName: 'Henderson Lease', text: '@mara still set?' }, board.agents, MEMBERS);
+      assert.equal(again.state, chat.DELIVERY.PLACED, again.because || '');
+      let threw = 0;
+      assert.deepEqual(messages.sweepUnanswered(() => { threw += 1; throw new Error('tmux'); }).nudged, []);
+      assert.equal(threw, 1, 'the nudge was not due, so the throwing read proves nothing');
+      assert.equal(messages.record().rows.filter((m) => m.kind === 'nudge').length, 0);
+    } finally {
+      messages.setUnansweredAfterForTests(null);
+    }
+  });
+});
