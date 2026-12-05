@@ -32,9 +32,14 @@ not asked.
 - Lazy list, same phone, recorded frames: blanks about 1 s on the first wrap (13 blank stretches). No phone opens it now
   (kosmos#9857), which is why the gap is asked on the UIKit arm only.
 
+- UIKit list, branch at e4f135a351, 17e, 12-05 02:17: pass; gap 62 at all 21 reads,
+  end gap after the send 62; the working line drawn at 427-443, inside that space.
+- Control, lazy list, same build and phone: gaps 90 to 103 pt as the box grows (printed, not asked), so a read can see a
+  shift of this size; on the UIKit arm a 13 pt shift would fail the 2 pt check.
+
 ## Weakest premise
-XCUITest frame reads are slower than the screen; a jump shorter than a read would pass. And no run has yet shown the
-gap check go red: the lazy arm's printed gaps (12-05 run) are the control for whether a read can see a shift at all. The frames above are the
+XCUITest frame reads are slower than the screen; a jump shorter than a read would pass. The check has not been run red
+on the UIKit arm itself; the lazy arm's printed shift (above) is the control that a read can see one. The frames above are the
 stronger evidence; this check guards the steady state after each line.
 
 ## Not run in CI
