@@ -57,3 +57,12 @@ case-sensitive match, a warm-up that never repeats, every 20 s, no first read: e
 - [NIT] warm() adds up to about 12 background reads on an idle board in the first 2 minutes, one at a time; a loop
   stalled more than about 5 s (the card's unexplained time) can still let a snapshot go cold. Accepted, stated.
 Mutants this round: case-sensitive, no world guard, no failure memo, listing with the memo off: each red.
+
+#### Iteration 3: Round 3 (Sonnet, blind, whole branch)
+- No BLOCKER, no WARNING. Converged. Checked: no temporal-dead-zone risk for LIST_FAIL (all reads are in function bodies;
+  no load-time caller), every memo clear also clears LIST_FAIL, a world switch serves nothing across worlds, and eleven
+  related test files elsewhere unchanged (memo off under an injected runner, so listForPresence is null there).
+- [NIT] A slow failing listing still costs one slow try per snapshot more than 2 s apart. Accepted: far better than one
+  per agent, and the window matches the reads' memo.
+- [NIT] If warm()'s first background read fails, the next snapshot serves "could not read" instead of a 15 s
+  synchronous retry. That is the cache's existing kick behaviour. Accepted: a page sees the honest state at once.
