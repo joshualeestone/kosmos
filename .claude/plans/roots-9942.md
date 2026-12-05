@@ -17,3 +17,12 @@ Weakest part: the Mac and Linux launch folders are written from the defaults cre
 
 ## Tests
 tools.print-roots-9942.test.js (6): product env flags nothing; a fully redirected sandbox is isolated (every row under it); a DATA-only sandbox flags workers, projects and claude (control); a sandbox sharing the Claude account flags only claude; Windows: task-file folder moves with LAUNCH, notes name #9891/#9985, the real anchor; the CLI exits 1/0 and writes nothing. Policy tests green (81/81 with these).
+
+## Review round 1 (blind)
+- BLOCKER (fixed): one home for all rows. The engine uses AGENT_WORKFORCE_HOME||os.homedir() for data, workers and the Mac launch folder, but os.homedir() alone for projects (projects.projectsRoot), the board's win32anchor.anchorDir calls and linuxjob's default unit folder. An AGENT_WORKFORCE_HOME-only sandbox printed "Isolated" while the board would use the real projects and anchor. Each row now uses the engine's own home; test added.
+- BLOCKER (fixed): raw string compare missed the real folder spelled differently (forward slashes, a trailing slash). samePath normalises (and folds case on Windows); test added.
+- WARNING (fixed): Linux unit folder is AGENT_WORKFORCE_SYSTEMD_DIR, else <LAUNCH>/systemd/user, else ~/.config/systemd/user (linuxjob.defaultSystemdDir).
+- WARNING (checked and fixed): on Windows the default-account agents run as scheduled tasks under the account, and win32launch.childEnv sets no CLAUDE_CONFIG_DIR for them; the sandbox roots file carries only DATA/PROJECTS/WORKERS/AGENT_WORKFORCE_HOME (win32anchor ROOTS_KEYS). So they use the account profile's own .claude whatever the board's USERPROFILE: the tool now says so, and on Windows even a fully redirected sandbox is NOT ISOLATED on that one row. That is the truth, and it means the card's done-when ("names no folder of the real install") cannot hold on Windows for default-account agents; a sandbox agent on its own Claude account (CLAUDE_CONFIG_DIR) is the way to keep it apart.
+- WARNING (fixed): the tests always moved HOME with AGENT_WORKFORCE_HOME, hiding blocker 1; new arms cover the HOME-only case and a respelled real folder.
+- NITs: data/workers source now says AGENT_WORKFORCE_HOME when it decides them. Not done: printing sandbox.audit (it is in --json), and a redirected-AppData machine's baseline (the account's default AppData is assumed).
+Tests: 8/8.

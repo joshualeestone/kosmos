@@ -55,34 +55,62 @@ function withoutSandbox(env) {
 
 /* The folders for one environment. Pure: reads only `env`, `platform` and `accountHome` (the home the board's own
    os.homedir() would answer under this environment; the product's profile for the real baseline). */
-function rootsFor(env, platform = process.platform, accountHome = os.homedir()) {
-  const home = env.AGENT_WORKFORCE_HOME || accountHome;
+function rootsFor(env, platform = process.platform, osHome = os.homedir(), profile = accountProfile()) {
+  /* Review 1: each folder with the home the ENGINE uses for it, not one home for all. store and create (data, agents'
+     folders, the Mac launch folder) take AGENT_WORKFORCE_HOME, else os.homedir(); projects.projectsRoot, the board's
+     win32anchor.anchorDir calls and linuxjob's default unit folder take os.homedir() alone (USERPROFILE on Windows,
+     HOME elsewhere). An AGENT_WORKFORCE_HOME-only sandbox therefore keeps the REAL projects and anchor
+     (win32board.js says so too), and this must show it. */
+  const kosmosHome = env.AGENT_WORKFORCE_HOME || osHome;
   const j = platform === 'win32' ? path.win32 : path.posix;
   const out = [];
   const add = (key, label, value, source) => out.push({ key, label, value, source });
-  add('data', 'data store', store.dataRootFor(platform, home, env), env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : 'the default');
-  add('workers', "agents' folders", store.workersRootFor(env, home, platform), env.AGENT_WORKFORCE_WORKERS ? 'AGENT_WORKFORCE_WORKERS' : 'the default');
-  add('projects', 'projects', env.AGENT_WORKFORCE_PROJECTS || j.join(home, 'Kosmos', 'Projects'), env.AGENT_WORKFORCE_PROJECTS ? 'AGENT_WORKFORCE_PROJECTS' : 'the default');
+  add('data', 'data store', store.dataRootFor(platform, kosmosHome, env),
+    env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : 'the default');
+  add('workers', "agents' folders", store.workersRootFor(env, kosmosHome, platform),
+    env.AGENT_WORKFORCE_WORKERS ? 'AGENT_WORKFORCE_WORKERS' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : 'the default');
+  add('projects', 'projects', env.AGENT_WORKFORCE_PROJECTS || j.join(osHome, 'Kosmos', 'Projects'),
+    env.AGENT_WORKFORCE_PROJECTS ? 'AGENT_WORKFORCE_PROJECTS' : 'the home (' + (platform === 'win32' ? 'USERPROFILE' : 'HOME') + '; AGENT_WORKFORCE_HOME does not move it)');
   if (platform === 'win32') {
     let anchor = null;
-    try { anchor = require(path.join(ENGINE, 'win32anchor')).anchorDir('win32', home, env); } catch (e) { anchor = 'unresolved (' + (e && e.message) + ')'; }
+    try { anchor = require(path.join(ENGINE, 'win32anchor')).anchorDir('win32', osHome, env); } catch (e) { anchor = 'unresolved (' + (e && e.message) + ')'; }
     add('anchor', 'update anchor (node copy, engine pointer, boot shims)', anchor,
-      env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : env.LOCALAPPDATA ? 'LOCALAPPDATA' : 'the default');
+      env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME (with USERPROFILE)' : env.LOCALAPPDATA ? 'LOCALAPPDATA' : 'the default');
     const taskRoot = env.AGENT_WORKFORCE_LAUNCH
       ? j.join(env.AGENT_WORKFORCE_LAUNCH, 'win32-tasks')
       : j.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'Tasks');
     add('taskfiles', "where the board READS each agent's task file", taskRoot,
       env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH (a folder nothing writes: job-file reads say "no job", kosmos#9891)' : 'the default');
   } else if (platform === 'darwin') {
-    add('launch', 'launch agents (each agent\'s plist)', env.AGENT_WORKFORCE_LAUNCH || j.join(home, 'Library', 'LaunchAgents'),
+    add('launch', 'launch agents (each agent\'s plist)', env.AGENT_WORKFORCE_LAUNCH || j.join(kosmosHome, 'Library', 'LaunchAgents'),
       env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH' : 'the default');
   } else {
-    add('launch', 'systemd user units', env.AGENT_WORKFORCE_LAUNCH || j.join(home, '.config', 'systemd', 'user'),
-      env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH' : 'the default');
+    // Review 1: linuxjob.defaultSystemdDir: AGENT_WORKFORCE_SYSTEMD_DIR, else <LAUNCH>/systemd/user, else ~/.config/systemd/user.
+    const unitDir = env.AGENT_WORKFORCE_SYSTEMD_DIR || (env.AGENT_WORKFORCE_LAUNCH ? j.join(env.AGENT_WORKFORCE_LAUNCH, 'systemd', 'user') : j.join(osHome, '.config', 'systemd', 'user'));
+    add('launch', 'systemd user units', unitDir,
+      env.AGENT_WORKFORCE_SYSTEMD_DIR ? 'AGENT_WORKFORCE_SYSTEMD_DIR' : env.AGENT_WORKFORCE_LAUNCH ? 'AGENT_WORKFORCE_LAUNCH' : 'the default');
   }
-  add('claude', "the default Claude account's folder (agents with no account of their own)", env.CLAUDE_CONFIG_DIR || j.join(accountHome, '.claude'),
-    env.CLAUDE_CONFIG_DIR ? 'CLAUDE_CONFIG_DIR' : 'the home (' + (platform === 'win32' ? 'USERPROFILE' : 'HOME') + '); no AGENT_WORKFORCE_* variable moves it');
+  /* Review 1: on Windows the agents run as scheduled tasks under the ACCOUNT, which start with the account's own
+     profile, so the default Claude folder they use is the profile's whatever this environment's USERPROFILE says. */
+  if (platform === 'win32') {
+    add('claude', "the default Claude account's folder the agents use (they run as tasks under this account)", j.join(profile, '.claude'),
+      "the account's own profile: a scheduled task does not inherit this environment's USERPROFILE");
+  } else {
+    add('claude', "the default Claude account's folder (agents with no account of their own)", env.CLAUDE_CONFIG_DIR || j.join(osHome, '.claude'),
+      env.CLAUDE_CONFIG_DIR ? 'CLAUDE_CONFIG_DIR' : 'the home (HOME)');
+  }
   return out;
+}
+
+/* Review 1: one folder however it is spelled: separators, a trailing separator, "." and "..", and on Windows the case. */
+function samePath(a, b, platform = process.platform) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const norm = (x) => {
+    let s = p.normalize(String(x));
+    if (platform === 'win32') s = s.replace(/\//g, '\\').toLowerCase();
+    return s.length > 1 ? s.replace(/[\\/]+$/, '') : s;
+  };
+  return norm(a) === norm(b);
 }
 
 function report(env = process.env, platform = process.platform) {
@@ -92,10 +120,9 @@ function report(env = process.env, platform = process.platform) {
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
   const mine = rootsFor(env, platform, homeUnder);
   const real = rootsFor(withoutSandbox(env), platform, accountProfile());
-  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const rows = mine.map((r) => {
     const productValue = (real.find((x) => x.key === r.key) || {}).value;
-    return { ...r, realInstall: same(r.value, productValue) };
+    return { ...r, realInstall: samePath(r.value, productValue, platform) };
   });
   const notes = [];
   if (platform === 'win32') {
@@ -128,4 +155,4 @@ if (require.main === module) {
   process.exitCode = r.sandboxed && r.flagged.length ? 1 : 0;
 }
 
-module.exports = { rootsFor, report, print, withoutSandbox, SANDBOX_VARS };
+module.exports = { rootsFor, report, print, withoutSandbox, samePath, accountProfile, SANDBOX_VARS };

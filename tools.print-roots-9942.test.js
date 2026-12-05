@@ -40,12 +40,34 @@ test('kosmos#9942: the product environment is not sandboxed and flags nothing', 
   assert.ok(r.rows.find((x) => x.key === 'data'), 'no data row');
 });
 
-test('kosmos#9942: a fully redirected sandbox is isolated: every folder it names is under the sandbox', () => {
+test('kosmos#9942: a fully redirected sandbox names only its own folders, except, on Windows, the account\'s Claude folder its agents use', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const r = roots.report(sandboxEnv(dir));
   assert.equal(r.sandboxed, true);
-  assert.deepEqual(r.flagged.map((x) => x.key), [], 'a fully redirected sandbox was called not isolated');
-  for (const row of r.rows) assert.ok(inside(row.value, dir), row.key + ' is outside the sandbox: ' + row.value);
+  // Review 1: on Windows the agents run as tasks under the account, so its own .claude is what they use.
+  assert.deepEqual(r.flagged.map((x) => x.key), WIN ? ['claude'] : [], 'flags: ' + JSON.stringify(r.flagged.map((x) => x.key)));
+  for (const row of r.rows) if (!(WIN && row.key === 'claude')) assert.ok(inside(row.value, dir), row.key + ' is outside the sandbox: ' + row.value);
+});
+
+test('kosmos#9942 review 1: an AGENT_WORKFORCE_HOME-only sandbox keeps the REAL projects (and, on Windows, the real anchor)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const r = roots.report({ ...base, AGENT_WORKFORCE_HOME: path.join(dir, 'h'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'l') });
+  const keys = r.flagged.map((x) => x.key);
+  assert.ok(keys.includes('projects'), 'projects (os.homedir(), not AGENT_WORKFORCE_HOME) was not flagged: ' + JSON.stringify(keys));
+  if (WIN) assert.ok(keys.includes('anchor'), 'the anchor (os.homedir()) was not flagged: ' + JSON.stringify(keys));
+  assert.ok(!keys.includes('data'), 'data (which AGENT_WORKFORCE_HOME does move) was flagged');
+});
+
+test('kosmos#9942 review 1: the real folder spelled differently is still the real folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const realWorkers = roots.rootsFor(roots.withoutSandbox(base), process.platform, roots.accountProfile()).find((x) => x.key === 'workers').value;
+  const spelled = WIN ? realWorkers.replace(/\\/g, '/') + '/' : realWorkers + '/';
+  const e = { ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: spelled };
+  const keys = roots.report(e).flagged.map((x) => x.key);
+  assert.ok(keys.includes('workers'), 'the real workers folder, spelled ' + spelled + ', passed as isolated');
+  assert.equal(roots.samePath('C:\\A\\b\\', 'c:/a/B', 'win32'), true);
+  assert.equal(roots.samePath('/a/b/', '/a/b', 'linux'), true);
+  assert.equal(roots.samePath('/a/b', '/a/B', 'linux'), false);
 });
 
 test('kosmos#9942: a half-sandboxed environment flags each folder still the real install\'s (control for the above)', () => {
@@ -82,8 +104,16 @@ test('kosmos#9942: the command exits 1 when not isolated and 0 when isolated, an
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const run = (env) => cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js')], { env, encoding: 'utf8' });
   const ok = run(sandboxEnv(dir));
-  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.match(ok.stdout, /Isolated: none of these folders/);
+  if (WIN) {
+    // Windows: the default-account agents run as tasks under the account and use its own .claude (win32launch.childEnv
+    // sets no CLAUDE_CONFIG_DIR for them), so even a fully redirected sandbox shares that one folder, and says so.
+    assert.equal(ok.status, 1, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /NOT ISOLATED: 1 of these folders is/);
+    assert.match(ok.stdout, /default Claude account's folder the agents use[^\n]*REAL install/);
+  } else {
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /Isolated: none of these folders/);
+  }
   const half = run({ ...base, AGENT_WORKFORCE_DATA: path.join(dir, 'data') });
   assert.equal(half.status, 1, half.stdout + half.stderr);
   assert.match(half.stdout, /NOT ISOLATED/);
