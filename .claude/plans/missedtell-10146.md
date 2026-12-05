@@ -62,3 +62,10 @@ miss with Kosmos running that the person never heard about.
 - Accepted: kosmos task show's missed line reads the raw down times, so a slot inside the minute or two of a brief wake
   goes red while the line does not say "while Kosmos was not running". Rare and harmless.
 - The redundant final missedRuns walk is gone.
+
+## Review 6
+- The iPhone app reads repeatMissedDown and draws the same sentence (ios/Kosmos/TasksLogic.swift, logic tests 173/173).
+- Tests now fail without the closed-task skip in the icon count and without the decision check on the row's flag; the
+  redundant person-reviewer guard in the route is gone (unreviewedMissedDown already refuses that task).
+- Accepted: a decision row's age (waitingSince) is left out whenever a missed run is also waiting, as for the
+  person-reviewed miss before.
