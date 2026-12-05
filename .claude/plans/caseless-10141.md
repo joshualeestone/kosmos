@@ -122,3 +122,8 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT] folderListed compares a normalised dirname with the raw AGENT_WORKFORCE_WORKERS; a trailing slash there gives
   main's wording. Accepted (the default root is built with join; wording only).
 - [NIT] An extra blank line. Accepted (no code change after the last round).
+
+#### After round 8: one mechanical change, found by pre-pr (not reviewed; the 8 rounds were used)
+- pre-pr's engine/windows-tests-1777 (kosmos#9753): server.agent-restart-removed-8071.test.js ran on Windows before and
+  was no longer selected, because its only win32 line was the Linux arm this branch rewrote. Added to ALSO_ROOT in
+  tools/windows-tests.js with that reason: the restart guard's case fold runs on Windows too. One list entry, no code.
