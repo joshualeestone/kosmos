@@ -1071,3 +1071,48 @@ test('kosmos#10029: Windows refused our pid after /T had ended its children: MAY
     reset(name);
   }
 });
+
+/* kosmos#10032: a close that throws once its taskkill has been handed out may have landed, so the restart must not say
+   "Nothing was changed". The runner rejecting on the taskkill stands in for any throw from that point on. */
+test('kosmos#10032: an async restart whose taskkill throws does not say "Nothing was changed"', async () => {
+  const name = 'winrsthrow';
+  recordRemote();
+  remove.setAsyncRunner(async (file) => {
+    if (/taskkill/i.test(file)) throw new Error('the taskkill call failed');
+    return { ok: true, stdout: '' };
+  });
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_MAY_HAVE_CLOSED), out.because);
+    assert.doesNotMatch(out.because, /Nothing was changed/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+/* Control: the same throw BEFORE any taskkill (the running-agents read) tried nothing, so "Nothing was changed" stays. */
+test('kosmos#10032 control: a close that throws before its taskkill still says "Nothing was changed"', async () => {
+  const name = 'winrsthrow0';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  killReads(name);
+  writeBaseline(name, 100, 'old');
+  stop.setLive(() => { throw new Error('the list could not be read'); });
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(out.because.endsWith(remove.RESTART_CHANGED_NOTHING), out.because);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
