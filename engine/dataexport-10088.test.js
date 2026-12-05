@@ -117,9 +117,15 @@ test('#10088: a world past the limit is refused before the first byte; one that 
     await assert.rejects(dataexport.writeExport(w.input, put, { maxEntries: 2 }), /more than \d+ files/);
     await assert.rejects(dataexport.writeExport(w.input, put, { maxBytes: 8 }), /more than .* GB/);
     assert.equal(wrote.length, 0, 'nothing was written before the refusal');
-    // Listed sizes fit; the headers (and LEFT-OUT.txt) do not: caught while writing.
+    // Review 8: listed sizes fit, the headers do not. Judged before the first byte now, never cut part way.
     const s = await dataexport.summary(w.input);
-    await assert.rejects(zipOf(w.input, { maxBytes: s.bytes + 1 }), /grew past what one download can hold/);
+    await assert.rejects(dataexport.writeExport(w.input, put, { maxBytes: s.bytes + 1 }), /more than .* GB/);
+    assert.equal(wrote.length, 0, 'the headers were not counted before the first byte');
+    // What the look passes is written whole, though LEFT-OUT.txt takes it past maxBytes: that is the margin's use.
+    const fits = await zipOf(w.input, { maxBytes: s.bytes + 4096 });
+    assert.ok(fits.files.has('Kosmos/LEFT-OUT.txt'), 'a Kosmos the up-front check passed was cut while written');
+    // Past the format's own bound while writing: stopped, never a wrong zip.
+    await assert.rejects(zipOf(w.input, { hardBytes: 64 }), /grew past what one download can hold/);
   } finally { w.done(); }
 });
 
@@ -331,5 +337,31 @@ test('#10088: started is called once, after the walk and before the first byte, 
     const none = [];
     await assert.rejects(dataexport.writeExport(w.input, async () => { none.push('put'); }, { started: () => none.push('started'), maxEntries: 1 }));
     assert.deepEqual(none, [], 'an export too large for one zip started anyway');
+  } finally { w.done(); }
+});
+
+test('#10088: a worker that answers it could not scan a file leaves the file out, never scanning it here', async () => {
+  const w = world();
+  try {
+    const refuses = stubWorker(w.root, "parentPort.on('message', (m) => parentPort.postMessage({ id: m.id, ok: false }));");
+    const scanned = [];
+    const scan = Object.assign({}, require('./backupscan'), { scanFile: (rel, buf) => { scanned.push(rel); return require('./backupscan').scanFile(rel, buf); } });
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: refuses, backupscan: scan });
+    assert.deepEqual(scanned, [], 'a refused file was scanned on this thread');
+    assert.ok(!files.has('Kosmos/workers/ada/CLAUDE.md'));
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /workers\/ada\/CLAUDE\.md: it could not be checked$/m);
+  } finally { w.done(); }
+});
+
+test('#10088: the roots go through the backup\'s own check first: a repeated or nested root refuses the export, said', async () => {
+  const w = world();
+  try {
+    const tick = Object.assign({}, require('./backuptick'));
+    const real = tick.rootsFor;
+    tick.rootsFor = (input) => { const r = real(input); return { roots: r.roots.concat([Object.assign({}, r.roots[0], { name: r.roots[0].name + '/x' })]), left: r.left }; };
+    const c = await dataexport.summary(w.input, { backuptick: tick });
+    assert.equal(c.ok, false);
+    assert.match(c.because, /repeats or contains another root/);
+    assert.equal((await dataexport.summary(w.input)).ok, true, 'CONTROL: the same world with its own roots');
   } finally { w.done(); }
 });

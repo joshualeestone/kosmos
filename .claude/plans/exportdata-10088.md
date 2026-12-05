@@ -13,10 +13,11 @@ web/index.html's matching list) is the next PR.
 - server.js: GET /api/export/summary, GET /api/export/download. Refused to an agent token and cross-site; one at a time.
 
 ## Tests
-- engine/dataexport-10088.test.js (13): bytes round-trip through a reader written in the test (CRC checked); a key in a
+- engine/dataexport-10088.test.js (23 at review 8): bytes round-trip through a reader written in the test (CRC checked); a key in a
   text file masked, an env file left out, both listed; a link not followed; summary counts; limits stop with an error;
   no workers folder said; text over MAX_TEXT skipped; a stop arriving as an event ends a run of skipped files; transcript roots sharing a folder keep their names; refusal before the first byte.
-- server.export-10088.test.js (6): summary, download read back by Python's zipfile, agent token and cross-site refused.
+- server.export-10088.test.js (10 at review 8): summary, download read back by Python's zipfile, agent token and cross-site
+  refused, remote sign-in gate, one at a time, the head before the first file. Later rounds' tests are named in the commits.
 - Mutants run: scan removed (fails), limit check removed (fails), agent-token refusal removed (fails).
 
 ## Weakest premise
@@ -58,3 +59,7 @@ Kosmos. Weakest premise: a person downloading over a long remote session is aske
 - Each file sent off-thread is still read, CRC'd and copied to the worker on the board's thread: measured for a 64 MB
   file (the largest that goes in) at 8 to 12 ms read, 2 to 13 ms CRC, 60 to 97 ms copy, three runs on this Mac, so
   about a tenth of a second at worst, between yields.
+- The roots go through backupsnapshot.rootsOf before listRoots, as takeSnapshot does (review 8).
+- The up-front size counts each file's two headers; while writing, the bound is the format's own (HARD_BYTES, 4 GiB less
+  128 MiB for the central directory), so LEFT-OUT.txt and masking spend the gap above MAX_BYTES and a Kosmos the look
+  passed is never cut part way (review 8).

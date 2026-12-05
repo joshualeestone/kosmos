@@ -9212,6 +9212,9 @@ const server = http.createServer(async (req, res) => {
     if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
+    const look = isDownloadCheck(req) || req.method === 'HEAD';
+    // A second click while one runs is refused before this computer's folders are read for it (review 8).
+    if (!look && EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
@@ -9224,7 +9227,7 @@ const server = http.createServer(async (req, res) => {
     /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
        (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
        already hold the place. */
-    if (isDownloadCheck(req) || req.method === 'HEAD') {
+    if (look) {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {
         if (!s.ok) { refuseDownload(req, res, s.because, 409); return; }
@@ -9234,7 +9237,6 @@ const server = http.createServer(async (req, res) => {
       }).catch(() => refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500));
       return;
     }
-    if (EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
     EXPORT_IN_FLIGHT = true;
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
