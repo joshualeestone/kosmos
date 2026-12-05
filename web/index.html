@@ -48303,10 +48303,12 @@ function dmNotSentWhere(unsure, files) {
    case, the path as iOS writes it. A second press on the same words, in the same box for the same agent, project or
    task, sends them, for words that only quote such an address (a crash report); any edit, or a send, re-arms it.
    Held in every box that sends words to an agent: the chat (sendTalk), a room (pjPostSend), a project's thread
-   (pjSend), the Terminal tab (sendTerm) and a task's messages (tkSayPost). Not the Guide (Ask about Kosmos), which
-   goes to no agent. */
+   (pjSend, keyed by the picked agent), the Terminal tab (sendTerm), a task's messages (tkSayPost) and the setup
+   assistant's bar (asbSend, when it goes to the guide agent; the hosted assistant is no agent). Not Retry on a sent
+   bubble (dmRetrySend): those words already went once. */
 const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the Add a file button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
-const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> the words the line was last shown for
+const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> { words the line was last shown for, when }
+const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these words" for two minutes, then asks again
 /* No lookbehind: the page must still parse on iOS 16.0 to 16.3 (the app's floor), whose WebKit has none, and one
    regex it cannot read stops the whole script. web.pastefile-9923.test.js keeps the page free of them. */
 function holdsPhoneFileAddress(s) {
@@ -48314,8 +48316,9 @@ function holdsPhoneFileAddress(s) {
 }
 function phoneFileHold(key, text, el) {
   const t = String(text || '');
-  if (!holdsPhoneFileAddress(t) || PHONE_FILE_WARNED[key] === t) { PHONE_FILE_WARNED[key] = null; return false; }
-  PHONE_FILE_WARNED[key] = t;
+  const w = PHONE_FILE_WARNED[key];
+  if (!holdsPhoneFileAddress(t) || (w && w.t === t && Date.now() - w.at < PHONE_FILE_ARM_MS)) { PHONE_FILE_WARNED[key] = null; return false; }
+  PHONE_FILE_WARNED[key] = { t, at: Date.now() };
   if (el) el.textContent = PHONE_FILE_LINE;
   return true;
 }
@@ -89406,7 +89409,6 @@ async function pjSend() {
   const msg = document.getElementById('pj-thread-msg');
   const text = box.value.trim();
   if (!who) { msg.textContent = 'There is no agent on this project to send that to.'; pjAnnounce(msg.textContent); return; }
-  if (phoneFileHold('thread:' + PJ_CURRENT, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }   // kosmos#9923
   /* ⚠️ The send goes to the agent the PICKER NAMES, or not at all (round
      32): the resolved recipient and the visible picker can disagree for
      up to a poll tick -- loadProjects replaces PROJECTS while the picker
@@ -89425,6 +89427,7 @@ async function pjSend() {
   }
   if (!text) { msg.textContent = 'Say something first.'; pjAnnounce(msg.textContent); return; }
 
+  if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }   // kosmos#9923
   PJ_SENDING = true;
   /* ⚠️ THE FLIGHT REMEMBERS WHERE IT TOOK OFF (round 37). Back is not
      disabled during a send, and a flight can honestly run ~15s -- so its
@@ -89752,8 +89755,8 @@ async function sendTerm() {
   if (!say || !CURRENT) return;
   const text = (say.value || '').trim();
   if (!text) return;
-  if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;   // kosmos#9923
   if (TERM_SENDING) { if (msg) msg.textContent = 'Still sending your last message. Try again in a moment.'; return; }
+  if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;   // kosmos#9923
   TERM_SENDING = true;
   const sentName = CURRENT.sessionName;
   const name = CURRENT.name || sentName;
@@ -99653,6 +99656,7 @@ async function asbSend() {
   }
   const row = asbGuideRow();
   if (!text || ASB.sending || !row) return;
+  if (phoneFileHold('asb:' + row.sessionName, text, msg)) return;   // kosmos#9923: the setup assistant is an agent too
   ASB.sending = true;
   document.getElementById('asp-send').disabled = true;
   msg.textContent = backNow ? ASB_FALLBACK_BACK : '';

@@ -24,7 +24,7 @@ function line(sig) {
 }
 function load() {
   // eslint-disable-next-line no-new-func
-  return new Function(line('const PHONE_FILE_LINE = ') + '\n' + line('const PHONE_FILE_WARNED = ') + '\n'
+  return new Function(line('const PHONE_FILE_LINE = ') + '\n' + line('const PHONE_FILE_WARNED = ') + '\n' + line('const PHONE_FILE_ARM_MS = ') + '\n'
     + grab('function holdsPhoneFileAddress(') + '\n' + grab('function phoneFileHold(') + '\n'
     + 'return { holdsPhoneFileAddress, phoneFileHold, PHONE_FILE_LINE, PHONE_FILE_WARNED };')();
 }
@@ -61,6 +61,10 @@ test('kosmos#9923: the first Send is held with the line; the same words again go
   assert.match(api.PHONE_FILE_LINE, /not the file/);
   assert.equal(api.phoneFileHold('talk:april', words, el), false, 'a second press on the same words sends them');
   assert.equal(api.PHONE_FILE_WARNED['talk:april'], null, 'and a send re-arms it');
+  api.phoneFileHold('talk:april', words, el);
+  api.PHONE_FILE_WARNED['talk:april'].at -= 121000;   // the person came back to it more than two minutes later
+  assert.equal(api.phoneFileHold('talk:april', words, el), true, 'an old line does not count as the second press');
+  api.PHONE_FILE_WARNED['talk:april'] = null;
   assert.equal(api.phoneFileHold('talk:april', words, el), true, 'so the next such message is held again');
   assert.equal(api.phoneFileHold('talk:april', words + ' (the report)', el), true, 'an edit is held again');
   assert.equal(api.phoneFileHold('room:p1', words + ' (the report)', el), true, 'the room keeps its own state');
@@ -72,22 +76,29 @@ test('kosmos#9923: the first Send is held with the line; the same words again go
 });
 
 test('kosmos#9923: every box that sends words to an agent asks before it sends', () => {
-  const cases = [
+  const cases = [   // [function, the hold, the first line that changes anything for the send]
     ['async function sendTalk(', "phoneFileHold('talk:' + CURRENT.sessionName, text, document.getElementById('d-say-msg'))", 'TALK_SENDING = true'],
     ['async function pjPostSend(', "if (phoneFileHold('room:' + PJ_CURRENT, text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }", 'PJ_POSTING = true'],
-    ['async function pjSend(', "if (phoneFileHold('thread:' + PJ_CURRENT, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }", "fetch("],
+    ['async function pjSend(', "if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg)) { pjAnnounce(PHONE_FILE_LINE); return; }", 'PJ_SENDING = true'],
     ['async function sendTerm(', "if (phoneFileHold('term:' + CURRENT.sessionName, text, msg)) return;", 'TERM_SENDING = true'],
-    ['async function tkSayPost(', "if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg)) return;", 'fetch('],
+    ['async function tkSayPost(', "if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg)) return;", 'go.disabled = true'],
+    ['async function asbSend(', "if (phoneFileHold('asb:' + row.sessionName, text, msg)) return;", '  ASB.sending = true;\n'],
   ];
+
   for (const [sig, call, start] of cases) {
     const body = grab(sig);
     const at = body.indexOf(call);
     assert.ok(at > 0, sig + ' holds it');
     assert.ok(body.indexOf(start) > at, sig + ' before the send starts');
-    assert.ok(at > body.indexOf('const text = '), sig + ' on the words as they go');
+    const textAt = sig === 'async function sendTalk(' ? body.indexOf('sendTalk(text') : body.indexOf('const text = ');
+    assert.ok(textAt >= 0 && at > textAt, sig + ' on the words as they go');
   }
   const talk = grab('async function sendTalk(');
   assert.ok(talk.indexOf('phoneFileHold(') > talk.indexOf('dmChoiceBlocksSend('), 'after a choice in the air');
+  const term = grab('async function sendTerm(');
+  assert.ok(term.indexOf('phoneFileHold(') > term.indexOf('if (TERM_SENDING)'), 'a press while one is in flight is told so, and keeps its line');
+  const thread = grab('async function pjSend(');
+  assert.ok(thread.indexOf('phoneFileHold(') > thread.indexOf("Say something first."), 'after the thread refuses for its own reasons');
   const room = grab('async function pjPostSend(');
   assert.ok(room.indexOf('phoneFileHold(') > room.indexOf('const text = input.value;'), 'after file names are filled in');
 });
