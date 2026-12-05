@@ -295,4 +295,10 @@ test('both switch routes watch the new session and say where it got to', () => {
     assert.match(after, /\.\.\.\(settled \? \{ reached: settled\.at \} : \{\}\)/, `the ${why} switch does not send reached`);
     assert.doesNotMatch(after.slice(0, after.indexOf('switchsettle.startWords(settled)')), /will look idle until you say something/, `the ${why} switch still says it unconditionally`);
   }
+  // Round 8: the provider route's account-not-applied partial sends the watch's answer too, and words a non-prompt start from it.
+  const partial = src.indexOf('if (wrote.outcome === create.OUTCOME.PARTIAL) {');
+  assert.ok(partial > 0, 'CONTROL: the partial branch was not found');
+  const branch = src.slice(partial, src.indexOf('return;', partial));
+  assert.match(branch, /\.\.\.\(settled \? \{ reached: settled\.at \} : \{\}\)/, 'the partial does not send reached');
+  assert.match(branch, /settled && settled\.at !== 'prompt' \? switchsettle\.startWords\(settled\) : 'It is starting again now\.'/, 'the partial does not word the start from the watch');
 });
