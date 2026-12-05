@@ -32,8 +32,7 @@ trap cleanup EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT HUP
 
 passfile="$work/password"
-# One line with no trailing newline: the file is also the pattern list for the output filter below, where a blank
-# line would match every line.
+# One line with no trailing newline: the file is also the pattern list for the output filter below.
 ( umask 077; pw="$(secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_DOOR_PASSWORD 2>/dev/null)" && [ -n "$pw" ] \
     && printf '%s' "${pw%%$'\n'*}" > "$passfile" ) || { echo "FAIL  ui-review-signin: no review password in the secrets map" >&2; exit 1; }
 [ -s "$passfile" ] || { echo "FAIL  ui-review-signin: the review password read empty" >&2; exit 1; }
