@@ -43,9 +43,33 @@ test('off without its flag: nothing written, every call and return unchanged', (
   p.event(assistant);
   assert.strictEqual(p.wrote(), 1);
   p.wroteUntracked();
+  const ro = { keepEarlier: true, why: 'x' };
+  p.restarting(ro);
+  p.rekey('sid-2');
+  p.stopped();
   assert.strictEqual(fs.existsSync(s.file), false);
-  assert.deepStrictEqual(calls.map((c) => c[0]), ['started', 'event', 'wrote', 'wroteUntracked']);
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['started', 'event', 'wrote', 'wroteUntracked', 'restarting', 'rekey', 'stopped']);
   assert.strictEqual(calls[1][1], assistant, 'the publisher gets the very event, not a copy');
+  assert.strictEqual(calls[4][1], ro);
+  assert.strictEqual(calls[5][1], 'sid-2');
+});
+
+test('the wrapper has exactly the real publisher\'s methods', () => {
+  const real = require('./win32streamstate').publisher('trace-keys-test', {});
+  const w = traced('trace-keys-test', real, {});
+  assert.deepStrictEqual(Object.keys(w).sort(), Object.keys(real).sort());
+  for (const k of Object.keys(real)) assert.strictEqual(typeof w[k], typeof real[k], k);
+});
+
+test('turned off, file deleted, turned on again: the record says flag, not file', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.wrote();
+  fs.rmSync(s.flag); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  fs.rmSync(s.file);
+  fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8').split('\n')[0]).why, 'flag');
 });
 
 test('on: each call recorded in order with its time, shapes only, and never a word or an id', () => {
@@ -91,6 +115,7 @@ test('turned on while running: recorded from the next flag check, with no restar
   s.clock.step(FLAG_CHECK_MS);
   p.wrote();
   assert.strictEqual(linesOf(s.file).length, 1);
+  assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8').split('\n')[0]).why, 'flag', 'begun mid-life: not a clean replay point');
 });
 
 test('a trace that cannot be written changes nothing else', () => {

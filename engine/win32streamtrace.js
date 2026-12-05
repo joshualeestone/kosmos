@@ -128,15 +128,20 @@ function traced(name, publisher, opts) {
   }
   let lastKey = null;   // the session id last started or rekeyed with, kept here only to say whether a rekey changed it
   let wasOn = false;
-  let begun = false;    // whether this tracer has begun a record yet (its first is `process`)
-  let shrunk = false;   // the file was deleted or cut since the last check
+  let calls = 0;        // every call into this wrapper, flag on or off: only a record begun before any is `process`
+  let shrunk = false;   // the file was deleted or cut while the flag stayed on
   supSeq += 1;
   const sup = process.pid + '.' + supSeq;
+  /* The 10 s check runs on a clock that never steps back (a wall-clock correction must not hide a flag change); line
+     times are wall-clock. A test's `now` drives both. */
+  const mono = typeof o.now === 'function' ? o.now : () => performance.now();
   function fileOf() { return path.join(dir(), key + '.jsonl'); }
   function enabled() {
-    const t = now();
-    if (t - checkedAt >= FLAG_CHECK_MS) {
-      checkedAt = t;
+    const m = mono();
+    if (m - checkedAt >= FLAG_CHECK_MS) {
+      checkedAt = m;
+      const t = now();
+      const wasOnBefore = on;
       try { on = fs.existsSync(path.join(dir(), key + '.on')); } catch { on = false; }
       if (on) {
         let now_ = 0;
@@ -145,14 +150,15 @@ function traced(name, publisher, opts) {
            the marker, usually a little under the cap) is full for this one too. */
         if (full && now_ < fullAt) full = false;
         if (!full && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
-        if (now_ < size) { wasOn = false; shrunk = true; }   // deleted or cut: the new file gets its own trace-on line
+        if (wasOnBefore && now_ < size) { wasOn = false; shrunk = true; }   // deleted or cut while on: a new record begins
         size = now_;
-        /* Turned on (or this process started with it on): said once, so a replay knows where the record begins. It goes
-           through the same room check as every other line. */
+        /* Turned on (or this supervisor started with it on): said once, so a replay knows where the record begins. Only a
+           `process` record (begun before this supervisor made any call) replays exactly; `flag` and `file` records begin
+           with the publisher already holding state from calls they never saw. Through the same room check as any line. */
         if (!wasOn && !full) {
           wasOn = true;
-          write({ t: new Date(t).toISOString(), sup, call: 'trace-on', why: !begun ? 'process' : (shrunk ? 'file' : 'flag') });
-          begun = true; shrunk = false;
+          write({ t: new Date(t).toISOString(), sup, call: 'trace-on', why: calls === 0 ? 'process' : (shrunk ? 'file' : 'flag') });
+          shrunk = false;
         }
       }
       if (!on) wasOn = false;
@@ -171,7 +177,8 @@ function traced(name, publisher, opts) {
       } finally { fs.closeSync(fd); }
     } catch { return false; }
   }
-  /* Every line goes through here. Room is always kept for the one marker, so one supervisor's file never passes the cap. */
+  /* Every line goes through here. Room is always kept for the one marker, so one supervisor's file never passes the cap
+     (two overlapping each count only their own lines between checks, so together they can pass it by one check window). */
   function write(obj) {
     try {
       if (full) return;
@@ -198,6 +205,12 @@ function traced(name, publisher, opts) {
     const fn = publisher[k];
     if (typeof fn !== 'function') { wrapped[k] = fn; continue; }
     wrapped[k] = function tracedCall(...args) {
+      try { traceCall(k, args); } catch { /* changes nothing else */ }
+      calls += 1;
+      return fn.apply(publisher, args);
+    };
+  }
+  function traceCall(k, args) {
       if (k === 'event') record('event', () => shapeOf(args[0], ordinal));   // shaped only when it is written
       /* The publisher branches on whether a session id came, and on keepEarlier: kept as booleans, never the id. */
       else if (k === 'started') {
@@ -213,8 +226,6 @@ function traced(name, publisher, opts) {
         record('rekey', { valid, same });
       }
       else record(k);
-      return fn.apply(publisher, args);
-    };
   }
   return wrapped;
 }
