@@ -52,12 +52,14 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
 const { start, server } = require('./server');
 
-// Every Swift file under ios/ except the logic suites' own (their fixtures name routes the app never calls).
+// Every Swift file under ios/ except the logic suites' own (their fixtures name routes the app never calls) and
+// ios/tools (kosmos#9727: programs run by hand on a Mac, never built into the app; signin-live talks to the Kosmos+
+// sign-in server, not to a board).
 const IOS = path.join(__dirname, 'ios');
 function swiftFiles(dir = IOS) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) return e.name === 'LogicTests' ? [] : swiftFiles(p);
+    if (e.isDirectory()) return e.name === 'LogicTests' || (dir === IOS && e.name === 'tools') ? [] : swiftFiles(p);
     return e.name.endsWith('.swift') ? [p] : [];
   });
 }
