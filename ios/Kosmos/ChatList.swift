@@ -51,7 +51,8 @@ struct ChatList: UIViewRepresentable {
     // starts (.onDrag), as the old list's SwiftUI .automatic does in a ScrollView, which is what build 83 and 85 have.
     var keyboardDismiss: UIScrollView.KeyboardDismissMode = .interactive
     // kosmos#9644: a room's list takes a drag even when its posts fit on screen, as the old SwiftUI list did, so a drag
-    // puts the keyboard away in a short room too (a collection view whose content fits takes no drag otherwise).
+    // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
+    // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
     var bouncesWhenShort: Bool = false
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
@@ -1071,7 +1072,7 @@ struct ChatList: UIViewRepresentable {
         // runs still draw); a room's list sets its own (kosmos#9644).
         list.accessibilityIdentifier = listId
         list.keyboardDismissMode = keyboardDismiss
-        list.alwaysBounceVertical = bouncesWhenShort
+        if bouncesWhenShort { list.alwaysBounceVertical = true }
         #if DEBUG
         // kosmos#9644: a UI check reads this to tell whether the list was replaced (a new scroll view) while it watched.
         ChatList.made &+= 1
