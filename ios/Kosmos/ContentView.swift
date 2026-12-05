@@ -351,8 +351,9 @@ struct ContentView: View {
                 // can tell a return that went through the wait from one that did not.
                 .overlay(alignment: .topLeading) {
                     if board.sampleFlipped {
+                        // Review 2: the value is "moved" or "stayed" for the "issue" return (did the list's order change), "" else.
                         Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("sample flip")
-                            .accessibilityIdentifier("sample-flip-fired")
+                            .accessibilityValue(board.sampleFlipOrder ?? "").accessibilityIdentifier("sample-flip-fired")
                     }
                 }
                 // kosmos#9856: what the Agents tab draws under an open chat (BoardClient.samplePage), as two more marks.

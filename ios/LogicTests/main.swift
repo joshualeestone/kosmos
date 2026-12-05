@@ -7636,6 +7636,27 @@ do {
         check(!w.contains("\u{2014}"), "no em dash: \(w)")
     }
 }
+// kosmos#9644 step 2: where the list goes to put one row in the middle of what shows.
+do {
+    // A list 800 high with 100 of bars above and 60 below shows 640; its last row rests at the bottom at offset 5000.
+    func at(_ top: Double, _ h: Double, end: Double = 5000) -> Double { Board.centredOffset(rowTop: top, rowHeight: h, height: 800, insetTop: 100, insetBottom: 60, end: end) }
+    // The row's middle (2040) on the middle of what shows (offset + 100 + 320).
+    check(at(2000, 80) == 1620, "kosmos#9644: a row is put in the middle of what shows, between the bars")
+    // The list's own 12 pt above its first row is part of the top inset and is not a bar: 652 show, from 88 down.
+    check(Board.centredOffset(rowTop: 2000, rowHeight: 80, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1626,
+          "kosmos#9644: the list's own padding at the top is not counted as a bar when finding the middle")
+    check(Board.centredOffset(rowTop: 20, rowHeight: 80, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == -100
+          && Board.centredOffset(rowTop: 2000, rowHeight: 700, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
+          "kosmos#9644: the start still counts the padding, and a tall row keeps it above its top")
+    check(at(2000, 640) == 1900 && at(2000, 900) == 1900, "kosmos#9644: a row as tall as what shows, or taller, shows from its top")
+    check(Board.centredOffset(rowTop: 2000, rowHeight: 652, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
+          "kosmos#9644: a row exactly as tall as what shows, with padding, shows from its top (centred would be 1912)")
+    check(at(2000, 639) == 1899.5, "kosmos#9644: a row one point shorter than what shows is still centred")
+    check(at(20, 80) == -100, "kosmos#9644: a row near the start: the list stays at its start, not above it")
+    check(at(5500, 80) == 5000, "kosmos#9644: a row near the end: the list goes to its end, not past it")
+    check(at(300, 80, end: -100) == -100 && at(300, 80, end: -400) == -100, "kosmos#9644: a list shorter than what shows stays at its start")
+    check(Board.centredOffset(rowTop: 500, rowHeight: 50, height: 100, insetTop: 80, insetBottom: 80, end: 900) == 420, "kosmos#9644: bars taller than the list leave nothing showing; the row goes to the top")
+}
 // kosmos#9644 slice 1: a room's report names its list.
 do {
     let b = Board.chatDiagBody(id: "a1b2c3d4-0001", report: "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)", rebuilt: true, list: "room", app: "1", ios: "1", model: "m")

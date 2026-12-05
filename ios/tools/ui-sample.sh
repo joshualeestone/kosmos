@@ -72,7 +72,7 @@ done
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
 #   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
-#   the first connect stays open (5 checks). The no-session one fails with the fix off by the chat closing (control
+#   the first connect stays open; and (review 2) one whose agent turns to an issue and moves in the list (6 checks). The no-session one fails with the fix off by the chat closing (control
 #   12-03). kosmos#9856: the plain, Kosmos+, brief-wait and first-connect ones read Debug marks for the page under the
 #   chat, and not only the chat staying open, since that does not depend on the fix here.
 # kosmos#8959: TextSetupUITests, "Use text messages instead" opening the number screen (no web page) and back, and the
@@ -85,7 +85,7 @@ done
 # kosmos#9424: RoomAlsoAnswersUITests, a combined reply naming every post it answers, and its plain-room control (2).
 # kosmos#9725: DeleteAccountUITests, Settings' last row "Delete Account" opening the Kosmos+ website in Safari, and the
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this lazy-arm run only).
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:5 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -203,6 +203,7 @@ if [ "$uikit" = 1 ]; then
   # kosmos#8221 slice 12: A11yFocusUITests (12), assistive focus on a message off screen, before the newest, brings it on screen and
   #   moves the reader by where the list lands, in either order with VoiceOver's own scroll; one on screen, or the newest, changes nothing; two controls.
   # kosmos#8221 slice 18: A11yFocusUITests (2 more, 14), controls for the on-screen and newest rules (KOSMOS_SAMPLE_FOCUSNOONSCREEN, _FOCUSNONEWEST).
+  # kosmos#9811: A11yFocusUITests (2 more, 16), going back to the newest on a list still settling, and its control (KOSMOS_SAMPLE_NOSETTLENEWEST).
   # kosmos#8221 slice 13: A11yActionsUITests (3), VoiceOver's Message actions opens the sheet (Copy, and Delete on your own message)
   #   from a hosted cell; one control with the opener left out of the cell.
   # kosmos#8221 slice 14: EarlierDroppedUITests (2), a reader up in earlier pages that are dropped (a "moved" read) goes to
@@ -210,7 +211,7 @@ if [ "$uikit" = 1 ]; then
   #   EarlierDoubleAskUITests (2), a page landing is not asked for again before the list says where the top is; one control.
   # kosmos#8221 slice 17: EarlierDeleteShiftUITests (2), after a delete the next page is asked from the window as it is (no
   #   message drawn twice); one control.
-  classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:6 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:14 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
+  classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:6 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:16 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
   for t in testRebuiltListShowsTheNewestMessage testRebuiltShortChatShowsTheNewestMessage testRebuiltAfterTheKeyboardWentDown; do
     skip="$skip -skip-testing:KosmosUITests/KeyboardSlideUITests/$t"
   done
@@ -218,6 +219,10 @@ if [ "$uikit" = 1 ]; then
   classes="$classes UnsentDraftUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
   classes="$classes TableBubbleUITests:2"
+  # kosmos#9644 step 2: GoToRowUITests (6), the list goes to one row and puts it in the middle of what shows (above the
+  #   screen; at a large text size; from up the chat a row near the end takes it to the end; a row that is not there
+  #   moves nothing); two controls, a go-to told to move nothing and one allowed a single move on estimated places.
+  classes="$classes GoToRowUITests:6"
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
@@ -568,7 +573,7 @@ if grep -q -E "^Test Case '-\[KosmosUITests\.(EarlierDroppedUITests|EarlierPages
   bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
   data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
   if [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ]; then
-    said="$(grep -E 'earlier (ask|out|answered|restart)|uikit list: atTop|uikit list: (rows landed above|earlier pages dropped)|debug delete on ask|earlier hold|chat (shown|back)' "$data/Documents/trace.txt" || true)"
+    said="$(grep -E 'earlier (ask|out|answered|restart)|uikit list: atTop|uikit list: (rows landed above|earlier pages dropped)|debug delete on ask|debug scroll-up|earlier hold|chat (shown|back)' "$data/Documents/trace.txt" || true)"
     echo "  the earlier pages' lines (every traced launch, oldest first; a chat's first showing in a launch writes \"chat shown\", a later one \"chat back\"):"
     if [ -n "$said" ]; then printf '%s\n' "$said" | sed 's/^/    /'; else echo "    (none in the trace)"; fi
   else

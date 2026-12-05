@@ -33,6 +33,7 @@ final class EarlierDeleteShiftUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_DELETE_SHIFTS"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"
         if control { app.launchEnvironment["KOSMOS_SAMPLE_NOREADFIRST"] = "1" }
+        EarlierStart.set(app)   // kosmos#9889: near the top to begin with
         UIKitListArm.set(app)
         app.launch()
         return app
@@ -52,10 +53,11 @@ final class EarlierDeleteShiftUITests: XCTestCase {
     // the delete and the page asked for after it. Leaves the reader where slice 14 puts them, at the top of what remains,
     // scrolled up one step so the end of the new page and the start of the window are both drawn.
     private func deleteUnderTheReader(_ app: XCUIApplication) {
-        XCTAssertTrue(Self.label(app, "Message 260 of 260").waitForExistence(timeout: 20), "the long chat did not open at its newest message")
+        XCTAssertTrue(EarlierStart.opened(app), "the long chat did not open")
         UIKitListArm.assertDrawn(app)
         let loading = Self.label(app, "Loading earlier messages")
         let near = Self.label(app, "Message 6")   // Message 60 to 69: near the top of the latest messages
+        EarlierStart.arrived(app)   // kosmos#9889: the start place, asserted; the swipes below then have nothing to do
         var swipes = 0
         while !near.exists && swipes < 60 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(near.exists, "never came near the top (\(swipes) swipes)")
