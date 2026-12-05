@@ -425,7 +425,7 @@ requires the tunnel/Mac release in Steps 6 and 7.
 waiting-agent receiver. `android/evidence/vc3-4165/` and
 `android/evidence/tap-agent-4171/` record the AVD proofs.
 
-**The coordinator serves the Digital Asset Links file** [code merged; Josh for the deploy]:
+**The coordinator serves the Digital Asset Links file** [done; measured live 2026-12-05 UTC]:
 - Where: `https://login.kosmosplus.com/.well-known/assetlinks.json`.
 - How: plain HTTPS, 200 with no redirect, `Content-Type: application/json`, no auth.
 - What it says (and must, for any store release): package `io.kosmos.app`, relation
@@ -469,8 +469,8 @@ Android app by kosmos-relay #121 (five commits).
   stale unnoticed.
 - **Live on the production coordinator** (confirmed on 2026-09-25 by the ancestry check below,
   against the `build` that `curl -s https://coordinator.kosmosplus.com/v1/meta` reports). On a Play install it also needs Play's app-signing key in
-  assetlinks.json (the asset-links bullet above), which is served: a Play-installed copy was reported
-  opening the board full screen on 2026-10-13 (relayed on #4761). Before the first upload to any Play
+  assetlinks.json (the asset-links bullet above), which is served (that is the full-screen view;
+  whether checkout stays hidden on a Play install is the unchecked line above). Before the first upload to any Play
   track, confirm it is still live [fleet]: take the `build` from that URL, run
   `git -C ~/work/kosmos-relay fetch -q origin`, then
   `git -C ~/work/kosmos-relay merge-base --is-ancestor 3558f2e <build> && echo live || echo "NOT live, or the check failed"`. A coordinator
