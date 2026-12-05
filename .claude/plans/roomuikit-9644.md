@@ -227,3 +227,11 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
 - Round 5: superseded as-built bullets marked in place; the reply jump comment says the new list's focus move may do
   nothing; roomblank-9644.md points at this file. Deferred, unchanged: a reply-jump check and a paged sample before
   slice 2 turns the list on (slice 2's gate, R3); the lit bubble on a long press (the chat's list has the same limit).
+
+### Slice 2, piece 3 (12-05 03:0x): back from the archive to the boundary row
+- Leaving the archive from the new list now returns the reader to the boundary row (still drawn), else the newest post, as the
+  old list does. The list is rebuilt for the swap and a new ChatList takes its first goToCount as done, so RoomView bumps it on
+  the next main-queue turn. Centred by toRow, where the old list puts the row at the top (accepted, not the board's anchor).
+- Check: RoomListUITests.testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary; control KOSMOS_SAMPLE_NOARCHIVEBACK=1 must fail it.
+- Weakest premise: that one main-queue turn is enough for the rebuilt list's updateUIView to have applied its ids (unmeasured
+  until the check runs).
