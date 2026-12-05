@@ -11918,7 +11918,11 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 /* kosmos#10115 done-when 8 (Josh 12:50: the unfilled stars "almost look like a bright silver outline star"): an unfilled
    star is dimmed toward the ground so it reads as unselected, kept at 3:1 or more against the row (measured in the
    design shots); hover and keyboard focus bring it back to full ink. The gold star is unchanged. */
-.myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
+/* Measured in the shots against the deepest green of a working row: light 74% is about 3.1:1 (66% was 2.7), dark 66%
+   is 3.1 to 3.4:1. */
+.myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 74%, var(--k-bg)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); } }
+:root[data-theme="dark"] .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
 .myagents-list .lrow > .lname .astar:not(.on) { color: var(--star-off); }
 .myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); }
 .myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
