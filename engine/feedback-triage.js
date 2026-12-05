@@ -111,25 +111,31 @@ const FORM_QUESTIONS = [
 /** kosmos#4415: an item made only of this kind of statement reports that nothing was wrong. */
 const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|\bno (?:issues?|problems?|errors?|bugs?|crashes?)\b|\bnothing (?:new |else )?(?:appears |seemed |seems |was |is )?(?:broken|wrong|failed|off)\b|\bwithout (?:any )?(?:issues?|errors?|problems?)\b|\brather than (?:stuck|blocked|broken|failing|failed)\b/;
 
-/** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a yes/no question: "Is
- *  anything broken? No.", "Broken: nothing today.", "Any bugs? None so far." The forward-looking negation above cannot
- *  see it, so the item listed as "names something to change or fix (broken)" (4 of 41 candidates on 2026-12-04).
- *  Such a span is rewritten to "nothing wrong" before classifying, so the rest of the item is still read ("Broken:
- *  nothing today, but the export is missing" stays a report). Narrow on purpose:
- *  - the answer word must end its clause or be followed by a scope word ("nothing today", "none that I hit"), so
- *    "Broken: nothing works" stays a bug;
- *  - "no idea" / "not sure" are not answers ("Does export crash? No idea why" keeps its crash);
- *  - the label is short (LABEL_MAX_WORDS) and not a wh-question ("Why does it crash? No clue" is a report).
- *  A constant pattern; nothing here is built from report text. */
-const LABEL_ANSWERED = /(^|[.;!\n]\s*)([^.?:;!,\n]{1,80}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|that|this|here|at all|to report|seen|found|hit|on|from|in)\b)/gi;
-const LABEL_MAX_WORDS = 6;
-const WH_START = /^(?:why|how|what|where|when|who|which|whose)\b/;
+/** kosmos#9949: a negation can come AFTER the problem word, as the answer to a label or a question that asks whether
+ *  anything went wrong: "Is anything broken? No.", "Broken: nothing today.", "Any errors? None so far." The negation
+ *  above only looks back from a problem word, so such an item was listed as "names something to change or fix
+ *  (broken)" (4 of 41 candidates on 2026-12-04). The answered span is rewritten to "nothing wrong" before classifying,
+ *  and the rest of the item is still read.
+ *
+ *  The label must be made ONLY of the words below and hold a PROBLEM word, so a label that names a subject or asks
+ *  whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken: nothing in the
+ *  logs."). The answer must end its clause or be followed by a word in ANSWER_TAIL. feedback-triage.test.js holds a
+ *  case for each. The label pattern starts on a non-space and holds only letters, so a run of spaces cannot make it
+ *  backtrack (the same test file measures that). A constant pattern; nothing here is built from report text. */
+const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
+  'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
+  'regression', 'regressions']);
+const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has', 'have', 'what', 'which', 'anything',
+  'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'saw', 'find', 'found', 'notice', 'noticed', 'run', 'ran', 'into',
+  'go', 'went', 'new', 'else', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
+const LABEL_ANSWERED = /(^|[.;!\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
+function asksWhetherAnythingWrong(label) {
+  const w = normalize(label).split(' ').filter(Boolean);
+  return w.some((x) => ASKS_PROBLEM.has(x)) && w.every((x) => ASKS_PROBLEM.has(x) || ASKS_GLUE.has(x));
+}
 function rewriteAnsweredLabels(item) {
-  return String(item == null ? '' : item).replace(LABEL_ANSWERED, (whole, lead, label) => {
-    const lw = normalize(label).split(' ').filter(Boolean);
-    if (!lw.length || lw.length > LABEL_MAX_WORDS || WH_START.test(lw[0])) return whole;
-    return lead + 'nothing wrong';
-  });
+  return String(item == null ? '' : item).replace(LABEL_ANSWERED,
+    (whole, lead, label) => (asksWhetherAnythingWrong(label) ? lead + ' nothing wrong' : whole));
 }
 
 /** Stop-words removed before token overlap so two phrasings of one issue match. */
