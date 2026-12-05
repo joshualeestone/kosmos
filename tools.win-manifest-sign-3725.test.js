@@ -22,7 +22,7 @@ const { spawnSync } = require('node:child_process');
 const { buildZip } = require('./test-support/zipfixture');
 
 const TOOL = path.join(__dirname, 'tools', 'win-manifest-sign.js');
-const { inspect, expectedFromCommit, isStampOf, commitRefusal, releaseCommit, runtimePins, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, main } = require(TOOL);
+const { inspect, expectedFromCommit, isStampOf, commitRefusal, releaseCommit, runtimePins, runtimeFromPins, noKeyTwice, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, MAC_BASES, BASES, CURL, main } = require(TOOL);
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-winsign-3725-'));
 const sha = (b) => crypto.createHash('sha256').update(Buffer.from(b)).digest('hex');
 const VERSION = '9.9.9';
@@ -91,7 +91,7 @@ function pkg(change = () => {}) {
   if (!Array.isArray(s.manifest)) s.manifest.files = s.entries || entriesOf(s.zip);
   if (s.noFiles) delete s.manifest.files;
   if (s.fixConnector) s.manifest.connector.sha256 = sha(s.zip['app/bin/kosmos-tunnel.exe']);
-  const manifestBytes = Buffer.from(JSON.stringify(s.manifest, null, 2));
+  const manifestBytes = Buffer.from((s.rawManifest || ((t) => t))(JSON.stringify(s.manifest, null, 2)));
   return { version: VERSION, manifestBytes, zipBytes: s.zipBytes, zipDir, treeDir, notes: s.notes, keys: s.keys, runtime: s.runtime,
     wantManifest: s.wantManifest || sha(manifestBytes), wantZip: s.wantZip || sha(s.zipBytes) };
 }
@@ -142,7 +142,7 @@ test('the pins are read from the build script, and a script that pins one of the
 
 const NOT_PAGE = /is not the app commit's page with only the version stamped: app\/web\/index\.html/;
 const NOT_BUILD = (p) => new RegExp('not a file the app commit\'s build puts in the package: ' + p.replace(/[.\/]/g, '\\$&'));
-const INNER_FREE = /package's own manifest\.json holds a field this command does not know, or disagrees with the outer manifest/;
+const INNER_FREE = /package's own manifest\.json holds a field this command does not know or a field twice, or disagrees with the outer manifest/;
 const INNER_BAD = /package's own manifest\.json does not name this commit/;
 const REFUSALS = [
   ['the manifest is not the one named', (s) => { s.wantManifest = '0'.repeat(64); }, /fetched manifest is not the one named/],
@@ -153,6 +153,7 @@ const REFUSALS = [
   ['the manifest is for Linux', (s) => { s.manifest.platform = 'linux'; }, /Windows install would refuse.*"linux", not Windows/],
   ['the manifest is for another processor', (s) => { s.manifest.arch = 'arm64'; }, /Windows install would refuse.*"arm64", not x64/],
   ['the manifest names another artifact', (s) => { s.manifest.artifact = 'x.tar.gz'; }, /Windows install would refuse.*names "x\.tar\.gz"/],
+  ['the manifest names a field twice', (s) => { s.rawManifest = (t) => '{"platform":"linux",' + t.trim().slice(1); }, /the manifest names a field twice/],
   ['the manifest is another format', (s) => { s.manifest.manifest = 99; }, /is format 99, not 1/],
   ['the manifest pins another key', (s) => { s.manifest.pinned_keys = ['K1', 'EVIL']; }, /not the keys the app commit pins/],
   ['the manifest pins no key', (s) => { delete s.manifest.pinned_keys; }, /not the keys the app commit pins/],
@@ -215,6 +216,9 @@ const REFUSALS = [
   ['the inner manifest is another product', (s) => s.inner({ product: 'not-kosmos' }), INNER_FREE],
   ['the inner manifest names another connector commit than the outer', (s) => s.inner({ connector: { ...CONN(), commit: 'c'.repeat(40) } }), INNER_FREE],
   ['the inner manifest states a signature for another file', (s) => s.inner({ signatures: { 'Kosmos.exe': 'Valid', 'app/bin/kosmos-tunnel.exe': 'Valid', 'x.exe': 'Valid' } }), INNER_FREE],
+  ['the inner manifest names a field twice (the launcher reads the first, JSON.parse the last)', (s) => { s.zip['manifest.json'] = '{"version":"0.0.1","product":"evil",' + s.zip['manifest.json'].slice(1); }, INNER_FREE],
+  ['the inner manifest names a nested field twice', (s) => { s.zip['manifest.json'] = s.zip['manifest.json'].replace('"node":{', '"node":{"version":"v0.0.1",'); }, INNER_FREE],
+  ['the inner manifest says agents are not supported', (s) => s.inner({ agents_supported: false }), INNER_FREE],
   ['the inner manifest is not JSON', (s) => { s.zip['manifest.json'] = 'x'; }, INNER_BAD],
   // the build script
   ['the build script has a copy of a shape the command cannot follow', (s) => script(s, 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"', 'cp "$LAUNCHER" "$STAGE/Kosmos.exe" && cp "$REPO/x" "$STAGE/y"'), /a copy in the build script that this command cannot follow/],
@@ -243,7 +247,7 @@ for (const [name, change, want] of REFUSALS) {
     assert.ok(p.some((line) => want.test(line)), 'no problem matched ' + want + ' in ' + JSON.stringify(p));
   });
 }
-test('the refusal table has its 87 rows (a row lost in an edit would pass by being absent)', () => { assert.equal(REFUSALS.length, 87); });
+test('the refusal table has its 91 rows (a row lost in an edit would pass by being absent)', () => { assert.equal(REFUSALS.length, 91); });
 
 test('every field of a real Windows manifest is one the command knows', () => {
   assert.deepEqual([...TOP_KEYS].sort(), ['app', 'arch', 'artifact', 'built', 'connector', 'files', 'manifest', 'node', 'pinned_keys', 'platform', 'sha256', 'version', 'webview2_loader']);
@@ -252,6 +256,48 @@ test('every field of a real Windows manifest is one the command knows', () => {
   const built = require('./tools/lib/win-release-manifest.js').manifestObject({ files: [], zipBytes: Buffer.from('z'), version: VERSION, arch: 'x64', inner: JSON.parse(PACKAGE()['manifest.json']), keys: ['K1'] });
   assert.ok(Object.keys(built).length >= 10, 'the builder returned no manifest');
   assert.deepEqual(Object.keys(built).filter((k) => !TOP_KEYS.includes(k)), []);
+});
+test('no field twice: counted in the text against the parsed value, nested too; a real manifest passes', () => {
+  const real = PACKAGE()['manifest.json'];
+  assert.equal(noKeyTwice(real, JSON.parse(real)), true);
+  assert.equal(noKeyTwice('{"a":1,"b":{"a":2}}', { a: 1, b: { a: 2 } }), true, 'the same name at two depths is not a repeat');
+  assert.equal(noKeyTwice('{"a":1,"a":2}', JSON.parse('{"a":1,"a":2}')), false);
+  assert.equal(noKeyTwice('{"b":{"a":1,"a":2}}', JSON.parse('{"b":{"a":1,"a":2}}')), false);
+  assert.equal(noKeyTwice('{"a":1,"\\u0061":2}', JSON.parse('{"a":1,"\\u0061":2}')), false, 'an escaped spelling of the same key');
+  assert.equal(noKeyTwice('{"a" : 1}', { a: 1 }), true);
+});
+test('downloads are https only, with no curlrc, and the Mac release\'s manifest comes from the Mac\'s own host alone', () => {
+  for (const flag of ['-q', '--proto', '=https', '--proto-redir']) assert.ok(CURL.includes(flag), flag);
+  assert.deepEqual(MAC_BASES, ['https://installkosmos.com/dist']);
+  assert.equal(BASES.includes('https://dl.chaoskosmos.com'), true);
+  assert.equal(MAC_BASES.includes('https://dl.chaoskosmos.com'), false, 'the Windows PC publishes there');
+});
+const HAS_UNZIP = spawnSync('unzip', ['-v'], { stdio: 'ignore' }).status === 0;
+test('the pinned downloads: the node archive must be the one nodejs.org lists and the loader package the one the script pins', { skip: HAS_UNZIP ? false : 'NOT RUN: this machine has no unzip, which the command uses to read the two archives' }, () => {
+  const p = pkg();
+  const nodeZip = buildZip([{ name: 'node-v1.2.3-win-x64/node.exe', data: Buffer.from('NODE'), method: 8 }, { name: 'node-v1.2.3-win-x64/LICENSE', data: Buffer.from('NL'), method: 8 }]);
+  const nupkg = buildZip([{ name: 'build/native/x64/WebView2Loader.dll', data: Buffer.from('DLL'), method: 8 }, { name: 'build/native/arm64/WebView2Loader.dll', data: Buffer.from('OTHER'), method: 8 }, { name: 'LICENSE.txt', data: Buffer.from('LL'), method: 8 }]);
+  const f = path.join(p.treeDir, 'tools', 'build-kosmos-windows.sh');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('9'.repeat(64), sha(nupkg)));
+  const served = (over = {}) => ({ 'https://nodejs.org/dist/v1.2.3/node-v1.2.3-win-x64.zip': nodeZip,
+    'https://nodejs.org/dist/v1.2.3/SHASUMS256.txt': Buffer.from('0'.repeat(64) + '  node-v1.2.3-win-arm64.zip\n' + sha(nodeZip) + '  node-v1.2.3-win-x64.zip\n'),
+    'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4/microsoft.web.webview2.1.0.4.nupkg': nupkg, ...over });
+  const run = (files) => { const asked = []; const dir = fs.mkdtempSync(path.join(SCRATCH, 'dl-'));
+    const r = runtimeFromPins(p.treeDir, dir, (url, dest) => { asked.push(url); if (!files[url]) throw new Error('could not download ' + url); fs.writeFileSync(dest, files[url]); }); return { r, asked }; };
+  const { r, asked } = run(served());
+  assert.deepEqual(asked.sort(), Object.keys(served()).sort(), 'exactly the three pinned addresses, all https');
+  assert.deepEqual(r.node, { version: 'v1.2.3', download_sha256: sha(nodeZip) });
+  assert.deepEqual(r.webview2_loader, { sdk_version: '1.0.4', download_sha256: sha(nupkg) });
+  assert.deepEqual([...r.files].map(([k, v]) => [k, v.toString()]), [['runtime/node.exe', 'NODE'], ['runtime/LICENSE', 'NL'], ['runtime/WebView2Loader.dll', 'DLL'], ['runtime/WebView2Loader.LICENSE.txt', 'LL']]);
+  const other = buildZip([{ name: 'node-v1.2.3-win-x64/node.exe', data: Buffer.from('EVIL'), method: 8 }, { name: 'node-v1.2.3-win-x64/LICENSE', data: Buffer.from('NL'), method: 8 }]);
+  assert.throws(() => run(served({ 'https://nodejs.org/dist/v1.2.3/node-v1.2.3-win-x64.zip': other })), /not the one nodejs\.org lists/);
+  assert.throws(() => run(served({ 'https://nodejs.org/dist/v1.2.3/SHASUMS256.txt': Buffer.from(sha(nodeZip) + '  node-v1.2.3-win-arm64.zip\n') })), /not the one nodejs\.org lists/, 'the sha listed for another archive');
+  const otherPkg = buildZip([{ name: 'build/native/x64/WebView2Loader.dll', data: Buffer.from('EVIL'), method: 8 }, { name: 'LICENSE.txt', data: Buffer.from('LL'), method: 8 }]);
+  assert.throws(() => run(served({ 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4/microsoft.web.webview2.1.0.4.nupkg': otherPkg })), /not the one the build script pins/);
+  const noExe = buildZip([{ name: 'node-v1.2.3-win-x64/LICENSE', data: Buffer.from('NL'), method: 8 }]);
+  assert.throws(() => run(served({ 'https://nodejs.org/dist/v1.2.3/node-v1.2.3-win-x64.zip': noExe, 'https://nodejs.org/dist/v1.2.3/SHASUMS256.txt': Buffer.from(sha(noExe) + '  node-v1.2.3-win-x64.zip\n') })), /could not read node-v1\.2\.3-win-x64\/node\.exe/);
+  const gone = served(); delete gone['https://nodejs.org/dist/v1.2.3/SHASUMS256.txt'];
+  assert.throws(() => run(gone), /could not download/);
 });
 test('the stamp is the build\'s: the first placeholder on each line, and nothing else', () => {
   const two = Buffer.from('a __KOSMOS_VERSION__ b __KOSMOS_VERSION__\nc __KOSMOS_VERSION__\n');
@@ -266,8 +312,8 @@ test('the signing log: the last manifest signed for a version, none for another,
   fs.writeFileSync(f, '2026-12-04 12:08:29 CST signed win x64 9.9.9 manifest sha256 ' + 'a'.repeat(64) + ' -> sig sha256 x\nnoise\nsigned win x64 9.9.90 manifest sha256 ' + 'b'.repeat(64) + '\n');
   assert.deepEqual(signedBefore(f, '9.9.9'), ['a'.repeat(64)]);
   assert.deepEqual(signedBefore(f, '9.9.90'), ['b'.repeat(64)]);
-  fs.appendFileSync(f, 'signed win x64 9.9.9 manifest sha256 ' + 'c'.repeat(64) + '\n');
-  assert.deepEqual(signedBefore(f, '9.9.9'), ['a'.repeat(64), 'c'.repeat(64)], 'every manifest signed for the version, not only the last');
+  fs.appendFileSync(f, 'signed win x64 9.9.9 manifest sha256 ' + 'c'.repeat(64) + '\nsigned win x64 9.9.9 manifest sha256 ' + 'a'.repeat(64) + '\n');
+  assert.deepEqual(signedBefore(f, '9.9.9'), ['a'.repeat(64), 'c'.repeat(64), 'a'.repeat(64)], 'one per line, in the log\'s order, so the last is the one signed last');
   assert.equal(signedBefore(f, '9.9'), null);
   assert.throws(() => signedBefore(path.dirname(f), '9.9.9'), /cannot be read/);
 });
@@ -457,7 +503,7 @@ test('the command: a rebuild is signed only when --replaces names the manifest l
   const second = rebuild('second build');
   let f = fakeSigner(), q = runIn(second, { signer: f.fn }, args(second, '0'.repeat(64)));
   assert.equal(q.rc, 3);
-  assert.match(q.errs.join('\n'), /is not the manifest last signed for 9\.9\.9/);
+  assert.match(q.errs.join('\n'), /is not the manifest signed last for 9\.9\.9 \(that is /);
   assert.deepEqual(f.calls, []);
   q = runIn(second, { signer: fakeSigner().fn }, args(second, first.mSha));
   assert.equal(q.rc, 0, q.errs.join('\n'));
@@ -466,6 +512,16 @@ test('the command: a rebuild is signed only when --replaces names the manifest l
   const third = rebuild('third build');
   assert.equal(runIn(third, { signer: fakeSigner().fn }, args(third, first.mSha)).rc, 3);
   assert.equal(runIn(third, { signer: fakeSigner().fn }, args(third, second.mSha)).rc, 0);
+  // the manifest signed last may be signed again with no flag; an older one may come back only by naming the last
+  const thirdAgain = rebuild('third build');
+  assert.equal(runIn(thirdAgain, { signer: fakeSigner().fn }).rc, 0, 'signing the last manifest again');
+  const firstAgain = staged(R); firstAgain.logFile = first.logFile;
+  assert.equal(runIn(firstAgain, { signer: fakeSigner().fn }).rc, 3, 'the first manifest, replaced twice since');
+  assert.equal(runIn(firstAgain, { signer: fakeSigner().fn }, args(firstAgain, third.mSha)).rc, 0);
+  // "last" is the last LINE: after first, second, third, first, a fourth build names the first, not the third
+  const fourth = rebuild('fourth build');
+  assert.equal(runIn(fourth, { signer: fakeSigner().fn }, args(fourth, third.mSha)).rc, 3);
+  assert.equal(runIn(fourth, { signer: fakeSigner().fn }, args(fourth, first.mSha)).rc, 0);
   // and --replaces with nothing signed before is a refusal, not a way round the log
   const fresh = staged(R);
   q = runIn(fresh, { signer: fakeSigner().fn }, args(fresh, first.mSha));

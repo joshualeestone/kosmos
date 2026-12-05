@@ -27,21 +27,25 @@
  *      the commit's, none is missing and nothing else is there; app/web/index.html is the commit's page with only
  *      the build's version stamp; app/release-notes.json is what the commit's own notes command writes; the inner
  *      manifest.json names this commit, clean, this version and processor, the same node as the outer one, and the
- *      listed node.exe and connector, and holds no field this command does not know; node.exe, the WebView2 loader
+ *      listed node.exe and connector, and holds no field this command does not know and no field twice (the
+ *      launcher reads the first of two, JSON.parse the last); node.exe, the WebView2 loader
  *      and their two licences are the files in the archives the commit's build script pins (node's own published
  *      checksum list, the loader package's sha256 in the script), downloaded here; the connector entry names the
  *      listed connector file; the zip holds no folder that no listed file is in;
  *   5. the zip's updater checks signed manifests at all (tools/lib/win-release-manifest.js shipsChecker);
- *   6. no other manifest was signed for this version before (the signing log, held under a lock from the read to
- *      the new line), unless this is a rebuild and --replaces names the sha256 of the manifest last signed for it; the key loads and is one this checkout pins; a private copy of the inspected manifest is what
- *      is signed and verified, and the same bytes with one space added do NOT verify (the control). The log line is
- *      written first and the signature is only named .sig after it, once all of 6 holds.
+ *   6. no other manifest was signed for this version before (the signing log, one file on this Mac, held under a
+ *      lock from the read to the new line), unless this is a rebuild and --replaces names the sha256 of the manifest
+ *      signed last for it; the key loads and is one this checkout pins; a private copy of the inspected manifest
+ *      is what is signed and verified, and the same bytes with one space added do NOT verify (the control). The log
+ *      line is written first and the signature is only named .sig after it, once all of 6 holds.
  *
  * WHAT A SIGNATURE FROM THIS DOES NOT MEAN. Two files are not compared with anything on this Mac: the connector
  * (app/bin/kosmos-tunnel.exe, built from the relay repository) and the read-me (text the build script prints).
  * They are checked against the manifest only, and a hostile build machine can still put its own code in the
  * connector. What the build machine SAYS about its build (the Authenticode states, the connector's commit, the
  * build time and host) is carried, not checked. Nothing is run on Windows. Say so when you pass the signature on.
+ *
+ * The command uploads nothing. Whoever ran it puts the .sig beside the staged zip, or sends the file.
  *
  * Written to disk: the two downloads and, on success, the .sig, in --out or a new temp folder (its path is printed
  * either way); one line in the signing log. The unpacked zip and the commit's files go to a scratch folder of the
@@ -67,6 +71,7 @@ const ROOT = path.join(__dirname, '..');
 const SIGNER = path.join(__dirname, 'lib', 'manifest-sign.js');
 const BASES = ['https://dl.chaoskosmos.com', 'https://installkosmos.com/dist'];
 const MAC_BASES = ['https://installkosmos.com/dist'];   // the Mac release's own host only: the Windows PC publishes to the other
+const CURL = Object.freeze(['-q', '-fsSL', '--proto', '=https', '--proto-redir', '=https']);   // no ~/.curlrc, https only, redirects too
 const MAIN_REF = 'refs/remotes/origin/main';
 const ZIP_LIMITS = Object.freeze({ allowedTopLevel: winManifest.WIN_ENTRIES, maxEntries: 20000, maxEntryBytes: 512 * 1024 * 1024, maxTotalBytes: 2048 * 1024 * 1024 });
 const PAGE = 'app/web/index.html', NOTES = 'app/release-notes.json', INNER = 'manifest.json';
@@ -80,6 +85,16 @@ const RUNTIME = Object.freeze({ node: NODE_EXE, nodeLicence: 'runtime/LICENSE', 
 const INNER_KEYS = Object.freeze(['product', 'platform', 'arch', 'version', 'source_sha', 'source_dirty', 'signatures', 'node', 'runtime_node_sha256', 'webview2_loader', 'agents_supported', 'connector']);
 const CONNECTOR_KEYS = Object.freeze(['file', 'sha256', 'commit', 'signature']);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* True when the JSON text names each key exactly as often as the parsed value holds it, so no key is there twice:
+ * readers disagree on which of two wins. A string VALUE that looks like a key makes this false too, which refuses a
+ * manifest no build writes. */
+function noKeyTwice(text, value) {
+  const held = new Map();
+  (function count(v) { if (Array.isArray(v)) v.forEach(count); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { held.set(k, (held.get(k) || 0) + 1); count(x); } })(value);
+  const seen = new Map();
+  for (const m of text.matchAll(/("(?:[^"\\]|\\.)*")\s*:/g)) { let k; try { k = JSON.parse(m[1]); } catch { return false; } seen.set(k, (seen.get(k) || 0) + 1); }
+  return held.size === seen.size && [...held].every(([k, n]) => seen.get(k) === n);
+}
 // Every field a Windows manifest may hold. Another field is a refusal: see check 1.
 const TOP_KEYS = Object.freeze(['manifest', 'platform', 'version', 'arch', 'artifact', 'sha256', 'app', 'node', 'connector', 'webview2_loader', 'built', 'pinned_keys', 'files']);
 const onlyKeys = (o, allowed) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => allowed.includes(k));
@@ -180,9 +195,9 @@ function runtimePins(treeDir) {
 /* Downloads those two archives into scratchDir, checks them, and returns what the package must hold:
  * { files: Map(path -> bytes), node, webview2_loader } (the last two as the manifest states them). Throws when a
  * download fails or does not match, so a signing with no network is a refusal. Tests pass their own. */
-function runtimeFromPins(treeDir, scratchDir) {
+function runtimeFromPins(treeDir, scratchDir, download = null) {
   const pins = runtimePins(treeDir);
-  const get = (url, name) => { const f = path.join(scratchDir, name); if (spawnSync('curl', ['-q', '-fsSL', '-m', '600', '-o', f, url], { stdio: 'ignore' }).status !== 0) throw new Error('could not download ' + url); return f; };
+  const get = download ? (url, name) => { const f = path.join(scratchDir, name); download(url, f); return f; } : (url, name) => { const f = path.join(scratchDir, name); if (spawnSync('curl', CURL.concat(['-m', '600', '-o', f, url]), { stdio: 'ignore' }).status !== 0) throw new Error('could not download ' + url); return f; };
   const member = (zip, name) => { const r = spawnSync('unzip', ['-p', zip, name], { maxBuffer: 512 * 1024 * 1024 }); if (r.status !== 0 || !r.stdout.length) throw new Error('could not read ' + name + ' from ' + path.basename(zip)); return r.stdout; };
   const nodeName = 'node-v' + pins.nodeVersion + '-win-x64', nodeBase = 'https://nodejs.org/dist/v' + pins.nodeVersion + '/';
   const nodeZip = get(nodeBase + nodeName + '.zip', 'node.zip'), nodeSha = sha(fs.readFileSync(nodeZip));
@@ -216,6 +231,7 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
   let m;
   try { m = JSON.parse(manifestBytes.toString('utf8')); } catch { problems.push('the manifest is not JSON'); return { problems, facts }; }
   if (!m || typeof m !== 'object' || Array.isArray(m)) { problems.push('the manifest is not an object'); return { problems, facts }; }
+  if (!noKeyTwice(manifestBytes.toString('utf8'), m)) problems.push('the manifest names a field twice');
   if (m.version !== version) problems.push('the manifest is for version ' + JSON.stringify(m.version) + ', not ' + version);
   const strange = Object.keys(m).filter((k) => !TOP_KEYS.includes(k));
   if (strange.length) problems.push('the manifest holds a field this command does not know: ' + strange.slice(0, 5).join(', '));
@@ -260,9 +276,9 @@ function inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipD
       try { inner = JSON.parse(zb.toString('utf8')); } catch { /* inner stays null */ }
       const nodeSha = (m.files.find((x) => x && x.path === NODE_EXE) || {}).sha256;
       const connSha = (m.files.find((x) => x && x.path === CONNECTOR) || {}).sha256;
-      if (!onlyKeys(inner, INNER_KEYS) || inner.product !== 'kosmos' || !same(inner.webview2_loader, m.webview2_loader) || !same(inner.connector, m.connector) ||
-          typeof inner.agents_supported !== 'boolean' || !onlyKeys(inner.signatures, ['Kosmos.exe', CONNECTOR]) || !Object.values(inner.signatures).every((v) => typeof v === 'string')) {
-        problems.push('the package\'s own manifest.json holds a field this command does not know, or disagrees with the outer manifest');
+      if (!onlyKeys(inner, INNER_KEYS) || !noKeyTwice(zb.toString('utf8'), inner) || inner.product !== 'kosmos' || !same(inner.webview2_loader, m.webview2_loader) || !same(inner.connector, m.connector) ||
+          inner.agents_supported !== true || !onlyKeys(inner.signatures, ['Kosmos.exe', CONNECTOR]) || !Object.values(inner.signatures).every((v) => typeof v === 'string')) {
+        problems.push('the package\'s own manifest.json holds a field this command does not know or a field twice, or disagrees with the outer manifest');
       }
       if (!inner || inner.source_sha !== commit || inner.source_dirty !== false || inner.version !== version || inner.platform !== 'win32' || inner.arch !== 'x64' ||
           inner.runtime_node_sha256 !== nodeSha || JSON.stringify(inner.node) !== JSON.stringify(m.node) || !inner.connector || inner.connector.file !== CONNECTOR || inner.connector.sha256 !== connSha) {
@@ -288,7 +304,7 @@ function fetchTo(name, dest, scratchDir, bases = BASES) {
   const tmp = path.join(scratchDir, 'fetch-' + crypto.randomBytes(6).toString('hex'));
   let got = false;
   if (src) { try { fs.copyFileSync(path.join(src, name), tmp); got = true; } catch { got = false; } }
-  else for (const base of bases) { if (spawnSync('curl', ['-q', '-fsSL', '-m', '900', '-o', tmp, base + '/' + name], { stdio: ['ignore', 'ignore', 'pipe'] }).status === 0) { got = true; break; } }
+  else for (const base of bases) { if (spawnSync('curl', CURL.concat(['-m', '900', '-o', tmp, base + '/' + name]), { stdio: ['ignore', 'ignore', 'pipe'] }).status === 0) { got = true; break; } }
   if (!got) return false;
   try { fs.copyFileSync(tmp, dest, fs.constants.COPYFILE_EXCL); return true; } catch { /* something is there already */ }
   // A file left by an earlier run of this command is the same bytes: a second try in the same folder goes on.
@@ -303,14 +319,15 @@ function keyPath() {
 }
 const defaultLog = () => process.env.KOSMOS_WIN_SIGN_LOG || path.join(os.homedir(), '.local', 'state', 'kosmos', 'release-verify', 'win-signing.log');
 
-/* Every sha256 of a manifest already signed for this version, as a list (null when there is none), read from the log's "signed win x64 <v> manifest sha256
- * <hex>" lines, or null. A log that is there and cannot be read throws: an unreadable log is not an empty one. */
+/* The sha256 of each manifest signed for this version, one per log line in the log's order (so the last is the one
+ * signed last), or null when there is none. Read from the log's "signed win x64 <v> manifest sha256 <hex>" lines.
+ * A log that is there and cannot be read throws: an unreadable log is not an empty one. */
 function signedBefore(logFile, version) {
   let text;
   try { text = fs.readFileSync(logFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error('the signing log ' + logFile + ' cannot be read'); }
-  const found = new Set();
-  for (const l of text.split('\n')) { const m = /signed win x64 (\S+) manifest sha256 ([0-9a-f]{64})/.exec(l); if (m && m[1] === version) found.add(m[2]); }
-  return found.size ? [...found] : null;
+  const found = [];
+  for (const l of text.split('\n')) { const m = /signed win x64 (\S+) manifest sha256 ([0-9a-f]{64})/.exec(l); if (m && m[1] === version) found.push(m[2]); }
+  return found.length ? found : null;
 }
 
 const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], { encoding: 'utf8' }).status;
@@ -415,8 +432,10 @@ function main(argv, deps = {}) {
     unlock = lockLog(logFile);
     // A rebuild makes a new manifest for the same version. It is signed only when the caller names the manifest
     // signed last for that version, so a second signature for a version is never made without anyone knowing.
-    const last = (signedBefore(logFile, version) || []).filter((h) => h !== wantManifest).pop();
-    if (replaces && replaces !== last) return refuse('--replaces names ' + replaces + ', which is not the manifest last signed for ' + version + (last ? ' (that is ' + last + ')' : ' (none was)'));
+    // Signing again the manifest that was signed last needs nothing: the signature is the same bytes.
+    const signed = signedBefore(logFile, version) || [];
+    const last = signed.length && signed[signed.length - 1] !== wantManifest ? signed[signed.length - 1] : null;
+    if (replaces && replaces !== last) return refuse('--replaces names ' + replaces + ', which is not the manifest signed last for ' + version + (last ? ' (that is ' + last + ')' : signed.length ? ' (this one is)' : ' (none was)'));
     if (last && !replaces) return refuse('another manifest was already signed for ' + version + ' (sha256 ' + last + ', in ' + logFile + '); if this is a rebuild, say so: --replaces ' + last);
 
     const key = keyPath();
@@ -453,4 +472,4 @@ function main(argv, deps = {}) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { inspect, expectedFromCommit, runtimePins, isStampOf, commitRefusal, releaseCommit, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, main };
+module.exports = { inspect, expectedFromCommit, runtimePins, isStampOf, commitRefusal, releaseCommit, runtimeFromPins, noKeyTwice, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, MAC_BASES, BASES, CURL, main };

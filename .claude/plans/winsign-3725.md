@@ -7,7 +7,7 @@ by one agent from memory, with commands kept in a working folder (26 releases). 
 a Windows release waits.
 
 ## What
-`node tools/win-manifest-sign.js <version> <manifest sha256> <zip sha256> [--out <folder>]`
+`node tools/win-manifest-sign.js <version> <manifest sha256> <zip sha256> [--out <folder>] [--replaces <sha256>]`
 
 The command's header comment is the specification (six numbered checks); this plan does not repeat it. In one line:
 it signs only a package that is exactly what the app commit's own build script makes, from the clean commit the
@@ -54,23 +54,28 @@ package that is not the reviewed app on main. The operator on the Mac is honest 
 - A Windows release cannot be signed before the Mac release of that version is published with its signature, nor
   without the network (nodejs.org, nuget.org).
 - The lock on the signing log is a folder; a run that is killed leaves it, and the next run refuses and names it.
-- The curl downloads and the key lookup through secrets-map.sh have no unit test; the run on the real 0.8.46 files
-  exercises the two pinned downloads, and the first real signing exercises the rest.
+- A Windows-only version, with no Mac release of that number, cannot be signed: the Mac release is the only record
+  of which commit a version was cut from. The runbook used to describe such builds (a version commit of the
+  Windows PC's own); the last 12 Windows releases all name the Mac's commit. If one is ever needed it is signed by
+  hand, with a second agent reading the commit, and this limit is revisited.
+- The signing log is per Mac. The key is on one Mac today.
+- The checks on the two pinned downloads are tested with a stand-in downloader; curl itself, and the key lookup
+  through secrets-map.sh, are exercised only by a real run (0.8.46 for the downloads).
 
 ## Proof
 - Run on the real 0.8.46 staged files, checked against the real Mac manifest of 0.8.46 and the real node and
   WebView2 downloads, this version printed the same signature the by-hand run made at 12:08 on 12-04 (sha256
   71c639acdfd5..., `cmp` equal): 507 files, none extra, none missing; 499 the commit's own; 4 from the pinned
   downloads; the notes its own; 2 checked against the manifest only.
-- tools.win-manifest-sign-3725.test.js: 127 tests. 87 refusals of `inspect`, each one change to a package that
+- tools.win-manifest-sign-3725.test.js: 134 tests. 91 refusals of `inspect`, each one change to a package that
   passes, with three controls; the command in a scratch repository with its own remote (a pushed branch commit, a
   middle commit of a pull request on main, a tag and a branch named origin/main, a commit that reached main after
   the last fetch, an unreachable remote); nine ways the Mac release's manifest can be wrong; the signing steps
   against a stand-in signer; the log, its lock and the rebuild path; the real signer with a key the app does not
   pin. The package in the tests is written by hand. One test follows this checkout's real build script.
-- 85 mutants of the command; each leaves the file loading and turns one or more tests red. (My first runner
+- 98 mutants of the command; each leaves the file loading and turns one or more tests red. (My first runner
   emptied the file on every mutant, which read as 40 of 40 caught; the runner now counts passes as well.)
-- Four blind reviews so far (3 blockers, 2, 2, 0); every blocker reproduced by the reviewer and fixed.
+- Five blind reviews so far (3 blockers, 2, 2, 0, 0); every blocker reproduced by the reviewer and fixed.
 
 ## Weakest premise
 That the build script keeps the few shapes the command can follow. A `cp` line of another shape is a red test on
