@@ -126,7 +126,8 @@ test('#8669: refusals: a merged PR, no gh, a bad target, a non-member, an uniden
   try {
     r = await post(`/api/project/${projectId}/task/${n}/wake`, { branch: 'octo/hello:main' }, screen);
     assert.equal(r.status, 400);
-    assert.match(r.json.error, /GitHub is not connected on this computer/);
+    assert.match(r.json.error, /through the GitHub tool \(gh\), and gh is not on this computer/);
+    assert.doesNotMatch(r.json.error, /under Connections/);   // kosmos#8669: Connections is never the remedy
   } finally { process.env.AGENT_WORKFORCE_GH_BIN = FAKE_GH; }
   const zed = sendertoken.mint('zed');
   r = await post(`/api/project/${projectId}/task/${n}/wake`, { at: '2h' }, { 'x-kosmos-agent-token': zed.token });

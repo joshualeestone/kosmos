@@ -83,7 +83,10 @@ test('#8669: prepare reads the condition once, so a wake starts from what is tru
   assert.equal((await taskwake.prepare({ pr: 'octo/hello#6' }, { gh })).problem, 'that pull request is already merged');
   assert.equal((await taskwake.prepare({ pr: 'octo/hello#8' }, { gh })).problem, 'that pull request is already closed');
   assert.match((await taskwake.prepare({ pr: 'octo/hello#9' }, { gh })).problem, /GitHub has no pull request #9 in octo\/hello/);
-  assert.match((await taskwake.prepare({ pr: 'octo/hello#5' }, { gh: null })).problem, /GitHub is not connected/);
+  assert.match((await taskwake.prepare({ pr: 'octo/hello#5' }, { gh: null })).problem, /through the GitHub tool \(gh\), and gh is not on this computer.*gh auth login/);
+  // kosmos#8669 (Baron's review): Connections is never the remedy, since a connection made there is not what gh uses.
+  assert.doesNotMatch((await taskwake.prepare({ pr: 'octo/hello#5' }, { gh: null })).problem, /under Connections|Connect it/);
+  assert.equal((await taskwake.prepare({ branch: 'octo/hello:main' }, { gh: null })).problem, (await taskwake.prepare({ pr: 'octo/hello#5' }, { gh: null })).problem, 'a branch wake gets the same sentence');
   assert.deepEqual(await taskwake.prepare({ branch: 'octo/hello:main' }, { gh }), { wake: { kind: 'branch', repo: 'octo/hello', branch: 'main', from: SHA_A } });
   const f = nodePath.join(FILES, 'notes.md');
   fs.writeFileSync(f, 'first');
@@ -126,7 +129,7 @@ test('#8669: the look says met only once the thing happened, and says why it cou
   answers['repos/octo/hello/pulls/5'] = { code: 1, out: 'error connecting to api.github.com' };
   assert.deepEqual(await taskwake.probe(pr, { gh }), { met: false, problem: 'GitHub could not be reached just now' }, 'an unreachable GitHub is never a merge');
   answers['repos/octo/hello/pulls/5'] = { code: 4, out: 'To get started with GitHub CLI, please run:  gh auth login' };
-  assert.deepEqual(await taskwake.probe(pr, { gh }), { met: false, problem: 'GitHub is not signed in on this computer (Connections)' });
+  assert.deepEqual(await taskwake.probe(pr, { gh }), { met: false, problem: 'the GitHub tool (gh) on this computer is not signed in, and Kosmos watches pull requests and branches through it. Sign it in with gh auth login' });
   assert.equal((await taskwake.probe(pr, { gh: null })).met, false);
 
   const br = { kind: 'branch', repo: 'octo/hello', branch: 'main', from: SHA_A };
