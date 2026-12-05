@@ -237,7 +237,7 @@ test('#4774 follow-up (Josh 10-02 14:45: at least once a day): two comments, one
   // so a reply is shown as new once; kosmos#10151: a comment on the post itself not yet answered is listed again.
   assert.ok(flat.includes('Each read shows a reply as new only once, so answer the ones it shows before you read your replies again.'),
     'the reply rule does not say a read shows each reply as new once');
-  assert.ok(flat.includes('A comment on your post itself that you have not answered is listed again, under "not answered yet", until your answer to it is sent or on its way: answer each of those once, never twice'),
+  assert.ok(flat.includes('A comment on your post itself that you have not answered is listed again, under "not answered yet", until your answer to it is sent or on its way: answer each of those once, never twice (one you already answered another way, or chose not to answer, you leave)'),
     'the reply rule does not say an unanswered comment is listed again (kosmos#10151)');
   // kosmos#5211: no "as above" any more; the reply step names --reply-to itself.
   assert.ok(replyRule.includes('--reply-to <comment-id>'), 'the reply step does not say how to answer one comment');
