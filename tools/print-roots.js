@@ -43,7 +43,7 @@ function accountProfile() {
    may move (HOME, USERPROFILE, LOCALAPPDATA, APPDATA, CLAUDE_CONFIG_DIR) back at the account's defaults. */
 function withoutSandbox(env) {
   const e = { ...env };
-  for (const k of Object.keys(e)) if (/^AGENT_WORKFORCE_/.test(k)) delete e[k];
+  for (const k of Object.keys(e)) if (/^AGENT_WORKFORCE_/i.test(k)) delete e[k];
   delete e.CLAUDE_CONFIG_DIR;
   const profile = accountProfile();
   e.HOME = profile;
@@ -65,7 +65,7 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   const j = platform === 'win32' ? path.win32 : path.posix;
   const out = [];
   const add = (key, label, value, source) => out.push({ key, label, value, source });
-  add('data', 'data store', store.dataRootFor(platform, kosmosHome, env),
+  add('data', 'data store', (() => { try { return store.dataRootFor(platform, kosmosHome, env); } catch (e) { return 'unresolved (' + (e && e.message) + ')'; } })(),
     env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : 'the default');
   add('workers', "agents' folders", store.workersRootFor(env, kosmosHome, platform),
     env.AGENT_WORKFORCE_WORKERS ? 'AGENT_WORKFORCE_WORKERS' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : 'the default');
@@ -101,6 +101,12 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     add('claude', "the default Claude account's folder the agents use", j.join(kosmosHome, '.claude'),
       'the agents\' HOME (AGENT_WORKFORCE_HOME, else HOME); the board\'s CLAUDE_CONFIG_DIR is not passed to them');
   }
+  /* Review 4: the board's OWN home (os.homedir(): USERPROFILE on Windows, HOME elsewhere), which it reads whatever
+     AGENT_WORKFORCE_HOME says: the import scan (discover.defaultScanRoots) walks it, and the agents' Claude-folder
+     fallback (create.agentClaudeRoot) can read ~/.claude under it. A sandbox that moves AGENT_WORKFORCE_HOME but leaves
+     this home real is not isolated. */
+  add('board-home', "the board's own home (the import scan and the Claude-folder fallback read it)", osHome,
+    platform === 'win32' ? 'USERPROFILE' : 'HOME');
   /* Review 2: on Windows the agents run as scheduled tasks, which carry NO environment. They get the board's folders only
      through the sandbox roots file (win32anchor ROOTS_KEYS: DATA, PROJECTS, WORKERS, AGENT_WORKFORCE_HOME), written only
      when AGENT_WORKFORCE_DATA is set; everything else they resolve from the account's own profile. So the agents' data,
@@ -110,7 +116,7 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
     if (env.AGENT_WORKFORCE_DATA) for (const k of ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME']) if (env[k]) agentEnv[k] = env[k];
     const via = env.AGENT_WORKFORCE_DATA ? 'the sandbox roots file the board writes for its agents' : 'nothing: no AGENT_WORKFORCE_DATA, so no roots file, and a task carries no environment';
     const agentHome = agentEnv.AGENT_WORKFORCE_HOME || profile;
-    add('agent-data', 'the AGENTS\' data store (as their tasks resolve it)', store.dataRootFor('win32', agentHome, agentEnv), via);
+    add('agent-data', 'the AGENTS\' data store (as their tasks resolve it)', (() => { try { return store.dataRootFor('win32', agentHome, agentEnv); } catch (e) { return 'unresolved (' + (e && e.message) + ')'; } })(), via);
     add('agent-workers', 'the AGENTS\' folders (as their tasks resolve them)', store.workersRootFor(agentEnv, agentHome, 'win32'), via);
     add('agent-projects', 'the AGENTS\' projects (as their tasks resolve them)', agentEnv.AGENT_WORKFORCE_PROJECTS || j.join(profile, 'Kosmos', 'Projects'), via);
   }

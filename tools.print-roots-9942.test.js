@@ -84,7 +84,7 @@ test('kosmos#9942: a sandbox that shares the Claude account says so', () => {
   const e = sandboxEnv(dir);
   delete e.HOME; delete e.USERPROFILE; delete e.AGENT_WORKFORCE_HOME;   // HOME not redirected, as a sandbox that signs in with the person's Claude
   const r = roots.report({ ...base, ...e });
-  assert.deepEqual(r.flagged.map((x) => x.key), ['claude']);
+  assert.deepEqual(r.flagged.map((x) => x.key), ['claude', 'board-home']);   // review 4: its home is not moved either, and the board reads it
 });
 
 test('kosmos#9942 (Windows): the task-file folder moves with AGENT_WORKFORCE_LAUNCH, and the notes name the two Windows traps', { skip: skipUnlessWin }, () => {

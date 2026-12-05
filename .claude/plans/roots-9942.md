@@ -39,3 +39,10 @@ Tests: 9 pass, 1 skipped on Windows (the Mac/Linux arm).
 - NIT (open): no agent-side data/projects rows on Mac/Linux (their verdict follows the claude row's home).
 - Limit: the Mac/Linux arms cannot be simulated on Windows (the real baseline is the account's Windows profile); they are verified only on Mac/Linux CI.
 Tests on this box: 10 pass, 2 skipped (Mac/Linux arms).
+
+## Review round 4 (blind): no false clean on Windows; one Mac/Linux WARNING, fixed
+- WARNING (fixed, reasoned on Mac/Linux, not run there): a sandbox moving AGENT_WORKFORCE_HOME but not HOME still has the board read the real home (discover.defaultScanRoots, create.agentClaudeRoot's fallback). New row: the board's own home, flagged when real.
+- NIT (fixed): a relative AGENT_WORKFORCE_DATA made dataRootFor throw (raw stack); both data rows now print "unresolved (<why>)".
+- NIT (fixed): the AGENT_WORKFORCE_* strip is case-blind (/i).
+- NIT (open): "writes nothing" is checked on the sandbox folder only; the code calls only pure resolvers.
+Not re-reviewed after these fixes, so the record says converged: false.
