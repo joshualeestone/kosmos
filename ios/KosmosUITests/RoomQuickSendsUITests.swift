@@ -97,6 +97,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         let rebuilt = words(app, "went blank and was rebuilt"), loading = words(app, "Loading the conversation"), failed = words(app, "did not load")
         var sawRebuilt = false, sawLoading = false, sawFailed = false, minX = x0, lastY = -1, lastDir = 0, turns = 0, blankLooks = 0, looks = 0
         var gap = -1
+        var keptLeft = false
         let until = Date().addingTimeInterval(14)
         // The watch only reads and prints, and makes no assertion of its own: a row that leaves the lazy list between two
         // reads makes XCTest record a failure by itself, which is not a fault of the room. So expected here, not strict.
@@ -105,8 +106,22 @@ final class RoomQuickSendsUITests: XCTestCase {
             let drawn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Quick ' OR label CONTAINS 'Answer to'")).allElementsBoundByIndex.filter { $0.exists }
             let newest = drawn.max(by: { $0.frame.maxY < $1.frame.maxY })
             let answer = words(app, "Answer to")
-            if answer.exists { minX = min(minX, answer.frame.minX) }
-            if agentPost.exists { minX = min(minX, agentPost.frame.minX) }
+            /* #9983's CI (run 47555199800, 12-05): least x 12 against a start of 62, while the run's screen recording shows every
+               agent bubble at its usual inset and 12 is the avatar's column. The first time an agent's words read left of where
+               they started, keep the screen and what was read (its label and frame, and the list's tree), so the next red says
+               whether a row moved or the reading took another element. */
+            for (el, which) in [(answer, "the first 'Answer to'"), (agentPost, "the opening agent post")] where el.exists {
+                let x = el.frame.minX
+                if x < x0 - 2 && !keptLeft {
+                    keptLeft = true
+                    print("UI-NOTE \(name): \(which) read at \(f(el)), label: \(el.label.prefix(80))")
+                    let seen = XCTAttachment(screenshot: app.screenshot()); seen.name = "\(name) words left: the screen"
+                    seen.lifetime = .keepAlways; add(seen)
+                    let tree = XCTAttachment(string: app.debugDescription); tree.name = "\(name) words left: the tree"
+                    tree.lifetime = .keepAlways; add(tree)
+                }
+                minX = min(minX, x)
+            }
             if rebuilt.exists { sawRebuilt = true }
             if loading.exists { sawLoading = true }
             if failed.exists { sawFailed = true }
