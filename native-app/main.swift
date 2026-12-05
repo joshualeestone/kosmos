@@ -526,6 +526,48 @@ func isOwnBoardPage(_ page: URL?, board: (host: String, port: Int)?) -> Bool {
     return host == board.host.lowercased() && (page.port ?? (scheme == "https" ? 443 : 80)) == board.port
 }
 
+/// kosmos#10049: PURE, for --kosmos-app-mode-selftest. Whether a host names THIS computer, in any spelling a web view
+/// accepts: 127.<anything>, 0.0.0.0, localhost (with a label in front or a dot after), or an IPv6 literal (URL.host
+/// gives one without its brackets, so a colon marks it). An IPv6 literal for somewhere else counts too: the board
+/// window has no use for one, and the rule list below cannot tell them apart either.
+func isThisComputerHost(_ host: String?) -> Bool {
+    guard var h = host?.lowercased(), !h.isEmpty else { return false }
+    if h.hasPrefix("["), h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
+    if h.contains(":") { return true }
+    if h.hasSuffix(".") { h = String(h.dropLast()) }
+    if h == "localhost" || h.hasSuffix(".localhost") || h == "0.0.0.0" { return true }
+    let parts = h.split(separator: ".", omittingEmptySubsequences: false)
+    return parts.count >= 2 && parts[0] == "127" && parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+}
+
+/// kosmos#10049: PURE, for --kosmos-app-mode-selftest. Whether a load is to this computer but NOT to the board this
+/// app loaded (`board`; nil on a connect computer, where no local address is the board's). Such a load is refused in
+/// the board window, as the Windows window refuses it (#8909). A link the person clicks is not a load of the page's:
+/// it opens in their browser (connectLinkDecision).
+func isOtherLocalLoad(_ url: URL?, board: (host: String, port: Int)?) -> Bool {
+    guard let url = url, isThisComputerHost(url.host) else { return false }
+    return !isOwnBoardPage(url, board: board)
+}
+
+/// kosmos#10049: PURE, for --kosmos-app-mode-selftest. The content rules for the board window: every load to this
+/// computer is refused, and then the board's own address is let through, only while the board itself is the page in
+/// the window (so another computer's board shown here gets no way to this computer's). One rule per spelling: the
+/// rule compiler takes no alternation. `board` is let through only when it is a plain loopback address, which is
+/// what the app loads; anything else leaves every local load refused.
+func localLoadRules(board: (host: String, port: Int)?) -> String {
+    var rules = [
+        #"{"trigger":{"url-filter":"^[a-z]+://127\\.[0-9.]+[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://0\\.0\\.0\\.0[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://([^/:]*\\.)?localhost\\.?[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://\\[[0-9a-f:.]*\\][:/]"},"action":{"type":"block"}}"#,
+    ]
+    if let board = board, board.host == "127.0.0.1", (1...65535).contains(board.port) {
+        let own = #"^http://127\\.0\\.0\\.1:"# + String(board.port) + "/"
+        rules.append(#"{"trigger":{"url-filter":""# + own + #"","if-top-url":[""# + own + #""]},"action":{"type":"ignore-previous-rules"}}"#)
+    }
+    return "[" + rules.joined(separator: ",") + "]"
+}
+
 /// #6411: PURE, for --kosmos-app-mode-selftest. Whether the Settings on the page on screen are THIS computer's:
 /// its own board (isOwnBoardPage), or its own Kosmos+ address (`ownPlusHost`, from ownKosmosPlusHost), which is
 /// where another computer's switcher sends a person back to (#6406). Any other computer's address is not.
@@ -2799,7 +2841,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // The board's own origin, the only page allowed to hand over a count (set where the board is chosen).
     // #5167: also the board downloads are saved from (isBoardPage); a change made for the badge changes
     // downloads too. fileprivate so the download selftest can set it.
-    fileprivate var badgeOrigin: (host: String, port: Int)?
+    fileprivate var badgeOrigin: (host: String, port: Int)? { didSet { applyLocalLoadRules() } }
+    /// kosmos#10049: the rules now on the window (localLoadRules), and a count so a slow compile for an older board
+    /// address can never replace a newer one's.
+    private var localLoadRuleList: WKContentRuleList?
+    private var localLoadRulesAsked = 0
+    /// Only --kosmos-app-download-selftest sets this: its stand-in for "a page that is not the board" and for "another
+    /// site" is localhost on the board's own port, which kosmos#10049 refuses to load at all. That selftest measures
+    /// downloads, so it runs with local loads allowed; --kosmos-app-localload-selftest measures the refusal.
+    static var localLoadsAllowedForSelftest = false
+    /// Only the local-load selftest reads this: how many times the rules were put on the window.
+    fileprivate var localLoadRulesApplied = 0
+
+    /// kosmos#10049: puts localLoadRules for the board as it is NOW on the window, in place of the last ones. Rules
+    /// added to a page already showing apply to what it loads next (measured), so nothing waits for the compile. If the
+    /// rules do not compile, the last ones are taken off and the window works as before this card, with a log line:
+    /// rules for an old address would refuse the new board its own page.
+    fileprivate func applyLocalLoadRules() {
+        guard let webView = webView, !AppDelegate.localLoadsAllowedForSelftest else { return }
+        localLoadRulesAsked += 1
+        let asked = localLoadRulesAsked
+        let board = badgeOrigin
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kosmos-local-loads", encodedContentRuleList: localLoadRules(board: board)) { [weak self, weak webView] list, error in
+            guard let self, let webView, asked == self.localLoadRulesAsked else { return }
+            let controller = webView.configuration.userContentController
+            if let old = self.localLoadRuleList { controller.remove(old) }
+            self.localLoadRuleList = list
+            if let list {
+                controller.add(list)
+                self.localLoadRulesApplied += 1
+                logLine("#10049: local-load rules on the window, board port \(board.map { String($0.port) } ?? "none")")
+            } else {
+                logLine("#10049: the local-load rules did not compile, so none are on the window: \(error.map { String(describing: $0) } ?? "no error given")")
+            }
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // kosmos#9827: a click on Kosmos's own notification comes back here (a bare binary has no notification center).
@@ -3167,6 +3243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.isReleasedWhenClosed = false // we hide, never dealloc, on close
 
         webView = AppDelegate.makeWebView(frame: contentRect, delegate: self, isMainWindow: true)
+        applyLocalLoadRules()   // kosmos#10049: from the first page on; badgeOrigin's didSet keeps them current
         window.contentView = webView
 
         window.makeKeyAndOrderFront(nil)
@@ -4374,6 +4451,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     ? "That file is not from this board, so it was not saved."
                     : "This page is not a board Kosmos saves files from, so the file was not saved.", refusal: true)
             }
+            decisionHandler(.cancel)
+            return
+        }
+        // kosmos#10049: a frame inside the page is not taken to another port on this computer (the rules on the window
+        // refuse it too; this says so in the log, and holds if the rules could not be compiled).
+        if !AppDelegate.localLoadsAllowedForSelftest, let frame = navigationAction.targetFrame, !frame.isMainFrame,
+           isOtherLocalLoad(navigationAction.request.url, board: badgeOrigin) {
+            logLine("#10049: refused a frame's load to another port on this computer")
             decisionHandler(.cancel)
             return
         }
@@ -7729,6 +7814,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
        (refusedWaitSeconds each, kosmos#8879) count toward it too: a run where nothing saved and they all ran out
        measured 213s on Agent1s, 11-21. */
     let dl = FileManager.default.temporaryDirectory.appendingPathComponent("kosmos-download-selftest-\(getpid())")
+    AppDelegate.localLoadsAllowedForSelftest = true   // kosmos#10049: this run's "other site" is localhost on the same port
     AppDelegate.keptStoreForSelftest = [:]   // kosmos#8121: the kept list in memory for this run, never on disk
     AppDelegate.accountListForSelftest = { _, done in done(.onAccount) }   // kosmos#8121: every computer on the account unless a row says not
     DispatchQueue.main.asyncAfter(deadline: .now() + 300) {
@@ -10018,7 +10104,41 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         }
     }
     while certRows < 1 { pin("missing", "present", "the test certificate could not be read"); certRows += 1 }
-    let expected = 329   // kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
+    // kosmos#10049: which hosts are this computer, which loads are to another port on it, and the rules for the window.
+    for (host, want, why) in [
+        ("127.0.0.1", true, "127.0.0.1 is this computer"), ("127.1", true, "so is the short spelling"),
+        ("127.0.0.2", true, "and any other 127 address"), ("localhost", true, "localhost"),
+        ("LOCALHOST.", true, "localhost in capitals with a dot after"), ("x.localhost", true, "a label in front of localhost"),
+        ("::1", true, "an IPv6 literal, as URL.host gives it"), ("0.0.0.0", true, "0.0.0.0"),
+        ("amy.kosmosplus.com", false, "CONTROL: a Kosmos+ computer is not this computer"),
+        ("127.example.com", false, "CONTROL: a name that only starts with 127"),
+        ("notlocalhost", false, "CONTROL: a name that only ends with localhost"),
+        ("128.0.0.1", false, "CONTROL: another address"), ("1270.0.0.1", false, "CONTROL: 1270 is not 127"),
+        ("", false, "CONTROL: no host"),
+    ] as [(String, Bool, String)] {
+        pin(String(isThisComputerHost(host)), String(want), "this computer's host: " + why)
+    }
+    let ownBoard = (host: "127.0.0.1", port: 16180)
+    for (address, board, want, why) in [
+        ("http://127.0.0.1:16181/x", true, true, "another port on this computer is refused"),
+        ("ws://127.0.0.1:16181/x", true, true, "whatever the scheme"),
+        ("http://localhost:16180/x", true, true, "the board's port under another spelling is not the board's address"),
+        ("http://127.0.0.1:16180/x", true, false, "CONTROL: the board's own address is not refused"),
+        ("https://amy.kosmosplus.com/x", true, false, "CONTROL: another computer is not a local load"),
+        ("http://127.0.0.1:16180/x", false, true, "with no board of its own (a connect computer) every local load is refused"),
+    ] as [(String, Bool, Bool, String)] {
+        pin(String(isOtherLocalLoad(URL(string: address), board: board ? ownBoard : nil)), String(want), "local load: " + why)
+    }
+    func ruleCount(_ json: String) -> String {
+        guard let rules = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] else { return "not JSON" }
+        let through = rules.filter { (($0["action"] as? [String: Any])?["type"] as? String) == "ignore-previous-rules" }.count
+        return "\(rules.count) rules, \(through) let through"
+    }
+    pin(ruleCount(localLoadRules(board: ownBoard)), "5 rules, 1 let through", "window rules: the board's own address is let through")
+    pin(String(localLoadRules(board: ownBoard).contains(#"127\\.0\\.0\\.1:16180/"#)), "true", "window rules: and it is this board's port that is named")
+    pin(ruleCount(localLoadRules(board: nil)), "4 rules, 0 let through", "window rules: with no board nothing local is let through")
+    pin(ruleCount(localLoadRules(board: (host: "localhost", port: 16180))), "4 rules, 0 let through", "window rules: a board address that is not plain 127.0.0.1 is not let through")
+    let expected = 353   // kosmos#10049: +24 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
     if ran != expected {
         print("\nmode-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)
