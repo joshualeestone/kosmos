@@ -118,6 +118,8 @@ Mac. The plan's device list below is what still needs a phone.
   above the keyboard and the header on screen; on 15+ imePadding does it. Both paths need a look.
 - An earlier-page cursor that no longer names a row (an archive move, deferred above) answers 400: Try again keeps
   failing until a newest read replaces the rows. Named with the archive-move deferral, not fixed here.
+- adjustResize and consumeWindowInsets(innerPadding) apply to every tab, not only Projects: check the board page's own
+  fields (sign-in, search) and the Agents screens with the keyboard up (no Agents screen uses imePadding today).
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
 - The Projects list with no Agents-tab visit first: the Mac comes from the board page's own settled address

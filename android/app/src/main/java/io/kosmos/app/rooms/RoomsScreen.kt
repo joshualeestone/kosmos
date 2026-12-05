@@ -268,11 +268,14 @@ fun RoomScreen(
     var tooLong by remember(project.id) { mutableStateOf(false) }
     // The field's own text, so typing never waits a frame for the poller (a field fed back through a flow drops keys
     // and breaks the keyboard's composing). The poller keeps a copy for a tab switch. Words it gives back after a post
-    // that did not go arrive once, as [returned], and come in here when the field is empty.
+    // that did not go arrive as [returned], and wait there until the field is empty (the iPhone's takeReturned): words
+    // typed meanwhile are never overwritten, and the ones that did not go are never dropped.
     var text by remember(project.id) { mutableStateOf(draft) }
-    LaunchedEffect(returned) {
-        if (returned != null) {
-            if (text.isEmpty()) text = returned
+    val fieldEmpty = text.isBlank()
+    LaunchedEffect(returned, fieldEmpty) {
+        if (returned != null && fieldEmpty) {
+            text = returned
+            onDraft(returned)
             onReturnedTaken()
         }
     }

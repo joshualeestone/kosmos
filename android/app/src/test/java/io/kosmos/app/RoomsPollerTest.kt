@@ -100,6 +100,19 @@ class RoomsPollerTest {
         assertFalse("signed in again: the list is back and the hand-back over", Rooms.listAfterRead(signedIn, mac, projects("a"), 0L).handBack)
     }
 
+    @Test fun wordsThatDidNotGoWaitForAnEmptyBoxRatherThanBeingDropped() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val job = launch { p.submit(mac, "website", "the refused words") }
+        withTimeout(5_000) { while (p.boxes.value["website"]?.sending != true) yield() }
+        p.setDraft("website", "typed meanwhile")
+        gate.complete(reply(mapOf("error" to "it is quiet hours"), 403))
+        job.join()
+        assertEquals("what was typed meanwhile is never overwritten", "typed meanwhile", p.drafts.value["website"])
+        assertEquals("and the words that did not go wait to be handed back", "the refused words", p.returned.value["website"])
+    }
+
     @Test fun aPostAnsweredAfterTheComputerChangedLeavesTheNewOneAlone() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
         val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })

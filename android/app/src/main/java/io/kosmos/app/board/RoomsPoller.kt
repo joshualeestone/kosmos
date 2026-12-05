@@ -87,6 +87,7 @@ class RoomsPoller(
     val boardOver: StateFlow<Boolean> = _boardOver
 
     private var names: Map<String, String> = emptyMap()
+    /** Numbers every newest-page read, across rooms; never reset, as each new RoomState starts at landed 0. */
     private var reads = 0
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
@@ -170,7 +171,8 @@ class RoomsPoller(
                 lastSeen = next.rows?.lastOrNull()?.id
                 // Beside the loop, never awaited by it: the app's send is a blocking connection a timeout cannot cut
                 // short, and its answer changes nothing shown (a miss is put right by the next newest post, or the
-                // next visit). One at a time.
+                // next visit). One at a time. A cancelled loop's scope still waits for it to return before it ends,
+                // which holds up nothing: the next loop is its own coroutine, and this one reads no more.
                 seenJob = launch { guarded { Rooms.seenRequest(mac, project, cookie(mac))?.let { request -> send(request) } } }
             }
             waitOrWake()
@@ -273,9 +275,9 @@ class RoomsPoller(
         if (result == Rooms.PostResult.Unsure) wake()   // read now: it may be in the room already
     }
 
+    /** Words that did not go: into the draft if it is empty, and waiting as [returned] until the box is (never dropped). */
     private fun giveBack(project: String, words: String) {
-        if (!_drafts.value[project].isNullOrEmpty()) return   // typed meanwhile: never overwritten
-        _drafts.value = _drafts.value + (project to words)
+        if (_drafts.value[project].isNullOrBlank()) _drafts.value = _drafts.value + (project to words)   // typed meanwhile: kept
         _returned.value = _returned.value + (project to words)
     }
 
