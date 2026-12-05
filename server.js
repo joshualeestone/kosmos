@@ -15411,7 +15411,7 @@ const server = http.createServer(async (req, res) => {
           : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
         // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
         const aside = asideable(error);
-        sendJson(res, 200, { offer, key, ...(error ? { error } : {}), ...(aside ? { aside: true } : {}) });
+        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper) } : {}), ...(aside ? { aside: true } : {}) });   // slice 3: no promise without kosmos-se
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -15431,7 +15431,7 @@ const server = http.createServer(async (req, res) => {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
             // page reads again.
             if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-            sendJson(res, 200, { ok: true, because: ak.SAY.aside });
+            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, !!require('./engine/enrolsign').helperPath()) });
           }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;

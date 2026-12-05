@@ -335,3 +335,19 @@ test('#7892 slice 2 review 3: a set-aside whose first move fails leaves no empty
   assert.deepEqual(fs.readdirSync(path.join(dataRoot, ak.ASIDE_DIR)), [], 'an empty stamped folder was left');
   assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key.json')), true);
 });
+
+test('#7892 slice 3: with no kosmos-se, the stuck lines and the set-aside line promise no new key (CONTROL: with one, unchanged)', () => {
+  const S = ak.SAY;
+  const pairs = [[S.otherOrg, S.otherOrgNoMake], [S.unreadable, S.unreadableNoMake], [S.keyGone, S.keyGoneNoMake], [S.aside, S.asideNoMake]];
+  for (const [plain, noMake] of pairs) {
+    assert.equal(ak.withoutMake(plain, true), plain, 'a build that can make a key keeps the line: ' + plain);
+    assert.equal(ak.withoutMake(plain, false), noMake, 'no helper: ' + plain);
+    assert.doesNotMatch(noMake, /you can make|to make a new one/i, noMake);
+    assert.match(plain, /you can make|to make a new one/i, 'premise: the plain line makes the promise: ' + plain);
+    assert.match(noMake, /cannot make a new one until it is updated/, noMake);
+  }
+  // Any other line passes through either way (CONTROL: the promise above is the only thing taken out).
+  for (const other of [S.busy, S.already, S.signIn, S.asideFailed, 'anything']) {
+    assert.equal(ak.withoutMake(other, false), other);
+  }
+});

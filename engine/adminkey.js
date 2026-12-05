@@ -52,7 +52,20 @@ const SAY = {
   // Slice 2: setAside() moves, never deletes, so a failure leaves whatever did not move where it was.
   asideFailed: 'The admin key could not be set aside. Nothing was deleted. Try again.',
   aside: 'The admin key is set aside. You can make a new one.',
+  // Slice 3 (round 8 of slice 2): a build with no kosmos-se cannot make a key, so its lines promise no new one.
+  asideNoMake: 'The admin key is set aside. This Kosmos cannot make a new one until it is updated.',
+  otherOrgNoMake: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make a new one until it is updated.',
+  unreadableNoMake: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make a new one until it is updated.',
+  keyGoneNoMake: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. This Kosmos cannot make a new one until it is updated.',
 };
+
+/* Slice 3: the same stuck-state line, said without the promise of a new key when this build cannot make one. Only the
+   screen's copy changes: server.js still decides what is stuck (and what may be set aside) from the plain SAY line. */
+function withoutMake(line, canMake) {
+  if (canMake) return line;
+  return line === SAY.otherOrg ? SAY.otherOrgNoMake : line === SAY.unreadable ? SAY.unreadableNoMake
+    : line === SAY.keyGone ? SAY.keyGoneNoMake : line === SAY.aside ? SAY.asideNoMake : line;
+}
 
 function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
 function recordFile(dataRoot) { return path.join(root(dataRoot), RECORD); }
@@ -196,4 +209,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent };
+module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent, withoutMake };
