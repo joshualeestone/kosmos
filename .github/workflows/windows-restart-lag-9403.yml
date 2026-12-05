@@ -23,6 +23,12 @@ on:
       - engine/win32codexlive.js
       - engine/status.js
       - engine/runners.js
+      - engine/win32streamstate.js
+      - engine/disruption.js
+      - engine/live-execution.js
+      - engine/launchidentity.js
+      - engine/win32orphan.js
+      - test-support/fleet.js
       - tools/windows/restart-lag-9403.js
       - tools/windows/stub-claude-agents-9403.cs
       - .github/workflows/windows-restart-lag-9403.yml
