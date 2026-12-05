@@ -128,10 +128,18 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)   // the whole window lands a second after the small first page
         try KeyboardSlideUITests.keyboardUp(app, box, newest, shot: "varied-grow-keyboard-up", test: self)
         let h0 = box.frame.height
+        // kosmos#7817 (Josh 11-02: "every time the box wraps to a new line the conversation behind it jumps"): the newest
+        // message's bottom keeps one distance above the box as the box grows, read after every piece typed. The card's own
+        // ask; the reading before only asked that the newest was somewhere on screen once the box had grown.
+        let gap0 = box.frame.minY - newest.frame.maxY
+        var gaps: [Int] = [Int(gap0)]
         for _ in 0..<4 {
             box.typeText("the catalogue pages need the new photos before Monday and the captions checked again ")
             Thread.sleep(forTimeInterval: 0.8)
+            gaps.append(Int(box.frame.minY - newest.frame.maxY))
         }
+        print("7817-gaps \(gaps), box \(Int(h0)) to \(Int(box.frame.height)) tall")
+        for g in gaps { XCTAssertEqual(CGFloat(g), gap0, accuracy: 2, "the newest message moved against the box as it grew: gaps \(gaps)") }
         XCTAssertGreaterThan(box.frame.height, h0 + 40, "the message box did not grow by at least two lines")
         Thread.sleep(forTimeInterval: 1.5)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "varied-grow-after"; shot.lifetime = .keepAlways; add(shot)
@@ -149,8 +157,15 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         let after = XCTAttachment(screenshot: app.screenshot()); after.name = "varied-grow-sent"; after.lifetime = .keepAlways; add(after)
         let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "captions checked again")).firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "the sent message is not drawn after sending (the blank list)")
-        let g = sent.frame
-        XCTAssertTrue(g.maxY <= box.frame.minY + 2 && g.minY >= app.navigationBars.firstMatch.frame.maxY - 1,
-                      "the sent message is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), box top \(Int(box.frame.minY))")
+        // kosmos#7817, 12-04 on iOS 26.5 (17e): the sent message is the four pieces typed, 12 lines, taller than the room
+        // between the bar and the box once "Dana is working" sits under it, so its top is under the bar by design (the
+        // screenshot shows the chat at its newest). Asked instead: its bottom on screen just above the box, with no more
+        // than the working row and the time between them; and the whole message only when it fits.
+        let g = sent.frame, top = app.navigationBars.firstMatch.frame.maxY, boxTop = box.frame.minY
+        XCTAssertTrue(g.maxY <= boxTop + 2 && g.maxY >= top + 40 && boxTop - g.maxY <= 120,
+                      "the sent message's end is not on screen just above the box: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top)), box top \(Int(boxTop))")
+        if g.height <= boxTop - top - 120 {
+            XCTAssertTrue(g.minY >= top - 1, "the sent message fits but its top is under the bar: message \(Int(g.minY))-\(Int(g.maxY)), bar \(Int(top))")
+        }
     }
 }
