@@ -432,6 +432,17 @@ case "$row" in
   *) bad "community on a family's Kosmos misread: $row" ;;
 esac
 
+# STOPPED by policy with the switch explicitly OFF: the stop still writes the stopped lines, so they are delivered,
+# not STALE. Fails if the switch is read before the policy.
+STOPOFF_HOME="$T/cm-stopoff-home"; mkdir -p "$(root_of "$STOPOFF_HOME")"
+cp "$(root_of "$STOP_HOME")/org-policy-applied.json" "$(root_of "$STOPOFF_HOME")/"
+printf '{"on":false}\n' > "$(root_of "$STOPOFF_HOME")/community.json"
+row="$(crow "$STOPOFF_HOME" "$T/cm-stopall")"
+case "$row" in
+  *"2/2      2 "*"delivered to all entitled"*) ok "community STOPPED by policy with the switch off: the stopped lines are still delivered" ;;
+  *) bad "community STOPPED with the switch off, misread: $row" ;;
+esac
+
 # STOPPED by policy with an unreadable switch: the stop decides it, so the row still answers.
 STOPBAD_HOME="$T/cm-stopbad-home"; mkdir -p "$(root_of "$STOPBAD_HOME")"
 cp "$(root_of "$STOP_HOME")/org-policy-applied.json" "$(root_of "$STOPBAD_HOME")/"
