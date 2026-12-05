@@ -223,8 +223,9 @@ if [ "$uikit" = 1 ]; then
   classes="$classes TenSendsUITests:1"
   # kosmos#9644 slice 1: RoomListUITests (3), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
-  #   This arm only: it skips itself on the lazy list.
-  classes="$classes RoomListUITests:3"
+  #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
+  #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset.
+  classes="$classes RoomListUITests:4"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are
