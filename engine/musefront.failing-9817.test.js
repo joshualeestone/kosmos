@@ -178,7 +178,9 @@ test('kosmos#9817: the refusal is kept for its session only, read back bounded, 
   const other = '99999999-2222-4333-8444-555555555555';
   assert.equal(front.readRefused(dir, SID), null, 'CONTROL: nothing kept yet');
   assert.equal(front.keepRefused(dir, SID, SEALED + '\n\x1b[31msecond line'), true);
-  assert.equal(fs.statSync(front.refusedFile(dir)).mode & 0o777, 0o600);
+  // kosmos#9941: Windows has no Unix mode bits (a file reads 0o666 or 0o444 there whatever was asked for), so the
+  // owner-only mode is asserted where it exists.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(front.refusedFile(dir)).mode & 0o777, 0o600);
   const got = front.readRefused(dir, SID);
   assert.equal(got, SEALED, 'Kosmos\'s sentence with Meta\'s words, and nothing else that was in the file');
   // Review 1: the agent can write this file. Whatever it holds, only Meta's sentence and request id are ever quoted.
@@ -195,7 +197,9 @@ test('kosmos#9817: the refusal is kept for its session only, read back bounded, 
   // A `.kosmos` that is a link is never written through.
   const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-link-'));
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-target-'));
-  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  // kosmos#9941: a junction on Windows (a folder symlink there needs admin rights or Developer Mode; a junction does not,
+  // and lstat reads it as a link too, which is what is refused). Elsewhere a plain folder link, as before.
+  fs.symlinkSync(target, path.join(linked, '.kosmos'), process.platform === 'win32' ? 'junction' : undefined);
   assert.equal(front.keepRefused(linked, SID, SEALED), false);
   assert.deepEqual(fs.readdirSync(target), []);
 });
@@ -224,7 +228,9 @@ test('kosmos#9817: setSessionAside renames the saved conversation, never deletes
   const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-link-'));
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-target-'));
   fs.writeFileSync(path.join(target, 'muse-session'), first + '\n');
-  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  // kosmos#9941: a junction on Windows (a folder symlink there needs admin rights or Developer Mode; a junction does not,
+  // and lstat reads it as a link too, which is what is refused). Elsewhere a plain folder link, as before.
+  fs.symlinkSync(target, path.join(linked, '.kosmos'), process.platform === 'win32' ? 'junction' : undefined);
   assert.equal(front.setSessionAside(linked, at).ok, false);
   assert.deepEqual(fs.readdirSync(target), ['muse-session'], 'nothing behind the link moved');
   const odd = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-odd-'));
