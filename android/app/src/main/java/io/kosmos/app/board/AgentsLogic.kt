@@ -696,6 +696,21 @@ object Agents {
     }
 
     /**
+     * A tapped notification's page is on screen (kosmos#8046 native push, merged from android-shell-8046). On the Agents
+     * tab, where the list would cover the WebView, it opens as a board page over the tab, as a tapped row's chat does
+     * (openChat): Close goes back to the list, and the loop does not read under it, so the list never covers it. On
+     * another tab the WebView is in view already, so nothing changes. Used for the page the app opens on ([pushOpened])
+     * and for a later tap ([pushTapped]).
+     */
+    fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
+        if (agentsTab) state.copy(boardOver = true, handBack = false) else state
+
+    /** A notification tapped while the app is open: its page loaded into the WebView, in view ([pushOpened]), with the
+     *  loader and without any earlier failure. */
+    fun pushTapped(state: TabState, url: String, agentsTab: Boolean): Step =
+        Step(loadStarted(pushOpened(state, agentsTab)), Effect.LoadBoard(url))
+
+    /**
      * Close (the row over the board page, a tab press, or Back), landing on the Agents tab or not ([agentsTab]): the tab
      * underneath again. Where the list then covers the board page, the closed page's loader and error go with it; where
      * the board page stays in view (no list yet, or another tab), they stay, so a failed page keeps its error and Retry.

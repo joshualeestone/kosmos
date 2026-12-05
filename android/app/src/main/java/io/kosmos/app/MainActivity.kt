@@ -22,10 +22,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsHost
 import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
+import io.kosmos.app.push.FirebasePush
+import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -55,15 +60,64 @@ import io.kosmos.app.sweep.SweepDots
  * document-start hand-over beat the page's restore()) is device-verified through the signed debug APK handed to Josh.
  */
 class MainActivity : ComponentActivity() {
+    // kosmos#8046 native push: the latest tapped notification. A tap is an event, so each carries its own number and a
+    // second tap on the same page still loads it.
+    private var pushTap by mutableStateOf<PushTap?>(null)
+    private var taps = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            tap(intent)
+        } else {
+            // Recreated (rotation, theme change, restore after the process was killed): the tap was applied when it
+            // came, so it is neither read again from the intent nor restored. Restoring it reopened its page over the
+            // Agents list on every rotation, long after the person had closed it; the board's own state (and any page
+            // it was on) is not kept across a recreation either, so the app opens as a launch does. Only the count is
+            // kept, so the next tap still gets a new number.
+            taps = savedInstanceState.getInt(KEY_TAPS)
+        }
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    BoardApp()
+                    BoardApp(pushTap)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tap(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAPS, taps)
+    }
+
+    private fun tap(intent: android.content.Intent?) {
+        PushNotices.openUrl(this, intent, getString(R.string.hostName))?.let { pushTap = PushTap(it, ++taps) }
+    }
+
+    private companion object {
+        const val KEY_TAPS = "io.kosmos.app.push.TAPS"
+    }
+}
+
+/** A tapped notification's checked page, and which tap it was. */
+data class PushTap(val url: String, val seq: Int) {
+    /** Whether this tap still has to be loaded into a board that opened on [firstSeq]'s page (null: the launcher's). */
+    fun loadsOver(firstSeq: Int?): Boolean = seq != firstSeq
+
+    companion object {
+        /**
+         * The tap the board may open: none while signed out, and none that came while signed out (through
+         * [signedOutThrough]), since it may be a notice for an account this phone has since left.
+         */
+        fun forBoard(tap: PushTap?, signedIn: Boolean, signedOutThrough: Int): PushTap? =
+            if (!signedIn) null else tap?.takeIf { it.seq > signedOutThrough }
     }
 }
 
@@ -73,12 +127,14 @@ class MainActivity : ComponentActivity() {
  * page (the board host with no session), as before.
  */
 @Composable
-fun BoardApp() {
+fun BoardApp(pushTap: PushTap? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
+    var signedOutThrough by rememberSaveable { mutableStateOf(0) } // kept across recreation, as the tap itself is
+    if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {
         NativeSignInScreen(
@@ -90,16 +146,24 @@ fun BoardApp() {
             onWeb = { skipNative = true },
         )
     } else {
-        BoardHost(session = token)
+        // kosmos#8046 native push: register when the board is shown with a session (sign-in and each launch; a
+        // recreation in the same process with the same session sends nothing, FirebasePush.start). The notification
+        // ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
+        LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
+        BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough))
     }
 }
 
 @Composable
-private fun BoardHost(session: String?) {
+private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val coordinatorHost = remember { context.getString(R.string.hostName) }
-    val boardUrl = remember { context.getString(R.string.launchUrl) }
+    // A tapped notification opens its board page; otherwise the launcher's page (kosmos#8046 native push).
+    val boardUrl = remember {
+        pushTap?.url ?: context.getString(R.string.launchUrl)
+    }
+    val firstTap = remember { pushTap?.seq }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
@@ -117,6 +181,17 @@ private fun BoardHost(session: String?) {
         when (effect) {
             is Agents.Effect.LoadBoard -> webView?.loadUrl(effect.url)
         }
+    }
+
+    // kosmos#8046 native push: the app opened on a tapped notification's page shows it, never the list over it
+    // (Agents.pushOpened).
+    LaunchedEffect(Unit) { if (firstTap != null) poller.pushOpened(agentsTab) }
+
+    // A notification tapped while the app is already open: load its page in the same WebView, in view and without the
+    // error pane of an earlier page (Agents.pushTapped).
+    LaunchedEffect(pushTap) {
+        val t = pushTap ?: return@LaunchedEffect
+        if (t.loadsOver(firstTap)) poller.pushTapped(t.url, agentsTab)?.let { applyEffect(it) }
     }
 
     Scaffold(

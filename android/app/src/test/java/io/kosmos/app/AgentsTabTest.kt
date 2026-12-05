@@ -319,4 +319,41 @@ class AgentsTabTest {
         val graced = Agents.afterRead(s, mac, unauthorized, 1).state
         assertEquals(Effect.LoadBoard(mac), Agents.afterRead(graced, mac, unauthorized, 1 + Agents.unauthorizedGraceMs).effect)
     }
+
+    // Merge with android-shell-8046 (native push): a tapped notification's page is never left under the list.
+    @Test fun aTappedNotificationIsShownOverTheListLikeAChat() {
+        val page = "https://studio.kosmosplus.com/?tab=detail&agent=eli"
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.loadFailed(Agents.afterRead(s, mac, list("dana"), 1).state, ShellLoad.LoadFailure.MAC_UNREACHABLE)
+        assertTrue("the list covers the WebView", Agents.listShown(true, s))
+        val tapped = Agents.pushTapped(s, page, agentsTab = true)
+        assertEquals(Effect.LoadBoard(page), tapped.effect)
+        assertFalse("the tapped page is in view", Agents.listShown(true, tapped.state))
+        assertTrue("as a board page over the tab, as a chat opens", tapped.state.boardOver && !tapped.state.handBack)
+        assertEquals("the same state a tapped row's chat gives", Agents.openChat(s, "eli", host).state, tapped.state)
+        assertTrue(tapped.state.load.loading && tapped.state.load.failure == null)
+        assertFalse("the list does not come back over it", Agents.polls(true, tapped.state, foreground = true))
+        assertTrue("Close goes back to the list", Agents.listShown(true, Agents.closeBoard(tapped.state, agentsTab = true)))
+        // Over the hand-back: the tapped page is the person's own, so a list read does not take it down.
+        val handed = Agents.afterRead(Agents.afterRead(s, mac, list("dana"), 2).state, mac, gatePage, 3).state
+        assertTrue("the setup is a hand-back", handed.boardOver && handed.handBack)
+        val overHandBack = Agents.pushTapped(handed, page, agentsTab = true).state
+        assertFalse(overHandBack.handBack)
+        assertTrue(Agents.afterRead(overHandBack, mac, list("dana"), 4).state.boardOver)
+        // CONTROL: on another tab the WebView is in view already; nothing is opened over the tabs.
+        val elsewhere = Agents.pushTapped(s, page, agentsTab = false)
+        assertEquals(Effect.LoadBoard(page), elsewhere.effect)
+        assertFalse(elsewhere.state.boardOver)
+        assertNull("the earlier failure is cleared", elsewhere.state.load.failure)
+    }
+
+    @Test fun anAppOpenedOnATappedNotificationShowsItsPage() {
+        val opened = Agents.pushOpened(Agents.pageSettled(TabState(), mac, false, host), agentsTab = true)
+        assertTrue(opened.boardOver)
+        assertFalse("no reading under it, so no list comes up over it", Agents.polls(true, opened, foreground = true))
+        val read = Agents.afterRead(Agents.startRun(opened, 100_000), mac, list("dana"), 1).state
+        assertFalse(Agents.listShown(true, read))
+        val base = Agents.pageSettled(TabState(), mac, false, host)
+        assertSame("CONTROL: on another tab nothing changes", base, Agents.pushOpened(base, agentsTab = false))
+    }
 }
