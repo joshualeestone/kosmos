@@ -3,7 +3,7 @@
 Finished looks like: the Settings tab opens with a native "Text size" panel above the board's page (control row,
 preview, "Reset to default" when not 100%, footer). Each step changes the native text and the board's pages at once,
 by the same factor, and the choice survives quitting the app. The preview and a real message are the same size at every
-step, by construction.
+step, by construction (a direct message, 13 on 18; a project room's message is 15 on 24).
 
 Decision with what was rejected: the card, comment 7432007134 (2026-12-05).
 
@@ -37,5 +37,8 @@ crowds, the fallback is one "Text size" row that opens the same panel.
 - Mac-hosted board pages (another origin) do not get the size, as markScript does not mark them.
 - The two A glyphs are drawn as text ("A-" and "A+"), not Material's TextDecrease/TextIncrease: those are in
   material-icons-extended, a large library the app does not carry.
-- Android 14's non-linear font scaling: our factor is linear for both native and web text, so at a large phone scale
-  both follow the same linear rule (consistent with each other, larger than the system's own curve for big text).
+- Android 14's non-linear font scaling: Compose's own Density routes sp through it (review 1 found this), so the root
+  uses LinearDensity, where 1 sp is exactly the factor in dp, like the board's rem. Native and web text then follow one
+  linear rule: consistent with each other, and larger than the system's own curve for big text at a large phone scale.
+- The glyphs are A- at 16 dp and A+ at 22 dp, fixed (Mona's icons are a small and a large A inside one 20 pt box).
+- A ?sec=text address still opens the board's own Text Size (the Mac's setting); only the ways into it are hidden.
