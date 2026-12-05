@@ -32,6 +32,7 @@ package io.kosmos.app.shell
 object FileChooserLogic {
 
     /** The photo picker's kinds, mirroring ActivityResultContracts.PickVisualMedia's VisualMediaType. */
+    /** The photo picker's kinds. Images and videos together are a whole-kind choice: exact types of each are not kept. */
     enum class Media { IMAGES, VIDEOS, IMAGES_AND_VIDEOS }
 
     sealed class Picker {

@@ -60,7 +60,10 @@ instructions import, the org chart.
 - The document picker asks only for openable files (CATEGORY_OPENABLE), which androidx's OpenDocument does not add (read
   from its 1.9.2 bytecode), so a virtual file such as a Google Doc in Drive is not offered to the page as a file it
   cannot read; Chromium's own chooser does the same. Pinned by the Robolectric OpenableDocumentTest, with the stock
-  contract as its control (iter 7).
+  contract as its control (iter 7). The photo pickers get it too: on API 24 to 29 without a photo picker androidx falls
+  back to the same plain ACTION_OPEN_DOCUMENT (read from its bytecode). One function adds the category to that intent
+  only; the fallback branch itself is not driven in a test, since only SDK 35 and 36 Robolectric jars are on this Mac
+  (iter 8).
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView

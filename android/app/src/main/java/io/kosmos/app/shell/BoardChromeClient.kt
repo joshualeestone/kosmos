@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 
+private const val TAG = "KosmosAttach"
+
 /**
  * kosmos#8046 slice 3 (attach): the thin wiring that makes a board `<input type=file>` work inside the app. Without a
  * WebChromeClient overriding onShowFileChooser the WebView does nothing on such a tap (attach in a chat, a picture).
@@ -40,8 +42,8 @@ import androidx.compose.runtime.rememberUpdatedState
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
     val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>>() }
-    val one = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
-    val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    val one = rememberLauncherForActivityResult(OpenablePhoto()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
+    val several = rememberLauncherForActivityResult(OpenablePhotos()) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     val doc = rememberLauncherForActivityResult(OpenableDocument()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
@@ -76,49 +78,32 @@ fun rememberBoardChromeClient(): WebChromeClient {
     }
 }
 
-private const val TAG = "KosmosAttach"
 
 /**
- * The document picker for files that can actually be read. androidx's OpenDocument adds no CATEGORY_OPENABLE (its
- * bytecode in activity 1.9.2 sets only the action, the type list and every-file), so the picker would also list virtual
- * files, such as a Google Doc in Drive, which no app can open as bytes: the page would get a file it cannot read.
- * Chromium's own chooser adds the category for the same reason (iter 7; pinned by OpenableDocumentTest).
+ * The document pickers ask only for files that can actually be read. androidx adds no CATEGORY_OPENABLE (read from
+ * activity 1.9.2's bytecode), so the picker would also list virtual files, such as a Google Doc in Drive, which no app
+ * can open as bytes: the page would get a file it cannot read. Chromium's own chooser adds the category for the same
+ * reason (iter 7). The photo pickers need it too: where no photo picker exists (API 24 to 29 without the Play
+ * photo-picker module) androidx falls back to the same plain ACTION_OPEN_DOCUMENT (iter 8). [openable] adds it only to
+ * that intent, since the photo picker's own actions are not document intents. Pinned by OpenableDocumentTest.
  */
+internal fun openable(intent: Intent): Intent =
+    if (intent.action == Intent.ACTION_OPEN_DOCUMENT) intent.addCategory(Intent.CATEGORY_OPENABLE) else intent
+
 internal class OpenableDocument : ActivityResultContracts.OpenDocument() {
-    override fun createIntent(context: Context, input: Array<String>): Intent =
-        super.createIntent(context, input).addCategory(Intent.CATEGORY_OPENABLE)
+    override fun createIntent(context: Context, input: Array<String>): Intent = openable(super.createIntent(context, input))
 }
 
-/** OpenableDocument's several-files form. */
 internal class OpenableDocuments : ActivityResultContracts.OpenMultipleDocuments() {
-    override fun createIntent(context: Context, input: Array<String>): Intent =
-        super.createIntent(context, input).addCategory(Intent.CATEGORY_OPENABLE)
+    override fun createIntent(context: Context, input: Array<String>): Intent = openable(super.createIntent(context, input))
 }
 
-/** The four registered pickers, as the plain functions that open them (JVM-tested with recording functions). */
-internal class Launchers(
-    val photo: (PickVisualMediaRequest) -> Unit,
-    val photos: (PickVisualMediaRequest) -> Unit,
-    val document: (Array<String>) -> Unit,
-    val documents: (Array<String>) -> Unit,
-) {
-    fun open(picker: FileChooserLogic.Picker) {
-        when (picker) {
-            is FileChooserLogic.Picker.Photos -> {
-                val request = PickVisualMediaRequest(mediaType(picker))
-                if (picker.multiple) photos(request) else photo(request)
-            }
-            is FileChooserLogic.Picker.Documents -> {
-                val types = picker.mimeTypes.toTypedArray()
-                if (picker.multiple) documents(types) else document(types)
-            }
-        }
-    }
+internal class OpenablePhoto : PickVisualMedia() {
+    override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent =
+        openable(super.createIntent(context, input))
+}
 
-    internal fun mediaType(p: FileChooserLogic.Picker.Photos): PickVisualMedia.VisualMediaType =
-        p.exactType?.let { PickVisualMedia.SingleMimeType(it) } ?: when (p.media) {
-            FileChooserLogic.Media.IMAGES -> PickVisualMedia.ImageOnly
-            FileChooserLogic.Media.VIDEOS -> PickVisualMedia.VideoOnly
-            FileChooserLogic.Media.IMAGES_AND_VIDEOS -> PickVisualMedia.ImageAndVideo
-        }
+internal class OpenablePhotos : ActivityResultContracts.PickMultipleVisualMedia() {
+    override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent =
+        openable(super.createIntent(context, input))
 }

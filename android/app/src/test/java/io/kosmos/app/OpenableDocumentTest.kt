@@ -5,6 +5,10 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.shell.OpenableDocument
 import io.kosmos.app.shell.OpenableDocuments
+import io.kosmos.app.shell.OpenablePhoto
+import io.kosmos.app.shell.openable
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +38,17 @@ class OpenableDocumentTest {
         val intent = OpenableDocuments().createIntent(context, arrayOf("*/*"))
         assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
         assertTrue(intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+    }
+
+    @Test fun onlyADocumentIntentGetsIt() {
+        // The photo picker's document fallback (API 24 to 29 without a photo picker) is this same plain intent.
+        assertTrue(openable(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")).hasCategory(Intent.CATEGORY_OPENABLE))
+        // The photo picker's own action is left alone: it is not a document intent.
+        assertFalse(openable(Intent("android.provider.action.PICK_IMAGES")).hasCategory(Intent.CATEGORY_OPENABLE))
+        // On this SDK the photo picker exists, so the photo contract still sends its own action, unchanged.
+        val photo = OpenablePhoto().createIntent(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        assertFalse(photo.action == Intent.ACTION_OPEN_DOCUMENT)
+        assertFalse(photo.hasCategory(Intent.CATEGORY_OPENABLE))
     }
 
     @Test fun controlTheStockContractLacksIt() {
