@@ -2,7 +2,7 @@ import XCTest
 
 // kosmos#9644 slice 1 (Josh 12-04 18:45 to 19:18, a project room on his phone: "every time I type something, everything goes
 // blank and it says Loading the conversation"): a project room on the chat's UIKit list, chosen here by
-// KOSMOS_SAMPLE_ROOMLIST=1 (a Release build keeps rooms on the old list until slice 2 turns this one on). The Spring catalogue room made long (150 posts), or short (3) for the quick-posts check. Each check first asserts the room really is
+// KOSMOS_SAMPLE_ROOMLIST=1 (a sample run names its list; a Release build opens rooms on this one since 12-05). The Spring catalogue room made long (150 posts), or short (3) for the quick-posts check. Each check first asserts the room really is
 // drawn by that list ("room-list-uikit"), so a pass here is never the old list's pass under another name. The UIKit arm only
 // (ui-sample.sh --uikit), as TenSendsUITests: the old list is the one that blanks, and this checks the list that replaces it.
 final class RoomListUITests: XCTestCase {
@@ -87,8 +87,8 @@ final class RoomListUITests: XCTestCase {
     // Josh 12-05 07:09 to 07:13, build 84, a new short room: "The messages are jumping up and down a bit as I send", then
     // another member's post drawn hard left with no margin. A short room (3 posts, eli's newest on the left with an avatar),
     // the keyboard up, five posts one after another. From each tap of Post, the post just sent and the
-    // one before it (the room's own newest for the first send) are read, for at least 2 s and at least 6 readings each (a
-    // reading is a query, slow on a busy simulator), capped at 6 s. One move in one direction (the room filling, a post pushed
+    // one before it (the room's own newest for the first send) are read for 2 s, longer (up to 6 s) until each has 6 readings
+    // (a reading is a query, slow on a busy simulator); at least 3 must come. One move in one direction (the room filling, a post pushed
     // up) is allowed; a move back the way it came by more than `bounce` points is the jump. Once each send has settled, each
     // member's post still drawn must keep its inset: a post is one accessibility element (RoomBubble combines its children,
     // the avatar among them), whose left edge is its avatar's, 16 pt in on the new list and 12 on the old; under 8 is a post
@@ -129,12 +129,7 @@ final class RoomListUITests: XCTestCase {
             let j1 = Self.jump(tops, bounce), j2 = Self.jump(prevTops, bounce)
             XCTAssertTrue(j1.isEmpty, "post \(i) jumped: \(j1); tops \(tops.map { Int($0) })")
             XCTAssertTrue(j2.isEmpty, "the post before post \(i) jumped as it was sent: \(j2); tops \(prevTops.map { Int($0) })")
-            // Every element carrying the post's words, its right-most left edge: a cell that also carries them starts at the
-            // list's edge, the post inside it does not; a post drawn hard left puts every one at the edge.
-            let theirsNow: [CGRect] = (1...3).compactMap { n in
-                list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Post \(n) of 3.'"))
-                    .allElementsBoundByIndex.compactMap { Self.frame($0) }.max { $0.minX < $1.minX }
-            }
+            let theirsNow: [CGRect] = (1...3).compactMap { Self.smallest(list, "Post \($0) of 3.") }
             if i == 1 { XCTAssertFalse(theirsNow.isEmpty, "after post 1: no member's post drawn to measure") }
             let edge = list.frame.minX
             XCTAssertTrue(theirsNow.allSatisfy { $0.minX >= edge + 8 },
@@ -144,6 +139,62 @@ final class RoomListUITests: XCTestCase {
             before = mine
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = old ? "room-short-quick-old" : "room-short-quick"
+        shot.lifetime = .keepAlways; add(shot)
+    }
+
+    /// The smallest element carrying `words`: the post itself, never a cell or container that also carries its label (a
+    /// cell starts at the list's edge, so measuring it would fail a correct post).
+    private static func smallest(_ list: XCUIElement, _ words: String) -> CGRect? {
+        list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words))
+            .allElementsBoundByIndex.compactMap { frame($0) }.min { $0.width * $0.height < $1.width * $1.height }
+    }
+
+    // Josh 12-05 07:09 to 07:21 (build 84, a short room), on the new list: four posts one after another, each confirmed as the
+    // room's own row and answered by Eli (KOSMOS_SAMPLE_ROOM_REPLY), Eli's second answer with a picture, and Eli shown
+    // working (KOSMOS_SAMPLE_ROOM_WORKING). After each post: the room is still drawn (never "Loading the conversation"), the
+    // post and its answer are on screen, and every answer keeps its inset. The picture's small preview arrives. Then the
+    // box, tapped with Eli working, takes typing. The sample's answers and picture are local: a real Mac's timing (a preview
+    // not made yet when the post first shows) is not here.
+    func testRoomJoshSequenceStaysLoadedAndTakesTyping() throws {
+        let old = ProcessInfo.processInfo.environment["KOSMOS_UITEST_ROOMLIST_OLD"] == "1"
+        if !old { guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") } }
+        let (app, list, box) = try Self.open(self, long: "3", newList: !old,
+                                             extra: ["KOSMOS_SAMPLE_ROOM_REPLY": "1", "KOSMOS_SAMPLE_ROOM_WORKING": "1"])
+        let loading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Loading the conversation'")).firstMatch
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'is working'")).firstMatch.waitForExistence(timeout: 10),
+                      "Eli is not shown working")
+        box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
+        Thread.sleep(forTimeInterval: 1.5)
+        let post = app.buttons["composer-send"]
+        for i in 1...4 {
+            let words = "Josh post \(i) here"
+            box.typeText(words)
+            XCTAssertTrue(post.waitForExistence(timeout: 5), "post \(i): no Post button")
+            post.tap()
+            let answer = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Eli answers \(i).")).firstMatch
+            XCTAssertTrue(answer.waitForExistence(timeout: 10), "post \(i): Eli's answer never arrived")
+            XCTAssertFalse(loading.exists, "post \(i): the room went to Loading the conversation")
+            if !old { XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "post \(i): the new list is gone") }
+            let shown = Self.onScreenWithin(3, answer, list, box)
+            XCTAssertTrue(shown.0, "post \(i): Eli's answer is not on screen: \(shown.1)")
+            let edge = list.frame.minX
+            let answers = (1...i).compactMap { Self.smallest(list, "Eli answers \($0).") }
+            XCTAssertFalse(answers.isEmpty, "post \(i): no answer drawn to measure")
+            XCTAssertTrue(answers.allSatisfy { $0.minX >= edge + 8 },
+                          "post \(i): an answer lost its inset: x \(answers.map { Int($0.minX) }), list edge \(Int(edge))")
+            if i == 2 {
+                let picture = list.descendants(matching: .any).matching(identifier: "file-card-picture").firstMatch
+                XCTAssertTrue(picture.waitForExistence(timeout: 5), "Eli's picture showed no small preview")
+            }
+        }
+        // The box, with Eli still working, takes a tap and typing.
+        box.tap()
+        box.typeText("still typing")
+        let value = (box.value as? String) ?? ""
+        XCTAssertTrue(value.contains("still typing"), "the box did not take typing: its value is \"\(value)\"")
+        XCTAssertFalse(loading.exists, "the room went to Loading the conversation while typing")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = old ? "room-josh-sequence-old" : "room-josh-sequence"
         shot.lifetime = .keepAlways; add(shot)
     }
 
@@ -164,11 +215,13 @@ final class RoomListUITests: XCTestCase {
 
     // `long` is the sample room's length; `newList` false opens the old list (the short-room check's control), whose list is
     // then the window, so positions are still read against a real band.
-    private static func open(_ test: XCTestCase, long: String = "150", newList: Bool = true) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
+    private static func open(_ test: XCTestCase, long: String = "150", newList: Bool = true,
+                             extra: [String: String] = [:]) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_ROOM_LONG": long, "KOSMOS_SAMPLE_ROOMLIST": newList ? "1" : "0",
                                  "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
+        app.launchEnvironment.merge(extra) { _, new in new }
         UIKitListArm.set(app)
         app.launch()
         let list = newList ? app.collectionViews["room-list-uikit"] : app.windows.firstMatch

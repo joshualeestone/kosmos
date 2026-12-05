@@ -1890,7 +1890,9 @@ final class BoardClient: ObservableObject {
     }
     // The sample chats' files, drawn here so no real file is ever in a picture.
     private func sampleThumbnail(_ a: Board.Attachment) -> Data? {
-        guard sampleThreads.values.contains(where: { $0.rows.contains { $0.attachments.contains(a) } }) else { return nil }
+        // kosmos#9644: and the picture Eli's sample answer in a room carries (RoomStore.sampleConfirmAndAnswer).
+        guard a.id == RoomStore.sampleAnswerFile
+                || sampleThreads.values.contains(where: { $0.rows.contains { $0.attachments.contains(a) } }) else { return nil }
         let size = CGSize(width: 128, height: 128)
         return UIGraphicsImageRenderer(size: size).pngData { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
