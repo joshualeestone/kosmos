@@ -60,12 +60,24 @@ test('#10146 review 1: nobody on it (the page reads it scheduled, never decision
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map()), 1, 'CONTROL: nobody asking');
 });
 
-test('#10146 review 1: a task every few minutes is not put on the person for a short sleep', () => {
-  const quarter = daily({ repeat: { every: 'minutes', n: 15 }, lastRunAt: iso(NOW - 40 * 60 * 1000) });
-  const nap = [{ from: NOW - 30 * 60 * 1000, to: NOW - 2 * 60 * 1000 }];
+test('#10146 review 1: a task every few minutes is not put on the person, even for a long sleep', () => {
+  const quarter = daily({ repeat: { every: 'minutes', n: 15 }, lastRunAt: iso(NOW - 4 * H) });
+  const sleep = [{ from: NOW - 3.5 * H, to: NOW - 2 * H }];   // 90 minutes, back two hours ago: both other rules pass
   assert.equal(taskrepeat.repeatProblem(quarter.repeat), null, 'CONTROL: a real every-15-minutes rule');
-  assert.ok(taskrepeat.missedWhileDown(quarter, NOW, nap).count >= 1, 'CONTROL: it did miss runs while asleep');
-  assert.equal(mt.unreviewedMissedDown(quarter, NOW, nap), false);
+  assert.equal(mt.unreviewedMissedDown(quarter, NOW, sleep), false);
+  assert.equal(mt.unreviewedMissedDown(daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 4 * H) }), NOW, sleep), true,
+    'CONTROL: the same sleep puts an hourly task on the person');
+});
+
+test('#10146 review 4: a sleep split by a brief wake is measured whole', () => {
+  const M = 60 * 1000;
+  const split = [{ from: NOW - 4 * H, to: NOW - 4 * H + 42 * M }, { from: NOW - 4 * H + 43 * M, to: NOW - 4 * H + 85 * M }];
+  const t = daily({ repeat: { every: 'hour' }, lastRunAt: iso(NOW - 4.5 * H) });
+  assert.equal(mt.unreviewedMissedDown(t, NOW, split), true, 'two 42-minute pieces a minute apart were not one sleep');
+  assert.deepEqual(mt.joinedDowns(split), [{ from: NOW - 4 * H, to: NOW - 4 * H + 85 * M }]);
+  const apart = [split[0], { from: NOW - 4 * H + 60 * M, to: NOW - 4 * H + 102 * M }];   // up for 18 minutes between
+  assert.equal(mt.joinedDowns(apart).length, 2, 'CONTROL: Kosmos up for 18 minutes between is two stops');
+  assert.equal(mt.unreviewedMissedDown(t, NOW, apart), false, 'CONTROL: neither stop is an hour');
 });
 
 test('#10146: the app icon adds it to what waits on the person', () => {
