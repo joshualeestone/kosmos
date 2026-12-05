@@ -13,7 +13,10 @@ The two cards then get the pictures for Josh; they close on his look, not on thi
 ## What changes
 
 - ios/KosmosUITests/DesignShotsUITests.swift: two checks, UIKit arm only. Each asserts only that the screen it
-  photographs is the one named (the send settled and the box emptied; the file's card is in the chat).
+  photographs is the one named (the send settled and the box emptied; the file's card is on screen and its spoken
+  value is "Opening"), and that a picture named light or dark is on that side by its mean brightness. Light and dark
+  come from the board's own theme at launch (-kosmos.boardTheme), the way FailureScreensUITests does it: the
+  simulator's own appearance switch changed nothing on CI (review 1).
 - ios/tools/export-design-shots.sh: copies the screenshots kept under a name starting "design-shot-" out of a result
   bundle. Exits 0 with none; 1 only when the bundle or the tool cannot be read.
 - ios/tools/ui-sample.sh: UI_SAMPLE_SHOTS=<folder> runs that after the run, whatever the verdict, and never changes
@@ -38,6 +41,10 @@ The two cards then get the pictures for Josh; they close on his look, not on thi
 - The workflow file parses, and the new step reads if: always(), if-no-files-found: ignore.
 
 ## Not checked, and only CI can
+
+- That the first file card of Cleo's chat is on screen when the chat opens (a row off screen does not exist on this
+  list); the check fails with that reason if not.
+- The brightness limits (under 0.4 for dark, over 0.6 for light) are my estimate, not measured on these screens.
 
 - That either check passes on a simulator, and that the pictures show what the names say. The first CI run is that
   check; I read the four pictures before giving them to anyone.

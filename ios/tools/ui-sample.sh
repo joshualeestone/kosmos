@@ -504,7 +504,8 @@ timedout_report() {
   done
 }
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look, and says so).
-if [ -n "${UI_SAMPLE_SHOTS:-}" ] && [ -d "$work/result.xcresult" ]; then
+# Only in a run that holds the design-shot class: the other half would export every kept attachment to find none.
+if [ -n "${UI_SAMPLE_SHOTS:-}" ] && [ -d "$work/result.xcresult" ] && case " $classes " in *" DesignShotsUITests:"*) true ;; *) false ;; esac; then
   "$here/export-design-shots.sh" "$work/result.xcresult" "$UI_SAMPLE_SHOTS" | sed 's/^/  /' || true
 fi
 # Review 1: each class must have run exactly its own number, so one class gaining a test cannot hide another skipping one.

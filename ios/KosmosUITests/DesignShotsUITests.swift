@@ -9,8 +9,37 @@ import XCTest
 final class DesignShotsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private func keep(_ app: XCUIApplication, _ name: String) {
-        let a = XCTAttachment(screenshot: app.screenshot()); a.name = "design-shot-" + name; a.lifetime = .keepAlways; add(a)
+    // Each pass launches with the board's own theme set (-kosmos.boardTheme, applied to every window at start), as
+    // FailureScreensUITests does: XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named
+    // "dark" that came out light would mislead whoever looks at it. So the kept picture is also read: its mean
+    // brightness must be on the side its name says, or the check fails and says which.
+    private func launch(_ env: [String: String], dark: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-kosmos.boardTheme", dark ? "dark" : "light"]
+        app.launchEnvironment = env
+        UIKitListArm.set(app)
+        app.launch()
+        UIKitListArm.assertDrawn(app)
+        return app
+    }
+
+    /// The whole picture's mean brightness, 0 (black) to 1 (white), read through a 1x1 sRGB bitmap.
+    private func brightness(_ image: UIImage) -> CGFloat? {
+        guard let cg = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var px = [UInt8](repeating: 0, count: 4)
+        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (0.2126 * CGFloat(px[0]) + 0.7152 * CGFloat(px[1]) + 0.0722 * CGFloat(px[2])) / 255
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool) {
+        let shot = app.screenshot()
+        let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
+        guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
+        if dark { XCTAssertLessThan(b, 0.4, "\(name): the picture named dark is not dark (mean brightness \(b))") }
+        else { XCTAssertGreaterThan(b, 0.6, "\(name): the picture named light is not light (mean brightness \(b))") }
     }
 
     private func gate() throws {
@@ -23,12 +52,7 @@ final class DesignShotsUITests: XCTestCase {
     func testASentDirectMessage() throws {
         try gate()
         for dark in [false, true] {
-            XCUIDevice.shared.appearance = dark ? .dark : .light
-            let app = XCUIApplication()
-            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"]
-            UIKitListArm.set(app)
-            app.launch()
-            UIKitListArm.assertDrawn(app)
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"], dark: dark)
             let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
             XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
             box.tap()
@@ -45,10 +69,9 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 30), .completed, "the send never settled, so this would be a shot of a pending message")
             XCTAssertTrue(app.buttons["Dictate a message"].waitForExistence(timeout: 5), "the box did not empty after the send")
             Thread.sleep(forTimeInterval: 1.0)   // any move the settle makes has finished
-            keep(app, "7348-sent-dm-" + (dark ? "dark" : "light"))
+            keep(app, "7348-sent-dm", dark: dark)
             app.terminate()
         }
-        XCUIDevice.shared.appearance = .light
     }
 
     // kosmos#8058 (Josh 11-05): a file in a chat while it loads shows the simple dots, not the big Kosmos loader.
@@ -56,18 +79,17 @@ final class DesignShotsUITests: XCTestCase {
     func testAFileLoadingInAChat() throws {
         try gate()
         for dark in [false, true] {
-            XCUIDevice.shared.appearance = dark ? .dark : .light
-            let app = XCUIApplication()
-            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_FILESTATE": "loading"]
-            UIKitListArm.set(app)
-            app.launch()
-            UIKitListArm.assertDrawn(app)
-            let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Launch checklist.pdf' OR label BEGINSWITH 'Opening Launch checklist.pdf'")).firstMatch
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_FILESTATE": "loading"], dark: dark)
+            let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Launch checklist.pdf'")).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 30), "the file's card is not in Cleo's chat, so this would be a shot of no file")
+            // The card's name is the same in every state; only its spoken value says it is loading (ChatFiles: "Opening").
+            let loading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Opening'"), object: card)
+            XCTAssertEqual(XCTWaiter.wait(for: [loading], timeout: 10), .completed,
+                           "the file's card is not loading (its value reads \(String(describing: card.value))), so this would be a shot of a file that is not loading")
+            XCTAssertTrue(card.isHittable, "the loading card is not on screen")
             Thread.sleep(forTimeInterval: 1.0)   // the dots have drawn
-            keep(app, "8058-file-loading-" + (dark ? "dark" : "light"))
+            keep(app, "8058-file-loading", dark: dark)
             app.terminate()
         }
-        XCUIDevice.shared.appearance = .light
     }
 }
