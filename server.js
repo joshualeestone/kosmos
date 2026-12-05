@@ -24387,15 +24387,15 @@ const server = http.createServer(async (req, res) => {
               const e = new Error('that is not one of the numbers on the menu its screen shows now, so we did not send it. Its current question is on this page.');
               e.status = 409; throw e;
             }
-            /* #6172: an option that saves a lasting choice ("Yes, and don't ask again for ...", auto mode, accept edits) goes
-               only with the page's second press (`lasting: true`), so one mis-tap cannot change what the agent may do from
-               now on. Refused before any key, so nothing was answered. */
             /* kosmos#10034: never offered (the thread route leaves it out), so a press of it came from an older page.
                Refused before any key: choosing it would allow this once and promise what Claude Code does not keep. */
             if (opt && opt.asksAgain) {
               const e = new Error('Claude Code asks again for this kind of request whatever is chosen, so that choice would not last. Allow it once, or deny it. Nothing was sent.');
               e.status = 409; throw e;
             }
+            /* #6172: an option that saves a lasting choice ("Yes, and don't ask again for ...", auto mode, accept edits) goes
+               only with the page's second press (`lasting: true`), so one mis-tap cannot change what the agent may do from
+               now on. Refused before any key, so nothing was answered. */
             if (opt && opt.lasting && body.lasting !== true) {
               const e = new Error('that choice changes what this agent may do from now on, so it needs a second press to confirm (reload this page if pressing it again does not ask). Nothing was sent.');
               e.status = 409; throw e;

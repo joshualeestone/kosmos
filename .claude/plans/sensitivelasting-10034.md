@@ -65,4 +65,8 @@ Claude Code keeps the choice, this should go. What would change my mind: a captu
 - `server.sensitive-asks-again-10034.test.js`: 7 tests (5 Scorpion's on a built screen, 2 on the real captures),
   with controls: no reason, no mark; a reason above the box (the transcript) is not the prompt's; the outside-folder
   capture keeps option 2 and a confirmed press of it goes out. Against main's code 6 of 7 fail (the control passes).
-- Permission-prompt suites: see the PR.
+- Permission-prompt suites, 70 files (engine/chat, chat.menuhold-5743, chat.permcard-6727, permgrow-8952,
+  stalereport-nudge-5959, server.permcard-6727, server.permission-answer-6054, server.permission-request-7020,
+  server.phonenotice-permission-7017, server.question-menu-5406, server.selfexpiring-9001, status.permscroll-8952,
+  this file, and the 57 engine/status*.test.js), through the heavy queue: 972 tests, 971 pass, 0 fail, 1 skipped.
+- A wrapped reason drawn behind the box's "│" frame: removing the frame strip reds the wrapped test (the others pass).
