@@ -2,20 +2,21 @@
 pre_challenge: true
 method: challenge-loop
 branch: rooms-8046
-diff_hash: 21cfcdc9e6dd75ac2b20da627296d1fdf23ba4bdcb4e9d1070cba20e263e658d
+diff_hash: 4bd4f310aed4d1bd2fed2fb663743563a798e4e35afcddb2f3f3ce05d2bdda6e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T14:06:45Z
-iterations: 27
+timestamp: 2026-12-05T19:44:06Z
+iterations: 33
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
 kosmos#8046, the rooms piece: a native Android Projects list and room, ported from ios/Kosmos (BoardRoom.swift),
-stacked on agents-8046. 27 blind iterations, reviewer model alternating between Sonnet and Opus, each with no
-knowledge of the ledger. Converged at iteration 27: zero NEW BLOCKER, WARNING or CONVENTION findings after dedup,
-and no ASKED finding open.
+stacked on agents-8046. 27 blind iterations on the piece itself, then 6 more (28 to 33) after agents-8046 brought in
+android-shell-8046 (the #9814 squash and native push) and was merged into this branch. Reviewer model alternating
+between Sonnet and Opus, each with no knowledge of the ledger. Converged at iteration 33: zero NEW BLOCKER, WARNING or
+CONVENTION findings after dedup, and no ASKED finding open.
 
 ### Rounds run on uncompiled code
 
@@ -26,10 +27,21 @@ head f401495d73, through the heavy queue) was the real test: `./gradlew --no-dae
 30), and every test class's @Test count in the source matches its XML. It needed no code fix, so no unreviewed code
 went in after the last blind round and no extra round was owed.
 
+### Merge with agents-8046 (iterations 28 to 33, all compiled)
+
+b0b606fe6c merged origin/agents-8046 at 8a4193c625 (no rebase; the only textual conflict was MainActivity's imports).
+The merge needed one code fix and the rounds after it found more; every fix was committed and reviewed by the next
+blind round, and the last code change (d780e9e9f9) was reviewed by iteration 33, which found no BLOCKER or WARNING.
+4ab77538d4 after it changes comments and the plan only (iteration 33's own wording nit).
+
+Final Gradle at 4ab77538d4 (2026-12-05 13:39 CST, heavy queue, JDK 21): `./gradlew --no-daemon :app:testDebugUnitTest
+:app:assembleDebug` exit 0; test XML fresh, 370 tests, 0 failures, 0 errors, 0 skipped (RoomsPollerTest 34); the
+source's @Test count is 370.
+
 ### Final validation (6j)
 
-validation_log_run_or_skip on the clean committed tree at f401495d73: type-check, lint-fix, test:pre-pr (485 tests,
-484 pass, 0 fail, 1 skipped) and build, PASSED, hash 21cfcdc9e6dd. The node pre-pr suite chooses no tests for the
+validation_log_run_or_skip on the clean committed tree at 4ab77538d4: type-check, lint-fix, test:pre-pr (485 tests,
+484 pass, 0 fail, 1 skipped) and build, PASSED, hash 4bd4f310aed4. The node pre-pr suite chooses no tests for the
 android/ files; the Gradle run above is what tests them. subdir CLAUDE.md audit: passed.
 
 ### Per-Iteration Breakdown
@@ -56,7 +68,24 @@ Fixes per iteration are in the commit messages "rooms-8046 -- address challenge-
 - [CONVENTION] Orphaned KDoc, import order, plan notes (iterations 20, 21).
 
 #### Iteration 27
-- No new BLOCKER, WARNING or CONVENTION findings. Converged.
+- No new BLOCKER, WARNING or CONVENTION findings (on the piece before the merge).
+
+#### Iterations 28 to 33 (the agents-8046 merge, compiled)
+- [WARNING] Merge: a notification tapped on Projects loaded its page under the native rooms list (Agents.pushOpened
+  covers only Agents); it opens as a board page over Projects (roomsPushOpensBoard).
+- [CONVENTION] Iteration 28: that rule inline in Compose with no test (now a pure step); a launch-only arm that could
+  not run (removed).
+- [WARNING] Iteration 29: macIs cleared the board page on a change of computer, so a notification for another computer
+  was covered by that computer's list; the page now stays over the tab, as Agents.pageSettled keeps boardOver.
+- [WARNING] Iterations 29, 30: tests that could not fail or tested two things (split; a real poller test).
+- [WARNING] Iteration 31 (pre-existing): a tab press cleared the owed reload when sent, so a press the board refused
+  left a room page under the list (roomsPressStillOwes); a room opened on the board before the list first covered it
+  stayed under it (roomsShownOwesReload).
+- [WARNING] Iteration 32: that check read the last loaded page, which misses the board's history.replaceState, and
+  ran only for the Projects list; it reads webView.url under either list.
+- Iteration 33: no BLOCKER, WARNING or CONVENTION. Converged. Its wording nit fixed in 4ab77538d4.
+- Deferred or declined with reasons in the plan: Projects pressed mid-redirect (#10064), a bare page after Close on a
+  new computer until its list answers (the tab's rule), two timing nits that cost one hidden reload.
 
 ### Final Ledger
 
