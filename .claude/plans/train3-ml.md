@@ -60,9 +60,15 @@ One build, one set of logic suites and one simulator batch for four reviewed pie
   train3-ml yet; process). Also left in warning 1's block: the waitingCount line changes nothing, and the sample
   does not send cardWord Issue.
 
+## Measured on head 0fb4901e77 (review 2's commit)
+- It builds and the 30 iPhone logic suites pass.
+- Simulator (iPhone 17e, iOS 27): WarmReturnChatUITests 6 of 6. The issue case now requires the app's own mark to
+  read "moved" (the same agents in a different order across the return) before it checks the chat, and it passed:
+  the open agent's row moving in the list while the app is away does not close the chat on the simulator.
+- The other classes were not run again on this head; it differs from 0369cb1fb1 only in the staged issue return,
+  one comment and this plan.
+
 ## Not measured
-- Review 2's commit was written without compiling and has not been built or run. The issue case with a row
-  that really moves has no simulator result yet.
 - The Release arm compiling.
 - Go-to with VoiceOver on has never been tried.
 - The start place asserted by a red: one launch with EarlierStart.set left out, expected to fail at "the start
