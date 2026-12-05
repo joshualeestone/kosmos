@@ -1164,9 +1164,13 @@ function withWatchdog(o, task) {
    (win32handoff.skipReason). A boot whose anchor IS the account's own registers and refreshes as before, so a task
    already pointed elsewhere is put back by the next ordinary boot (review 1).
    Sandboxed boards (AGENT_WORKFORCE_DATA, another AGENT_WORKFORCE_HOME) are #9557's guard's, with its own sentence.
-   ⚠️ Accepted: an account whose AppData\Local really lives elsewhere (Windows redirects only Roaming AppData by policy)
-   would never register the logon task; it says so at boot. `o.accountHome` is the test seam for the account's home.
-   Returns null when the board may register. */
+   ⚠️ Accepted: an account whose AppData\Local really lives elsewhere (Windows redirects only Roaming AppData by policy,
+   but a person can set LOCALAPPDATA in their own environment, to D:\ say) never registers the logon task or the
+   watchdog, and Settings' switch refuses; the boot says why. store.js accepts the same limit for the data root.
+   Fails OPEN (the rule does not apply) when the account's home cannot be read (os.userInfo throws) or no anchor
+   resolves: the opposite of #9557's fail-closed rule, on purpose, because here the board in question is the
+   product, and refusing would leave a person with no logon task at all on a read error.
+   `o.accountHome` and `o.accountAnchorDir` are the test seams. Returns null when the board may register. */
 function sameAnchor(a, b) {
   const norm = (d) => { let x = path.win32.normalize(String(d)); try { x = fs.realpathSync.native(x); } catch { /* not on disk: as written */ } return path.win32.normalize(x).replace(/[\\/]+$/, '').toLowerCase(); };
   return norm(a) === norm(b);
