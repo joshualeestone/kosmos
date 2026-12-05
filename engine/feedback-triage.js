@@ -121,8 +121,8 @@ const CLEAN = /\b(?:worked|works|working) (?:as expected|fine|correctly|well)\b|
  *
  *  The label must be made only of ASKS_PROBLEM and ASKS_GLUE words and hold a problem word, so a label that names a
  *  subject or asks whether something works or was fixed is left alone ("Is the crash fixed? No.", "Upload broken:
- *  nothing in the logs."). The first such label in an item decides; at most four are followed, so the work stays
- *  linear. feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
+ *  nothing in the logs."). The first such label in an item decides; at most four are followed, so an item is scanned
+ *  at most four times. feedback-triage.test.js holds a case for each. A constant pattern; nothing here is built from report text. */
 const ASKS_PROBLEM = new Set(['broken', 'broke', 'break', 'bug', 'bugs', 'error', 'errors', 'crash', 'crashes', 'crashed',
   'fail', 'fails', 'failed', 'failing', 'failure', 'failures', 'wrong', 'issue', 'issues', 'problem', 'problems',
   'regression', 'regressions', 'blocker', 'blockers']);
@@ -130,7 +130,7 @@ const ASKS_GLUE = new Set(['is', 'are', 'was', 'were', 'did', 'do', 'does', 'has
   'anything', 'any', 'you', 'i', 'we', 'there', 'hit', 'see', 'seen', 'saw', 'find', 'found', 'notice', 'noticed', 'run',
   'ran', 'into', 'go', 'went', 'new', 'else', 'or', 'today', 'so', 'far', 'this', 'time', 'to', 'report', 'yet']);
 /** Content words allowed after the answer (stop-words are already gone): "None so far.", "Nothing that I hit today." */
-const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing', 'wrong']);
+const ANSWER_SCOPE = new Set(['today', 'far', 'yet', 'time', 'report', 'hit', 'saw', 'seen', 'found', 'noticed', 'nothing']);
 const LABEL_ANSWERED = /(^|[.;!?\n])\s*([A-Za-z*][A-Za-z' *]{0,59}?)\s*[?:]\s*(?:\*+\s*)?(no|none|nothing|nope|nah|zero)(?=\s*(?:[.,;!\n]|$)|\s+(?:today|so far|yet|this time|to report|that i|that we)\b)/gi;
 function asksWhetherAnythingWrong(label) {
   const w = normalize(label).split(' ').filter(Boolean);
@@ -143,7 +143,8 @@ function rewriteAnsweredLabels(item, depth) {
   for (const m of s.matchAll(LABEL_ANSWERED)) {
     if (!asksWhetherAnythingWrong(m[2])) continue;
     const rest = rewriteAnsweredLabels(s.slice(m.index + m[0].length), d + 1);
-    return [...tokens(rest)].every((w) => ANSWER_SCOPE.has(w)) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
+    const restWords = tokens(rest.split(' nothing wrong').join(' '));   // a later answered question, already rewritten
+    return [...restWords].every((w) => ANSWER_SCOPE.has(w)) ? s.slice(0, m.index) + m[1] + ' nothing wrong' + rest : s;
   }
   return s;
 }
