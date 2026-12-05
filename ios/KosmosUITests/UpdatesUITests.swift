@@ -53,6 +53,39 @@ final class UpdatesUITests: XCTestCase {
         shot(app, "updates-done")
     }
 
+    // kosmos#9577: a board that may not update the install it runs from sends a held offer (#9560). The card says the
+    // version is out and the board's reason, keeps Check for Update, and never reads Up to date, before or after a check.
+    // The test above is the control: the same screen without KOSMOS_SAMPLE_UPDATE=held reads "Version 0.8.22 is ready."
+    func testAHeldOfferSaysWhyAndNeverReadsUpToDate() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account",
+                                 "KOSMOS_SAMPLE_UPDATE": "held"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["settings-updates"]
+        reveal(app, row, swipes: 10)
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Updates row in Settings")
+        row.tap()
+
+        XCTAssertTrue(app.navigationBars["Updates"].waitForExistence(timeout: 10), "the native Updates screen did not open")
+        let held = "Version 0.8.22 is out. Kosmos does not update this install from here: no board is recorded as running it, "
+            + "so this board cannot confirm that it is the one, and leaves the install alone."
+        let line = app.staticTexts["updates-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "the card's sentence is missing")
+        XCTAssertEqual(line.label, held, "a held offer does not say the version is out and why")
+        XCTAssertEqual(app.staticTexts["updates-version"].label, "Kosmos 0.8.21")
+        let button = app.buttons["updates-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "the check button is gone on a held offer")
+        XCTAssertEqual(button.label, "Check for Update", "a held offer offers nothing to install from here")
+        shot(app, "updates-held")
+
+        button.tap()
+        XCTAssertFalse(app.alerts["Update Kosmos?"].waitForExistence(timeout: 2), "a held offer asked to install")
+        XCTAssertEqual(app.staticTexts["updates-line"].label, held, "after a check the held offer no longer shows (Up to date?)")
+        XCTAssertEqual(app.buttons["updates-button"].label, "Check for Update")
+        shot(app, "updates-held-checked")
+    }
+
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
         for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp() }
     }

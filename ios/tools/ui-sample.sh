@@ -117,8 +117,9 @@ classes="$classes GlobalSkillsUITests:1"
 #   is handed out, and Remove asking once (1 check; lazy arm only). Its own line, as above.
 classes="$classes AIPoliciesUITests:1"
 # kosmos#8959 slice D1c1: UpdatesUITests, Settings' Updates row opening the native card, Update asking first in the
-#   page's words, and what it says once updated (1 check; lazy arm only). Its own line, as above.
-classes="$classes UpdatesUITests:1"
+#   page's words, and what it says once updated (lazy arm only). Its own line, as above. kosmos#9577: 2, a held offer
+#   (KOSMOS_SAMPLE_UPDATE=held) saying the version is out and the board's reason, and never Up to date after a check.
+classes="$classes UpdatesUITests:2"
 # kosmos#9670: AllowListUITests, the sign-in's Allow list of every computer asked one by one, Skip moving on, an offline
 #   one never asked, light and dark, and the same list on a sign-in asked again (2 checks; no chat list, so this
 #   lazy-arm run only). Its own line, as above.
