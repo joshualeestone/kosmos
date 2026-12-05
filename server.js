@@ -10412,17 +10412,27 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#9672 slice 2: every agent's picture in one answer (engine/avatarbundle.js says why: through Kosmos+ each
      request is a tunnel round trip, and 22 of them queued behind the start-up reads). The page asks for it with its
      first status poll. Revalidated, never stale: `no-cache` with an etag from names, versions and sizes only, so a
-     reload that changed nothing is a 304 and no picture is read. Same auth as every board GET, as the single route. */
+     reload that changed nothing is a 304 and no picture is read. Same auth as every board GET, and the single route's
+     own gate: never a removed agent's picture, never a key nameRefusal refuses (borrowed, or every key while the running
+     agents cannot be read). A list that cannot be read is no pictures: the page then draws each from the route, which
+     answers for itself. */
   if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
     let p;
-    try { p = require('./engine/avatarbundle').plan(); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+    try {
+      const r = require('./engine/remove').removedNames();
+      const skip = new Set();
+      for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
+      /* A removed list that cannot be read is no pictures (the page draws each from the route). */
+      p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || nameRefusal(k) !== null });
+    } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
     const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
     const asked = String(req.headers['if-none-match'] || '').split(',').map((s) => s.trim().replace(/^W\//, ''));
     if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
+    if (req.method === 'HEAD') { res.writeHead(200, head); res.end(); return; }   // review 1: no picture read for nothing
     let body;
     try { body = strictStringify(require('./engine/avatarbundle').read(p.list)); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
     res.writeHead(200, head);
-    res.end(req.method === 'HEAD' ? undefined : body);
+    res.end(body);
     return;
   }
   const avatarGet = pathname.match(/^\/api\/agent\/([^/]+)\/avatar$/);

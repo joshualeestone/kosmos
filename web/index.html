@@ -22014,17 +22014,14 @@ function avatarSwapToBundle(root) {
   if (typeof fetch !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
   fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
     const pics = j && j.pictures && typeof j.pictures === 'object' ? j.pictures : null;
-    if (!pics) return;
-    for (const [key, p] of Object.entries(pics)) {
-      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) continue;
-      try {
-        const bin = atob(p.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-        AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(new Blob([bytes], { type: p.type })) });
-      } catch { /* that one draws from the route */ }
-    }
-    if (AVATAR_BUNDLE.size) avatarSwapToBundle(document);
+    if (!pics) return null;
+    /* Decoded by the browser (a data: read), not by a byte loop on the main thread while the start-up reads land. */
+    return Promise.all(Object.entries(pics).map(([key, p]) => {
+      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) return null;
+      return fetch('data:' + p.type + ';base64,' + p.data).then((d) => d.blob())
+        .then((blob) => { AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(blob) }); })
+        .catch(() => { /* that one draws from the route */ });
+    })).then(() => { if (AVATAR_BUNDLE.size) avatarSwapToBundle(document); });
   }).catch(() => { /* every picture draws from the route, as before */ });
 })();
 /* kosmos#8790: on a browser that sends no Sec-Fetch-Site, the board's pictures load through the service worker

@@ -31,6 +31,8 @@ const { start, server } = require('./server');
 const store = require('./engine/store');
 const bundle = require('./engine/avatarbundle');
 const { codeOnly } = require('./test-support/code-only');
+const fleet = require('./test-support/fleet');
+const status = require('./engine/status');
 require('./test-support/data-root-sandbox').assertSandboxedDataRoot(SANDBOX, [store.ROOT]);
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5d5b1b40000000049454e44ae426082', 'hex');
@@ -94,7 +96,7 @@ test('left out, so the page draws it from the route: not an image by its bytes, 
   put('huge.jpg', Buffer.concat([JPG, Buffer.alloc(bundle.PICTURE_MAX)]), 1700000000444);
   put('whole.png', PNG, 1700000000000);
   put('notes.txt', Buffer.from('x'), 1700000000444);
-  const p = bundle.plan(dir);
+  const p = bundle.plan({ dir });
   assert.deepEqual(p.list.map((e) => e.key).sort(), ['fake', 'good'], 'the size and the time are read from the stat');
   assert.deepEqual(Object.keys(bundle.read(p.list).pictures), ['good'], 'a file that is not an image is dropped on read');
 });
@@ -107,11 +109,51 @@ test('the total is capped: past TOTAL_MAX the rest are left out, not cut', () =>
     const f = path.join(dir, 'a' + String(i).padStart(2, '0') + '.jpg');
     fs.writeFileSync(f, big); fs.utimesSync(f, 1700000000.5, 1700000000.5);
   }
-  const got = bundle.read(bundle.plan(dir).list).pictures;
+  const got = bundle.read(bundle.plan({ dir }).list).pictures;
   const total = Object.values(got).reduce((s, x) => s + Buffer.from(x.data, 'base64').length, 0);
   assert.ok(total <= bundle.TOTAL_MAX, 'over the cap: ' + total);
   assert.ok(Object.keys(got).length > 0 && Object.keys(got).length < n, 'some, not all: ' + Object.keys(got).length + ' of ' + n);
   for (const x of Object.values(got)) assert.equal(Buffer.from(x.data, 'base64').length, big.length, 'a picture is whole or absent');
+});
+
+test('HEAD answers the same validator and no body, reading no picture', async () => {
+  const g = await fetch(base + '/api/avatars'); await g.arrayBuffer();
+  const h = await fetch(base + '/api/avatars', { method: 'HEAD' });
+  assert.equal(h.status, 200);
+  assert.equal(h.headers.get('etag'), g.headers.get('etag'));
+  assert.equal((await h.arrayBuffer()).byteLength, 0);
+});
+
+test('the single route\'s gate: a borrowed name, or any name while the running agents cannot be read, is not in it', async () => {
+  const keys = async () => Object.keys((await (await fetch(base + '/api/avatars')).json()).pictures).sort();
+  try {
+    status.setPaneSource(() => fleet.line({ session: 'someone-else-discord' }));
+    status.setPaneCapture(() => 'Worked for 1m\n> \n');
+    assert.deepEqual(await keys(), ['alpha', 'beta'], 'CONTROL: with nobody borrowing, both are served, so what follows is the gate');
+    for (const stranger of ['alpha', 'Alpha', 'al.pha']) {
+      status.setPaneSource(() => fleet.line({ session: stranger, title: 'stranger' }));
+      assert.deepEqual(await keys(), ['beta'], 'a pane Kosmos did not start, named ' + stranger + ', gets no picture from here');
+      const one = await fetch(base + '/api/agent/alpha/avatar'); await one.arrayBuffer();
+      assert.notEqual(one.status, 200, 'PRE-CONTROL: the single route refuses it too (' + stranger + ')');
+    }
+    status.setPaneSource(() => { throw new Error('tmux is not answering'); });
+    assert.deepEqual(await keys(), [], 'while the running agents cannot be read, no picture at all');
+  } finally {
+    status.setPaneSource(null);
+    status.setPaneCapture(null);
+  }
+});
+
+test('skip and refuse leave a key out, and change the validator', () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'avskip-'));
+  for (const k of ['one', 'two', 'three']) { const f = path.join(dir, k + '.png'); fs.writeFileSync(f, PNG); fs.utimesSync(f, 1700000000.5, 1700000000.5); }
+  const all = bundle.plan({ dir });
+  assert.deepEqual(all.list.map((e) => e.key), ['one', 'three', 'two']);
+  const skipped = bundle.plan({ dir, skip: new Set(['two']) });
+  assert.deepEqual(skipped.list.map((e) => e.key), ['one', 'three'], 'a removed agent\'s picture is skipped');
+  assert.notEqual(skipped.etag, all.etag);
+  assert.deepEqual(bundle.plan({ dir, refuse: (k) => k === 'one' }).list.map((e) => e.key), ['three', 'two']);
+  assert.deepEqual(bundle.plan({ dir, refuse: () => { throw new Error('x'); } }).list, [], 'a refusal that throws refuses');
 });
 
 /* The page half, run from the page's own source. */
@@ -151,4 +193,24 @@ test('the page asks for the bundle before its start-up reads and its first statu
   }
   /* After the fetch wrapper, so it carries X-Kosmos-Board-Page like every page read (kosmos#8781). */
   assert.ok(CODE.indexOf('X-Kosmos-Board-Page') < at, 'the bundle is asked for before the page\'s fetch wrapper is in place');
+});
+
+test('pictures drawn from the route before the bundle landed are pointed at it, only at the same version', () => {
+  const ctx = { AVATAR_BUNDLE: new Map() };
+  vm.createContext(ctx);
+  vm.runInContext(fnSource('avatarFileKey') + '\n' + fnSource('avatarSrc') + '\n' + fnSource('avatarSwapToBundle') + '\nthis.swap = avatarSwapToBundle;', ctx);
+  ctx.AVATAR_BUNDLE.set('alpha', { v: 111, url: 'blob:x/a' });
+  const el = (tag, attr, val) => ({ tagName: tag, a: { [attr]: val }, getAttribute(k) { return this.a[k]; }, setAttribute(k, v) { this.a[k] = v; } });
+  const img = el('IMG', 'src', '/api/agent/alpha/avatar?v=111');
+  const svg = el('image', 'href', '/api/agent/alpha/avatar?v=111');
+  const newer = el('IMG', 'src', '/api/agent/alpha/avatar?v=222');
+  const other = el('IMG', 'src', '/api/agent/beta/avatar?v=111');
+  let asked = '';
+  ctx.swap({ querySelectorAll(q) { asked = q; return [img, svg, newer, other]; } });
+  assert.match(asked, /img\[src\^="\/api\/agent\/"\]/);
+  assert.match(asked, /image\[href\^="\/api\/agent\/"\]/);
+  assert.equal(img.a.src, 'blob:x/a');
+  assert.equal(svg.a.href, 'blob:x/a', 'the org chart draws pictures as SVG image href');
+  assert.equal(newer.a.src, '/api/agent/alpha/avatar?v=222', 'a newer version is left on the route');
+  assert.equal(other.a.src, '/api/agent/beta/avatar?v=111', 'a picture the bundle does not hold is left on the route');
 });
