@@ -113,6 +113,11 @@ Mac. The plan's device list below is what still needs a phone.
   still on its way (the coordinator's front door, then the computer) runs the section script on a page mid-load and
   owes no reload, so the arriving page can sit hidden under the list until the next reload. The same window exists for
   the list's own Board button (one hop); closing it needs a load-finished signal per page, a follow-up on #10064.
+- Declined (merge review 3): after Close on a new computer the tapped page stays in view, with no Close bar, until
+  that computer's list answers. That is the tab's rule (the list covers only once the Mac answers, so a sign-in page
+  is never covered; Agents does the same), and the page is the new computer's own. The reload owed by a Close firing
+  under the Agents list a press went to is by design (roomsReloadUnderList's covered includes the Agents list); it is
+  hidden and draws no loader.
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
   the grace ends and the room closes (the Agents tab's same grace; no message in between).
 - Back on the Projects list with no room open falls to the Activity's default, as it did when the tab was the board
