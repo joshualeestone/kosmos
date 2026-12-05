@@ -1118,9 +1118,9 @@ struct RoomView: View {
             // Not over the "could not load" line: that is the person's button to press (review 1).
             // A reading of the top queued before a page landed is not the reader asking again (the chat's slice 16 hold).
             if now && !roomLandingHold && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit() }
-        }, topRead: { now, seen in
+        }, topRead: { now, landingSeen in
             // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
-            guard seen >= roomLandings else { return }
+            guard landingSeen >= roomLandings else { return }
             // The list has said where the top is after the landing; a new post's reading during a page's load is not that (review 9).
             if !roomOlderLoading { roomLandingHold = false }
             guard now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
