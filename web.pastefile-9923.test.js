@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#9923: the board page holds a message holding a file's address on a phone on the first Send, in every box that
  * sends a person's words to an agent (sendTalk, pjPostSend, pjSend, sendTerm, tkSayPost, asbSend), as the iPhone app
- * does (ios/Kosmos/BoardLogic.swift). These run the page's own functions; web.term-compose-967.test.js runs sendTerm
+ * does (kosmos#9952). These run the page's own functions; web.term-compose-967.test.js runs sendTerm
  * with the real hold.
  */
 const test = require('node:test');
@@ -115,7 +115,7 @@ test('kosmos#9923: the page holds no lookbehind, which iOS 16.0 to 16.3 cannot p
 test('kosmos#9923: boxes with no + button say where to add the file', () => {
   const api = load();
   assert.match(api.PHONE_FILE_LINE, /the \+ button instead/);
-  assert.match(api.PHONE_FILE_LINE_ELSEWHERE, /in your chat with the agent, or in a project's room/);
+  assert.match(api.PHONE_FILE_LINE_ELSEWHERE, /in your chat with that agent, or in a project's room/);
   const el = { textContent: '' };
   const words = 'file:///var/mobile/Library/SMS/a.pdf';
   api.phoneFileHold('term:april', words, el, api.PHONE_FILE_LINE_ELSEWHERE);

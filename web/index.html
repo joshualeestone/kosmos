@@ -48282,24 +48282,10 @@ function dmNotSentWhere(unsure, files) {
     + (TALK_QUERY.trim() ? ' Clear the search to see it.' : '')
     + (files ? ' The files are still attached, so you can send them again.' : '');
 }
-/**
- * Send one message to this agent, and say what became of it.
- *
- * #3419: takes just `(text, attachment)` now -- the old `chose` option-menu
- * parameter is gone with the answer menu. A needs_you question is a thread
- * bubble the person answers in the composer like any other message.
- *
- * ⚠️ EVERY WRITE BELOW IS GATED ON THE FLIGHT NOT HAVING MOVED. A send can
- * honestly take many seconds, and the person can open another agent inside that
- * window — at which point `#d-say-msg` and `#d-say` belong to somebody else.
- * Ungated, this painted "Placed into casey's session" under April's composer
- * and cleared April's draft. `paintTalk` already guards its own paint this way;
- * this path was the hole.
- */
 /* kosmos#9923: a file's address on a phone, sent as words. A paste on an iPhone can put the address of a file in the
    box and drop the file (measured on an iOS 27 simulator; the reported address was under /var/mobile/Library/SMS), and
-   the agent cannot open it. The iPhone app holds such a message on the first Send (ios/Kosmos/BoardLogic.swift,
-   holdsPhoneFileAddress); this page does the same for the board page opened in a phone's browser. The scheme in any
+   the agent cannot open it. The iPhone app holds such a message on the first Send (kosmos#9923 piece 1, its
+   holdsPhoneFileAddress, shipping in iPhone build 85, kosmos#9952); this page does the same for the board page opened in a phone's browser. The scheme in any
    case, the path as iOS writes it. A second press on the same words, in the same box for the same agent, project or
    task, sends them, for words that only quote such an address (a crash report); any edit, or a send, re-arms it.
    Held in every box that sends words to an agent: the chat (sendTalk), a room (pjPostSend), a project's thread
@@ -48309,7 +48295,7 @@ function dmNotSentWhere(unsure, files) {
    forms written on purpose, not a message pasted into a box. */
 const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
 // For the boxes with no + button (a project's thread, the Terminal tab, a task's messages, the setup assistant).
-const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with the agent, or in a project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
+const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with that agent, or in a project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
 const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> { words the line was last shown for, when }
 const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these words" for two minutes, then asks again
 /* No lookbehind: the page must still parse on iOS 16.0 to 16.3 (the app's floor), whose WebKit has none, and one
@@ -48325,6 +48311,20 @@ function phoneFileHold(key, text, el, line) {
   if (el) el.textContent = line || PHONE_FILE_LINE;
   return true;
 }
+/**
+ * Send one message to this agent, and say what became of it.
+ *
+ * #3419: takes just `(text, attachment)` now -- the old `chose` option-menu
+ * parameter is gone with the answer menu. A needs_you question is a thread
+ * bubble the person answers in the composer like any other message.
+ *
+ * ⚠️ EVERY WRITE BELOW IS GATED ON THE FLIGHT NOT HAVING MOVED. A send can
+ * honestly take many seconds, and the person can open another agent inside that
+ * window — at which point `#d-say-msg` and `#d-say` belong to somebody else.
+ * Ungated, this painted "Placed into casey's session" under April's composer
+ * and cleared April's draft. `paintTalk` already guards its own paint this way;
+ * this path was the hole.
+ */
 async function sendTalk(text, attachment) {
   /* The pending files ride with the words, and clear only once the send is
      answered, so a failed send keeps them attached for a retry. */
