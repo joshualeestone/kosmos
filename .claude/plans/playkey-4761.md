@@ -13,7 +13,8 @@ drop Play's key and bring the URL bar back for every Play install.
 
 ## Decision
 Content change only: the template gains Play's fingerprint, the README names it. Rejected: a test comparing the
-template with the live file (network in a unit test, and the site repo already owns that check).
+template with the live file (network in a unit test). Nothing compares the template with the served file
+automatically; the site repo's check compares a pasted Play value with the login site.
 
 Weakest part: the per-address half (a person's own address, served by their Mac's connector) is evidenced by the
 10-13 device check, not by a statements:list read of an address (this computer has no Kosmos+ connection). That check
