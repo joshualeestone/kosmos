@@ -4,8 +4,10 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#8669 follow-up: the card a task wake's tell reads. blockedAtPrompt is set by status.reconcileReport and copied
  * onto the card by status.snapshot; here both run for real (the report through selfreport.record, the card through the
  * fleet's real snapshot), so a lost copy or a misspelt field turns this red even though the sweep's own tests set the
- * field by hand. The held-screen arm runs the Windows capture (#5949) through a failed read: the card then carries
- * screenRead 'remembered', and taskwake.tellableCard refuses it.
+ * field by hand. The held-screen arm runs the Windows capture (#5949) through a failed read: snapshot hands
+ * reconcileReport an unknown reading in place of the held one, so the card carries screenRead 'remembered' and loses
+ * blockedAtPrompt, which is what holds the tell. tellableCard's own remembered test is the second guard, checked here
+ * on the same held card with the field put back.
  *
  *   node --test engine/blockedatprompt-8669.test.js
  */
@@ -92,7 +94,10 @@ test('#8669 follow-up: a blocked card whose screen reading is remembered (a fail
     const held = bob();
     assert.equal(held.state, 'blocked');
     assert.equal(held.screenRead, 'remembered', 'the card says its screen reading is held');
+    assert.equal(held.blockedAtPrompt, false, 'a failed read is not a look at the prompt: the field is dropped');
     assert.equal(taskwake.tellableCard(held), false, 'a remembered prompt waits for a fresh look');
+    assert.equal(taskwake.tellableCard({ ...held, blockedAtPrompt: true }), false,
+      'the remembered guard alone holds it too, if the field were ever carried over');
   } finally {
     status.setPaneSource(null);
     status.setPaneCapture(null);
