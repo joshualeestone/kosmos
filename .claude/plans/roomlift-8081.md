@@ -18,11 +18,12 @@ A scratch build logged the room's and the box's laid-out frames and the keyboard
   nothing in it is fixed; no layout changes at all (control run).
 
 ## Change
-1. `RoomView.body`: `.frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)` immediately before the keyboard rule,
-   so the room always fits what it is offered and the rule applies. Bottom, not top (review 1): in a real overflow
-   (landscape with the emoji panel or a reply bar, large text) the lines at the top give way and the box stays on screen;
-   before, the overflow was split by centring, and top would have pushed it all onto the box. The scratch run used top;
-   the branch run validates bottom.
+1. `RoomView.body`: `.frame(minHeight: 0, maxHeight: .infinity)` immediately before the keyboard rule, so the room fits
+   what it is offered and the rule applies. Alignment does not matter for #8081 (once the frame takes what it is offered,
+   the room fits). Centred, the default, so a room that genuinely cannot fit (landscape with a panel or reply bar, large
+   text) gives way exactly as on main. Rejected: top (review 1: an overflow would all go onto the box) and bottom
+   (review 2: it would all go onto the search bar and the lines above the list, under the solid top bar where they cannot
+   be tapped). The scratch run used top; the branch run validates the centred frame.
 2. `AttachMenuUITests`: the `backAllowance` parameter and the room's 45 pt go; the room is held to the chat's 1.5 pt.
 3. Room logic tests: a source pin on the frame sitting right before the keyboard rule (only comment lines between),
    because the UI check's readings usually miss the lift: CI caught it once (11-05, 427 against 466), and 5 of 5 passed
@@ -35,6 +36,12 @@ A scratch build logged the room's and the box's laid-out frames and the keyboard
 - Rejected: moving the room's box into `.safeAreaInset` as the chat does. Larger, and a risk to the room's keyboard checks.
 
 ## Weakest premise
+Two, the same mechanism from both sides. That a frame with minHeight 0 and maxHeight infinity takes the size it is offered
+even when its content is larger, and that SWIFTUI stretches a view into an area it ignores only when the view's edge
+touches that area. Both fit every arm measured (17e and 16 Plus, with and without the frame, chat control); neither is
+documented that I found, and no smaller phone (SE) or iPad split view was run.
+
+Previously stated:
 That SwiftUI stretches a view into an area it ignores only when the view's edge touches that area. It fits all three
 arms measured; I have not found it documented.
 

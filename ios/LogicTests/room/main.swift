@@ -848,10 +848,11 @@ let roomSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmo
 // fits the space offered and the rule stretches it under the keyboard while the tray is open. Without it the box rose 38.7 pt
 // on an iPhone 17e as the keyboard came back over the tray, which the UI check's readings usually miss.
 do {
-    let frameLine = "        .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)\n"
+    // The last line of code above the keyboard rule, read backwards from the rule past comment lines.
     let ruleLine = "        .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])\n"
-    let between = roomSource.range(of: frameLine).flatMap { f in roomSource.range(of: ruleLine, range: f.upperBound..<roomSource.endIndex).map { String(roomSource[f.upperBound..<$0.lowerBound]) } }
-    check(between.map { $0.split(separator: "\n").allSatisfy { $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") } } == true,
+    let above = roomSource.range(of: ruleLine).map { roomSource[..<$0.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).dropLast() }
+    let lastCode = above?.last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+    check(roomSource.components(separatedBy: ruleLine).count == 2 && lastCode == "        .frame(minHeight: 0, maxHeight: .infinity)",
           "kosmos#8081: the room can shrink to fit right before its keyboard rule, so the box holds as the keyboard comes back over the tray")
 }
 check(roomSource.contains("let low = reduceMotion ? 0.35 : 0.45, half = (reduceMotion ? 1.6 : 1.1) / 2") && roomSource.contains(".delay(Double(i) * 0.16), value: up)") && roomSource.contains(".offset(y: up && !reduceMotion ? -4 : 0)"), "kosmos#7427: WaveDots, build 15's chat dots and now the Debug control (KOSMOS_SAMPLE_SWIFTDOTS), are the board's wave")
