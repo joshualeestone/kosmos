@@ -2,7 +2,7 @@
 
 ## Finished looks like
 - android/tools/assetlinks.template.json equals what the login site serves today (both keys).
-- android/README.md names Play's key and the check to run after each upload.
+- android/README.md names Play's key and says to compare it in full after each upload (the release runbook's step).
 
 ## What was live
 Measured 2026-12-05 02:5xZ: the login site's assetlinks.json (200, application/json, no redirect) lists the upload key
@@ -21,3 +21,8 @@ is direct evidence, though: "Open my Kosmos" opens the person's own address, and
 screen only if that address lists Play's key.
 
 Also updated: docs/phone-push-go-live.md, which still said the site served the upload key only.
+
+## For whoever closes #4761
+Part (a) of the done line, full screen on a device, is the 2026-10-13 check on a Play-installed copy. Part (b),
+`statements:list` for a person's own address, was not read: it is inferred from (a), since Chrome opens a runtime-added
+origin full screen only when that origin's assetlinks verify.
