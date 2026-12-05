@@ -11,8 +11,8 @@
  *   to hosted ubuntu in NODE_SHARDS jobs (node_platform linux), and only the files tools/node-macos-only.txt lists run
  *   on a Mac, in one job (node_platform mac). The shell entries are the same in both shapes (#6791).
  *
- * test.yml carries the `off` list again as a literal, used when the scope job gave no matrix (it failed or timed out):
- * fail toward the full Mac run. tools.node-platform-10135.test.js pins that literal to matrix('off').
+ * test.yml carries the `off` list again as a literal, and that literal is what every run that is not split uses: the
+ * scope job asks this file only for the `on` shape, and writes nothing otherwise or when it failed. tools.node-platform-10135.test.js pins that literal to matrix('off').
  */
 const { NODE_SHARDS } = require('./node-shard');
 

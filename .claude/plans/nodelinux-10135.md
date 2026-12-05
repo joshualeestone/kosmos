@@ -29,6 +29,13 @@ With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs e
 - tools/release.sh refuses KOSMOS_NODE_PLATFORM before the bump, as it does the sibling variables.
 - linux.yml now runs in a cut's home, the arm the split runs.
 
+## Review round 3 (decisions)
+- The full Mac shape is never read from the generator in CI: scope writes a matrix only for a split run, so main's
+  matrix is the literal in test.yml whatever tools/ci-suite-matrix.js prints.
+- A second guard test: an unlisted file that skips a test off a Mac (the shapes the listed files use).
+- Not changed: linux.yml no longer runs the plain arm on Linux. It runs by hand only, and the arm that decides the list
+  is the one the split runs.
+
 ## Review round 2 (decisions)
 - Not changed: --only with a shard and a platform. run-tests.sh refuses --only beside KOSMOS_TEST_PART, and a shard
   needs KOSMOS_TEST_PART=node, so the three cannot meet.
