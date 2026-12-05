@@ -85,3 +85,10 @@ exact (1). Faked-linux server files pass; main's fail.
 - [NIT] Folders leo AND Leo both present (Linux only): leo gets its own folder's sentence; the Leo sibling is not named.
   Accepted; a mutant that ignores the listing survives here for that reason (this disk cannot hold both).
 - [NIT] Guide seeding on Linux beside an adopted, capitalised guide now stops instead of making a second guide. Accepted.
+
+#### Iteration 5: Round 5 (Sonnet, blind, whole branch)
+- [WARNING, measured] On a Mac, a live Leo (folder and launchd job) with leo asked: existsSync folds both paths, ownFolder
+  is false, and the job arm said "still set to start ... though there is no folder for it", which is false. Fixed: the
+  other-capitals folder refusal runs before the job arm. Test added (folder Leo plus its plist); the previous order turns
+  it red. On Linux the unit path is case-sensitive, so the same test reaches the same sentence there.
+- [NIT] The job arm's comment was wrong on a folding disk. Rewritten with the fix.
