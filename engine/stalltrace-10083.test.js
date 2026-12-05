@@ -182,8 +182,10 @@ test('#10083 review 2 W6: the trace is written after the report and its log line
 test('#10083 review 2: traceFor refuses an oversized file and trims a long one; diagnostics shortens an old trace', () => {
   const p = ss.tracePath('big');
   fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, JSON.stringify({ entries: [], pad: 'x'.repeat(600 * 1024) }));
+  fs.writeFileSync(p, JSON.stringify({ entries: [], pad: 'x'.repeat(1600 * 1024) }));
   assert.deepEqual(ss.traceFor('big'), { tooLarge: true, entries: [] });
+  const tooBig = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now: new Date() });
+  assert.deepEqual(tooBig.agents[0].stallTrace, { tooLarge: true }, 'review 6: said as too large, not as old');
   fs.writeFileSync(p, JSON.stringify({ made: '2026-11-01T00:00:00.000Z', since: '2026-11-01T00:00:00.000Z', count: 2,
     entries: Array.from({ length: ss.TRACE_MAX + 10 }, (_, n) => ({ kind: 'wrote', n })) }));
   const t = ss.traceFor('big');
@@ -201,7 +203,7 @@ test('#10083 review 3 W1: an alternating flood that cannot fold never pushes the
   const subUse = { type: 'assistant', parent_tool_use_id: 'p', message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: {} }] } };
   const subRes = { type: 'user', parent_tool_use_id: 'p', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: '' }] } };
   to(10); pub.wrote();
-  for (let n = 0; n < 500; n += 1) { to(11 + n); pub.event(n % 2 ? subRes : subUse); }
+  for (let n = 0; n < ss.TRACE_MAX + 100; n += 1) { to(11 + n); pub.event(n % 2 ? subRes : subUse); }
   to(20 * 60 * 1000);
   const t = traces[0];
   assert.ok(t.entries.length <= ss.TRACE_MAX);
