@@ -12,17 +12,21 @@ sort both screens; control: A to Z matches today's agent list. Run every LogicTe
 ## This slice
 `ios/KosmosUITests/FilesSortUITests.swift`, on the sample board (`KOSMOS_SAMPLE_FILES=1`, two files an hour and a day
 old), added to `ios/tools/ui-sample.sh` so CI's sample-board jobs run it:
-1. The agent's Files (agent page, View All): Newest first by default; Oldest first, A to Z, Z to A and Newest first
-   each put the expected file on top; A to Z is kept across a relaunch.
-2. The project's Files (room info, Files): the same four orders; the agent's A to Z does not move the project's
-   default (one key per screen).
+1. The agent's Files (agent page, Files, View All): Newest first by default; Oldest first, Z to A, A to Z and Newest
+   first each change the file on top, and the sort button names each; A to Z is kept across a relaunch.
+2. The project's Files (room info, Files): the same four picks; the agent's A to Z, seen to take, does not move the
+   project's default (one key per screen); Z to A is kept across a relaunch.
+With two files the top file cannot tell Oldest first from A to Z (or Newest first from Z to A); the button's label
+does, and each comparator is pinned by ios/LogicTests/files. Each check ends on Newest first; after a failure a
+teardown that asserts nothing puts both screens back, for CI's retry on the same simulator.
 
 ## Calls
 - **Sample board, not a real board.** The UI test needs no account and runs in CI on every iOS change. Rejected: a
   sandboxed board behind shots-proxy.js, which would test the board's file list too but only by hand on this Mac.
   The board's own order is not this card's (the board's sort is #8627, with its own browser check).
-- **Two files.** They tell every pair of orders apart by which is on top. Rejected: more sample files, which would
-  change the design shots that already use these two.
+- **Two files, plus the button's label.** Every pick moves the other file to the top, and the label tells the pairs
+  the files cannot (Oldest first and A to Z, Newest first and Z to A). Rejected: a third sample file that gives four
+  different tops, which would change the design shots that already use these two; the comparators are LogicTests'.
 
 ## Weakest premise
 That the sample files' dates stand for a real board's. FilesLogic reads the board's `modified` (ISO with milliseconds,
