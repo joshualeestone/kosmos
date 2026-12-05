@@ -273,6 +273,11 @@ async function passOnce(o) {
       let stillOk = false;
       try { stillOk = o.allowed() === true; } catch { stillOk = false; }
       if (!stillOk) break;
+      /* Review 2: an account move can start holding it during those waits too, and restartAsync does not refuse a held
+         agent (the move restarts it itself), so the hold is asked again here, as the gate is. */
+      let heldLate = false;
+      if (typeof o.heldByMove === 'function') { try { heldLate = o.heldByMove(session) === true; } catch { heldLate = true; } }
+      if (heldLate) { out.push({ session, act: 'held-by-move' }); continue; }
       tried.set(key, (tried.get(key) || 0) + 1);
       used += 1;
       let r = null;
@@ -527,6 +532,7 @@ function makeTick(d) {
       let cards = null;
       try { cards = await d.roster(); } catch { cards = null; }   // kosmos#9486 slice 4: awaited, so it can be the shared reading
       if (!hasCodexAgent(cards)) { seenIdle.clear(); seenLegacy.clear(); return []; }
+      // Review 2: both passes below take THIS reading; asking roster() again could start a new round mid-tick.
       const ms = managedState(d.runners);
       const msReady = Boolean(ms && ms.ready === true);
       if (!msReady) seenIdle.clear();
@@ -544,7 +550,7 @@ function makeTick(d) {
       if (first.pt === null && !warned.tmux) { warned.tmux = true; d.warn('[runner-restart] tmux list-panes failed, so no Codex agent can be checked'); }
       if (first.pt !== null && first.ps === null && !warned.ps) { warned.ps = true; d.warn('[runner-restart] ps failed, so no Codex agent can be checked'); }
       const done = !msReady ? [] : await passOnce({
-        roster: d.roster, fresh: d.fresh, isIdle: d.isIdle, seenIdle, tried,
+        roster: () => cards, fresh: d.fresh, isIdle: d.isIdle, seenIdle, tried,
         allowed: d.allowed,
         managed: () => managedState(d.runners),
         heldByMove: (session) => d.removal.heldByMove(session),
@@ -558,7 +564,7 @@ function makeTick(d) {
         // One restart per tick across both passes: the second still runs (its idle memory must be refilled) with none to spend.
         const spent = done.some((a) => a.act === 'restarted' || a.act === 'refused');
         const more = await legacyPassOnce({
-          roster: d.roster, fresh: d.fresh, isIdle: d.isIdle, seenIdle: seenLegacy, tried,
+          roster: () => cards, fresh: d.fresh, isIdle: d.isIdle, seenIdle: seenLegacy, tried,
           allowed: d.allowed,
           pinned: () => pinnedState(d.runners),
           // A pinned default counts: it is what the agent runs (Codex has none today, so a job without a model reads null).
