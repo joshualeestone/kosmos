@@ -12,7 +12,8 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
 1. `hasContent('community')` answers from the same sources the board-start refresh
    (`communityblock.refreshEveryone`) uses: the switch (`communityswitch.read`) and the org policy
    (`orgpolicy.communityAllows`). ON and allowed: the block (true). Policy stops: the stopped lines (true).
-   Switch off and allowed: nothing (false). Either source unreadable: CANNOT TELL (null).
+   Switch off and allowed: nothing (false). Either source unreadable: CANNOT TELL (null), except that a
+   policy stop decides it without the switch (the policy is read first).
 2. `entitled('community')` leaves test seats (`communityswitch.isTestSeat`) out while the block is ON, and
    includes them when the policy stops (they get the stopped lines).
 3. `tools/test-block-delivery.sh` pins each mode, and the arms go red on origin/main's checker.
@@ -25,6 +26,7 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
 - One memoised read (`communityMode`) so `hasContent` and `entitled` cannot disagree.
 - A carrier counts only when its section holds the kind the mode writes (`communityblock.isStoppedSection`):
   the rules while ON, the stopped lines while STOPPED. The wrong kind is UNDELIVERED (challenge-loop iter 1).
+- A file with two community sections is CANNOT TELL, since the refresh refuses to touch it (iter 2).
 - Not covered by an arm: a family's Kosmos, the second route into STOPPED; it runs the same code path.
 - Connected agents are not handled: their files live outside the workers folder, so the tool never lists them.
 

@@ -370,6 +370,27 @@ case "$row" in
   *) bad "community STOPPED, one still holding the rules, misread: $row" ;;
 esac
 
+# STOPPED by policy with an unreadable switch: the stop decides it, so the row still answers.
+STOPBAD_HOME="$T/cm-stopbad-home"; mkdir -p "$(root_of "$STOPBAD_HOME")"
+cp "$(root_of "$STOP_HOME")/org-policy-applied.json" "$(root_of "$STOPBAD_HOME")/"
+printf 'not json' > "$(root_of "$STOPBAD_HOME")/community.json"
+row="$(crow "$STOPBAD_HOME" "$T/cm-stopall")"
+case "$row" in
+  *"2/2      2 "*"delivered to all entitled"*) ok "community STOPPED by policy: an unreadable switch does not matter, the stopped lines are still judged" ;;
+  *) bad "community STOPPED with an unreadable switch, misread: $row" ;;
+esac
+
+# Two community sections in one file: the refresh refuses to touch it, so it is named, not counted.
+mkdir -p "$T/cm-dup/a" "$T/cm-dup/b"
+cfile "$T/cm-dup/a/CLAUDE.md" rules
+cfile "$T/cm-dup/b/CLAUDE.md" rules
+cat "$T/cm-dup/a/CLAUDE.md" >> "$T/cm-dup/b/CLAUDE.md"
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-dup")"
+case "$row" in
+  *"CANNOT TELL on b"*) ok "community ON: a file with two community sections is CANNOT TELL, not delivered" ;;
+  *) bad "community ON, a doubled section, misread: $row" ;;
+esac
+
 # A switch file that cannot be read is CANNOT TELL, never "nothing to deliver" (which would call every carrier STALE).
 BAD_HOME="$T/cm-bad-home"; mkdir -p "$(root_of "$BAD_HOME")"
 printf 'not json' > "$(root_of "$BAD_HOME")/community.json"
