@@ -764,7 +764,7 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   const pkR = lin(sb);
   assert.ok(!pkR.unknown.some((x) => x.key === 'link-depth'), 'a deep package tree still read cannot tell: ' + JSON.stringify(pkR.unknown.map((x) => x.key)));
   assert.equal(found(pkR), 'nothing found');
-  assert.ok(pkR.notes.some((n) => /^Links: 1 package folder \(node_modules\) was checked only at the top level/.test(n)), 'the cut-short package tree was not named: ' + JSON.stringify(pkR.notes));
+  assert.ok(pkR.notes.some((n) => /^Links: 1 node_modules folder was checked only at the top level/.test(n)), 'the cut-short package tree was not named: ' + JSON.stringify(pkR.notes));
   fs.writeFileSync(path.join(outside, 'auth.json'), '{}');
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(path.dirname(pkTop), 'auth.json'));
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(path.dirname(pkTop), 'auth.json')), 'CONTROL: a link out beside the package tree passed');
@@ -782,6 +782,11 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.symlinkSync(outside, path.join(pkTop, '@scope', 'pkg'));
   assert.ok(lin(sb).flagged.some((x) => x.key === 'link:' + path.join(pkTop, '@scope', 'pkg')), 'a scoped package linked out of the sandbox passed');
   fs.rmSync(path.join(pkTop, '@scope'), { recursive: true });
+  // Review round 5, W2: a package folder's entries are charged to the folder budget, so a huge one reads cannot tell.
+  const huge = path.join(pkTop, '@huge'); fs.mkdirSync(huge);
+  for (let i = 0; i <= 20000; i++) fs.writeFileSync(path.join(huge, 'f' + i), '');
+  assert.ok(lin(sb).unknown.some((x) => x.key === 'link-walk'), 'a package folder past the folder budget was read without a bound');
+  fs.rmSync(huge, { recursive: true });
   // Review round 4, W2: .bin is the folder of links; one linked to a real global install is judged.
   fs.mkdirSync(path.join(pkTop, '.bin'));
   fs.symlinkSync(path.join(outside, 'auth.json'), path.join(pkTop, '.bin', 'claude'));
@@ -802,9 +807,9 @@ test('kosmos#9942: Linux names what the account shares; links followed through t
   fs.rmSync(path.join(sb.HOME, 'src'), { recursive: true });
   // Two package folders count as two, and one reached by two starts (.local and .local/share) counts once.
   const pk2 = path.join(sb.HOME, '.config', 'tool', 'node_modules'); fs.mkdirSync(pk2, { recursive: true });
-  assert.ok(lin(sb).notes.some((n) => /^Links: 1 package folder /.test(n)), 'round 3: an empty package folder, with nothing left unread, was counted: ' + JSON.stringify(lin(sb).notes));
+  assert.ok(lin(sb).notes.some((n) => /^Links: 1 node_modules folder /.test(n)), 'round 3: an empty package folder, with nothing left unread, was counted: ' + JSON.stringify(lin(sb).notes));
   fs.mkdirSync(path.join(pk2, 'dep'));
-  assert.ok(lin(sb).notes.some((n) => /^Links: 2 package folders \(node_modules\) were checked/.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
+  assert.ok(lin(sb).notes.some((n) => /^Links: 2 node_modules folders were checked/.test(n)), 'two package folders miscounted: ' + JSON.stringify(lin(sb).notes));
   fs.rmSync(path.join(sb.HOME, '.config', 'tool'), { recursive: true });
   // Review round 1, W2: a folder the person chose is walked whole even when it is named node_modules.
   const chosen = path.join(sb.HOME, 'node_modules'); let cd = chosen; for (let i = 0; i < 9; i++) cd = path.join(cd, 'c' + i);
