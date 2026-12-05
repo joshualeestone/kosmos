@@ -1454,7 +1454,13 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       // kosmos#8934: a change of only what it waits on is a change (sameButWaits holds every other field, the replaced file
       // included: #8307 review 4, so a change to it alone is never skipped as the same mark).
       if (restSame && (t.builtWaitingOn || '') === waits) {
-        same = true; changed = t; throw NO_WRITE;
+        /* kosmos#9945 review 2: the same mark again records nothing, UNLESS new input has arrived since the mark
+           (builtInputSinceOf, a declaration further down). Then marking it built again is the builder's answer to that
+           input, so it is recorded as any changed mark is: builtAt restamps (which clears the row's "New input") and
+           the usual built row is written. The transcript is read only here, in the identical case. */
+        let inputSince = null;
+        try { inputSince = builtInputSinceOf(t, taskchat.read(projectId, t.number) || []); } catch { inputSince = null; }
+        if (!inputSince) { same = true; changed = t; throw NO_WRITE; }
       }
       const stamp = new Date().toISOString();
       const earlier = t.builtAt ? (Array.isArray(t.builtWho) ? t.builtWho : []) : [];
@@ -3067,8 +3073,8 @@ function leftUnder(p, task, tree = treeOf(p)) {
 }
 
 /* kosmos#7151 review 2: a task's history (its transcript) shows ONLY things an agent did, naming itself. An allow-list:
-   most rows a person's screen writes carry no mark of who wrote them (a message, a due date set and cleared, a part
-   moved), so a row that cannot be shown to be an agent's rules the task out. It must begin with its own creation by a
+   many rows a person's screen writes carry no mark of who wrote them (a due date set and cleared, a part moved; a
+   message records its writer only since kosmos#9945, and is not on the list below either way), so a row that cannot be shown to be an agent's rules the task out. It must begin with its own creation by a
    named agent through the CLI, which also means an empty or unreadable history (taskchat.read answers [] for both)
    is never taken for "the person never touched it". */
 const AGENT_ROW = {
@@ -3367,34 +3373,34 @@ function lastActivityOf(projectId, task, readAlready) {
  * transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads no store itself.
  *
  * New input is a message on the task (`said`), a change to its title or detail (`edited`), or a change to what done
- * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`, which each new mark
- * restamps, so marking it built again clears this by itself). Nothing else counts: not an assignment, a hold, a due
- * date, a reported check, nor the board's own rows.
+ * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`). Marking it built
+ * again clears this by itself: a mark that changes anything but what it waits on restamps `builtAt`, and the same mark
+ * again, which otherwise writes nothing, is recorded when there is new input (setBuilt, review 2). Nothing else
+ * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
  *
- * Only input the board can prove came from someone who has not marked it built counts. A marker's own word after the
- * mark ("the file is in the folder") is not new input, and a marker is EVERYONE who has marked it since the mark was
- * set, not only the last (review 1: after a checker's mark, the first builder's own note lit it): an agent's row
- * (`by`) when that agent is in `builtWho` or is `builtBy`; the person's (`person`) only while the person is the
- * LATEST marker (`builtByPerson`). A mark of theirs that an agent has since marked over (only `builtFreesAll` still
- * records it) does not make them the builder: the person writing on a task an agent has marked built is the very case
- * this exists for. A row that records no writer (every message from before this card, and one from a caller nobody could
- * identify) proves nothing about who wrote it, so it does not count either. Names are compared exactly, as builtFor
- * compares them: a row does not record whether its writer was a paneless caller, which is what the board's looser
- * comparison (server.js sameAgentName, by key) needs to know.
+ * Only input the board can prove did not come from the builder counts, and the builder is the LATEST marker only: the
+ * agent named by `builtBy` (a row's `by`), or the person (a row's `person`) while `builtByPerson` says the latest mark
+ * is theirs. The builder's own word after its mark ("the file is in the folder") is not new input. An EARLIER marker
+ * is not the builder (review 2 took back review 1's "everyone in builtWho"; `builtWho` and `builtFreesAll` are not
+ * read here): the row states a fact, "New input", and not an inference, so a note from an earlier builder, or from a
+ * checker after someone else's mark, is new input worth showing, and a miss costs more than a false light. The person
+ * writing on a task an agent has marked built is the very case this exists for. A row that records no writer (every
+ * message from before this card, and one from a caller nobody could identify) proves nothing about who wrote it, so
+ * it does not count either. Names are compared exactly: a row does not record whether its writer was a paneless
+ * caller, which is what the board's looser comparison (server.js sameAgentName, by key) needs to know.
  *
- * A message that only acknowledges (review 1: the person's "thanks" said "so it may change again") is not new input
- * either, by the check the rooms already use (engine/chat.js acknowledgementOnly: a few agreement words and nothing
- * else; a digit, a question or any other word makes it content). A task that is not marked built, or is closed, has
- * none.
+ * A message that only acknowledges (review 1: the person's bare "thanks") is not new input either, by the check the
+ * rooms already use (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
+ * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
+ * closed, has none.
  */
 const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared']);
 function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
   const markMs = Date.parse(task.builtAt);
   if (!Number.isFinite(markMs)) return null;
-  const personMarked = task.builtByPerson === true;   // the latest marker only, never builtFreesAll
-  const markers = new Set((Array.isArray(task.builtWho) ? task.builtWho : []).filter((n) => typeof n === 'string' && n));
-  if (typeof task.builtBy === 'string' && task.builtBy) markers.add(task.builtBy);
+  const builderIsPerson = task.builtByPerson === true;   // the latest marker only: never builtFreesAll, never builtWho
+  const builder = !builderIsPerson && typeof task.builtBy === 'string' && task.builtBy ? task.builtBy : null;
   let ackOnly = null;   // engine/chat.js, required on first use: projects.js (required above) already loads it
   const onlyAck = (text) => {
     if (ackOnly === null) { try { ackOnly = require('./chat').acknowledgementOnly; } catch { ackOnly = () => false; } }
@@ -3407,7 +3413,7 @@ function builtInputSinceOf(task, events) {
     const byPerson = e.person === true;
     const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
     if (!byPerson && !byAgent) continue;                                   // unknown writer
-    if (byPerson ? personMarked : markers.has(byAgent)) continue;          // a marker's own
+    if (byPerson ? builderIsPerson : byAgent === builder) continue;        // the builder's own
     const ms = typeof e.at === 'string' ? Date.parse(e.at) : NaN;
     if (!Number.isFinite(ms) || ms <= newestMs) continue;
     if (e.kind === 'said' && onlyAck(e.text)) continue;                    // "thanks" is not new input

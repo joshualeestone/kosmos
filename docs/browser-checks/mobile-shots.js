@@ -3392,7 +3392,8 @@ const SCREENS = [
     if (said !== 200) throw new Error('tasks-builtinput-9945: the person’s message answered ' + said);
     const pair = data.builtInput9945.pair.slice();
     const pid = data.projectId;
-    await page.route(/\/api\/tasks(\?[^#]*)?$/, async (r) => {
+    data.builtInput9945.route = /\/api\/tasks(\?[^#]*)?$/;   // kept, so `after` takes this very route off again
+    await page.route(data.builtInput9945.route, async (r) => {
       try {
         if (r.request().method() !== 'GET') { await r.continue(); return; }
         const res = await r.fetch();
@@ -3423,12 +3424,13 @@ const SCREENS = [
     const idle = rows.filter((r) => /Order form for the back page/.test(r.all));
     if (rows.length !== 2 || withInput.length !== 1 || idle.length !== 1) throw new Error('tasks-builtinput-9945: not the two rows meant: ' + JSON.stringify(rows.map((r) => r.why)));
     const a = withInput[0], b = idle[0];
-    if (!/ New input 10 minutes ago, so it may change again\. Undo$/.test(a.why) || !/new input since built/.test(a.meta)) throw new Error('tasks-builtinput-9945: the row with new input says ' + JSON.stringify([a.why, a.meta]));
+    if (!/ New input 10 minutes ago\. Undo$/.test(a.why) || !/new input since built/.test(a.meta)) throw new Error('tasks-builtinput-9945: the row with new input says ' + JSON.stringify([a.why, a.meta]));
     if (/New input/i.test(b.why) || /new input/i.test(b.meta) || !b.why.endsWith(' Undo')) throw new Error('tasks-builtinput-9945: the idle row says ' + JSON.stringify([b.why, b.meta]));
   }, after: async (page, data) => {
     const made = data.builtInput9945;
     if (!made) return;
     data.builtInput9945 = null;
+    if (made.route) { try { await page.unroute(made.route); } catch { /* the page closed at teardown (#6022) */ } }
     const failed = [];
     for (const n of made.pair) {
       const st = await page.evaluate(([id, num]) => fetch('/api/project/' + encodeURIComponent(id) + '/task/' + num + '/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status), [data.projectId, n]);
