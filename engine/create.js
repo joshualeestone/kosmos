@@ -6695,6 +6695,21 @@ function createAgentInner(opts) {
       steps,
     };
   }
+  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
+     refusals (review 4: an old capital record beside a live leo must not answer for leo); its
+     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
+  const removedAs = removedList.removedOtherCase(name);
+  /* Review 6: before the other-capitals folder, since Remove keeps a removed agent's folder (and job): a removed Leo
+     almost always still has its Leo folder, and only this sentence says it was removed and how to free the name.
+     Not when leo has a folder of its own (an old capital record beside a live leo, review 4). */
+  if (removedAs && !ownFolder) {
+    return {
+      outcome: OUTCOME.REFUSED,
+      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
+      field: 'name', // #2606
+      steps,
+    };
+  }
   /* kosmos#10141 review 2: a folder in other capitals is another agent's, perhaps a live one; say so, not "left behind". */
   /* Review 5: before the job arm, which on a case-folding disk would find Leo's job for leo and call it a job with no
      folder. */
@@ -6730,18 +6745,6 @@ function createAgentInner(opts) {
     };
   }
 
-  /* kosmos#10141: a removed agent in other capitals holds the name too (Leo removed, leo asked), on every platform, after the exact
-     refusals (review 4: an old capital record beside a live leo must not answer for leo); its
-     own words name the removed spelling (teamseed.test pins the exact-name sentence above as create's, so this is apart). */
-  const removedAs = removedList.removedOtherCase(name);
-  if (removedAs) {
-    return {
-      outcome: OUTCOME.REFUSED,
-      because: `${removedAs} is on your removed list, and names that differ only by capitals are the same name to Kosmos. Put that one back from "Show removed agents" at the bottom of the Agents tab, delete what was left of it there to free the name, or pick a different name.`,
-      field: 'name', // #2606
-      steps,
-    };
-  }
 
   /* ⚠️ AND A SERVICE THAT IS LOADED WITH NO PLIST ON DISK, which is what the
    * README's own removal recipe produces if the `rm` runs without the

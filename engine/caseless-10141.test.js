@@ -96,3 +96,13 @@ test('kosmos#10141 review 5: a live Leo (folder and startup job) answers leo wit
   assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
   assert.match(out.because, /^there is already an agent folder called Leo, and names that differ only by capitals/, out.because);
 });
+
+test('kosmos#10141 review 6: a removed Leo that kept its folder answers leo with the removed-list sentence and its way out', () => {
+  const root = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(nodePath.join(root, 'Leo'), { recursive: true });
+  removed(['Leo']);
+  const out = create.createAgent({ claudeBin: '/bin/echo', tmuxBin: '/bin/echo', name: 'leo', role: 'personal' });
+  fs.rmSync(nodePath.join(root, 'Leo'), { recursive: true, force: true });
+  assert.equal(out.outcome, create.OUTCOME.REFUSED, JSON.stringify(out));
+  assert.match(out.because, /^Leo is on your removed list, and names that differ only by capitals .* delete what was left of it there/, out.because);
+});
