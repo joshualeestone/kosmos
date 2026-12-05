@@ -3363,35 +3363,54 @@ function lastActivityOf(projectId, task, readAlready) {
 }
 
 /**
- * kosmos#9945: when new input last arrived on a task SINCE it was marked built, or null. Pure: it is handed the task
- * and its transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads nothing itself.
+ * kosmos#9945: when new input last arrived on a task SINCE it was marked built, or null. It is handed the task and its
+ * transcript rows (engine/taskchat.js read(): `{ kind, at, ... }`) and reads no store itself.
  *
- * New input is a message on the task (`said`) or a change to its title or detail (`edited`), strictly later than the
- * latest mark (`builtAt`, which each new mark restamps, so marking it built again clears this by itself). Nothing else
- * counts: not an assignment, a hold, a due date, a reported check, nor the board's own rows.
+ * New input is a message on the task (`said`), a change to its title or detail (`edited`), or a change to what done
+ * means (`done-when-set`, `done-when-cleared`), strictly later than the latest mark (`builtAt`, which each new mark
+ * restamps, so marking it built again clears this by itself). Nothing else counts: not an assignment, a hold, a due
+ * date, a reported check, nor the board's own rows.
  *
- * Only input the board can prove came from someone other than the builder counts. The builder's own word right after
- * its mark ("the file is in the folder") is not new input, so a row written by the marker is left out: an agent's row
- * (`by`) when that agent marked it (`builtBy`), the person's (`person`) when they did (`builtByPerson`). A row that
- * records no writer (every message from before this card, and one from a caller nobody could identify) proves
- * nothing about who wrote it, so it does not count either. A task that is not marked built, or is closed, has none.
+ * Only input the board can prove came from someone who has not marked it built counts. A marker's own word after the
+ * mark ("the file is in the folder") is not new input, and a marker is EVERYONE who has marked it since the mark was
+ * set, not only the last (review 1: after a checker's mark, the first builder's own note lit it): an agent's row
+ * (`by`) when that agent is in `builtWho` or is `builtBy`; the person's (`person`) when they marked it, last
+ * (`builtByPerson`) or before a later agent's mark (`builtFreesAll`, which only the person's mark sets and every later
+ * mark keeps). A row that records no writer (every message from before this card, and one from a caller nobody could
+ * identify) proves nothing about who wrote it, so it does not count either. Names are compared exactly, as builtFor
+ * compares them: a row does not record whether its writer was a paneless caller, which is what the board's looser
+ * comparison (server.js sameAgentName, by key) needs to know.
+ *
+ * A message that only acknowledges (review 1: the person's "thanks" said "so it may change again") is not new input
+ * either, by the check the rooms already use (engine/chat.js acknowledgementOnly: a few agreement words and nothing
+ * else; a digit, a question or any other word makes it content). A task that is not marked built, or is closed, has
+ * none.
  */
+const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared']);
 function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
   const markMs = Date.parse(task.builtAt);
   if (!Number.isFinite(markMs)) return null;
-  const builderIsPerson = task.builtByPerson === true;
-  const builder = !builderIsPerson && typeof task.builtBy === 'string' && task.builtBy ? task.builtBy : null;
+  const personMarked = task.builtByPerson === true || task.builtFreesAll === true;
+  const markers = new Set((Array.isArray(task.builtWho) ? task.builtWho : []).filter((n) => typeof n === 'string' && n));
+  if (typeof task.builtBy === 'string' && task.builtBy) markers.add(task.builtBy);
+  let ackOnly = null;   // engine/chat.js, required on first use: projects.js (required above) already loads it
+  const onlyAck = (text) => {
+    if (ackOnly === null) { try { ackOnly = require('./chat').acknowledgementOnly; } catch { ackOnly = () => false; } }
+    try { return ackOnly(text) === true; } catch { return false; }
+  };
   let newest = null;
   let newestMs = markMs;
   for (const e of Array.isArray(events) ? events : []) {
-    if (!e || (e.kind !== 'said' && e.kind !== 'edited')) continue;
+    if (!e || !BUILT_INPUT_KINDS.has(e.kind)) continue;
     const byPerson = e.person === true;
     const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
     if (!byPerson && !byAgent) continue;                                   // unknown writer
-    if (byPerson ? builderIsPerson : byAgent === builder) continue;        // the builder's own
+    if (byPerson ? personMarked : markers.has(byAgent)) continue;          // a marker's own
     const ms = typeof e.at === 'string' ? Date.parse(e.at) : NaN;
-    if (Number.isFinite(ms) && ms > newestMs) { newestMs = ms; newest = e.at; }
+    if (!Number.isFinite(ms) || ms <= newestMs) continue;
+    if (e.kind === 'said' && onlyAck(e.text)) continue;                    // "thanks" is not new input
+    newestMs = ms; newest = e.at;
   }
   return newest;
 }
