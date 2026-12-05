@@ -427,10 +427,11 @@ do {
     let alone = roomPage(note).rows.first?.id, other = roomPage(#"{"kind":"note","at":"2026-12-01T10:01:00Z","text":"Kai joined the room."}"#).rows.first?.id
     check(alone != nil && other != nil && alone != other, "other words at the same time and place: another id")
     check(alone == first.rows.first(where: { $0.kind == .kosmos })?.id, "the same line at another place on a page: the same id")
-    // A post beside a like-worded external with no id does not count toward that external's order.
+    // An outside message WITH an id, ahead of a like one with none, does not count toward that one's order.
     let ext = #"{"kind":"external","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
-    let extWithPost = #"{"kind":"post","id":"m7","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
-    check(roomPage([extWithPost, ext].joined(separator: ",")).rows.last?.id == roomPage(ext).rows.first?.id, "a post never changes a keyless line's id")
+    let extWithId = #"{"kind":"external","id":"x-1","at":"2026-12-01T10:04:00Z","from":"dana","text":"one"}"#
+    let lone = roomPage(ext).rows.first?.id, beside = roomPage([extWithId, ext].joined(separator: ",")).rows.last?.id
+    check(lone != nil && lone == beside && !(beside ?? "").hasSuffix("|#1"), "a row with its own id never changes a keyless line's id: \(beside ?? "none")")
     // A line WITH the computer's key keeps exactly that key as its identity, as before.
     let keyed = roomPage(#"{"kind":"note","key":"n|42","at":"2026-12-01T10:01:00Z","text":"Dana joined the room."}"#)
     check(keyed.rows.first?.id == "k|n|42", "a keyed line's id is its key: \(keyed.rows.first?.id ?? "none")")

@@ -464,7 +464,8 @@ extension Board {
         guard let shown, let older else { return (page.rows, (page.olderCount, page.olderCursor)) }
         let ids = Set(shown.map { $0.id })
         // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
-        // Replacing with it cleared the room at every read; what is shown stays instead.
+        // Replacing with it cleared the room at every read; what is shown stays instead. A real gap behind such a page
+        // stays unseen until a later page has a row to draw.
         if page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
             return (page.rows, (page.olderCount, page.olderCursor))
         }
@@ -1245,8 +1246,8 @@ extension Board {
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
     // (an error status, or delivery.state could_not) carries the computer's own words; anything else was kept.
     // kosmos#10063: a yes that says nothing of delivery (no delivery.state, no error) is unsure too. The computer may
-    // have kept the post, and "Not posted" claimed what is not known. Unsure says "Not confirmed" and goes on to look
-    // for the post in the room (settledPosts); the words are still back in the box until a read settles it.
+    // have kept the post, and "Not posted" claimed what is not known. Unsure says "Not confirmed", and the next read
+    // of the room looks for the post (settledPosts); the words are still back in the box until that read settles it.
     static func roomPostResult(status: Int, body: Data?) -> RoomPostResult {
         if status == 0 { return .unsure }
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
