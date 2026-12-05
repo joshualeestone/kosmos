@@ -17,8 +17,11 @@ old), added to `ios/tools/ui-sample.sh` so CI's sample-board jobs run it:
 2. The project's Files (room info, Files): the same four picks; the agent's A to Z, seen to take, does not move the
    project's default (one key per screen); Z to A is kept across a relaunch.
 With two files the top file cannot tell Oldest first from A to Z (or Newest first from Z to A); the button's label
-does, and each comparator is pinned by ios/LogicTests/files. Each check ends on Newest first; after a failure a
-teardown that asserts nothing puts both screens back, for CI's retry on the same simulator.
+does, and each comparator is pinned by ios/LogicTests/files. Each check ends on Newest first, and starts from a launch that forgets both saved orders
+(KOSMOS_SAMPLE_FILES_SORT_UNSET=1, Debug only), so a run killed before its teardown cannot fail the next; after a
+failure a teardown launch with the same variable puts both back for CI's retry on the same simulator. Not covered:
+the hittable-row count is read once after the row exists, which a slow push on a loaded runner could catch with two
+rows (review 4).
 
 ## Calls
 - **Sample board, not a real board.** The UI test needs no account and runs in CI on every iOS change. Rejected: a
