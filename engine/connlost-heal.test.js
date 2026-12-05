@@ -272,3 +272,36 @@ test('observe: lostSince is set when a drop begins and kept while it lasts', () 
   const recovered = { ...first, evidence: null, sweeps: 0 };
   assert.equal(heal.observe(recovered, 'e1', 5000).lostSince, 5000, 'a new drop after a recovery starts fresh');
 });
+
+/* kosmos#9486 slice 4: the board passes the sweeps' shared reading (a promise) as roster(). */
+test('kosmos#9486: a promise roster is awaited, the tick is busy while it waits, and a failed reading skips', async () => {
+  let release;
+  const reading = new Promise((r) => { release = r; });
+  let swept = 0;
+  const book = new Map();
+  const tick = heal.makeTick({ allowed: () => true, env: {}, book, now: () => 1000, DELIVERY,
+    probe: async () => true, deliver: () => ({ state: DELIVERY.PLACED }), roster: () => { swept += 1; return reading; } });
+  const first = tick();
+  assert.ok(first && typeof first.then === 'function', 'a promise roster did not start a tick');
+  assert.equal(tick(), null, 'a second tick started while the reading was still on its way');
+  assert.equal(swept, 1);
+  release(lost());
+  await first;
+  assert.equal(book.size, 1, 'the awaited rows did not reach the sweep');
+  assert.ok(tick(), 'after the reading answered, the next tick runs');
+  // A reading that could not read (null) skips the tick and leaves the book alone.
+  const t2 = heal.makeTick({ allowed: () => true, env: {}, book, DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: () => Promise.resolve(null) });
+  assert.equal(await t2(), null);
+  assert.equal(book.size, 1, 'an unreadable reading wiped the loop guard');
+  // A rejected reading and a throwing clock skip the tick without leaving it busy.
+  const t3 = heal.makeTick({ allowed: () => true, env: {}, book: new Map(), DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: () => Promise.reject(new Error('x')) });
+  assert.equal(await t3(), null);
+  assert.ok(t3(), 'a rejected reading left the tick stuck busy');
+  let n = 0;
+  const t4 = heal.makeTick({ allowed: () => true, env: {}, book: new Map(), DELIVERY, probe: async () => true,
+    deliver: () => ({}), roster: async () => [], now: () => { n += 1; if (n === 1) throw new Error('clock'); return 1000; } });
+  assert.equal(await t4(), null);
+  assert.ok(t4(), 'a throwing clock left the tick stuck busy');
+});
