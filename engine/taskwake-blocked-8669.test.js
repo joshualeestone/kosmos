@@ -39,6 +39,9 @@ test('#8669 follow-up: only the agent\'s own blocked report over a screen at its
   const busy = status.reconcileReport(report({ by: 'agent' }), screen(status.STATE.WORKING), Date.now());
   assert.equal(busy.state, status.STATE.BLOCKED);
   assert.equal(busy.blockedAtPrompt, undefined, 'a turn is running: not at the prompt');
+  const legacy = status.reconcileReport(report({}), screen(status.STATE.IDLE), Date.now());
+  assert.equal(legacy.state, status.STATE.BLOCKED);
+  assert.equal(legacy.blockedAtPrompt, undefined, 'an old line with no recorded author stays held');
   const auto = status.reconcileReport(report({ by: 'auto', auto: true }), screen(status.STATE.IDLE), Date.now());
   assert.equal(auto.state, status.STATE.BLOCKED);
   assert.equal(auto.blockedAtPrompt, undefined, 'the hook\'s automatic report (a limit, a sign-in) is not the agent waiting');
