@@ -11132,9 +11132,13 @@ function projectsUnreadTotal(projects, unreadMap) {
 
 /* #3996 (Josh, 2026-09-26: a count on the Dock icon "like Messages"): the ONE number for what is
    waiting on the person, so the Dock badge (and the Windows taskbar's) agree with the page. It is
-   the three counters the page already shows, added: the Needs you tile (counts.needsYou, the
-   needsPerson rule), the Messages tile (each agent's dmUnread) and the Projects badge
-   (counts.projectsUnread). The guide's row is left out, as the tiles leave it out, and an unknown
+   the counters the page already shows for what waits on the person, added: the Needs you tile
+   (counts.needsYou, the needsPerson rule) and the Messages tile (each agent's dmUnread).
+   kosmos#9745 (Splinter's call 12-05 07:31, Josh may overrule): NOT the Projects badge
+   (counts.projectsUnread). Unread room posts stay in the app (the Projects tab and its rows); on
+   the icon they were thousands (3,444 of 3,447 on 12-05), which drowned the few that wait on the
+   person. Every icon reads this one number: the Dock, the taskbar and each phone push
+   (phonenotice.badgeOf). The guide's row is left out, as the tiles leave it out, and an unknown
    part counts 0 as it does on the tiles: a badge never shows a guess.
    Not added: tasks that need the person's decision because an agent on them needs the person
    (#3949, tasks.waitingOnPerson): that agent is already in needsYou, so the task would count one
@@ -11146,7 +11150,7 @@ function waitingTotal(counts, agents) {
   const dms = (Array.isArray(agents) ? agents : [])
     .filter((a) => a && a.isGuide !== true)
     .reduce((t, a) => t + n(a.dmUnread), 0);
-  return n(counts && counts.needsYou) + dms + n(counts && counts.projectsUnread) + n(counts && counts.heldForYou);
+  return n(counts && counts.needsYou) + dms + n(counts && counts.heldForYou);
 }
 
 /* #4025: the person's switch for that count on the app icon (Settings > Computer > App icon). On
