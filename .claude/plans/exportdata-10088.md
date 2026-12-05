@@ -63,3 +63,16 @@ Kosmos. Weakest premise: a person downloading over a long remote session is aske
 - The up-front size counts each file's two headers; while writing, the bound is the format's own (HARD_BYTES, 4 GiB less
   128 MiB for the central directory), so LEFT-OUT.txt and masking spend the gap above MAX_BYTES and a Kosmos the look
   passed is never cut part way (review 8).
+
+## The button (branch exportbutton-10088, stacked on exportdata-10088)
+Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design review, two rounds, yes).
+- Opening Advanced reads GET /api/export/summary: the size shows before the click, and a Kosmos the board already
+  knows it cannot zip (nothing in it, more than one zip holds) gets no button and a line that says why and what to do.
+  Each visit to Advanced walks the folders again: no summary is kept between requests, so an answer is never stale.
+- The click: the link starts the download; the look beside it (?check=1) says a refusal only the click can find (a
+  remote sign-in too old, a download older than this click already running). The wait reads "Making the zip" for at
+  most a minute (a navigated download gives the page no end signal); a second press meanwhile is ignored.
+- Safari before 16.4 (no Sec-Fetch-Site): the page's two reads carry x-kosmos-page: export; the download takes a
+  download key (DL_KEY_ROUTES and the page's DL_KEY_LINK_ROUTES list the route).
+- Weakest premise: that the Kosmos+ tunnel passes x-kosmos-page through. Not measured through the real tunnel; if it is
+  dropped, old Safari over Kosmos+ is back to a refused look under a working download.

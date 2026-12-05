@@ -45,7 +45,7 @@ function harness() {
   assert.ok(at > 0, 'CONTROL: the script is found');
   const end = PAGE.indexOf('/* kosmos#5581: "Download this agent".', at);
   const src = PAGE.slice(at, end);
-  const el = (id) => ({ id, textContent: '', hidden: false, attrs: {}, cls: new Set(),
+  const el = (id) => ({ id, textContent: '', hidden: false, attrs: {}, cls: new Set(), focus() { doc.activeElement = this; },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, removeAttribute(k) { delete this.attrs[k]; },
     get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; } });
   const els = { 'export-size': el('export-size'), 'export-note': el('export-note'), 'export-save': el('export-save') };
@@ -53,8 +53,9 @@ function harness() {
   let handler = null;
   const asks = [];
   const timers = [];
+  const doc = { activeElement: null, addEventListener: (k, f) => { if (k === 'click') handler = f; }, getElementById: (id) => els[id] || null };
   const ctx = {
-    document: { addEventListener: (k, f) => { if (k === 'click') handler = f; }, getElementById: (id) => els[id] || null },
+    document: doc,
     fetch: (url, init) => new Promise((resolve) => asks.push({ url, init, resolve })),
     asSentence: (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''),
     setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {},
@@ -65,7 +66,7 @@ function harness() {
   const click = (extra = {}) => { let prevented = false; handler(Object.assign({ target: { closest: (sel) => (sel === '#export-save' ? els['export-save'] : null) }, button: 0, preventDefault: () => { prevented = true; } }, extra)); return prevented; };
   const tick = () => new Promise((r) => setImmediate(r));
   const answer = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-  return { ctx, els, asks, timers, click, tick, answer };
+  return { ctx, doc, els, asks, timers, click, tick, answer };
 }
 
 test('#10088: opening Advanced shows the size, and offers no button the board would refuse, saying what to do instead', async () => {
@@ -81,7 +82,7 @@ test('#10088: opening Advanced shows the size, and offers no button the board wo
   h.asks.shift().resolve(h.answer(200, { ok: true, files: 9, bytes: 4 * 1024 ** 3, tooLarge: 'more than 3.5 GB, more than one download can hold' }));
   await h.tick(); await h.tick();
   assert.equal(h.els['export-save'].hidden, true, 'a button that would be refused is offered');
-  assert.match(h.els['export-note'].textContent, /^This Kosmos holds more than 3\.5 GB, more than one download can hold\. For now, download what you need a folder at a time/);
+  assert.match(h.els['export-note'].textContent, /^This Kosmos holds more than 3\.5 GB, more than one download can hold\. For now, download what you need from each agent\u2019s and each project\u2019s Files page\./);
   assert.ok(h.els['export-note'].cls.has('refused'));
   h.ctx.paintExportSummary();
   h.asks.shift().resolve(h.answer(409, { ok: false, because: 'nothing could be exported' }));
@@ -117,4 +118,51 @@ test('#10088: a click shows the wait, ignores a second press, and a refusal says
   assert.equal(h.els['export-save'].textContent, 'Making the zip', 'a look that is fine leaves the wait on');
   h.timers.at(-1)();
   assert.equal(h.els['export-save'].textContent, 'Download', 'the wait ends after its minute');
+  assert.equal(h.els['export-note'].textContent, '', 'the wait\u2019s line went with it');
+});
+
+test('#10088 button review 2: the races: a summary mid-wait keeps the wait, an older look lands on nothing, an older summary paints nothing', async () => {
+  const h = harness();
+  h.click();
+  h.ctx.paintExportSummary();
+  const look = h.asks.find((a) => a.url.includes('check=1'));
+  const sum = h.asks.find((a) => a.url === '/api/export/summary');
+  sum.resolve(h.answer(200, { ok: true, files: 3, bytes: 10, tooLarge: null }));
+  await h.tick(); await h.tick();
+  assert.match(h.els['export-note'].textContent, /^Kosmos is making the zip/, 'a summary mid-wait wiped the wait line');
+  h.timers.at(-1)();   // the wait ends; a newer click starts
+  h.click();
+  look.resolve(h.answer(413, { error: 'this Kosmos holds an old answer' }));
+  await h.tick(); await h.tick();
+  assert.doesNotMatch(h.els['export-note'].textContent, /old answer/, 'an older click\u2019s look landed on the newer one');
+  assert.equal(h.els['export-save'].textContent, 'Making the zip', 'an older look ended the newer wait');
+  const h2 = harness();
+  h2.ctx.paintExportSummary();
+  h2.ctx.paintExportSummary();
+  const [older, newer] = h2.asks;
+  newer.resolve(h2.answer(200, { ok: true, files: 2, bytes: 5, tooLarge: null }));
+  await h2.tick(); await h2.tick();
+  older.resolve(h2.answer(200, { ok: true, files: 9, bytes: 4 * 1024 ** 3, tooLarge: 'more than 3.5 GB, more than one download can hold' }));
+  await h2.tick(); await h2.tick();
+  assert.equal(h2.els['export-save'].hidden, false, 'an older summary hid the button');
+  assert.equal(h2.els['export-size'].textContent, 'Less than 1 MB, 2 files.');
+});
+
+test('#10088 button review 2: edges: no files, the GB switch, a failed read after a refusal, focus kept when the button hides', async () => {
+  const h = harness();
+  const paint = async (status, body) => { h.ctx.paintExportSummary(); h.asks.shift().resolve(h.answer(status, body)); await h.tick(); await h.tick(); };
+  await paint(200, { ok: true, files: 0, bytes: 0, tooLarge: null });
+  assert.equal(h.els['export-save'].hidden, true, 'a button offered for no files');
+  assert.equal(h.els['export-note'].textContent, 'There is nothing in your Kosmos to download yet.');
+  await paint(500, null);
+  assert.equal(h.els['export-save'].hidden, false, 'CONTROL: a failed read offers the button');
+  assert.equal(h.els['export-note'].textContent, '', 'a refusal stayed beside a button offered again');
+  assert.ok(!h.els['export-note'].cls.has('refused'));
+  await paint(200, { ok: true, files: 1, bytes: 1023.6 * 1024 * 1024, tooLarge: null });
+  assert.equal(h.els['export-size'].textContent, 'About 1 GB, 1 file.', 'never 1024 MB');
+  await paint(200, { ok: true, files: 1, bytes: 1022 * 1024 * 1024, tooLarge: null });
+  assert.equal(h.els['export-size'].textContent, 'About 1022 MB, 1 file.', 'CONTROL: below it, MB');
+  h.doc.activeElement = h.els['export-save'];
+  await paint(200, { ok: true, files: 9, bytes: 4 * 1024 ** 3, tooLarge: 'more than 3.5 GB, more than one download can hold' });
+  assert.equal(h.doc.activeElement, h.els['export-note'], 'focus fell off the hidden button');
 });

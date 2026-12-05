@@ -1334,7 +1334,7 @@ function downloadKeyTarget(rawUrl) {
   return u.pathname + (q ? '?' + q : '');
 }
 /* The requests a key opened, at the gate. A key opens the gate and nothing after it: boardTokenOk still answers no for
-   such a request, so a handler that later asks it (none on the five routes does today) refuses, failing closed. Used
+   such a request, so a handler that later asks it (none on the six routes does today) refuses, failing closed. Used
    by downloadKeyOk (one redeem per request), refuseDownload and the attachment route (a refusal saves nothing). */
 const DL_KEY_REQS = new WeakSet();
 /* A GET that carries a literal bdl= for one of the download routes (not a ?check=1 look): the browser's own keyed
@@ -7580,6 +7580,8 @@ const ZIP_CHUNK = 1024 * 1024;
 /* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
    backup's own (backuptick.inputsHere), a seam for the route's test. */
 let EXPORT_IN_FLIGHT = false;
+let EXPORT_IN_FLIGHT_AT = 0;   // when it began: a look this much later is not its own click's (EXPORT_OWN_CLICK_MS)
+const EXPORT_OWN_CLICK_MS = 3000;
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
@@ -9233,7 +9235,8 @@ const server = http.createServer(async (req, res) => {
      with x-kosmos-page: export, because Safari before 16.4 sends neither Sec-Fetch-Site nor Origin on a same-origin
      fetch and isViaScreen alone refused them there, so the page said "only you can download" under a download that
      worked. A custom header cannot come from another website without a preflight the board never answers, and an
-     agent's token still refuses. Like Sec-Fetch-Site it is advisory against a local process, as isViaScreen is. */
+     agent's token still refuses. Like Sec-Fetch-Site it is advisory against a local process, as isViaScreen is. So the
+     summary and the look take isViaScreen or this mark; the download itself takes isViaScreen or a download key. */
   const exportPageAsk = () => isViaScreen(req) || (req.headers['x-kosmos-page'] === 'export' && !presentedAgentToken(req, {}));
   if (pathname === '/api/export/summary' && req.method === 'GET') {
     if (!exportPageAsk()) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
@@ -9267,8 +9270,12 @@ const server = http.createServer(async (req, res) => {
       'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
     };
     /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
-       (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
-       already hold the place. */
+       (the summary's walk, shared with any summary under way). It says busy only for a download begun more than
+       EXPORT_OWN_CLICK_MS before it (button review 2): the click's own download arrives with its look and may already hold
+       the place, but an older one (another tab, a zip that outlasted the page's wait) means this click saves nothing. */
+    if (look && isDownloadCheck(req) && EXPORT_IN_FLIGHT && Date.now() - EXPORT_IN_FLIGHT_AT > EXPORT_OWN_CLICK_MS) {
+      refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return;
+    }
     if (look) {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {
@@ -9280,6 +9287,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     EXPORT_IN_FLIGHT = true;
+    EXPORT_IN_FLIGHT_AT = Date.now();
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
     // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
