@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: unsure-10029
-diff_hash: 1b0a0005a690a548bd216da722ee6927db3aa05057af05537baa96a7dbc685e0
+diff_hash: 015ba5820f32aa4f8a527d1e13d71e44c9cf6eb3434598fe4926058714736d33
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T09:33:32Z
@@ -49,3 +49,5 @@ question and the other leftovers are kosmos#10032.
 Validation on 122437815a: 39 related files (engine/remove*, win32stop*, win32job*, create*win32*, worldstarts*,
 accountmove*, runnerrestart*, disruption*, the CLI remove and restart tests, server switch, restart and decline tests,
 web.restart-outcome, web.account-bulkmove): 771 tests, 758 pass, 0 fail, 13 platform skips, exit 0.
+
+Rebase note (12-05 12:55 CST): #10030 squash-merged as efe50d109d. Only this branch's own 11 commits were replayed onto main efe50d109d (git rebase --onto origin/main 5d32d9d5a4). range-diff: 8 commits identical, 3 with moved context only, no content change. The changed test files pass 124/124 on the rebased tree. diff_hash recomputed against the new base.
