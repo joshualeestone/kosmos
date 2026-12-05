@@ -9619,6 +9619,12 @@ const server = http.createServer(async (req, res) => {
           return create.recordedRunner(a.sessionName);
         } catch { return null; }
       };
+      /* kosmos#9486 slice 14 (measured 12-05 on this Mac's 0.8.47 board: instructions.staleness below held its loop 8.9 s
+         in one night). Each card's staleness reads the session list (status.sessionText), kept SESSION_CACHE_MS. The
+         gather above fills it off the board's thread, but a gather slowed by load ends after it has aged, and the first
+         card then refills it with a blocking list-sessions. Refilled here off the thread when it is old, so the cards
+         below read it kept. One read per SESSION_CACHE_MS however many requests build, as the gather's (sessionsForGather). */
+      try { await require('./engine/status').sessionsForGather(); } catch { /* the cards read it as before */ }
       /* #5811: `geminiSeen` is the snapshot's input to the "(set to X)" decision: taken off here so the page row never
          carries it (server.gemini-seen-5811.test.js), and handed to that decision directly. */
       const agents = snap.agents.filter((a) => !gone.has(a.sessionName)).map(({ geminiSeen, ...a }) => ({
