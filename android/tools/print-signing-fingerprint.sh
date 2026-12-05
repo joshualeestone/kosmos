@@ -25,7 +25,7 @@
 #
 # If the app is distributed through Play App Signing, the fingerprint that matters
 # for Play installs is the one Play shows under "App integrity > App signing key
-# certificate"; the local upload key still covers an APK built and sideloaded here.
+# certificate"; the local upload key is listed for an APK built and sideloaded here.
 # assetlinks lists both (android/README.md).
 set -euo pipefail
 
