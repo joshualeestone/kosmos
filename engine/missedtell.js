@@ -88,6 +88,36 @@ function personReviewMissed(t, now = Date.now()) {
   return !(Number.isFinite(named) && missed.lastAt < named);
 }
 
+/* kosmos#10146: a repeating task with NO reviewer named (neither an agent nor the person) whose run was missed while
+   Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
+   have covered that run, and the agent may never notice, so it waits on the person, in Needs Your Decision, until it
+   runs again: one item per task however many runs a long sleep missed. A miss while Kosmos was running is left to the
+   owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. */
+function unreviewedMissedDown(t, now = Date.now(), downs = []) {
+  if (!t || !t.repeat || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
+  if (!taskrepeat.missedRuns(t, now)) return false;
+  return taskrepeat.missedWhileDown(t, now, downs).count >= 1;
+}
+
+/* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
+   for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
+   reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here. No
+   agent's needs-you carries such a task, so it is never counted twice. */
+function missedForPersonCount(projectList, now = Date.now(), downs = []) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  let n = 0;
+  for (const p of Array.isArray(projectList) ? projectList : []) {
+    if (!p || p.archived === true || projects.isPaused(p)) continue;
+    for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
+      if (!t || !t.repeat || tasks.progressOf(t).closed) continue;
+      if (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs)) n += 1;
+    }
+  }
+  return n;
+}
+
 /* kosmos#8586: a reviewer who cannot be reached (off the project, or switched off in it) is recorded once per stall,
    not once per missed slot. The task keeps which reviewer and why, and when; while that holds (no run since, neither
    the rule nor the reviewer changed), a later miss is not recorded again. markTold recording any other outcome clears
@@ -210,4 +240,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, markTold, sweep, MAX_TRIES };

@@ -412,15 +412,12 @@ function restingOf(t) {
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
    did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
    in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
-function missedLine(t, now = Date.now(), downs = []) {
-  if (restingOf(t)) return '';
-  const missed = missedRuns(t, now);
-  if (!missed || !(missed.count >= 1)) return '';
-  const many = (missed.more ? 'more than ' : '') + missed.count + ' scheduled runs';
-  const latest = whenWords(missed.lastAt, now);
-  /* Slice B: the missed slots inside each down time, newest down time first, from the same first slot and grace that
-     missedRuns counts from. Each down time is found by seeking to it (nextAfter), not by walking every missed slot, so a
-     recent one is seen even past the count's cap. At most MISSED_CAP different slots are counted; past that, "at least". */
+/* Slice B: the missed slots inside each down time (`downs`, engine/boardup.js, as ms pairs), newest down time first,
+   from the same first slot and grace that missedRuns counts from. Each down time is found by seeking to it (nextAfter),
+   not by walking every missed slot, so a recent one is seen even past the count's cap. At most MISSED_CAP different
+   slots are counted; past that, `capped`. kosmos#10146: shared by missedLine and missedtell.unreviewedMissedDown. */
+function missedWhileDown(t, now = Date.now(), downs = []) {
+  if (!t || !t.repeat) return { count: 0, capped: false };
   const grace = missGraceFor(t.repeat);
   const first = firstUnanswered(t, now);
   const offSet = new Set();
@@ -437,13 +434,21 @@ function missedLine(t, now = Date.now(), downs = []) {
     }
     if (capped) break;
   }
-  const off = [...offSet];
+  return { count: offSet.size, capped };
+}
+function missedLine(t, now = Date.now(), downs = []) {
+  if (restingOf(t)) return '';
+  const missed = missedRuns(t, now);
+  if (!missed || !(missed.count >= 1)) return '';
+  const many = (missed.more ? 'more than ' : '') + missed.count + ' scheduled runs';
+  const latest = whenWords(missed.lastAt, now);
+  const { count: offCount, capped } = missedWhileDown(t, now, downs);
   const single = missed.count === 1 && !missed.more;
   /* The words name the due time, not a cause: a down time is looked up at the slot itself, so Kosmos may have been back
      inside the grace, or gone just after it. */
-  const offWords = !off.length ? '' : single ? '; Kosmos was not running when it was due'
-    : off.length === missed.count && !missed.more && !capped ? ', all due while Kosmos was not running'
-      : ', ' + (capped ? 'at least ' : '') + off.length + ' of them due while Kosmos was not running';
+  const offWords = !offCount ? '' : single ? '; Kosmos was not running when it was due'
+    : offCount === missed.count && !missed.more && !capped ? ', all due while Kosmos was not running'
+      : ', ' + (capped ? 'at least ' : '') + offCount + ' of them due while Kosmos was not running';
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
@@ -624,4 +629,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { missedLine, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
