@@ -126,16 +126,16 @@ final class TextSizeUITests: XCTestCase {
             case "bottom": XCTAssertGreaterThan(mid, win.minY + win.height * 0.75, "bottom: the first step did not put the row near the bottom (\(settled))")
             default: XCTAssertLessThan(abs(mid - (win.minY + win.height / 2)), win.height * 0.1, "middle: the first step did not put the row in the middle (\(settled))")
             }
-            // Settings hides its navigation bar (review 14), so "below the top bar" is: at or below the top of the
-            // Settings list, which starts at the top of the safe area (under it is the status bar, a notch or the Dynamic
-            // Island). Read from the list, never a number for one phone: CI's sample runs are on an iPhone 17e, whose safe
-            // area starts 47 points down, where a fixed 54 (the iPhone 17 Pro) failed a row placed exactly right (train 2,
-            // run 47431774469). The control: the list really does start below the status bar, or this would test nothing.
-            // The screenshots let a person check the top fade and the tab bar too.
+            // Settings hides its navigation bar (review 14), so "below the top bar" is: clear of the status bar and
+            // the notch or Dynamic Island, which end at a place that depends on the phone. These runs use two: the iPhone 17
+            // Pro by hand (54 points down) and CI's iPhone 17e (a notch: 47 points down, where a fixed 54 failed a row
+            // placed exactly right, train 2, run 47431774469). Known by the window's height; any other phone fails here and
+            // says so, rather than being measured against another phone's number. (No list frame: a List runs up under
+            // the status bar, so its top is not the safe area's.)
             if name == "top" {
-                let list = app.collectionViews.containing(.any, identifier: "settings-text-size-row").firstMatch
-                XCTAssertGreaterThanOrEqual(list.frame.minY, win.minY + 20, "CONTROL: the Settings list starts under the status bar (\(list.frame.minY))")
-                XCTAssertGreaterThanOrEqual(row.frame.minY, list.frame.minY - 1, "top: the row is under the status bar (row \(row.frame.minY), list top \(list.frame.minY))")
+                let clear: CGFloat? = abs(win.height - 844) < 1 ? 47 : (abs(win.height - 874) < 1 ? 54 : nil)
+                guard let clear else { XCTFail("top: no status-bar height known for a window \(win.height) tall; add this phone"); return }
+                XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + clear, "top: the row is under the status bar (\(row.frame.minY), clear from \(clear))")
             }
             if name != "middle" {
                 let shot = XCTAttachment(screenshot: app.screenshot())
