@@ -63,7 +63,8 @@ test('"shown" from the app goes to the board as its session and nothing else', (
 test('the app answers the page\'s question, and says "shown" only for a notice macOS took, or for the conversation in front', () => {
   assert.match(SWIFT, /if d\["presence"\] != nil \{ tellPagePresence\(\); return \}/);
   // Shown only on success: the error branch logs and says nothing, so a failed notice leaves the phone's push to go.
-  assert.match(SWIFT, /if let err \{ DispatchQueue\.main\.async \{ logLine\("#9827: the notice was not posted: [^"]*"\) \} \}\s*\/\/[^\n]*\n\s*else \{ DispatchQueue\.main\.async \{ self\.tellPageShown\(notice\.session\) \} \}/);
+  assert.match(SWIFT, /if let err \{ DispatchQueue\.main\.async \{ logLine\("#9827: the notice was not posted: [^"]*"\) \} \}\s*(\/\/[^\n]*\n\s*)+else \{\s*UNUserNotificationCenter\.current\(\)\.getNotificationSettings \{ st in\s*let onScreen = Self\.macCanShow\(on: true, authorized: st\.authorizationStatus == \.authorized,\s*alertsOn: st\.alertSetting == \.enabled, bannerStyle: st\.alertStyle != \.none\)\s*DispatchQueue\.main\.async \{ if onScreen \{ self\.tellPageShown\(notice\.session\) \} \}/,
+    'shown only for a notice macOS took AND shows on screen (review 5: alerts set to None never counts)');
   // Not posted because the person reads that conversation in front: seen. Not posted because switched off: not seen.
   assert.match(SWIFT, /if macNoticesOn && front && notice\.open \{ tellPageShown\(notice\.session\) \}/);
   const inUse = SWIFT.slice(SWIFT.indexOf('func macInUseNow()'), SWIFT.indexOf('func tellPagePresence()'));
