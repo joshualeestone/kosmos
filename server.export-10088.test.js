@@ -192,7 +192,11 @@ test('#10088: through the board, a remote request for the download or its look m
   // the test above. This one proves the routes reach the gate, for the click and for the look, as GETs.
   const t = Math.floor(Date.now() / 1000);
   const remote = { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 3 * 86400), 'x-kosmos-session-second': '1' };
-  for (const p of ['/api/export/download', '/api/export/download?check=1']) {
+  // The download proper meets the gate as an empty 204 (nothing to save; button reviews 1 and 6); the look carries its sentence.
+  const dl = await get('/api/export/download', remote);
+  assert.equal(dl.status, 204, 'the download let a remote request through: ' + dl.status);
+  assert.equal(dl.body.length, 0);
+  for (const p of ['/api/export/download?check=1']) {
     const r = await get(p, remote);
     assert.ok(![200, 204].includes(r.status), p + ' let a remote request through: ' + r.status);
     assert.match(r.body.toString(), /"code":"remote_step_up/, p + ' was refused, but not by the remote sign-in gate: ' + r.body.toString());
@@ -250,6 +254,10 @@ test('#10088 button review 1: a remote sign-in refusal reaching the download nav
   const keyed = await get('/api/export/download?bdl=' + 'ab'.repeat(32), remote);
   assert.equal(keyed.status, 204, 'a keyed download got a body to save: ' + keyed.body.toString().slice(0, 120));
   assert.equal(keyed.body.length, 0);
+  // The Mac app's download over Kosmos+ (marked same-origin, no Sec-Fetch-Mode, no key): empty too, so no app alert.
+  const app = await get('/api/export/download', { ...remote, 'sec-fetch-site': 'same-origin' });
+  assert.equal(app.status, 204, 'the app\u2019s download got a body: ' + app.body.toString().slice(0, 120));
+  assert.equal(app.body.length, 0);
 });
 
 test('#10088 button review 3: the look says busy only for a download that is not its own click\'s (one ticket, no clock)', async () => {
@@ -272,6 +280,9 @@ test('#10088 button review 3: the look says busy only for a download that is not
     assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
     assert.match(busy.body.toString(), /already under way/);
     assert.equal((await get('/api/export/download?check=1', so)).status, 429, 'a look with no ticket while a download runs');
+    const appBusy = await get('/api/export/download?t=app');   // the Mac app's own download here: no Sec-Fetch-*
+    assert.equal(appBusy.status, 204, 'the app\u2019s busy download got a body for an alert');
+    assert.equal(appBusy.body.length, 0);
     assert.equal((await get('/api/export/download?t=late', so)).status, 429, 'a second click\u2019s download while this one runs');
     release();
     await done;
