@@ -97,8 +97,9 @@ function stallTraceOf(read, sessionName, now) {
     if (!t) return null;
     const made = Date.parse(t.made);
     const nowMs = now instanceof Date ? now.getTime() : Date.now();
-    if (Number.isFinite(made) && nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) {
-      return { made: t.made, since: t.since || null, count: t.count || null, entries: Array.isArray(t.entries) ? t.entries.length : 0, old: true };
+    // Review 3 NIT 1: an age that cannot be read is taken as old (the publisher always writes `made`).
+    if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) {
+      return { made: t.made || null, since: t.since || null, count: t.count || null, entries: Array.isArray(t.entries) ? t.entries.length : 0, old: true };
     }
     return t;
   } catch { return { unreadable: true }; }

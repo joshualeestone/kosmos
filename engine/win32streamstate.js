@@ -882,7 +882,13 @@ function publisher(name, opts) {
       const prev = trace[trace.length - 1];
       if (prev && entry.kind !== 'wrote' && sameShape(prev, entry)) { prev.n = (prev.n || 1) + 1; prev.last = entry.at; return; }
       trace.push(entry);
-      if (trace.length > TRACE_MAX) { trace.splice(0, trace.length - TRACE_MAX); traceCut = true; }
+      if (trace.length > TRACE_MAX) {
+        /* Review 3 W1: the writes are what a report is about, so the oldest entry that is not a write goes first; a flood
+           of events (a subagent's alternating calls do not fold) can never push the reported write out. */
+        const drop = trace.findIndex((x) => x.kind !== 'wrote');
+        trace.splice(drop === -1 ? 0 : drop, 1);
+        traceCut = true;
+      }
     } catch { /* a trace is never what costs the card its state */ }
   }
   function traceWindow(report) {

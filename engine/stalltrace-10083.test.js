@@ -195,3 +195,65 @@ test('#10083 review 2: traceFor refuses an oversized file and trims a long one; 
   const later = diagnostics.build({ cards: [{ sessionName: 'big' }], readStallTrace: (n) => ss.traceFor(n), now: new Date('2026-11-20T00:00:00.000Z') });
   assert.deepEqual(later.agents[0].stallTrace, { made: '2026-11-01T00:00:00.000Z', since: '2026-11-01T00:00:00.000Z', count: 2, entries: ss.TRACE_MAX, old: true });
 });
+
+test('#10083 review 3 W1: an alternating flood that cannot fold never pushes the reported write out of the ring', () => {
+  const { pub, to, traces } = rig();
+  const subUse = { type: 'assistant', parent_tool_use_id: 'p', message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: {} }] } };
+  const subRes = { type: 'user', parent_tool_use_id: 'p', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: '' }] } };
+  to(10); pub.wrote();
+  for (let n = 0; n < 500; n += 1) { to(11 + n); pub.event(n % 2 ? subRes : subUse); }
+  to(20 * 60 * 1000);
+  const t = traces[0];
+  assert.ok(t.entries.length <= ss.TRACE_MAX);
+  assert.equal(t.entries.filter((x) => x.kind === 'wrote').length, 1, 'the reported write is kept');
+  assert.equal(t.cut, true, 'and the events that went are said');
+});
+
+test('#10083 review 3: told and reportEnded are noted, and the window keeps the entry before it', () => {
+  const { pub, to, traces } = rig();
+  to(10); pub.wroteUntracked();
+  to(20); pub.event(init); pub.event(reply); pub.event(result);   // the told line's own turn
+  to(30); pub.wrote();
+  to(300100); pub.event(init); pub.event(reply); pub.event(result);   // reported, then started late
+  to(310000); pub.wrote();
+  to(310050); pub.event(init); pub.event(reply); pub.event(result);   // a later message runs: the report ends at its hold
+  to(500000); pub.wrote();                                           // never starts: a second report
+  to(900000);
+  assert.equal(traces.length, 2);
+  assert.ok(traces[0].entries.some((x) => x.kind === 'told'), 'wroteUntracked is in the first trace');
+  assert.deepEqual(traces[1].entries.map((x) => x.kind), ['reportEnded', 'wrote', 'deadline'],
+    'the second window: the earlier report ending (the entry before it, for context), then its own write');
+  assert.equal(traces[1].count, 1, 'a fresh report, not merged');
+});
+
+test('#10083 review 3: a report carried from an earlier process is cut, since its write is not in this trace', () => {
+  const { pub, to, traces } = rig();
+  to(10); pub.wrote();
+  to(100); pub.stopped();
+  pub.started(11300, 'sid-3');
+  to(200); pub.wrote();
+  to(20 * 60 * 1000);
+  assert.equal(traces.length, 1);
+  assert.equal(traces[0].since, '2026-12-05T12:37:57.510Z', 'the carried write is the report\'s since');
+  assert.equal(traces[0].cut, true);
+  assert.deepEqual(traces[0].entries.map((x) => x.kind), ['started', 'wrote', 'deadline']);
+});
+
+test('#10083 review 3: one shape whose reader state changed is two entries, not one folded run', () => {
+  const { pub, to, traces } = rig();
+  const callA = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: {} }] } };
+  const callB = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b', name: 'Bash', input: {} }] } };
+  to(10); pub.wrote();
+  to(20); pub.event(init); pub.event(callA); pub.event(callB);   // the same shape; open calls 1, then 2
+  to(30); pub.event(result);
+  to(40); pub.wrote();
+  to(20 * 60 * 1000);
+  const calls = traces[0].entries.filter((x) => x.kind === 'assistant');
+  assert.deepEqual(calls.map((x) => [x.n || 1, x.after.openCalls]), [[1, 1], [1, 2]]);
+});
+
+test('#10083 review 3 NIT 1: a trace whose age cannot be read is carried as old', () => {
+  const file = diagnostics.build({ cards: [{ sessionName: 'h' }], now: new Date(),
+    readStallTrace: () => ({ made: 'garbage', since: 'x', count: 1, entries: [{ kind: 'wrote' }] }) });
+  assert.deepEqual(file.agents[0].stallTrace, { made: 'garbage', since: 'x', count: 1, entries: 1, old: true });
+});
