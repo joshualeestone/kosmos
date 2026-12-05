@@ -333,6 +333,12 @@ class ChatPollerTest {
         assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
     }
 
+    @Test fun aSeenTheMacRefusedIsNotSentAgainEveryRead() = runBlocking {
+        val m = Mac(thread("hi"), BoardReply(403, null), thread("hi"))
+        poller(m).runToEnd()
+        assertEquals(1, m.asked.count { it.url.endsWith("/seen") })
+    }
+
     @Test fun anOldQuestionTheWholeWindowBringsUnderAFirstPageIsNotNew() = runBlocking {
         val first = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:05Z", "text" to "hi")),
             "olderCount" to 1), contentType = json)

@@ -238,8 +238,8 @@ private fun Empty(name: String, p: ChatPalette) {
 /** One line of the list: a real row's item, or a phone-sent bubble. */
 private sealed class Line {
     abstract val key: String
-    class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
-    class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
+    data class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
+    data class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

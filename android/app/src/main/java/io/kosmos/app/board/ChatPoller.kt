@@ -165,12 +165,13 @@ class ChatPoller(
         }
     }
 
-    /** Whether the Mac took it (a 2xx). */
+    /** Whether it is settled: the Mac took it (a 2xx) or refused it outright (a 4xx, which sending again every read would
+     *  not change). Only no answer or a 5xx is owed again. */
     private suspend fun seen(): Boolean {
         val c = readCookie()
         if (c === CookieFailed) return false
         val request = Chat.seenRequest(mac, session, c as String?) ?: return false
-        return ask(request).status in 200..299
+        return ask(request).status in 200..499
     }
 
     /** The network, with a throw read as no answer (status 0), so nothing here can crash the read loop or a tap: the app's
