@@ -15,7 +15,8 @@ themselves". The iPhone screen still shows the false caption. This slice is that
 - A readable answer with a sentence: the sentence takes the hint's place. The switch stays, shown as saved.
 - A readable answer without one (or an empty one, or one that is not text): the hint.
 - No readable answer (no connection, a refusal, not JSON): the caption stays as the last readable answer left it. A
-  failed read on such a board must never put the false hint back.
+  failed read on such a board must never put the false hint back. Before the first readable answer there is no
+  sentence to keep, so the hint shows, as on the page.
 - A setting the board could not read (`ok: false`) is still a readable answer, so its sentence counts, as on the page.
 
 One corner where the phone is the stricter of the two: a save the board answers 200 with a body that is not JSON. The
@@ -27,6 +28,14 @@ answer). Kept: the board never answers so today, and of the two mistakes, the fa
 - NIT fixed: a check pins the page's two heldHere lines, so the page cannot change its rule with this suite green.
 - NIT noted above: the 200-not-JSON save corner.
 - NIT kept: the sample board has no held answer (the weakest premise below).
+
+## Review round 2 (sonnet)
+- WARNING fixed: the "never the false hint back" wording said more than the behaviour before a first readable answer;
+  the comment and this plan now say so, and a check pins it.
+- WARNING fixed: a check pins the 200-not-JSON save corner.
+- NIT fixed: the state comment says the sentence is kept across unreadable answers.
+- NIT kept: one applyHeld function in place of two (the two read clearly at both call sites).
+- NIT kept: the page pins fail with their own description, which names the page rule.
 
 ## Rejected
 - A new case in `Updates.Auto`. The hold is not a state of the switch: on, off and "unread" each exist with and

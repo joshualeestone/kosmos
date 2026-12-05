@@ -210,7 +210,8 @@ enum Updates {
     // kosmos#10026: a board that does not update its install says so in the same answer (heldHere, the board's own
     // sentence), and the screen shows it in place of the hint ("New versions install themselves"), as the page's
     // autoPaint. An answer that could not be read says nothing about the hold either way (.unknown): the caption stays
-    // as the last readable answer left it, so a failed read on such a board never puts the false hint back.
+    // as the last readable answer left it, so a failed read after one readable answer never puts the false hint back
+    // (before any readable answer there is no sentence to keep, as on the page).
     enum Held: Equatable { case said(String), none, unknown }
     static func autoHeld(status: Int, data: Data?) -> Held {
         guard status == 200, let o = object(data) else { return .unknown }

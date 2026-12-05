@@ -31,7 +31,7 @@ struct UpdatesView: View {
     @State private var autoActing: UUID?   // the switch save that set autoSaving; only it clears it
     @State private var autoEpoch = 0       // the page's AUTO_EPOCH: a read sent before a save never undoes it
     @State private var autoNote: String?
-    @State private var autoHeld: String?   // kosmos#10026: the board's sentence when it does not update its install
+    @State private var autoHeld: String?   // kosmos#10026: the board's sentence when it does not update its install; kept across answers it could not read
     @State private var generation = 0
     @State private var shownURL: URL?
 
