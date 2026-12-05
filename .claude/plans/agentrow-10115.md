@@ -61,3 +61,17 @@ That the column's ground is --k-bg under every look; the dark margin is thin (3.
   left for the design reviewer, the same as any row change today. NIT 1 the bubble room is keyed on a bubble being
   there (the open agent has none). NIT 2 the gold fill is pinned to --gold-bright. NIT 3 noted.
   Check: 242 passing. Mutants: touch area 4px down (4 red), no touch area (4), folded dots shown (4), gold changed (4).
+- Round 4 (opus, blind, whole branch): B1 on a stopped row the name is at 50% (#6719) and the unfilled star was not, so
+  it read brighter than its own name, Josh's "bright silver"; the check missed it by comparing to the name at full ink.
+  DECIDED: on a stopped row the unfilled star is drawn exactly like the name (the same ink at 50%). Rejected: dimming it
+  below the name, which breaks the card's 3:1 floor (the faded name itself is about 3.2:1). It holds 3:1 everywhere
+  measured (lowest 3.14:1, new look light, a stopped row with the gray wash); hover and focus bring it to full.
+  Weakest premise: 3.14 is a thin margin over 3:1 on a stopped row. W1 the wash pattern never matched (whole gradient
+  taken as one token): it reads the first stop, and a working row must have a wash counted. W2 the dots were under
+  3:1 in dark (2.92 classic, 2.34 new at the peak): My Agents takes #30d158 in dark (the new look's measured dot green)
+  and a check holds the dots at 3:1. W3 shots retaken at HEAD. N2 prefers-contrast: more gets plain muted ink. N3 a
+  plain running row (neither working nor stopped) is measured; every row is unstarred while measuring. N1 (Tab reaches
+  the name before the star, which sits left of it) left for the design reviewer: moving the star first in the shared
+  row builder changes the board list's tab order too. N4 not taken: the shot board is a fresh throwaway each run.
+  Check: 250 passing. Mutants: stopped star undimmed (6 red), at 30% (8), dark dots old green (4), working wash at 45%
+  (12), stopped hover stays at half (8).

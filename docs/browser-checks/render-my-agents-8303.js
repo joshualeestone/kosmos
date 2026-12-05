@@ -312,25 +312,35 @@ const read = () => {
         const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
         const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
         const over = (top, base) => ({ r: top.r * top.a + base.r * (1 - top.a), g: top.g * top.a + base.g * (1 - top.a), b: top.b * top.a + base.b * (1 - top.a), a: 1 });
-        const keep = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context };
+        const keep = { r: LAST[0].running, s: LAST[0].state, c: LAST[0].context, stars: AGENT_STARS, r1: LAST[1].running, s1: LAST[1].state, c1: LAST[1].context };
         LAST[0].running = true; LAST[0].state = 'working'; LAST[0].context = { percent: 10 };
+        LAST[1].running = true; LAST[1].state = 'idle'; LAST[1].context = { percent: 10 };   // a running row that is neither working nor stopped
+        AGENT_STARS = new Set();   // review 4: every row unstarred, so a plain row that is not open is measured too
         paintMyAgents();
+        // An element's opacity and every ancestor's up to the row multiply (review 4: a stopped row's name is at 50%).
+        const alpha = (el, row) => { let a = 1; for (let e = el; e && e !== row.parentElement; e = e.parentElement) a *= Number(getComputedStyle(e).opacity); return a; };
+        const ink = (el, row) => { const c = rgb(getComputedStyle(el).color); return c ? { ...c, a: c.a * alpha(el, row) } : null; };
         const out = []; let unparsed = 0;
         for (const row of document.querySelectorAll('#my-agents-list .lrow')) {
           const star = row.querySelector('.astar:not(.on)'); if (!star) continue;
           const cs = getComputedStyle(row);
           let ground = rgb(cs.backgroundColor) || { r: 0, g: 0, b: 0, a: 0 };
           if (ground.a < 1) ground = over(ground, rgb(getComputedStyle(document.body).backgroundColor));
-          const washText = (cs.backgroundImage.match(/[a-z]+\([^()]*(?:\([^()]*\)[^()]*)*\)/g) || []).filter((x) => !/gradient/.test(x));
+          // A wash is a flat gradient of one color: read its first stop (review 4: the old pattern took the whole
+          // gradient as one token and threw it away, so no wash was ever counted).
+          const washText = [...cs.backgroundImage.matchAll(/gradient\(\s*([a-z]+\([^()]*\))/g)].map((x) => x[1]);
           const washes = washText.map(rgb); if (washes.some((w) => !w)) unparsed += 1;
           let bg = ground; for (const w of washes.filter(Boolean)) bg = over(w, bg);
           const working = row.classList.contains('working');
           const peak = working ? over({ r: 47, g: 125, b: 90, a: 0.10 }, bg) : bg;
-          const fg = (b) => over(rgb(getComputedStyle(star).color), b);
-          const name = rgb(getComputedStyle(row.querySelector('.namego')).color);
-          out.push({ agent: row.dataset.agent, working, ratio: ratio(fg(bg), bg), peak: ratio(fg(peak), peak), nameRatio: ratio(over(name, bg), bg) });
+          const fg = (b) => over(ink(star, row), b);
+          const name = ink(row.querySelector('.namego'), row);
+          const dots = row.querySelector('.lwork i');
+          const dotPeak = dots && getComputedStyle(row.querySelector('.lwork')).display !== 'none' ? ratio(over({ ...rgb(getComputedStyle(dots).backgroundColor), a: 1 }, peak), peak) : null;
+          out.push({ agent: row.dataset.agent, working, off: row.classList.contains('off'), washes: washes.length, ratio: ratio(fg(bg), bg), peak: ratio(fg(peak), peak), nameRatio: ratio(over(name, bg), bg), dotPeak });
         }
-        LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c;
+        LAST[0].running = keep.r; LAST[0].state = keep.s; LAST[0].context = keep.c; AGENT_STARS = keep.stars;
+        LAST[1].running = keep.r1; LAST[1].state = keep.s1; LAST[1].context = keep.c1;
         paintMyAgents();
         document.documentElement.removeAttribute('data-look');
         return { look: lk, unparsed, rows: out };
@@ -338,9 +348,10 @@ const read = () => {
       for (const look of ['classic', 'new']) {
         const m = await measure(look);
         const tl = t + ' [' + look + ' look]';
-        ok(tl + ' #10115 PRECONDITION: a working row and a row not working were measured, every color read', m.unparsed === 0 && m.rows.some((c) => c.working) && m.rows.some((c) => !c.working), JSON.stringify(m));
+        ok(tl + ' #10115 PRECONDITION: a working row, a stopped row and a row neither were measured, every color read, every working row\'s wash counted', m.unparsed === 0 && m.rows.some((c) => c.working) && m.rows.some((c) => c.off) && m.rows.some((c) => !c.working && !c.off) && m.rows.filter((c) => c.working).every((c) => c.washes >= 1), JSON.stringify(m));
         ok(tl + ' #10115 every unfilled star is at 3:1 or more against its row, the working pulse at its peak included', m.rows.length > 0 && m.rows.every((c) => c.ratio >= 3 && c.peak >= 3), JSON.stringify(m));
-        ok(tl + ' #10115 every unfilled star is clearly dimmer than its name (at most 0.8 of the name\'s contrast)', m.rows.every((c) => c.ratio <= 0.8 * c.nameRatio), JSON.stringify(m));
+        ok(tl + ' #10115 every unfilled star is clearly dimmer than its name (at most 0.8 of its contrast); on a stopped row, no brighter than its faded name', m.rows.every((c) => (c.off ? c.ratio <= c.nameRatio * 1.02 : c.ratio <= 0.8 * c.nameRatio)), JSON.stringify(m));
+        ok(tl + ' #10115 the working dots are at 3:1 or more against a working row at the pulse peak', m.rows.filter((c) => c.working).every((c) => c.dotPeak !== null && c.dotPeak >= 3), JSON.stringify(m));
       }
       const hits = await page.evaluate(() => {
         // Review 2: the star's touch area must not take a click meant for the role line or for the row above.
@@ -376,7 +387,7 @@ const read = () => {
         const star = page.locator('#my-agents-list .lrow[data-agent="jen"] .astar:not(.on)');
         const read = () => star.evaluate((el) => { const d = document.createElement('i'); d.style.color = 'var(--k-ink)'; el.parentElement.appendChild(d); const ink = getComputedStyle(d).color; d.remove();
           const n = (c) => (c.match(/-?[\d.]+/g) || []).slice(0, 3).map(Number).map((v) => (/^color\(/.test(c) ? v * 255 : v));
-          const a = n(getComputedStyle(el).color); const b = n(ink); return a.length === 3 && b.length === 3 && a.every((v, k) => Math.abs(v - b[k]) < 1.5); });
+          const a = n(getComputedStyle(el).color); const b = n(ink); return Number(getComputedStyle(el).opacity) === 1 && a.length === 3 && b.length === 3 && a.every((v, k) => Math.abs(v - b[k]) < 1.5); });   // full ink means its color AND full opacity (a stopped row draws it at 50%)
         const before = await read();
         if (how === 'hover') await star.hover(); else { await page.mouse.move(0, 0); await star.focus(); await page.keyboard.press('Shift'); }
         const now = await read();
