@@ -22,13 +22,18 @@ const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
 
+/* Review 6: an inert tmux is an existing SMALL file (a stub script); a missing path or a bare name runs the real one. One
+   shared stub, outside every sandbox folder, so "writes nothing into the sandbox" still sees an empty folder. */
+const STUB_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-stub-'));
+const TMUX_STUB = path.join(STUB_DIR, 'tmux');
+fs.writeFileSync(TMUX_STUB, '#!/bin/sh\nexit 0\n');
 function sandboxEnv(dir) {
   const home = path.join(dir, 'home');
   return {
     ...base,
     HOME: home, USERPROFILE: home, AGENT_WORKFORCE_HOME: home,
     AGENT_WORKFORCE_DATA: path.join(dir, 'data'), AGENT_WORKFORCE_PROJECTS: path.join(dir, 'projects'),
-    AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: path.join(dir, 'stub', 'tmux'),   // review 3: an inert tmux, as a whole sandbox has
+    AGENT_WORKFORCE_WORKERS: path.join(dir, 'workers'), AGENT_WORKFORCE_LAUNCH: path.join(dir, 'launch'), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB,   // review 3/6: an inert tmux (an existing small stub), as a whole sandbox has
   };
 }
 const inside = (p, dir) => String(p).toLowerCase().startsWith(String(dir).toLowerCase());
@@ -177,4 +182,16 @@ test('kosmos#9942 review 5 (Mac/Linux): a real tmux program given as the stub, w
   assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a real tmux program passed as a stub');
   const ok = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big, TMUX_TMPDIR: path.join(dir, 'sock') });
   assert.ok(!ok.flagged.some((x) => x.key === 'tmux'), 'a private socket folder still flagged (control)');
+});
+
+test('kosmos#9942 review 6: the Mac case fold, and a bare tmux name, and the real Mac board (its CLI exports the real tmux) is the product', () => {
+  assert.equal(roots.samePath('/Users/Me/work/workers', '/users/me/work/workers/', 'darwin'), true, 'APFS ignores case');
+  assert.equal(roots.samePath('/home/me/w', '/home/Me/w', 'linux'), false, 'Linux keeps case (control)');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  if (!WIN) {
+    const bare = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: 'tmux' });
+    assert.ok(bare.flagged.some((x) => x.key === 'tmux'), 'a bare tmux name (the real one on PATH) passed as isolated');
+    const product = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: '/usr/bin/tmux' });
+    assert.equal(product.sandboxed, false, 'the real board (with the CLI\'s real tmux) read as a sandbox');
+  }
 });

@@ -145,8 +145,11 @@ function samePath(a, b, platform = process.platform) {
    stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
 function realTmux(env) {
   const bin = env.AGENT_WORKFORCE_TMUX_BIN;
-  if (!bin || env.TMUX_TMPDIR) return false;
-  try { return fs.statSync(bin).size > 64 * 1024; } catch { return false; }
+  if (env.TMUX_TMPDIR) return false;   // its own socket folder: not the fleet's server
+  if (!bin) return true;   // review 6: no stub, so the tmux on PATH: the real server
+  /* Review 6: a bare name ("tmux") or a path that is not there runs the tmux on PATH: real. Only an existing small file
+     (a stub script) counts as inert. A small wrapper that itself calls the real tmux cannot be told apart: a stated limit. */
+  try { return fs.statSync(bin).size > 64 * 1024; } catch { return true; }
 }
 
 function report(env = process.env, platform = process.platform) {
@@ -162,7 +165,9 @@ function report(env = process.env, platform = process.platform) {
   /* Review 3: sandboxed when any AGENT_WORKFORCE_* is set OR any folder already differs from the product's (a sandbox
      that moves only USERPROFILE, APPDATA or LOCALAPPDATA sets none of them, and its agents still use the real folders). */
   // Review 5: any AGENT_WORKFORCE_* variable at all (e.g. only a tmux stub) also makes it a sandbox.
-  const sandboxed = Object.keys(env).some((k) => /^AGENT_WORKFORCE_/i.test(k) && env[k]) || rows.some((r) => !r.realInstall);
+  /* Review 6: only the five folder variables (or a folder already moved) make it a sandbox: the Mac/Linux CLI exports
+     AGENT_WORKFORCE_TMUX_BIN for the REAL board too (install/kosmos), so that one alone is the product. */
+  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall);
   const notes = [];
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
@@ -184,7 +189,8 @@ function report(env = process.env, platform = process.platform) {
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
   for (const row of r.rows) {
-    const flag = r.sandboxed && row.realInstall ? '   <-- the REAL install\'s' : '';
+    const flag = r.sandboxed && row.realInstall ? '   <-- the REAL install\'s'
+      : r.sandboxed && /^unresolved \(/.test(String(row.value)) ? '   <-- UNRESOLVED (not isolated)' : '';   // review 6
     write('  ' + row.label + ': ' + row.value + '  [' + row.source + ']' + flag);
   }
   for (const f of r.flagged) if (!r.rows.includes(f)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- the REAL install\'s');
