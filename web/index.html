@@ -30598,6 +30598,7 @@ async function saveYourDay() {
          back. YD_SAVING stays set through the re-read, so a second click or a Settings repaint waits for it. */
       await readYourDay();
       if (note && !tog.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
+      if (!tog.hidden && tog.hasAttribute('aria-checked')) tskDaySwitched(tog.getAttribute('aria-checked') === 'true');   // the board may have stored it
     }
   } finally { YD_SAVING = false; }
 }
@@ -76255,6 +76256,9 @@ function tskDayPaint(scoped, asking) {
   const body = document.getElementById('tsk-day-body');
   if (!box || !body) return;
   const r = TSK_DAY.read;
+  /* An answer from another day, or older than two re-read periods, is not shown while the next read is on its way
+     (review round 7): arriving at Tasks in the morning never shows last night's list under "Finished today". */
+  if (r && r.ok === true && !tskDayFresh(Date.now())) { box.hidden = true; return; }
   if (!r || r.on === false || TSK.proj || String(TSK.q || '').trim() || TSK.win) { box.hidden = true; return; }
   const cap = tskDayShown();
   let fin;
@@ -76272,13 +76276,13 @@ function tskDayPaint(scoped, asking) {
     if (!TSK.error) { box.hidden = true; return; }   // the tasks are still being read: show nothing rather than a guess
     wait = '<p class="tsk-day-err">We could not read what is waiting on you.</p>';
   } else {
-    const decide = tskDecisionRows(scoped);
+    const decide = tskSort(tskDecisionRows(scoped), TSK.sort);   // the order the list below shows them
     const ask = asking || [];
     waitN = tskDecisionCount(scoped, asking);
     const rows = ask.map((a) => tskDayRow('data-day-agent', a.who, '', 0, tskAgentName(a.who) + (typeof a.projectName === 'string' && a.projectName ? ' asks about ' + pjChainText(tskChainOf(a)) : ' asks you something'),
       a.held === true ? PJ_NEEDS_WHY.held[0] : 'Waiting for your answer.'))   // the list row's words (tskAskRow)
-      .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), t.projectName, t.number, t.sentence, tskDayWhy(t))));
-    wait = '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap), 'decision') + '</ul>'
+      .concat(decide.map((t) => tskDayRow('data-day-open', tskKey(t), pjChainText(tskChainOf(t)), t.number, t.sentence, tskDayWhy(t))));
+    wait = (rows.length ? '<ul>' + rows.slice(0, cap).join('') + tskDayMore(rows.length - Math.min(rows.length, cap), 'decision') + '</ul>' : '')
       + (TSK.rosterUnknown ? '<p class="tsk-day-err">Kosmos could not read every agent just now, so this may be missing some.</p>' : '');
   }
   if (finN === 0 && waitN === 0 && !TSK.rosterUnknown) {
@@ -76303,14 +76307,13 @@ async function tskDayRead() {
   const prev = TSK_DAY.read;
   /* A read that fails (no answer, or the board saying it could not read its projects) keeps the switch's Off (a failed
      read never shows a band the person turned off; a settings file the board cannot parse reads as on there, as every
-     switch does), and keeps a good answer no older than two re-read periods (20 minutes), so a slow
-     poll or one store blip does not flash the error line. The board's own day decides what
-     "today" is: the page never compares days, so a browser in another time zone changes nothing. */
+     switch does), and keeps a good answer no older than two re-read periods (20 minutes) and from the same day (tskDayFresh), so a
+     slow poll or one store blip does not flash the error line. Which tasks count as today is the board's to decide (the
+     person's timezone if set); the page only checks its own calendar to stop showing an answer past midnight. */
   if (r && r.ok === false && r.on !== false) r = null;
   /* Never across a midnight (review round 6): yesterday's list under today's heading is wrong, not just old. Checked on this
      browser's calendar; where that differs from the person's day the band says it could not read, the honest side. */
-  const sameDay = new Date(TSK_DAY.goodAt || 0).toDateString() === new Date(started).toDateString();
-  if (!r && prev && (prev.on === false || (prev.ok === true && sameDay && started - (TSK_DAY.goodAt || 0) < 2 * TSK_DAY_REREAD_MS))) r = prev;
+  if (!r && prev && (prev.on === false || (prev.ok === true && tskDayFresh(started)))) r = prev;
   else if (r && r.ok === true) TSK_DAY.goodAt = started;
   TSK_DAY.read = r && r.on === false ? { on: false } : (r || { ok: false });
   const mark = tskFocusMark(document.activeElement);
@@ -76321,7 +76324,15 @@ async function tskDayRead() {
    left open over a quiet night does not keep yesterday's list (review round 3). */
 function tskDayPoll() {
   const panel = document.getElementById('panel-tasks');
-  if (panel && !panel.hidden && Date.now() - TSK_DAY.readAt > TSK_DAY_REREAD_MS) tskDayRead().catch(() => {});
+  const now = Date.now();
+  const crossed = TSK_DAY.readAt && new Date(TSK_DAY.readAt).toDateString() !== new Date(now).toDateString();   // past midnight
+  if (panel && !panel.hidden && (now - TSK_DAY.readAt > TSK_DAY_REREAD_MS || crossed)) tskDayRead().catch(() => {});
+}
+/* Whether the last good answer can still be shown: the same calendar day on this browser, and under two re-read periods
+   old. Where the browser's zone differs from the person's, the band can hide early, never show yesterday. */
+function tskDayFresh(now) {
+  const at = TSK_DAY.goodAt || 0;
+  return now - at < 2 * TSK_DAY_REREAD_MS && new Date(at).toDateString() === new Date(now).toDateString();
 }
 /* The Settings switch just saved: off hides the band from the next paint; on reads it again at the next load or poll. */
 function tskDaySwitched(on) {
@@ -76728,7 +76739,11 @@ function tskPaint() {
   const asking = tskAskingShown(TSK.asking, TSK);   // kosmos#7797 item 1
   /* kosmos#9944: the Your day band reads the same two arrays the Needs Your Decision tile counts below. */
   TSK_DAY.scoped = scoped; TSK_DAY.asking = asking;
-  tskDayPaint(scoped, asking);
+  try { tskDayPaint(scoped, asking); } catch (err) {   // a band failure never blanks the Tasks screen (review round 7)
+    console.error('[tasks view] Your day band', err);
+    const band = document.getElementById('tsk-day');
+    if (band) band.hidden = true;
+  }
   tskSearchOpen();   // the compact search's open state follows TSK.q on every paint, whoever changed it
   /* #3949: Created: and Group by are dropdowns (they were button rows). */
   tskOptions(document.getElementById('tsk-win'), TSK_WINDOWS.map(([l, d]) => '<option value="' + d + '"' + (TSK.win === d ? ' selected' : '') + '>' + esc(l) + '</option>').join(''), String(TSK.win));
