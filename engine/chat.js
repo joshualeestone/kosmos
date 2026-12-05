@@ -228,15 +228,17 @@ let unsentIdNext = 0;
    words put back in the box later (the person's own up-arrow history) and press them. */
 const UNSENT_KEEP_MS = 24 * 60 * 60 * 1000;
 const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retry (30 s)
-/* kosmos#9947: a hash of each long line this board pasted into a pane, kept for days. On Mortals (12-04) four agents'
+/* kosmos#9947: a hash of each long line this board pasted into a pane (a notice of its own, or a person's long message it
+   delivered: either is what the box held), kept for days. On Mortals (12-04) four agents'
    boxes held a line of Kosmos's own for six days: logged as sent, never reached Claude, no record left to press, and
    over STUCK_ROWS_MAX rows, so the #6717 sweep left it as "too long to read whole". A box whose text hashes to one of
    these is that line whole and nothing else, so the sweep saves and clears it as it does a short box (typedWhole).
    Only a box of more than STUCK_SCROLL_ROWS rows: a pasted line scrolls at that many rows, so a box drawing exactly
    that many may be a longer text showing only its end, and that end could be all of one of ours.
    A hash, never the words, and only of a line at least TYPED_MIN characters long, counted without spaces: a shorter
-   one fills 8 rows only on a pane narrower than about 60 columns (agent panes are 80 wide, as #6436 above measured),
-   so its hash would be kept for nothing. On a narrower pane such a line is not kept, and its box is left as before. */
+   one fills 8 rows only on a pane narrower than about 60 columns, so its hash would be kept for nothing. On an 80-wide
+   pane (#6436 above) a line needs about 500 letters to reach 8 rows; one between is kept and unused, which costs a
+   slot and nothing else. A line under the floor is not kept, and its box is left as before. */
 const TYPED_FILE = () => path.join(store.ROOT, 'typed-lines.json');
 const TYPED_MIN = 400;
 const STUCK_SCROLL_ROWS = 7;   // measured, see STUCK_ROWS_MAX

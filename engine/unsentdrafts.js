@@ -23,7 +23,7 @@ const store = require('./store');
 /* Per agent. Full means refused, never the oldest dropped: every kept draft is words the person has not yet seen or
    dismissed, so the box is left as it is instead (chat.recoverStuckInput says so in the board log). */
 const MAX_KEPT = 20;
-const MAX_TEXT = 64 * 1024;   // a box read whole draws at most six rows, far under this
+const MAX_TEXT = 64 * 1024;   // a box read whole is a few thousand characters at most (kosmos#9947: 2,400 drew 34 rows), far under this
 const PIECE_MIN = 20;   // characters (whitespace not counted) before a shorter text can be a piece of a kept one
 /* Only a draft kept this recently can have a piece of it come back: a clearing that stopped partway leaves the rest in
    the box, which the sweep meets again about ten minutes later. An older draft that merely starts the same way is

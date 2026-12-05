@@ -676,6 +676,8 @@ test('kosmos#9947 CONTROL: the same long box with one word not ours is still lef
   assert.equal(saved.length, 0);
 }));
 
+/* Held 'left' by two causes at once (a 7-row box, and an end is not the whole): the row gate alone is pinned by the seven-row test,
+   whole-only matching by the person's-words-after test. This one is the case as it looks on screen. */
 test('kosmos#9947: a scrolled box showing only the end of a line the board pasted is still left (its start may be hidden)', () => withAgent(async (roster, card) => {
   const p = typedBack(roster, 7);
   assert.ok(wrap(NOTICE).length > 7, 'PRECONDITION: the box scrolls');
@@ -851,3 +853,17 @@ test('kosmos#9947: a line of 399 letters is not kept and one of 400 is (spaces n
   assert.equal(T.whole('s:0.0', of(399)), false);
   assert.equal(T.whole('s:0.0', of(400)), true);
 });
+
+test('kosmos#9947: a long line of ours in a box whose terminal someone has open is left alone', () => withAgent(async (roster, card) => {
+  typedBack(roster, 0);
+  const q = pane(NOTICE, { attached: true });
+  saveInto(q);
+  const r = await chat.recoverStuckInput(card, SINCE);
+  assert.equal(r.outcome, 'left', JSON.stringify(r));
+  assert.equal(q.clears() + q.enters(), 0);
+  assert.equal(saved.length, 0);
+  // CONTROL: detached, the same box is saved and cleared.
+  const d = pane(NOTICE);
+  saveInto(d);
+  assert.equal((await chat.recoverStuckInput(card, SINCE)).outcome, 'drafted');
+}));
