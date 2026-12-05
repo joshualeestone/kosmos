@@ -22,7 +22,7 @@ const { spawnSync } = require('node:child_process');
 const { buildZip } = require('./test-support/zipfixture');
 
 const TOOL = path.join(__dirname, 'tools', 'win-manifest-sign.js');
-const { inspect, expectedFromCommit, isStampOf, commitRefusal, releaseCommit, signedBefore, UNVERIFIED, TOP_KEYS, MAIN_REF, main } = require(TOOL);
+const { inspect, expectedFromCommit, isStampOf, commitRefusal, releaseCommit, runtimePins, signedBefore, UNVERIFIED, RUNTIME, TOP_KEYS, MAIN_REF, main } = require(TOOL);
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-winsign-3725-'));
 const sha = (b) => crypto.createHash('sha256').update(Buffer.from(b)).digest('hex');
 const VERSION = '9.9.9';
@@ -31,7 +31,7 @@ const PAGE = '<p>one</p>\n<meta content="__KOSMOS_VERSION__">\n<p>three</p>\n';
 const STAMP_OK = PAGE.replace('__KOSMOS_VERSION__', VERSION);
 const README = '! READ ME FIRST - Windows will warn you.txt';
 const SCRIPT = [
-  '#!/bin/bash', 'cp "$REPO/server.js" "$REPO/package.json" "$STAGE/app/"',
+  '#!/bin/bash', 'NODE_VERSION="${KOSMOS_NODE_VERSION:-1.2.3}"', 'WEBVIEW2_SDK_VERSION="1.0.4"', 'WEBVIEW2_SDK_SHA256="' + '9'.repeat(64) + '"', 'cp "$REPO/server.js" "$REPO/package.json" "$STAGE/app/"',
   'for f in "$REPO"/engine/*.js; do', '  case "$f" in *.test.js) ;; *) cp "$f" "$STAGE/app/engine/" ;; esac', 'done',
   'cp -R "$REPO/web" "$STAGE/app/web"', 'cp "$REPO/bin/agent-supervisor.sh" "$STAGE/app/bin/"',
   'TUNNEL_BIN="${KOSMOS_TUNNEL_BIN:-$HOME/work/kosmos-relay/dist/kosmos-tunnel.exe}"', 'KOSMOS_CLI_EXE="$REPO/tools/windows/cli/kosmos.exe"', 'LAUNCHER="$REPO/tools/windows/Kosmos.exe"',
@@ -51,6 +51,11 @@ const TREE = () => ({
   'tools/windows/Kosmos.exe': 'exe', 'tools/windows/cli/kosmos.exe': 'cli',
 });
 const NODE = { version: 'v1.2.3', download_sha256: '6'.repeat(64) };
+const LOADER = { sdk_version: '1.0.4', download_sha256: '9'.repeat(64) };
+const CONN = () => ({ file: 'app/bin/kosmos-tunnel.exe', sha256: sha('tunnel'), commit: 'b'.repeat(40), signature: 'Valid' });
+// What the two pinned downloads hold, as the command would have fetched them.
+const RUNTIME_FILES = () => ({ node: NODE, webview2_loader: LOADER, files: new Map([['runtime/node.exe', Buffer.from('node')], ['runtime/LICENSE', Buffer.from('l')],
+  ['runtime/WebView2Loader.dll', Buffer.from('dll')], ['runtime/WebView2Loader.LICENSE.txt', Buffer.from('l2')]]) });
 const NOTES_BYTES = 'NOTES ' + VERSION + '\n';
 // The package that commit's build makes, by hand.
 const PACKAGE = () => {
@@ -62,21 +67,22 @@ const PACKAGE = () => {
     'Kosmos.exe': 'exe', 'bin/kosmos.exe': 'cli', 'app/bin/kosmos-tunnel.exe': 'tunnel', 'runtime/node.exe': 'node', 'runtime/LICENSE': 'l',
     'runtime/WebView2Loader.dll': 'dll', 'runtime/WebView2Loader.LICENSE.txt': 'l2', [README]: 'read me',
   };
-  p['manifest.json'] = JSON.stringify({ platform: 'win32', arch: 'x64', version: VERSION, source_sha: COMMIT, source_dirty: false, runtime_node_sha256: sha('node'), node: NODE,
-    connector: { file: 'app/bin/kosmos-tunnel.exe', sha256: sha('tunnel') } });
+  p['manifest.json'] = JSON.stringify({ product: 'kosmos', platform: 'win32', arch: 'x64', version: VERSION, source_sha: COMMIT, source_dirty: false,
+    signatures: { 'Kosmos.exe': 'Valid', 'app/bin/kosmos-tunnel.exe': 'Valid' }, node: NODE, runtime_node_sha256: sha('node'), webview2_loader: LOADER, agents_supported: true, connector: CONN() });
   return p;
 };
 const put = (root, files) => { fs.mkdirSync(root, { recursive: true }); for (const [p, c] of Object.entries(files)) { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, c); } };
 const entriesOf = (files) => Object.entries(files).map(([p, c]) => ({ path: p, sha256: sha(c) }));
 function manifestFor(zip, zipBytes, commit = COMMIT, version = VERSION) {
   return { manifest: 1, platform: 'win32', version, arch: 'x64', artifact: 'kosmos-' + version + '-win-x64.zip', sha256: sha(zipBytes),
-    app: { commit, dirty: false }, node: NODE, connector: { file: 'app/bin/kosmos-tunnel.exe', sha256: sha(zip['app/bin/kosmos-tunnel.exe'] || ''), commit: 'b'.repeat(40) }, pinned_keys: ['K1'] };
+    app: { commit, dirty: false }, node: NODE, webview2_loader: LOADER, built: { at: '2026-01-01T00:00:00.000Z', host: 'pc' },
+    connector: { ...CONN(), sha256: sha(zip['app/bin/kosmos-tunnel.exe'] || '') }, pinned_keys: ['K1'] };
 }
 
 function pkg(change = () => {}) {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'p-'));
   const zipDir = path.join(dir, 'zip'), treeDir = path.join(dir, 'commit');
-  const s = { tree: TREE(), zip: PACKAGE(), entries: null, zipBytes: Buffer.from('the zip'), notes: () => Buffer.from(NOTES_BYTES), keys: () => ['K1'] };
+  const s = { tree: TREE(), zip: PACKAGE(), entries: null, zipBytes: Buffer.from('the zip'), notes: () => Buffer.from(NOTES_BYTES), keys: () => ['K1'], runtime: RUNTIME_FILES() };
   s.inner = (over) => { s.zip['manifest.json'] = JSON.stringify({ ...JSON.parse(s.zip['manifest.json']), ...over }); };
   s.manifest = manifestFor(s.zip, s.zipBytes);
   change(s);
@@ -86,7 +92,7 @@ function pkg(change = () => {}) {
   if (s.noFiles) delete s.manifest.files;
   if (s.fixConnector) s.manifest.connector.sha256 = sha(s.zip['app/bin/kosmos-tunnel.exe']);
   const manifestBytes = Buffer.from(JSON.stringify(s.manifest, null, 2));
-  return { version: VERSION, manifestBytes, zipBytes: s.zipBytes, zipDir, treeDir, notes: s.notes, keys: s.keys,
+  return { version: VERSION, manifestBytes, zipBytes: s.zipBytes, zipDir, treeDir, notes: s.notes, keys: s.keys, runtime: s.runtime,
     wantManifest: s.wantManifest || sha(manifestBytes), wantZip: s.wantZip || sha(s.zipBytes) };
 }
 const problems = (change) => inspect(pkg(change)).problems;
@@ -96,7 +102,8 @@ const script = (s, from, to) => { assert.ok(s.tree['tools/build-kosmos-windows.s
 test('control: the unchanged package has no problem, and its counts are the package\'s', () => {
   const { problems: p, facts } = inspect(pkg());
   assert.deepEqual(p, []);
-  assert.deepEqual({ files: facts.files, fromCommit: facts.fromCommit, unverified: facts.unverified }, { files: 19, fromCommit: 11, unverified: 6 });
+  assert.equal(facts.fromPins, 4);
+  assert.deepEqual({ files: facts.files, fromCommit: facts.fromCommit, unverified: facts.unverified }, { files: 19, fromCommit: 11, unverified: 2 });
 });
 test('control: the page with plain line feeds passes too', () => { assert.deepEqual(problems((s) => page(s, STAMP_OK)), []); });
 test('control: a commit with a service key set ships both files, and that package passes', () => {
@@ -117,12 +124,25 @@ test('the real build script of this checkout can be followed, and stages the fil
   const want = [...expectedFromCommit(dir).keys()];
   for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh', 'Kosmos.exe', 'bin/kosmos.exe']) assert.ok(want.includes(p), p);
   const text = fs.readFileSync(path.join(__dirname, 'tools', 'build-kosmos-windows.sh'), 'utf8');
-  for (const u of UNVERIFIED) assert.ok(text.includes('"$STAGE/' + u + '"'), 'the build script no longer stages ' + u);
-  assert.equal(UNVERIFIED.length, 6);
+  for (const u of [...UNVERIFIED, ...Object.values(RUNTIME)]) assert.ok(text.includes('"$STAGE/' + u + '"'), 'the build script no longer stages ' + u);
+  assert.equal(UNVERIFIED.length, 2);
+  assert.equal(Object.values(RUNTIME).length, 4);
+  const pins = runtimePins(dir);
+  assert.match(pins.nodeVersion, /^\d+\.\d+\.\d+$/); assert.match(pins.loaderSha, /^[0-9a-f]{64}$/);
+});
+test('the pins are read from the build script, and a script that pins one of them twice or not at all is not followed', () => {
+  const p = pkg();
+  assert.deepEqual(runtimePins(p.treeDir), { nodeVersion: '1.2.3', loaderVersion: '1.0.4', loaderSha: '9'.repeat(64) });
+  const f = path.join(p.treeDir, 'tools', 'build-kosmos-windows.sh'), text = fs.readFileSync(f, 'utf8');
+  fs.writeFileSync(f, text + 'WEBVIEW2_SDK_SHA256="' + '1'.repeat(64) + '"\n');
+  assert.throws(() => runtimePins(p.treeDir), /does not pin the WebView2 package/);
+  fs.writeFileSync(f, text.replace('NODE_VERSION="${KOSMOS_NODE_VERSION:-1.2.3}"', 'NODE_VERSION="$(curl example.invalid)"'));
+  assert.throws(() => runtimePins(p.treeDir), /does not pin the node version/);
 });
 
 const NOT_PAGE = /is not the app commit's page with only the version stamped: app\/web\/index\.html/;
 const NOT_BUILD = (p) => new RegExp('not a file the app commit\'s build puts in the package: ' + p.replace(/[.\/]/g, '\\$&'));
+const INNER_FREE = /package's own manifest\.json holds a field this command does not know, or disagrees with the outer manifest/;
 const INNER_BAD = /package's own manifest\.json does not name this commit/;
 const REFUSALS = [
   ['the manifest is not the one named', (s) => { s.wantManifest = '0'.repeat(64); }, /fetched manifest is not the one named/],
@@ -147,7 +167,11 @@ const REFUSALS = [
   ['the manifest holds a field a Mac install reads', (s) => { s.manifest.setup_sha256 = '7'.repeat(64); }, /holds a field this command does not know: setup_sha256/],
   ['the app entry holds another field', (s) => { s.manifest.app.extra = 1; }, /app entry holds more than commit and dirty/],
   ['a files entry holds another field', (s) => { s.entries = entriesOf(s.zip); s.entries[0].mode = 'x'; }, /malformed/],
-  ['the connector entry names no commit', (s) => { s.manifest.connector.commit = 'x\ny'; }, /connector entry names no commit/],
+  ['the connector entry names no commit', (s) => { s.manifest.connector.commit = 'x\ny'; }, /connector entry is not file, sha256, a commit and a signature state/],
+  ['the connector entry holds another field', (s) => { s.manifest.connector.run = 'x'; }, /connector entry is not file, sha256, a commit and a signature state/],
+  ['the built entry holds another field', (s) => { s.manifest.built.note = 'x'; }, /built entry is not a time and a host/],
+  ['the manifest names another node than the build pins', (s) => { s.manifest.node = { version: 'v1.2.3', download_sha256: '5'.repeat(64) }; }, /node the manifest names is not the one the app commit's build pins/],
+  ['the manifest names another WebView2 loader than the build pins', (s) => { s.manifest.webview2_loader = { sdk_version: '9', download_sha256: '9'.repeat(64) }; }, /WebView2 loader the manifest names is not the one/],
   // the zip against the manifest
   ['the zip holds an empty folder', (s) => { s.emptyFolders = ['app/node_modules']; }, /a folder in the zip that no listed file is in: app\/node_modules/],
   ['a listed file is missing from the zip', (s) => { s.entries = entriesOf(s.zip); delete s.zip['Kosmos.exe']; }, /not in the zip with the listed sha256: Kosmos\.exe/],
@@ -169,6 +193,8 @@ const REFUSALS = [
   ['the shell wrapper kept its carriage returns', (s) => { s.zip['bin/kosmos'] = 'a\r\nb\r\n'; }, /differs from the app commit: bin\/kosmos/],
   ['the launcher is not the commit\'s', (s) => { s.zip['Kosmos.exe'] = 'evil'; }, /differs from the app commit: Kosmos\.exe/],
   ['the command-line program is not the commit\'s', (s) => { s.zip['bin/kosmos.exe'] = 'evil'; }, /differs from the app commit: bin\/kosmos\.exe/],
+  ['node.exe is not the one in the pinned download, though both manifests follow it', (s) => { s.zip['runtime/node.exe'] = 'evil'; s.inner({ runtime_node_sha256: sha('evil') }); }, /is not the file in the download the app commit's build pins: runtime\/node\.exe/],
+  ['the WebView2 loader is not the one in the pinned download', (s) => { s.zip['runtime/WebView2Loader.dll'] = 'evil'; }, /is not the file in the download the app commit's build pins: runtime\/WebView2Loader\.dll/],
   ['an app file of the commit is left out', (s) => { delete s.zip['app/engine/a.js']; }, /missing from the package: app\/engine\/a\.js/],
   ['a build-machine file is left out', (s) => { delete s.zip['runtime/WebView2Loader.dll']; }, /missing from the package: runtime\/WebView2Loader\.dll/],
   ['the notes are left out', (s) => { delete s.zip['app/release-notes.json']; }, /missing from the package: app\/release-notes\.json/],
@@ -185,6 +211,10 @@ const REFUSALS = [
   ['the inner manifest names no processor', (s) => s.inner({ arch: undefined }), INNER_BAD],
   ['the inner manifest names another node', (s) => s.inner({ node: { version: 'v9.9.9' } }), INNER_BAD],
   ['the inner manifest names another connector', (s) => s.inner({ connector: { file: 'app/bin/kosmos-tunnel.exe', sha256: '8'.repeat(64) } }), INNER_BAD],
+  ['the inner manifest holds a field the command does not know', (s) => s.inner({ extra: 1 }), INNER_FREE],
+  ['the inner manifest is another product', (s) => s.inner({ product: 'not-kosmos' }), INNER_FREE],
+  ['the inner manifest names another connector commit than the outer', (s) => s.inner({ connector: { ...CONN(), commit: 'c'.repeat(40) } }), INNER_FREE],
+  ['the inner manifest states a signature for another file', (s) => s.inner({ signatures: { 'Kosmos.exe': 'Valid', 'app/bin/kosmos-tunnel.exe': 'Valid', 'x.exe': 'Valid' } }), INNER_FREE],
   ['the inner manifest is not JSON', (s) => { s.zip['manifest.json'] = 'x'; }, INNER_BAD],
   // the build script
   ['the build script has a copy of a shape the command cannot follow', (s) => script(s, 'cp "$LAUNCHER" "$STAGE/Kosmos.exe"', 'cp "$LAUNCHER" "$STAGE/Kosmos.exe" && cp "$REPO/x" "$STAGE/y"'), /a copy in the build script that this command cannot follow/],
@@ -213,11 +243,15 @@ for (const [name, change, want] of REFUSALS) {
     assert.ok(p.some((line) => want.test(line)), 'no problem matched ' + want + ' in ' + JSON.stringify(p));
   });
 }
-test('the refusal table has its 77 rows (a row lost in an edit would pass by being absent)', () => { assert.equal(REFUSALS.length, 77); });
+test('the refusal table has its 87 rows (a row lost in an edit would pass by being absent)', () => { assert.equal(REFUSALS.length, 87); });
 
 test('every field of a real Windows manifest is one the command knows', () => {
   assert.deepEqual([...TOP_KEYS].sort(), ['app', 'arch', 'artifact', 'built', 'connector', 'files', 'manifest', 'node', 'pinned_keys', 'platform', 'sha256', 'version', 'webview2_loader']);
   for (const k of ['setup_sha256', 'tmux_sha256']) assert.equal(TOP_KEYS.includes(k), false);
+  // and the builder's own manifest holds no field outside that list: a field added there must be added here, knowingly
+  const built = require('./tools/lib/win-release-manifest.js').manifestObject({ files: [], zipBytes: Buffer.from('z'), version: VERSION, arch: 'x64', inner: JSON.parse(PACKAGE()['manifest.json']), keys: ['K1'] });
+  assert.ok(Object.keys(built).length >= 10, 'the builder returned no manifest');
+  assert.deepEqual(Object.keys(built).filter((k) => !TOP_KEYS.includes(k)), []);
 });
 test('the stamp is the build\'s: the first placeholder on each line, and nothing else', () => {
   const two = Buffer.from('a __KOSMOS_VERSION__ b __KOSMOS_VERSION__\nc __KOSMOS_VERSION__\n');
@@ -306,7 +340,7 @@ function runIn(s, deps = {}, args = null) {
   const q = quiet();
   const saved = { src: process.env.KOSMOS_WIN_SIGN_SRC, key: process.env.KOSMOS_WIN_SIGN_KEY };
   process.env.KOSMOS_WIN_SIGN_SRC = s.src; process.env.KOSMOS_WIN_SIGN_KEY = s.key;
-  try { q.rc = main(args || [VERSION, s.mSha, s.zipSha, '--out', s.out], { root: s.root, logFile: s.logFile, releaseKeys: REL_KEYS, shipsChecker: () => 0, ...q, ...deps }); }
+  try { q.rc = main(args || [VERSION, s.mSha, s.zipSha, '--out', s.out], { root: s.root, logFile: s.logFile, releaseKeys: REL_KEYS, runtime: () => RUNTIME_FILES(), shipsChecker: () => 0, ...q, ...deps }); }
   finally { for (const [k, v] of [['KOSMOS_WIN_SIGN_SRC', saved.src], ['KOSMOS_WIN_SIGN_KEY', saved.key]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
   q.left = fs.existsSync(s.out) ? fs.readdirSync(s.out).sort() : [];
   // every run, signed or refused, removes its scratch folder (the unpacked zip, the commit, the private copies)
@@ -326,7 +360,10 @@ test('the command: a good package is signed, in order; only the downloads and th
   const record = q.out.find((l) => l.startsWith('record: '));
   assert.match(record, /19 files, none extra, none missing; 11 are the commit's own/);
   assert.match(record, /the commit the Mac release names/);
-  assert.match(record, /6 build-machine files checked against the manifest only/);
+  assert.match(record, /4 are from the downloads its build pins/);
+  assert.match(record, /2 files \(the connector, the read-me\) checked against the manifest only/);
+  assert.match(record, /files read from a local folder, not downloaded/);
+  assert.ok(q.out.includes('NOTE: the staged files and the Mac manifest are read from ' + s.src + ', not downloaded'));
   assert.match(record, /nothing was run on Windows/);
   assert.ok(q.out.includes('working folder: ' + s.out));
   assert.deepEqual(signedBefore(s.logFile, VERSION), [s.mSha]);
@@ -405,11 +442,36 @@ test('the command: a second, different manifest for a version already signed is 
   assert.equal(runIn(s, { signer: f.fn }).rc, 0);
   const again = staged(R); again.logFile = s.logFile;
   assert.equal(runIn(again, { signer: fakeSigner().fn }).rc, 0, 'the same package, signed again from another folder');
-  const other = staged(R, (x) => { x.zip['runtime/LICENSE'] = 'another build'; }); other.logFile = s.logFile;
+  const other = staged(R, (x) => { x.zip[README] = 'another build'; }); other.logFile = s.logFile;
   const f2 = fakeSigner(), q = runIn(other, { signer: f2.fn });
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /another manifest was already signed for 9\.9\.9/);
+  assert.match(q.errs.join('\n'), new RegExp('--replaces ' + s.mSha));
   assert.deepEqual(f2.calls, []);
+});
+test('the command: a rebuild is signed only when --replaces names the manifest last signed for the version', () => {
+  const first = staged(R);
+  assert.equal(runIn(first, { signer: fakeSigner().fn }).rc, 0);
+  const rebuild = (text) => { const x = staged(R, (z) => { z.zip[README] = text; }); x.logFile = first.logFile; return x; };
+  const args = (x, rep) => [VERSION, x.mSha, x.zipSha, '--out', x.out, '--replaces', rep];
+  const second = rebuild('second build');
+  let f = fakeSigner(), q = runIn(second, { signer: f.fn }, args(second, '0'.repeat(64)));
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /is not the manifest last signed for 9\.9\.9/);
+  assert.deepEqual(f.calls, []);
+  q = runIn(second, { signer: fakeSigner().fn }, args(second, first.mSha));
+  assert.equal(q.rc, 0, q.errs.join('\n'));
+  assert.match(q.out.find((l) => l.startsWith('record: ')), new RegExp('replaces the manifest ' + first.mSha));
+  // a third build must name the second, not the first
+  const third = rebuild('third build');
+  assert.equal(runIn(third, { signer: fakeSigner().fn }, args(third, first.mSha)).rc, 3);
+  assert.equal(runIn(third, { signer: fakeSigner().fn }, args(third, second.mSha)).rc, 0);
+  // and --replaces with nothing signed before is a refusal, not a way round the log
+  const fresh = staged(R);
+  q = runIn(fresh, { signer: fakeSigner().fn }, args(fresh, first.mSha));
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /none was/);
+  assert.equal(main([VERSION, fresh.mSha, fresh.zipSha, '--replaces', 'abc'], quiet()), 2);
 });
 
 test('the command: a file that is not the commit\'s is refused before the signer is asked anything', () => {
@@ -457,6 +519,7 @@ test('the command: the Mac release\'s manifest must be there, signed by a pinned
     ['signed by another key', (s) => macRelease(s.src, R.onMain, { key: stranger }), /not signed by the Kosmos release key/],
     ['for another version', (s) => macRelease(s.src, R.onMain, { version: '9.9.8' }), /is for 9\.9\.8, not 9\.9\.9/],
     ['a Windows manifest', (s) => macRelease(s.src, R.onMain, { over: { platform: 'win32' } }), /not a signed Mac manifest/],
+    ['a Linux manifest', (s) => macRelease(s.src, R.onMain, { over: { platform: 'linux' } }), /not a signed Mac manifest/],
     ['for another processor', (s) => macRelease(s.src, R.onMain, { over: { arch: 'x64' } }), /not a signed Mac manifest/],
     ['built from a changed tree', (s) => macRelease(s.src, R.onMain, { over: { app: { commit: R.onMain, dirty: true } } }), /not a signed Mac manifest/],
     ['changed after signing', (s) => fs.appendFileSync(path.join(s.src, 'kosmos-' + VERSION + '-arm64.manifest.json'), ' '), /not signed by the Kosmos release key/],
@@ -472,14 +535,21 @@ test('the command: the Mac release\'s manifest must be there, signed by a pinned
     assert.deepEqual(f.calls, [], name);
     assert.deepEqual(q.left, DOWNLOADS, name);
   }
-  assert.equal(CASES.length, 8);
+  assert.equal(CASES.length, 9);
 });
 test('the command: with no keys given, the Mac release is checked under the keys this checkout pins, so a test key is refused', () => {
   const s = staged(R), f = fakeSigner();
   const q = runIn(s, { signer: f.fn, releaseKeys: undefined });
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /not signed by the Kosmos release key/);
-  assert.equal(typeof releaseCommit, 'function');
+  assert.deepEqual(f.calls, []);
+});
+test('the command: the pinned downloads failing is a refusal, before the signer is asked anything', () => {
+  const s = staged(R), f = fakeSigner();
+  const q = runIn(s, { signer: f.fn, runtime: () => { throw new Error('could not download https://example.invalid/node.zip'); } });
+  assert.equal(q.rc, 3);
+  assert.match(q.errs.join('\n'), /stopped on an error: could not download/);
+  assert.deepEqual(f.calls, []);
 });
 test('the command: a second signing while one holds the log\'s lock is refused, and the lock is left as it was', () => {
   const s = staged(R), f = fakeSigner();
@@ -490,7 +560,7 @@ test('the command: a second signing while one holds the log\'s lock is refused, 
   assert.deepEqual(f.calls, []);
   assert.equal(fs.existsSync(s.logFile + '.lock'), true);
 });
-test('the command: a signature that appears while it works is not overwritten, and the log gains no line', () => {
+test('the command: a signature that appears while it works is not overwritten; the log line was written first, so no signature is ever without one', () => {
   const s = staged(R); let n = 0, signedBytes = null;
   const f = fakeSigner({ sign: (key, m, out) => { signedBytes = fs.readFileSync(m); fs.writeFileSync(out, 'SIGNATURE\n'); return 0; },
     verify: (m) => { if (n++ === 1) fs.writeFileSync(s.sig, 'someone else\n'); return fs.readFileSync(m).equals(signedBytes) ? 0 : 1; } });
@@ -498,7 +568,7 @@ test('the command: a signature that appears while it works is not overwritten, a
   assert.equal(q.rc, 3);
   assert.match(q.errs.join('\n'), /REFUSED, nothing signed: stopped on an error/);
   assert.equal(fs.readFileSync(s.sig, 'utf8'), 'someone else\n');
-  assert.equal(fs.existsSync(s.logFile), false);
+  assert.deepEqual(signedBefore(s.logFile, VERSION), [s.mSha]);
   assert.equal(fs.existsSync(s.logFile + '.lock'), false);
 });
 test('the command: a tag or a local branch named origin/main does not stand in for the remote\'s main', () => {
@@ -562,7 +632,7 @@ test('the command: nothing already in the folder is overwritten or removed: a si
   fs.writeFileSync(path.join(s.out, DOWNLOADS[0]), 'someone else\'s file');
   q = runIn(s, { signer: f.fn });
   assert.equal(q.rc, 3);
-  assert.match(q.errs.join('\n'), /already in the folder/);
+  assert.match(q.errs.join('\n'), /another file of that name is already in the folder/);
   assert.equal(fs.readFileSync(path.join(s.out, DOWNLOADS[0]), 'utf8'), 'someone else\'s file');
 });
 test('the command: with no --out it works in a new folder of its own and says which', () => {
