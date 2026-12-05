@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-9942
-diff_hash: 79963a067234b71b4b8c50151be5b99aaaa7012b172aae279a0ba08fe0862291
+diff_hash: 342438bdc74a8e7de583267b87184d43fa189529a6ce9044d58ca724bfcb33d3
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running the new test file and the policy tests with the no-schtasks preload, listed below)
 subdir_audit: passed
-timestamp: 2026-12-05T03:56:50Z
-iterations: 7
+timestamp: 2026-12-05T03:58:54Z
+iterations: 8
 converged: false
 ---
 
@@ -55,3 +55,9 @@ converged: false
 - [WARNING] inherited TMUX_TMPDIR counted as private. FIXED, test.
 - [WARNING] a stub-only environment read as the product. FIXED, test.
 - [NIT] bare name / directory / missing path as stub. FIXED, test.
+
+#### Iteration 8 (cap)
+- No issues found at BLOCKER level.
+- [WARNING] a real board with a small launcher-picked tmux shim reads as sandboxed. CARRIED to #9942.
+- [WARNING] an inherited KOSMOS_TMUX_BIN_PICKED makes the CLI swap a stub for the real tmux, unseen here. CARRIED to #9942.
+- [NIT] the /usr/bin/tmux arm does not exercise the size rule on macOS.
