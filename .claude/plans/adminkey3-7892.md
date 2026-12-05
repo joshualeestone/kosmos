@@ -41,3 +41,8 @@ That a person who sets a key aside on such a build reads the line before the nex
 - NIT (declined): said() now accepts the no-make lines too; make() never throws them.
 - NIT (declined): the web test fixtures keep the plain lines; they test the client, which shows whatever it is sent.
 - NIT (declined): the source pin is redundant with the behaviour tests; kept as the cheap guard on a fourth send site.
+
+### Page fix after round 3 (the residual rounds 2 and 3 both raised)
+Built after all, because two reviewers named it: asideSaid keeps a successful set-aside's line, and the block, up
+through a read that offers nothing, until a read with its own line, a new press, or leaving the company view replaces
+it. Two web tests (a mutant without the new visibility term turns the first red); static set 4274/0.
