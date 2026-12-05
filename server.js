@@ -10387,7 +10387,13 @@ const server = http.createServer(async (req, res) => {
         for (const n of (adv && Array.isArray(adv.agents) ? adv.agents : [])) if (!signinOf.has(n)) signinOf.set(n, adv);
       }
       const signinFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? signinOf.get(a.sessionName) || null : null);
-      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a)));
+      /* kosmos#9977 slice 3: the same keying for an update that waits for a restart (status clientUpdates). */
+      const updateOf = new Map();
+      for (const u of (Array.isArray(whole.clientUpdates) ? whole.clientUpdates : [])) {
+        for (const n of (u && Array.isArray(u.agents) ? u.agents : [])) if (!updateOf.has(n)) updateOf.set(n, u);
+      }
+      const updateFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? updateOf.get(a.sessionName) || null : null);
+      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a), undefined, updateFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
          (`kosmos agent list` sends look=1; review 2: `kosmos agent model` reads this route too and must not spend the
          look) by an agent token: a request without one may be the person or any token-less agent or script, so it

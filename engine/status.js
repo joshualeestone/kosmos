@@ -10247,6 +10247,40 @@ function win32JobCcd(name, readJob) {
   return { ccd: typeof job.configDir === 'string' && job.configDir ? job.configDir : null, pid: null, cmd: 'launch job' };
 }
 
+/* kosmos#9977 slice 3: agents whose Claude Code was updated on disk and still run the old version until they restart
+   (engine/clientupdate.js). A pane's leader is its Claude process, and the login notice's warm read above already has
+   its pid (paneCcdReadWarm), so this asks tmux nothing of its own: a pane whose pid that read has not landed yet says
+   nothing until it has. The pid can be up to one login TTL old; a pid that has gone reads as nothing (ps fails).
+   Read off the thread and kept warm the same way: a snapshot never waits on lsof. Read again after
+   CLIENT_UPDATE_TTL_MS. Only our own Claude agents, the same filter as the login notice. Windows and an injected
+   roster say nothing. */
+const CLIENT_UPDATE_TTL_MS = 10 * 60 * 1000;
+const clientUpdateWarm = new Map();   // target -> { at, asking, got, seen }
+let clientUpdateReader = null;        // tests: (target, pid) => Promise<{ running, installed } | null>
+const readPidClientUpdate = (target, pid) => require('./clientupdate').readProcess(pid, (c, a) => shDetailAsync(c, a));
+function computeClientUpdates(panes, nowMs, opts = {}) {
+  if (!clientUpdateReader && (paneSource || (opts.platform || process.platform) === 'win32')) return [];
+  const nonClaude = require('./create').isNonClaudeRunner;
+  const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
+    && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
+  for (const [t, old] of clientUpdateWarm) if (!old.asking && nowMs - old.seen > 2 * CLIENT_UPDATE_TTL_MS) clientUpdateWarm.delete(t);
+  const readings = [];
+  for (const p of ours) {
+    let e = clientUpdateWarm.get(p.target);
+    if (!e) { e = { at: -Infinity, asking: false, got: null, seen: nowMs }; clientUpdateWarm.set(p.target, e); }
+    e.seen = nowMs;
+    const w = paneCcdWarm.get(p.target);
+    const pid = w && w.got && /^\d+$/.test(String(w.got.pid || '')) ? String(w.got.pid) : null;
+    if (!e.asking && (pid || clientUpdateReader) && nowMs - e.at >= CLIENT_UPDATE_TTL_MS) {
+      e.asking = true; e.at = nowMs;
+      Promise.resolve().then(() => (clientUpdateReader || readPidClientUpdate)(p.target, pid))
+        .then((got) => { e.got = got || null; }, () => { e.got = null; }).then(() => { e.asking = false; });
+    }
+    readings.push([p.name, e.got]);
+  }
+  return require('./clientupdate').groupUpdates(readings);
+}
+
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
   const le = require('./loginexpiry');
   /* kosmos#7194: every read is kept with its process, for the board log when the notices change (logLoginAdvReads). */
@@ -11102,6 +11136,8 @@ function snapshot() {
     agents,
     // #3532: per-account login-expiry advisories (advisory overlay, not a per-agent state).
     loginAdvisories: computeLoginAdvisories(panes, nowMs),
+    // kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart.
+    clientUpdates: computeClientUpdates(panes, nowMs),
   };
 }
 
@@ -11420,6 +11456,8 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   paneAccountRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
+  computeClientUpdates,
+  setClientUpdateReaderForTests: (fn) => { clientUpdateReader = fn; clientUpdateWarm.clear(); },
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
   codexLastCompletionAt,
   // #3296 observability follow-on: the Gemini completion-time helper (wired into
