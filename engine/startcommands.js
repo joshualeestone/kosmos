@@ -1301,24 +1301,26 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
       const envRoot = gitBashUnprotected(fromEnv, process.env, undefined, reg.programFiles);
       if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
     }
-    /* kosmos#10023: with no CLAUDE_CODE_GIT_BASH_PATH anywhere, Claude Code finds the bash itself (Program Files Git, then
-       Program Files (x86), then the first git.exe on PATH, <git>\cmd: gitBashRoot follows that order), and that bash is
-       judged the same way: a Git installed "only for me" (%LOCALAPPDATA%\Programs\Git) or a settings PATH whose first git.exe
-       is in a writable folder gives every hook a bash the agent can replace. Looked up with the board's PATH and each
-       settings tier's PATH (Claude Code applies its settings env first). */
-    const keySet = [...envValues.keys()].some((k) => k.toLowerCase() === 'claude_code_git_bash_path')
-      || !!envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH') || (reg.values || []).length > 0;
-    if (!keySet) {
-      const pathTiers = gitBashTiers.filter((t) => envGet(t, 'PATH') !== undefined);
-      const lookups = [process.env, ...pathTiers.map((t) => envLayer(process.env, t))];
-      const seen = new Set();
-      for (const e of lookups) {
-        const root = gitBashRoot(envLayer(e, { CLAUDE_CODE_GIT_BASH_PATH: '' }));
-        if (!root || seen.has(root.toLowerCase())) continue;
-        seen.add(root.toLowerCase());
-        const bash = path.win32.join(root, 'bin', 'bash.exe');
-        const bad = gitBashUnprotected(bash, process.env, undefined, reg.programFiles);
-        if (bad) unsafe.push(`the bash Claude Code finds by itself for every hook (${bash}) is installed in ${bad}, which Kosmos cannot protect: install Git for all users (under Program Files), or set CLAUDE_CODE_GIT_BASH_PATH to one there`);
+    /* kosmos#10023: when Claude Code does not USE a CLAUDE_CODE_GIT_BASH_PATH (none set, or every value it would get is one
+       it ignores: empty, not a string, relative or driveless, not named bash or sh, or a file that does not exist; read from
+       its binary, review 1), it finds the bash itself: C:\Program Files\Git\bin\bash.exe, then C:\Program Files (x86)\Git\
+       bin\bash.exe, then the first git (git.com, .exe, .bat or .cmd) on the agent's PATH. A Program Files one is judged as
+       #10020 judges a set value. With neither present, the bash comes from the agent's PATH, which takes in folders the agent
+       can write (a per-user Git, ~\.local\bin, WindowsApps) and which it can change before its next start: reported,
+       whatever it is called and wherever it is now (fail closed). The value the agent gets is its settings env's when any
+       tier sets the key (Claude Code applies that over its environment), else the registry's (its logon environment). */
+    const usable = (v) => typeof v === 'string' && /^[A-Za-z]:[\\/]/.test(v) && BASH_FILE.test(path.win32.basename(v.replace(/[\\/]+$/, '')))
+      && (() => { try { return fs.statSync(v).isFile(); } catch { return false; } })();
+    const settingsVals = [...envValues].filter(([k]) => k.toLowerCase() === 'claude_code_git_bash_path').flatMap(([, vs]) => [...vs]);
+    const candidates = settingsVals.length ? settingsVals : (reg.values || []);
+    const used = candidates.length > 0 && candidates.every(usable);
+    if (!used) {
+      const pfBash = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'].find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+      if (pfBash) {
+        const bad = gitBashUnprotected(pfBash, process.env, undefined, reg.programFiles);
+        if (bad) unsafe.push(`the bash Claude Code finds by itself for every hook (${pfBash}) is installed in ${bad}, which Kosmos cannot protect`);
+      } else {
+        unsafe.push('the bash Claude Code finds by itself for every hook comes from the first git on the agent\'s PATH (no Git is installed for all users under Program Files), which an agent can change, so Kosmos cannot protect it: install Git for all users, or set CLAUDE_CODE_GIT_BASH_PATH to a Git under Program Files');
       }
     }
   }
