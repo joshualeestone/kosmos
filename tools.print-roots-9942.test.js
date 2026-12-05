@@ -1078,7 +1078,16 @@ test('kosmos#9942 (measured 12-05): the TMPDIR row says where a temp folder of i
   //    (review 2: a rule that trusted it called a person's inherited pam_tmpdir or company temp folder safe)
   const r2 = keys(cli(env).stdout);
   assert.ok(r2.some((k) => /^tmpdir:/.test(k)), 'a TMPDIR only inside a moved HOME was taken as the sandbox\'s own: ' + r2.join(', '));
-  // 3. and the row says where to put it
-  const row = roots.report(env).rows.find((x) => x.key === 'tmpdir:TMPDIR') || roots.report(env).flagged.find((x) => x.key === 'tmpdir:TMPDIR');
-  assert.ok(row && /AGENT_WORKFORCE_\* folders/.test(row.source), 'the TMPDIR row does not say where a temp folder of its own goes');
+  // 3. the row names where to put it, and the advice is true for every folder it names (review 3: "AGENT_WORKFORCE_*
+  //    folders" was wider than the code, RUNNERS_DIR still read shared)
+  const r3 = roots.report(env);
+  const row = r3.flagged.find((x) => x.key === 'tmpdir:TMPDIR') || (r3.rows || []).find((x) => x.key === 'tmpdir:TMPDIR');
+  const named = roots.SANDBOX_VARS.filter((k) => row && row.source.includes(k));
+  assert.deepEqual(named, roots.SANDBOX_VARS, 'the TMPDIR row does not name every folder a temp folder of its own may go in');
+  for (const k of named) {
+    const e = { ...env, [k]: env[k] || path.join(dir, 'own-' + k.toLowerCase()) };
+    const t = path.join(e[k], 'tmp-' + k.toLowerCase());
+    const tmpRows = keys(cli({ ...e, TMPDIR: t, TEMP: t, TMP: t }).stdout).filter((x) => /^tmpdir:/.test(x));
+    assert.deepEqual(tmpRows, [], 'the row says ' + k + ', and a TMPDIR inside it still read as a real temp folder');
+  }
 });

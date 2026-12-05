@@ -8,8 +8,9 @@ is strictly inside a SANDBOX_VARS folder, and HOME is not one. Arm A (TMPDIR in 
 AGENT_WORKFORCE_DATA): 2. The existing tests did not see it because sandboxEnv sets AGENT_WORKFORCE_HOME.
 
 ## Decision (after review 2)
-Change only the TMPDIR row's advice: put TMPDIR inside one of the sandbox's AGENT_WORKFORCE_* folders (or
-AGENT_WORKFORCE_HOME), not only inside a moved HOME. The rule stays as on main: a caller temp folder only inside a
+Change only the TMPDIR row's advice: put TMPDIR inside one of SANDBOX_VARS (AGENT_WORKFORCE_DATA, _PROJECTS,
+_WORKERS, _LAUNCH, _HOME). The text is built from SANDBOX_VARS, the list the caller filter uses, so the two cannot
+drift (review 3: "AGENT_WORKFORCE_* folders" was wider than the code; RUNNERS_DIR and SYSTEMD_DIR still read shared). The rule stays as on main: a caller temp folder only inside a
 moved HOME is a real temp folder.
 
 Rejected (rounds 1 and 2): counting a caller temp folder strictly inside a moved HOME as the sandbox's own. Review 2
@@ -22,12 +23,15 @@ must never call a shared folder safe keeps the false alarm and fixes the advice 
 That a tester reads the row's advice. If they do not, they still get the false alarm (safe side), never a false safe.
 
 ## Tests
-- New test (Mac and Linux; skipped on Windows, where the test folders sit in an account tree):
+- New test (runs on Mac and Linux, skipped on Windows, where the test folders sit in an account tree; MEASURED on
+  this Mac only, Linux is first run in CI):
   1. From the command line, a TMPDIR inside AGENT_WORKFORCE_DATA with a moved HOME reads nothing beyond the
      by-design rows (the advice works).
   2. A TMPDIR only inside the moved HOME keeps a tmpdir row (pins review 2's refusal).
-  3. The TMPDIR row names the AGENT_WORKFORCE_* folders.
-- Mutants: round 1's rule (b9c2b2badd) turns 2 red; origin/main's text turns 3 red.
+  3. The row names every SANDBOX_VARS folder, and for each one it names, a TMPDIR inside it reads no tmpdir row from
+     the command line (the advice is checked true, not only present).
+- Mutants: round 1's rule (b9c2b2badd) turns 2 red; origin/main's text turns 3 red; advice naming RUNNERS_DIR too
+  turns 3 red on that folder (review 3's case); advice naming only four turns 3 red.
 - Whole file: 62 tests, 55 pass, 7 Windows skips, 0 fail.
 
 ## Review rounds
@@ -53,3 +57,10 @@ That a tester reads the row's advice. If they do not, they still get the false a
   a DATA folder inside a live kosmos-* entry. Gone with the revert; the round 1 notes' "unobservable" claim was false.
 - WARNINGs 1 to 3 and NITs 1 and 2: about the reverted rule, its plan text and its controls. All gone with it; the new
   test's three assertions are each aimed at what this branch changes, and each has a mutant that turns it red.
+
+### Round 3 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, two NITs
+- WARNING (accepted, measured by the reviewer): "AGENT_WORKFORCE_* folders" was wider than the code; a TMPDIR inside
+  RUNNERS_DIR or SYSTEMD_DIR still read shared (safe side, untrue advice). The text is now built from SANDBOX_VARS,
+  and assertion 3 follows the advice for every folder named.
+- NIT (accepted): the plan says the test was measured on this Mac only.
+- NIT (accepted): the row now says "inside a moved HOME alone", and AGENT_WORKFORCE_HOME is among the names.
