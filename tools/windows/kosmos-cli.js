@@ -5026,7 +5026,10 @@ async function verbClaim(ctx, args) {
   const words = flags.filter((a) => a !== '--release' && a !== '--status').concat(saying ? args.slice(sayAt + 1) : []);
   const [project, of] = words;
   if (!project || !of || (release ? 1 : 0) + (status ? 1 : 0) + (saying ? 1 : 0) > 1) { ctx.err(USAGE.claim); return 2; }
-  if (!saying && tooManyWords(ctx, 'claim', 2, USAGE.claim, words)) return 2;
+  /* Under --say only the project and the post id come before it; anything more there is refused as for a plain claim. */
+  const before = flags.filter((a) => a !== '--release' && a !== '--status');
+  if (saying && before.length < 2) { ctx.err(USAGE.claim); return 2; }
+  if (tooManyWords(ctx, 'claim', 2, USAGE.claim, saying ? before : words)) return 2;
   /* kosmos#9937, as install/kosmos: --say claims and announces in one step. What will be said is taken first (the words
      after the post id, or stdin), before anything is claimed, and posted through kosmos post only once the claim is won. */
   let sayText = '';
@@ -5046,7 +5049,9 @@ async function verbClaim(ctx, args) {
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
     /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
     return verbPost(c, ['--stdin', project]).then((code) => {
-      if (code) ctx.err('The claim is still yours: say in the room what you are doing with it, or kosmos claim ' + project + ' ' + of + ' --release to give it back.');
+      /* 3: the post may have arrived (unconfirmed, or slow), so look before saying it again, as install/kosmos. */
+      if (code === 3) ctx.err('The claim is yours, and that post may already be in the room: run kosmos room before saying anything again.');
+      else if (code) ctx.err('The claim is still yours: say in the room what you are doing with it, or kosmos claim ' + project + ' ' + of + ' --release to give it back.');
       return code;
     });
   };

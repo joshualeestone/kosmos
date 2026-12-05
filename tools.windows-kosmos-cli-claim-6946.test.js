@@ -218,3 +218,19 @@ test('kosmos#9937 round 1: an answer that is not a claim answer posts nothing un
   assert.match(r.err, /Nothing was posted\./);
   assert.deepEqual(r.calls.map((c) => c.route), ['/api/react']);
 });
+
+test('kosmos#9937 round 2: a post that may have arrived (exit 3) says to look first, never to say it again', async () => {
+  const unc = (route) => (route === '/api/react' ? { body: { ok: true, op: 'add' } } : { body: { delivery: { state: 'unconfirmed', because: null, id: 'm1', outcomes: { ann: 'unconfirmed' } } } });
+  const r = await run(['claim', 'p', 'm3', '--say'], unc, undefined, stdinOf(SAID));
+  assert.equal(r.code, 3, r.err);
+  assert.match(r.err, /The claim is yours, and that post may already be in the room: run kosmos room before saying anything again\./);
+  assert.doesNotMatch(r.err + r.out, /say in the room what you are doing/);
+});
+
+test('kosmos#9937 round 2: words before --say past the post id are refused, as for a plain claim', async () => {
+  for (const argv of [['claim', 'p', 'm3', '--no-reply', '--say', 'taking it'], ['claim', 'p', 'm3', 'extra', '--say', 'taking it'], ['claim', 'p', '--say', 'm3', 'taking it']]) {
+    const r = await run(argv, claimThen({ ok: true, op: 'add' }), undefined, stdinOf('never read'));
+    assert.equal(r.code, 2, argv.join(' '));
+    assert.equal(r.calls.length, 0, argv.join(' '));
+  }
+});

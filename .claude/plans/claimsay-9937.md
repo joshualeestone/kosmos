@@ -16,8 +16,10 @@ or already the caller's, is the text posted, through the ordinary `kosmos post -
   a cut pipe are refused there), and the words form drops control characters the same way.
 - Refused, timed out, unreachable, unreadable, wrong Kosmos, or any answer that is not won or already-held: nothing
   is posted, and the reply says "Nothing was posted."
-- A post refused AFTER the claim was won (the room's own text limit, a closed room): the reply says the claim is still
-  the caller's and how to give it back.
+- A post refused AFTER the claim was won (exit 1 or 2: the room's own text limit, a closed room): the reply says the
+  claim is still the caller's and how to give it back. A post that may have arrived (exit 3: unconfirmed, or slow)
+  says to run kosmos room before saying anything again, never to say it again.
+- Only the project and the post id come before --say; anything more there is refused, as for a plain claim.
 - Nothing to say (empty or blank): refused before any claim, exit 2.
 - With --release or --status: a usage error, nothing sent.
 - The usage line, the help line and `kosmos claim --how` name it.
@@ -55,3 +57,10 @@ kosmos notice refuses (it is for jobs, not agents). CI runs it outside one.
 | 1 | Sonnet | NIT: the pipeline subshell | NO CHANGE: the status passes; now tested via the refused-post case |
 | 1 | Sonnet | NIT: the PowerShell refusal names --stdin | NO CHANGE: kosmos post's shared wording; it still tells them the words form |
 | 1 | Sonnet | NIT: no tests for the suffix on timeout and unreachable | DEFERRED: the suffix is one expansion shared by every refusal; the refused case pins it |
+| 2 | Opus | BLOCKER: exit 3 (the post may be in the room) got "say in the room what you are doing", inviting the duplicate this card stops | FIXED: exit 3 says to run kosmos room first. Tests both platforms with an unconfirmed delivery; mutants red |
+| 2 | Opus | WARNING: cmd_post left of \|\| runs without set -e | FIXED: the post runs in ( set -e; ... ) with set +e around it, so cmd_post keeps its own abort |
+| 2 | Opus | WARNING: words before --say past the post id join the message (--no-reply said, not refused) | FIXED: refused as for a plain claim; the post id after --say refused. Tests both platforms; mutants red |
+| 2 | Opus | WARNING: the piped copy is not kept before the claim; the words form is called "piped" after a refused post | NO CHANGE: nothing is claimed if the read fails and the text is the agent's own line; the after-claim wording is kosmos post's own |
+| 2 | Opus | NIT: the stdin refusal names --stdin | DUPLICATE of round 1 |
+| 2 | Opus | NIT: two BOMs, U+00A0 parity | NOT HERE: kosmos post's readers, unchanged |
+| 2 | Opus | NIT: the helper split cmd_claim's header comment; reader globals | FIXED (comment): the helper sits above the header now |

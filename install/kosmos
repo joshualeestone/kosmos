@@ -6267,19 +6267,28 @@ cmd_react() {
   esac
 }
 
+# kosmos#9937: kosmos claim --say posts what it was given once the claim is the caller's. The post runs in a subshell
+# with set -e as kosmos post has it on its own (a command left of || would run without it). If the post was refused
+# (1, 2) the claim is still held, so say so; if it may have arrived (3: unconfirmed, or slow), say to look before saying
+# it again, never to say it again.
+_say_after_claim() {
+  local _rc
+  set +e
+  ( set -e; printf '%s' "$_saytext" | cmd_post --stdin "$project" )
+  _rc=$?
+  set -e
+  case "$_rc" in
+    0) ;;
+    3) say "The claim is yours, and that post may already be in the room: run kosmos room before saying anything again." ;;
+    *) say "The claim is still yours: say in the room what you are doing with it, or kosmos claim $project $post --release to give it back." ;;
+  esac
+  exit "$_rc"
+}
+
 # #6946: an agent CLAIMS a request posted in a project room before it says it is taking it, so two agents never both
 # start on one request. A claim is the 🙋 reaction with one rule: the board refuses it when somebody else already
 # holds it, and says who. Unlike react it never toggles: claiming twice keeps the claim, and --release is the only way
 # to give it back. Same transport as cmd_react.
-# kosmos#9937: kosmos claim --say posts what it was given once the claim is the caller's. If that post fails, the
-# claim is still held, so say so: the agent must not take a refused post for a refused claim.
-_say_after_claim() {
-  local _rc=0
-  printf '%s' "$_saytext" | cmd_post --stdin "$project" || _rc=$?
-  [ "$_rc" -eq 0 ] || say "The claim is still yours: say in the room what you are doing with it, or kosmos claim $project $post --release to give it back."
-  exit "$_rc"
-}
-
 cmd_claim() {
   # kosmos#8735: --how prints engine/claimguide.js guideText, the claim cases the working rules now point at. A local
   # read, like `kosmos task --how`: no board needed.
@@ -6295,16 +6304,23 @@ cmd_claim() {
   local release=0 status=0 saying=0 usage="Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then"
   local -a words=()
   local w
+  local _before=0
   for w in "$@"; do
     # kosmos#9937: once --say is seen, every word after it is the message, so a message word that looks like a flag
     # (--release, --status, a second --say) is said, not read as one.
     if [ "$saying" = 1 ]; then words+=("$w"); continue; fi
-    case "$w" in --release) release=1 ;; --status) status=1 ;; --say) saying=1 ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
+    case "$w" in --release) release=1 ;; --status) status=1 ;; --say) saying=1; _before=${#words[@]} ;; *) words+=("$w") ;; esac   # kosmos#8721: --status reads, never takes
   done
   if [ $((release + status + saying)) -gt 1 ]; then say "$usage"; exit 2; fi
   local project="${words[0]:-}" post="${words[1]:-}"
   if [ -z "$project" ] || [ -z "$post" ]; then say "$usage"; exit 2; fi
-  [ "$saying" = 1 ] || _no_more_words claim 2 "$usage" "${words[@]}"
+  # Under --say only the project and the post id come before it; anything more there is refused as for a plain claim.
+  if [ "$saying" = 1 ]; then
+    [ "$_before" -ge 2 ] || { say "$usage"; exit 2; }
+    _no_more_words claim 2 "$usage" "${words[@]:0:$_before}"
+  else
+    _no_more_words claim 2 "$usage" "${words[@]}"
+  fi
   # kosmos#9937: --say claims and announces in one step, so an agent never says it is taking a post before it knows
   # the claim is its own (two agents racing for one post each posted that they had it). The announcement is read from
   # stdin (or from the words after the post id, as kosmos post takes either) before anything is claimed, and posted
