@@ -9677,7 +9677,13 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* kosmos#9817: the Muse front's report that Meta will not continue this agent's conversation, as a field, so the
        agent's page can offer "Start a new conversation" without reading the sentence. */
     const refusedConv = conversationRefusedReport(reported) ? { conversationRefused: true } : {};
-    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv };
+    /* kosmos#8669 follow-up: the agent's OWN blocked report (`kosmos report blocked`, by 'agent') over a screen at its
+       prompt: the agent is waiting on something and no turn is running, so a task wake it set can be told to it
+       (taskwake.sweep). Not the hook's automatic reports (by 'auto': the usage limit, a sign-in), whose agent cannot
+       answer, and its own field rather than screenState, which chat.limitReleased reads as the limit's release. */
+    const atPrompt = reported.by === 'agent' && !screen.limitReported && !refusedConv.conversationRefused
+      && scraped && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
+    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv, ...atPrompt };
   }
   /* #1995: a reported idle/started must not read "at rest and nothing is needed"
      when the screen shows a working spinner. classify reads WORKING from a spinner
@@ -11025,6 +11031,8 @@ function snapshot() {
       screenState: typeof status.screenState === 'string' ? status.screenState : null,
       /* kosmos#8877: true when the card is blocked by Claude Code's own usage-limit report (StopFailure, rate_limit). */
       limitReported: status.limitReported === true,
+      /* kosmos#8669 follow-up: blocked by the agent's own report while its screen is at the prompt (reconcileReport). */
+      blockedAtPrompt: status.blockedAtPrompt === true,
       /* kosmos#9817: blocked because Meta will not continue this Muse agent's conversation; its page offers a new one. */
       conversationRefused: status.conversationRefused === true,
       /* #5805 slice 3: the reset a capped Claude agent is out of usage until (an ISO time, dated or dateless, see

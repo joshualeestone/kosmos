@@ -648,6 +648,19 @@ function markTold(item, who, outcome, now = Date.now()) {
 }
 
 /**
+ * kosmos#8669 follow-up: a holder the tell may type into. An idle card (the Assigner's test), or a card blocked by the
+ * agent's own report whose screen is at its prompt (status.reconcileReport's blockedAtPrompt): an agent usually sets a
+ * wake exactly when it reports being blocked on the thing it waits for, and before this that report held the tell for
+ * as long as it stood (measured on a real board: woken at the merge, never told). A remembered screen waits for a
+ * fresh look, as the idle test does; needs_you and the hook's automatic blocked reports stay held.
+ */
+function tellableCard(c) {
+  if (require('./agentnudge').nudgeableCard(c)) return true;
+  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'blocked' && c.blockedAtPrompt === true
+    && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
+}
+
+/**
  * One telling pass, repeatdue.sweep's delivery loop gate for gate (copied, as repeatdue copies missedtell's, because
  * each loop's tuning belongs to its own case). `o`: { projects, roster, now, allowed, limit, sent, book, idleSeen,
  * idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
@@ -663,9 +676,8 @@ function sweep(o) {
     const cap = o.limit && o.limit.on === true && Number.isInteger(o.limit.perHour) ? o.limit.perHour : Infinity;
     const cards = new Map((Array.isArray(o.roster) ? o.roster : []).filter((a) => a && a.sessionName).map((a) => [a.sessionName, a]));
     const seen = o.idleSeen instanceof Map ? o.idleSeen : new Map();
-    const nudgeable = require('./agentnudge').nudgeableCard;
     for (const [sn, c] of cards) {
-      if (!nudgeable(c)) { seen.delete(sn); continue; }
+      if (!tellableCard(c)) { seen.delete(sn); continue; }
       const e = seen.get(sn);
       seen.set(sn, e && now - e.at <= SEEN_GAP_MS ? { since: e.since, at: now } : { since: now, at: now });
     }
@@ -688,7 +700,7 @@ function sweep(o) {
         for (const h of onProject) {
           const card = cards.get(h);
           if (!card) continue;
-          if (!nudgeable(card)) { because = 'the holder is not idle, or cannot be typed into'; continue; }
+          if (!tellableCard(card)) { because = 'the holder is not idle, or cannot be typed into'; continue; }
           if (typedTo.has(h) || now - (Number(recent.get(h)) || -Infinity) < MINUTE_MS) { because = 'one line to an agent per minute'; continue; }
           let since = null;
           if (typeof o.idleSince === 'function') { try { since = o.idleSince(h); } catch { since = null; } }
@@ -725,5 +737,5 @@ function sweep(o) {
 module.exports = {
   KINDS, TICK_MS, CHECK_EVERY_MS, NET_PER_TICK, HASH_PER_TICK, FILE_HASH_MAX, GH_TIMEOUT_MS, MAX_TRIES,
   parsePr, parseBranch, parseAt, repoProblem, branchProblem, wakeProblem, describe, waitWords,
-  prepare, probe, pending, checkTick, problemFor, fieldsOf, owed, tellText, markTold, sweep,
+  prepare, probe, pending, checkTick, problemFor, fieldsOf, owed, tellText, markTold, tellableCard, sweep,
 };
