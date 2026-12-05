@@ -44,7 +44,7 @@ reader on the other end, so it takes the same rule.
 ## Tests
 `engine/companycommunity.test.js`, five new, each fails on the old code except the unchanged-body one:
 - a stand-in coordinator that refuses a request without the recorded print (as org.rs does) gives a pass when the
-  request carries it; the control sends the old body to the same stand-in and is refused;
+  request carries it; the control, through fetchPass, is refused for the agent alone and for another print;
 - no print recorded: the body is the agent alone;
 - seven unreadable answers (later, error, a print with no string, a number, null, an unknown send, a throw): no
   request is made at all;
@@ -56,8 +56,22 @@ The files that reach the pass request all pass (84 tests across six files).
 ## Weakest premise
 That a recorded print is the usual state of a computer that joined a company on a current build. The coordinator
 serves a salt with the company's words and the board sends a print when it can read one, so it should be, but I have
-not read a production enrolment's record. If no print is ever recorded, this change sends the same body as before
-and changes nothing.
+not read a production enrolment's record. If no print is ever recorded, this change sends the same body as before.
+
+One change even then (review 1): a company computer with no recorded print whose reader is failing now waits, as the
+rollup does. `reportPrint` answers `later` for the first ten minutes of failed reads, then `none`, so a post there
+is late by ten to twenty minutes and never lost. Before, it went at once.
+
+## Decided, not built (review 1)
+The pass request does not ask `mayReport` first, as the rollup and the agent events do. Those two SEND the company
+data about this computer, so they stop when the person withdraws. The pass request sends only the print, a hash the
+company already holds, and it is what lets the company refuse a copy of this computer's key. Gating it would stop an
+agent's company posts whenever reporting is paused, which is a product change and not this card's. What would change
+my mind: a rule that nothing at all leaves for the company while consent is withdrawn.
+
+The read is synchronous (up to five seconds while ioreg hangs, fifteen on Windows). It now also runs on a pass
+request. `computerprint.js` keeps a good read for the life of the process and retries a failed one at most once a
+minute, so the cost is one stall, not one per request. The comment in `engine/orgenroll.js` now says so.
 
 ## Not proven
 A post from an enrolled company computer with a recorded print reaching its space. That is the live check #9994 and

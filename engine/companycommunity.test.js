@@ -55,9 +55,13 @@ test('#9994: the pass request carries this computer\'s print, so a company that 
   const r = await cc.fetchPass({ remote: c.remote, agent: AGENT, print: () => ({ send: 'print', fields: { computerPrint: PRINT } }) });
   assert.deepEqual(r, { ok: true, pass: PASS });
   assert.deepEqual(c.calls, [['POST', '/v1/mac/org/community-pass', { agent: AGENT, computerPrint: PRINT }]]);
-  // CONTROL: the same coordinator refuses the request as it was sent before (the agent alone).
-  const before = pinnedCoordinator(PRINT);
-  assert.deepEqual(await before.remote.macRequest('POST', '/v1/mac/org/community-pass', { agent: AGENT }), { ok: false, because: 'org_not_enrolled' });
+  // CONTROL, through fetchPass: the same coordinator refuses the agent alone (the request as it was before), and
+  // another computer's print.
+  for (const print of [() => ({ send: 'none', fields: {} }), () => ({ send: 'print', fields: { computerPrint: 'cd'.repeat(32) } })]) {
+    const other = pinnedCoordinator(PRINT);
+    assert.deepEqual(await cc.fetchPass({ remote: other.remote, agent: AGENT, print }), { ok: false, because: 'org_not_enrolled' });
+    assert.equal(other.calls.length, 1);
+  }
 });
 
 test('#9994: with no print recorded the request is the agent alone, as before', async () => {
