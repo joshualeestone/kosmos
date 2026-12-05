@@ -285,6 +285,8 @@ test('#10147: a built task refused never-run is pointed at --replaced-by, and th
     assert.equal(r.status, 200, await r.text());
     const t = tasks.byNumber(projects.readAll().find((p) => p.id === pid), n);
     assert.equal(t.replacedBy, cover, 'the way named did not close it as replaced');
+    assert.equal(isClosed(n), true, 'the way named left it open');
+    assert.equal(t.closedUnrun, false, 'a built task replaced reads as never run');
   }
   // Built AND a met check, or built AND a recorded run: real work, so the refusal names no other way.
   const checked = newTask('Built, check met');
