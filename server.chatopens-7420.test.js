@@ -202,10 +202,14 @@ test('#9644 slice 2: a room drawn by the new list counts apart, in the roomuikit
   assert.deepEqual((await get()).body.builds[B].roomuikit, roomuikit, 'a refused showing was counted');
   // A body cannot name the block: a list field on the lazy room path still counts as the lazy room.
   assert.equal((await postRoom({ app: B, rebuilds: 0, closedBlank: false, list: 'roomuikit' })).status, 200);
-  assert.equal((await get()).body.builds[B].roomuikit.opens, 2, 'a body field reached the roomuikit block');
+  const after = (await get()).body.builds[B];
+  assert.equal(after.roomuikit.opens, 2, 'a body field reached the roomuikit block');
+  assert.equal(after.room.opens, 2, 'a lazy-room showing with a list field was not counted in the room block');
+  assert.equal(after.opens, 1, 'a lazy-room showing with a list field moved the chat numbers');
   // A malformed roomuikit block is dropped, not the build.
   const at = new Date(Date.UTC(2029, 0, 3)).toISOString();
   const good = { opens: 1, blankOpens: 0, rebuilds: 0, closedBlank: 0, lastAt: at };
-  fs.writeFileSync(chatopens.file(), JSON.stringify({ builds: { '1.2 (1)': { ...good, roomuikit: { opens: -1 } } } }));
+  fs.writeFileSync(chatopens.file(), JSON.stringify({ builds: { '1.2 (1)': { ...good, roomuikit: { opens: -1 } }, '1.2 (2)': { ...good, roomuikit: 'many' } } }));
   assert.deepEqual(chatopens.read().builds['1.2 (1)'], good);
+  assert.deepEqual(chatopens.read().builds['1.2 (2)'], good);
 });
