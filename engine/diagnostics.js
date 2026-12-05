@@ -90,7 +90,8 @@ function accountOf(accountProblemOf, card) {
    Review 2 W5: one older than STALL_TRACE_DAYS is said in a line (when, which report, how many entries), not carried
    whole, so a fleet's file does not grow with every report ever made. */
 const STALL_TRACE_DAYS = 7;
-const STALL_TRACES_BYTES = 1024 * 1024;
+const STALL_TRACES_BYTES = 4 * 1024 * 1024;   // review 7: room for several full traces (about 0.85 MB each, indented)
+const STALL_TRACE_MIN_BYTES = 64 * 1024;
 function stallTraceOf(read, sessionName, now, budget) {
   if (typeof read !== 'function') return null;
   try {
@@ -105,10 +106,23 @@ function stallTraceOf(read, sessionName, now, budget) {
     if (!Number.isFinite(made) || nowMs - made > STALL_TRACE_DAYS * 24 * 3600 * 1000) return line('old');
     /* Review 5 W1: the traces in one file share STALL_TRACES_BYTES; past it a trace is its line, so a fleet that all
        reported this week still gives a small file. */
-    const size = JSON.stringify(t, null, 2).length;   // review 6: as the file is written (sendDiagnostics indents)
-    if (budget.used + size > STALL_TRACES_BYTES) return line('overBudget');
-    budget.used += size;
-    return t;
+    const bytes = (v) => Buffer.byteLength(JSON.stringify(v, null, 2));   // review 6: as written (indented); review 7: bytes
+    const size = bytes(t);
+    if (budget.used + size <= STALL_TRACES_BYTES) { budget.used += size; return t; }
+    /* Review 7: over the budget, the newest entries that fit are carried, marked cut: they are the window around the
+       report, the part a builder reads. Too little left for a useful tail, and it is its line. */
+    const left = STALL_TRACES_BYTES - budget.used;
+    if (!Array.isArray(t.entries) || left < STALL_TRACE_MIN_BYTES) return line('overBudget');
+    const kept = [];
+    let used = bytes({ ...t, entries: [], cut: true, trimmed: true });
+    for (let n = t.entries.length - 1; n >= 0; n -= 1) {
+      const b = bytes(t.entries[n]) + 8;
+      if (used + b > left) break;
+      used += b; kept.unshift(t.entries[n]);
+    }
+    if (!kept.length) return line('overBudget');
+    budget.used += used;
+    return { ...t, entries: kept, cut: true, trimmed: t.entries.length - kept.length };
   } catch { return { unreadable: true }; }
 }
 
