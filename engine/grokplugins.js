@@ -25,7 +25,8 @@
  *   - A `plugins` table written in a form this file does not edit (a dotted key, an inline table) is left alone and
  *     reported; the agent still launches.
  *
- * ZERO ENGINE DEPENDENCIES beyond node builtins and securewrite: the supervisor passes every path.
+ * ZERO ENGINE DEPENDENCIES beyond node builtins and securewrite: the supervisor passes the work folder and the
+ * Claude folders; the folders above the work folder and the managed settings path are worked out here.
  */
 
 const fs = require('node:fs');
@@ -370,9 +371,10 @@ function ensureDisabled(configPath, names) {
   } catch (e) {
     if (!e || e.code !== 'ENOENT') return { written: false, because: 'the config file could not be read' };
   }
-  const r = mergeDisabled(text, names);
+  const want = [...new Set((Array.isArray(names) ? names : []).filter(saneName))];   // what mergeDisabled will take
+  const r = mergeDisabled(text, want);
   if (r.refused) return { written: false, because: r.refused };
-  if (!r.changed) return { written: true, changed: false, count: names.length };
+  if (!r.changed) return { written: true, changed: false, count: want.length };
   try {
     /* Only the .grok folder is made, never the work folder above it: an agent whose folder is gone gets no new one here. */
     try { fs.mkdirSync(path.dirname(configPath)); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
@@ -382,7 +384,7 @@ function ensureDisabled(configPath, names) {
   } catch {
     return { written: false, because: 'the config file could not be written' };
   }
-  return { written: true, changed: true, count: names.length };
+  return { written: true, changed: true, count: want.length };
 }
 
 module.exports = { bareName, saneName, claudePlugins, mergeDisabled, ensureDisabled };

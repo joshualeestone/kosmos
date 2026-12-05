@@ -354,3 +354,13 @@ test('review 4: a key with no name in it is counted as left out', () => {
   const home = claudeHome({ enabled: { '': true, '   @m': true, 'ok@m': true } });
   assert.deepEqual(grokplugins.claudePlugins([home], null, []), { names: ['ok'], unread: [], skipped: 2 });
 });
+
+/* Review 7 (blind): two nits. */
+test('review 7: ensureDisabled counts the names it takes, and names that are not a list do not throw', () => {
+  const work = path.join(SANDBOX, `work-${++n}`);
+  fs.mkdirSync(work);
+  const file = path.join(work, '.grok', 'config.toml');
+  assert.deepEqual(grokplugins.ensureDisabled(file, ['a', 'a', '\n']), { written: true, changed: true, count: 1 });
+  assert.deepEqual(grokplugins.ensureDisabled(file, undefined), { written: true, changed: false, count: 0 });
+  assert.deepEqual(grokplugins.ensureDisabled(file, 'discord'), { written: true, changed: false, count: 0 });
+});
