@@ -400,31 +400,50 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
    folder that is a whole drive (a ProgramFiles of C:\) counts as none; and only a value Claude Code would use (bash.exe,
    sh.exe, bash or sh by name) is judged. */
 const BASH_FILE = /^(?:bash|sh)(?:\.exe)?$/i;
-/* kosmos#10020 review 4: CLAUDE_CODE_GIT_BASH_PATH as a scheduled-task agent gets it: the registry's user value
-   (HKCU\Environment) and system value (Session Manager\Environment), read NOW, on every scan (a cached logon
-   environment is cold most of the time, and an agent can setx the user value itself). Returns { values, failed }: a read
-   that fails other than "no such value" (exit 1) sets `failed`, and the caller reports it (fail closed). %NAME% in an
-   expandable value is expanded from the board's environment. A seam for tests: setGitBashRegistryReaderForTests. */
+/* kosmos#10020 review 4/5: CLAUDE_CODE_GIT_BASH_PATH as a scheduled-task agent gets it, read NOW, at every scan (a cached
+   logon environment is cold most of the time, and an agent can set its own user values): the registry's system value
+   (Session Manager\Environment), user value (HKCU\Environment) and per-logon values (HKCU\Volatile Environment and its
+   session subkeys, the last and winning layer), each RAW (not expanded). Read through PowerShell as UTF-8 JSON, as
+   childenv.js reads the person's environment, because reg.exe prints in the console code page (a non-ASCII path comes
+   back garbled, measured). The same read gives the Program Files folders from Windows' known folders, which come from
+   the machine's own settings, never a variable the person (or an agent) can set. Returns { values, programFiles, failed };
+   a read that fails sets `failed`, and the caller reports it (fail closed). A seam: setGitBashRegistryReaderForTests. */
+const GIT_BASH_REG_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  "$name = 'CLAUDE_CODE_GIT_BASH_PATH'",
+  'function vals($k) {',
+  '  $out = @()',
+  '  $key = Get-Item -LiteralPath $k -ErrorAction SilentlyContinue',
+  '  if ($null -eq $key) { return ,$out }',
+  '  foreach ($n in $key.GetValueNames()) { if ($n -ieq $name) { $out += [string]$key.GetValue($n, $null, \'DoNotExpandEnvironmentNames\') } }',
+  '  return ,$out',
+  '}',
+  '$v = @()',
+  "$v += vals 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'",
+  "$v += vals 'HKCU:\\Environment'",
+  "$v += vals 'HKCU:\\Volatile Environment'",
+  "foreach ($s in @(Get-ChildItem -LiteralPath 'HKCU:\\Volatile Environment' -ErrorAction SilentlyContinue)) { $v += vals $s.PSPath }",
+  "$pf = @([Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))",
+  "[pscustomobject]@{ v = @($v); pf = @($pf) } | ConvertTo-Json -Compress",
+].join('\n');
 let gitBashRegistryReader = null;
 function setGitBashRegistryReaderForTests(fn) { gitBashRegistryReader = typeof fn === 'function' ? fn : null; }
 function gitBashRegistryValues() {
   if (gitBashRegistryReader) return gitBashRegistryReader();
-  const out = [];
-  let failed = false;
-  for (const key of ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment']) {
-    try {
-      /* The whole key, not /v: both keys always exist, so any non-zero exit is a real failure (reg exits 1 both for "no such
-         value" and for an error, and its words are in the system's language). The value is found by name, case-blind. */
-      const txt = require('child_process').execFileSync('reg.exe', ['query', key],
-        { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      for (const m of String(txt).matchAll(/^\s*CLAUDE_CODE_GIT_BASH_PATH\s+REG_(?:EXPAND_)?SZ\s+(.*)$/gim)) {
-        out.push(m[1].trim().replace(/%([^%]+)%/g, (x, n) => { const v = envGet(process.env, n); return v === undefined ? x : v; }));
-      }
-    } catch { failed = true; }
-  }
-  return { values: out, failed };
+  const list = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);   // ConvertTo-Json gives one item as itself
+  try {
+    const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const txt = require('child_process').execFileSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-EncodedCommand', Buffer.from(GIT_BASH_REG_SCRIPT, 'utf16le').toString('base64')],
+    { encoding: 'utf8', timeout: 20000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const j = JSON.parse(String(txt).trim());
+    const values = list(j && j.v).filter((x) => typeof x === 'string');
+    const programFiles = list(j && j.pf).filter((x) => typeof x === 'string' && /^[A-Za-z]:\\/.test(x));
+    return { values, programFiles, failed: false };
+  } catch { return { values: [], programFiles: [], failed: true }; }
 }
-function gitBashUnprotected(v, env = process.env, real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } }) {
+function gitBashUnprotected(v, env = process.env, real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } }, programFiles = null) {
   const w = path.win32;
   if (typeof v !== 'string' || !v || !BASH_FILE.test(w.basename(v.replace(/[\\/]+$/, '')))) return null;   // Claude Code ignores it
   if (!/^[A-Za-z]:[\\/]/.test(v) && !/^(?:\\\\|\/\/)/.test(v)) return v.startsWith('\\') || v.startsWith('/') ? w.dirname(w.dirname(v)) : null;
@@ -437,8 +456,12 @@ function gitBashUnprotected(v, env = process.env, real = (p) => { try { return f
      reported. Review 4: only <SystemDrive>\Program Files and <SystemDrive>\Program Files (x86), never an env
      ProgramFiles value (C:\Users\x\Program Files and a user-made D:\Program Files are named the same and are writable). A
      Git in another drive's Program Files is reported (fail closed). */
+  /* Review 5: the Program Files folders Windows' known folders name (the machine's own settings, read by
+     gitBashRegistryValues), when the caller has them; a SystemDrive variable the person can override is only the
+     fallback. Either way, only a folder named Program Files or Program Files (x86). */
   const sd = /^[A-Za-z]:$/.test(String(envGet(env, 'SystemDrive') || '')) ? envGet(env, 'SystemDrive') : 'C:';
-  const safe = [sd + '\\Program Files', sd + '\\Program Files (x86)']
+  const known = Array.isArray(programFiles) && programFiles.length ? programFiles : [sd + '\\Program Files', sd + '\\Program Files (x86)'];
+  const safe = known.filter((s) => typeof s === 'string' && /^[A-Za-z]:\\/.test(s) && /^program files(?: \(x86\))?$/i.test(w.basename(s.replace(/[\\/]+$/, ''))))
     .flatMap((s) => [clean(s), clean(real(w.normalize(s)))]);
   const under = (p) => safe.some((s) => p === s || p.startsWith(s + '\\'));
   return under(clean(root)) && under(clean(real(w.normalize(root)))) ? null : root;
@@ -1250,23 +1273,29 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
      reported, whether or not it exists yet. A value that is not a string is reported too (Claude Code may still read
      one), as CLAUDE_CODE_SHELL_PREFIX's is. */
   if ((platform || process.platform) === 'win32') {
+    /* Review 2/3: the same variable set in the Windows environment (what Claude Code's docs suggest for a Git that is not
+       in the default place) reaches every agent too. An agent runs as a scheduled task, which gets the logon environment
+       Windows builds from the registry, not the board's: so both the board's and the registry's values (gitBashRegistryValues,
+       read now; a failed read is reported) are checked. Review 5: read only on a real Windows host (no PowerShell elsewhere:
+       a test that passes platform win32 off Windows), and first, because it also names the Program Files folders. */
+    let reg = { values: [], programFiles: [], failed: false };
+    if (process.platform === 'win32') {
+      try { reg = gitBashRegistryValues() || { values: [], programFiles: [], failed: true }; } catch { reg = { values: [], programFiles: [], failed: true }; }
+    }
     for (const [k, vs] of envValues) {
       if (k.toLowerCase() !== 'claude_code_git_bash_path') continue;
       for (const v of vs) {
         if (v === '\0not a string') { unsafe.push(`${k} (not a plain path in the settings env, so the bash every hook runs in is unknown)`); continue; }
-        const root = gitBashUnprotected(v);
+        const root = gitBashUnprotected(v, process.env, undefined, reg.programFiles);
         if (root) unsafe.push(`the bash every hook runs in (${k} ${v}) is installed in ${root}, which Kosmos cannot protect: its programs, libraries and start files there cannot all be named; use a Git installed under Program Files, or remove the setting`);
       }
     }
-    /* Review 2/3: the same variable set in the Windows environment (what Claude Code's docs suggest for a Git that is not
-       in the default place) reaches every agent too. An agent runs as a scheduled task, which gets the logon environment
-       Windows builds from the registry, not the board's: so both the board's and the registry's user and system values
-       (gitBashRegistryValues, read now; a failed read is reported) are checked. */
-    let reg = { values: [], failed: true };
-    try { reg = gitBashRegistryValues() || reg; } catch { reg = { values: [], failed: true }; }
     if (reg.failed) unsafe.push('CLAUDE_CODE_GIT_BASH_PATH in this computer\'s environment (Kosmos could not read it, so the bash every hook runs in is unknown)');
-    for (const fromEnv of new Set([envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH'), ...(reg.values || [])])) {
-      const envRoot = gitBashUnprotected(fromEnv);
+    /* Review 5: a raw registry value holding %NAME% is expanded by Windows from the registry's own layers when the agent's
+       logon environment is built (an agent can set the NAME too), never from the board's: reported as it stands. */
+    for (const v of (reg.values || [])) if (typeof v === 'string' && v.includes('%')) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${v}, from this computer's environment) is built from other variables when an agent starts, so Kosmos cannot tell where it is`);
+    for (const fromEnv of new Set([envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH'), ...(reg.values || []).filter((v) => typeof v === 'string' && !v.includes('%'))])) {
+      const envRoot = gitBashUnprotected(fromEnv, process.env, undefined, reg.programFiles);
       if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
     }
   }

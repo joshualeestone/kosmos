@@ -105,6 +105,24 @@ test('kosmos#10020 review 3/4: the variable in the registry (what a scheduled-ta
   assert.ok(r.unsafe.some((u) => /D:\\PortableGit\\bin\\bash\.exe, from this computer's environment/.test(u)), JSON.stringify(r.unsafe));
 });
 
+test('kosmos#10020 review 5: a registry value built from other variables (%NAME%) is reported as it stands', WIN_ONLY, (t) => {
+  const old = process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  // EVILROOT exists only in the registry (an agent's setx), never in the board's environment.
+  sc.setGitBashRegistryReaderForTests(() => ({ values: ['%EVILROOT%\\bin\\bash.exe', '%ProgramFiles%\\Git\\bin\\bash.exe'], programFiles: ['C:\\Program Files'], failed: false }));
+  t.after(() => { sc.setGitBashRegistryReaderForTests(null); if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; });
+  const r = scan(null);
+  for (const v of ['%EVILROOT%\\bin\\bash.exe', '%ProgramFiles%\\Git\\bin\\bash.exe']) {
+    assert.ok(r.unsafe.some((u) => u.includes(v) && /built from other variables/.test(u)), v + ' was not reported: ' + JSON.stringify(r.unsafe));
+  }
+});
+
+test('kosmos#10020 review 5: the Program Files folders Windows names win over a SystemDrive the person can override', () => {
+  assert.ok(sc.gitBashUnprotected('D:\\Program Files\\Git\\bin\\bash.exe', { SystemDrive: 'D:' }, asIs, ['C:\\Program Files', 'C:\\Program Files (x86)']),
+    'an overridden SystemDrive made D:\\Program Files protected');
+  assert.equal(sc.gitBashUnprotected('C:\\Program Files\\Git\\bin\\bash.exe', { SystemDrive: 'D:' }, asIs, ['C:\\Program Files']), null, 'control');
+});
+
 test('kosmos#10020 review 4: a registry read that fails is reported (fail closed)', WIN_ONLY, (t) => {
   sc.setGitBashRegistryReaderForTests(() => ({ values: [], failed: true }));
   t.after(() => sc.setGitBashRegistryReaderForTests(null));
@@ -116,6 +134,8 @@ test('kosmos#10020 review 4: the real registry read answers on this machine (bot
   const r = sc.gitBashRegistryValues();
   assert.equal(r.failed, false, 'the registry read failed on an ordinary machine');
   assert.ok(Array.isArray(r.values));
+  // Review 5: and Windows' own Program Files folders, from its known folders.
+  assert.ok(r.programFiles.some((p) => /\\Program Files$/i.test(p)), 'no Program Files folder from the known folders: ' + JSON.stringify(r.programFiles));
 });
 
 test('kosmos#10020 review 2: the variable set in this computer\'s environment (not a settings env) is reported too', WIN_ONLY, () => {
