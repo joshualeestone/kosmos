@@ -120,7 +120,7 @@ class RoomsPoller(
         macIs(mac)
         var seenOnce = false
         var lastSeen: String? = null
-        var seenFor: String? = null
+        wakeUp.tryReceive()   // a wake from a post landed while no loop ran: this loop reads at once anyway
         while (coroutineContext.isActive) {
             val project = _room.value?.project ?: return
             val read = ++reads
@@ -131,7 +131,6 @@ class RoomsPoller(
             if (current == null || current.project != project) return
             val next = Rooms.roomAfterRead(current, read, reply, names, now())
             _room.value = next
-            if (seenFor != project) { seenFor = project; seenOnce = false; lastSeen = null }
             if (next.landed == read && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id

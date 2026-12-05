@@ -87,7 +87,9 @@ fun RoomsHost(
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
     LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
-    LaunchedEffect(reading, mac, open) { if (reading && open != null) poller.runRoom(mac!!) }
+    // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
+    val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
+    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
 
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says.
     LaunchedEffect(room?.ended) { if (room?.ended == true) poller.close() }

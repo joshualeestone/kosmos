@@ -50,7 +50,7 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 ## Not in this piece, named
 - Attach in rooms (Johnny Cage's attach-8046), and chat with one agent (Sub-Zero's chat-8046).
 - Reactions, replies and mentions, delete, the archive view, search, Add to project, Reopen a held room, project info,
-  the sort menu, creating a project (the + keeps opening the board's own form, as today).
+  the sort menu, creating a project (the native list has no +: Board opens the board's own Projects page, where it is).
 - The parent/child tree and its connector lines, and the members' faces: the list is flat, newest first. A sub-project
   is listed as its own row. The iPhone's default order is also newest first, so the order matches; the nesting does not.
 - A held room says so in the iPhone's words (heldNotice), but without the Reopen button (Board, then Reopen there).

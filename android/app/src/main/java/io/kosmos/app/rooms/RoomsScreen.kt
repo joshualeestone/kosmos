@@ -159,7 +159,8 @@ private fun wordColor(p: AgentsPalette, w: Rooms.Word): Color = when (w) {
 private fun ProjectRow(p: AgentsPalette, project: Rooms.Project, agentsUnreadable: Boolean, onOpen: () -> Unit) {
     val word = Rooms.word(project, agentsUnreadable)
     val bubble = Rooms.unreadBubble(project.unread)
-    val spoken = listOfNotNull(project.name, word?.text, bubble?.let { "$it unread" }, project.description.ifEmpty { null }).joinToString(", ")
+    val spoken = listOfNotNull(project.name, word?.text, bubble?.let { if (project.quiet) "$it unread, muted" else "$it unread" },
+        project.description.ifEmpty { null }).joinToString(", ")
     Column(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp)
             .clickable(role = Role.Button, onClickLabel = "Open the room", onClick = onOpen)
@@ -181,9 +182,10 @@ private fun ProjectRow(p: AgentsPalette, project: Rooms.Project, agentsUnreadabl
                 }
             }
             if (bubble != null) {
-                Text(bubble, color = if (project.quiet) p.secondary else p.card, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                // The board's bubble (.pj-unread, the iPhone's UnreadBubble): red with white, grey when the project is quiet.
+                Text(bubble, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 6.dp)
-                        .background(if (project.quiet) p.separator else p.primary, RoundedCornerShape(50))
+                        .background(if (project.quiet) UNREAD_QUIET else UNREAD_RED, RoundedCornerShape(50))
                         .padding(horizontal = 7.dp, vertical = 1.dp))
             }
         }
@@ -407,4 +409,7 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
 private const val BOARD_WORD = "Board"
 
 /** A bubble's widest share of the room's width. */
+private val UNREAD_RED = Color(0xFFD93A2F)
+private val UNREAD_QUIET = Color(0xFF8E8E93)   // iOS systemGray, the iPhone's quiet bubble
+
 private const val BUBBLE_SHARE = 0.82f

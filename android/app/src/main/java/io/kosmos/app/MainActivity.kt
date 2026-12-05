@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -146,12 +147,14 @@ private fun BoardHost(session: String?) {
                 // Not into the gate's sign-in page the Projects hand-back put there either (no board tabs to press). Only
                 // for Projects: the list's ended is cleared by its own next read, which runs only on that tab, so after a
                 // sign-in another tab's press must still reach the board.
-                val onSignIn = tab == AppTabs.Tab.PROJECTS && roomsList.ended
+                val onSignIn = tab == AppTabs.Tab.PROJECTS && roomsList.handBack   // only a hand-back put the sign-in there
                 if (reachesBoard && !onSignIn) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
             }
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        // consumeWindowInsets: the tab bar's inset is taken here, so a screen's imePadding (the room's box) lifts only by
+        // the keyboard's height above it, not the keyboard plus the bar again (edge-to-edge, targetSdk 35+).
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
             if ((tabState.boardOver && agentsTab) || (roomsBoardOver && projectsTab)) {
                 // The board page over the Agents or Projects tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

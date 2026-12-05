@@ -54,6 +54,24 @@ class RoomsPollerTest {
         assertTrue("and, a list having been shown, the page under it is reloaded fresh (Agents' hand-back)", s.handBack)
     }
 
+    @Test fun theListCoversTheBoardOnlyWhenItIsThisMacsAndCurrent() {
+        val read = Rooms.listAfterRead(Rooms.ListState(), mac, projects("a"), 0L)
+        assertTrue(io.kosmos.app.rooms.roomsListShown(true, mac, read, boardOver = false))
+        assertFalse("another tab", io.kosmos.app.rooms.roomsListShown(false, mac, read, boardOver = false))
+        assertFalse("the board page opened over it", io.kosmos.app.rooms.roomsListShown(true, mac, read, boardOver = true))
+        assertFalse("another computer's list", io.kosmos.app.rooms.roomsListShown(true, "https://other.kosmosplus.com/", read, boardOver = false))
+        assertFalse("no computer yet", io.kosmos.app.rooms.roomsListShown(true, null, read, boardOver = false))
+        assertFalse("never read: the gate's sign-in page is not covered", io.kosmos.app.rooms.roomsListShown(true, mac, Rooms.ListState(), boardOver = false))
+    }
+
+    @Test fun aHeldRoomSaysUntilWhenWhenItKnows() {
+        val until = Rooms.heldNotice(1_792_684_800_000L) { "4:00 PM" }
+        assertTrue("names the time it lifts: $until", until.contains("4:00 PM"))
+        val open = Rooms.heldNotice(null) { "4:00 PM" }
+        assertTrue("says something without one", open.isNotBlank())
+        assertFalse("and never a time it does not know: $open", open.contains("4:00 PM"))
+    }
+
     @Test fun aListFromAnEarlierRunHasNoGrace() {
         val before = Rooms.listAfterRead(Rooms.ListState(), mac, projects("a"), 0L)
         val back = Rooms.listRunStarts(before)   // the app back in front after a long while
