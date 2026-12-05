@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: persondigest-9944
-diff_hash: 2e5bd0822f6fefae4cadac10b6d11d400d5885321d6cb580e9f7d44978395f6a
+diff_hash: 56373591be914725ad36d9429d93bea52d8fa757f55180465d66526c07b279c8
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-05T01:39:26Z
-iterations: 8
+timestamp: 2026-12-05T03:12:54Z
+iterations: 11
 converged: false
 ---
 
@@ -132,3 +132,37 @@ None.
 - Every innerHTML value is escaped, counts coerced to numbers, tested (iterations 1 to 8)
 - Could-not-read never reads as nothing, on the route and the page (iterations 1 to 8)
 - The Settings switch matches the app icon switch, tested on the real functions (iterations 3 to 8)
+
+
+## [CHALLENGE-LOOP] After CI: iterations 9 to 11 (a CI red reopened the loop; past round 8 only blockers continue)
+
+CI run 47462776546 failed one browser check, render-tasks-view-3559, on three assertions: the band's own "Waiting on
+you" heading matched the check's group scan; the sticky Close bar arm measured at scroll 0, where the band puts the
+list below a 520 px window; and the list moved 34 px after Close them because the reload re-read Your day and Finished
+grew a row. That last one was a real product BLOCKER (the list moving under the pointer).
+
+- Iteration 9 (sonnet), on 568f226d08 (read only on arrival or first load; check scans without the band; sticky arm
+  measured with the list at the window's top): no BLOCKER. [WARNING] a Waiting shrink after Close moves the list too;
+  [WARNING] the check measured before the reload painted; [NIT] the scan removed the whole band.
+- Iteration 10 (opus), on d795f993e6 (a grow-only min-height; late answers deferred while ticked; check settles before
+  measuring): no BLOCKER, five WARNINGs. The grow-only height kept stale space after a new visit, a resize and midnight;
+  a tick never repainted the band; the check could not see a band read.
+- Iteration 11 (sonnet), on 5d1a8b90f9 (a height held only through Close's reload, a pending paint on the last untick):
+  [BLOCKER] a pending answer ended the hold inside Close's own reload, so the list moved anyway; [WARNING] a read in
+  flight could end the hold early; [WARNING] the untick paint moved the list on the person's own click.
+
+Resolution, 1bbf0a18d3: the hold and the pending paint are removed, which removes the BLOCKER with them. What stays:
+the band is read only on arrival and by the board poll, never by the reload after Close; an answer that lands while
+rows are ticked is kept and shown by the screen's next paint. The check scans the list without the band, asserts Close
+starts no band read (TSK_DAY.gen a number and unchanged after the reload and 300 ms), and reads focus before and after
+the reload.
+
+Deferred, with reasons:
+- A task the person closes that was under Waiting shrinks the band once and moves the list. It is the direct result of
+  their own action, like the tile counts changing; holding the height was tried twice and each version moved the list
+  at a worse moment. Stated in the PR.
+- Finished today lags the person's own Close until the next poll (up to 10 minutes); a re-read at Close would move
+  the list. Stated in the PR.
+
+Validation: web.yourday-9944.test.js 21 of 21; focused page set 7,779 tests, 0 failures; mutants on the deferral guard
+caught. render-tasks-view-3559 passed alone on this Mac on d795f993e6 (324 assertions); a run on 1bbf0a18d3 is queued.
