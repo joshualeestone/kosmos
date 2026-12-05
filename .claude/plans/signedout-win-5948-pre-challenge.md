@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: signedout-win-5948
-diff_hash: 50ff2406c5ba48375a974305333af02448a5bf1290c0db8f83929b19dfbca36b
+diff_hash: 736b945e74e1e66e0d1478c7abc917974e8183d282857e4de51c98c94102a113
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
-timestamp: 2026-12-01T16:09:59Z
+timestamp: 2026-12-05T05:38:56Z
 iterations: 8
 converged: false
 ---
