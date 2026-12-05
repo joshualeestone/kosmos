@@ -1066,13 +1066,29 @@ function keepAliveFailure(rec, code) {
 }
 /* kosmos#8421: an automatic installer that ended while this board was still alive did not restart it (a refusal before
    the installer stopped the board): say so, and remove the record, so the next boot does not report it again. */
-function noteAutoEndedAlive(code) {
-  if (updatePlatform() === 'win32') return;   // review 3: as noteAutoStart; the Windows half is specified on the card
+function noteAutoEndedAlive(code, o) {
+  /* kosmos#9987: on Windows only the helper witness calls this (with null and { windowsWitness: true }), when the helper
+     it was waiting on died before it stopped this board. The record is removed there too, or a later boot read it as an
+     attempt that "did not finish", however old. The hour's hold it carried for a later board life is kept in its own
+     stamp (install.auto.failed, which seedAutoFailure reads), from now, as autoFailedAt is: the witness sees the failure
+     at this moment. Elsewhere (#10255) keepAliveFailure keeps it from the attempt's start, as before. */
+  const windows = updatePlatform() === 'win32';
+  if (windows && !(o && o.windowsWitness === true)) return;   // review 3: as noteAutoStart
   const file = autoRecordFile();
   let rec = null;
   if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } }
-  keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
-  if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+  if (!windows) {
+    keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
+    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+  } else {
+    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+    const stampFile = autoFailedFile();
+    if (stampFile && rec && typeof rec === 'object' && notLanded(rec.to)) {
+      try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(autoFailedAt || Date.now()).toISOString() }) + '\n'); } catch { /* this life still holds */ }
+    }
+    autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
+    return;
+  }
   autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
 }
 
@@ -1896,7 +1912,7 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
     noteAttemptEnd(owner, null, 'the update helper stopped before it could stop the board');
-    if (opts && opts.auto) autoFailedAt = Date.now();
+    if (opts && opts.auto) { autoFailedAt = Date.now(); noteAutoEndedAlive(null, { windowsWitness: true }); }   // kosmos#9987
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
   return t;
