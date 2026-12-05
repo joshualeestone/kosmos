@@ -85,12 +85,16 @@ object Chat {
         return null to (if (fullRead) tag else null)
     }
 
+    const val sendTimeoutMs = 60_000
+
     /** POST a message ({text}, trimmed). null for a name the app refuses or a message the board would not take. */
     fun sendRequest(mac: String, session: String, cookie: String?, text: String): BoardRequest? {
         val said = text.trim()
         if (!Agents.isAgentSession(session) || !fitsBoard(said)) return null
         val headers = macHeaders(cookie, json = true) ?: return null
-        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = mapOf("text" to said), headers = headers)
+        // 60 s, as the iPhone's URLSession default: a slow delivery through the tunnel is not shown as not sent.
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = mapOf("text" to said), headers = headers,
+            timeoutMs = sendTimeoutMs)
     }
 
     /** The board's dmRetrySend: the same words into the same row (retry_of), exactly as the row holds them. */
@@ -98,7 +102,7 @@ object Chat {
         if (!Agents.isAgentSession(session) || retryOf.isEmpty()) return null
         val headers = macHeaders(cookie, json = true) ?: return null
         return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread",
-            body = mapOf("text" to text, "retry_of" to retryOf), headers = headers)
+            body = mapOf("text" to text, "retry_of" to retryOf), headers = headers, timeoutMs = sendTimeoutMs)
     }
 
     /** POST /api/agent/<name>/seen: the conversation was read. */

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -258,7 +259,8 @@ private fun Conversation(
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
     var unseen by remember { mutableStateOf(false) }
-    val follow = Chat.followKey(thread) + "|" + state.pending.size
+    // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
+    val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed }
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
@@ -279,8 +281,12 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            // To the very end of the last item, so a last bubble taller than the screen shows its end (the offset is clamped).
-            list.scrollToItem(lines.size - 1, Int.MAX_VALUE); opened = true; unseen = false
+            // Then to the very end of the last item, measured, so a last bubble taller than the screen shows its end.
+            list.scrollToItem(lines.size - 1)
+            val info = list.layoutInfo
+            val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+            if (over > 0) list.scrollBy(over.toFloat())
+            opened = true; unseen = false
         }
         else if (!onlyOlder) unseen = true
     }

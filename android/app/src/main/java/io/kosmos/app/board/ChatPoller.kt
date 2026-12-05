@@ -126,7 +126,9 @@ class ChatPoller(
         // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
         // first page are not new.
         if (markSeen && showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
-            if (!seenThisOpening) { seenThisOpening = true; seen() }
+            // A seen the Mac did not take is owed: the next read sends it again (the iPhone's markDmSeen runs again so
+            // "one that failed is sent again").
+            if (!seenThisOpening) seenThisOpening = seen()
             else if (read is Chat.ThreadRead.Got && hadThread) {
                 fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)
                 // A question or permission not shown before counts too (a needs-you to acknowledge, as the iPhone's
@@ -135,7 +137,7 @@ class ChatPoller(
                 val newAsk = read.thread.rows.any { it.id !in shownIds &&
                     (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) &&
                     (it.atRaw == null || wasWhole || newer(it)) }
-                if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seen()
+                if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seenThisOpening = seen()
             }
         }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead
@@ -163,9 +165,12 @@ class ChatPoller(
         }
     }
 
-    private suspend fun seen() {
+    /** Whether the Mac took it (a 2xx). */
+    private suspend fun seen(): Boolean {
         val c = readCookie()
-        if (c !== CookieFailed) Chat.seenRequest(mac, session, c as String?)?.let { ask(it) }
+        if (c === CookieFailed) return false
+        val request = Chat.seenRequest(mac, session, c as String?) ?: return false
+        return ask(request).status in 200..299
     }
 
     /** The network, with a throw read as no answer (status 0), so nothing here can crash the read loop or a tap: the app's
