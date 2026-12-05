@@ -45,3 +45,14 @@ only the environment, stated on the card and in the code comment.
 - The reviewer measured no false alarm for ordinary sandboxes (/tmp/ci/x, /tmp/user/1000/sb, C:\Temp\x\d).
 - Mutants: round 1's SystemRoot rule and a list without the constant C:\Windows\Temp each turn the test red (both
   first on the E:\Win arm; the "\Windows" arm under the round-1 rule was measured by the reviewer, not re-run by me).
+
+### Round 2 (Opus, blind, whole branch, last round): no BLOCKER, no WARNING, three NITs; CONVERGED
+- The reviewer ran the test body against origin/main, each removal mutant and the rejected design (every caller temp
+  flagged): each fails, the last on the CONTROL. No false safe or CI false alarm found (D:\a\_temp, /tmp/ci, inside
+  each anchor).
+- NIT (accepted, applied after the round): a company Temp on a non-C system drive: SystemDrive's Temp joins the list
+  (drive form only); an assertion with SystemDrive D:, and its removal mutant is red.
+- NIT (accepted, applied after the round): controls INSIDE the new anchors (/tmp/user/1000/sb, C:\Temp\x,
+  C:\Windows\Temp\x) stay the sandbox's own.
+- NIT (filed, not here): \\?\C:\Temp and \\localhost\C$\Temp read as own for every anchor (relation() maps neither);
+  pre-existing and not widened by this branch.

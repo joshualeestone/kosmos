@@ -336,7 +336,9 @@ function realAnchors(env, platform) {
      "\Windows" with no drive matched nothing, and one on another drive dropped C:'s). */
   const winRoots = [env.SystemRoot, env.SYSTEMROOT, env.windir, env.WINDIR].map((v) => String(v || '')).filter((v) => /^[A-Za-z]:[\\/]/.test(v));
   const fixed = platform === 'win32'
-    ? [...new Set([temp, 'C:\\Temp', 'C:\\Windows\\Temp', ...winRoots.map((v) => j.join(v, 'Temp'))])]
+    ? [...new Set([temp, 'C:\\Temp', 'C:\\Windows\\Temp', ...winRoots.map((v) => j.join(v, 'Temp')),
+      // review 2: a company Temp on the system drive when it is not C: (SystemDrive is "D:")
+      ...[env.SystemDrive, env.SYSTEMDRIVE].map((v) => String(v || '')).filter((v) => /^[A-Za-z]:$/.test(v)).map((v) => v + '\\Temp')])]
     : ['/tmp', '/private/tmp', '/var/tmp', '/tmp/user'];
   const sameFamily = (process.platform === 'win32') === (platform === 'win32');
   const caller = [sameFamily ? os.tmpdir() : null, ...(platform === 'win32' ? [env.TEMP, env.TMP] : [env.TMPDIR])].filter((t) => t && j.isAbsolute(t))
