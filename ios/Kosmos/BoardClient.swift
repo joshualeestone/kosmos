@@ -2333,7 +2333,22 @@ final class BoardClient: ObservableObject {
         macStore.save(record)
     }
 
+    // kosmos#7840 (Debug only, like the KOSMOS_SAMPLE_* switches): KOSMOS_DEV_BOARD_URL=<http(s)://host:port/> admits
+    // that address as the one computer, without asking Kosmos+, so a UI test can open the native screens against a real
+    // throwaway board (.github/workflows/ios-real-board.yml). Whatever serves that address answers as the computer's
+    // own screen would (the job's proxy adds the board's token); no Kosmos+ session is used or stored. nil in Release.
+    #if DEBUG
+    static let devBoard: URL? = ProcessInfo.processInfo.environment["KOSMOS_DEV_BOARD_URL"]
+        .flatMap { URL(string: $0) }
+        .flatMap { ($0.scheme == "http" || $0.scheme == "https") && ($0.host ?? "").isEmpty == false ? $0 : nil }
+    #else
+    static let devBoard: URL? = nil
+    #endif
+
     private func run(_ gen: Int) async {
+        if admitted == nil, let dev = Self.devBoard {
+            admitted = (Board.Mac(name: "Test board", address: dev.host ?? "", usable: true), dev, "dev-board")
+        }
         if admitted == nil {
             guard let session = sessionStore.load() else {
                 if gen == generation { signedOutNoSession = true }   // review 4: a stale run never rewrites what a 401 set
@@ -2358,7 +2373,7 @@ final class BoardClient: ObservableObject {
         // had nothing to list on the common launch. Asked here in the background while the list is empty, without
         // touching the session. Known: online and offline in the list are as of the last read (a switch, a Try again
         // that asks afresh, or a new launch reads it again).
-        if macs.isEmpty && macsReadGen != gen {
+        if macs.isEmpty && macsReadGen != gen && Self.devBoard == nil {
             macsReadGen = gen
             Task { await self.readMacs(session: held, gen) }
         }
