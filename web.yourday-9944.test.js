@@ -219,9 +219,10 @@ function switchHarness(fetchImpl) {
     t.attrs['aria-checked'] = on === true ? 'true' : 'false'; t.hidden = false;
   };
   // eslint-disable-next-line no-new-func
-  const api = new Function('document', 'fetch', 'paintSwitch', 'let YD_EPOCH = 0; let YD_SAVING = false;\n' + YD_FNS
-    + '\nreturn { paintYourDay, saveYourDay };')(document, fetchImpl, paintSwitch);
-  return { tog, note, document, api };
+  const switched = [];
+  const api = new Function('document', 'fetch', 'paintSwitch', 'tskDaySwitched', 'let YD_EPOCH = 0; let YD_SAVING = false;\n' + YD_FNS
+    + '\nreturn { paintYourDay, saveYourDay };')(document, fetchImpl, paintSwitch, (on) => switched.push(on));
+  return { tog, note, document, api, switched };
 }
 
 test('kosmos#9944: the switch shows the stored position, and a failed read hides it and moves focus to the note', async () => {
@@ -252,6 +253,7 @@ test('kosmos#9944: a click before the setting is read writes nothing; a save pai
   await h.api.saveYourDay();
   assert.deepEqual(sent, [{ yourDay: false }], 'CONTROL: once loaded, a click sends the other value');
   assert.equal(h.tog.getAttribute('aria-checked'), 'false');
+  assert.deepEqual(h.switched, [false], 'the Tasks band is told the stored value');
 });
 
 test('kosmos#9944: a save whose answer is lost re-reads with the save still held, then says it did not come back', async () => {
@@ -269,6 +271,32 @@ test('kosmos#9944: a save whose answer is lost re-reads with the save still held
   assert.equal(reads, 2, 'the first paint and the save\'s own re-read; the repaint during the save did not read');
   assert.equal(h.tog.getAttribute('aria-checked'), 'true', 'what the board holds');
   assert.match(h.note.textContent, /could not save/);
+  assert.deepEqual(h.switched, [], 'a save that did not come back tells the band nothing');
+});
+
+test('kosmos#9944: switching off in Settings hides the band from the next paint and drops an answer already on its way', () => {
+  // eslint-disable-next-line no-new-func
+  const TSK_DAY = { gen: 3, read: { ok: true, on: true, finished: [] }, readAt: 123 };
+  new Function('TSK_DAY', grab('function tskDaySwitched(') + '\ntskDaySwitched(false);')(TSK_DAY);
+  assert.deepEqual(TSK_DAY, { gen: 4, read: { on: false }, readAt: 0 });
+  const on = { gen: 0, read: { on: false }, readAt: 9 };
+  new Function('TSK_DAY', grab('function tskDaySwitched(') + '\ntskDaySwitched(true);')(on);
+  assert.deepEqual(on, { gen: 1, read: null, readAt: 0 }, 'on: read again, hidden until it answers');
+});
+
+test('kosmos#9944: a good answer is never kept across midnight', async () => {
+  let answer = { ok: true, json: async () => DAY([fin(1)]) };
+  const { api, TSK, TSK_DAY } = load({ fetch: async () => { if (answer instanceof Error) throw answer; return answer; } });
+  TSK.data = [];
+  await api.tskDayRead();
+  answer = new Error('offline');
+  const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(23, 59, 0, 0);
+  TSK_DAY.goodAt = d.getTime();   // read yesterday at 23:59: within 20 minutes of a read just after midnight, but another day
+  const realNow = Date.now;
+  const midnight = new Date(); midnight.setHours(0, 1, 0, 0);
+  Date.now = () => midnight.getTime();
+  try { await api.tskDayRead(); } finally { Date.now = realNow; }
+  assert.deepEqual(TSK_DAY.read, { ok: false }, 'yesterday\'s list is dropped, and the band says it could not read');
 });
 
 /* Focus through the real tskFocusMark / tskFocusRestore, on a stand-in DOM: enough of closest, querySelectorAll and
