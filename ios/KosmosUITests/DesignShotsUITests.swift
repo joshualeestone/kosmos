@@ -111,10 +111,14 @@ final class DesignShotsUITests: XCTestCase {
         for dark in [false, true] {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                               "KOSMOS_SAMPLE_ROOM_READFAIL": "1"], dark: dark, chat: false)
-            let post = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'start on 9 to 12 when they land'")).firstMatch
+            // As RoomAlsoAnswersUITests finds this post: any element, since a post can be one combined element.
+            let post = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '9 to 12 when they land'")).firstMatch
             XCTAssertTrue(post.waitForExistence(timeout: 30), "the room's posts are not showing")
             let line = app.staticTexts["We cannot read this room right now. What is shown may be behind."]
-            XCTAssertTrue(line.waitForExistence(timeout: 30), "the room never said it could not be read, so this would be a shot of a room that reads fine")
+            // The line is a row added under the last post about 5 s after the room opens. If the room did not stay at its
+            // end, the row is below the screen and not built: one push up brings the end on screen (review 3).
+            if !line.waitForExistence(timeout: 15) { app.swipeUp() }
+            XCTAssertTrue(line.waitForExistence(timeout: 15), "the room never said it could not be read, so this would be a shot of a room that reads fine")
             XCTAssertTrue(post.exists, "the posts went when the read failed")
             Thread.sleep(forTimeInterval: 1.0)
             keep(app, "9863-room-cannot-be-read", dark: dark)

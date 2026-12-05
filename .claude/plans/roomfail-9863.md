@@ -33,4 +33,5 @@ them. I read both pictures and write on the card whether the line reads right, o
 
 ## Not checked, and only CI can
 
-- That the line appears within 30 s of the room opening on the hosted Mac, and what the pictures look like.
+- That the line, a row added under the last post, is on screen without help (the check pushes the room up once if
+  it is not), and that it appears within 30 s of the room opening on the hosted Mac, and what the pictures look like.
