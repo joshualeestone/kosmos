@@ -1111,6 +1111,9 @@ struct RoomView: View {
             .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty); roomBlankLook(proxy, why: "the posts arrived") } }   // kosmos#9644: a slow load is not a blank
             .onChange(of: rows.last?.id) { _ in
                 if rowsPart != (archiveShown != nil) { rowsPart = archiveShown != nil; return }   // the archive's handler places the reader
+                // kosmos#9644 (a room on a far computer, 12-04: blank again within a minute while its agent was posting): each new
+                // newest post asks for the same look, since the list can go blank as a post lands with the keyboard up.
+                roomBlankLook(proxy, why: "a post arrived")
                 if !settledAtBottom {
                     // The first page: straight to the newest row, then the top may ask for older ones. A page that fits
                     // on one screen moves neither marker, so settle here when the end is already showing.

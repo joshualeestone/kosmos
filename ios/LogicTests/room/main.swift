@@ -2619,6 +2619,8 @@ do {
     let room = roomTraceSource
     check(room.contains(".onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty); roomBlankLook(proxy, why: \"the posts arrived\") } }"),
           "kosmos#9644: posts arriving start the room's look for a blank")
+    check(room.contains("rowsPart = archiveShown != nil; return }   // the archive's handler places the reader\n                // kosmos#9644 (a room on a far computer, 12-04: blank again within a minute while its agent was posting): each new\n                // newest post asks for the same look, since the list can go blank as a post lands with the keyboard up.\n                roomBlankLook(proxy, why: \"a post arrived\")"),
+          "kosmos#9644: a new newest post starts the look too, after the archive's early return")
     check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why)"), "kosmos#9644: the look after a rebuild keeps the first look's reason")
     check(room.contains("guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }\n            guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }"),
           "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a search, a scroll or a room off screen")
