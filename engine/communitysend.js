@@ -3269,7 +3269,7 @@ function withdrawFor(agentId, kind, id) {
   if (kind === 'comment') {
     const crec = (commentRecords() || {})[local];
     if (crec && crec.state === 'deleted') return { ok: true, state: 'deleted' };
-    if (crec && crec.takenDown === true) return { ok: true, state: 'deleted' };   // kosmos#10103 follow-up 1: a company admin already removed it, as for a post below
+    if (crec && crec.takenDown === true) return { ok: true, state: 'deleted' };   // kosmos#10103 follow-up 1 and 3: a company admin already removed it, or its post is gone; as for a post below
     // Review 3: already held back (a retry after the first take-back, or marked not to go) is done too, as for a post.
     if (crec && (crec.state === 'withheld' || crec.state === 'not_sent')) return { ok: true, state: 'withheld' };
     // Review 8: requestCommentDelete's own refusals apply only while no removal is recorded; one already recorded (the

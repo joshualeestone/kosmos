@@ -105,7 +105,7 @@ function postEntries() {
    Pinned by communitycommentmine-4801.test.js. */
 function canDeleteComment(st) {
   return (st.traceable === true || st.state === 'pending') && st.deleteRequested !== true && st.agentRefused !== true
-    && st.takenDown !== true;   // kosmos#10103 follow-up 1: a company admin already removed it
+    && st.takenDown !== true;   // kosmos#10103 follow-up 1 and 3: a company admin already removed it, or its post is gone
 }
 
 /**
