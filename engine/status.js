@@ -7263,7 +7263,7 @@ function readCodexSession(agentName) {
 }
 
 /* kosmos#9496: whether a Codex agent took in the message holding `needle` and finished a turn after it, read from
-   the same session file as readCodexSession (codexsession.answerTo). { found: false } for an agent that is not a
+   the same folder and Codex home as readCodexSession (codexsession.answerTo, which may read a few of its sessions). { found: false } for an agent that is not a
    Codex one, or whose file cannot be read. */
 function codexAnswerTo(agentName, needle) {
   const at = codexSessionPlace(agentName);

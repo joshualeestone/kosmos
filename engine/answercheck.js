@@ -100,7 +100,8 @@ const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
    Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
    shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
    standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
-   the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing. */
+   the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing,
+   and nor does a block the record learns of afterwards (review 2: it did answer). */
 function fromSession(s, a) {
   if (!a || a.found !== true) return null;
   const sent = s && s.found === true && Number.isFinite(Date.parse(s.at)) ? s.at : a.receivedAt;

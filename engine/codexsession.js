@@ -350,9 +350,16 @@ function read(dir, home) {
    whole), then the agent's words (a response_item, role assistant), then a task_complete when the turn ends. The
    token_count mark is NOT an answer: Codex writes one after each tool result, and one landed 6 ms BEFORE a message
    sent into a running turn was recorded.
-   Review 1: a turn end counts only when the agent SAID something since the message and no error entry lies between.
-   What a turn that fails (signed out, a limit, no network) writes was not measured; one that ends with no words from
-   the agent, or after an error, is not taken as an answer, and a later turn that does end well still is.
+   Review 1 and 2: a turn end counts only when the agent SAID something in that turn after the message, and the turn
+   did not fail. Measured on the 35 real session files on one Mac (12-05, Codex 0.149 and 0.169): a turn that fails
+   (a wrong key, a refused request) writes a task_complete that carries an `error` object, 4 of 26 turn ends; a healthy
+   one has no such key (and 3 healthy ones had no last_agent_message, so that field is not the test). An interrupted
+   turn writes turn_aborted. Words from a turn that was aborted, or that ended in an error, do not count for a later
+   turn's end. A later turn that does end well still is an answer. An event_msg whose type names an error also clears
+   the words: no such row was seen in those files, it is kept only as a guard.
+   Review 2: if a NEW turn starts after the message with no turn end seen since it (a task_complete or turn_aborted),
+   this reader is not seeing turn ends in this file (a Codex that names them otherwise), so it says it found nothing
+   to read, which the caller shows as "cannot tell", never as a hung agent.
    `needle` is words only that message holds (the check's own id). Returns { found: false } when no session file
    can be read for the folder; else { found: true, receivedAt, completeAt }, each an ISO time or null.
    Which file (review 1): the newest session for the folder first, as read() takes; when it does not hold the message,
@@ -362,17 +369,19 @@ function read(dir, home) {
 const ANSWER_TAIL = 4 * 1024 * 1024;
 const ANSWER_FILES = 5;
 function answerIn(file, want, tail) {
-  let text;
   const st = fs.statSync(file);
   const from = Math.max(0, st.size - tail);
   // A read that starts inside a line leaves a piece of one first: it does not parse, so it is no row (no need to drop it,
   // and dropping it would lose a whole row when the read starts exactly on one).
-  text = readBytes(file, from, st.size).toString('utf8');
+  const text = readBytes(file, from, st.size).toString('utf8');
   let receivedAt = null;
   let completeAt = null;
-  let said = false;
+  let said = false;    // the agent's words in the turn now open, since the message
+  let open = false;    // since the message, or the last turn start, no turn end has been seen
+  let blind = false;   // a turn started while one was still open: turn ends are not being seen
   for (const line of text.split('\n')) {
-    if (receivedAt === null ? !line.includes(want) : !(line.includes('task_complete') || line.includes('assistant') || line.includes('error'))) continue;
+    if (receivedAt === null ? !line.includes(want)
+      : !(line.includes('task_complete') || line.includes('assistant') || line.includes('error') || line.includes('task_started') || line.includes('turn_aborted'))) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (!row || typeof row !== 'object' || !row.payload || typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) continue;
@@ -380,14 +389,17 @@ function answerIn(file, want, tail) {
     if (receivedAt === null) {
       // The agent's own words can quote the id; only a message it was GIVEN counts.
       if (row.type === 'response_item' && p.type === 'message' && p.role === 'user' && Array.isArray(p.content)
-        && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) receivedAt = row.timestamp;
+        && p.content.some((c) => c && c.type === 'input_text' && typeof c.text === 'string' && c.text.includes(want))) { receivedAt = row.timestamp; open = true; }
     } else if (row.type === 'response_item' && p.type === 'message' && p.role === 'assistant') { said = true; }
-    else if (row.type === 'event_msg' && typeof p.type === 'string' && /error/.test(p.type)) { said = false; }
-    else if (row.type === 'event_msg' && p.type === 'task_complete') {
-      if (said) { completeAt = row.timestamp; break; }
-    }
+    else if (row.type !== 'event_msg' || typeof p.type !== 'string') { continue; }
+    else if (p.type === 'task_complete') {
+      if (said && p.error == null) { completeAt = row.timestamp; break; }
+      said = false; open = false;
+    } else if (p.type === 'turn_aborted') { said = false; open = false; }
+    else if (p.type === 'task_started') { if (open) blind = true; said = false; open = true; }
+    else if (/error/.test(p.type)) { said = false; }
   }
-  return { receivedAt, completeAt };
+  return { receivedAt, completeAt, blind: blind && completeAt === null };
 }
 function answerTo(dir, home, needle, tail) {
   const want = String(needle || '');
@@ -400,7 +412,7 @@ function answerTo(dir, home, needle, tail) {
     let a;
     try { a = answerIn(file, want, tail > 0 ? tail : ANSWER_TAIL); } catch { if (read === 0) return { found: false }; break; }
     read += 1;
-    if (a.receivedAt) return { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt };
+    if (a.receivedAt) return a.blind ? { found: false } : { found: true, receivedAt: a.receivedAt, completeAt: a.completeAt };
     if (read >= ANSWER_FILES) break;
   }
   return read ? { found: true, receivedAt: null, completeAt: null } : { found: false };
