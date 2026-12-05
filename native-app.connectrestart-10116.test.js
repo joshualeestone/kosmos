@@ -1,0 +1,88 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10116: a connect computer restarts onto an installed update once the person is away. The rule itself
+ * (connectRestartStep) and the return address (connectReturnURL / connectReturnStart) are pinned by the Mac app's
+ * update self-test; this file pins the WIRING the self-test cannot reach (review 3):
+ *   - the last decision re-reads everything a person could have changed while the page answered;
+ *   - the page to return to is written only once the restart is decided;
+ *   - a failed restart on a connect computer goes back to the idle-gated loop, and the bar stops promising after the limit;
+ *   - loadConnect opens the kept page, and only the new process uses it up;
+ *   - a process that came back from a restart at its own version does not restart again.
+ *
+ *   node --test native-app.connectrestart-10116.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SRC = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
+function body(sig) {
+  const at = SRC.indexOf(sig);
+  assert.notEqual(at, -1, sig + ' is gone from main.swift');
+  return SRC.slice(at, SRC.indexOf('\n    }\n', at) + 6);
+}
+
+test('#10116: the instrument is reading the app', () => {
+  assert.ok(SRC.length > 40000, 'main.swift read back only ' + SRC.length + ' bytes');
+});
+
+test('#10116: the last decision re-reads idle, dialogs, downloads, dictation, the window and the page', () => {
+  const step = body('private func stepConnectRestart(to v: String)');
+  const decide = step.slice(step.indexOf('let decide = '));
+  assert.ok(decide.length > 100, 'no decide closure');
+  for (const read of ['idleSeconds: Self.systemIdleSeconds()', 'dialogOpen: self.ownDialogOpen', 'front: NSApp.isActive',
+    'downloading: !self.downloadsInFlight.isEmpty', 'listening: VoiceBridge.anyListening', 'hidden: self.connectWindowPutAway',
+    'freshFound: target != nil, page: page']) {
+    assert.ok(decide.includes(read), 'the decision just before a restart does not re-read ' + read);
+  }
+  // Written only once decided: the guard on .relaunchNow comes before the record, and relaunch comes after it.
+  const go = decide.indexOf('guard step == .relaunchNow, let target else { again(); return }');
+  const kept = decide.indexOf('forKey: Self.connectReturnKey)');
+  const relaunch = decide.indexOf('self.relaunch(mine:');
+  assert.ok(go > 0 && kept > go && relaunch > kept, 'the page to return to is written before the restart is decided, or after it');
+  assert.match(decide.slice(relaunch), /asked: false, askedBefore: true\)/, 'an unattended restart must count as not asked');
+  // A page that answers anything but true or false waits (cannotTell), never restarts.
+  assert.match(step, /else if let b = result as\? Bool \{ decide\(b \? \.safe : \.wouldLose\) \}\n\s+else \{ decide\(\.cannotTell\) \}/);
+});
+
+test('#10116: a failed restart on a connect computer goes back to the idle-gated loop; after the limit the bar stops promising', () => {
+  const at = SRC.indexOf('nobody asked for a silent restart, so a failure is tried again quietly');
+  assert.ok(at > 0);
+  const fail = SRC.slice(at, SRC.indexOf('f.messageText = "Kosmos could not open a new window"', at));
+  assert.match(fail, /if self\.computerMode == \.connect \{ self\.startConnectRestart\(to: theirs\); return \}/);
+  assert.ok(fail.indexOf('startConnectRestart') < fail.indexOf('self.stepRelaunch('), 'connect must go back to its own loop, not to stepRelaunch');
+  assert.match(fail, /if self\.computerMode == \.connect, self\.installedUpdate == theirs \{ self\.showInstalledOffer\(theirs\) \}/);
+  // Just above the comment: the failure path forgets the page to return to, beside the carried What's New.
+  assert.match(SRC.slice(at - 400, at), /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)\n\s+UserDefaults\.standard\.removeObject\(forKey: Self\.connectReturnKey\)/,
+    'a failed restart leaves the page to return to behind');
+  const offer = body('private func showInstalledOffer(_ v: String)');
+  assert.match(offer, /let note = connectRestartFor == v\n\s+\? "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or press Restart now\."\n\s+: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."/);
+});
+
+test('#10116: loadConnect opens the kept page, and only another process uses it up', () => {
+  const load = body('private func loadConnect()');
+  assert.match(load, /if let rec = kept as\? \[String: Any\], \(rec\["pid"\] as\? Int\) != Int\(ProcessInfo\.processInfo\.processIdentifier\) \{\n\s+UserDefaults\.standard\.removeObject\(forKey: Self\.connectReturnKey\)/);
+  assert.match(load, /Self\.connectReturnStart\(record: kept, now: Date\(\)\.timeIntervalSince1970,\n\s+myPid: Int\(ProcessInfo\.processInfo\.processIdentifier\)\) \?\? kosmosPlusSignIn/);
+  // The address itself never reaches the log: it can name a person's agent or project.
+  assert.doesNotMatch(load, /logLine\([^\n]*\\\(start\)/);
+});
+
+test('#10116: one loop per version, and none on a version this app came back from', () => {
+  const start = body('private func startConnectRestart(to v: String)');
+  assert.match(start, /guard computerMode == \.connect, connectRestartFor != v else \{ return \}/);
+  assert.match(start, /if let came = relaunchedAtVersion, came == runningAppVersion\(\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
+  // Both unasked install paths start the loop BEFORE the offer is shown, so the bar's words follow it.
+  const done = body('private func updateLookDone(_ answer: UpdateAnswer, asked: Bool)');
+  assert.equal((done.match(/startConnectRestart\(to: v\)[^\n]*\n\s+showInstalledOffer\(v\)/g) || []).length, 2);
+  // The person's own Update never goes through this loop: it restarts at once, as before.
+  assert.match(done, /case \.updated\(let v\) where asked && !ownDialogOpen:[\s\S]*?relaunchAfterUpdate\(to: v\)\n/);
+});
+
+test('#10116: the app reads its own microphone, whatever version the page is', () => {
+  assert.match(SRC, /private static let live = NSHashTable<VoiceBridge>\.weakObjects\(\)\n\s+static var anyListening: Bool \{ live\.allObjects\.contains \{ \$0\.engine != nil \|\| \$0\.pending \} \}/);
+  assert.match(SRC, /self\?\.recheckAfterSettings\(\)\n\s+\}\n\s+VoiceBridge\.live\.add\(self\)\n/);
+  // stopAudio is what lets go of the engine, so anyListening falls back once dictation ends.
+  assert.match(SRC, /\n\s+engine = nil\n/);
+});

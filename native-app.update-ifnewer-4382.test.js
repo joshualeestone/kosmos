@@ -91,7 +91,7 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
      selftest). Never at once: no relaunch in this branch. */
   /* Comments stripped first, so only code is matched: exactly these two statements, nothing in between (review 1). */
   const unaskedCode = unasked.slice(0, unasked.indexOf('\n        case ', 5)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  assert.match(unaskedCode, /^case \.updated\(let v\):\s*showInstalledOffer\(v\)\s*startConnectRestart\(to: v\)\s*$/,
+  assert.match(unaskedCode, /^case \.updated\(let v\):\s*startConnectRestart\(to: v\)\s*showInstalledOffer\(v\)\s*$/,
     'an install nobody asked for must offer the restart and leave the restart to the idle rule');
   assert.doesNotMatch(unasked.slice(0, unasked.indexOf('\n        case ', 5)), /relaunch\(/, 'an install nobody asked for restarts at once');
   assert.equal((done.match(/relaunchAfterUpdate\(/g) || []).length, 1, 'a second path restarts the app from a look');
@@ -105,7 +105,7 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   // Review 5: an install this app did not see finish (another run of it started it) still gets its Restart:
   // the CLI names the version on disk, and one that differs from the running app, with an app carrying it, is offered.
   // Review 6: only an install NEWER than the running app is offered (restartWanted's rows are in the update selftest).
-  assert.match(done, /case \.current\(let v\) where installedUpdate == nil && Self\.restartWanted\(running: runningAppVersion\(\), onDisk: v\)\n\s+&& Self\.freshAppURL\(theirs: v\) != nil:\n(\s+\/\/.*\n)*\s+showInstalledOffer\(v\)\n/);
+  assert.match(done, /case \.current\(let v\) where installedUpdate == nil && Self\.restartWanted\(running: runningAppVersion\(\), onDisk: v\)\n\s+&& Self\.freshAppURL\(theirs: v\) != nil:\n(\s+\/\/.*\n)*\s+startConnectRestart\(to: v\)[^\n]*\n\s+showInstalledOffer\(v\)\n/);   // kosmos#10116: the loop first, so the bar's words follow it
   assert.match(SRC, /static func restartWanted\(running: String\?, onDisk: String\) -> Bool \{\n\s+guard let running else \{ return false \}\n\s+return isBehind\(running, onDisk\) == true\n/);
   assert.ok(done.indexOf('case .current(let v) where') < done.indexOf('case .current, .board, .refused:'), 'the version arm must come before the general one, or it never runs');
   assert.match(SRC, /case \("current", 2\) where version\(words\[1\]\): return \.current\(words\[1\]\)/);
@@ -130,7 +130,8 @@ test('#4382: what each answer does: offer, retry, relaunch, or nothing', () => {
   assert.match(start, /NSWorkspace\.didWakeNotification/, 'a Mac that slept through its daily look waits another day');
   assert.match(start, /Date\(\)\.timeIntervalSince\(last\) < Self\.updateLookInterval \{ return \}/, 'every wake looks, not only an overdue one');
   const installed = body('private func showInstalledOffer(_ v: String)');
-  assert.match(installed, /installedUpdate = v\n\s+showUpdateOffer\(v, note: "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or press Restart now\.", installed: true\)/);
+  // kosmos#10116: the words follow whether the self-restart loop runs (both pinned in native-app.connectrestart-10116.test.js).
+  assert.match(installed, /installedUpdate = v\n[\s\S]*?let note = connectRestartFor == v\n[\s\S]*?: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."\n\s+showUpdateOffer\(v, note: note, installed: true\)/);
   const relaunch = body('private func relaunchAfterUpdate(to v: String)');
   assert.match(relaunch, /guard let target = Self\.freshAppURL\(theirs: v\) else \{/, 'the relaunch is not aimed at the copy that carries the new version');
   assert.match(relaunch, /relaunch\(mine: runningAppVersion\(\) \?\? "unknown", theirs: v, target: target, waited: 0, asked: true, askedBefore: true\)/);
