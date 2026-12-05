@@ -29,6 +29,11 @@ candidate in a phrasing the set misses, or a real report the set swallows.
   question's word. Added: froze/freeze/frozen/unresponsive, "had to restart/reload/kill" (not negated), "does
   nothing" (not "did nothing wrong").
 
+- Reviews 3 and 4: rewriting to a clean phrase lets the #4415 clean rule clear a request that follows the answer,
+  exactly as main already does for "Nothing is broken. Would love ...". Fixed for both forms: request wording counts
+  as something to change. A test holds the answered form equal to the written-out form. Left: a complaint in words
+  the tool does not know ("takes forever") after a clean opener is below the bar on both forms, as on main.
+
 ## Evidence
 - This computer's stored reports (31 files, 189 items): 2 flip candidate -> below, both "Anything broken: No. ...";
   none flip the other way. The collected store needs a token this computer does not have.

@@ -226,6 +226,10 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     // need their own.
     'Anything wrong? Nothing, the agent froze and I had to restart it.': 'froze',
     'Anything broken? No.  The sync button does nothing on mobile.': 'does nothing',
+    // Review 4: a request after a clean answer, on both forms.
+    'Anything wrong? No. Would love a way to pin a project to the top of the list.': 'would love',
+    'Any issues? None. Would be nice to have dark mode in the settings page.': 'would be nice',
+    'Nothing is broken today. I wish the board remembered my last project.': 'i wish',
     // The answer is not "nothing went wrong".
     'Broken: nothing works after the update.': 'broken',
     'Broken: nothing on the settings page responds.': 'broken',
@@ -251,12 +255,11 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
     assert.match(c.reasons.join(' | '), new RegExp('names something to change or fix \\([^)]*\\b' + word + '\\b'), l);
   }
   for (const l of ['I never had to restart the board today.', 'I did not have to restart anything.', 'The agent did nothing wrong all day.',
-    'No one had to restart the board today.', 'Nobody had to restart the board today.', 'I did nothing special today beyond two reviews.']) {
+    'No one had to restart the board today.', 'Nobody had to restart the board today.', 'I did nothing special today beyond two reviews.',
+    'The agent did nothing for a while, then picked up the card.']) {
     assert.doesNotMatch(t.classify(l).reasons.join(' | '), /had to|does nothing/, 'control: a negated or praising phrase counted: ' + l);
   }
-  /* Review 3: the answered form scores exactly as the same words written out. A gap with no problem word after a clean
-     opener is below the bar on BOTH forms (the #4415 clean rule, its own card); this keeps a fix to that rule from
-     reaching one form only. */
+  /* Review 3: the answered form scores exactly as the same words written out, so a fix to the clean rule reaches both. */
   for (const gap of ['The settings page takes forever to load every morning.', 'Would love a way to pin a project to the top.',
     'The export is missing on the phone.']) {
     assert.equal(t.classify('Anything broken? No. ' + gap).score, t.classify('Nothing wrong. ' + gap).score, gap);
