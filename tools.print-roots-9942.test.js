@@ -21,6 +21,7 @@ const skipUnlessWin = WIN ? false : 'the update anchor and the task-file folder 
 const base = { ...process.env };
 for (const k of Object.keys(base)) if (/^AGENT_WORKFORCE_/.test(k)) delete base[k];
 delete base.CLAUDE_CONFIG_DIR;
+delete base.TMUX_TMPDIR;   // review 7: never inherit the runner's own socket folder
 
 /* Review 6: an inert tmux is an existing SMALL file (a stub script); a missing path or a bare name runs the real one. One
    shared stub, outside every sandbox folder, so "writes nothing into the sandbox" still sees an empty folder. */
@@ -180,7 +181,7 @@ test('kosmos#9942 review 5 (Mac/Linux): a real tmux program given as the stub, w
   fs.writeFileSync(big, Buffer.alloc(128 * 1024));   // stands in for a real binary by size only
   const r = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big });
   assert.ok(r.flagged.some((x) => x.key === 'tmux'), 'a real tmux program passed as a stub');
-  const ok = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big, TMUX_TMPDIR: path.join(dir, 'sock') });
+  const ok = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: big, TMUX_TMPDIR: path.join(dir, 'data', 'sock') });   // review 7: inside the sandbox's own folder
   assert.ok(!ok.flagged.some((x) => x.key === 'tmux'), 'a private socket folder still flagged (control)');
 });
 
@@ -194,4 +195,15 @@ test('kosmos#9942 review 6: the Mac case fold, and a bare tmux name, and the rea
     const product = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: '/usr/bin/tmux' });
     assert.equal(product.sandboxed, false, 'the real board (with the CLI\'s real tmux) read as a sandbox');
   }
+});
+
+test('kosmos#9942 review 7: an inherited TMUX_TMPDIR is the real server; a stub alone marks a sandbox; a missing stub path is real', { skip: WIN ? 'tmux is the Mac/Linux terminal server' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const inherited = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: 'tmux', TMUX_TMPDIR: '/tmp/someones-own' });
+  assert.ok(inherited.flagged.some((x) => x.key === 'tmux'), 'a TMUX_TMPDIR outside the sandbox passed as private');
+  const stubOnly = roots.report({ ...roots.withoutSandbox(base), AGENT_WORKFORCE_TMUX_BIN: TMUX_STUB });
+  assert.equal(stubOnly.sandboxed, true, 'a stub-only environment read as the product');
+  assert.ok(stubOnly.flagged.length > 0, 'a stub-only environment (every folder real) passed as isolated');
+  const missing = roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_TMUX_BIN: path.join(dir, 'no-such-tmux') });
+  assert.ok(missing.flagged.some((x) => x.key === 'tmux'), 'a missing stub path passed as a stub');
 });

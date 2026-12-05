@@ -58,3 +58,9 @@ Tests here: 11 pass, 3 skipped (the Mac/Linux arms).
 - WARNING (fixed): a bare tmux name or a missing path runs the real tmux on PATH; now only an existing small stub file (or TMUX_TMPDIR) is inert. Stated limit: a small wrapper that calls the real tmux cannot be told apart. Tests use one shared stub outside the sandboxes.
 - NIT (fixed): unresolved rows are marked; a pure Mac case-fold test.
 Tests here: 12 pass, 3 skipped.
+
+## Review round 7 (blind): no BLOCKER; two WARNINGs fixed
+- WARNING (fixed): TMUX_TMPDIR counted as private whenever set; an inherited one is the real server. Now only one inside the sandbox own folders; test. Tests no longer inherit the runner TMUX_TMPDIR.
+- WARNING (fixed): a stub-only environment read as the product; a small stub file now marks a sandbox (the CLI only exports a real binary); test.
+- NIT (fixed): a bare name is never a stub; only a file is; a missing stub path is real; test.
+Tests here: 12 pass, 4 skipped (Mac/Linux arms).
