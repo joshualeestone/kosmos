@@ -35,3 +35,11 @@ cannot make a skip happen that should not, unless that file's last reply is olde
   null or throwing; asked on Windows and for Codex, skipped on Linux.
 - Mutants, all red: never skip, no platform check, no runner check, unknown skips, strict boundary, no file reads
   false, no reply reads false.
+
+## Review ledger
+| round | model | finding | outcome |
+|---|---|---|---|
+| 1 | Sonnet | WARNING: a fresh session busy on its first turn (no reply row yet) could read false and be skipped | FIXED: only an idle card is skipped; test for working and needs_you; red when the idle check is removed |
+| 1 | Sonnet | WARNING: "only just started" is false for a session idle for hours | FIXED: "it had answered nothing since its session started" |
+| 1 | Sonnet | NIT: no `before` kept on the skip path | FIXED: comment (pickup is never called after asked:false) |
+| 1 | Sonnet | NIT: handoffWords prints the why verbatim | NO CHANGE: reads correctly after the rewording |

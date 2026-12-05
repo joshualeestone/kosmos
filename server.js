@@ -3999,11 +3999,13 @@ function moveHandoffDeps(o = {}) {
      handoff from notes and git, and the next session acts on that as if it were the agent's own (PigeonPete's switch,
      12-04). Asked only of a Claude agent on a Mac or Linux pane, where every start is a new conversation (the Windows
      supervisor resumes the same one, so a session there keeps its context with no new turn). Only a measured "no reply
-     since this start" skips the ask: a session start or transcript that cannot be read asks, as before. */
+     since this start" skips the ask: a session start or transcript that cannot be read asks, as before. Review 1: only an
+     IDLE card is skipped; a fresh session busy on its first turn has a request in hand and no reply row yet, and is
+     asked. */
   const repliedSince = o.repliedSince || ((n, session, startMs) => require('./engine/status').repliedSinceStart(n, session, startMs));
   const platform = o.platform || process.platform;
   const freshAndEmpty = (name, session, card, start) => {
-    if (platform === 'win32' || !card || String(card.runner || 'claude') !== 'claude') return false;
+    if (platform === 'win32' || !card || card.state !== 'idle' || String(card.runner || 'claude') !== 'claude') return false;
     let replied = null;
     try { replied = repliedSince(name, session, start); } catch { replied = null; }
     return replied === false;
@@ -4023,7 +4025,8 @@ function moveHandoffDeps(o = {}) {
       let start = null;
       try { start = await startedAt(name); } catch { start = null; }
       if (freshAndEmpty(name, session, card, start)) {
-        return { asked: false, why: 'its session had only just started and had answered nothing yet, so it had nothing to hand over.' };
+        // Review 1: no `before` is kept: a move that was not asked never calls pickup (accountmove.js saveFirst).
+        return { asked: false, why: 'it had answered nothing since its session started, so it had nothing to hand over.' };
       }
       const snap = handoffFileSnap(session);
       before.set(name, { start, at: Date.now() });

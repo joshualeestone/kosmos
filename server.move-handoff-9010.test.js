@@ -251,7 +251,7 @@ test('kosmos#9965: a fresh session that has answered nothing is not asked, and n
   const seen = [];
   const d = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin',
     repliedSince: (name, session, start) => { seen.push([name, session, start]); return false; } });
-  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'its session had only just started and had answered nothing yet, so it had nothing to hand over.' });
+  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'it had answered nothing since its session started, so it had nothing to hand over.' });
   assert.equal(sent.length, 0, 'a fresh session was still asked');
   assert.deepEqual(seen, [['mara', 'mara-discord', 4242000]], 'read for this agent, its own session, from the start read at the ask');
 });
@@ -278,4 +278,15 @@ test('kosmos#9965: on Windows (the supervisor resumes the same conversation) and
   assert.equal((await codex.ask('mara')).asked, true, 'a Codex agent was judged by the Claude transcript rule');
   const linux = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 100, platform: 'linux', repliedSince: () => false });
   assert.equal((await linux.ask('mara')).asked, false, 'CONTROL: Linux starts a new conversation too, so it is skipped');
+});
+
+test('kosmos#9965 review 1: a fresh session busy on its first turn (no reply row yet) is asked', async (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'working' })]);
+  t.after(() => board.restore());
+  for (const state of ['working', 'needs_you']) {
+    const sent = recordSends(t);
+    const d = server._moveHandoffDepsForTest({ roster: () => cardIn(state), startedAt: async () => 100, platform: 'darwin', repliedSince: () => false });
+    assert.equal((await d.ask('mara')).asked, true, 'a ' + state + ' fresh session was skipped with a request in hand');
+    assert.equal(sent.length, 1);
+  }
 });
