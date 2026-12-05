@@ -2357,7 +2357,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(req) { err in
             if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
             // kosmos#9827 slice 2: only a notice macOS took counts as shown; a failure leaves the phone's push to go.
-            else { DispatchQueue.main.async { self.tellPageShown(notice.session) } }
+            // Review 5: and only where it appears on screen (alerts on, a style other than None), the rule the hold uses.
+            else {
+                UNUserNotificationCenter.current().getNotificationSettings { st in
+                    let onScreen = Self.macCanShow(on: true, authorized: st.authorizationStatus == .authorized,
+                                                   alertsOn: st.alertSetting == .enabled, bannerStyle: st.alertStyle != .none)
+                    DispatchQueue.main.async { if onScreen { self.tellPageShown(notice.session) } }
+                }
+            }
         }
     }
 
