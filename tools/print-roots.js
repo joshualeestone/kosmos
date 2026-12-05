@@ -65,7 +65,11 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   const kosmosHome = env.AGENT_WORKFORCE_HOME || osHome;
   const j = platform === 'win32' ? path.win32 : path.posix;
   const out = [];
-  const add = (key, label, value, source) => out.push({ key, label, value, source });
+  /* kosmos#9942 (PigeonPete): a TREE row is a folder the board writes anywhere under, so a folder inside or around the
+     real one is the real one too (a named Kosmos's world store sits under the real data root's worlds folder). The two
+     home rows are about that exact folder. */
+  const EXACT = new Set(['board-home', 'claude']);
+  const add = (key, label, value, source) => out.push({ key, label, value, source, tree: !EXACT.has(key) });
   add('data', 'data store', (() => { try { return store.dataRootFor(platform, kosmosHome, env); } catch (e) { return 'unresolved (' + (e && e.message) + ')'; } })(),
     env.AGENT_WORKFORCE_DATA ? 'AGENT_WORKFORCE_DATA' : env.AGENT_WORKFORCE_HOME ? 'AGENT_WORKFORCE_HOME' : 'the default');
   add('workers', "agents' folders", store.workersRootFor(env, kosmosHome, platform),
@@ -141,43 +145,88 @@ function samePath(a, b, platform = process.platform) {
   return norm(a) === norm(b);
 }
 
+/* kosmos#9942 round 9 blocker 1: equality missed a sandbox folder NESTED in the real one (and the reverse). 'same',
+   'inside' (a is under b), 'around' (b is under a), or null. Spelled as samePath reads them. */
+function relation(a, b, platform = process.platform) {
+  if (samePath(a, b, platform)) return 'same';
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const norm = (x) => {
+    let v = String(x);
+    if (platform === process.platform) { try { v = fs.realpathSync.native(v); } catch { /* not there */ } }
+    v = p.normalize(v);
+    if (platform === 'win32') v = v.replace(/\//g, '\\');
+    if (platform === 'win32' || platform === 'darwin') v = v.toLowerCase();
+    return v.length > 1 ? v.replace(/[\\/]+$/, '') : v;
+  };
+  const x = norm(a), y = norm(b), sep = p.sep;
+  if (!p.isAbsolute(x) || !p.isAbsolute(y)) return null;
+  if (x.startsWith(y.endsWith(sep) ? y : y + sep)) return 'inside';
+  if (y.startsWith(x.endsWith(sep) ? x : x + sep)) return 'around';
+  return null;
+}
+
 /* Review 5: a tmux binary given as AGENT_WORKFORCE_TMUX_BIN that is the real program (a full-size executable, not a small
    stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
 /* Review 7: a TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own
    folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
-function ownSocketDir(env) {
+function ownSocketDir(env, before = env) {
   const t = env.TMUX_TMPDIR;
   if (!t) return false;
-  const own = SANDBOX_VARS.map((k) => env[k]).filter(Boolean);
+  // PigeonPete: the sandbox's folders as set, and as they were before a named Kosmos moved them (worlds.preWorldEnv).
+  const own = SANDBOX_VARS.flatMap((k) => [env[k], before[k]]).filter(Boolean);
   const norm = (x) => path.posix.normalize(String(x)).replace(/\/+$/, '');
   return own.some((d) => norm(t) === norm(d) || norm(t).startsWith(norm(d) + '/'));
 }
-/* Is AGENT_WORKFORCE_TMUX_BIN a small stub script (an existing FILE under 64 KB, named by a path)? Read-only. */
-function tmuxStub(env) {
-  const bin = env.AGENT_WORKFORCE_TMUX_BIN;
-  if (!bin || !/[\\/]/.test(bin)) return false;   // review 7: a bare name runs the tmux on PATH, never a stub
-  try { const st = fs.statSync(bin); return st.isFile() && st.size <= 64 * 1024; } catch { return false; }
-}
 /* Review 8: the Mac/Linux launcher marks a tmux it picked itself (KOSMOS_TMUX_BIN_PICKED=1, and PICKED_AS names the
-   value it picked). Its pick is always a real tmux (a system one, or the bundled one), however small: an asdf-style shim
-   is a small file too, so a launcher pick is never a stub (the engine/status.js rule). */
-function launcherPick(env) {
-  return env.KOSMOS_TMUX_BIN_PICKED === '1' && !!env.AGENT_WORKFORCE_TMUX_BIN
-    && env.KOSMOS_TMUX_BIN_PICKED_AS === env.AGENT_WORKFORCE_TMUX_BIN;
-}
-/* Review 8: with the marker set at all, install/kosmos re-picks (it takes the value for an earlier launcher's pick), so
-   a stub given over an inherited marker (a tester in an agent's pane inherits the server's environment) is swapped for
-   the real tmux when the board is started through the CLI. */
+   value it picked): the engine/status.js rule, and install/kosmos re-picks the REAL tmux whenever the marker is set. */
 function cliRepicks(env) { return env.KOSMOS_TMUX_BIN_PICKED === '1'; }
-function realTmux(env) {
-  if (ownSocketDir(env)) return false;   // its own socket folder, inside the sandbox: not the fleet's server
-  if (cliRepicks(env)) return true;      // review 8: the launcher's pick, or its re-pick, is the real tmux
-  /* Review 6/7: no stub, a bare name, a missing path or a full-size program all run a real tmux on the default socket.
-     A small wrapper that itself calls the real tmux cannot be told apart: a stated limit. */
-  return !tmuxStub(env);
+function launcherPick(env) {
+  return cliRepicks(env) && !!env.AGENT_WORKFORCE_TMUX_BIN && env.KOSMOS_TMUX_BIN_PICKED_AS === env.AGENT_WORKFORCE_TMUX_BIN;
 }
 
-function report(env = process.env, platform = process.platform) {
+/* kosmos#9942 (PigeonPete): which tmux server the board's agents would be on: 'isolated', 'real' or 'unknown'.
+   Rounds 5 to 9 guessed a stub from a file's size, and every guess had a counter-case: a small wrapper that runs the
+   real tmux (an asdf shim) reads as a stub, and a person's own small shim reads as a sandbox's. No file test can tell
+   them apart, so this one does not try: it says 'unknown' unless what it can read decides it, and with probe set it
+   ASKS the chosen program for its session names and compares them with the real server's (probeTmux below). */
+function tmuxVerdict(env, probe = null, before = env) {
+  /* No AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js audit's own rule (tmuxInert false), whatever the socket folder. */
+  if (!env.AGENT_WORKFORCE_TMUX_BIN) return { verdict: 'real', why: 'no AGENT_WORKFORCE_TMUX_BIN: engine/sandbox.js counts tmux as the real fleet\'s (and refuses to start such a board)' };
+  if (ownSocketDir(env, before)) return { verdict: 'isolated', why: 'TMUX_TMPDIR is a socket folder inside the sandbox\'s own folders' };
+  if (cliRepicks(env)) return { verdict: 'real', why: 'KOSMOS_TMUX_BIN_PICKED=1: started through the kosmos command, the board takes the real tmux' };
+  const bin = env.AGENT_WORKFORCE_TMUX_BIN;
+  if (!/[\\/]/.test(bin)) return { verdict: 'real', why: 'a bare name runs the tmux on PATH' };
+  let file = false;
+  try { file = fs.statSync(bin).isFile(); } catch { file = false; }
+  if (!file) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN names no file, so the tmux on PATH runs' };
+  if (!probe) return { verdict: 'unknown', why: 'AGENT_WORKFORCE_TMUX_BIN is a program; reading it cannot say whether it is a stub or runs the real tmux (run again with --probe-tmux to ask it)' };
+  return probe(env);
+}
+
+/* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
+   removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
+   the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
+function probeTmux(env, run = require('node:child_process').spawnSync) {
+  const names = (r) => (r && r.status === 0 ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
+  const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
+  const fmt = ['list-sessions', '-F', '#{session_name}'];
+  const mine = names(run(env.AGENT_WORKFORCE_TMUX_BIN, fmt, { env: e, encoding: 'utf8', timeout: 5000 }));
+  const realEnv = withoutSandbox(env); delete realEnv.TMUX; delete realEnv.TMUX_PANE; delete realEnv.TMUX_TMPDIR;
+  const real = names(run('tmux', fmt, { env: realEnv, encoding: 'utf8', timeout: 5000 }));
+  if (!real || !real.length) return { verdict: 'unknown', why: 'the real tmux server lists no session to compare with' };
+  const shared = (mine || []).filter((n) => real.includes(n));
+  if (shared.length) return { verdict: 'real', why: 'AGENT_WORKFORCE_TMUX_BIN lists the real server\'s sessions (' + shared.slice(0, 3).join(', ') + ')' };
+  return { verdict: 'isolated', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
+}
+
+function report(env = process.env, platform = process.platform, opts = {}) {
+  /* kosmos#9942 round 9: a pane in a named Kosmos inherits that world's roots (under the real data root) and a marker
+     recording the roots before it. The engine's own worlds.preWorldEnv puts those back; whether this is a sandbox at all
+     is decided on that, so a named Kosmos of the real install is the product, and a named Kosmos of a sandbox is the
+     sandbox. */
+  const worlds = require(path.join(ENGINE, 'worlds'));
+  const marker = (() => { try { return env[worlds.PRE_WORLD_ROOTS_ENV_VAR] !== undefined; } catch { return false; } })();
+  const base = marker ? worlds.preWorldEnv(env) : env;
   /* What the board's os.homedir() answers under `env` (USERPROFILE on Windows, HOME elsewhere), and the account's own
      profile for the product's baseline. */
   const homeUnder = platform === 'win32' ? (env.USERPROFILE || os.homedir()) : (env.HOME || os.homedir());
@@ -185,17 +234,17 @@ function report(env = process.env, platform = process.platform) {
   const real = rootsFor(withoutSandbox(env), platform, accountProfile());
   const rows = mine.map((r) => {
     const productValue = (real.find((x) => x.key === r.key) || {}).value;
-    return { ...r, realInstall: samePath(r.value, productValue, platform) };
+    const rel = productValue === undefined ? null : r.tree ? relation(r.value, productValue, platform) : (samePath(r.value, productValue, platform) ? 'same' : null);
+    return { ...r, realInstall: Boolean(rel), relation: rel };
   });
-  /* Review 3: sandboxed when any AGENT_WORKFORCE_* is set OR any folder already differs from the product's (a sandbox
-     that moves only USERPROFILE, APPDATA or LOCALAPPDATA sets none of them, and its agents still use the real folders). */
-  // Review 5: any AGENT_WORKFORCE_* variable at all (e.g. only a tmux stub) also makes it a sandbox.
-  /* Review 6: only the five folder variables (or a folder already moved) make it a sandbox: the Mac/Linux CLI exports
-     AGENT_WORKFORCE_TMUX_BIN for the REAL board too (install/kosmos), so that one alone is the product. */
-  // Review 7: a small tmux stub is also a sandbox's mark (the CLI only ever exports a real tmux program).
-  // Review 8: ... unless the launcher picked it (a small shim the launcher chose is the real tmux).
-  const sandboxed = SANDBOX_VARS.some((k) => env[k]) || rows.some((r) => !r.realInstall) || (tmuxStub(env) && !launcherPick(env));
+  const baseRows = marker ? rootsFor(base, platform, homeUnder) : null;
+  /* Review 3/6: sandboxed when one of the five folder variables is set or a folder already differs from the product's,
+     read on the environment before any named Kosmos (round 9). A tmux program alone does not make a sandbox (the CLI
+     exports a real one for the product, and a person may choose a small shim). */
+  const sandboxed = SANDBOX_VARS.some((k) => base[k])
+    || (baseRows || rows).some((r) => { const pv = (real.find((x) => x.key === r.key) || {}).value; return pv !== undefined && !samePath(r.value, pv, platform); });
   const notes = [];
+  if (marker) notes.push('This environment is a named Kosmos (' + (env.KOSMOS_WORLD || 'a world') + ') of ' + (sandboxed ? 'a sandbox' : 'this install') + ': its folders sit under that one\'s.');
   if (platform === 'win32') {
     notes.push('Scheduled tasks: always the one real Task Scheduler (\\Kosmos\\...). A sandbox board\'s agents get real tasks named after them, so in the default world a sandbox agent with a real agent\'s name REPLACES that agent\'s task: use names no real agent has.');
     if (!env.AGENT_WORKFORCE_DATA && env.LOCALAPPDATA) notes.push('The update anchor follows LOCALAPPDATA here. Never launch Kosmos.exe with a changed LOCALAPPDATA to test: it hands off to the installed copy, which re-registers the real board tasks against that anchor (kosmos#9985).');
@@ -207,14 +256,25 @@ function report(env = process.env, platform = process.platform) {
   try { sandboxVerdict = require(path.join(ENGINE, 'sandbox')).audit(env); } catch { sandboxVerdict = null; }
   // Review 5: a folder that could not be resolved is never counted as isolated either.
   const flagged = sandboxed ? rows.filter((r) => r.realInstall || /^unresolved \(/.test(String(r.value))) : [];
-  /* Review 3: the agents' terminal server (Mac/Linux): sandbox.audit's own verdict that tmux is not inert counts as a
-     shared real folder, so a sandbox on the real tmux server is never called isolated. Review 5: so does a real tmux
-     program given as the stub with no socket folder of its own. */
-  if (sandboxed && platform !== 'win32' && ((sandboxVerdict && sandboxVerdict.tmuxInert === false) || realTmux(env))) {
-    flagged.push({ key: 'tmux', label: 'the agents\' terminal server (tmux)', value: 'the real one', source: 'engine/sandbox.js audit: AGENT_WORKFORCE_TMUX_BIN is not a stub' });
+  const unknown = [];
+  /* Round 9 blocker 2 (Linux): systemctl --user names units in the person's REAL user manager; the board refuses to use
+     it only while linuxjob's own rule says so (AGENT_WORKFORCE_LAUNCH set and no AGENT_WORKFORCE_SYSTEMD_DIR). */
+  if (sandboxed && platform === 'linux' && !require(path.join(ENGINE, 'linuxjob')).sandboxedWithoutSystemdFor(env)) {
+    flagged.push({ key: 'systemd', label: 'the user manager systemctl --user acts on, by unit name', value: 'the real one',
+      source: env.AGENT_WORKFORCE_SYSTEMD_DIR ? 'AGENT_WORKFORCE_SYSTEMD_DIR is set, which turns real systemctl --user back on (engine/linuxjob.js)' : 'no AGENT_WORKFORCE_LAUNCH (engine/linuxjob.js)' });
   }
-  return { platform, sandboxed, rows, flagged, notes, sandboxAudit: sandboxVerdict };
+  let tmux = null;
+  if (sandboxed && platform !== 'win32') {
+    tmux = tmuxVerdict(env, opts.probeTmux ? (opts.probe || probeTmux) : null, base);
+    const row = { key: 'tmux', label: 'the agents\' terminal server (tmux)', value: tmux.verdict === 'real' ? 'the real one' : tmux.verdict === 'unknown' ? 'cannot tell' : 'its own', source: tmux.why };
+    if (tmux.verdict === 'real') flagged.push(row);
+    else if (tmux.verdict === 'unknown') unknown.push(row);
+  }
+  return { platform, sandboxed, rows, flagged, unknown, notes, tmux, world: marker, sandboxAudit: sandboxVerdict };
 }
+
+/* 0 isolated (or the product's own), 1 a real folder or server, 2 cannot tell. */
+function exitCodeOf(r) { return r.sandboxed && r.flagged.length ? 1 : r.sandboxed && r.unknown && r.unknown.length ? 2 : 0; }
 
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
@@ -223,19 +283,23 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
       : r.sandboxed && /^unresolved \(/.test(String(row.value)) ? '   <-- UNRESOLVED (not isolated)' : '';   // review 6
     write('  ' + row.label + ': ' + row.value + '  [' + row.source + ']' + flag);
   }
-  for (const f of r.flagged) if (!r.rows.includes(f)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- the REAL install\'s');
+  for (const f of r.flagged) if (!r.rows.some((x) => x.key === f.key)) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- the REAL install\'s');
+  for (const f of (r.unknown || [])) write('  ' + f.label + ': ' + f.value + '  [' + f.source + ']   <-- CANNOT TELL');
   for (const n of r.notes) write('  note: ' + n);
   if (r.sandboxed) {
     const n = r.flagged.length;
-    write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these folders is' : ' of these folders are') + ' the real install\'s (marked above).' : 'Isolated: none of these folders is the real install\'s.');
+    const u = (r.unknown || []).length;
+    write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above).'
+      : u ? 'CANNOT TELL: ' + u + (u === 1 ? ' of these' : ' of these') + ' could not be decided (marked above); nothing is called isolated.'
+      : 'Isolated: none of these folders is the real install\'s.');
   }
 }
 
 if (require.main === module) {
-  const r = report();
+  const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux') });
   if (process.argv.includes('--json')) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
   else print(r);
-  process.exitCode = r.sandboxed && r.flagged.length ? 1 : 0;
+  process.exitCode = exitCodeOf(r);
 }
 
-module.exports = { rootsFor, report, print, withoutSandbox, samePath, accountProfile, SANDBOX_VARS };
+module.exports = { rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS };

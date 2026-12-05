@@ -75,3 +75,22 @@ Tests here: 12 pass, 4 skipped (Mac/Linux arms).
 - BLOCKER (open, Linux): AGENT_WORKFORCE_SYSTEMD_DIR set re-enables real systemctl --user by unit name (linuxjob.js sandboxedWithoutSystemd), so a sandbox agent named like a real one acts on the real unit; the tool says Isolated.
 - WARNING (open): a small wrapper that runs the real tmux (asdf shim) with no pick marker reads as an inert stub (stated limit, still a false Isolated).
 - WARNING (open): the product with a person-chosen small tmux shim (no marker; install/kosmos honours it) reads as sandboxed.
+
+## The Mac and Linux half (PigeonPete, from head 62642a1646a5; Splinter's hand-off 12-04)
+Decision (on the card): rounds 4 to 9 were one fault, the tool re-guessing rules the engine already has. Rebuilt the
+verdicts on the engine's own rules instead of fixing round 9 case by case:
+- Containment, not equality, for every folder the board writes under (data, agents' folders, projects, launch, anchor,
+  the agents' rows): inside or around the real one is the real one (relation()). The two home rows stay exact.
+- Named Kosmos: worlds.preWorldEnv(env) gives the roots before the world; sandboxed or not is decided on those. A named
+  Kosmos of the real install is the product (exit 0, with a note); of a sandbox, that sandbox.
+- systemd: linuxjob.sandboxedWithoutSystemdFor(env), a pure export the board's own sandboxedWithoutSystemd now calls,
+  so the tool and the board share one rule.
+- tmux: no file-size guess. No AGENT_WORKFORCE_TMUX_BIN is real (sandbox.audit's rule); a socket folder inside the
+  sandbox's own (before or after a world) is isolated; the pick marker re-picks the real one; a bare name or a missing
+  path is real; any other program is "cannot tell" (exit 2) unless --probe-tmux asks it for its sessions and compares
+  them with the real server's. Off by default on Splinter's point: people run this before they trust an environment.
+- A tmux program alone no longer marks a sandbox (round 9's reverse case: a person's own small shim is the product).
+Rejected: the 64 KB rule with more exceptions (no right answer exists); running the probe by default.
+Weakest premise: a socket folder inside the sandbox makes its server private even for a wrapper; a wrapper that names
+its own socket (-S) would defeat it. Measured live on this Mac: product exit 0; stub sandbox exit 2; --probe-tmux with
+the stub exit 0, with the real tmux exit 1 naming the shared sessions.
