@@ -2620,20 +2620,22 @@ do {
     let room = roomTraceSource
     check(room.contains("if !sampleNoLook { roomBlankLook(proxy, after: Board.roomArrivalLook, why: \"the posts arrived\") }"),
           "kosmos#9644: posts arriving start the room's look for a blank, after the opening retries")
-    check(room.contains("let opening = roomArrivedAt.map { Date().timeIntervalSince($0) < Board.roomArrivalLook } ?? false"),
-          "kosmos#9644 review 1: a new post during the opening leaves the look to the arrival's")
-    check(room.contains("if !opening && !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }"), "kosmos#9644: a new newest post starts the look too")
+    check(room.contains("                if !sampleNoLook { roomBlankLook(proxy, why: \"a post arrived\") }\n"), "kosmos#9644: a new newest post starts the look too")
+    check(room.components(separatedBy: "roomArrivedAt = rows.isEmpty ? nil : Date(); ownSend = nil").count == 3, "kosmos#9644 review 2: a showing that starts with posts held opens now (appearing, and back from the background)")
+    check(room.contains("if visible { roomBlankLook(proxy, why: \"the keyboard went down\") }"), "kosmos#9644 review 2: the keyboard going down is looked at, as in a chat (kosmos#7420)")
     check(room.contains("roomBlankLook(proxy, after: Board.rebuildGrace + Board.rebuildCheckBump, why: why, own: true)"), "kosmos#9644: the look after a rebuild keeps the first look's reason, and is the rebuild's own")
     check(room.contains("roomBlankLook(proxy, after: 0, why: \"Try again\", own: true)"), "kosmos#9644 review 1: Try again's rebuild names the tap, and is never stood down")
     check(room.contains("if RoomStore.sample, ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_NOLOOK\"] == \"1\" { return true }"), "kosmos#9644 review 1: the no-look switch is the sample's only")
     // The look's guards, in order: a newer list, a post drawn, sends filling the screen, a rebuild's own look still coming, then the rule.
     let g = ["guard at == roomListEpoch else { return }\n            if !roomDrawn.isEmpty { roomRebuilds = 0; return }",
+             "if !own, let a = roomArrivedAt, case let left = Board.roomArrivalLook - Date().timeIntervalSince(a), left > 0.05 { roomBlankLook(proxy, after: left, why: why); return }",
              "if endShown && !(store.pending[project.id] ?? []).isEmpty { return }",
              "if !own, let t = roomRebuiltAt, Date().timeIntervalSince(t) < Board.rebuildGrace + Board.rebuildCheckBump { return }",
              "guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }",
              "roomRebuiltAt = Date()"].map { room.range(of: $0) }
-    check(g[1] != nil, "kosmos#9644 review 1: sends filling the screen at the end are not a blank, as the ring and the count")
-    check(g[2] != nil, "kosmos#9644 review 1: a look that is not the rebuild's own waits for the rebuild's")
+    check(g[1] != nil, "kosmos#9644 review 2: a look inside the opening is put off to its end, whichever handler asked first")
+    check(g[2] != nil, "kosmos#9644 review 1: sends filling the screen at the end are not a blank, as the ring and the count")
+    check(g[3] != nil, "kosmos#9644 review 1: a look that is not the rebuild's own waits for the rebuild's")
     check(!g.contains(where: { $0 == nil }) && zip(g, g.dropFirst()).allSatisfy { $0.0!.upperBound <= $0.1!.lowerBound },
           "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a send filling the screen, a search, a scroll or a room off screen")
     // kosmos#9964: the room's list of posts, like the chat's (ChatView), lets a drag take the keyboard down. The one other
@@ -2643,8 +2645,10 @@ do {
     // kosmos#9644, the stopgap after the person's own post (Board.ownSendPullsToEnd, checked in the main suite): the send
     // is remembered with the scroll count, two later looks and a new newest post go back to the newest while it is fresh.
     check(room.contains("ownSend = (Date(), personScrolls)"), "kosmos#9644: a send remembers when, and the person's scrolls so far")
-    check(room.contains("if ownSendFresh && !atBottom { ChatView.trace(\"room: own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a send's move that landed short is made again")
-    check(room.contains("else if ownSendFresh { ChatView.trace(\"room: own send confirmed, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: the confirmed post is gone to when the end was not showing")
+    check(room.contains("if atBottom { ownSend = nil } else if ownSendFresh { ChatView.trace(\"room: own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a send's move that landed short is made again, and one that arrived ends the pull")
+    check(room.contains("else if ownSendFresh { ChatView.trace(\"room: a post arrived after an own send, back to the newest\"); toEnd(proxy, animated: false) }"), "kosmos#9644: a new newest post is gone to when the room has not reached the newest since the send")
+    check(room.contains("                if atBottom { ownSend = nil }   //"), "kosmos#9644 review 2: a post landing with the room at the newest ends the pull")
+    check(room.contains("holdAtEnd = true\n                                    ownSend = nil   //"), "kosmos#9644 review 2: the end held on screen ends the pull, so a later leaving is the person's")
     check(room.contains(".onChange(of: roomScrolling) { s in if s { endJumps &+= 1; personScrolls &+= 1 } }"), "kosmos#9644: the person's scroll ends the pull")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
