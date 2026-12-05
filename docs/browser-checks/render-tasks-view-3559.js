@@ -136,7 +136,8 @@ function chk(ok, label, extra) {
       whoLines: [...panel.querySelectorAll('.tsk-row .tsk-waiting-who')].map((el) => el.textContent),
       textNoWait: (() => { const c = panel.cloneNode(true); c.querySelectorAll('.tsk-row .tsk-waiting').forEach((el) => el.remove());
         // #9944: the Your day band above the tiles names "Waiting on you" as its own heading (the Needs Your Decision tile's set); it is not a group of this list
-        c.querySelectorAll('#tsk-day h3, #tsk-day h4').forEach((el) => el.remove()); return c.textContent; })(),
+        // #9944: the Your day band above the tiles names "Waiting on you" in its own words; it is not a group of this list
+        c.querySelectorAll('#tsk-day').forEach((el) => el.remove()); return c.textContent; })(),
       tiles,
       rows,
       fold: !!document.querySelector('#tsk-groups .tsk-fold'),
@@ -1080,6 +1081,7 @@ function chk(ok, label, extra) {
         await page.check('#tsk-groups input[data-key="' + launch.id + '#1"]');
         await page.fill('#tsk-bnote', 'not doing these this season');
         const groupsTopBefore = await page.evaluate(() => Math.round(document.getElementById('tsk-groups').getBoundingClientRect().top + window.scrollY));
+        const dayReadBefore = await page.evaluate(() => (typeof TSK_DAY === 'object' ? TSK_DAY.gen : null));
         await page.click('#tsk-bclose');
         await page.waitForFunction(() => /Closed 2 tasks/.test(document.getElementById('tsk-msg').textContent), null, { timeout: 8000 }).catch(() => {});
         const msg = await page.evaluate(() => document.getElementById('tsk-msg').textContent);
@@ -1088,10 +1090,13 @@ function chk(ok, label, extra) {
            list does not move down under the pointer when the message appears. */
         const landed = await page.evaluate(() => document.activeElement && document.activeElement.id);   // read before the settle below
         // #9944: measured once the reload after Close has painted (the Your day band repaints in it too), not before.
-        await page.evaluate(async () => { while (TSK.busy) await new Promise((r) => setTimeout(r, 50)); await tskLoad(); });   // settled: one more load (not an arrival, so no band read)
+        await page.evaluate(async () => { while (TSK.busy) await new Promise((r) => setTimeout(r, 50)); await tskLoad(); await new Promise((r) => setTimeout(r, 300)); });   // settled: one more load (not an arrival), and time for any band read to land
+        const dayReadAfter = await page.evaluate(() => (typeof TSK_DAY === 'object' ? TSK_DAY.gen : null));
+        chk(dayReadAfter === dayReadBefore, `${tag} Close them does not re-read Your day (its answer would move the list)`, JSON.stringify({ dayReadBefore, dayReadAfter }));
         const groupsTopAfter = await page.evaluate(() => Math.round(document.getElementById('tsk-groups').getBoundingClientRect().top + window.scrollY));
         chk(groupsTopAfter === groupsTopBefore, `${tag} the message appearing does not shift the list`, JSON.stringify({ groupsTopBefore, groupsTopAfter }));
-        chk(landed === 'tsk-msg', `${tag} after Close them, focus lands on what happened (not the page body)`, landed);
+        const landedAfter = await page.evaluate(() => document.activeElement && document.activeElement.id);
+        chk(landed === 'tsk-msg' && landedAfter === 'tsk-msg', `${tag} after Close them, focus lands on what happened (not the page body), and the reload keeps it there`, JSON.stringify({ landed, landedAfter }));
         const stored = projects.readAll();
         const closedBoth = stored.find((p) => p.id === news.id).tasks.find((t) => t.number === 2).closedAt
           && stored.find((p) => p.id === launch.id).tasks.find((t) => t.number === 1).closedAt;
