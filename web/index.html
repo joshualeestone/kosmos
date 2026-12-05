@@ -11890,14 +11890,15 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents { position: fixed; left: 0; top: var(--myagents-top, 72px); bottom: 0; width: 268px; z-index: 5; display: flex; flex-direction: column;
   background: var(--k-bg); border-right: 1px solid var(--k-rule); }
 .myagents[hidden] { display: none; }
-.myagents-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; flex: none; }
+.myagents-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 8px; flex: none; }   /* lines up with the flat rows' 16px (review 7) */
 .myagents-head .fold { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--k-rule); border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; font: inherit; line-height: 1; }
 .myagents-head .fold:hover { color: var(--k-ink); background: var(--attn-bg); }
 .myagents-head .railname { flex: 1 1 auto; min-width: 0; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--k-ink-2); }
-.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0 12px; }   /* kosmos#10115: rows run edge to edge (Josh 12-05 12:55, "not supposed to be this bubble thing") */
+.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 0 12px; }   /* overflow-x: the working pulse reaches 1px past a row (review 7) */   /* kosmos#10115: rows run edge to edge (Josh 12-05 12:55, "not supposed to be this bubble thing") */
 .myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 16px; border: 0; border-radius: 0; cursor: pointer; min-height: 0; }
 .myagents-list .lrow:hover { background: var(--attn-bg); }
-.myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }   /* kosmos#10115: flat rows, not all touching (Josh 12:55): a hairline between them */
+.myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }
+:root .myagents-list .lrow + .lrow:is(:hover, .attn, .working, .current) { border-top: 1px solid var(--k-rule); }   /* review 7: the shared dark .lrow:hover and .attn colours, and the consolidated layout's .lrow.attn { border: 0 }, must not change one edge only */   /* kosmos#10115: flat rows, not all touching (Josh 12:55): a hairline between them */
 .myagents-list .lrow.current { background: var(--attn-bg); box-shadow: inset 0 0 0 1px var(--k-ink-2); }
 .myagents-list .lrow:has(:focus-visible) { outline: 2px solid var(--k-ink); outline-offset: -2px; }
 .myagents-list .lrow > .lav { grid-row: 1 / span 2; position: relative; overflow: visible; }
@@ -11946,7 +11947,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .lrow > .lname .lwork { display: none; }   /* kosmos#10115: the dots show only in the My Agents column */
 .myagents-list .lrow > :not(.lav):not(.lname):not(.ltitle):not(.dmbadge):not(.lstate) { display: none; }
 .myagents-list .lrow > .lstate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* out of sight, but a screen reader still gets each agent's state */
-.myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 4px; }
+.myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 8px; }
 /* The notices above the page move over with it, or the column would cover them. */
 body.has-myagents #panel-detail, body.has-myagents > #askcard, body.has-myagents > #conn { margin-left: calc(268px + 16px - var(--space-8)); }   /* the column, a gap, less the body's own padding */
 body.has-myagents.myagents-folded #panel-detail, body.has-myagents.myagents-folded > #askcard, body.has-myagents.myagents-folded > #conn { margin-left: calc(60px + 12px - var(--space-8)); }
