@@ -138,7 +138,8 @@ test('the total is capped: past TOTAL_MAX the rest are left out, not cut', () =>
 });
 
 test('HEAD answers the same validator and no body, reading no picture', async () => {
-  const g = await fetch(base + '/api/avatars'); await g.arrayBuffer();
+  const g = await fetch(base + '/api/avatars');
+  assert.deepEqual(Object.keys((await g.json()).pictures).sort(), ['alpha', 'beta'], 'CONTROL: the GET holds the pictures, or equal validators prove nothing');
   const h = await fetch(base + '/api/avatars', { method: 'HEAD' });
   assert.equal(h.status, 200);
   assert.equal(h.headers.get('etag'), g.headers.get('etag'));
@@ -148,8 +149,7 @@ test('HEAD answers the same validator and no body, reading no picture', async ()
 test('the single route\'s gate: a borrowed name, or any name while the running agents cannot be read, is not in it', async () => {
   const keys = async () => Object.keys((await (await fetch(base + '/api/avatars')).json()).pictures).sort();
   try {
-    status.setPaneSource(() => fleet.line({ session: 'someone-else-discord' }));
-    status.setPaneCapture(() => 'Worked for 1m\n> \n');
+    nobodyBorrowing();
     assert.deepEqual(await keys(), ['alpha', 'beta'], 'CONTROL: with nobody borrowing, both are served, so what follows is the gate');
     for (const stranger of ['alpha', 'Alpha', 'al.pha']) {
       status.setPaneSource(() => fleet.line({ session: stranger, title: 'stranger' }));
@@ -167,8 +167,8 @@ test('the single route\'s gate: a borrowed name, or any name while the running a
 test('one answer reads the running agents once, however many pictures it holds', async () => {
   let reads = 0;
   try {
-    status.setPaneSource(() => { reads += 1; return fleet.line({ session: 'someone-else-discord' }); });
-    status.setPaneCapture(() => 'Worked for 1m\n> \n');
+    status.setPaneSource(() => { reads += 1; return NOBODY(); });
+    status.setPaneCapture(IDLE);
     const r = await fetch(base + '/api/avatars');
     const j = await r.json();
     assert.ok(Object.keys(j.pictures).length >= 2, 'PRE-CONTROL: two or more pictures, or one read per picture looks the same');
