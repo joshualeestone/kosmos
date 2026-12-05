@@ -1,7 +1,13 @@
 package io.kosmos.app.agents
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,6 +27,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.push.NotifyAskStore
+import io.kosmos.app.push.PushLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -56,6 +65,7 @@ fun AgentsHost(
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -98,6 +108,52 @@ fun AgentsHost(
             onOpen = { agent -> poller.openChat(agent.session)?.let(onEffect) },
             onRetry = { runs++ },
             modifier = modifier,
+            notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed)),
         )
     }
 }
+
+/**
+ * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
+ * permission is read from Android, never kept, and read again each time the app comes to the front, so a change made in
+ * Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
+ * own box. Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ */
+@Composable
+fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val store = remember { NotifyAskStore(context) }
+    var asked by remember { mutableStateOf(store.asked) }
+    var dismissed by remember { mutableStateOf(store.dismissed) }
+    var granted by remember { mutableStateOf(notificationsGranted(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = notificationsGranted(context)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) granted = notificationsGranted(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed)) return null
+    return NotifyAsk(
+        allow = {
+            // Kept before the box shows, so the ask is offered once whatever happens to the box (as the iPhone's).
+            store.markAsked()
+            asked = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        },
+        notNow = {
+            store.markDismissed()
+            dismissed = true
+        },
+    )
+}
+
+/** Whether notices may show, as far as the permission goes (PushLogic.granted). */
+private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
+    Build.VERSION.SDK_INT,
+    Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+)

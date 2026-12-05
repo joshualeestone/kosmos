@@ -1,0 +1,52 @@
+# kosmos#10105: the Android app asks for notification permission
+
+Part of #8046. Branch `notifyask-10105`, based on Liu Kang's agents-8046 head 8a4193c625 (fetched from the local
+agents-8046 worktree during the CI-jump hold; not yet on origin).
+
+## Finished looks like
+
+- A fresh install on an Android 13+ emulator shows the ask on the Agents list once a connected Mac's agents are on it and
+  current (`PushLogic.offersAsk`), never at launch or sign-in, and Android's own permission box opens from its button.
+- After Allow, a test notice posted through `PushNotices.show` (the path a real push takes) shows; before Allow it does not.
+- The rule, the stored answer and the agentsCurrent condition are unit-tested; Gradle exit 0 with the expected count.
+
+## What changes
+
+- `PushLogic.asksAtRunTime(sdkInt)` and `PushLogic.granted(sdkInt, permissionGranted)`: below API 33 notices are on from
+  install and the ask is never offered.
+- `push/NotifyAskStore`: the person's answer (asked, or Not now), kept in SharedPreferences across launches, as the
+  iPhone keeps `askDismissed`. Whether the permission is granted is never stored: it is read from Android, and read again
+  each time the app comes to the front, so a change in Android's settings is seen.
+- `Agents.agentsCurrent(feed)`: a list of agents, fresh in this run and not marked not updating (the iPhone's `!stale`).
+- `agents/AgentsHost.rememberNotifyAsk(agentsCurrent)`: the wiring, shared by AgentsHost and the debug fixture.
+  Turn on notifications marks the ask as asked and launches `RequestPermission(POST_NOTIFICATIONS)`; Not now hides it
+  for good. Asked is kept before the box shows, so the ask is offered once, as on the iPhone (Android itself would show
+  its box at most twice).
+- `AgentsScreen`: the card above the list, with the iPhone's words (kosmos#9671) and its two buttons, side by side or
+  stacked at large text sizes.
+- Debug only: `src/debug` `AgentsFixtureActivity` draws the Agents list over fixed rows with the real ask, and with
+  `--ez notice true` posts one test notice through `PushNotices.show`. It exists because the device check cannot sign
+  in (no emulator sign-ins with the review account, Liu Kang m8113).
+
+## The two smaller gaps on the card: not taken here (decided)
+
+- `FirebasePush.stop` is never called. There is no native sign-out path to call it from; building one is a feature
+  (where the control lives, what it clears, the web sign-out it must match), not a wiring fix. Rejected: calling it
+  from a session-ended hand-back, because a hand-back is not a sign-out and would unregister a phone that is about to
+  sign in again.
+- Web sign-in never starts push. The native side only knows the coordinator session when the native sign-in saved
+  it; after the web sign-in it would have to read the coordinator's session out of the WebView, and no code reads that
+  cookie today (the Agents poller reads the Mac's gate cookie, a different credential). Rejected: guessing the cookie
+  name, since a wrong guess fails silently.
+- Weakest part of this call: both gaps keep a real person's push wrong in some cases (a signed-out phone keeps
+  hearing, a web sign-in never hears). What would change my mind: a native sign-out path landing, or the board naming
+  its session cookie; either makes the fix a few lines.
+
+## Merge note
+
+The chat slice (chat-8046, #10089) also adds `src/debug/AndroidManifest.xml`; whichever lands second merges the two
+`<activity>` entries.
+
+## Verified
+
+Recorded below once run: Gradle through tools/queued-heavy.sh, then the emulator check through the heavy queue.

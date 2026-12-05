@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +63,7 @@ import io.kosmos.app.sweep.SweepDots
  * file only draws. Compile-verified; not yet seen on a device or emulator.
  *
  * Not drawn here, as on the iPhone (each a later slice): the + to add an agent and the empty state's "Make an agent"
- * button (TODO kosmos#8046 slice 2b), the sort menu and stars, the notification ask, the memory ring round the picture,
+ * button (TODO kosmos#8046 slice 2b), the sort menu and stars, the memory ring round the picture,
  * the Mac switcher, pull to refresh, and the native chat (a tap opens the board's chat instead).
  */
 @Composable
@@ -72,6 +74,8 @@ fun AgentsScreen(
     onOpen: (Agents.Agent) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The notification ask's two answers, when the host offers it (PushLogic.offersAsk); null draws no ask. */
+    notifyAsk: NotifyAsk? = null,
 ) {
     val p = agentsPalette()
     Box(modifier = modifier.fillMaxSize().background(p.ground)) {
@@ -79,7 +83,7 @@ fun AgentsScreen(
             Agents.Screen.REACHING -> Reaching(p)
             Agents.Screen.NO_AGENTS -> NoAgents(p)
             Agents.Screen.UNREACHABLE -> Unreachable(p, onRetry)
-            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen)
+            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen, notifyAsk)
         }
     }
 }
@@ -172,10 +176,18 @@ private fun Unreachable(p: AgentsPalette, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun AgentList(feed: Agents.Feed, images: Map<String, ImageBitmap>, p: AgentsPalette, onOpen: (Agents.Agent) -> Unit) {
+private fun AgentList(
+    feed: Agents.Feed,
+    images: Map<String, ImageBitmap>,
+    p: AgentsPalette,
+    onOpen: (Agents.Agent) -> Unit,
+    notifyAsk: NotifyAsk?,
+) {
     val stale = feed.stale
     val context = LocalContext.current
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
+        if (notifyAsk != null) item(key = NOTIFY_ASK_KEY) { NotifyAskCard(notifyAsk, p) }
         if (stale) {
             item(key = Agents.bannerKey) {
                 // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
@@ -317,4 +329,44 @@ private fun NoticeBubble(text: String) {
 internal fun firstLetter(name: String): String {
     if (name.isEmpty()) return ""
     return name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
+}
+
+/** kosmos#10105: the notification ask's two answers. [allow] shows Android's own box; [notNow] hides the ask for good. */
+class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
+
+private const val NOTIFY_ASK_KEY = "notify-ask"
+
+/**
+ * kosmos#10105: the one ask for notification permission, with the iPhone's words (AgentsView.notifyAsk, kosmos#9671).
+ * The buttons sit side by side, or stacked at large text sizes so neither label is squeezed (the iPhone's review 1).
+ */
+@Composable
+private fun NotifyAskCard(ask: NotifyAsk, p: AgentsPalette) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(10.dp)).background(p.card)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Get notifications from your agents", color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() })
+        Text("Kosmos will notify you when an agent sends you a message or needs something from you.", color = p.secondary,
+            fontSize = 15.sp)
+        val allow: @Composable () -> Unit = {
+            // The app's tint is ink (near-white in dark), so the label takes the card colour to stay readable.
+            Button(onClick = ask.allow, colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.card)) {
+                Text("Turn on notifications")
+            }
+        }
+        val notNow: @Composable () -> Unit = {
+            OutlinedButton(onClick = ask.notNow, colors = ButtonDefaults.outlinedButtonColors(contentColor = p.primary)) {
+                Text("Not now")
+            }
+        }
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { allow(); notNow() }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { allow(); notNow() }
+        }
+    }
 }

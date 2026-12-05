@@ -93,10 +93,19 @@ object PushLogic {
     /**
      * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
      * where a refusal turned notices off for good, but on the Agents screen once a connected Mac's agents are on it,
-     * and only until the person has been asked or said not now. The Agents screen is a later increment of the shell.
+     * and only until the person has been asked or said not now. Drawn by AgentsScreen's NotifyAsk (kosmos#10105).
      */
     fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean): Boolean =
         !granted && !asked && agentsCurrent && !dismissed
+
+    /**
+     * Whether this Android version asks the person before a notification shows (POST_NOTIFICATIONS, API 33). Below
+     * that, an app's notifications are on from install, and there is no box to show.
+     */
+    fun asksAtRunTime(sdkInt: Int): Boolean = sdkInt >= 33
+
+    /** Whether notices may show, as far as the permission goes: always below API 33, else only once allowed. */
+    fun granted(sdkInt: Int, permissionGranted: Boolean): Boolean = !asksAtRunTime(sdkInt) || permissionGranted
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)
