@@ -177,7 +177,7 @@ test('kosmos#9950: the real `kosmos keep-copy ... --hook` prints the notice for 
       resolve({ code: err ? err.code : 0, stdout });
     }));
   const a = await cli(amy);
-  assert.deepEqual(a, { code: 0, stdout: '' }, 'the first writer was told something');
+  assert.deepEqual(a, { code: 0, stdout: '' }, 'the first writer must be told nothing');
   await new Promise((done) => setTimeout(done, 50));
   fs.writeFileSync(file, 'amy');
   const b = await cli(bob);
@@ -209,7 +209,8 @@ test('kosmos#9976: the real Windows report hook (engine/kosmos-report-hook.js) p
     child.stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: file, content: 'x' }, cwd: folder, session_id: 's-win' }));
   });
   const a = await hookRun(amy);
-  assert.deepEqual(a, { code: 0, out: '' }, 'the first writer was told something');
+  assert.deepEqual(a, { code: 0, out: '' }, 'the first writer must be told nothing');
+  // The board records the first writer just after answering it (noteWrite); a spawned hook takes far longer than this.
   await new Promise((done) => setTimeout(done, 50));
   fs.writeFileSync(file, 'amy');
   const b = await hookRun(bob);
