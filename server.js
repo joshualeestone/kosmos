@@ -1980,8 +1980,8 @@ function connectionsHeld() {
 
 const autoupdate = require('./engine/autoupdate');
 /* kosmos#10026: the saved switch, plus heldHere (a sentence) on a board that does not update its install, where the
-   switch has no effect. One fact from the board, for every surface to read (the page reads it; the iPhone screen does
-   not yet, #10026). A failed owner read says
+   switch has no effect. One fact from the board, for every surface to read (the page and the iPhone
+   Updates screen both show it in place of the switch's hint). A failed owner read says
    nothing rather than failing the setting's own answer. */
 function autoupdateAnswer() {
   const r = autoupdate.read();

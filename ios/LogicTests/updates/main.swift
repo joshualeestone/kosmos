@@ -105,6 +105,9 @@ check(U.autoHeld(status: 200, data: json(#"{"ok":false,"on":false,"heldHere":"Th
 check(U.autoHeld(status: 500, data: json(#"{"heldHere":"x"}"#)) == .unknown && U.autoHeld(status: 0, data: nil) == .unknown && U.autoHeld(status: 200, data: json("[]")) == .unknown, "no readable answer says nothing about it")
 check(U.heldAfter(.said(heldSaid), had: nil) == heldSaid && U.heldAfter(.none, had: heldSaid) == nil, "an answer sets it, and an answer without it takes it away")
 check(U.heldAfter(.unknown, had: heldSaid) == heldSaid && U.heldAfter(.unknown, had: nil) == nil, "a failed read leaves the caption as it was (never the false hint back)")
+check(page.contains("const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';")
+      && page.contains("if (!unread && autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }"),
+      "the page's rule is the one these checks copy: a sentence only from a read answer, and an unread one changes nothing")
 check(U.autoCaption(bare, held: heldSaid) == heldSaid && U.autoCaption(bare, held: nil) == W.autoHint && U.autoCaption(st(#"{"cloudMachine":true}"#), held: nil) == W.autoHintCloud, "the caption: the board's sentence in place of the hint, else the hint")
 
 section("installing")

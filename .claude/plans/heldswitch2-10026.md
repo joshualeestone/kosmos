@@ -18,6 +18,16 @@ themselves". The iPhone screen still shows the false caption. This slice is that
   failed read on such a board must never put the false hint back.
 - A setting the board could not read (`ok: false`) is still a readable answer, so its sentence counts, as on the page.
 
+One corner where the phone is the stricter of the two: a save the board answers 200 with a body that is not JSON. The
+page paints that as an empty answer and takes the sentence away; the phone keeps the sentence (it could not read the
+answer). Kept: the board never answers so today, and of the two mistakes, the false hint back is the worse one.
+
+## Review round 1 (opus)
+- WARNING fixed: server.js's comment still said the iPhone screen does not read heldHere.
+- NIT fixed: a check pins the page's two heldHere lines, so the page cannot change its rule with this suite green.
+- NIT noted above: the 200-not-JSON save corner.
+- NIT kept: the sample board has no held answer (the weakest premise below).
+
 ## Rejected
 - A new case in `Updates.Auto`. The hold is not a state of the switch: on, off and "unread" each exist with and
   without it, so it would double the cases and every place that matches on them.
