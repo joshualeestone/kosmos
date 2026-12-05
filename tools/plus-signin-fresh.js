@@ -158,6 +158,18 @@ async function boardFor(a, ptr) {
   return { b, identity, kind };
 }
 
+/* kosmos#9993: the name a seed with no Kosmos+ address registers under. It used to be kseed-<sha8>, one name per BUILD
+   that every such seed shared. The gate retires that computer at once, and the coordinator holds a retired name a day
+   against any OTHER account (RETIRED_NAME_GRACE_SECS) while giving it back at once to its own. So a second seed's
+   run of the same build within a day was refused "409: that name is taken" (measured 12-04: two seeds two hours
+   apart). Six hex characters of the seed's own hash make the name per build and per seed: two seeds never
+   meet, and one seed rerunning a build takes its own retired name back. Lowercase hex and a hyphen, 21 characters,
+   inside the coordinator's 3 to 32 name rule. Case and spaces in the seed do not change it. */
+function throwawayName(sha256, seed) {
+  const who = crypto.createHash('sha256').update(String(seed).trim().toLowerCase()).digest('hex').slice(0, 6);
+  return 'kseed-' + String(sha256).slice(0, 8) + '-' + who;
+}
+
 function progressPath(sha) { return record.recordPath(sha).replace(/\.json$/, '.progress.json'); }
 
 async function start(a) {
@@ -245,9 +257,9 @@ async function finish(a) {
     }
     steps.push({ id: 'second', result: 'pass' });
     // The seed's own address when it has one (the coordinator refuses any other name for an
-    // account that owns one), else a throwaway name for this build.
+    // account that owns one), else a throwaway name for this build AND this seed (throwawayName).
     const owned = [answer, v.json].map((j) => j && j.account_address).find((x) => typeof x === 'string' && x);
-    const name = owned ? owned.split('.')[0] : 'kseed-' + ptr.sha256.slice(0, 8);
+    const name = owned ? owned.split('.')[0] : throwawayName(ptr.sha256, seed);
     registerTried = true;
     const reg = await b.post('/api/remote/signin-register', { name }, REGISTER_MS);
     if (reg.status !== 200) {
@@ -314,7 +326,7 @@ function finishRecord(ptr, identity, seed, placement, steps, kind) {
   return rec.result === 'pass' ? 0 : 1;
 }
 
-module.exports = { totp, CLEANUP_FLOOR_MS };
+module.exports = { totp, CLEANUP_FLOOR_MS, throwawayName };
 
 if (require.main === module) {
   const a = args(process.argv.slice(2));
