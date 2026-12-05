@@ -219,11 +219,11 @@ test('#5167 review 13: response refusals name their cause', () => {
 
 test('#5167 review 14: the board downloads are saved from is set only where the board is chosen, cleared on connect', () => {
   const sets = SRC.match(/\n[^\n]*\bbadgeOrigin = [^\n]*/g) || [];
-  // kosmos#10049: +2, both inside the local-load selftest (its board, then no board), counted there so they cannot hide a third.
+  // kosmos#10049: +3, all inside the local-load selftest (its board, no board, its board again), counted there so they cannot hide a third.
   const ll = SRC.slice(SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-localload-selftest")'),
     SRC.indexOf('if CommandLine.arguments.contains("--kosmos-app-download-selftest")'));
-  assert.equal((ll.match(/\n[^\n]*\bbadgeOrigin = [^\n]*/g) || []).length, 2, 'the local-load selftest sets its board a different number of times');
-  assert.equal(sets.length, 6, 'badgeOrigin (the board downloads are saved from) is now set somewhere else: ' + sets.join(' | '));
+  assert.equal((ll.match(/\n[^\n]*\bbadgeOrigin = [^\n]*/g) || []).length, 3, 'the local-load selftest sets its board a different number of times');
+  assert.equal(sets.length, 7, 'badgeOrigin (the board downloads are saved from) is now set somewhere else: ' + sets.join(' | '));
   assert.match(SRC, /badgeOrigin = \("127\.0\.0\.1", resolved\.port\)/);
   assert.match(SRC, /d\.badgeOrigin = \("127\.0\.0\.1", Int\(p\)\)/);
   assert.match(SRC, /\/\/\/ #5167: PURE, for --kosmos-app-mode-selftest\. Whether the page on screen is a board[^\n]*\n(\/\/\/[^\n]*\n)*func isBoardPage\(/,

@@ -552,14 +552,17 @@ func isOtherLocalLoad(_ url: URL?, board: (host: String, port: Int)?) -> Bool {
 /// kosmos#10049: PURE, for --kosmos-app-mode-selftest. The content rules for the board window: every load to this
 /// computer is refused, and then the board's own address is let through, only while the board itself is the page in
 /// the window (so another computer's board shown here gets no way to this computer's). One rule per spelling: the
-/// rule compiler takes no alternation. `board` is let through only when it is a plain loopback address, which is
-/// what the app loads; anything else leaves every local load refused.
+/// rule compiler takes no alternation. Each allows a `user@` part in front of the host, which the web view keeps in
+/// the address it matches. `board` is let through only when it is a plain loopback address over http, which is
+/// what the app loads; anything else (a board named as localhost, a ws:// address of the board's port) is refused.
+/// These are rules on the TEXT of an address: some other name that resolves to this computer is not refused. The
+/// board's cookie is kept for 127.0.0.1 alone, so a load by such a name does not carry it (as on Windows, #8909).
 func localLoadRules(board: (host: String, port: Int)?) -> String {
     var rules = [
-        #"{"trigger":{"url-filter":"^[a-z]+://127\\.[0-9.]+[:/]"},"action":{"type":"block"}}"#,
-        #"{"trigger":{"url-filter":"^[a-z]+://0\\.0\\.0\\.0[:/]"},"action":{"type":"block"}}"#,
-        #"{"trigger":{"url-filter":"^[a-z]+://([^/:]*\\.)?localhost\\.?[:/]"},"action":{"type":"block"}}"#,
-        #"{"trigger":{"url-filter":"^[a-z]+://\\[[0-9a-f:.]*\\][:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://([^/?#]*@)?127\\.[0-9.]+[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://([^/?#]*@)?0\\.0\\.0\\.0[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://([^/?#]*@)?([^/:@]*\\.)?localhost\\.?[:/]"},"action":{"type":"block"}}"#,
+        #"{"trigger":{"url-filter":"^[a-z]+://([^/?#]*@)?\\[[0-9a-f:.]*\\][:/]"},"action":{"type":"block"}}"#,
     ]
     if let board = board, board.host == "127.0.0.1", (1...65535).contains(board.port) {
         let own = #"^http://127\\.0\\.0\\.1:"# + String(board.port) + "/"
@@ -2846,23 +2849,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// address can never replace a newer one's.
     private var localLoadRuleList: WKContentRuleList?
     private var localLoadRulesAsked = 0
+    private var localLoadRulesText: String?
     /// Only --kosmos-app-download-selftest sets this: its stand-in for "a page that is not the board" and for "another
     /// site" is localhost on the board's own port, which kosmos#10049 refuses to load at all. That selftest measures
     /// downloads, so it runs with local loads allowed; --kosmos-app-localload-selftest measures the refusal.
     static var localLoadsAllowedForSelftest = false
+    /// Only the local-load selftest sets this, for the arms that must show the RULES refuse a frame with the
+    /// delegate's own check out of the way.
+    static var frameCheckOffForSelftest = false
+    /// Only the local-load selftest sets this: where a new window would open in the person's browser, it is told
+    /// instead, so the selftest opens nothing on this computer.
+    static var browserOpenForSelftest: ((URL) -> Void)?
     /// Only the local-load selftest reads this: how many times the rules were put on the window.
     fileprivate var localLoadRulesApplied = 0
 
     /// kosmos#10049: puts localLoadRules for the board as it is NOW on the window, in place of the last ones. Rules
-    /// added to a page already showing apply to what it loads next (measured), so nothing waits for the compile. If the
+    /// added to a page already showing apply to what it loads next (measured), so nothing waits for the compile; for
+    /// that moment (about a quarter of a second) the window has no rules. If the
     /// rules do not compile, the last ones are taken off and the window works as before this card, with a log line:
     /// rules for an old address would refuse the new board its own page.
     fileprivate func applyLocalLoadRules() {
         guard let webView = webView, !AppDelegate.localLoadsAllowedForSelftest else { return }
+        let board = badgeOrigin
+        let text = localLoadRules(board: board)
+        if text == localLoadRulesText { return }   // the same board again (a reload): the rules on the window are right
+        localLoadRulesText = text
         localLoadRulesAsked += 1
         let asked = localLoadRulesAsked
-        let board = badgeOrigin
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kosmos-local-loads", encodedContentRuleList: localLoadRules(board: board)) { [weak self, weak webView] list, error in
+        // The rules for the LAST board come off at once, not when the new ones have compiled: they refuse the new
+        // board its own page, and a board load can follow this call directly (measured: refused 5 times of 5).
+        if let old = localLoadRuleList { webView.configuration.userContentController.remove(old); localLoadRuleList = nil }
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kosmos-local-loads", encodedContentRuleList: text) { [weak self, weak webView] list, error in
             guard let self, let webView, asked == self.localLoadRulesAsked else { return }
             let controller = webView.configuration.userContentController
             if let old = self.localLoadRuleList { controller.remove(old) }
@@ -4456,7 +4473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         // kosmos#10049: a frame inside the page is not taken to another port on this computer (the rules on the window
         // refuse it too; this says so in the log, and holds if the rules could not be compiled).
-        if !AppDelegate.localLoadsAllowedForSelftest, let frame = navigationAction.targetFrame, !frame.isMainFrame,
+        if !AppDelegate.localLoadsAllowedForSelftest, !AppDelegate.frameCheckOffForSelftest, let frame = navigationAction.targetFrame, !frame.isMainFrame,
            isOtherLocalLoad(navigationAction.request.url, board: badgeOrigin) {
             logLine("#10049: refused a frame's load to another port on this computer")
             decisionHandler(.cancel)
@@ -5762,6 +5779,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             webView.load(URLRequest(url: url))
             return nil
         }
+        // kosmos#10049: only a link the person clicks takes their browser to another port on this computer. A page
+        // can ask for a new window with no click (a form it submits itself); that is refused, and quietly: nobody
+        // pressed anything, so there is nobody to tell.
+        if !AppDelegate.localLoadsAllowedForSelftest, navigationAction.navigationType != .linkActivated,
+           isOtherLocalLoad(url, board: badgeOrigin) {
+            logLine("#10049: refused a new window nobody clicked for, to another port on this computer")
+            return nil
+        }
+        if let opened = AppDelegate.browserOpenForSelftest { opened(url); return nil }
         NSWorkspace.shared.open(url)
         return nil
     }
@@ -7814,7 +7840,8 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         let b = "http://127.0.0.1:\(ports["board"] ?? 0)", o = "127.0.0.1:\(ports["other"] ?? 0)", n = "localhost:\(ports["other"] ?? 0)"
         return "<!doctype html><meta charset=utf-8><iframe name=sink></iframe><script>"
             + "function go(t){"
-            + "new Image().src='http://\(o)/img-'+t; new Image().src='http://\(n)/name-'+t;"
+            + "new Image().src='http://\(o)/img-'+t; new Image().src='http://\(n)/name-'+t; new Image().src='http://x:y@\(o)/user-'+t;"
+            + "var b=document.createElement('form'); b.method='post'; b.action='http://\(o)/blank-'+t; b.target='_blank'; document.body.appendChild(b); b.submit();"
             + "var f=document.createElement('iframe'); f.src='http://\(o)/frame-'+t; document.body.appendChild(f);"
             + "var m=document.createElement('form'); m.method='post'; m.action='http://\(o)/form-'+t; m.target='sink'; document.body.appendChild(m); m.submit();"
             + "var s=document.createElement('script'); s.src='http://\(o)/script-'+t; document.body.appendChild(s);"
@@ -7855,7 +7882,9 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
     win.orderFrontRegardless()
     var ran = 0, bad = 0
     func row(_ ok: Bool, _ why: String) { ran += 1; if !ok { bad += 1 }; print((ok ? "PASS  " : "FAIL  ") + why) }
-    let toOther = ["img", "name", "frame", "form", "script", "fetch", "ws"]
+    let toOther = ["img", "name", "user", "frame", "form", "script", "fetch", "ws"]
+    var browser: [String] = []   // new windows that would have opened in the person's browser
+    AppDelegate.browserOpenForSelftest = { browser.append($0.path) }
     func arrived(_ kind: String, _ tag: String) -> Bool { hits["other"]?.contains("/\(kind)-\(tag)") ?? false }
     func own(_ tag: String) -> Bool { (hits["board"]?.contains("/own-\(tag)") ?? false) && (hits["board"]?.contains("/ownfetch-\(tag)") ?? false) }
     func wait(_ what: String, tries: Int = 150, until ready: @escaping () -> Bool, then: @escaping () -> Void) {
@@ -7882,7 +7911,7 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
         }
     }
     func finish() {
-        let expected = 30   // 8 control, 4 for the delegate alone, 8 late, 8 fresh, 2 with no board
+        let expected = 38   // 10 control, 5 for the delegate alone, 10 late, 9 fresh, 2 with no board, 2 board after none
         if ran != expected { print("\nlocalload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
         if bad > 0 { print("\nlocalload-check: \(bad) row(s) wrong"); exit(1) }
         print("\nlocalload-check: all good (\(ran) rows)"); exit(0)
@@ -7896,19 +7925,27 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
             fire("control", settled: { toOther.allSatisfy { arrived($0, "control") } && own("control") }) {
                 for kind in toOther { row(arrived(kind, "control"), "CONTROL, local loads allowed: \(kind) to another port arrives") }
                 row(own("control"), "CONTROL: the board's own image and fetch arrive")
+                row(browser.contains("/blank-control"), "CONTROL: a form the page sends to a new window reaches the browser hand-off")
                 // 2. The delegate's own check, with no rules on the window yet: a frame is not taken to another port.
                 AppDelegate.localLoadsAllowedForSelftest = false
+                browser = []
                 row(d.localLoadRulesApplied == 0, "no rules are on the window yet (so the next rows are the delegate's check alone)")
                 fire("delegate", settled: { arrived("img", "delegate") && own("delegate") }) {
                     row(!arrived("frame", "delegate"), "delegate alone: a frame's load to another port does not arrive")
                     row(!arrived("form", "delegate"), "delegate alone: a form posted into a frame does not arrive")
                     row(arrived("img", "delegate"), "CONTROL: an image still arrives there, so it is the rules that stop the rest below")
                     // 3. The rules, put on a page that is already showing.
+                    row(!browser.contains("/blank-delegate"), "a new window nobody clicked for, to another port, is not handed to the browser")
+                    browser = []
+                    // 3. The rules ALONE (the delegate's frame check is off for this arm), put on a page already showing.
+                    AppDelegate.frameCheckOffForSelftest = true
                     d.applyLocalLoadRules()
                     wait("the rules being put on the window", until: { d.localLoadRulesApplied == 1 }) {
                         fire("late", settled: { own("late") }) {
-                            for kind in toOther { row(!arrived(kind, "late"), "rules put on a showing page: \(kind) to another port does not arrive") }
+                            AppDelegate.frameCheckOffForSelftest = false
+                            for kind in toOther { row(!arrived(kind, "late"), "the rules alone, put on a showing page: \(kind) to another port does not arrive") }
                             row(own("late"), "rules put on a showing page: the board's own image and fetch arrive")
+                            row(browser.isEmpty && !arrived("blank", "late"), "rules put on a showing page: no new window was handed to the browser")
                             // 4. A page loaded with the rules already there.
                             load {
                                 fire("fresh", settled: { own("fresh") }) {
@@ -7923,7 +7960,17 @@ if CommandLine.arguments.contains("--kosmos-app-localload-selftest") {
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                                 row(!(hits["board"]?.contains("/own-none") ?? false), "with no board of its own, a load to the old board's port does not arrive")
                                                 row(!arrived("img", "none"), "with no board of its own, a load to another port does not arrive")
-                                                finish()
+                                                // 6. A board again, loaded in the same breath: the rules for no board must not refuse it its own page.
+                                                d.badgeOrigin = board
+                                                load {
+                                                    row(true, "a board set after none loads its own page straight away")
+                                                    wait("the rules for the board being put on the window again", until: { d.localLoadRulesApplied == 3 }) {
+                                                        fire("again", settled: { own("again") }) {
+                                                            row(!arrived("img", "again") && !arrived("user", "again"), "and its rules are back: a load to another port does not arrive")
+                                                            finish()
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
