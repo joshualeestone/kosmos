@@ -11,7 +11,7 @@ const { traced, shapeOf, FLAG_CHECK_MS } = require('./win32streamtrace');
 function fakePublisher(calls) {
   let seq = 0;
   return {
-    started(pid, sid) { calls.push(['started', pid, sid]); },
+    started(pid, sid) { calls.push(['started', pid, sid]); return LOST; },
     event(e) { calls.push(['event', e]); },
     wrote() { calls.push(['wrote']); seq += 1; return seq; },
     wroteUntracked() { calls.push(['wroteUntracked']); },
@@ -26,6 +26,7 @@ function setup() {
   const clock = { now: () => t, step: (ms) => { t += ms; } };
   return { dir, clock, file: path.join(dir, 'homer.jsonl'), flag: path.join(dir, 'homer.on') };
 }
+const LOST = { lost: ['k1'] };
 const SECRET = 'the words a person wrote, never to be kept';
 const assistant = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: SECRET }, { type: 'text', text: SECRET }] }, session_id: 'abc' };
 
@@ -33,7 +34,7 @@ test('off without its flag: nothing written, every call and return unchanged', (
   const s = setup();
   const calls = [];
   const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
-  p.started(11, 'sid');
+  assert.strictEqual(p.started(11, 'sid'), LOST);
   p.event(assistant);
   assert.strictEqual(p.wrote(), 1);
   p.wroteUntracked();
@@ -47,7 +48,7 @@ test('on: each call recorded in order with its time, shapes only, and never a wo
   fs.writeFileSync(s.flag, '');
   const calls = [];
   const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
-  p.started(4242, 'sid-secret');
+  assert.strictEqual(p.started(4242, 'sid-secret'), LOST, 'started hands back what the publisher returned');
   s.clock.step(5);
   assert.strictEqual(p.wrote(), 1);
   p.wroteUntracked();
@@ -114,4 +115,27 @@ test('stops at its cap with one last line, and starts over when turned off and o
   fs.rmSync(s.file); fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); p.wrote();
   assert.ok(before > 1);
   assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+});
+
+test('a full file deleted while the flag stays on starts over at the next check', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 200 });
+  for (let i = 0; i < 20; i += 1) p.wrote();
+  assert.match(fs.readFileSync(s.file, 'utf8'), /trace-full/);
+  fs.rmSync(s.file);
+  p.wrote();   // inside the check window: still full
+  assert.strictEqual(fs.existsSync(s.file), false);
+  s.clock.step(FLAG_CHECK_MS);
+  p.wrote();
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+});
+
+test('flag off: an event is never shaped (no cost but the clock)', () => {
+  const s = setup();
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  let touched = 0;
+  const e = { type: 'assistant', get message() { touched += 1; return { content: [] }; } };
+  p.event(e);
+  assert.strictEqual(touched, 0);
 });
