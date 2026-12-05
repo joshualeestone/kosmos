@@ -70,7 +70,7 @@ for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b)
     const ended = win32stop.end('pigeonpete');
     assert.equal(ended.ok, false);
     assert.equal(ended.ownPid, true);
-    assert.match(ended.because, /^Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, close and reopen Kosmos$/);
+    assert.match(ended.because, /^Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in$/);
     const session = win32stop.endSession(SID, { waitMs: 0 });
     assert.equal(session.ownPid, true);
     const steps = win32stop.endSteps('pigeonpete');

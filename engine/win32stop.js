@@ -264,13 +264,16 @@ function finishKill(r, pid, sessionId) {
   // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    /* kosmos#7451: flags so remove.js can say it plainly (taskkill's text stays in the board log). `windowsRefused`
-       only when Windows gave a reason other than "no running instance" (access denied, say) on the line naming OUR
-       pid (with /T a child's refusal is not ours, as in reasonOf, #9373); a timeout or an answer with no reason is
-       `taskkillUnclear`: we do not know whether it closed. */
-    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i')
-      .test(String((r && r.out) || ''));
-    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, taskkillUnclear: !refused };
+    /* kosmos#7451: flags so remove.js can say it plainly (taskkill's text stays in the board log).
+       - `windowsRefused`: Windows gave a reason (access denied, say) on the line naming OUR pid.
+       - `childRefused`: it gave one only for something in our tree (with /T; as reasonOf reads it, #9373).
+       - `taskkillUnclear`: neither (a timeout, or no reason): we do not know whether it closed.
+       A "no running instance" reason never gets here: taskkillSaid reads it as gone first, so no lookahead for it. */
+    const out = String((r && r.out) || '');
+    const refused = new RegExp('(with PID |process ")' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: ', 'i').test(out);
+    const childRefused = !refused && /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out);
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, childRefused,
+      taskkillUnclear: !refused && !childRefused };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
@@ -332,7 +335,7 @@ function isOwn(pid) {
   return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person: a removal or restart that met it says it in its answer (remove.js sessionOps, kosmos#7451). */
-const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, close and reopen Kosmos';
+const OWN_PID_BECAUSE = 'Kosmos found the wrong program listed for it and did not close anything; if this keeps happening, restart Kosmos by opening it from the Start menu, or by signing out of Windows and signing back in';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
