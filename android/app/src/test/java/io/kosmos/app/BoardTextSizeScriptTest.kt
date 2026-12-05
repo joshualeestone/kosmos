@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
 class BoardTextSizeScriptTest {
     private val origin = "https://login.kosmosplus.com"
     private val web = WebView(ApplicationProvider.getApplicationContext())
-    private val script = BoardTextSizeScript(web, origin)
+    private val script = BoardTextSizeScript(web, origin, documentStart = { false })
 
     @Test fun eachPageStartGetsItsOriginsZoom() {
         script.started("https://login.kosmosplus.com/?tab=settings", 1.375)
@@ -55,6 +55,8 @@ class BoardTextSizeScriptTest {
             shadowOf(web).lastEvaluatedJavascript?.contains(".remove()") == true)
         script.probeAnswered("true", script.currentLoad)
         assertEquals("a rem page is set back to 100, not left at an earlier answer's zoom", 100, web.settings.textZoom)
+        assertEquals("and its style is put back on", true,
+            shadowOf(web).lastEvaluatedJavascript?.contains("calc(100% * 1.25)") == true)
     }
 
     @Test fun anAnswerForAnEarlierLoadIsDropped() {
