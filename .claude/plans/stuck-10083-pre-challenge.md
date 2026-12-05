@@ -18,7 +18,7 @@ pinned by a test that round 7's measure turns red. The full record of every find
 from the plan.
 
 
-### Round 1 (Sonnet, blind): no BLOCKER; seven WARNINGs, five NITs, test gaps
+#### Iteration 1: Round 1 (Sonnet, blind): no BLOCKER; seven WARNINGs, five NITs, test gaps
 - W1 (accepted): the trace write sat before the report's flush and log line. Now the window is taken at the report and
   written after onUnstarted.
 - W2 (accepted): a failed rename left the temp file and a stale trace. Now the old trace is removed and the rename tried
@@ -38,7 +38,7 @@ from the plan.
 - Test gaps (accepted): the window filter, `cut` absent when the window is whole, and coalescing each have a test; each
   mutant (no filter, cut = traceCut, no coalescing) turns one red.
 
-### Round 2 (Opus, blind, whole branch): one BLOCKER, six WARNINGs, five NITs
+#### Iteration 2: Round 2 (Opus, blind, whole branch): one BLOCKER, six WARNINGs, five NITs
 - B1 (accepted, measured): the hand-rolled write broke engine/rawwrites-8718 (0 -> 1 writeFileSync) and skipped the
   #5434 flush. Now store.saveFlushed, as writeState; rawwrites and state21 fsync pass.
 - W1 (accepted, measured): the deadline entry read busy. It is now noted after setState(IDLE); a test asserts idle.
@@ -55,7 +55,7 @@ from the plan.
 - N1, N2, N3, N4 (accepted): note wrapped; the key comment corrected; an oversized file reads `tooLarge`; a report
   carried from an earlier process is `cut`. N5: no change.
 
-### Round 3 (Sonnet, blind, whole branch): no BLOCKER; three WARNINGs, four NITs
+#### Iteration 3: Round 3 (Sonnet, blind, whole branch): no BLOCKER; three WARNINGs, four NITs
 - W1 (accepted, measured by the reviewer): a subagent's alternating calls do not fold, and 500 of them pushed the
   reported write out of the ring. Eviction now takes the oldest entry that is not a write; a test floods 500
   alternating subagent events and the write stays (a mutant evicting the head turns it red).
@@ -68,7 +68,7 @@ from the plan.
 - NIT 1 (accepted): a `made` that cannot be read is carried as old. NITs 2 to 4 (declined): `cut` over-reporting is the
   safe side; reportEnded before its causing event is the order the reader decides in; the omitted flags decide no start.
 
-### Round 4 (Opus, blind, whole branch): one BLOCKER, two WARNINGs, two NITs
+#### Iteration 4: Round 4 (Opus, blind, whole branch): one BLOCKER, two WARNINGs, two NITs
 - B1 (accepted, measured by the reviewer): round 3 kept every write, so a process that had taken 400 messages kept only
   writes and dropped each new event at once, with `cut` false. Now a write is kept only while its message waits
   (startedAt null in current.msgs); anything else goes oldest first, never the entry just pushed. A test runs 600
@@ -83,7 +83,7 @@ from the plan.
 - N1 (accepted): the Decision section now names the .stalltrace file and saveFlushed. N2: key is the publisher's count
   across processes; harmless, noted here.
 
-### Round 5 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, four NITs
+#### Iteration 5: Round 5 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, four NITs
 - W1 (accepted): an 18-agent fleet that all reported within 7 days could add about 5 MB to the diagnostics file. The
   traces in one file now share 1 MB; past it a trace is its line (`overBudget`). A test with six large traces; a
   mutant without the budget turns it red.
@@ -95,7 +95,7 @@ from the plan.
 - NIT 4: agreed with round 3 W2.
 - The reviewer agreed with round 4's eviction and cut rules and traced no gap.
 
-### Round 6 (Opus, blind, whole branch): no BLOCKER; one WARNING, two NITs
+#### Iteration 6: Round 6 (Opus, blind, whole branch): no BLOCKER; one WARNING, two NITs
 - W (accepted): TRACE_MAX was sized for five idle minutes, but Homer's window held a whole turn (about ten minutes, tool
   steps of about three entries that never fold). Now 1200 entries, and traceFor reads up to 1.5 MB. The flood tests
   are sized from TRACE_MAX.
@@ -105,7 +105,7 @@ from the plan.
   and a test pins it.
 - The reviewer judged the branch fit to merge and to explain the next false "Messages stuck".
 
-### Round 7 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, two NITs
+#### Iteration 7: Round 7 (Sonnet, blind, whole branch): no BLOCKER; one WARNING, two NITs
 - W (accepted; the reviewer measured a busy 1200-entry trace at 834 KB indented): one full trace took about 80% of the
   1 MB budget, so a second fresh one became a line. The pool is now 4 MB, and a trace over what is left carries its
   newest entries that fit, marked `cut` with `trimmed` (the count left out); under 64 KB left, it is its line. With
@@ -114,7 +114,7 @@ from the plan.
 - NIT 1 (accepted): traceFor marks a trace it trimmed as `cut`.
 - NIT 2 (accepted): the budget counts bytes (Buffer.byteLength), not characters.
 
-### Round 8 (Opus, blind, whole branch, last round): no BLOCKER; one WARNING, one NIT; converged once fixed
+#### Iteration 8: Round 8 (Opus, blind, whole branch, last round): no BLOCKER; one WARNING, one NIT; converged once fixed
 - W (accepted, measured by the reviewer): the tail measured each entry at the top level, about 100 bytes short per
   real entry inside the array, so a tail came out 20% over what was left. Each entry is now measured as it sits in the
   array, and the finished tail is measured whole and trimmed from its oldest end until it fits. The budget's comment
@@ -123,3 +123,9 @@ from the plan.
   the budget; round 7's measure turns it red.
 - NIT (accepted): once the budget is spent, a trace is its line without being measured.
 - The reviewer: "Once the WARNING is fixed, I would call the branch converged." Eight rounds, the rule's limit.
+
+### Final Ledger
+- [BLOCKER] 2 raised (rounds 2 and 4), both accepted and fixed, each pinned by a test its mutant turns red.
+- [WARNING] 22 raised across 8 iterations: accepted and fixed, or declined with the reason stated above.
+- [NIT] all recorded above, accepted or declined with reasons.
+- Iteration 8 ended with no BLOCKER; its one WARNING was fixed and pinned. Converged.
