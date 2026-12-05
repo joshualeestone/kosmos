@@ -36,7 +36,7 @@ final class RoomListUITests: XCTestCase {
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         Thread.sleep(forTimeInterval: 1.5)
-        let post = app.buttons.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        let post = app.buttons["composer-send"]
         for i in 1...5 {
             // Distinct words per post: "Room post 1 here" never matches inside "Room post 10 here".
             let words = "Room post \(i) here"
@@ -72,7 +72,7 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         let words = "From higher up here"
         box.typeText(words)
-        let post = app.buttons.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        let post = app.buttons["composer-send"]
         XCTAssertTrue(post.waitForExistence(timeout: 5), "no Post button")
         post.tap()
         let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
@@ -87,12 +87,14 @@ final class RoomListUITests: XCTestCase {
     private static func open(_ test: XCTestCase) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
-                                 "KOSMOS_SAMPLE_ROOM_LONG": "150", "KOSMOS_SAMPLE_ROOMLIST": "1"]
+                                 "KOSMOS_SAMPLE_ROOM_LONG": "150", "KOSMOS_SAMPLE_ROOMLIST": "1",
+                                 "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
         UIKitListArm.set(app)
         app.launch()
         let list = app.collectionViews["room-list-uikit"]
         XCTAssertTrue(list.waitForExistence(timeout: 30), "the room was not drawn by the UIKit list")
-        let box = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
+        // By its label: the placeholder goes once the box holds words (ComposerSendUITests).
+        let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no message box")
         return (app, list, box)
     }

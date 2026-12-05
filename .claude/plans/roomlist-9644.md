@@ -35,11 +35,7 @@ after build 79's own checks.
 | Blank: roomBlankLook rebuild + BlankListRing | reports and never repairs (build 79's diagCheckUIKit) | a room report, sent as #9634's chat report is (a later slice) |
 | Above the list, not in it: needs line, held notice, working line, composer | not the list's | none |
 
-<<<<<<< HEAD
 ## Plan as first proposed (superseded by "Order, as agreed with Angel" below)
-=======
-## Plan (proposed; Angel to confirm the ChatList parts)
->>>>>>> e82e00824d (roomlist-9644 -- plan: project rooms on the new message list (kosmos#9644))
 - Slice 0 (now, no app change): this plan and the count above.
 - Slice 1: a room blank becomes visible: the room's rebuild and ring send a report the way a chat's does (#9634's road,
   `list: "room"`), so a field blank in a room is counted before and after the move. Small, and it settles the weakest premise
@@ -50,7 +46,6 @@ after build 79's own checks.
 - Slice 4: the archive on ChatList; then the switch defaults on once the room's UI tests pass on both lists and one person has
   tried it on a phone.
 
-<<<<<<< HEAD
 ## Angel's answers (m8208, 15:21, read on ChatList at origin/main, not run)
 1. **Go to a post, centred:** a small input beside `newest`, working WITH the place-keeping. Shape it like `newest`: an
    (id, counter) the room bumps, with atEnd false and a toNewestAt-style window, so slice 11 does not read the jump as the
@@ -97,9 +92,6 @@ merge and is then rebased onto main; until then this branch's diff includes #964
 Prepared: KOSMOS_SAMPLE_ROOM_LONG=200 (exists, #7645) plus KOSMOS_SAMPLE_ROOM_TALL=1 (new, Debug only: posts n-11 and n-3
 about 30 lines each). The measuring recipe is #8221 batch 1's, on the never-merged experiment branch uikitlist-8221 at
 ae2d2be9fb: a fresh simulator per run, rows on screen sampled every 0.2 s from 5 s to 38 s; reuse it for the room.
-=======
-## Simulator (after 18:00, after 79's checks)
->>>>>>> e82e00824d (roomlist-9644 -- plan: project rooms on the new message list (kosmos#9644))
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
 counted the chat (15 of 15 box-flip runs). Both lists once slice 3 exists. A count of zero on the old list makes this card the
 plan only, as it says.
@@ -136,3 +128,21 @@ KOSMOS_SAMPLE_ROOMLIST=1 for posts arriving late, once it reproduces on the old 
 row exactly as it does in chats (the same ids pattern, "pending:" prefixed). TenSendsUITests measured it for chats only.
 **Known gaps for slice 2:** search and the archive on the old list; leaving the archive returns to the newest, not the boundary
 row; no `dropped` signal from the room store (a reader in earlier pages that vanish falls to the top of what is left).
+
+### Review ledger, slice 1
+- R1 BLOCKER fixed: after a cold open the list's one "at the end" came before the posts, so settledAtBottom never set and the top never asked for earlier pages. Now settled on the first read, on reopen, and a settle with the top showing asks.
+- R1 WARNING fixed: the archive's and search's entry/exit handlers lived inside the old list, which is built with the change already made; they now sit on the choice (roomList).
+- R1 WARNING fixed: the top no longer retries over the "could not load earlier messages" line; that is the person's button.
+- R1 CONVENTION fixed: the far-up check also asserts posts are still drawn, so a blank cannot pass it.
+- R1 WARNING deferred (slice 2): no room blank report on the new list (the chat's diagCheckUIKit has no room twin yet). The board's open count (roomDrawn, openCount) still runs. Rejected for slice 1: porting the lazy list's roomBlankLook, whose rebuild is the blank Josh sees.
+- R1 WARNING deferred: VoiceOver focus after a reply jump in a hosted cell is unproven (ChatView never set it there). At worst no focus move; the jump and flash work regardless.
+- R1 CONVENTION accepted: the older room checks keep checking the old list (sample runs default to it), the list behind the Settings switch.
+- R2 BLOCKER fixed: two checks looked for a Post button by the text box's label; now `composer-send`.
+- R2 BLOCKER fixed: the sample room drops a post at once; KOSMOS_SAMPLE_ROOM_KEEPPOST=1 (Debug) keeps it on its way, so the checks see where it is drawn. The swap to the computer's row is not staged (Mona's KOSMOS_SAMPLE_ROOM_SLOW is the stage for late arrivals).
+- R2 WARNING fixed: the box is found by its label (the placeholder goes once it holds words).
+- R2 WARNING fixed: opening the magnifier alone no longer swaps to the old list; only a search that filters does.
+- R2 WARNING fixed: the earlier-pages failure line uses ChatList's "earlier-failed", drawn in place over a reader at the top.
+- R2 WARNING fixed: each swap between lists bumps the epoch and clears roomDrawn, so a stale look or cell never counts for the other list.
+- R2 NIT fixed: "room-failed" is after the newest for ChatList's focus code.
+- R2 C1 fixed: conflict markers from the plan cherry-pick removed (the newer text kept).
+- R2 C2 deferred: no check stages earlier pages or the reply jump on the room (the sample room has no older cursor). Slice 2 adds a paged sample; until then this logic is reviewed, not run.

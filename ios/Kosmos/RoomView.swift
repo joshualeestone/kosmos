@@ -1015,8 +1015,14 @@ struct RoomView: View {
     // kosmos#9644: which list draws the room: the UIKit list for the live room, the old one for search and the archive.
     // The handlers below sit on the choice, not inside either list: opening the archive or a search swaps the UIKit list for
     // the old one, which is built with the change already made, so the old list's own handlers for it never fire (review 1).
+    // The UIKit list draws the live room and a search box with nothing typed yet; a search that filters and the archive draw
+    // the old list (slice 2). Opening the magnifier alone keeps the reader's place (review 2).
+    private var uikitShowing: Bool { roomUIKit && archiveShown == nil && !searching }
+
     private var roomList: some View {
-        Group { if roomUIKit && archiveShown == nil && !searchMode { threadUIKit } else { thread } }
+        Group { if uikitShowing { threadUIKit } else { thread } }
+            // Each swap is a new list: a look or a drawn row from the list going away never counts for the one coming in (review 2).
+            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = [] }
             .onChange(of: archiveShown != nil) { shown in
                 guard roomUIKit else { return }
                 if shown {
@@ -1057,7 +1063,7 @@ struct RoomView: View {
         let sends = store.pending[project.id] ?? []
         let cursor = store.older[project.id]?.cursor
         let read = store.rows[project.id] != nil
-        let top: [String] = (cursor != nil && store.olderFailed.contains(project.id) ? ["older-failed"] : [])
+        let top: [String] = (cursor != nil && store.olderFailed.contains(project.id) ? ["earlier-failed"] : [])
             + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: false) ? ["archiveBoundary"] : [])
             + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
         let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
@@ -1074,7 +1080,7 @@ struct RoomView: View {
             }
             if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).padding(.horizontal, 12).padding(.vertical, 3)) }
             switch id {
-            case "older-failed":
+            case "earlier-failed":   // ChatList's own name: drawn in place over a reader at the top (review 2)
                 return AnyView(Button("We could not load earlier messages. Try again") { loadOlderUIKit() }
                     .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
             case "archiveBoundary": return AnyView(archiveBoundary.padding(.horizontal, 12))

@@ -748,7 +748,7 @@ struct ChatList: UIViewRepresentable {
         func endReached(_ sv: UIScrollView) -> Bool { sv.contentOffset.y >= maxY(sv) - (heldByFocus ? 0.5 : ChatList.endSlack) }
         deinit { if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) } }
         // The rows ChatView puts after the newest message (its working line and the spacer under it).
-        static let afterNewest: Set<String> = ["working", "end"]
+        static let afterNewest: Set<String> = ["working", "room-failed", "end"]   // kosmos#9644: a room's "cannot read" line too (review 2)
         func focusFollow(_ element: Any) {
             #if DEBUG
             // KOSMOS_SAMPLE_NOFOCUSFOLLOW=1: the list as before this slice, the control arm of A11yFocusUITests.
