@@ -1,5 +1,6 @@
 package io.kosmos.app
 
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import io.kosmos.app.shell.FileChooserLogic
 import io.kosmos.app.shell.FileChooserLogic.ANY
 import io.kosmos.app.shell.FileChooserLogic.Media
@@ -11,8 +12,8 @@ import org.junit.Test
 
 /**
  * kosmos#8046 slice 3 (attach): which picker a board `<input type=file>` opens. Plain JVM: FileChooserLogic has no
- * Android types. The first test runs the board's own file inputs (web/index.html: seven inputs, five accept shapes),
- * split on commas as Chromium's FileChooserParams.getAcceptTypes hands them over; the rest pin each rule with a neighbour that must land on the OTHER picker, so a rule that matched everything (or
+ * Android types. The first test runs the board's own file inputs (web/index.html: seven inputs, five accept
+ * shapes), split on commas as Chromium's FileChooserParams.getAcceptTypes hands them over; the rest pin each rule with a neighbour that must land on the OTHER picker, so a rule that matched everything (or
  * nothing) cannot pass.
  */
 class FileChooserLogicTest {
@@ -162,12 +163,12 @@ class FileChooserLogicTest {
         )
     }
 
-    private fun describe(t: androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VisualMediaType): String =
+    private fun describe(t: PickVisualMedia.VisualMediaType): String =
         when (t) {
-            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly -> "images"
-            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly -> "videos"
-            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo -> "both"
-            is androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.SingleMimeType -> "exact " + t.mimeType
+            PickVisualMedia.ImageOnly -> "images"
+            PickVisualMedia.VideoOnly -> "videos"
+            PickVisualMedia.ImageAndVideo -> "both"
+            is PickVisualMedia.SingleMimeType -> "exact " + t.mimeType
             else -> "other"
         }
 
@@ -179,8 +180,18 @@ class FileChooserLogicTest {
         assertFalse(FileChooserLogic.isMediaType("image/"))
         assertFalse(FileChooserLogic.isMediaType("/png"))
         assertFalse(FileChooserLogic.isMediaType("image/png/x"))
-        assertTrue("a wildcard type with an exact subtype only filters", FileChooserLogic.isMediaType("*/png"))
+        assertFalse("a wildcard type with an exact subtype is malformed (as a filter it would match nothing)",
+            FileChooserLogic.isMediaType("*/png"))
+        assertEquals(Picker.Documents(listOf(ANY), false), pick("*/png"))
         // A malformed token is treated like an extension: unfiltered, never a filter that matches nothing.
         assertEquals(Picker.Documents(listOf(ANY), false), pick("image/"))
+        assertEquals("one malformed token among good ones", Picker.Documents(listOf(ANY), false), pick("image/png", "image/"))
+    }
+
+    @Test fun nothingChosenIsNull() {
+        assertEquals(null, FileChooserLogic.chosen(emptyList<String>()))
+        assertEquals(null, FileChooserLogic.chosen<String>(null))
+        assertEquals(listOf("a"), FileChooserLogic.chosen(listOf("a")))
+        assertEquals(listOf("a", "b"), FileChooserLogic.chosen(listOf("a", "b")))
     }
 }

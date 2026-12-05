@@ -23,7 +23,8 @@ instructions import, the org chart.
   - one exact type narrows it (SingleMimeType); several exact image types open it for all images, because the photo
     picker takes one type or a whole kind, never a list;
   - anything else opens the document picker filtered to the accept's media types;
-  - any file extension in the accept, an empty accept, or a malformed token opens the document picker unfiltered.
+  - any file extension in the accept, an empty accept, or a malformed token (including a wildcard type over an exact
+    subtype, which as a filter would likely match nothing; iter 2) opens the document picker unfiltered.
     What a phone reports as the type of a `.md` or `.numbers` file varies, and a filter that hides the right file is a
     dead end, while a wrong file picked can be noticed and picked again. A desktop browser treats accept the same way,
     as a default filter the person can widen, so the board already meets files outside its list there.
@@ -39,6 +40,10 @@ instructions import, the org chart.
   whatever the failure, the WebView must not be left waiting. The wiring logs the reason first (iter 1).
 - Setting a WebChromeClient also turns on the WebView's native JS dialogs (alert, confirm, prompt), which a null client
   silently cancels. The board calls none today; a later `confirm()` would now show a native dialog on Android (iter 1).
+- Known limit: an activity recreated while a picker is open (a rotation) rebuilds the WebView and its page, so the pick
+  is dropped and the person picks again; carrying it across would need the page's state carried too (iter 2).
+- That the WebView settles the page's chooser itself when onShowFileChooser returns false is reasoned from its
+  documented contract, not measured (iter 2).
 - No camera. The iPhone tray offers one; on Android it needs a camera permission and a FileProvider, so it is left
   as a follow-up named on the card, not widened into this piece.
 - MainActivity change kept to three lines (an import, one remembered value in BoardHost, one assignment in the WebView
@@ -56,5 +61,5 @@ instructions import, the org chart.
 ## Status
 
 - [x] logic, tests, wiring
-- [ ] gradle unit tests green
+- [x] gradle unit tests green (219 tests, 0 failures, at 2e9a3ac207; rerun on each later head)
 - [ ] challenge-loop, PR into android-shell-8046, green head to Baron Draxum

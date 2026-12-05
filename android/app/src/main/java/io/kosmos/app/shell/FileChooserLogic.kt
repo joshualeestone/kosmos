@@ -104,8 +104,9 @@ object FileChooserLogic {
 
     /**
      * Opens [picker] for a chooser whose page answer is [answer], through [open], keeping onShowFileChooser's contract:
-     * true means a picker opened and [answer] will be called exactly once; false means none opened, [answer] is never
-     * called, and the WebView treats the chooser as cancelled. [open] throws when no picker can open (no app answers
+     * true means a picker opened and [answer] will be called exactly once; false means none opened and [answer] is never
+     * called. That the WebView then settles the page's chooser itself is reasoned from its documented contract ("false
+     * to use the default handling", whose default here is no chooser), not measured on a device. [open] throws when no picker can open (no app answers
      * the intent, or the launcher is not registered).
      */
     fun <T> show(pending: OneAnswer<T>, picker: Picker, answer: (T?) -> Unit, open: (Picker) -> Unit): Boolean {
@@ -120,11 +121,16 @@ object FileChooserLogic {
     }
 
     /**
-     * A `type/subtype` media type, either part possibly a wildcard (a wildcard type before an exact subtype passes too, and only filters); a `.ext`
-     * extension or anything malformed is not one.
+     * A `type/subtype` media type, its subtype possibly a wildcard. A wildcard TYPE is one only as the every-file
+     * filter itself; with an exact subtype (a wildcard type over png) it is malformed, since as a filter it would likely
+     * match nothing. A `.ext` extension or anything malformed is not one, and opens the unfiltered picker.
      */
     fun isMediaType(token: String): Boolean {
         val slash = token.indexOf('/')
-        return slash > 0 && slash < token.length - 1 && token.indexOf('/', slash + 1) < 0 && !token.startsWith(".")
+        if (slash <= 0 || slash >= token.length - 1 || token.indexOf('/', slash + 1) >= 0 || token.startsWith(".")) return false
+        return token.substring(0, slash) != "*" || token == ANY
     }
+
+    /** A picker's result as the page's answer: nothing chosen (an empty list, a cancel) is null, never an empty list. */
+    fun <T> chosen(items: List<T>?): List<T>? = items?.takeIf { it.isNotEmpty() }
 }

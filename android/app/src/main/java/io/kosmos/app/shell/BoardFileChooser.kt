@@ -20,17 +20,24 @@ import androidx.compose.runtime.rememberUpdatedState
  * Which picker opens is FileChooserLogic.picker, the answer-once contract is FileChooserLogic.show and OneAnswer, and
  * which launcher and media type a picker reaches is [Launchers]: all unit-tested. Not tested here: the Compose
  * registration itself, and what only a device shows, that each picker opens and returns its files to the page.
+ *
+ * Known limits, named:
+ *  - The activity recreated while a picker is open (a rotation: the manifest keeps no configChanges) rebuilds the
+ *    WebView and its page, so the old page's chooser is gone and the pick is dropped (OneAnswer, nothing waiting). The
+ *    person picks again on the new page; carrying the pick across would need the page's state carried too.
+ *  - An input's `capture` (FileChooserParams.isCaptureEnabled) is not honoured: no camera in this piece (#8046 notes
+ *    it as a follow-up). The board has no capture input today.
  */
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
     val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>>() }
     val one = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
     val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        pending.answer(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+        pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     val doc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        pending.answer(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+        pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
 
