@@ -74,5 +74,8 @@ Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design r
   most a minute (a navigated download gives the page no end signal); a second press meanwhile is ignored.
 - Safari before 16.4 (no Sec-Fetch-Site): the page's two reads carry x-kosmos-page: export; the download takes a
   download key (DL_KEY_ROUTES and the page's DL_KEY_LINK_ROUTES list the route).
-- Weakest premise: that the Kosmos+ tunnel passes x-kosmos-page through. Not measured through the real tunnel; if it is
-  dropped, old Safari over Kosmos+ is back to a refused look under a working download.
+- One ticket per click (?t=) rides the look and the download, so the board tells the click's own download from any
+  other without a clock (review 3). In the Mac app the app's save watch (dlWatch, #8120) holds the button instead of
+  the minute. No summary walk while a zip is being made.
+- Weakest premise: that the Kosmos+ tunnel passes x-kosmos-page through. If it does not, the look's 403 (no code) is
+  silent, so the page says nothing wrong under a working download; only the size line is lost.

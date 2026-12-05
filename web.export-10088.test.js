@@ -103,7 +103,9 @@ test('#10088: a click shows the wait, ignores a second press, and a refusal says
   assert.equal(h.els['export-save'].textContent, 'Making the zip');
   assert.equal(h.els['export-save'].getAttribute('aria-disabled'), 'true');
   assert.match(h.els['export-note'].textContent, /^Kosmos is making the zip\./);
-  assert.equal(h.asks[0].url, '/api/export/download?check=1');
+  assert.match(h.asks[0].url, /^\/api\/export\/download\?check=1&t=[0-9a-z]+$/);
+  const t = h.asks[0].url.split('&t=')[1];
+  assert.equal(h.els['export-save'].getAttribute('href'), '/api/export/download?t=' + t, 'the download and its look carry one ticket');
   assert.equal(h.asks[0].init.headers['x-kosmos-page'], 'export');
   assert.equal(h.click(), true, 'a second press while the zip is made was not ignored');
   assert.equal(h.asks.length, 1, 'a second press looked again');
@@ -123,8 +125,8 @@ test('#10088: a click shows the wait, ignores a second press, and a refusal says
 
 test('#10088 button review 2: the races: a summary mid-wait keeps the wait, an older look lands on nothing, an older summary paints nothing', async () => {
   const h = harness();
+  h.ctx.paintExportSummary();   // a summary read under way when the person presses
   h.click();
-  h.ctx.paintExportSummary();
   const look = h.asks.find((a) => a.url.includes('check=1'));
   const sum = h.asks.find((a) => a.url === '/api/export/summary');
   sum.resolve(h.answer(200, { ok: true, files: 3, bytes: 10, tooLarge: null }));
@@ -165,4 +167,47 @@ test('#10088 button review 2: edges: no files, the GB switch, a failed read afte
   h.doc.activeElement = h.els['export-save'];
   await paint(200, { ok: true, files: 9, bytes: 4 * 1024 ** 3, tooLarge: 'more than 3.5 GB, more than one download can hold' });
   assert.equal(h.doc.activeElement, h.els['export-note'], 'focus fell off the hidden button');
+});
+
+test('#10088 button review 3: a look the board did not recognise (403, no code) says nothing; a sign-in refusal (with its code) is said', async () => {
+  const h = harness();
+  h.click();
+  h.asks.shift().resolve(h.answer(403, { ok: false, because: 'only you can download your Kosmos, from the board' }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-note'].textContent.startsWith('Kosmos is making the zip'), true, 'a wrong refusal under a working download');
+  assert.equal(h.els['export-save'].textContent, 'Making the zip');
+  h.timers.at(-1)();
+  h.click();
+  h.asks.shift().resolve(h.answer(403, { code: 'remote_step_up_required', error: 'sign in again to download your Kosmos' }));
+  await h.tick(); await h.tick();
+  assert.equal(h.els['export-note'].textContent, 'Sign in again to download your Kosmos.', 'CONTROL: a sign-in refusal is said');
+  assert.equal(h.els['export-save'].textContent, 'Download');
+});
+
+test('#10088 button review 3: in the Mac app the app\'s watch (#8120) holds the button and its key rides the address; no minute', async () => {
+  const h = harness();
+  const ended = [];
+  h.ctx.dlWatch = (file, btn) => { btn.setAttribute('aria-disabled', 'true'); return { key: 'kAPP', file, btn }; };
+  h.ctx.dlKeyed = (url, w) => url + '&kdl=' + w.key;
+  h.ctx.dlEnd = (w) => { ended.push(w.key); w.btn.removeAttribute('aria-disabled'); };
+  h.click();
+  assert.match(h.els['export-save'].getAttribute('href'), /^\/api\/export\/download\?t=[0-9a-z]+&kdl=kAPP$/);
+  assert.equal(h.timers.length, 0, 'the minute ran in the app');
+  assert.equal(h.els['export-note'].textContent, '', 'the browser sentence in the app');
+  assert.equal(h.click(), true, 'a second press while the app saves was not ignored');
+  h.asks.shift().resolve(h.answer(413, { error: 'this Kosmos holds more than 3.5 GB, more than one download can hold' }));
+  await h.tick(); await h.tick();
+  assert.deepEqual(ended, ['kAPP'], 'a refusal ends the app\'s watch');
+  assert.match(h.els['export-note'].textContent, /^This Kosmos holds more than 3\.5 GB/);
+});
+
+test('#10088 button review 3: no second walk of the folders while a zip is being made', async () => {
+  const h = harness();
+  h.click();
+  const before = h.asks.length;
+  h.ctx.paintExportSummary();
+  assert.equal(h.asks.length, before, 'a summary walk started during the wait');
+  h.timers.at(-1)();
+  h.ctx.paintExportSummary();
+  assert.equal(h.asks.at(-1).url, '/api/export/summary', 'CONTROL: after the wait it reads again');
 });

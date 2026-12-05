@@ -233,6 +233,8 @@ test('kosmos#10088: "Download my Kosmos" opens once with a key, as the other dow
   _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'max', dir: path.join(SANDBOX, 'workers', 'max') }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
   try {
     assert.notEqual((await get('/api/export/download')).code, 200, 'CONTROL: with no key and no browser headers it is refused');
+    // Signed in (the board token) but with no browser headers and no key: the route's own isViaScreen is what refuses.
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK })).code, 200, 'CONTROL: the board token alone opens the download');
     const m = await mint('/api/export/download');
     assert.equal(m.code, 200);
     const one = await get(withKey('/api/export/download', m.key));
