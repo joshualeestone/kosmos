@@ -206,6 +206,38 @@ test('#4415: the report form\'s own questions are not items, matched exactly, an
     'control: a question followed by its answer is an answer');
 });
 
+test('#9949: a negation that ANSWERS a label or yes/no question after the problem word is below the bar, and the rest of the item still counts', () => {
+  const t = require('./feedback-triage');
+  const below = [
+    'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken?\nNo.',
+    'Is anything broken? Nothing that I hit today.', 'Broken: nothing today.', 'Any bugs? None so far.',
+    'Bugs hit today: none.', 'Nothing new is broken since my last report.',
+  ];
+  for (const l of below) {
+    const c = t.classify(l);
+    assert.equal(c.score, 0, 'a nothing-is-broken line cleared the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
+    assert.doesNotMatch(c.reasons.join(' | '), /names something to change or fix/, l);
+  }
+  const kept = {
+    'Is anything broken? No, but the settings page is slow to open.': 'slow',            // mixed: nothing broke, a real gap
+    'Broken: nothing today, but the export button is missing on the phone.': 'missing',  // mixed, label form
+    'Broken: nothing works after the update.': 'broken',                                 // "nothing works" is a bug, not an answer
+    'Why does export crash? No idea, it just does.': 'crash',                            // a wh-question is a report
+    'Does export crash? No idea why, but it does every time.': 'crash',                  // "no idea" is not an answer
+    'Is anything broken? Yes: the export crashes every time on a large project.': 'crashes',
+    'Export fails with this error: none of the files saved and the upload is stuck.': 'fails',
+  };
+  for (const [l, word] of Object.entries(kept)) {
+    const c = t.classify(l);
+    assert.ok(c.score > 0, 'a real report fell below the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
+    assert.match(c.reasons.join(' | '), new RegExp('names something to change or fix \\([^)]*\\b' + word + '\\b'), l);
+  }
+  // The digest: a day of clean answers and one real report gives exactly one candidate.
+  const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any bugs? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});
+  assert.equal(day.candidates.length, 1, 'candidates: ' + JSON.stringify(day.candidates.map((c) => c.text)));
+  assert.match(day.candidates[0].text, /slow to open/);
+});
+
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
   const t = require('./feedback-triage');
   const now = Date.parse('2026-09-28T14:00:00Z') / 1000;
