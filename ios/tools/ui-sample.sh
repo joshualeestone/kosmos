@@ -184,7 +184,8 @@ classes="$classes RoomSlowArrivalUITests:4"
 # kosmos#9644 (Josh on build 84, 12-05: a room's box dead after the keyboard went down, the list jumping as he sent, an
 # agent's post against the left edge): RoomQuickSendsUITests, four posts sent one after another in a short room with the
 # keyboard up and an agent answering each (KOSMOS_SAMPLE_ROOM_SEND, KOSMOS_SAMPLE_ROOM_ANSWER), then a drag and a tap on the
-# box. Three checks on the room as a person's build has it (build 84's room changes off, RoomView.build84), one that a
+# box. Three checks on the old room list as build 85 has it (build 84's room changes off, RoomView.build84; since
+# kosmos#9983 the way back under Settings > Diagnostics, a person's room being the new list), one that a
 # sideways shift of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS), and two probes with build 84's changes on, which
 # only print (UI-NOTE) what that room did: a box that will not take typing there is printed, not failed. Lazy arm only.
 classes="$classes RoomQuickSendsUITests:6"
@@ -228,6 +229,14 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
+  # kosmos#9644 slices 1 and 2: RoomListUITests (9), a project room on the UIKit list: its newest post stays on screen while
+  #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
+  #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
+  #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
+  #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
+  #   Slice 2: earlier pages land above the reader without moving them, a reply jumps to the post it answers, back from the
+  #   archive lands on the boundary row, and a search draws on the same list.
+  classes="$classes RoomListUITests:9"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are

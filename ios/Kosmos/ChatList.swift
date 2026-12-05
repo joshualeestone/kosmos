@@ -39,6 +39,24 @@ struct ChatList: UIViewRepresentable {
     // the kind VoiceOver makes (told through personScrolls, then the scroll; see Coordinator.sampleA11yScroll for its four
     // modes), then what the list did, for a check. KOSMOS_SAMPLE_A11YFOCUS and KOSMOS_SAMPLE_A11YACTIONS report through it too.
     var sampleA11y: ((String) -> Void)? = nil
+    // kosmos#9644 (rooms on this list): a reply's header goes to the post it answers. goToCount is bumped with goTo set to that
+    // post's id; the list puts the post at the middle of what shows and holds the reader's place by it (Coordinator.toRow).
+    var goTo: String? = nil
+    var goToCount: Int = 0
+    // kosmos#9644: how a UI check tells which list drew a chat or a room.
+    var listId: String = "chat-list-uikit"
+    // kosmos#9644 (build 85): how a drag on the posts takes the keyboard down. A chat's list follows the finger
+    // (.interactive). A room's follows RoomView.build84("drag"): build 84's interactive drag, off since build 85 outside a
+    // Debug sample run, because one came just before every dead box on build 84; off, the keyboard goes as the drag
+    // starts (.onDrag), as the old list's SwiftUI .automatic does in a ScrollView, which is what build 83 and 85 have.
+    var keyboardDismiss: UIScrollView.KeyboardDismissMode = .interactive
+    // kosmos#9644: a room's list takes a drag even when its posts fit on screen, as the old SwiftUI list did, so a drag
+    // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
+    // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
+    var bouncesWhenShort: Bool = false
+    #if DEBUG
+    static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
+    #endif
 
     // How close to the end still counts as at the newest message after the person's own scroll.
     static let endSlack: CGFloat = 40
@@ -132,6 +150,7 @@ struct ChatList: UIViewRepresentable {
         var ids: [String] = []
         var newest = 0
         var dropped = 0
+        var goToCount = 0
         // At the newest message: the list is kept at its end through every change until the person scrolls away.
         var atEnd = true { didSet {
             if atEnd { place = nil; heldByFocus = false }
@@ -703,6 +722,32 @@ struct ChatList: UIViewRepresentable {
             if !(list.isTracking || list.isDragging) { pin() }
         }
 
+        // kosmos#9644: to one row, centred in what shows (a room's reply header going to the post it answers), held there as a
+        // reader's place. Built as focusFollow puts a row on screen, never scrollToItem: a row not drawn yet is placed by its
+        // estimated height, so the list is laid out after the move and the row centred again once at its real height (#7420's
+        // class). A finger on the list is never moved.
+        func toRow(_ id: String) {
+            guard let list, let source, let ip = source.indexPath(for: id), !(list.isTracking || list.isDragging) else { return }
+            if list.isDecelerating { list.setContentOffset(list.contentOffset, animated: false) }
+            personUntil = 0; personAskedAt = 0; dragged = false
+            toNewestAt = CACurrentMediaTime()   // VoiceOver's focus on the row that follows is not the person moving (focusFollow)
+            pinning = true
+            list.layoutIfNeeded()
+            for _ in 0..<2 {
+                guard let f = list.layoutAttributesForItem(at: ip)?.frame else { break }
+                let inset = list.adjustedContentInset
+                let y = min(max(f.midY - (inset.top + list.bounds.height - inset.bottom) / 2, -inset.top), maxY(list))
+                if abs(list.contentOffset.y - y) <= 0.5 { break }
+                list.contentOffset = CGPoint(x: 0, y: y)
+                list.layoutIfNeeded()
+            }
+            pinning = false
+            atEnd = endReached(list)
+            if !atEnd { place = list.layoutAttributesForItem(at: ip).map { (id, $0.frame.minY - list.contentOffset.y) } ?? top() }
+            readTop(list)
+            ChatView.trace("uikit list: to a row, at end \(atEnd)", ring: false)
+        }
+
         // kosmos#8221 slice 12: VoiceOver's one-finger swipe to the element above moves its focus to a message and scrolls it
         // into view by its own path, which never calls accessibilityScroll, so a reader at the newest was put back at the end
         // on the next layout and the message they moved to went off screen again. When assistive technology focuses
@@ -716,7 +761,7 @@ struct ChatList: UIViewRepresentable {
         func endReached(_ sv: UIScrollView) -> Bool { sv.contentOffset.y >= maxY(sv) - (heldByFocus ? 0.5 : ChatList.endSlack) }
         deinit { if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) } }
         // The rows ChatView puts after the newest message (its working line and the spacer under it).
-        static let afterNewest: Set<String> = ["working", "end"]
+        static let afterNewest: Set<String> = ["working", "room-failed", "end"]   // kosmos#9644: a room's "cannot read" line too (review 2)
         func focusFollow(_ element: Any) {
             #if DEBUG
             // KOSMOS_SAMPLE_NOFOCUSFOLLOW=1: the list as before this slice, the control arm of A11yFocusUITests.
@@ -1023,9 +1068,16 @@ struct ChatList: UIViewRepresentable {
         config.backgroundColor = .clear
         let list = List(frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         list.backgroundColor = .clear
-        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample runs still draw).
-        list.accessibilityIdentifier = "chat-list-uikit"
-        list.keyboardDismissMode = .interactive
+        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample
+        // runs still draw); a room's list sets its own (kosmos#9644).
+        list.accessibilityIdentifier = listId
+        list.keyboardDismissMode = keyboardDismiss
+        if bouncesWhenShort { list.alwaysBounceVertical = true }
+        #if DEBUG
+        // kosmos#9644: a UI check reads this to tell whether the list was replaced (a new scroll view) while it watched.
+        ChatList.made &+= 1
+        list.accessibilityValue = "made \(ChatList.made)"
+        #endif
         list.alwaysBounceHorizontal = false
         list.showsHorizontalScrollIndicator = false
         // A cell is built only as it comes on screen: a cell prepared ahead would keep what it was built with, and only the cells
@@ -1046,6 +1098,7 @@ struct ChatList: UIViewRepresentable {
         co.environment = context.environment
         co.newest = newest
         co.dropped = dropped
+        co.goToCount = goToCount
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
             cv.dequeueConfiguredReusableCell(using: reg, for: ip, item: id)
@@ -1108,6 +1161,10 @@ struct ChatList: UIViewRepresentable {
         if newest != co.newest {
             co.newest = newest
             co.toNewest()
+        }
+        if goToCount != co.goToCount {
+            co.goToCount = goToCount
+            if let goTo { co.toRow(goTo) }
         }
     }
 }

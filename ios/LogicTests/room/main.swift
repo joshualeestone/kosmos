@@ -118,6 +118,10 @@ let overlapPage = Board.RoomPage(rows: Array(rows.suffix(3)), olderCount: 7, old
 let kept = Board.refreshRoom(rows, older: (2, "c-old"), page: overlapPage)
 check(kept.rows.count == rows.count && kept.older.cursor == "c-old", "CONTROL: an overlapping page merges and the older cursor stays")
 check(Board.refreshRoom(nil, older: nil, page: away).older.cursor == "2026-10-22T16:00:00.000Z|0", "a first read takes the page's cursor")
+check(Board.roomRowsDropped(before: rows, after: gap.rows), "kosmos#9644 slice 2: a page that replaced the rows shown is a drop, for the new list")
+check(!Board.roomRowsDropped(before: rows, after: kept.rows), "CONTROL: an overlapping page that only adds is not a drop")
+check(!Board.roomRowsDropped(before: nil, after: gap.rows) && !Board.roomRowsDropped(before: [], after: gap.rows), "CONTROL: a first read is not a drop")
+check(Board.roomRowsDropped(before: rows, after: Array(rows.dropFirst())), "the first rows archived is a drop")
 
 section("rows above the newest page stay current")
 let silentPage = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m3","text":"x","at":"2026-10-22T15:03:00.000Z"},{"kind":"post","id":"m4","text":"y","at":"2026-10-22T15:04:00.000Z"}],"unanswered":{},"olderCount":2,"olderCursor":"c"}"#.utf8), names: names)!
@@ -1465,7 +1469,7 @@ check(boardPage.contains(".ownseal-phone { font: var(--text-callout) var(--font-
 let roomBody = roomView.components(separatedBy: "var body: some View {").dropFirst().first ?? ""
 let sealDraw = "if let seal = store.ownSealLine(project.id) {\n                Text(seal).font(.callout).foregroundColor(Palette.tertiary)"
 check(roomBody.contains("if searchMode { searchBar }\n            // kosmos#7137") && roomBody.contains(sealDraw)
-      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            thread\n")?.lowerBound ?? roomBody.startIndex),
+      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            roomList   // kosmos#9644\n")?.lowerBound ?? roomBody.startIndex),
       "the room draws the line in callout and the third colour, above the conversation")
 let projectsSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
 // kosmos#7614 review 4: post ids repeat across computers, so a switch forgets the posts deleted on the one before.
@@ -2581,6 +2585,9 @@ do {
 do {
     let req = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false])
     check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open", "kosmos#9644: POST /api/phone/room-open")
+    let uikitReq = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false], uikit: true)
+    check(uikitReq?.httpMethod == "POST" && uikitReq?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open-uikit" && uikitReq?.httpBody != nil,
+          "kosmos#9644 slice 2: a room on the new list goes to /api/phone/room-open-uikit")
     let room = roomTraceSource
     check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
     check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
@@ -2590,12 +2597,12 @@ do {
     check(room.contains("if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }"), "kosmos#9644 review 6: a new showing drops an earlier showing's banner unless it is still Sending")
     check(room.contains("let excused = !visible || searchMode"), "kosmos#9644 review 7: a room under its own info page is never counted as left blank")
     check(room.contains("countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on\n                ChatView.trace(Self.ringMark)"), "kosmos#9644 review 7: back from the info page, the ring is marked again")
-    check(room.contains("endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
+    check(room.contains("endedInBackground = false; roomDiagDone = false; roomEverDrew = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
     check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")
     check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }"), "kosmos#9644: another computer's room is never counted on this one's board, and the new showing starts from the posts drawn")
-    check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
+    check(room.contains("Board.roomOpenRequest(mac: $0, body: body, uikit: uikit)") && room.contains("sentAt = countEpoch, uikit = roomUIKit") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
 }
 // kosmos#9644 slice 1: the room's banner keeps the chat's rule: the check mark only on the computer's answer.
 do {
@@ -2619,12 +2626,24 @@ do {
     check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                if roomDiagSendState != .sending {\n                    roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing, never over one still Sending")
     // kosmos#9644 review 1: counts and reports go only to the computer the showing was counted on, and a report carries
     // only the ring since its showing started, with the rebuild line already in it.
-    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
+    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch, uikit = roomUIKit\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
     check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
     // The line names what asked for the look; the keyboard hold's reads as it always did (the default).
     let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after \\(why), list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
     check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
     check(room.contains("after: Double = Board.roomBlankLook, why: String = \"the keyboard hold\", own: Bool = false, seen: Bool = false) {"), "kosmos#9644: the keyboard hold's rebuild line keeps its words")
+    // kosmos#9644 slice 2: the new list's blank is reported too, never repaired, once per showing, and sent saying so.
+    let checkAt = room.range(of: "private func roomDiagCheckUIKit() {")
+    let nextAt = room.range(of: "private func roomBlankLook(")
+    let checkBody = checkAt.flatMap { a in nextAt.map { n in a.upperBound < n.lowerBound ? String(room[a.upperBound..<n.lowerBound]) : "" } } ?? ""
+    check(checkAt != nil && checkBody.contains("roomDiagReport = roomDiagText(what: \"no post drawn, reported, not repaired\"); roomDiagRebuilt = false")
+          && checkBody.contains("guard roomDiagSendState != .sending else { return }") && checkBody.contains("roomDiagDone = true")
+          && !checkBody.contains("roomListEpoch &+= 1"), "kosmos#9644 slice 2: the new list's blank is offered as a report, once per showing, and never rebuilds the list")
+    check(checkBody.contains("DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm)"), "kosmos#9644 slice 2: a blank on the new list is reported only if it holds for blankConfirm")
+    check(room.contains("rebuilt: roomDiagRebuilt, list: \"room\"") && room.contains("roomDiagReport = roomDiagText(); roomDiagRebuilt = true"), "kosmos#9644 slice 2: a room report says whether a rebuild made it")
+    check(room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 }") && room.contains("for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { roomDiagCheckUIKit() } }"),
+          "kosmos#9644 slice 2: the new list's last post leaving starts its blank look")
+    check(room.contains("\"list room \\(uikitShowing ? \"uikit\" : \"lazy\")\""), "kosmos#9644 slice 2: a room report names the list that drew it")
 }
 // kosmos#9644: a room whose posts arrive is looked at once the opening has settled, and at each new newest post after that,
 // and repairs itself if none drew (the same limit of two as the keyboard hold's look: Board.roomBlankRebuilds, checked in
