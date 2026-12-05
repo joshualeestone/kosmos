@@ -275,8 +275,9 @@ function finishKill(r, pid, sessionId) {
     const out = String((r && r.out) || '');
     const refused = new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: (?!There is no running instance)', 'i').test(out);
     const childRefused = !refused && /could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out);
+    // `partEnded`: /T ended something in its tree (a SUCCESS line) even though the stop failed, so part of it may be gone.
     return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')', windowsRefused: refused, childRefused,
-      taskkillUnclear: !refused && !childRefused };
+      taskkillUnclear: !refused && !childRefused, partEnded: /^SUCCESS:/im.test(out) };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
