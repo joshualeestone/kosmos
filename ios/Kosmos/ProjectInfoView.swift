@@ -322,7 +322,11 @@ struct ProjectInfoView: View {
         let res = await client.throughMac { Board.projectMemberRequest(mac: $0, project: id, session: session, add: add) }
         let result = Board.projectMemberResult(status: res?.1.statusCode ?? 0, body: res?.0)
         let ok: Bool
-        switch result { case .done(.told), .done(.notTried): ok = true; default: ok = false }   // could_not is said as a problem
+        switch result {
+        case .done(.told), .done(.notTried): ok = true
+        case .done(.toldInSession): ok = add   // kosmos#10066: an add it heard about is a note, not a problem
+        default: ok = false   // could_not is said as a problem
+        }
         memberLine = spoken(Board.projectMemberLine(result, add: add, name: name), ok)
         await reload()
     }

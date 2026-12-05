@@ -4045,7 +4045,7 @@ function blockBody(projects, sessionName) {
     // kosmos#8832: the starter project says what it is in the same place.
     const testLine = isTestOnly(p) ? '\n  - ' + TEST_PROJECT_LINE : isStarter(p) ? '\n  - ' + STARTER_PROJECT_LINE : '';
     const head = `- **${oneLine(p.name)}**: \`${oneLine(p.folder)}\`` + testLine + (p.id
-      ? `\n  - Post to the room (it wakes only the members it addresses: start with 'YourName -> Name:', @-name them, or use @all): \`${cliShown}${projectPostKey(p.id)}\``   // kosmos#7246 slice 2: an agent's post wakes only who it addresses
+      ? `\n  - Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with 'YourName -> Name:', @-name them, or use @all): \`${cliShown}${projectPostKey(p.id)}\``   // kosmos#7246 slice 2: an agent's post wakes only who it addresses
         + taskLine
       : '');
     const mine = (sessionName && Array.isArray(p.tasks))
@@ -4513,10 +4513,14 @@ function folderSentence(project) {
   }
   return ' Its folder `' + f + '` is not on this computer right now (moved, removed, or on a drive that is not connected), so ask your person where it is before you work in it.';
 }
-function membershipLine(project, kind) {
+/* kosmos#10066: `told` is the instructions write's verdict for this agent, when the caller has it. Only a told verdict
+   wrote a "Your projects" section; for any other (an agent with no instructions file, say) the line names none, and
+   gives the command that shows the project again, since nothing in its instructions will after a restart. */
+function membershipLine(project, kind, { told } = {}) {
   const name = oneLine((project && project.name) || 'a project');
   if (kind === 'left') {
-    return 'Kosmos took you off the project "' + name + '". Do not post to its room any more; your instructions no longer list it.';
+    return 'Kosmos took you off the project "' + name + '". Do not post to its room any more'
+      + (!told || told.state === TOLD.TOLD ? '; your instructions no longer list it.' : '.');
   }
   /* #3923: a Try again that finally wrote the project into the file. The join line may already
      have been typed when the agent was added (the add path types it whatever the write did), so
@@ -4525,7 +4529,7 @@ function membershipLine(project, kind) {
   if (kind === 'listed') {
     const lfolder = folderSentence(project);
     const lroom = project && project.id
-      ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+      ? ' Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
       : '';
     return 'Your instructions now list the project "' + name + '".' + lfolder + lroom;
   }
@@ -4538,27 +4542,31 @@ function membershipLine(project, kind) {
   }
   const folder = folderSentence(project);
   const room = project && project.id
-    ? ' Post to the room (it wakes only the members it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
+    ? ' Post to the room (the person reads every post, so answer them plainly with no name in front; it wakes only the agents it addresses: start with \'YourName -> Name:\', @-name them, or use @all) with: ' + kosmosCliShown() + ' post ' + oneLine(String(project.id)) + ' "your message".'
     : '';
+  const listed = !told || told.state === TOLD.TOLD;
   return 'Kosmos put you on the project "' + name + '".' + folder + room
     // #2708: no generic "including any tasks" promise here -- the "Your projects"
     // section now states the honest task fact (the tasks, or "No tasks set yet"), so
     // this one-time message just points at it instead of promising a feature the
     // project may have none of.
-    + ' The "Your projects" section of your instructions has the details.';
+    + (listed ? ' The "Your projects" section of your instructions has the details.'
+      : ' Your instructions do not list it, so after a restart you will not have this message: '
+        + (project && project.id ? kosmosCliShown() + ' project show ' + oneLine(String(project.id)) + ' shows the project, its tasks and its members.'
+          : kosmosCliShown() + ' project list shows your projects.'));
 }
-function speakOfMembership(sessionName, project, kind, roster, { automatic = false } = {}) {
+function speakOfMembership(sessionName, project, kind, roster, { automatic = false, told } = {}) {
   try {
     /* #4588 PR B: a timer's line (the auto-retell) goes through deliverAutomatic, which holds it on an empty shared quota. */
     const send = automatic ? chat.deliverAutomatic : chat.deliver;
-    return send(sessionName, membershipLine(project, kind), roster, undefined, undefined);
+    return send(sessionName, membershipLine(project, kind, { told }), roster, undefined, undefined);
   } catch (err) {
     return { state: 'could_not', because: String((err && err.message) || 'we could not reach its window') };
   }
 }
-async function speakOfMembershipAsync(sessionName, project, kind, roster) {
+async function speakOfMembershipAsync(sessionName, project, kind, roster, { told } = {}) {
   try {
-    return await chat.deliverAsync(sessionName, membershipLine(project, kind), roster, undefined, undefined);
+    return await chat.deliverAsync(sessionName, membershipLine(project, kind, { told }), roster, undefined, undefined);
   } catch (err) {
     return { state: 'could_not', because: String((err && err.message) || 'we could not reach its window') };
   }
