@@ -36,10 +36,11 @@ private const val TAG = "KosmosAttach"
  *  - An input's `capture` (FileChooserParams.isCaptureEnabled) is not honoured: no camera in this piece (#8046 notes
  *    it as a follow-up). The board has no capture input today.
  *  - A folder or save chooser (MODE_OPEN_FOLDER, MODE_SAVE) opens the single-file picker. The board has none today.
- *  - A notification tapped while a picker is open loads a new page, but the pick still answers the old page's
- *    chooser, so the files go nowhere and the person picks again (reasoned, not measured on a device; if the old
- *    callback refuses the answer, OneAnswer logs it). The fix belongs after the agents slice of #8046 lands, since
- *    that changes how a tap loads the page.
+ *  - A notification tapped while a picker is open loads a new page. Either way the person picks again: most likely
+ *    the tap's CLEAR_TOP (PushNotices.tapIntent) closes a picker sitting in the app's task, which answers the old
+ *    page's chooser with nothing; if the picker survives the tap, its pick answers the old page's chooser and the
+ *    files go nowhere (if that callback refuses the answer, OneAnswer logs it). Reasoned from the code, not measured
+ *    on a device. The fix belongs after the agents slice of #8046 lands, since that changes how a tap loads the page.
  *
  * Side effect of installing any WebChromeClient: the WebView now shows native dialogs for the page's alert, confirm and
  * prompt, which it cancelled silently with none. The board calls none of them today.

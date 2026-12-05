@@ -41,7 +41,8 @@ class FileChooserLogicTest {
     /**
      * The accept values theBoardsOwnInputs runs, read from web/index.html itself, so a board input added or changed
      * fails here instead of leaving the first test pinning an old snapshot. It sees only `<input>` tags written in
-     * the HTML: a file input made in script (createElement, then type = 'file') would not trip it.
+     * the HTML, and reads an accept only in double quotes: a file input made in script (createElement, then
+     * type = 'file'), an accept set from script, or a change to one written in single quotes (read as blank) would not trip it.
      */
     @Test fun theBoardsInputsHaveNotChanged() {
         var dir: java.io.File? = java.io.File("").absoluteFile
@@ -111,8 +112,13 @@ class FileChooserLogicTest {
             "image/jpg;q=1" to Picker.Photos(Media.IMAGES, "image/jpeg", false),
             // A parameter with no type leaves a blank, which is dropped: no accept, every file.
             ";charset=x" to Picker.Documents(listOf(ANY), false),
+            // The same blank beside a real type: only the strip drops it, so the type still narrows the picker.
+            "image/png, ;charset=x" to Picker.Photos(Media.IMAGES, "image/png", false),
+            // A quoted comma inside a parameter is not parsed: its stray piece is no media type, so every file.
+            "text/plain;x=\"a,b\"" to Picker.Documents(listOf(ANY), false),
         )
-        val missed = cases.filter { (accept, want) -> pick(accept) != want }.map { (accept, want) -> "$accept: wanted $want, got ${pick(accept)}" }
+        val missed = cases.map { (accept, want) -> Triple(accept, want, pick(accept)) }
+            .filter { (_, want, got) -> got != want }.map { (accept, want, got) -> "$accept: wanted $want, got $got" }
         assertEquals("", missed.joinToString("\n"))
     }
 

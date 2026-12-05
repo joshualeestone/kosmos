@@ -1,7 +1,7 @@
 # attach-nits-8046: Liu Kang's three review nits on #10090
 
-Card: #8046 (slice 3, attach follow-up). Built by Johnny Cage. Base: `attach-8046` (#10090), to be rebased onto
-`android-shell-8046` once #10090 merges; the PR targets `android-shell-8046`.
+Card: #8046 (slice 3, attach follow-up). Built by Johnny Cage. Built on `attach-8046` (#10090); #10090 merged into
+`android-shell-8046` at 24ee4292e4, and this branch is rebased onto it. The PR targets `android-shell-8046`.
 
 ## Why a separate branch
 
@@ -13,8 +13,11 @@ branches, so #10090 stays as reviewed and the nits come as their own small PR af
 
 1. An accept token with parameters (`image/png;foo=bar`, `text/plain; charset=utf-8`) is read as its bare media type,
    so it is never a filter that matches no file; pinned in FileChooserLogicTest with a control.
-2. BoardChromeClient's known limits name the notification tap that loads a new page while a picker is open.
-3. The drift guard's KDoc says it sees only file inputs written in web/index.html, not ones made in script.
+2. BoardChromeClient's known limits name the notification tap that loads a new page while a picker is open, with
+   both outcomes the code allows (the tap's CLEAR_TOP most likely closes the picker; if not, the pick answers the
+   old page), reasoned, not measured.
+3. The drift guard's KDoc names what it cannot see: file inputs made in script, an accept set from script, and an
+   accept in single quotes.
 
 ## Decisions
 
@@ -32,10 +35,12 @@ branches, so #10090 stays as reviewed and the nits come as their own small PR af
 - Gradle `:app:testDebugUnitTest` through the heavy queue (latest figure in the PR body).
 - Control: with the strip removed, only aTokensParametersAreDropped fails. It checks every case and reports every
   miss, so the control shows each case it catches, not only the first. The parameter-only case (`;charset=x`) passes
-  either way: it pins the blank being dropped, not the strip. (The first control, at 54079f685a, put the lines inside
+  either way: it pins the blank being dropped, not the strip; `image/png, ;charset=x` is the case that needs the
+  strip to drop that blank. A quoted comma inside a parameter is pinned as the unfiltered picker. (The first control, at 54079f685a, put the lines inside
   another test, where the first failing line hid the second; review round 1 caught that.)
 
 ## Status
 
 - [x] the three nits, test, control
-- [ ] challenge-loop, PR into android-shell-8046 after #10090 merges, green head to Baron Draxum
+- [x] rebased onto android-shell-8046 after #10090 merged (the four commits unchanged, base files untouched)
+- [ ] challenge-loop on the rebased branch, PR into android-shell-8046, green head to Baron Draxum
