@@ -418,6 +418,7 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   let row = await rowOf();
   assert.ok(row.repeatMissed >= 1, 'precondition: a run is missed');
   assert.notEqual(row.state, 'decision', 'a miss while Kosmos ran was put on the person');
+  assert.equal('repeatMissedDown' in row, false);
   assert.equal(await iconCount(), 0);
   // Kosmos was not running for three days, back two hours ago (the computer asleep): the same miss now waits on the person.
   fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
@@ -427,6 +428,7 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   assert.equal(row.waitingOnPerson, true);
   assert.equal(row.state, 'decision', 'a run missed while asleep is not in Needs Your Decision');
   assert.match(row.repeatMissedLine, /Kosmos was not running/);
+  assert.equal(row.repeatMissedDown, true, 'the page is not told why it is on the person');
   assert.equal(await iconCount(), 1, 'the app icon does not count it (one item however many runs were missed)');
   // A named agent reviewer is told by missedtell instead: not on the person.
   r = await post(`/api/project/${projectId}/task/${n}/repeat`, { reviewer: 'fixture' }, screen);

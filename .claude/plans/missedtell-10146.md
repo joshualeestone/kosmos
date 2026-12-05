@@ -51,3 +51,14 @@ miss with Kosmos running that the person never heard about.
   between them), so a sleep with a dark wake is measured whole for both the hour and the wake window.
 - The every-few-minutes test now uses a sleep both other rules pass, so it fails without the exclusion.
 - The status route reads one clock for the count, as the Tasks route does.
+
+## Review 5
+- The row carries repeatMissedDown when it is on the person for this reason, and the page's repeat line says why and
+  what clears it: "Kosmos was not running then, so it waits on you until it runs." Without it the red row had the same
+  words as a miss the owner answers.
+- Accepted limit: boardup keeps at most 200 down times as well as 90 days, so on a computer that stops very often the
+  down time behind a rare (weekly or monthly) miss can be pruned first, and the task leaves Needs Your Decision without
+  having run. Reasoned, not measured. Fix if seen: stamp the miss on the task at waking instead of re-deriving it.
+- Accepted: kosmos task show's missed line reads the raw down times, so a slot inside the minute or two of a brief wake
+  goes red while the line does not say "while Kosmos was not running". Rare and harmless.
+- The redundant final missedRuns walk is gone.
