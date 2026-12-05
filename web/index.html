@@ -11926,7 +11926,20 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); } }
 :root[data-theme="dark"] .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
 .myagents-list .lrow > .lname .astar:not(.on) { color: var(--star-off); }
-.myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); }
+.myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); opacity: 1; }
+/* #10115 review 4: on a stopped row the name is drawn at half strength (#6719), and an unfilled star drawn brighter than
+   its own name is the "bright silver" Josh named. So it is drawn exactly like that name: the same ink at the same 50%.
+   That still holds 3:1 against the row (measured: 3.21:1 at the lowest, light in the new look), as #6719 wanted. */
+.myagents-list .lrow.off > .lname .astar:not(.on) { color: var(--k-ink); opacity: .5; }
+.myagents-list .lrow.off > .lname .astar:not(.on):is(:hover, :focus-visible) { opacity: 1; }
+/* People who asked for more contrast get the plain muted ink, not the dimmed mix. */
+@media (prefers-contrast: more) { .myagents-list { --star-off: var(--k-ink-2) !important; } .myagents-list .lrow.off > .lname .astar:not(.on) { opacity: 1; } }
+/* The working dots: today's green is under 3:1 on a dark working row (2.92:1 classic, 2.34:1 new at the pulse peak);
+   dark takes the new look's measured dot green (#30d158, as --nl-dot does for the grid cards). */
+.myagents-list { --ma-dot: #2f7d5a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --ma-dot: #30d158; } }
+:root[data-theme="dark"] .myagents-list { --ma-dot: #30d158; }
+.myagents-list .lrow > .lname .lwork i { background: var(--ma-dot); }
 .myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lrow > .lname .lwork { display: none; }   /* kosmos#10115: the dots show only in the My Agents column */
 .myagents-list .lrow > :not(.lav):not(.lname):not(.ltitle):not(.dmbadge):not(.lstate) { display: none; }
