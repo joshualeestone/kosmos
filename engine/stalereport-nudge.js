@@ -29,7 +29,7 @@
  *
  * kosmos#9486 slice 11: the server's tick decides on the shared reading (sweepRosterWait, up to 20 s old) and reads the
  * board fresh (`fresh`) once per sweep, only when a reminder is due. Its screen check, its line and its record use the
- * fresh card, and only an agent the fresh card still shows waiting (the same rules, plan's included) is told. A fresh
+ * fresh roster, and only an agent the fresh card still shows waiting (the same rules, plan's included) is told. A fresh
  * read that fails is "its screen could not be read" for that sweep: nothing typed, no try spent. Most sweeps tell
  * nobody, so most take no blocking snapshot at all.
  */
@@ -194,7 +194,8 @@ function sweepOnce(o) {
       if (pz && pz.paused === true) continue;
       const display = card.name || session;
       /* kosmos#9486 slice 11: the decision above was on a reading up to 20 s old. Read fresh (once a sweep) and tell only
-         an agent the fresh card still shows waiting on this report; the screen check, the line and the record use it. */
+         an agent the fresh card still shows waiting on this report; the screen check, the delivery and the record use it
+         (the line's words come from the decision's report and plan: the same report, so the same words). */
       const live = freshOnce();
       let unreadNow = null;
       if (live) {

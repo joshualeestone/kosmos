@@ -448,10 +448,12 @@ test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiti
   let release;
   const gate = new Promise((r) => { release = r; });
   let sent = 0;
+  const freshCards = cards.map((c) => ({ ...c }));   // a different array from the decision's, so the tick must pass `fresh` through
+  let typedThrough = null;
   const tick = nudge.makeTick({
-    allowed: () => true, env: {}, roster: () => gate.then(() => cards), fresh: () => cards, book: new Map(), now: () => EVENING,
+    allowed: () => true, env: {}, roster: () => gate.then(() => cards), fresh: () => freshCards, book: new Map(), now: () => EVENING,
     send: () => ({ on: true, ok: true }), hasReport: () => false, asked: memAsked(), isGuide: noGuide, hasDay: () => true,
-    deliver: () => { sent += 1; return { state: DELIVERY.PLACED }; }, DELIVERY,
+    deliver: (s, t, r) => { sent += 1; typedThrough = r; return { state: DELIVERY.PLACED }; }, DELIVERY,
   });
   const first = tick();
   // Raced against 300 ms: a second tick that joins waits on the same gate, and must fail here rather than hang the file.
@@ -461,6 +463,7 @@ test('#9486 slice 11: the tick awaits a promised reading, and a tick still waiti
   const out = await first;
   assert.equal(out.result.act, 'nudge', JSON.stringify(out));
   assert.equal(sent, 1);
+  assert.equal(typedThrough, freshCards, 'the tick did not pass its fresh read through to the sweep');
   // An unreadable shared reading: the tick skips.
   const skip = nudge.makeTick({ allowed: () => true, env: {}, roster: async () => null, fresh: () => { throw new Error('read'); } });
   assert.equal(await skip(), null);
