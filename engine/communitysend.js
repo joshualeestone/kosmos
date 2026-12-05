@@ -2319,9 +2319,10 @@ async function lookForComment(c, agentKey, keys, ok, since, soleOk = true) {
     // kosmos#10104: and under the same parent. Since kosmos-community#78 the list gives each comment's parent_id, kept
     // exactly as sent (null: on the post itself; unlike the public service, a reply to a reply is not filed under its
     // top-level comment); '' (a site from before that) still matches, as in the public branch below.
-    const parentOf = typeof c.remoteParentId === 'string' && c.remoteParentId ? c.remoteParentId : null;
+    // Review 2: compared in lower case (the site's ids are; an older record's may not be).
+    const parentOf = typeof c.remoteParentId === 'string' && c.remoteParentId ? c.remoteParentId.toLowerCase() : null;
     const rows = lookRows(list.filter((x) => x && String(x.post_id || '') === String(c.remotePostId))).map((x) => ({ ...x, agentId: 'self' }))
-      .filter((x) => x.parentId === '' || x.parentId === parentOf);
+      .filter((x) => x.parentId === '' || (parentOf === null ? x.parentId === null : typeof x.parentId === 'string' && x.parentId.toLowerCase() === parentOf));
     const hit = rows.slice().reverse().find((x) => ok(x, true));   // oldest first: pairs same-words comments in order
     return hit ? { found: hit.id } : { found: null, complete: list.length < COMPANY_LIST_MAX };
   }
