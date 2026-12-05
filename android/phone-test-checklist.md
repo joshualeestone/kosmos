@@ -63,13 +63,11 @@ itself, with an address bar across the top. That is expected. (#718, #2854)
 Close Kosmos completely (swipe it away from the recent apps), open it from its icon, and tap
 **Open my Kosmos**.
 
-- **For now:** your board opens with a browser address bar across the top. That is expected.
-  (#4090, #2854)
-- **Wait for the server update and the Mac update:** your board opens full screen, with no address
-  bar. Both are needed: the server hands your address to the app, and your Mac proves to the phone
-  that the app may show it. Your Mac may already have its part (Kosmos 0.6.97 or later probably
-  does); if the board still shows an address bar after the server update, tell us which Kosmos
-  version your Mac runs. (#2854; relay #171 and relay #161)
+- **Expected now:** your board opens full screen, with no address bar (seen on a Play-installed
+  copy on 2026-10-13, #4761). If it shows an address bar, tell us, and which Kosmos version your
+  Mac runs. The full screen needs two things, both in place:
+  the server hands your address to the app, and your Mac proves to the phone that the app may
+  show it. (#2854; relay #171 and relay #161)
   - If instead nothing happens for a couple of seconds and then the page says **"Your Kosmos did not
     open in the app. Tap Open my Kosmos again to open it here."**, tap it again: your board opens
     with an address bar, and nothing is stuck. Please screenshot that sentence for us. (#4090)
