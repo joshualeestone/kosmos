@@ -28,13 +28,18 @@ final class ComposerSendUITests: XCTestCase {
     }
 
     // kosmos#10143: one key at a time, waiting after each for the box to read everything typed so far. These tests check
-    // what Return does; typing at full speed is #10145's question.
+    // what Return does; typing at full speed is #10145's question. `before` is what the box already holds: an empty box
+    // can read its placeholder, so it is passed in rather than read. Trailing whitespace is left out of the comparison,
+    // and the next key's comparison includes it.
     private func typeSteadily(_ field: XCUIElement, _ text: String, after before: String) {
         var sofar = before
         for ch in text {
             field.typeText(String(ch))
             sofar.append(ch)
-            let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sofar), object: field)
+            let want = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                ((field.value as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == want
+            }, object: nil)
             if XCTWaiter().wait(for: [settled], timeout: 5) != .completed {
                 let now = (field.value as? String) ?? ""
                 XCTFail("after typing \(String(ch).debugDescription), expected the box to read \(sofar.debugDescription); 5 s later it reads \(now.debugDescription)")
