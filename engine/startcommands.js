@@ -355,7 +355,12 @@ function shellWords(cmd, vars = {}) {
    <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value the settings env gives
    (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
    Windows paths, or null when no Git folder can be found (the caller reports the word, fail closed). Off Windows, or for
-   a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams. */
+   a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams.
+   ⚠️ Not exactly Claude Code's finder (review 4): it also takes git.cmd / git.bat on PATH and looks in the start folder
+   first; this reads git.exe in PATH folders only. They differ only with no Git under Program Files and such a file
+   earlier on PATH. Stated limit (review 4, carried on #8451): `..` from a drive root steps into Git's folder in Git Bash
+   (cd C:/ && cd .. is /), which is followed only after a POSIX cd; it matters only where Git is installed per user,
+   inside a folder the agent can write (a Program Files Git is not writable by it). */
 const BASH_NAMES = /^(?:bash|sh)(?:\.exe)?$/i;
 function gitBashRoot(env = process.env, exists = fs.existsSync) {
   const w = path.win32;
@@ -615,7 +620,6 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (w.dynamic) { cwdUnknown = true; cmdCwd = UNKNOWN_CWD; return; }
     if (posixHere(t)) {   // review 1: cd /tmp is Git Bash's /tmp; a Git folder that cannot be found is a folder Kosmos cannot read
       const to = absOf(t);
-      if (!to.length) { cwdUnknown = true; cmdCwd = UNKNOWN_CWD; return; }
       for (const r of to) if (!cwds.includes(r)) cwds.push(r);
       const pt = path.posix.normalize(t);
       if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
@@ -687,7 +691,6 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       else if (w.dynamic || w.text === '-') { cwdUnknown = true; lastCwd = UNKNOWN_CWD; continue; }
       else if (posixHere(w.text)) {   // kosmos#8451 review 1: cd /tmp or cd /c/work is where Git Bash puts it
         const to = absOf(w.text);
-        if (!to.length) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; continue; }
         for (const r of to) if (!cwds.includes(r)) cwds.push(r);
         const pt = path.posix.normalize(w.text);
         if (!posixCwds.includes(pt)) posixCwds.push(pt);   // review 2
