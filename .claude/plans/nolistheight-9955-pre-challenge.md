@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: nolistheight-9955
-diff_hash: 4e4fc808fba00d636beeba4f7e7b81347f66c587ed682f93a83a37ae6e6f4e03
+diff_hash: 1323fd59771d4afba762fdda533f5082dd5fe279661088435f793dc11084e9f1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T01:01:54Z
+timestamp: 2026-12-05T21:36:11Z
 iterations: 16
 converged: true
 ---
@@ -87,3 +87,6 @@ the loop's rule, the record of those ten is the commits below).
 - An off-screen chat can hold a keyboard raised elsewhere until will-hide: errs toward skipping, only with no height.
 - A look after a squeeze given up because the app left is not rescheduled; the ring still shows a real blank.
 - The SwiftUI call sites have no unit test; the logic tests pin the rules.
+
+## Rebase 2026-12-05T21:36:11Z
+Squashed onto origin/main 2e5b441e17 for the merge pool; conflicts in BoardLogic.swift (main removed the list switch) and RoomView.swift (both checks kept, squeeze first). Logic tests main 3110/3110, room 1284/1284. diff_hash recomputed.
