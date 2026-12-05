@@ -33,9 +33,12 @@ fun rememberRoomsPoller(): RoomsPoller = remember {
     )
 }
 
-/** Whether the native Projects list covers the board page: the tab up, a list read from [mac], its session not ended. */
-fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState): Boolean =
-    projectsTab && mac != null && list.mac == mac && Rooms.listShown(list)
+/**
+ * Whether the native Projects list covers the board page: the tab up, a list read from [mac], its session not ended,
+ * and the board's own page not opened over it ([boardOver]).
+ */
+fun roomsListShown(projectsTab: Boolean, mac: String?, list: Rooms.ListState, boardOver: Boolean): Boolean =
+    projectsTab && !boardOver && mac != null && list.mac == mac && Rooms.listShown(list)
 
 /**
  * kosmos#8046 rooms: the Projects tab over the board WebView. Reads [mac]'s projects while the tab is up and the app in
@@ -49,8 +52,14 @@ fun RoomsHost(
     projectsTab: Boolean,
     /** The Mac the board is on (Agents.target), or null before one is known. */
     mac: String?,
+    coordinatorHost: String,
+    /** Loads an address in the board WebView, which then shows over the tab until [RoomsPoller.closeBoard]. */
+    onLoadBoard: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
+    // tab changes still lands.
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -66,7 +75,10 @@ fun RoomsHost(
     }
     val list by poller.list.collectAsState()
     val room by poller.room.collectAsState()
-    val reading = projectsTab && foreground && mac != null
+    val boardOver by poller.boardOver.collectAsState()
+    val drafts by poller.drafts.collectAsState()
+    val box by poller.box.collectAsState()
+    val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
     // The list is read while no room is open; the open room's page instead while one is.
@@ -76,11 +88,19 @@ fun RoomsHost(
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says.
     LaunchedEffect(room?.ended) { if (room?.ended == true) poller.close() }
 
-    BackHandler(enabled = projectsTab && open != null) { poller.close() }
+    val shown = roomsListShown(projectsTab, mac, list, boardOver)
+    // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
+    BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
+    BackHandler(enabled = shown && open != null) { poller.close() }
 
-    if (!roomsListShown(projectsTab, mac, list)) return
+    fun openBoard(project: String?) {
+        val url = mac?.let { Rooms.boardPage(it, coordinatorHost, project) } ?: return
+        poller.openBoard()
+        onLoadBoard(url)
+    }
+
+    if (!shown) return
     val projects = list.list!!
-    val scope = rememberCoroutineScope()
     val project = open?.let { id -> projects.projects.firstOrNull { it.id == id } }
     val current = room
     if (project != null && current != null) {
@@ -89,7 +109,11 @@ fun RoomsHost(
             state = current,
             onBack = { poller.close() },
             onLoadOlder = { scope.launch { poller.loadOlder(mac!!) } },
-            onPost = { words -> poller.post(mac!!, words) },
+            draft = drafts[project.id].orEmpty(),
+            onDraft = { poller.setDraft(project.id, it) },
+            box = box,
+            onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            onOpenBoard = { openBoard(project.id) },
             modifier = modifier,
         )
     } else {
@@ -97,6 +121,7 @@ fun RoomsHost(
             list = projects,
             behind = Rooms.listBehind(list),
             onOpen = { poller.open(it.id, it.members) },
+            onOpenBoard = { openBoard(null) },
             modifier = modifier,
         )
     }

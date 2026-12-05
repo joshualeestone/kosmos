@@ -1,5 +1,6 @@
 package io.kosmos.app.board
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -30,6 +31,19 @@ class RoomsPoller(
     private val _room = MutableStateFlow<Rooms.RoomState?>(null)
     val room: StateFlow<Rooms.RoomState?> = _room
 
+    /** Each room's unsent words, by project, kept while the tab is away (the iPhone's store.drafts). */
+    private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val drafts: StateFlow<Map<String, String>> = _drafts
+
+    /** The box's state for the open room: a post on its way, and the line saying what the last one came to. */
+    data class Box(val project: String? = null, val sending: Boolean = false, val line: String? = null)
+    private val _box = MutableStateFlow(Box())
+    val box: StateFlow<Box> = _box
+
+    /** The board's own page is open over the Projects tab (Close, Back or a tab press closes it). */
+    private val _boardOver = MutableStateFlow(false)
+    val boardOver: StateFlow<Boolean> = _boardOver
+
     private var names: Map<String, String> = emptyMap()
     private var reads = 0
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
@@ -52,6 +66,15 @@ class RoomsPoller(
 
     /** Back from the room. */
     fun close() { _room.value = null }
+
+    fun setDraft(project: String, words: String) {
+        _drafts.value = _drafts.value + (project to words)
+        if (_box.value.project == project) _box.value = _box.value.copy(line = null)
+    }
+
+    /** The board page is opened over the tab (the caller loads it); closed by [closeBoard]. */
+    fun openBoard() { _boardOver.value = true }
+    fun closeBoard() { _boardOver.value = false }
 
     /** Reads the open room's newest page now, then every [Rooms.pollEveryMs] (or sooner when [wake]d), until cancelled. */
     suspend fun runRoom(mac: String) {
@@ -89,24 +112,60 @@ class RoomsPoller(
         if (!Rooms.canLoadOlder(state)) return
         val cursor = state.older!!.cursor!!
         _room.value = state.copy(loadingOlder = true, olderFailed = false)
-        val reply = Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) }
-        val now = _room.value ?: return
-        if (now.project != state.project) return
-        _room.value = Rooms.olderAfterRead(now, cursor, reply, names)
+        var landed = false
+        try {
+            val reply = Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) }
+            val now = _room.value ?: return
+            if (now.project != state.project) return
+            _room.value = Rooms.olderAfterRead(now, cursor, reply, names)
+            landed = true
+        } finally {
+            // Cancelled or failed on the way: never leave the room marked as loading, or it could not load again.
+            if (!landed) _room.value?.takeIf { it.project == state.project && it.loadingOlder }?.let { _room.value = it.copy(loadingOlder = false) }
+        }
     }
 
     /**
-     * Posts [text] to the open room. Kept: the room's loop is asked to read at once, so the post shows from the Mac's
+     * The box's Post: the words leave the box at once, and come back into it (if it is still empty) when they did not
+     * go or it could not be told (the iPhone's RoomStore.post). Run in a scope that outlives the screen, so a tab switch
+     * never loses the answer.
+     */
+    suspend fun submit(mac: String, project: String, words: String) {
+        if (_box.value.sending && _box.value.project == project) return
+        setDraft(project, "")
+        _box.value = Box(project, sending = true)
+        val result = try {
+            post(mac, project, words)
+        } catch (e: CancellationException) {
+            // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back.
+            giveBack(project, words)
+            _box.value = Box(project, line = Rooms.unsureLine)
+            throw e
+        }
+        val line = when (result) {
+            is Rooms.PostResult.Posted -> result.note
+            is Rooms.PostResult.Refused -> Rooms.postLine(result)
+            Rooms.PostResult.Unsure -> Rooms.unsureLine
+        }
+        if (result !is Rooms.PostResult.Posted) giveBack(project, words)
+        _box.value = Box(project, line = line)
+    }
+
+    private fun giveBack(project: String, words: String) {
+        if (_drafts.value[project].isNullOrEmpty()) _drafts.value = _drafts.value + (project to words)
+    }
+
+    /**
+     * Posts [text] to [project]'s room. Kept: the room's loop is asked to read at once, so the post shows from the Mac's
      * own record. The answer goes back to the screen, which says what a post that did not go means.
      */
-    suspend fun post(mac: String, text: String): Rooms.PostResult {
-        val project = _room.value?.project ?: return Rooms.PostResult.Refused(notConnected)
+    suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)
         val request = Rooms.postRequest(mac, project, text, cookie(mac))
             ?: return Rooms.PostResult.Refused(notConnected)
         val reply = send(request)
         val result = Rooms.postResult(reply.status, reply.body)
-        if (result is Rooms.PostResult.Posted) wake()
+        if (result is Rooms.PostResult.Posted && _room.value?.project == project) wake()
         return result
     }
 }

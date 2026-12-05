@@ -21,7 +21,11 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
    reads it: posted, refused (the Mac's own sentence, the words go back in the box), or unsure ("We could not tell
    whether that was posted.", never called a failure).
 4. Back closes the room to the list, and the list to wherever Back went before. Light and dark.
-5. Unit tests on all the pure logic (parsing, merging pages, folding, the post answer, the read loop's steps), a debug
+5. A Board button on the list and in a room opens the board's own Projects page over the tab (in a room, that room:
+   `?tab=projects&project=<id>`, the iPhone's openBoardPage), with Close, Back or a tab press back to the list. This
+   is how everything below that this piece does not draw stays reachable, making a project first of all: before this
+   piece the Projects tab WAS the board page.
+6. Unit tests on all the pure logic (parsing, merging pages, folding, the post answer, the read loop's steps), a debug
    build, and emulator screenshots if a session is reachable (the review-account route Raiden used).
 
 ## Design
@@ -48,7 +52,12 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   the sort menu, creating a project (the + keeps opening the board's own form, as today).
 - The parent/child tree and its connector lines, and the members' faces: the list is flat, newest first. A sub-project
   is listed as its own row. The iPhone's default order is also newest first, so the order matches; the nesting does not.
-- A held room says so in the iPhone's words (heldNotice), but without the Reopen button.
+- A held room says so in the iPhone's words (heldNotice), but without the Reopen button (Board, then Reopen there).
+- The archive moving under an open room (the iPhone's archivedCount and archiveMoved, kosmos#7365 slice 3c): when
+  the Mac archives rows while a room is open, those rows stay shown and the earlier-page count is off until the room
+  is opened again. It belongs with the archive view, which is not in this piece either.
+- Day lines: a post's time is the clock time only, so a run from another day does not say which day.
+- The iPhone's one automatic retry of a failed earlier page: here the first failure shows Try again.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2
   (#8625). Google Play has its own policy on apps with user-generated content. Whether it applies to a room the person
   shares with their own agents and outside members is to be measured and written on #8046, not assumed here.

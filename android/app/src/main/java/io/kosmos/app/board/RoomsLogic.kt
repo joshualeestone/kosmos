@@ -111,7 +111,7 @@ object Rooms {
                 quiet = notify == "mentions" || notify == "muted", members = members,
             )
         }
-        return ProjectList(rows, body["agentsUnreadable"] == true)
+        return ProjectList(rows.associateBy { it.id }.values.toList(), body["agentsUnreadable"] == true)
     }
 
     enum class Word(val text: String) {
@@ -278,7 +278,7 @@ object Rooms {
             id to (v as? List<*>).orEmpty().mapNotNull { (it as? String)?.let(::shown) }
         }?.toMap()
         return Page(
-            rows = rows,
+            rows = distinctById(rows),
             olderCount = maxOf(0, int(body["olderCount"]) ?: 0),
             olderCursor = text(body["olderCursor"]),
             held = body["held"] is Map<*, *>,
@@ -292,6 +292,12 @@ object Rooms {
      * time takes the time of the row before it, and ties keep their order. A post written after a page was read can be
      * dated inside it, so merging by row, not appending, is what keeps it.
      */
+    /**
+     * One row per id, in the page's order, each taking its last reading. The lists key their rows by id, so an id given
+     * twice on one page would crash the list.
+     */
+    fun distinctById(rows: List<Row>): List<Row> = rows.associateBy { it.id }.values.toList()
+
     fun merge(shown: List<Row>, page: List<Row>): List<Row> {
         val byId = LinkedHashMap<String, Row>()
         for (r in shown + page) byId[r.id] = r
@@ -369,6 +375,16 @@ object Rooms {
 
     /** Whether a row starts a new run (its sender differs from the row above), so its sender's name is drawn. */
     fun startsRun(rows: List<Row>, i: Int): Boolean = i == 0 || rows[i - 1].sender != rows[i].sender
+
+    /**
+     * The board's own Projects page on [mac], over the tabs, for what this screen does not do (making a project, Reopen,
+     * reactions, the archive): one project's room when [project] is given (the iPhone's openBoardPage), else the list.
+     */
+    fun boardPage(mac: String, coordinatorHost: String, project: String? = null): String? {
+        val origin = Agents.macOrigin(mac, coordinatorHost) ?: return null
+        if (project == null) return "$origin?tab=projects"
+        return if (isProjectId(project)) "$origin?tab=projects&project=$project" else null
+    }
 
     /** The iPhone's line under a post (RoomBubble): one sentence per name, as given. */
     fun silenceLine(r: Row): String? =

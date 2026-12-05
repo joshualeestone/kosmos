@@ -254,4 +254,23 @@ class RoomsLogicTest {
         assertEquals("Done!", Rooms.sentence("done!"))
         assertEquals("", Rooms.sentence(null))
     }
+
+    @Test fun theBoardPageForWhatThisScreenDoesNotDo() {
+        val mac = "https://studio.kosmosplus.com/"
+        val host = "login.kosmosplus.com"
+        assertEquals("the board's Projects page", "https://studio.kosmosplus.com/?tab=projects", Rooms.boardPage(mac, host))
+        assertEquals("one room on it, as the iPhone's openBoardPage", "https://studio.kosmosplus.com/?tab=projects&project=spring-catalogue",
+            Rooms.boardPage(mac, host, "spring-catalogue"))
+        assertNull("not a project id: nothing opened", Rooms.boardPage(mac, host, "a&tab=x"))
+        assertNull("not a Mac's address: nothing opened", Rooms.boardPage("https://example.com/", host))
+    }
+
+    @Test fun anIdGivenTwiceIsOneRow() {
+        val twice = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m2","text":"b","at":"2026-10-22T15:02:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""))!!
+        assertEquals("one row per id, in place, with its last reading", listOf("m1" to "a2", "m2" to "b"), twice.rows.map { it.id to it.text })
+        val (first, _) = Rooms.refresh(null, null, twice)
+        assertEquals("a first read (taken as it is) is never given the same key twice", 2, first.map { it.id }.toSet().size)
+        val projects = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"a","name":"A"},{"id":"a","name":"A again"}]}"""))!!
+        assertEquals(listOf("A again"), projects.projects.map { it.name })
+    }
 }

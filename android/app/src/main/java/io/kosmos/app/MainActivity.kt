@@ -119,7 +119,8 @@ private fun BoardHost(session: String?) {
     val rooms = rememberRoomsPoller()
     val projectsTab = selected == AppTabs.Tab.PROJECTS
     val roomsList by rooms.list.collectAsState()
-    val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList)
+    val roomsBoardOver by rooms.boardOver.collectAsState()
+    val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver)
     val nativeShown = listShown || roomsShown
 
     fun applyEffect(effect: Agents.Effect) {
@@ -135,6 +136,7 @@ private fun BoardHost(session: String?) {
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
                 if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
+                rooms.closeBoard()   // likewise the board page opened from the Projects list or a room
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
@@ -143,10 +145,10 @@ private fun BoardHost(session: String?) {
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            if (tabState.boardOver && agentsTab) {
-                // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
+            if ((tabState.boardOver && agentsTab) || (roomsBoardOver && projectsTab)) {
+                // The board page over the Agents or Projects tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { if (projectsTab) rooms.closeBoard() else poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Close", modifier = Modifier.semantics { contentDescription = "Close this page" })
                     }
                 }
@@ -192,7 +194,10 @@ private fun BoardHost(session: String?) {
                 }
 
                 AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
-                RoomsHost(poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState))
+                RoomsHost(
+                    poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
+                    onLoadBoard = { url -> poller.loadStarted(); webView?.loadUrl(url) },
+                )
             }
         }
     }

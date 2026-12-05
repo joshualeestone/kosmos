@@ -66,15 +66,25 @@ fun ProjectsScreen(
     list: Rooms.ProjectList,
     behind: Boolean,
     onOpen: (Rooms.Project) -> Unit,
+    /** The board's own Projects page (making a project, the archive and the rest are there). */
+    onOpenBoard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
     val shown = Rooms.shown(list)
     var showArchived by rememberSaveable { mutableStateOf(false) }
-    Box(modifier = modifier.fillMaxSize().background(p.ground)) {
+    Column(modifier = modifier.fillMaxSize().background(p.ground)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(p.card)) {
+            Text("Projects", color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() })
+            TextButton(onClick = onOpenBoard, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(BOARD_WORD, color = p.primary, modifier = Modifier.semantics { contentDescription = "Open Projects on the board page, to make a project" })
+            }
+        }
+        HorizontalDivider(color = p.separator)
         if (shown.open.isEmpty() && shown.archived.isEmpty()) {
             Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
-            return@Box
+            return@Column
         }
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             if (behind) item(key = "banner") { Banner(p, Rooms.listUnreadable + " " + Rooms.listUnreadableWhy) }
@@ -148,8 +158,8 @@ private fun ProjectRow(p: AgentsPalette, project: Rooms.Project, agentsUnreadabl
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(project.name, color = p.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f).width(8.dp))
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             if (word != null) {
                 if (word == Rooms.Word.WORKING) {
                     Text(word.text, color = wordColor(p, word), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -201,34 +211,31 @@ fun RoomScreen(
     state: Rooms.RoomState,
     onBack: () -> Unit,
     onLoadOlder: () -> Unit,
-    /** Posts the words; the answer comes back so the box can say what happened. */
-    onPost: suspend (String) -> Rooms.PostResult,
+    /** The room's unsent words, kept by the poller so a tab switch never loses them. */
+    draft: String,
+    onDraft: (String) -> Unit,
+    /** A post on its way, and what the last one came to, for this room (the poller's Box). */
+    box: io.kosmos.app.board.RoomsPoller.Box,
+    /** Posts the words (run by the host, so the answer is kept if this screen goes). */
+    onPost: (String) -> Unit,
+    /** The board's own page for this room (Reopen, reactions and the rest are there). */
+    onOpenBoard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
     val context = LocalContext.current
     val rows = Rooms.drawn(state)
-    var draft by rememberSaveable(project.id) { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var line by remember(project.id) { mutableStateOf<String?>(null) }
-    var postNow by remember { mutableStateOf<String?>(null) }
+    val sending = box.project == project.id && box.sending
+    val line = box.line.takeIf { box.project == project.id }
+    var tooLong by remember(project.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // The list is reversed (newest at the bottom, index 0): reaching its far end reads the page before.
     val atTop by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1 } }
     LaunchedEffect(atTop, state.older?.cursor) { if (atTop && Rooms.canLoadOlder(state)) onLoadOlder() }
 
-    LaunchedEffect(postNow) {
-        val words = postNow ?: return@LaunchedEffect
-        val result = onPost(words)
-        sending = false
-        postNow = null
-        when (result) {
-            is Rooms.PostResult.Posted -> { line = result.note; listState.scrollToItem(0) }
-            is Rooms.PostResult.Refused -> { line = Rooms.postLine(result); if (draft.isEmpty()) draft = words }
-            Rooms.PostResult.Unsure -> line = Rooms.unsureLine
-        }
-    }
+    // A post kept: back to the newest post, where it shows once the room's read brings it.
+    LaunchedEffect(sending) { if (!sending && line == null && rows.isNotEmpty()) listState.scrollToItem(0) }
 
     Column(modifier = modifier.fillMaxSize().background(p.ground).imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(p.card)) {
@@ -236,7 +243,10 @@ fun RoomScreen(
                 Text("‹ Projects", color = p.primary, modifier = Modifier.semantics { contentDescription = "Back to projects" })
             }
             Text(project.name, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 16.dp).semantics { heading() })
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+            TextButton(onClick = onOpenBoard, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(BOARD_WORD, color = p.primary, modifier = Modifier.semantics { contentDescription = "Open this room on the board page" })
+            }
         }
         HorizontalDivider(color = p.separator)
 
@@ -266,12 +276,12 @@ fun RoomScreen(
 
         if (state.held) Banner(p, Rooms.heldNotice(state.heldUntil) { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) })
         if (state.failed) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        line?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().background(p.card).padding(8.dp)) {
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it; line = null },
+                onValueChange = { onDraft(it); tooLong = false },
                 placeholder = { Text(Rooms.placeholder(project.name), color = p.secondary) },
                 maxLines = 6,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = p.primary, unfocusedTextColor = p.primary,
@@ -281,9 +291,8 @@ fun RoomScreen(
             val canPost = !sending && draft.isNotBlank()
             TextButton(
                 onClick = {
-                    if (draft.trim().length > Rooms.postMax) { line = Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)); return@TextButton }
-                    sending = true; line = null
-                    postNow = draft; draft = ""
+                    if (draft.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
+                    onPost(draft)
                 },
                 enabled = canPost,
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -326,6 +335,9 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
         if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
+
+/** The button for the board's own page, on the list and in a room. */
+private const val BOARD_WORD = "Board"
 
 /** A bubble's widest share of the room's width. */
 private const val BUBBLE_SHARE = 0.82f
