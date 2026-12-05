@@ -268,7 +268,7 @@ test('#8734 item 3: the Windows CLI says the refusal in the board\'s words', asy
 test('#10147: a built task refused never-run is pointed at --replaced-by, and following it closes the task as replaced', async () => {
   const close = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(pid)}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const cover = newTask('The older task that covers it');
-  const way = /was marked built, so it ran: it cannot be closed as never run\. Close it without --not-run if the work was done, or with --replaced-by <task-number> if another task covers it$/;
+  const way = /was marked built, so it ran: it cannot be closed as never run\. Close it without --not-run if the work was done, or with --replaced-by <task-number> if another task covers it \(a task once marked built still counts as done\)$/;
   const agents = newTask('Built by an agent');
   assert.ok(tasks.setBuilt(pid, agents, { by: 'mara', note: 'withdrawn: the older task covers it' }).ok);
   const persons = newTask('Built by the person');
