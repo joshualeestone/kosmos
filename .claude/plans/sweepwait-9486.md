@@ -76,3 +76,9 @@ connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
 - Weakest premise: one [loop-held] line ranks the callers. The 4242 lines today include older builds' line numbers, so
   only the newest line was read against the running build's file. What would change this: a tally over more lines
   from 0.8.47 that ranks something else first.
+
+## Review 5 (converged)
+- Nothing above NIT. Taken (N1, N2): two class-1 comments still said the scrape is always live, which the shared
+  reading made false (0cdc2dbd0c). The loop ends here: a round with no WARNING or BLOCKER.
+- Validation: test:pre-pr on 0cdc2dbd0c (queued turn, rc 0, 2026-12-05 00:02 CST): 72 test files and the gates,
+  681 tests, 680 pass, 0 fail. CI runs the full suite on the push.
