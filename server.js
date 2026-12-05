@@ -5004,8 +5004,15 @@ function ourCardByName(roster, name) {
  * as an empty roster and serve the record.
  */
 function nameRefusal(name) {
+  let roster;
+  try { roster = paneRoster(); } catch { return 'unreadable'; }
+  return nameRefusalIn(roster, name);
+}
+/* kosmos#9672 review 2: the same rule against a roster already read, so a caller deciding many names (GET /api/avatars)
+   reads the running agents ONCE, as sendGate and remove.js do; one read a name blocked the board's thread. */
+function nameRefusalIn(roster, name) {
   try {
-    const card = claimantFor(name);
+    const card = claimantFrom(roster, name);
     return (Boolean(card) && card.isNamedOurs !== true) ? 'borrowed' : null;
   } catch {
     return 'unreadable';
@@ -10411,6 +10418,51 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#9672 slice 2: every agent's picture in one answer (engine/avatarbundle.js says why: through Kosmos+ each
+     request is a tunnel round trip, and 22 of them queued behind the start-up reads). The page asks for it with its
+     first status poll. Revalidated, never stale: `no-cache` with an etag from names, versions and sizes only, so a
+     reload that changed nothing is a 304 and no picture is read. Same auth as every board GET, and the single route's
+     own gate: never a removed agent's picture, never a key nameRefusal refuses (borrowed, or every key while the running
+     agents cannot be read). A list that cannot be read is no pictures: the page then draws each from the route, which
+     answers for itself. */
+  if (pathname === '/api/avatars' && (req.method === 'GET' || req.method === 'HEAD')) {
+    /* Review 2: the board's own page asks for this same-origin, so the guard its other whole-board reads carry costs it
+       nothing: not cross-site, and not another computer's page on the same account. */
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only this computer\'s own board page can read every picture at once' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    /* ONE synchronous roster read, deliberately (review 3 asked for paneRosterAsync, and it was measured): this answer
+       must land before the first status poll, or the first paint draws every picture from the route and spends the
+       round trips this exists to save. Async, the poll overtook it in 1 of 2 runs of render-avatar-bundle-9672.js. One
+       read is what every single picture request already costs today (borrowedName), so it is 22 reads fewer per load. */
+    (async () => {
+      let roster = null;
+      try { roster = paneRoster(); } catch { roster = null; }
+      let p;
+      try {
+        const r = require('./engine/remove').removedNames();
+        const skip = new Set();
+        for (const n of r.names) { try { skip.add(store.safeKey(n)); } catch { /* not a name */ } }
+        /* The running agents are read ONCE for every key (review 2); a read that throws refuses every key, as
+           nameRefusal's 'unreadable' does. A removed list that cannot be read is no pictures (the page draws each from
+           the route). */
+        p = require('./engine/avatarbundle').plan({ skip, refuse: (k) => !r.ok || !Array.isArray(roster) || nameRefusalIn(roster, k) !== null });
+      } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      const head = { 'content-type': 'application/json', 'cache-control': 'private, no-cache', etag: p.etag };
+      const asked = String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim().replace(/^W\//, ''));
+      if (asked.includes(p.etag)) { res.writeHead(304, head); res.end(); return; }
+      if (req.method === 'HEAD') { res.writeHead(200, head); res.end(); return; }   // review 1: no picture read for nothing
+      let got;
+      try { got = require('./engine/avatarbundle').read(p.list); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      /* Review 3: a picture that failed to read for a passing reason must not be kept out under this etag until the
+         next change, so such an answer is not stored at all. */
+      const send = got.incomplete ? { 'content-type': 'application/json', 'cache-control': 'no-store' } : head;
+      let body;
+      try { body = strictStringify({ pictures: got.pictures }); } catch { sendJson(res, 500, { error: 'the pictures could not be read just now' }); return; }
+      res.writeHead(200, send);
+      res.end(body);
+    })().catch(() => { try { if (!res.headersSent) sendJson(res, 500, { error: 'the pictures could not be read just now' }); } catch { /* gone */ } });
+    return;
+  }
   const avatarGet = pathname.match(/^\/api\/agent\/([^/]+)\/avatar$/);
   if (avatarGet && (req.method === 'GET' || req.method === 'HEAD')) {
     const name = decodeSegment(avatarGet[1]);

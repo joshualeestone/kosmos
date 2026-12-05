@@ -78,6 +78,10 @@ const say = (n, cond, note) => {
 
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  /* kosmos#9672 slice 2: the page draws a picture it holds in the /api/avatars answer from a blob: address. The #2762
+     arm below is about the per-agent route's address carrying its version, so the bundle is answered 404 here (the
+     page's own fallback). The bundle path is docs/browser-checks/render-avatar-bundle-9672.js. */
+  await p.route('**/api/avatars', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"off in this check"}' }));
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e)));
 

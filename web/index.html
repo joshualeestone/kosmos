@@ -22000,6 +22000,47 @@ window.addEventListener('unhandledrejection', (e) => {
     });
   };
 })();
+/* kosmos#9672 slice 2: through Kosmos+ every request is a tunnel round trip, and on a cold load the 22 rail pictures
+   queued in waves behind the start-up reads (rail full at 5.2 s, 300 ms latency). So the page asks for every picture in
+   ONE answer (/api/avatars, engine/avatarbundle.js), here, before the start-up reads go out, and draws each picture from
+   it as a blob: address. Only for an agent status says has a picture (hasAvatar) at the version the bundle holds: any
+   other version, a picture the bundle left out, or no bundle at all draws from the board route exactly as before. The
+   answer is revalidated (etag), so a reload that changed nothing costs one 304 and no picture bytes. */
+const AVATAR_BUNDLE = new Map();   // file key (store.safeKey) -> { v, url }
+function avatarFileKey(name) { return String(name || '').toLowerCase().replace(/[^a-z0-9_-]/g, ''); }
+/** An agent's picture address: the bundle's when it holds this same version, else the board route (as before). */
+function avatarSrc(name, ver) {
+  const b = AVATAR_BUNDLE.get(avatarFileKey(name));
+  if (b && Number(ver) > 0 && b.v === Number(ver)) return b.url;
+  return '/api/agent/' + encodeURIComponent(name) + '/avatar?v=' + (ver || 0);
+}
+/* Pictures drawn from the route before the bundle landed are pointed at it, which also drops their queued requests. */
+function avatarSwapToBundle(root) {
+  const re = /^\/api\/agent\/([^/?#]+)\/avatar\?v=(\d+)$/;
+  for (const el of root.querySelectorAll('img[src^="/api/agent/"], image[href^="/api/agent/"]')) {
+    const attr = el.tagName.toLowerCase() === 'img' ? 'src' : 'href';
+    const m = re.exec(el.getAttribute(attr) || '');
+    if (!m) continue;
+    let name;
+    try { name = decodeURIComponent(m[1]); } catch { continue; }
+    const next = avatarSrc(name, m[2]);
+    if (next !== el.getAttribute(attr)) el.setAttribute(attr, next);
+  }
+}
+(() => {
+  if (typeof fetch !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const pics = j && j.pictures && typeof j.pictures === 'object' ? j.pictures : null;
+    if (!pics) return null;
+    /* Decoded by the browser (a data: read), not by a byte loop on the main thread while the start-up reads land. */
+    return Promise.all(Object.entries(pics).map(([key, p]) => {
+      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) return null;
+      return fetch('data:' + p.type + ';base64,' + p.data).then((d) => d.blob())
+        .then((blob) => { AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(blob) }); })
+        .catch(() => { /* that one draws from the route */ });
+    })).then(() => { if (AVATAR_BUNDLE.size) avatarSwapToBundle(document); });
+  }).catch(() => { /* every picture draws from the route, as before */ });
+})();
 /* kosmos#8790: on a browser that sends no Sec-Fetch-Site, the board's pictures load through the service worker
    (web/sw.js isImageRequest), which asks again with X-Kosmos-Board-Page when one is refused. A page the worker (this
    version of it) is not yet in charge of misses that: the very first visit, a hard reload, and the first visit after
@@ -25232,7 +25273,7 @@ function face(a) {
   const clip = 'clip-' + a.sessionName.replace(/[^A-Za-z0-9_-]/g, '_');
   return a.hasAvatar
     ? `<defs><clipPath id="${clip}"><circle cx="36" cy="36" r="23"/></clipPath></defs>
-       <image href="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}"
+       <image href="${avatarSrc(a.sessionName, a.avatarVer)}"
               x="13" y="13" width="46" height="46" preserveAspectRatio="xMidYMid slice"
               clip-path="url(#${clip})"/>`
     /* style="", not a fill attribute: an SVG presentation attribute sits
@@ -25614,7 +25655,7 @@ function lrow(a) {
        the card and the detail panel, which have the room the row does not. */
     if (a.needsTrust === true) {
       const tav = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-        ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+        ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
         : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
       return `<div class="lrow attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span></div>${dmBadge(a)}
@@ -25627,7 +25668,7 @@ function lrow(a) {
     </div>`;
     }
     const off = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-      ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+      ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
       : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
     return `<div class="lrow off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span></div>${dmBadge(a)}
@@ -25644,7 +25685,7 @@ function lrow(a) {
   const pct = pctOf(a.context);
   const band = memBand(pct);
   const av = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-    ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+    ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
     : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
   /* ⚠️ NEVER AN EMPTY SLOT. This once rendered a dashed track beside a BLANK percent, which reads as "0% used,
      room to spare", the inverse of the truth. The list is half the board (the layout is user-selectable), so the
@@ -43506,7 +43547,7 @@ function paintOrg() {
          so the org chart keeps the OLD picture. The grid and the list follow the
          same rule since kosmos#8990, which made them skip identical markup too. A changed address is always fetched, so a recreated
          <img> refetches the current image; this only has to make the markup differ. */
-      ? '<img src="/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt="" draggable="false">'
+      ? '<img src="' + avatarSrc(a.sessionName, a.avatarVer) + '" alt="" draggable="false">'
       /* ⚠️ WRAPPED, so the rule above has an element to reach. Bare text in the
          disc cannot be dimmed without dimming the disc itself, which is the
          transparency Josh asked us to remove. */
@@ -45106,7 +45147,7 @@ function renderAvatar(a) {
     /* kosmos#9672: the picture's version (?v=, as every other avatar on the page), not a fresh ?t= per open, so the
        browser keeps it (the server marks a current-version answer cacheable) and a new picture still gets a new address.
        Left alone when unchanged: a remote board pays a round trip through the tunnel for every fetch. */
-    const src = '/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0);
+    const src = avatarSrc(a.sessionName, a.avatarVer);
     if (img.getAttribute('src') !== src) img.src = src;
     img.hidden = false;
     ini.hidden = true;
@@ -45440,8 +45481,8 @@ const WORKING_VERB = 'working';
 function busyRow(fresh, name, opts) {
   const who = name || (fresh && fresh.name) || 'This agent';
   const face = (fresh && fresh.hasAvatar)
-    ? '<div class="msg-av" aria-hidden="true"><img src="/api/agent/'
-      + encodeURIComponent(fresh.sessionName) + '/avatar?v=' + (fresh.avatarVer || 0) + '" alt=""></div>'
+    ? '<div class="msg-av" aria-hidden="true"><img src="'
+      + avatarSrc(fresh.sessionName, fresh.avatarVer) + '" alt=""></div>'
     : '<div class="msg-av" aria-hidden="true" style="background:' + discTint(who)
       + ';color:' + discInk(who) + '">' + esc(initials(who)) + '</div>';
   /**
@@ -46521,7 +46562,7 @@ function dmRow(m, name, replyAdjacent) {
        so opening the agent from here would re-open the current view. The name/avatar are
        therefore not click targets, and the DM-scoped cursor rule below keeps them plain. */
     const av = (card && card.hasAvatar)
-      ? '<div class="msg-av" aria-hidden="true"><img src="/api/agent/' + encodeURIComponent(m.from) + '/avatar?v=' + pjAvatarVer(m.from) + '" alt=""></div>'
+      ? '<div class="msg-av" aria-hidden="true"><img src="' + avatarSrc(m.from, pjAvatarVer(m.from)) + '" alt=""></div>'
       /* #4421: the disc is the NAME's (shownFrom, the label's own), not the id's: a renamed agent's rows read its
          new name, and a letter and tint derived from the id would disagree with the label and the working line. */
       : '<div class="msg-av" aria-hidden="true" style="background:' + discTint(shownFrom) + ';color:' + discInk(shownFrom) + '">' + esc(initials(shownFrom)) + '</div>';
@@ -70492,7 +70533,7 @@ function swarmCircles(a, { ox = 0, oy = 0, size = 100, px = size, picUrl = '', c
   let hsh = 5381;
   for (let i = 0; i < rawId.length; i += 1) hsh = ((hsh * 33) ^ rawId.charCodeAt(i)) >>> 0;
   const id = 'swc-' + ctx + '-' + rawId.replace(/[^A-Za-z0-9_-]/g, '_') + '-' + hsh.toString(36);
-  const href = picUrl || (a && a.hasAvatar && a.sessionName ? `/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}` : '');
+  const href = picUrl || (a && a.hasAvatar && a.sessionName ? `${avatarSrc(a.sessionName, a.avatarVer)}` : '');
   /* Initials only where a circle is big enough to read them (about 9px across a letter). */
   const ini = !href && (L.r * px) >= 9 ? esc(initials(a && a.name)) : '';
   let h = '<defs>';
@@ -74104,8 +74145,8 @@ function pjMember(m, suppressTold, withMinus, hideState) {
        TK_LIST_HTML and ORG_HTML. So a bare URL here is stale for the same reason
        and by the same mechanism. `m` is the member row from projects.describe,
        which carries avatarVer. */
-    ? '<span class="lav pj-face' + dotCls + '" aria-hidden="true"><img src="/api/agent/'
-      + encodeURIComponent(m.sessionName) + '/avatar?v=' + (m.avatarVer || 0) + '" alt="">' + memRing + warn + reachMark + '</span>'
+    ? '<span class="lav pj-face' + dotCls + '" aria-hidden="true"><img src="'
+      + avatarSrc(m.sessionName, m.avatarVer) + '" alt="">' + memRing + warn + reachMark + '</span>'
     : '<span class="lav pj-face' + dotCls + '" aria-hidden="true" style="background:' + discTint(m.name)
       + ';color:' + discInk(m.name) + '">' + esc(initials(m.name)) + memRing + warn + reachMark + '</span>';
   /* #2019: a restarting member is NOT "unseen" -- .unseen draws the dashed
@@ -75146,7 +75187,7 @@ function projectCard(p, unreadable, depth, childCount, lastKid) {
      `setIfChanged(list, pjTreeRows(active))`, so a bare URL is stale by the same
      identical-HTML skip. */
   const faces = (p.agents || []).slice(0, 5).map((a) => a.hasAvatar
-    ? '<span class="lav" title="' + esc(a.name) + '"><img src="/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt=""></span>'
+    ? '<span class="lav" title="' + esc(a.name) + '"><img src="' + avatarSrc(a.sessionName, a.avatarVer) + '" alt=""></span>'
     : '<span class="lav" title="' + esc(a.name) + '" style="background:' + discTint(a.name) + ';color:' + discInk(a.name) + '">' + esc(initials(a.name)) + '</span>').join('');
   const count = s.total ? '<span class="pjcount">' + Number(s.total) + (s.total === 1 ? ' agent' : ' agents') + '</span>' : '';
   const facesRow = (faces || count)
@@ -75642,7 +75683,7 @@ function tkFace(p, sessionName) {
        recreated, and the face stays stale while grid and list (which rebuild their
        imgs every poll) update. A changed address is always fetched, so a recreated <img>
        refetches; this only has to make the HTML differ. */
-    ? '<span class="lav" aria-hidden="true"><img src="/api/agent/' + encodeURIComponent(sessionName) + '/avatar?v=' + (m.avatarVer || 0) + '" alt=""></span>'
+    ? '<span class="lav" aria-hidden="true"><img src="' + avatarSrc(sessionName, m.avatarVer) + '" alt=""></span>'
     : '<span class="lav" aria-hidden="true" style="background:' + discTint(shown)
       + ';color:' + discInk(shown) + '">' + esc(initials(shown)) + '</span>';
 }
@@ -86674,7 +86715,7 @@ function pjRoomRow(m, p, hideHeader) {
       ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
       : '<div class="msg-av mine" aria-hidden="true"></div>')
     : (card && card.hasAvatar
-      ? '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '"><img src="/api/agent/' + encodeURIComponent(m.from) + '/avatar?v=' + pjAvatarVer(m.from) + '" alt=""></div>'
+      ? '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '"><img src="' + avatarSrc(m.from, pjAvatarVer(m.from)) + '" alt=""></div>'
       /* #4421: the disc from the member's NAME (`name`, the label's own pjNameOf), not the id. */
       : '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '" style="background:' + discTint(name) + ';color:' + discInk(name) + '">' + esc(initials(name)) + '</div>');
   /* #2806 (Josh, 2026-09-11): the message BODY wears a colored box in the room --
@@ -90207,8 +90248,8 @@ function addAgentsHtml(agents = PJ_ADD_AGENTS, unpickAttr = 'data-unpick') {
          `setLive(box, addAgentsHtml())`, so it carries the identical-HTML skip
          too. `a` here is a BOARD CARD out of LAST (not a project member row), and
          cards have carried avatarVer since #2698. */
-      ? '<span class="lav pj-face" aria-hidden="true"><img src="/api/agent/'
-        + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt=""></span>'
+      ? '<span class="lav pj-face" aria-hidden="true"><img src="'
+        + avatarSrc(a.sessionName, a.avatarVer) + '" alt=""></span>'
       : '<span class="lav pj-face" aria-hidden="true" style="background:' + discTint(a.name)
         + ';color:' + discInk(a.name) + '">' + esc(initials(a.name)) + '</span>';
     return '<div class="pj-picked" data-agent="' + esc(a.sessionName) + '">'
@@ -99123,7 +99164,7 @@ function asbAvatar(row) {
       + face(who) + '</g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  return '/api/agent/' + encodeURIComponent(row.sessionName) + '/avatar?v=' + (row.avatarVer || 0);
+  return avatarSrc(row.sessionName, row.avatarVer);
 }
 
 /* The screen, in pagecontext's closed vocabulary, from the same state syncUrl writes. */

@@ -96,6 +96,10 @@ async function run(engine, name, control, BASE) {
       for (const v of Object.values(out)) for (const x of v) if (!x.img) x.shown = /[?&]retry=/.test(x.url || '') && answered.get(x.url) === 200;   // at a new address: an <img> gets a 200 at the old one
       return out;
     };
+    /* kosmos#9672 slice 2: the page draws every agent picture it can from ONE /api/avatars answer (blob: addresses), and
+       this check is about pictures that FAIL on the per-agent route, so the bundle is answered 404 here: the page's own
+       fallback, where every picture takes the route. The bundle path is render-avatar-bundle-9672.js. */
+    await p.route('**/api/avatars', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"off in this check"}' }));
     await p.route((u) => PIC.test(u.pathname), (r) => {
       if (down && r.request().method() === 'GET') { refused++; return r.fulfill({ status: 500, body: '' }); }
       return r.continue();
