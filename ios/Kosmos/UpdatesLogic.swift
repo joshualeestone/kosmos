@@ -207,6 +207,25 @@ enum Updates {
         if o["ok"] as? Bool == false { return .unreadOff(cloud ? Words.autoUnreadOffCloud : Words.autoUnreadOff) }
         return o["on"] as? Bool == true ? .on : .off
     }
+    // kosmos#10026: a board that does not update its install says so in the same answer (heldHere, the board's own
+    // sentence), and the screen shows it in place of the hint ("New versions install themselves"), as the page's
+    // autoPaint. An answer that could not be read says nothing about the hold either way (.unknown): the caption stays
+    // as the last readable answer left it, so a failed read on such a board never puts the false hint back.
+    enum Held: Equatable { case said(String), none, unknown }
+    static func autoHeld(status: Int, data: Data?) -> Held {
+        guard status == 200, let o = object(data) else { return .unknown }
+        if let h = text(o["heldHere"]) { return .said(h) }
+        return .none
+    }
+    // What the screen keeps after an answer: the new sentence, none, or what it had.
+    static func heldAfter(_ h: Held, had: String?) -> String? {
+        switch h {
+        case .said(let w): return w
+        case .none: return nil
+        case .unknown: return had
+        }
+    }
+    static func autoCaption(_ s: State, held: String?) -> String { held ?? autoHint(s) }
     // A refused save says the computer's sentence, or the page's.
     static func autoRefused(status: Int, data: Data?) -> String { text(object(data)?["error"]) ?? Words.autoSaveFailed }
 

@@ -31,6 +31,7 @@ struct UpdatesView: View {
     @State private var autoActing: UUID?   // the switch save that set autoSaving; only it clears it
     @State private var autoEpoch = 0       // the page's AUTO_EPOCH: a read sent before a save never undoes it
     @State private var autoNote: String?
+    @State private var autoHeld: String?   // kosmos#10026: the board's sentence when it does not update its install
     @State private var generation = 0
     @State private var shownURL: URL?
 
@@ -64,7 +65,7 @@ struct UpdatesView: View {
             if shownURL != mac?.url {
                 shownURL = mac?.url
                 state = nil; failed = false; asked = false; busy = false; confirming = false; note = nil; checkSaid = nil
-                waitLead = nil; settled = nil; doneLine = nil; auto = nil; autoSaving = false; autoPending = nil; autoNote = nil
+                waitLead = nil; settled = nil; doneLine = nil; auto = nil; autoSaving = false; autoPending = nil; autoNote = nil; autoHeld = nil
                 installing?.cancel(); installing = nil; acting = nil; resume = nil; autoActing = nil
                 generation += 1
             }
@@ -163,7 +164,7 @@ struct UpdatesView: View {
             if case .noAnswer? = auto {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Updates.Words.autoLabel).foregroundColor(Palette.primary)
-                    Text(Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
+                    Text(Updates.autoCaption(s, held: autoHeld)).font(.footnote).foregroundColor(Palette.secondary)
                 }
                 .accessibilityElement(children: .combine)
             } else {
@@ -176,7 +177,7 @@ struct UpdatesView: View {
                             Text(Updates.Words.autoLabel).foregroundColor(Palette.primary)
                             if autoSaving || auto == nil { SweepDots(size: 16, label: "Loading", scales: false) }
                         }
-                        Text(Updates.autoHint(s)).font(.footnote).foregroundColor(Palette.secondary)
+                        Text(Updates.autoCaption(s, held: autoHeld)).font(.footnote).foregroundColor(Palette.secondary)
                     }
                 }
                 .disabled(autoSaving || auto == nil)
@@ -219,6 +220,7 @@ struct UpdatesView: View {
             let (a, d) = await send(Updates.autoRequest(mac))
             guard started == generation, mine == autoEpoch else { return }
             auto = Updates.auto(status: a, data: d, cloud: s.cloud)
+            autoHeld = Updates.heldAfter(Updates.autoHeld(status: a, data: d), had: autoHeld)
         }
     }
 
@@ -356,7 +358,10 @@ struct UpdatesView: View {
         let sentTo = mac.url
         let (status, data) = await send(Updates.autoSaveRequest(mac, on: on))
         guard sentTo == shownURL, autoActing == me else { return }
-        if status == 200 { auto = Updates.auto(status: status, data: data, cloud: s.cloud) }
+        if status == 200 {
+            auto = Updates.auto(status: status, data: data, cloud: s.cloud)
+            autoHeld = Updates.heldAfter(Updates.autoHeld(status: status, data: data), had: autoHeld)
+        }
         else { autoNote = Updates.autoRefused(status: status, data: data) }
     }
 }
