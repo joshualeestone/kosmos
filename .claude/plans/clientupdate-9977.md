@@ -62,3 +62,17 @@ shell said nothing.
 - NIT: the comment now says why a fresh board is silent at first (two rounds of reads), and "signal 0".
 - NIT: pid 0 is refused (it would signal the process group).
 - NIT left: named-world pane names follow slice 1's keying, so they are silent, never false.
+
+## Review round 4 (Opus, blind), applied
+- WARNING (pid source only on the gathered path): the held snapshot path (every safeRoster caller; the only path on a
+  board with no page open) read the pane's pid with paneCcdRead and threw it away, so the notice could stay silent
+  for ever there. That reading is now kept in the warm map (notePaneRead): no new tmux call. The stale window in the
+  comment is corrected (one login TTL plus a snapshot).
+- WARNING (tests could not see broken wiring): the pidOf and read seams are now optional, and a new test runs the held
+  path end to end with a fake tmux and the REAL pid source and liveness: the login read's pid reaches the update read
+  and the notice reaches the snapshot. Mutants red: the held read not kept; the pid source broken.
+- CONVENTION: the comment's premises now name both paths.
+- NIT left: reads fire together each TTL (about 30 ms each, measured); one signal-0 call per agent per snapshot.
+- Removed my own "never over an in-flight read" guard: its mutant survived because it protects nothing (the in-flight
+  read lands in the replaced entry). One unreproduced red in a 4-file run beside the 9486 timing test; two reruns and
+  each file alone are green.
