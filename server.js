@@ -26206,8 +26206,10 @@ const server = http.createServer(async (req, res) => {
         /* Review 4: to the agent reading the list, its own message or edit is not new input, even when a later
            marker's mark covers it (builtInputSinceOf leaves out only the latest marker's own). Review 5: on every list
            it reads with its own token, not only mine=1, or --built and --mine --built would disagree about one task.
-           Names as mine=1 matches them (heldByCaller): a named token exactly or by its key, an old key-only token by
-           key, which can also leave out a differently spelt agent's row and so errs to saying nothing. A caller the
+           Names as mine=1 matches them (heldByCaller): a named token exactly, or by its key when no other agent
+           shares that key; an old key-only token by key. Two known edges, both left as mine=1 has them: a key-only
+           token can leave out a differently spelt agent's row (it says nothing), and a named token whose key has a
+           twin is not matched to a row stored under the key, so its own message can still light its row. A caller the
            token does not name (the person's terminal, the board token) is nobody: every row counts. */
         const others = inputCaller ? events.filter((e) => !(e && typeof e.by === 'string' && e.by && heldByCaller(e.by, inputCaller))) : events;
         try { at = tasks.builtInputSinceOf(t, others); } catch { at = null; }

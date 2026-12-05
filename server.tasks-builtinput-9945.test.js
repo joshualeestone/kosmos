@@ -419,7 +419,7 @@ test('slice 2 review 4: on its own list a caller is not told of its own message,
   assert.equal((await row('april')).builtInputAt, lastSaid(at).at, 'the person\'s later message did not reach april\'s list');
 });
 
-test('slice 2: a closed task that still carries a mark has no field on the built or the done list', async () => {
+test('slice 2: closing a task takes it off the built list and leaves no field, or mark, on its done row', async () => {
   const done = await fresh();
   await message(done, SCREEN, 'the price on the last page is wrong');
   assert.ok((await listRow(done, '&order=state&state=built')).row.builtInputAt, 'CONTROL: it was set before the close');
