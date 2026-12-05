@@ -124,7 +124,7 @@ const USAGE = {
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
   post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
-  claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status]   (plain claim TAKES the post; --status only says who holds it; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
+  claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
   report: 'Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--held] [--auto] [what you want to say about it]\n  kosmos report show     (what the board has for you now; kosmos report status is the same)\n  kosmos report clear [why]    (take your needs_you or blocked off the board: the same as reporting working; over a question, your why stays in your chat with the person)\n  --until 2026-10-30 (or 2026-10-30T15:00Z): no stale reminder before then (a date runs to its end, UTC).\n  --until in words ("the owner says"): no stale reminder at all. Anything else with a number in it: as if no --until.\n  --held (needs_you only): the person asked you to hold questions until they are back. Nothing buzzes; you are told when they next message you directly.\n  --again (needs_you or blocked only): after a restart, bring back the wait you reported before it, exactly as you said it (held as before), without retyping it.',
   whoami: 'Usage: kosmos whoami   (asks the board which agent you are and which account you are on)',
@@ -5018,18 +5018,41 @@ async function verbClaim(ctx, args) {
   }
   const release = args.includes('--release');
   const status = args.includes('--status');   // kosmos#8721: reads who holds it, never takes it
-  const words = args.filter((a) => a !== '--release' && a !== '--status');
+  const sayAt = args.indexOf('--say');   // kosmos#9937, as install/kosmos: the first --say is the flag, a later one is a word
+  const saying = sayAt >= 0;
+  const words = args.filter((a, i) => a !== '--release' && a !== '--status' && i !== sayAt);
   const [project, of] = words;
-  if (!project || !of || (release && status)) { ctx.err(USAGE.claim); return 2; }
-  if (tooManyWords(ctx, 'claim', 2, USAGE.claim, words)) return 2;
+  if (!project || !of || (release ? 1 : 0) + (status ? 1 : 0) + (saying ? 1 : 0) > 1) { ctx.err(USAGE.claim); return 2; }
+  if (!saying && tooManyWords(ctx, 'claim', 2, USAGE.claim, words)) return 2;
+  /* kosmos#9937, as install/kosmos: --say claims and announces in one step. What will be said is taken first (the words
+     after the post id, or stdin), before anything is claimed, and posted through kosmos post only once the claim is won. */
+  let sayText = '';
+  if (saying) {
+    if (words.length > 2) sayText = words.slice(2).join(' ');
+    else {
+      const got = await readPipedMessage(ctx, 'claimed', 'kosmos claim <project-id> <post-id> --say, with what you will say in the room on stdin (or as the words after the post id).');
+      if (got.code !== undefined) return got.code;
+      sayText = got.text;
+    }
+    if (!/\S/.test(sayText)) { ctx.err('--say posts what you will say in the room, and none was given, so nothing was claimed: kosmos claim <project-id> <post-id> --say, with it on stdin (or as the words after the post id).'); return 2; }
+  }
+  const nothingPosted = saying ? ' Nothing was posted.' : '';
+  const postSaid = () => {
+    const c = Object.create(ctx);
+    c.psPipeline = false;
+    c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
+    return verbPost(c, ['--stdin', project]);
+  };
   const r = await ctx.call('POST', '/api/react', { project, of, claim: status ? 'status' : release ? 'release' : 'claim', from_pane: '' }, status ? { read: true } : undefined);
   if (!r.reached && status) { if (r.timedOut) { ctx.err('Kosmos was slow to answer and we stopped waiting, so we could not tell who holds that post. Nothing was claimed; run the same command again.'); return 1; } return ctx.unreachable('tell who holds that post'); }
-  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Run the same command again: it is safe, and it says whether the claim is yours.') : ctx.unreachable('claim');
-  if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }
-  if (ctx.refusedBy(r)) { ctx.err((status ? 'Could not check: ' : 'Kosmos could not read that claim: ') + ctx.refusedBy(r) + '.'); return 1; }
+  if (!r.reached && r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting.' + nothingPosted + ' Run the same command again: it is safe, and it says whether the claim is yours.');
+  if (!r.reached) { const code = ctx.unreachable('claim'); if (saying) ctx.err('Nothing was posted.'); return code; }
+  if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen + nothingPosted); return 1; }
+  if (ctx.refusedBy(r)) { ctx.err((status ? 'Could not check: ' : 'Kosmos could not read that claim: ') + ctx.refusedBy(r) + '.' + nothingPosted); return 1; }
   const op = r.json && r.json.ok ? r.json.op : null;
+  if (op === 'add' && saying) { ctx.out('Claimed: that post is yours, and the room shows it.'); return postSaid(); }   // kosmos#9937: posted only now
   if (op === 'add') { ctx.out('Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it.'); return 0; }
-  if (op === 'already') { ctx.out('That post is already yours.'); return 0; }
+  if (op === 'already') { ctx.out('That post is already yours.'); return saying ? postSaid() : 0; }
   if (op === 'status') {   // kosmos#8721: a read; nothing was claimed or given back
     const by = clause(r.json.claimedBy); const age = clause(r.json.claimedAge) || 'earlier';
     if (r.json.mine === true) ctx.out('That post is yours (claimed ' + age + '). Nothing was changed.');
@@ -5041,8 +5064,8 @@ async function verbClaim(ctx, args) {
   }
   if (op === 'remove') { ctx.out('Gave that post back: it is no longer claimed by you.'); return 0; }
   if (op === 'none') { const by = clause(r.json.claimedBy); ctx.out('That post is not claimed by you, so there was nothing to give back.' + (by ? ' ' + by + ' holds it.' : '')); return 0; }
-  if (!(r.json && r.json.ok === false)) { ctx.err('Kosmos gave an answer we could not read, so ' + (status ? 'we could not tell who holds that post' : 'we cannot tell whether the claim changed') + '. Run kosmos room to see.'); return 1; }
-  ctx.err((status ? 'Could not check: ' : release ? 'Not given back: ' : 'Not claimed: ') + (clause(r.json.because) || 'we could not tell why') + '.');
+  if (!(r.json && r.json.ok === false)) { ctx.err('Kosmos gave an answer we could not read, so ' + (status ? 'we could not tell who holds that post' : 'we cannot tell whether the claim changed') + '.' + nothingPosted + ' Run kosmos room to see.'); return 1; }
+  ctx.err((status ? 'Could not check: ' : release ? 'Not given back: ' : 'Not claimed: ') + (clause(r.json.because) || 'we could not tell why') + '.' + nothingPosted);
   return 1;
 }
 
@@ -5208,7 +5231,7 @@ const DESCRIBE = {
   away: 'what reached you while you were not running',
   post: 'post in a project room (--how: what a room shows)',
   react: 'react to a post in a project room',
-  claim: 'claim a request in a project room before you take it on (--status: see who holds it, taking nothing; --how: the cases)',
+  claim: 'claim a request in a project room before you take it on (--say: claim it and post what you will say, only if it is yours; --status: see who holds it, taking nothing; --how: the cases)',
   report: 'say what you are doing: working, blocked, waiting on someone',
   whoami: 'say which agent you are and which account you are on',
   handoff: 'print facts for your handoff: your live state, artifact fingerprints, instruction and git status',
