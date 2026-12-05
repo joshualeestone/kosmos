@@ -1357,7 +1357,35 @@ async function abShot9795(page, open) {
     await page.mouse.move(1, 1);
 }
 
+/* kosmos#6836: the Kosmos+ and Enterprise marketing drafts live in kosmos-relay (deploy/www/kosmosplus), with no
+   preview. PLUS_DRAFT_DIR names that folder in a relay checkout; these screens serve it at a made-up host through the
+   browser's own router (nothing leaves this computer, third-party scripts are aborted), so the leak guard still reads
+   every shot. Without PLUS_DRAFT_DIR they throw, so a normal run that names them fails loudly instead of shooting the board. */
+const plusDraftAt = async (page, pathName) => {
+  const dir = process.env.PLUS_DRAFT_DIR;
+  if (!dir || !fs.existsSync(path.join(dir, 'index.html'))) throw new Error('PLUS_DRAFT_DIR must name deploy/www/kosmosplus in a kosmos-relay checkout');
+  const types = { '.html': 'text/html', '.js': 'application/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.css': 'text/css' };
+  await page.route('**/*', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname !== 'kosmosplus.test') return u.hostname === new URL(page.url()).hostname ? route.continue() : route.abort();
+    let p = path.normalize(decodeURIComponent(u.pathname)).replace(/^\/+/, '');
+    if (p === '' || p.endsWith('/')) p += 'index.html';
+    const f = path.join(dir, p);
+    if (!f.startsWith(path.resolve(dir) + path.sep) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'not found' });
+    return route.fulfill({ status: 200, contentType: types[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+  await page.goto('http://kosmosplus.test' + pathName, { waitUntil: 'load' });
+};
+const plusDraftVerify = (want) => async (page) => {
+  const host = new URL(page.url()).hostname;
+  if (host !== 'kosmosplus.test') throw new Error('not on the draft page: ' + page.url());
+  const t = await page.evaluate(() => document.body.innerText);
+  if (!t.includes(want)) throw new Error('the draft page does not show ' + JSON.stringify(want));
+};
+
 const SCREENS = [
+  { name: 'plus-draft', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => plusDraftAt(page, '/'), verify: plusDraftVerify('Kosmos+') },
+  { name: 'plus-enterprise-draft', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => plusDraftAt(page, '/enterprise/'), verify: plusDraftVerify('Enterprise') },
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
   /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
