@@ -6,6 +6,13 @@
  *
  *   node tools/print-roots.js            (run it with exactly the environment the board will get)
  *   node tools/print-roots.js --json
+ *   node tools/print-roots.js --probe-tmux   (also asks the configured tmux which sessions it lists; the only mode that runs anything)
+ *
+ * Exit 0 only when the environment is a sandbox and nothing in it is the real install's ("Isolated"); 1 when something
+ * is ("NOT ISOLATED"), or when no sandbox setting is set at all ("NOT A SANDBOX": a tester who forgot to export them);
+ * 2 when something cannot be told. Two rows mean a full sandbox still reads NOT ISOLATED: on a Mac the Keychain sign-in
+ * its default-account agents share, and on Windows the account's Claude folder they use. Network endpoints (the relay,
+ * the community site) are out of scope: it lists folders, files, the port, the sign-in and the tmux server.
  *
  * Read-only: it asks the engine's own pure resolvers (store.dataRootFor, store.workersRootFor, win32anchor.anchorDir,
  * win32job.taskFilePath, the Mac launch folder and the Linux unit folder) and writes nothing, starts nothing and reads
@@ -33,16 +40,27 @@ const store = require(path.join(ENGINE, 'store'));
 
 /* Round 4 (PigeonPete's loop): settings that point the board at a folder or file of the person's (each read where named). */
 const SETTING_FOLDERS = [
-  ['AGENT_WORKFORCE_CLAUDE_CONFIG', 'the Claude config file trust settings are written to', 'engine/trust.js'],
-  ['AGENT_WORKFORCE_CLAUDE_CONFIG_DIR', 'the Claude folder a connection is made in', 'engine/connect.js'],
-  ['AGENT_WORKFORCE_SKILLS_DIR', 'the skills folder Remove deletes from', 'engine/skills.js'],
-  ['CODEX_HOME', 'the Codex folder the board writes its version file to', 'engine/codexupdate.js'],
-  ['GEMINI_CLI_HOME', 'the Gemini folder the board reads sessions from', 'engine/geminisession.js'],
-  ['GROK_HOME', 'the Grok folder the board reads sessions from', 'engine/groksession.js'],
-  ['AGENT_WORKFORCE_TRASH', 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
-  ['AGENT_WORKFORCE_RUNNERS_DIR', 'where Kosmos installs the agent programs', 'engine/runners.js'],
-  ['AGENT_WORKFORCE_SCAN_ROOTS', 'a folder the import scan reads', 'engine/discover.js'],
-  ['AGENT_WORKFORCE_TUNNEL_STATE', 'the remote-access state', 'engine/remote.js'],
+  // [names, first set wins as in the engine], what it is, where it is read.
+  [['AGENT_WORKFORCE_CLAUDE_CONFIG'], 'the Claude config file trust settings are written to', 'engine/trust.js'],
+  [['AGENT_WORKFORCE_CLAUDE_SETTINGS'], 'the Claude settings file', 'engine/trust.js, engine/win32uninstall.js'],
+  [['AGENT_WORKFORCE_CLAUDE_CONFIG_DIR'], 'the Claude folder a connection is made in', 'engine/connect.js'],
+  [['AGENT_WORKFORCE_SKILLS_DIR'], 'the skills folder Remove deletes from', 'engine/skills.js'],
+  [['AGENT_WORKFORCE_CODEX_HOME', 'CODEX_HOME'], 'the Codex folder', 'engine/codexupdate.js, engine/create.js'],
+  [['AGENT_WORKFORCE_GEMINI_HOME', 'GEMINI_CLI_HOME'], 'the Gemini folder', 'engine/create.js, engine/geminisession.js'],
+  [['AGENT_WORKFORCE_GROK_HOME', 'GROK_HOME'], 'the Grok folder', 'engine/create.js, engine/groksession.js'],
+  [['AGENT_WORKFORCE_AGY_HOME'], 'the agy folder', 'engine/agytrust.js'],
+  [['AGENT_WORKFORCE_GH_CONFIG_DIR', 'GH_CONFIG_DIR'], 'the GitHub sign-in folder', 'engine/signedin.js, engine/github.js'],
+  [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
+  [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],
+  [['AGENT_WORKFORCE_RUNNERS_DIR'], 'where Kosmos installs the agent programs', 'engine/runners.js'],
+  [['AGENT_WORKFORCE_SCAN_ROOTS'], 'a folder the import scan reads', 'engine/discover.js'],
+  [['AGENT_WORKFORCE_TUNNEL_STATE'], 'the remote-access state', 'engine/remote.js'],
+  [['KOSMOS_HOME'], 'the Kosmos install remote access runs from', 'engine/remote.js'],
+  [['KOSMOS_INSTALLED_HOME'], 'the install the board updates', 'engine/update.js, server.js'],
+  [['KOSMOS_HOWHINT_ROOT'], 'the folder the how-to hints are marked in', 'engine/howhint.js'],
+  [['SECRETS_DIR'], 'the secrets folder feedback is pulled with', 'engine/feedbackpull.js'],
+  [['XDG_CONFIG_HOME'], 'the config home Muse reads', 'engine/musestatus.js'],
+  [['XDG_DATA_HOME'], 'the data home Muse sessions are backed up from', 'engine/backupsessions.js'],
 ];
 const SANDBOX_VARS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_HOME'];
 
@@ -128,8 +146,9 @@ function rootsFor(env, platform = process.platform, osHome = os.homedir(), profi
   }
   /* Round 4: every other folder or file setting the board honours. Each one set is judged like the board's Claude folder:
      real unless it sits in the sandbox's own folders. Unset, each follows a home the rows above already judge. */
-  for (const [k, label, where] of SETTING_FOLDERS) {
-    if (!env[k]) continue;
+  for (const [names, label, where] of SETTING_FOLDERS) {
+    const k = names.find((n) => env[n]);
+    if (!k) continue;
     const parts = k === 'AGENT_WORKFORCE_SCAN_ROOTS' ? String(env[k]).split(platform === 'win32' ? ';' : ':').filter(Boolean) : [env[k]];
     parts.forEach((v, i) => add('set:' + k + (parts.length > 1 ? '#' + (i + 1) : ''), label, v, k + ' (' + where + ')'));
   }
@@ -205,8 +224,6 @@ function relation(a, b, platform = process.platform) {
   return null;
 }
 
-/* Review 5: a tmux binary given as AGENT_WORKFORCE_TMUX_BIN that is the real program (a full-size executable, not a small
-   stub script) is the real fleet's server unless TMUX_TMPDIR gives it a socket folder of its own. Read-only: a size. */
 /* Review 7: a TMUX_TMPDIR is a socket folder of the sandbox's OWN only when it sits inside one of the sandbox's own
    folders; one inherited from the person's shell (create.js and linuxjob.js pass it to the agents) is the real server's. */
 /* Whether a folder sits in one of the sandbox's own folders: as set, and as they were before a named Kosmos moved them
@@ -265,13 +282,13 @@ function whichIn(env, name) {
   return null;
 }
 
-/* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
-   removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
-   the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
 /* The real tmux to compare with: the first of the places the engine itself looks (engine/status.js and install/kosmos:
    Homebrew, then /usr/local, then the system's), by absolute path, never through this environment's PATH, which a
    sandbox may have pointed at its own stub (round 1 of PigeonPete's loop: the stub was compared with itself). */
 const REAL_TMUX_PLACES = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/home/linuxbrew/.linuxbrew/bin/tmux', '/usr/bin/tmux'];
+/* --probe-tmux only: runs `<AGENT_WORKFORCE_TMUX_BIN> list-sessions` with the tested environment (TMUX and TMUX_PANE
+   removed, as the board drops them) and the person's own `tmux list-sessions`, both reads. A session name in both means
+   the real server; the real server listing sessions and none of them shared means isolated; otherwise unknown. */
 function probeTmux(env, run = require('node:child_process').spawnSync, places = REAL_TMUX_PLACES, exists = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) {
   const names = (r) => (r && r.status === 0 && !r.error ? String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean) : null);
   const e = { ...env }; delete e.TMUX; delete e.TMUX_PANE;
@@ -411,7 +428,8 @@ function report(env = process.env, platform = process.platform, opts = {}) {
 }
 
 /* 0 isolated (or the product's own), 1 a real folder or server, 2 cannot tell. */
-function exitCodeOf(r) { return r.sandboxed && r.flagged.length ? 1 : r.sandboxed && r.unknown && r.unknown.length ? 2 : 0; }
+/* Round 5: 0 means Isolated and nothing else, so `print-roots && start-board` can never start on the real install. */
+function exitCodeOf(r) { return !r.sandboxed || r.flagged.length ? 1 : r.unknown && r.unknown.length ? 2 : 0; }
 
 function print(r, write = (s) => process.stdout.write(s + '\n')) {
   write('Kosmos folders for this environment (' + r.platform + (r.sandboxed ? ', sandboxed' : ', the product\'s own') + '):');
@@ -429,7 +447,7 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
     write(n ? 'NOT ISOLATED: ' + n + (n === 1 ? ' of these is' : ' of these are') + ' the real install\'s (marked above).'
       : u ? 'CANNOT TELL: ' + u + (u === 1 ? ' of these' : ' of these') + ' could not be decided (marked above); nothing is called isolated.'
       : 'Isolated: none of these folders is the real install\'s.');
-  }
+  } else write('NOT A SANDBOX: no sandbox setting is set, so these are the real install\'s own folders.');
 }
 
 if (require.main === module) {

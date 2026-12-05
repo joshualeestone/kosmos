@@ -57,6 +57,10 @@ test('kosmos#9942: the product environment is not sandboxed and flags nothing', 
   assert.equal(r.sandboxed, false);
   assert.deepEqual(r.flagged, []);
   assert.ok(r.rows.find((x) => x.key === 'data'), 'no data row');
+  // Round 5: exit 0 means Isolated only, so the product's own environment exits 1 and says so.
+  assert.equal(roots.exitCodeOf(r), 1, 'the real install exited 0, as if isolated');
+  const out = []; roots.print(r, (l) => out.push(l));
+  assert.match(out[out.length - 1], /^NOT A SANDBOX/);
 });
 
 test('kosmos#9942: a fully redirected sandbox names only its own folders, except, on Windows, the account\'s Claude folder its agents use', () => {
@@ -312,7 +316,7 @@ test('kosmos#9942 round 9 blocker 1: a folder inside the real one is the real on
     [worlds.PRE_WORLD_ROOTS_ENV_VAR]: JSON.stringify({ world: 'w1', roots: { AGENT_WORKFORCE_DATA: null, AGENT_WORKFORCE_PROJECTS: null, AGENT_WORKFORCE_WORKERS: null } }) };
   const w = roots.report(wenv, plat);
   assert.equal(w.sandboxed, false, 'a named Kosmos of the real install read as a sandbox');
-  assert.equal(roots.exitCodeOf(w), 0);
+  assert.equal(roots.exitCodeOf(w), 1, 'the real install is not a sandbox (round 5: exit 0 means Isolated only)');
   assert.ok(w.notes.some((n) => /named Kosmos/.test(n) && /this install/.test(n)), JSON.stringify(w.notes));
   // CONTROL: the same world roots with no marker are a "sandbox" inside the real tree, and are flagged.
   const nomark = { ...wenv }; delete nomark[worlds.PRE_WORLD_ROOTS_ENV_VAR];
@@ -444,10 +448,20 @@ test('kosmos#9942 (PigeonPete round 4): every folder setting the board honours i
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
   const outside = path.join(roots.accountProfile(), '.zz-9942-setting');
-  for (const k of ['AGENT_WORKFORCE_CLAUDE_CONFIG', 'AGENT_WORKFORCE_CLAUDE_CONFIG_DIR', 'AGENT_WORKFORCE_SKILLS_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'GROK_HOME', 'AGENT_WORKFORCE_TRASH', 'AGENT_WORKFORCE_RUNNERS_DIR', 'AGENT_WORKFORCE_TUNNEL_STATE']) {
+  const all = ['AGENT_WORKFORCE_CLAUDE_CONFIG', 'AGENT_WORKFORCE_CLAUDE_SETTINGS', 'AGENT_WORKFORCE_CLAUDE_CONFIG_DIR', 'AGENT_WORKFORCE_SKILLS_DIR',
+    'AGENT_WORKFORCE_CODEX_HOME', 'CODEX_HOME', 'AGENT_WORKFORCE_GEMINI_HOME', 'GEMINI_CLI_HOME', 'AGENT_WORKFORCE_GROK_HOME', 'GROK_HOME',
+    'AGENT_WORKFORCE_AGY_HOME', 'AGENT_WORKFORCE_GH_CONFIG_DIR', 'GH_CONFIG_DIR', 'AGENT_WORKFORCE_VERCEL_CONFIG_DIR', 'AGENT_WORKFORCE_TRASH',
+    'AGENT_WORKFORCE_RUNNERS_DIR', 'AGENT_WORKFORCE_TUNNEL_STATE', 'KOSMOS_HOME', 'KOSMOS_INSTALLED_HOME', 'KOSMOS_HOWHINT_ROOT', 'SECRETS_DIR',
+    'XDG_CONFIG_HOME', 'XDG_DATA_HOME'];
+  for (const k of all) delete sb[k];
+  for (const k of all) {
     assert.ok(roots.report({ ...sb, [k]: outside }).flagged.some((x) => x.key === 'set:' + k), k + ' outside the sandbox passed');
     assert.ok(!roots.report({ ...sb, [k]: path.join(dir, 'home', 'x') }).flagged.some((x) => x.key === 'set:' + k), 'CONTROL: ' + k + ' inside flagged');
   }
+  // Round 5: the engine's own name wins over the vendor's, so a real folder behind it is flagged even with the vendor's inside.
+  const both = roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: outside, CODEX_HOME: path.join(dir, 'home', 'c') });
+  assert.ok(both.flagged.some((x) => x.key === 'set:AGENT_WORKFORCE_CODEX_HOME'), 'AGENT_WORKFORCE_CODEX_HOME was not the one judged');
+  assert.ok(!roots.report({ ...sb, AGENT_WORKFORCE_CODEX_HOME: path.join(dir, 'home', 'c'), CODEX_HOME: outside }).flagged.some((x) => x.key.startsWith('set:')), 'CONTROL: the losing vendor name was judged');
   const scan = roots.report({ ...sb, AGENT_WORKFORCE_SCAN_ROOTS: [path.join(dir, 'home', 'a'), outside].join(WIN ? ';' : ':') });
   assert.deepEqual(scan.flagged.filter((x) => x.key.startsWith('set:')).map((x) => x.key), ['set:AGENT_WORKFORCE_SCAN_ROOTS#2'], 'each scan root is judged on its own');
 });

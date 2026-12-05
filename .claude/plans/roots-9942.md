@@ -166,3 +166,20 @@ the stub exit 0, with the real tmux exit 1 naming the shared sessions.
   count, restored from the round 3 commit, and re-applied with exact anchors only.
 - Live: product exit 0; a half sandbox exit 1 with 4 flagged; no process or write without --probe-tmux (logger, control
   as before).
+
+### PigeonPete's loop, round 5 (Sonnet, blind): one BLOCKER, two WARNINGs, two NITs, all fixed
+- BLOCKER (measured): the engine reads AGENT_WORKFORCE_CODEX_HOME, _GEMINI_HOME and _GROK_HOME before the vendor names,
+  and AGENT_WORKFORCE_AGY_HOME and _CLAUDE_SETTINGS were missing, so a full sandbox with AGENT_WORKFORCE_CODEX_HOME at the
+  real ~/.codex exited 0. Instead of adding the five, I swept every path-like setting the engine and server.js read and
+  added each that names a folder of the person's (also _GH_CONFIG_DIR/GH_CONFIG_DIR, _VERCEL_CONFIG_DIR, KOSMOS_HOME,
+  KOSMOS_INSTALLED_HOME, KOSMOS_HOWHINT_ROOT, SECRETS_DIR, XDG_CONFIG_HOME, XDG_DATA_HOME), with the engine's name
+  order (first set wins). Left out on purpose: KOSMOS_PREVIEW_DIR, _SIGNED_FILE, _RECYCLE_PATH, _BOARD_TOKEN_FILE, which
+  the board sets for its own children. Tests for each, plus the order and its control; mutants (order reversed, one
+  entry dropped) red.
+- WARNING (measured): the product's own environment exited 0, so `print-roots && start-board` started on the real
+  install. Exit 0 now means Isolated only: no sandbox setting exits 1 and prints NOT A SANDBOX. The named-world test
+  (the real install's own world) now expects 1. No script calls the tool (only comments name it). Mutant red.
+- WARNING (measured, by design): Isolated cannot be reached on a Mac (the Keychain sign-in) or Windows (the Claude
+  folder). Kept, as the safe direction, and stated in the header with the exit codes.
+- NIT: the stale "full-size executable" comment is removed; the --probe-tmux comment now sits on probeTmux.
+- NIT: network endpoints are out of scope, now said in the header.
