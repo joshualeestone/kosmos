@@ -7581,7 +7581,7 @@ const ZIP_CHUNK = 1024 * 1024;
    backup's own (backuptick.inputsHere), a seam for the route's test. */
 let EXPORT_IN_FLIGHT = false;
 let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
-let EXPORT_REFUSED_T = '';   // the last ticket refused as busy, so its look says so even after the other download ended
+const EXPORT_REFUSED_T = new Set();   // tickets refused as busy (the last 16), so a late look still says so (reviews 4, 7)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
@@ -9261,7 +9261,8 @@ const server = http.createServer(async (req, res) => {
     /* A download with no Sec-Fetch-Site is the Mac app's own (#7952), whose app would show its own alert over the row's
        sentence: it gets the empty 204, and the page's look says why (review 6). */
     const exportRefuse = (said, status) => {
-      if (!isDownloadCheck(req) && req.method === 'GET' && !req.headers['sec-fetch-site']) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      const q = new URL(req.url, 'http://board').searchParams;   // the page's own download carries its ticket (and the app's key)
+      if (!isDownloadCheck(req) && req.method === 'GET' && !req.headers['sec-fetch-site'] && (q.has('t') || q.has('kdl'))) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
       refuseDownload(req, res, said, status);
     };
     // The look is a fetch, never keyed; its refusal carries a code, so the page can tell "not recognised" (said nothing)
@@ -9272,7 +9273,11 @@ const server = http.createServer(async (req, res) => {
     if (refusedRead) { exportRefuse(refusedRead, 403); return; }
     const look = isDownloadCheck(req) || req.method === 'HEAD';
     // A second click while one runs is refused before this computer's folders are read for it (review 8).
-    if (!look && EXPORT_IN_FLIGHT) { EXPORT_REFUSED_T = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64); exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return; }
+    if (!look && EXPORT_IN_FLIGHT) {
+      const refusedT = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
+      if (refusedT) { EXPORT_REFUSED_T.add(refusedT); if (EXPORT_REFUSED_T.size > 16) EXPORT_REFUSED_T.delete(EXPORT_REFUSED_T.values().next().value); }
+      exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
+    }
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { exportRefuse('this computer\u2019s folders could not be read', 500); return; }
@@ -9290,9 +9295,12 @@ const server = http.createServer(async (req, res) => {
     /* Not handled, and small: another tab's download ending between this look's 429 and the click's own download makes
        the look say busy under a download that then works (button review 5). The look and the download leave together. */
     const ticket = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
-    if (look && isDownloadCheck(req) && ((EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) || (ticket && ticket === EXPORT_REFUSED_T))) {
+    if (look && isDownloadCheck(req) && ((EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) || (ticket && EXPORT_REFUSED_T.has(ticket)))) {
       exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
     }
+    // The look of a click whose own download already holds the place: that download walked the folders, so this one does
+    // not walk them again (review 7).
+    if (isDownloadCheck(req) && EXPORT_IN_FLIGHT && ticket && ticket === EXPORT_IN_FLIGHT_T) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
     if (look) {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {

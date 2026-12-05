@@ -276,6 +276,12 @@ test('#10088 button review 3: the look says busy only for a download that is not
     assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a look beside its own click\u2019s download is not busy');
     await new Promise((r) => setTimeout(r, 3300));
     assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a late look of its own click is still not busy');
+    const dx = require('./engine/dataexport');
+    const realSummary = dx.summary;
+    let walks = 0;
+    dx.summary = (...a) => { walks += 1; return realSummary(...a); };
+    try { assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204); } finally { dx.summary = realSummary; }
+    assert.equal(walks, 0, 'the look of the running download\u2019s own click walked the folders again');
     const busy = await get('/api/export/download?check=1&t=theirs', so);
     assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
     assert.match(busy.body.toString(), /already under way/);
@@ -283,6 +289,10 @@ test('#10088 button review 3: the look says busy only for a download that is not
     const appBusy = await get('/api/export/download?t=app');   // the Mac app's own download here: no Sec-Fetch-*
     assert.equal(appBusy.status, 204, 'the app\u2019s busy download got a body for an alert');
     assert.equal(appBusy.body.length, 0);
+    const script = await get('/api/export/download');   // signed in, no Sec-Fetch-*, not the page's: the sentence
+    assert.equal(script.status, 429, 'a script\u2019s refused download read as success');
+    for (const t of ['b', 'c']) await get('/api/export/download?t=' + t, so);   // two more refused clicks
+    assert.equal((await get('/api/export/download?check=1&t=app', so)).status, 429, 'an earlier refused ticket was forgotten');
     assert.equal((await get('/api/export/download?t=late', so)).status, 429, 'a second click\u2019s download while this one runs');
     release();
     await done;
