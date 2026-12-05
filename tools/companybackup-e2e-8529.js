@@ -35,8 +35,8 @@
  *   With FEDPROOF_ROTATE=1 (kosmos#5744) it goes on: K loses its backup key and gets a new one with no person.
  *   R1   K's key file is deleted; the coordinator holds the one key of epoch 1 (control).
  *   R2   the backup right after does not go up: the coordinator takes a new key at most once a day. Nothing is stored.
- *   R3   a day later (made, not waited: see the step) it goes up under epoch 2 with a new key; epoch 1's key row is
- *        unchanged and every object of the first backup is still in the bucket.
+ *   R3   a day later (made, not waited: see the step) the first run goes up under epoch 2 with a new key; epoch 1's
+ *        key, wrap and signature are unchanged and no object of the first backup was written again.
  *   Not proven by R1 to R3: that the company can still OPEN the first backup (that is a restore, kosmos#5536).
  * Nothing here is production: every service and board runs under one mktemp sandbox on free high ports.
  */
@@ -769,7 +769,7 @@ async function main() {
     const dbFile = fs.readdirSync(coordData).map((f) => path.join(coordData, f)).find((f) => /\.(db|sqlite3?)$/.test(f));
     const keyRows = () => {
       const db = new DatabaseSync(dbFile, { readOnly: true });
-      try { return db.prepare('SELECT account_id, epoch, hex(member_public) AS pub, created_at FROM org_member_backup_keys WHERE org_id = ? ORDER BY epoch').all(orgId); } finally { db.close(); }
+      try { return db.prepare('SELECT account_id, epoch, hex(member_public) AS pub, hex(wrap_org) AS wrap, hex(member_key_sig) AS sig, created_at FROM org_member_backup_keys WHERE org_id = ? ORDER BY epoch').all(orgId); } finally { db.close(); }
     };
     const manifests = () => {
       const db = new DatabaseSync(dbFile, { readOnly: true });
@@ -792,8 +792,12 @@ async function main() {
     const member = before.keys.length ? before.keys[0].account_id : '';
 
     // R1. the loss.
-    const hadKey = fs.existsSync(keyDir) && fs.readdirSync(keyDir).length > 0;
-    fs.rmSync(keyDir, { recursive: true, force: true });
+    // Review 1: the folder's path comes from run-once's own answer, so it is deleted only when it is inside this
+    // run's sandbox. Anywhere else it could be a real computer's backup keys, which nothing else holds a copy of.
+    const inSandbox = path.resolve(keyDir).startsWith(fs.realpathSync(SANDBOX) + path.sep) || path.resolve(keyDir).startsWith(path.resolve(SANDBOX) + path.sep);
+    const hadKey = inSandbox && fs.existsSync(keyDir) && fs.readdirSync(keyDir).length > 0;
+    if (inSandbox) fs.rmSync(keyDir, { recursive: true, force: true });
+    else info('NOT deleted: ' + keyDir + ' is not inside the sandbox ' + SANDBOX);
     chk(hadKey && !fs.existsSync(keyDir), 'step R1: K held a backup key file, and it is now gone (the loss)', keyDir);
     chk(before.keys.length === 1 && before.keys[0].epoch === 1, 'step R1 control: the coordinator holds one member key, epoch 1', JSON.stringify(before.keys.map((k) => ({ epoch: k.epoch, pub: k.pub.slice(0, 12) }))));
 
@@ -805,8 +809,11 @@ async function main() {
     chk(k2.length === 1 && k2[0].pub === before.keys[0].pub, 'step R2: the coordinator still holds only epoch 1, the same key (the day rule refused epoch 2)', JSON.stringify(k2.map((k) => k.epoch)));
     const o2 = await bucketIndex();
     chk(o2.length === before.objs.length, 'step R2: nothing new is in the bucket', before.objs.length + ' before, ' + o2.length + ' now');
-    const coordLog = stripAnsi(fedproofReadLog(coord.log));
-    chk(/member_key_rotation_wait/.test(coordLog) || (!!r2 && /wait|day|later|next time/i.test(String(r2.because || ''))), 'step R2: the refusal is the rotation wait, not another failure', r2 ? String(r2.because || '').slice(0, 200) : '-');
+    // Review 1: by the run's own flags, not by its sentence (several other refusals also say "next time" or "later"):
+    // the key step answered `waiting` with epoch 2 pending, which only the coordinator's rotation wait produces
+    // (engine/backupmemberkey.js: a 429 member_key_rotation_wait keeps the new key and answers waiting).
+    const res2 = r2 && r2.result && typeof r2.result === 'object' ? r2.result : {};
+    chk(res2.waiting === true && res2.pendingEpoch === 2, 'step R2: the refusal is the rotation wait for epoch 2, not another failure', 'waiting ' + res2.waiting + ', pendingEpoch ' + res2.pendingEpoch + '; ' + String(res2.because || '').slice(0, 160));
 
     // R3. a day later.
     let aged = 0;
@@ -828,17 +835,21 @@ async function main() {
       `, orgId, member], { cwd: REPO, env: boardEnv(K), encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     } catch (e) { unwaited = 'failed: ' + String(e.stderr || e.message || e).slice(0, 300); }
     info('a day later: coordinator rows aged ' + aged + '; K: ' + unwaited);
-    chk(aged === 1 && !/^failed/.test(unwaited), 'step R3: a day is made to pass (the coordinator\'s row aged 25 h; K\'s own wait set to the past)', aged + ' row; ' + unwaited);
-    let r3 = null, tries = 0;
-    while (tries < 3 && !(r3 && r3.ok === true)) { tries += 1; r3 = runOnce(); }
-    chk(!!r3 && r3.ok === true, 'step R3: the backup now goes up, with no person', 'after ' + tries + ' run(s); ' + (r3 ? String(r3.because || '') : '-').slice(0, 200));
+    // Review 1: only when K really kept a wait and it was moved ("now past"): "no state" or "no wait kept" would mean
+    // R2's refusal left nothing behind, or that the state was read for another member, and neither is a day passing.
+    chk(aged === 1 && /, now past$/.test(unwaited), 'step R3: a day is made to pass (the coordinator\'s row aged 25 h; the wait K kept after R2 set to the past)', aged + ' row; ' + unwaited);
+    // ONE run (review 1): the first backup after the day must be the one that goes up.
+    const r3 = runOnce();
+    chk(!!r3 && r3.ok === true, 'step R3: the first backup after the day goes up, with no person', (r3 ? String(r3.because || 'ok') : '-').slice(0, 200));
     const k3 = keyRows();
-    chk(k3.length === 2 && k3[0].epoch === 1 && k3[0].pub === before.keys[0].pub && k3[1].epoch === 2 && k3[1].pub !== k3[0].pub && k3[1].account_id === member,
-      'step R3: the coordinator holds epoch 1 unchanged and a NEW key at epoch 2 for the same member', JSON.stringify(k3.map((k) => ({ epoch: k.epoch, pub: k.pub.slice(0, 12) }))));
+    const e1 = before.keys[0];
+    chk(k3.length === 2 && k3[0].epoch === 1 && k3[0].pub === e1.pub && k3[0].wrap === e1.wrap && k3[0].sig === e1.sig && k3[1].epoch === 2 && k3[1].pub !== k3[0].pub && k3[1].account_id === member,
+      'step R3: the coordinator holds epoch 1\'s key, wrap and signature unchanged, and a NEW key at epoch 2 for the same member', JSON.stringify(k3.map((k) => ({ epoch: k.epoch, pub: k.pub.slice(0, 12) }))));
     const o3 = await bucketIndex();
     const byKey = new Map(o3.map((o) => [o.key, o]));
-    const keptAll = before.objs.every((o) => byKey.has(o.key) && byKey.get(o.key).size === o.size);
-    chk(keptAll, 'step R3: every object of the first backup is still in the bucket, same size', before.objs.length + ' first-backup objects; ' + o3.length + ' now');
+    // `at` is when the bucket stored the object: unchanged means it was not written again.
+    const keptAll = before.objs.length > 0 && before.objs.every((o) => byKey.has(o.key) && byKey.get(o.key).size === o.size && byKey.get(o.key).at === o.at);
+    chk(keptAll, 'step R3: every object of the first backup is still in the bucket, same size, not written again', before.objs.length + ' first-backup objects; ' + o3.length + ' now');
     const m3 = manifests();
     const added = m3.filter((m) => !before.manifests.some((b) => b.object_key === m.object_key));
     const epochOf = (key) => String(key).split('/')[2];
