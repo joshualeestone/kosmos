@@ -1,0 +1,29 @@
+# nodelinux-10135: run the node tests that need no Mac on hosted ubuntu, on pull requests
+
+Card: kosmos#10135 (Baron Draxum's, taken by Mona Lisa). Also carries the fix for kosmos#10139 and the first fixes of kosmos#10142.
+
+## What finished looks like
+With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs every node test file not in `tools/node-macos-only.txt` on ubuntu-latest in three jobs and only the listed files on a Mac, in one job. A push to main and the release cut still run every node file on a Mac. The card closes on the measured queue on the two self-hosted Macs against 105, not on this merging (Baron's condition).
+
+## Decisions
+- **A list of the Mac-only files, not of the Linux-safe ones.** A new test file lands on ubuntu with no edit, and main's full Mac run catches one that should have been listed. Rejected: listing the safe files (2,579 lines, and every new file would start on the Macs).
+- **A file is Mac-only when it fails on ubuntu or skips more tests there than on a Mac.** A red count alone would leave 50 files green on ubuntu that test nothing of what they exist for.
+- **Behind a repo variable, off by default.** Merging changes nothing until Baron turns it on, and anything but exactly `on` is today's shape. The matrix comes from the scope job; if that job gave none, the suite takes the full Mac shape from a literal.
+- **Main is never split.** Weakest premise (the card's own): a file green on ubuntu and unrun on a Mac at pull request time is caught only after the merge.
+- **The required checks do not change:** the ruleset requires `test`, `windows` and `scope`, and the suite jobs feed `test`.
+
+## Measured
+- ubuntu, whole node suite with the per-file summary (run 47579636789): 22 files fail, 153 pass with something skipped.
+- Those 175 on a Mac: 0 fail; 50 skip more on ubuntu, 103 the same.
+- The list: 72 of 2,651 files.
+
+## Not known
+- The queue with the split on. That is the card's closing measure.
+- Flaky files: one run on each side.
+
+## Steps
+1. Per-file summary reporter and its wiring (done).
+2. Platform share in tools/node-shard.js and run-tests.sh (done).
+3. The matrix generator and test.yml (done).
+4. The measured list (done), minus files fixed under kosmos#10142 as each is shown green on ubuntu.
+5. Review loop, full validation, pull request.

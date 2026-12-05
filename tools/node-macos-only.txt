@@ -9,7 +9,7 @@
 # skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
 # does not belong here for good: it is listed with its card, and comes off with the fix.
 #
-# HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, run 47579636789,
+# HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, runs 47579636789 and 47582252202,
 # KOSMOS_TEST_FILE_SUMMARY), and every file that failed or skipped anything there run again on a Mac the same way.
 # To check a file: start linux.yml by hand (or push a linux-ci-* branch), read its node-file-summary artifact, and
 # compare the file's row with a Mac run of it. One run each, so a file that skips or fails only sometimes can be missed;
@@ -44,14 +44,10 @@ server.agent-restart-name-9818.test.js
 server.agent-restart-removed-8071.test.js
 
 # --- Listed until fixed. kosmos#10142: the test itself is wrong on Linux; Kosmos is right there.
-engine/heavyjobs-9217.test.js
 engine/manipcheck-5683.test.js
 engine/startplugins-5774.test.js
 engine/updating-988.test.js
-server.staging-revert-warn-2036.test.js
-server.switch-account-1373.test.js
 server.update-pause-6620.test.js
-tools.print-roots-9942.test.js
 tools.site-deploy-kick-6266.test.js
 
 # --- Green on ubuntu only by skipping: each skips more tests there than on a Mac (ubuntu skips, Mac skips; a skipped
@@ -152,6 +148,8 @@ server.project-find-9761.test.js
 supervisor.macrestart-8988.test.js
 # 1, 0
 tools.pkg-checksum-home-6507.test.js
+# 9, 7
+tools.print-roots-9942.test.js
 # 1, 0
 tools.sbom-kosmosse-7116.test.js
 # 2, 0
