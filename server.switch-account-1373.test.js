@@ -564,7 +564,9 @@ test('kosmos#8666: Gemini takes any model id; Muse, an account-named vendor and 
   assert.equal(none.body.ok, false);
   assert.equal(none.body.because, create.setModel('choices-8666-nobody', 'sonnet').because);
   // kosmos#8378: Windows says the same refusal in its own words (the agent has no Task Scheduler startup task).
-  assert.match(none.body.because, process.platform === 'win32' ? /has no startup task in Task Scheduler/ : /was not started by Kosmos/);
+  // kosmos#10142: and Linux in its own (no startup unit in systemd; engine/create.js).
+  assert.match(none.body.because, process.platform === 'win32' ? /has no startup task in Task Scheduler/
+    : process.platform === 'linux' ? /has no startup unit in systemd/ : /was not started by Kosmos/);
 });
 
 test('kosmos#8666 review 1: an OpenAI account\'s list leaves out what the company policy does not allow, as Claude\'s does', async () => {
