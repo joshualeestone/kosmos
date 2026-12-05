@@ -151,7 +151,11 @@ function status(id, o) {
   let hist = null;
   // The send time goes with it, so a reader can start with a short tail and widen only when it does not reach back.
   try { hist = o && typeof o.history === 'function' ? o.history(session, sentAt) : null; } catch { hist = null; }
-  if (!Array.isArray(hist)) return { ...base, status: STATUS.UNKNOWN, because: 'there is no report history for ' + name };
+  /* kosmos#9496: `noTurnReports` marks the two returns where the agent has never been seen to report a turn at all (no
+     history, or a WHOLE history with no turn mark): a provider whose hook reports none. A reader that asks "did a turn
+     end" (engine/answercheck.js) can say nothing about such an agent either way. Every other unknown is about an agent
+     that does report turns, and is not marked. */
+  if (!Array.isArray(hist)) return { ...base, status: STATUS.UNKNOWN, noTurnReports: true, because: 'there is no report history for ' + name };
   // A history cut after the send cannot say what happened between the send and its first row.
   if (hist.truncated === true && (!hist.length || hist[0].at > sentAt)) {
     return { ...base, status: STATUS.UNKNOWN, because: 'the report history kept for ' + name + ' does not reach back to this message' };
@@ -201,18 +205,14 @@ function status(id, o) {
     }
   }
   if (waiting || waitStood) {
-    /* kosmos#9496: `waitStanding` names this reason for a reader that groups them (engine/answercheck.js): unlike the
-       other unknowns, here Kosmos does hold something about the agent, a question or a block standing. It says nothing
-       about whether a turn ended: selfreport.record refuses turn reports over the agent's own wait, over a provider
-       stop that is not a passing one, and over one that landed on another wait. */
-    return { ...base, status: STATUS.UNKNOWN, waitStanding: true, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
+    return { ...base, status: STATUS.UNKNOWN, because: name + ' had a question or a block of its own standing, and while one stands its turn reports are not recorded' };
   }
   if (started !== null) return { ...base, status: STATUS.READING, turnStartedAt: iso(started) };
   if (maybeEnd !== null) return { ...base, status: STATUS.MAYBE_READ, turnEndedAt: iso(maybeEnd) };
   if (before === 'start') return { ...base, status: STATUS.IN_TURN };
   /* No turn mark anywhere in what is kept: the hook sends none (another provider, or none installed), so "between
      turns" was never seen and "not read yet" would be a guess. */
-  if (!sawMark) return { ...base, status: STATUS.UNKNOWN, because: 'no turn reports from the report hook of ' + name + ' are recorded' };
+  if (!sawMark) return { ...base, status: STATUS.UNKNOWN, ...(hist.truncated === true ? {} : { noTurnReports: true }), because: 'no turn reports from the report hook of ' + name + ' are recorded' };
   if (before === 'cut') return { ...base, status: STATUS.UNKNOWN, because: 'the report history kept for ' + name + ' does not show whether it was in a turn when your message arrived' };
   return { ...base, status: STATUS.NOT_YET };
 }

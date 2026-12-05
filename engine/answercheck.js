@@ -83,13 +83,16 @@ const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(f
 
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
-   `unsure: true` on a waiting row: Kosmos has nothing that says whether it answered (an agent whose provider writes no
-   end-of-turn report has no history at all, kosmos#9496: five healthy Codex agents read as "No answer"). Such a row is
-   neither an answer nor a missing one, and lines() says so. */
+   `unsure: true` on a waiting row, and only there: the agent has never been seen to report a turn (the status reader's
+   `noTurnReports`: no report history, or a whole one with no turn mark), so Kosmos has nothing that says whether it
+   answered. kosmos#9496: five healthy Codex agents, whose provider writes no end-of-turn report, read as "No answer".
+   Such a row is neither an answer nor a missing one, and lines() says so. Every other "cannot tell" is about an agent
+   that does report turns (its history is cut, or a wait stood): it stays a missing answer, as before, because a hung
+   or stopped agent can be behind it. */
 function outcome(row, s) {
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
-  if (!s || s.found !== true) return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
+  if (!s || s.found !== true) return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
   // Seen left in its input box when it was typed: a turn that ended since may have been for something else.
   if (s.unsubmitted === true) return { kind: 'waiting', words: 'no answer: the message was left unsent in its input box' };
   switch (s.status) {
@@ -101,11 +104,7 @@ function outcome(row, s) {
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
-      // A question or a block stood since the message (the agent's own, or a provider stop): no turn of its was
-      // recorded, so no answer was SEEN, and a waiting or stopped agent is one to look at. A missing answer, as it
-      // was before these rows had a group of their own; the words do not claim it did not answer.
-      if (s.waitStanding === true) return { kind: 'waiting', words: 'no answer seen: it had a question or a block standing, and while one stands its turns are not recorded' };
-      return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+      return { kind: 'waiting', ...(s.noTurnReports === true ? { unsure: true } : {}), words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
@@ -132,8 +131,9 @@ function view(id, asker, statusOf) {
 function lines(agents, waitS, stopped) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string');
   const yes = rows.filter((a) => a.kind === 'answered').sort((a, b) => (a.secs || 0) - (b.secs || 0));
-  const unsure = rows.filter((a) => a.kind !== 'answered' && a.unsure === true);
-  const not = rows.filter((a) => a.kind !== 'answered' && a.unsure !== true);
+  const isUnsure = (a) => a.kind === 'waiting' && a.unsure === true;   // never a row nothing could be typed to
+  const unsure = rows.filter(isUnsure);
+  const not = rows.filter((a) => a.kind !== 'answered' && !isUnsure(a));
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
