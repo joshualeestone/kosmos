@@ -41,6 +41,29 @@ test('kosmos#10020: a protected folder named only through the environment counts
   assert.equal(un('E:\\Apps\\Git\\bin\\bash.exe', { ProgramFiles: 'E:\\Apps' }), null);
 });
 
+test('kosmos#10020 review 2: only System32 and SysWOW64 under Windows count; a driveless value, a whole-drive ProgramFiles and a non-shell value are handled', () => {
+  assert.equal(un('C:\\Windows\\System32\\bash.exe'), null, 'System32 is protected');
+  assert.ok(un('C:\\Windows\\tracing\\g\\bin\\bash.exe'), 'Windows\\tracing (user-writable, measured) passed as protected');
+  assert.ok(un('C:\\Windows\\Tasks\\bash.exe'), 'Windows\\Tasks (user-writable, measured) passed as protected');
+  assert.ok(un('\\Program Files\\Git\\bin\\bash.exe'), 'a driveless value (read on the agent\'s own drive) passed as protected');
+  assert.ok(un('C:\\Users\\x\\bin\\bash.exe', { ProgramFiles: 'C:\\' }), 'a ProgramFiles of C:\\ made all of C: protected');
+  assert.equal(un('D:\\PortableGit\\bin'), null, 'a value Claude Code ignores (a folder) is not judged');
+});
+
+const WIN_LINK = process.platform === 'win32' ? {} : { skip: 'a junction is a Windows link' };
+test('kosmos#10020 review 2: a junction in a writable folder that points into Program Files is NOT protected (it can be swapped)', WIN_LINK, (t) => {
+  const target = 'C:\\Program Files\\Git';
+  if (!fs.existsSync(target)) { t.skip('no Git under Program Files on this machine'); return; }
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10020-link-'));
+  try {
+    const link = nodePath.join(dir, 'Git');
+    fs.symlinkSync(target, link, 'junction');
+    assert.ok(sc.gitBashUnprotected(nodePath.join(link, 'bin', 'bash.exe'), ENV), 'a junction to Program Files passed as protected');
+    // Control: the real Program Files path through the real resolver is protected.
+    assert.equal(sc.gitBashUnprotected(nodePath.join(target, 'bin', 'bash.exe'), ENV), null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 /* ---- through startCommandScripts, on Windows -------------------------------------------------------------- */
 const WIN_ONLY = process.platform === 'win32' ? {} : { skip: 'CLAUDE_CODE_GIT_BASH_PATH is read on Windows only' };
 function scan(env) {
@@ -65,6 +88,15 @@ test('kosmos#10020: a settings env bash in a folder the agent could write is rep
 test('kosmos#10020: a value that is not a plain path is reported', WIN_ONLY, () => {
   const r = scan(() => ({ CLAUDE_CODE_GIT_BASH_PATH: ['C:\\agent\\PG\\bin\\bash.exe'] }));
   assert.ok(r.unsafe.some((u) => /CLAUDE_CODE_GIT_BASH_PATH \(not a plain path/.test(u)), JSON.stringify(r.unsafe));
+});
+
+test('kosmos#10020 review 2: the variable set in this computer\'s environment (not a settings env) is reported too', WIN_ONLY, () => {
+  const old = process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  process.env.CLAUDE_CODE_GIT_BASH_PATH = 'D:\\PortableGit\\bin\\bash.exe';
+  try {
+    const r = scan(null);
+    assert.ok(r.unsafe.some((u) => /from this computer's environment/.test(u)), JSON.stringify(r.unsafe));
+  } finally { if (old === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH; else process.env.CLAUDE_CODE_GIT_BASH_PATH = old; }
 });
 
 test('kosmos#10020 (controls): a Program Files Git, and no value at all, say nothing', WIN_ONLY, () => {

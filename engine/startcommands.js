@@ -393,16 +393,27 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
    names, and any other is reported as one the guard cannot cover: the caller says it is not whole (fail closed).
    Returns null when protected (or a relative value, which Claude Code ignores), else the sentence's folder. `env` and
    `real` are seams. */
+/* Review 2: protected only when the path AS WRITTEN and the path it resolves to are both under a protected folder (a
+   junction in a writable folder that points into Program Files can be swapped for a real folder); "Windows" is only
+   System32 and SysWOW64 (Windows\tracing and Windows\Tasks are user-writable, measured with icacls); the value needs a
+   drive letter (a driveless \Program Files\... is read on whatever drive the agent's Claude Code runs on); a protected
+   folder that is a whole drive (a ProgramFiles of C:\) counts as none; and only a value Claude Code would use (bash.exe,
+   sh.exe, bash or sh by name) is judged. */
+const BASH_FILE = /^(?:bash|sh)(?:\.exe)?$/i;
 function gitBashUnprotected(v, env = process.env, real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } }) {
   const w = path.win32;
-  if (typeof v !== 'string' || !w.isAbsolute(v)) return null;
+  if (typeof v !== 'string' || !v || !BASH_FILE.test(w.basename(v.replace(/[\\/]+$/, '')))) return null;   // Claude Code ignores it
+  if (!/^[A-Za-z]:[\\/]/.test(v) && !/^(?:\\\\|\/\/)/.test(v)) return v.startsWith('\\') || v.startsWith('/') ? w.dirname(w.dirname(v)) : null;
   const dir = w.dirname(w.normalize(v));
-  const root = /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : w.dirname(dir);
-  const norm = (p) => w.normalize(real(w.normalize(p))).replace(/[\\/]+$/, '').toLowerCase();
-  const here = norm(root);
-  const safe = [envGet(env, 'ProgramFiles'), envGet(env, 'ProgramFiles(x86)'), envGet(env, 'ProgramW6432'), envGet(env, 'SystemRoot'),
-    'C:\\Program Files', 'C:\\Program Files (x86)', 'C:\\Windows'].filter(Boolean).map(norm);
-  return safe.some((s) => here === s || here.startsWith(s + '\\')) ? null : root;
+  // <root>\usr\bin\bash.exe or <root>\bin\bash.exe is an install's root; a bash elsewhere (System32's) is its own folder.
+  const root = /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : /[\\/]bin$/i.test(dir) ? w.dirname(dir) : dir;
+  const clean = (p) => w.normalize(p).replace(/[\\/]+$/, '').toLowerCase();
+  const safe = [envGet(env, 'ProgramFiles'), envGet(env, 'ProgramFiles(x86)'), envGet(env, 'ProgramW6432'), 'C:\\Program Files', 'C:\\Program Files (x86)']
+    .concat([envGet(env, 'SystemRoot') || 'C:\\Windows'].flatMap((s) => [w.join(s, 'System32'), w.join(s, 'SysWOW64')]))
+    .filter((s) => typeof s === 'string' && s && !/^[A-Za-z]:[\\/]*$/.test(s))   // a whole drive is no protected folder
+    .flatMap((s) => [clean(s), clean(real(w.normalize(s)))]);
+  const under = (p) => safe.some((s) => p === s || p.startsWith(s + '\\'));
+  return under(clean(root)) && under(clean(real(w.normalize(root)))) ? null : root;
 }
 
 const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
@@ -1219,6 +1230,11 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
         if (root) unsafe.push(`the bash every hook runs in (${k} ${v}) is installed in ${root}, which Kosmos cannot protect: its programs, libraries and start files there cannot all be named; use a Git installed under Program Files, or remove the setting`);
       }
     }
+    /* Review 2: the same variable set in the Windows user environment (what Claude Code's docs suggest for a Git that is
+       not in the default place) reaches every agent too, through its launch environment, which is the board's. */
+    const fromEnv = envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH');
+    const envRoot = gitBashUnprotected(fromEnv);
+    if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
   }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
      take the agent's own work away: named instead. */
