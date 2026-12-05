@@ -115,6 +115,7 @@ object FileChooserLogic {
      * unanswered one, and null when no picker could open ([show]). A result that arrives with nothing waiting (the
      * activity was recreated mid-pick) is dropped. It assumes one picker open at a time, which holds because the picker
      * covers the WebView: a second chooser begun while one picker is still open would take that picker's late result.
+     * Main thread only, as the WebView's callbacks and activity results both arrive there.
      */
     class OneAnswer<T> {
         private var waiting: ((T?) -> Unit)? = null

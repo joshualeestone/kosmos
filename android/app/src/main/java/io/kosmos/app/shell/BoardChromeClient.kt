@@ -24,7 +24,8 @@ private const val TAG = "KosmosAttach"
  * WebChromeClient overriding onShowFileChooser the WebView does nothing on such a tap (attach in a chat, a picture).
  * Which picker opens is FileChooserLogic.picker, the answer-once contract is FileChooserLogic.show and OneAnswer, and
  * which launcher and media type a picker reaches is [Launchers]: all unit-tested. Not tested here: the Compose
- * registration itself, and what only a device shows, that each picker opens and returns its files to the page.
+ * registration itself, the answer given when the composable is disposed, and what only a device shows, that each
+ * picker opens and returns its files to the page.
  *
  * Known limits, named:
  *  - The activity recreated while a picker is open rebuilds the WebView and its page: a rotation (the manifest keeps no
@@ -42,17 +43,23 @@ private const val TAG = "KosmosAttach"
 @Composable
 fun rememberBoardChromeClient(): WebChromeClient {
     val pending = remember { FileChooserLogic.OneAnswer<Array<Uri>>() }
-    val one = rememberLauncherForActivityResult(OpenablePhoto()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
-    val several = rememberLauncherForActivityResult(OpenablePhotos()) { uris ->
+    // One contract object each for the composition, not a new one on every recomposition of BoardHost.
+    val one = rememberLauncherForActivityResult(remember { OpenablePhoto() }) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
+    val several = rememberLauncherForActivityResult(remember { OpenablePhotos() }) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
-    val doc = rememberLauncherForActivityResult(OpenableDocument()) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
-    val docs = rememberLauncherForActivityResult(OpenableDocuments()) { uris ->
+    val doc = rememberLauncherForActivityResult(remember { OpenableDocument() }) { uri -> pending.answer(uri?.let { arrayOf(it) }) }
+    val docs = rememberLauncherForActivityResult(remember { OpenableDocuments() }) { uris ->
         pending.answer(FileChooserLogic.chosen(uris)?.toTypedArray())
     }
     // Leaving the composition unregisters the launchers, so a picker still open could never answer: answer the page
-    // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser.
-    DisposableEffect(pending) { onDispose { pending.answer(null) } }
+    // with nothing chosen, so its WebView (should it outlive this) still offers the next chooser. The WebView may be
+    // torn down by then; a late answer that throws must not escape the dispose, so it is logged and dropped.
+    DisposableEffect(pending) {
+        onDispose {
+            try { pending.answer(null) } catch (e: RuntimeException) { Log.w(TAG, "chooser answer on dispose refused", e) }
+        }
+    }
     val launchers by rememberUpdatedState(Launchers(one::launch, several::launch, doc::launch, docs::launch))
 
     return remember {
@@ -84,9 +91,9 @@ fun rememberBoardChromeClient(): WebChromeClient {
  * can open as bytes: the page would get a file it cannot read. Chromium's own chooser adds the category for the same
  * reason. The photo pickers need it too: where no photo picker exists (below API 30, or API 30 to 32 without the
  * SDK extension, in each case with no Play or system fallback picker) androidx falls back to the same plain
- * ACTION_OPEN_DOCUMENT. [openable] adds it only to
- * that intent, since the photo picker's own actions are not document intents. OpenableDocumentTest pins the rule
- * and the document contracts; the photo contracts' fallback branch is read from androidx's bytecode, not run.
+ * ACTION_OPEN_DOCUMENT. [openable] adds the category to that intent only, since the photo picker's own actions are
+ * not document intents. OpenableDocumentTest pins the rule and the document contracts; the photo contracts' fallback
+ * branch is read from androidx's bytecode, not run.
  */
 internal fun openable(intent: Intent): Intent =
     if (intent.action == Intent.ACTION_OPEN_DOCUMENT) intent.addCategory(Intent.CATEGORY_OPENABLE) else intent

@@ -54,7 +54,9 @@ instructions import, the org chart.
 - `FileChooserLogic.pickerFor` takes the WebView's own values (accept array, mode), so the mode mapping is tested; the
   modes are declared locally and pinned to android.webkit's constants (iter 4).
 - Leaving the composition answers a still-open chooser with null (DisposableEffect), so a WebView that outlives it is
-  never left waiting (iter 4).
+  never left waiting (iter 4). A late answer that throws there is logged and dropped, never escaping the dispose; the dispose
+  path is reasoned, not tested, and is named among the wiring's untested parts (iter 12). The four contracts are
+  remembered once per composition (iter 12).
 - A folder or save chooser opens the single-file picker; the board has none (iter 6).
 - The wiring file is `shell/BoardChromeClient.kt`, named for what it installs (iter 6).
 - The document picker asks only for openable files (CATEGORY_OPENABLE), which androidx's OpenDocument does not add (read
