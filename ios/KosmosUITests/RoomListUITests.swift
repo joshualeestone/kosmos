@@ -163,6 +163,36 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-archive-back"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    // kosmos#9644 slice 2: the room's search on the new list. A search for one post shows it, drawn by "room-list-uikit"
+    // (before this slice a search that filtered swapped in the old list, so that assertion is what fails on the old code);
+    // more letters that match nothing show the no-match line with the words typed; Cancel is back at the newest post.
+    func testRoomOnTheNewListSearchesOnTheSameList() throws {
+        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
+        let (app, list, box) = try Self.open(self)
+        XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
+        let magnifier = app.buttons.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
+        XCTAssertTrue(magnifier.waitForExistence(timeout: 5), "no search button")
+        magnifier.tap()
+        let field = app.textFields.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open")
+        field.typeText("Post 7 of")
+        let seven = Self.post(list, 7)
+        XCTAssertTrue(seven.waitForExistence(timeout: 10), "the search did not show post 7")
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].exists, "the search swapped the UIKit list for the old one")
+        XCTAssertFalse(Self.post(list, 150).exists, "post 150 is still in the room under a search for post 7")
+        XCTAssertTrue(Self.onScreenWithin(3, seven, list, box).0, "post 7 is not on screen under the search")
+        field.typeText("zzz")
+        let none = list.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches \"Post 7 ofzzz\"'")).firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "no no-match line naming the words typed")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-search-none"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Cancel"].tap()
+        let back = Self.onScreenWithin(5, Self.post(list, 150), list, box)
+        XCTAssertTrue(back.0, "after Cancel the newest post is not on screen: \(back.1)")
+        Thread.sleep(forTimeInterval: 2)
+        let stays = Self.onScreenWithin(2, Self.post(list, 150), list, box)
+        XCTAssertTrue(stays.0, "2 s after Cancel the newest post is not on screen: \(stays.1)")
+    }
+
     private static func open(_ test: XCTestCase, paged: Bool = false, archive: Bool = false) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
