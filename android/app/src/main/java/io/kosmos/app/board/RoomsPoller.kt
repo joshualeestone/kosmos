@@ -121,7 +121,9 @@ class RoomsPoller(
             _returned.value = emptyMap()
             _kept.value = emptyMap()
             unsure.clear()
-            _boardOver.value = false   // a board page opened for the computer before
+            // A board page over the tab stays: the WebView is the page that moved (a tapped notification for another
+            // computer, or the page's own switch), as Agents.pageSettled keeps boardOver. Close then reloads the new
+            // computer's Projects page under the list.
         }
         forMac = mac
     }

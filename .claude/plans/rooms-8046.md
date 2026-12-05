@@ -104,8 +104,15 @@ Mac. The plan's device list below is what still needs a phone.
 - An earlier page dropped because the cursor moved meanwhile: the top's auto-load runs again only on the next scroll.
 - Same Mac, signed out and in as someone else: the unsent words stay (the iPhone resets on its chatEpoch; here only a
   change of computer resets them). Named, not ported in this piece.
-- A change of computer while the Projects tab is on screen: RoomsHost's SideEffect resets the room, drafts and board
-  page before the first frame for the new Mac (a state write during apply; the read loops also call macIs first).
+- A change of computer while the Projects tab is on screen: RoomsHost's SideEffect resets the room and drafts before
+  the first frame for the new Mac (a state write during apply; the read loops also call macIs first). A board page over
+  the tab stays over it (since the agents-8046 merge): the WebView is the page that moved, so clearing it hid a
+  notification tapped for another computer under that computer's list.
+- A notification tapped on Projects opens as a board page over the tab (roomsPushOpensBoard), since the native list can
+  cover the WebView there; Agents.pushOpened covers only the Agents tab. Deferred: Projects pressed while that page is
+  still on its way (the coordinator's front door, then the computer) runs the section script on a page mid-load and
+  owes no reload, so the arriving page can sit hidden under the list until the next reload. The same window exists for
+  the list's own Board button (one hop); closing it needs a load-finished signal per page, a follow-up on #10064.
 - A room opened just as the session lapses: its first-read 401 is in the 15 s grace, so it shows the spinner until
   the grace ends and the room closes (the Agents tab's same grace; no message in between).
 - Back on the Projects list with no room open falls to the Activity's default, as it did when the tab was the board

@@ -431,6 +431,20 @@ class RoomsPollerTest {
     }
 
     @Test fun aNotificationTappedOnProjectsOpensAsABoardPageOverTheTab() {
+        val p = RoomsPoller({ awaitCancellation() }, { "tok" })
+        val other = "https://other.kosmosplus.com/"
+        p.macIs(mac)
+        val list = Rooms.listAfterRead(Rooms.ListState(), mac, projects("alpha"), 0L)
+        assertTrue("before the tap the list covers the WebView", io.kosmos.app.rooms.roomsListShown(true, mac, list, p.boardOver.value))
+        if (io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = true, webViewReady = true)) p.openBoard()
+        assertFalse("the tapped page is in view", io.kosmos.app.rooms.roomsListShown(true, mac, list, p.boardOver.value))
+        p.macIs(other)   // the notification was for another computer: the page settles there
+        assertTrue("it stays over the tab on the new computer", p.boardOver.value)
+        val otherList = Rooms.listAfterRead(Rooms.ListState(), other, projects("beta"), 0L)
+        assertFalse("so the new computer's list never covers it", io.kosmos.app.rooms.roomsListShown(true, other, otherList, p.boardOver.value))
+        assertFalse("and nothing reloads over it", io.kosmos.app.rooms.roomsReloadUnderList(owed = true, boardOver = p.boardOver.value, covered = false))
+        p.closeBoard()
+        assertTrue("Close: the list again", io.kosmos.app.rooms.roomsListShown(true, other, otherList, p.boardOver.value))
         assertTrue("on Projects the list may cover the WebView", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = true, webViewReady = true))
         assertFalse("no WebView yet: nothing was loaded, so no Close bar", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = true, webViewReady = false))
         assertFalse("another tab: the Agents side (Agents.pushOpened) or an uncovered WebView", io.kosmos.app.rooms.roomsPushOpensBoard(projectsTab = false, webViewReady = true))
