@@ -6382,6 +6382,17 @@ do {
 
 await boardLoopTests()
 
+// MARK: - kosmos#9745: Settings says when the icon number is off in iOS
+
+do {
+    typealias P = PushBridge.Permission
+    check(PushBridge.badgesOff(permission: .allowed, badgeDisabled: true), "#9745 allowed, Badges off in iOS: the line shows")
+    check(!PushBridge.badgesOff(permission: .allowed, badgeDisabled: false), "#9745 allowed, Badges on: no line")
+    for p in [P.notDetermined, .denied, .unknown] {
+        check(!PushBridge.badgesOff(permission: p, badgeDisabled: true), "#9745 \(p): no line (the ask or iOS Settings covers it)")
+    }
+}
+
 // MARK: - kosmos#7222: notification permission is asked on the Agents tab, not at launch
 
 do {

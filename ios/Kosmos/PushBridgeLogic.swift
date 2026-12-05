@@ -331,6 +331,11 @@ extension PushBridge {
 
     // Offer the ask on the Agents tab: never asked yet, the agents of a connected Mac are on screen and current (a
     // list marked not updating is not "connected" enough to be worth the one ask), and the person has not said not now.
+    // kosmos#9745: the icon's number is off in iOS (Settings > Notifications > Kosmos > Badges) while notifications are
+    // on. Then setBadgeCount and every push's aps.badge are ignored without a word, so Settings says so. Only when the
+    // permission is given: before it, or refused, the Agents tab's ask (or iOS Settings) is the way, not this line.
+    static func badgesOff(permission: Permission, badgeDisabled: Bool) -> Bool { permission == .allowed && badgeDisabled }
+
     static func offersAsk(permission: Permission, agentsCurrent: Bool, dismissed: Bool) -> Bool {
         permission == .notDetermined && agentsCurrent && !dismissed
     }

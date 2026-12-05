@@ -136,7 +136,8 @@ WebView2 Runtime, pointed at the same local board.
 - **The number of things waiting for you is on the taskbar button** (#3996), like the Mac app's
   red Dock badge: a small red circle with the count, 1 to 9 and then "9+", which a screen reader
   reads as "3 things waiting for you". The number is the board's own (`counts.waiting` on
-  `/api/status`: agents that need you, unread direct messages and unread project messages); zero,
+  `/api/status`: agents that need you, unread direct messages and tasks held for you; unread project
+  messages stay in the app, kosmos#9745); zero,
   or Settings > Computer > App icon switched off (#4025), shows no badge. While the page is
   polling the board it hands the window the count; when it goes quiet (the window minimised) the
   window reads `/api/status` itself every 10 seconds with the board token. A board that stops
