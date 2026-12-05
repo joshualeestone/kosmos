@@ -915,7 +915,6 @@ test('kosmos#10029: an async restart whose taskkill gave no clear answer does no
     : { ok: true, stdout: '' }));
   boardShowsLive(name);
   killReads(name);
-  stop.setAlive(() => true);
   writeBaseline(name, 100, 'old');
   stop.setOwnPids(() => []);
   remove.setDryRun(false);
@@ -983,6 +982,45 @@ test('kosmos#10029: an async restart where only part of its tree was refused doe
     const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
     assert.match(out.because, /Windows would not let us close part of it\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: an async restart where the kill said it worked but one look still saw it does not say "Nothing was changed"', async () => {
+  const name = 'winrsstill';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, code: 0, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 77) has been terminated.' }));
+  boardShowsLive(name);
+  killReads(name);
+  stop.setAlive(() => true);
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /is still running the older instructions\. It may have closed anyway, so restart it again in a moment to be sure it is running\.$/);
+  } finally {
+    stop.setOwnPids(null);
+    reset(name);
+  }
+});
+
+test('kosmos#10029: an async restart of a running agent with no usable pid says it is running', async () => {
+  const name = 'winrsnopid';
+  recordRemote();
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  boardShowsLive(name);
+  stop.setLive(() => new Map([[name, { sessionId: 's', pid: undefined, status: 'busy' }]]));
+  writeBaseline(name, 100, 'old');
+  stop.setOwnPids(() => []);
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.match(out.because, /so it is still running the older instructions\. It is running, but we could not find which program it is\. Nothing was changed\.$/);
   } finally {
     stop.setOwnPids(null);
     reset(name);
