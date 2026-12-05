@@ -241,59 +241,55 @@ test('the board says whether the agent is still busy beside the fresh file', asy
   assert.equal(d.isFresh('mara', got.before).busy, false);
 });
 
-/* kosmos#9965: a session that has answered nothing since it started is not asked (it would rebuild a handoff from notes,
-   and the next session would act on that). Only a measured "no reply since this start", only for an idle Claude agent on
-   a Mac or Linux pane whose own process is read (review 2: its config folder, and no resume flag). */
-const PROC = async () => ({ root: '/cfg/root', cmd: '/usr/local/bin/claude --model claude-opus-5-5 --dangerously-skip-permissions' });
+/* kosmos#9965: a session whose conversation has no reply at all is not asked (it would rebuild a handoff from notes,
+   and the next session would act on that). Review 4: read from Claude Code's own record of the pane's process, which
+   follows the conversation it holds; only an idle Claude agent on a Mac or Linux pane. */
+const SESS = async () => ({ root: '/cfg/root', sessionId: 'abc-123' });
 const fresh = (over = {}) => server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin',
-  paneProcess: PROC, repliedSince: () => false, ...over });
+  paneSession: SESS, conversationReplied: () => false, ...over });
 
-test('kosmos#9965: a fresh session that has answered nothing is not asked, and nothing is typed to it', async (t) => {
+test('kosmos#9965: a session whose conversation has no reply is not asked, and nothing is typed to it', async (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
   t.after(() => board.restore());
   const sent = recordSends(t);
-  const seen = []; const procs = [];
-  const d = fresh({ paneProcess: async (target) => { procs.push(target); return PROC(); },
-    repliedSince: (name, session, start, opts) => { seen.push([name, session, start, opts]); return false; } });
-  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'it had answered nothing since its session started, so it had nothing to hand over.' });
+  const panes = []; const seen = [];
+  const d = fresh({ paneSession: async (target) => { panes.push(target); return SESS(); },
+    conversationReplied: (root, id) => { seen.push([root, id]); return false; } });
+  assert.deepEqual(await d.ask('mara'), { asked: false, why: 'it had not answered anything yet, so it had nothing to hand over.' });
   assert.equal(sent.length, 0, 'a fresh session was still asked');
-  assert.deepEqual(seen, [['mara', 'mara-discord', 4242000, { root: '/cfg/root' }]], 'read for this agent, its own session, from the start read at the ask, under its process\'s folder');
-  assert.deepEqual(procs, [CARDS.idle.target], 'the process read is the card\'s own pane');
+  assert.deepEqual(panes, [CARDS.idle.target], 'the card\'s own pane is read');
+  assert.deepEqual(seen, [['/cfg/root', 'abc-123']], 'the conversation the pane\'s record names, under its folder');
 });
 
-test('kosmos#9965 CONTROL: a session that has answered since its start, or cannot be told, is asked as before', async (t) => {
+test('kosmos#9965 CONTROL: a conversation with a reply, or one that cannot be told, is asked as before', async (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
   t.after(() => board.restore());
-  for (const replied of [true, null, 'throws']) {
+  for (const r of [true, null, 'throws']) {
     const sent = recordSends(t);
-    const d = fresh({ repliedSince: () => { if (replied === 'throws') throw new Error('unreadable'); return replied; } });
-    assert.equal((await d.ask('mara')).asked, true, 'replied=' + replied + ' was not asked');
-    assert.equal(sent.length, 1, 'replied=' + replied);
+    const d = fresh({ conversationReplied: () => { if (r === 'throws') throw new Error('unreadable'); return r; } });
+    assert.equal((await d.ask('mara')).asked, true, 'replied=' + r + ' was not asked');
+    assert.equal(sent.length, 1, 'replied=' + r);
   }
 });
 
-test('kosmos#9965 review 2: a resumed conversation, or a process that cannot be read, is asked', async (t) => {
+test('kosmos#9965: a pane whose record cannot be read is asked', async (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
   t.after(() => board.restore());
   recordSends(t);
-  for (const cmd of ['claude --resume 1234-abcd', 'claude -r', 'claude --continue', '/x/claude -c --model m', 'claude --resume=1234']) {
-    assert.equal((await fresh({ paneProcess: async () => ({ root: '/cfg/root', cmd }) }).ask('mara')).asked, true, cmd + ' was skipped');
+  for (const sess of [null, { root: null, sessionId: 'abc' }, { root: '/cfg', sessionId: '' }, 'throws']) {
+    const d = fresh({ paneSession: async () => { if (sess === 'throws') throw new Error('ps'); return sess; } });
+    assert.equal((await d.ask('mara')).asked, true, JSON.stringify(sess) + ' was skipped');
   }
-  for (const proc of [{ root: null, cmd: 'claude' }, { root: '/cfg/root', cmd: null }, null, 'throws']) {
-    const d = fresh({ paneProcess: async () => { if (proc === 'throws') throw new Error('ps'); return proc; } });
-    assert.equal((await d.ask('mara')).asked, true, JSON.stringify(proc) + ' was skipped');
-  }
-  assert.equal((await fresh({ paneProcess: async () => ({ root: '/cfg/root', cmd: 'claude --model claude-opus-5-5 --rc-mode' }) }).ask('mara')).asked, false,
-    'CONTROL: a flag that only starts with -r or -c is not a resume');
+  assert.equal((await fresh({ roster: () => cardIn('idle', { target: '' }) }).ask('mara')).asked, true, 'a card with no pane was skipped');
 });
 
-test('kosmos#9965: on Windows (the supervisor resumes the same conversation) and for another runner, it is asked', async (t) => {
+test('kosmos#9965: on Windows and for another runner, it is asked', async (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
   t.after(() => board.restore());
   recordSends(t);
-  assert.equal((await fresh({ platform: 'win32' }).ask('mara')).asked, true, 'a resumed Windows session was skipped');
-  assert.equal((await fresh({ roster: () => cardIn('idle', { runner: 'codex' }) }).ask('mara')).asked, true, 'a Codex agent was judged by the Claude transcript rule');
-  assert.equal((await fresh({ platform: 'linux' }).ask('mara')).asked, false, 'CONTROL: Linux starts a new conversation too, so it is skipped');
+  assert.equal((await fresh({ platform: 'win32' }).ask('mara')).asked, true, 'a Windows session was skipped');
+  assert.equal((await fresh({ roster: () => cardIn('idle', { runner: 'codex' }) }).ask('mara')).asked, true, 'a Codex agent was judged by the Claude rule');
+  assert.equal((await fresh({ platform: 'linux' }).ask('mara')).asked, false, 'CONTROL: Linux is judged too');
 });
 
 test('kosmos#9965 review 1: a fresh session busy on its first turn (no reply row yet) is asked', async (t) => {
@@ -301,26 +297,25 @@ test('kosmos#9965 review 1: a fresh session busy on its first turn (no reply row
   t.after(() => board.restore());
   for (const state of ['working', 'needs_you']) {
     const sent = recordSends(t);
-    const d = fresh({ roster: () => cardIn(state) });
-    assert.equal((await d.ask('mara')).asked, true, 'a ' + state + ' fresh session was skipped with a request in hand');
+    assert.equal((await fresh({ roster: () => cardIn(state) }).ask('mara')).asked, true, 'a ' + state + ' fresh session was skipped');
     assert.equal(sent.length, 1);
   }
 });
 
-/* Review 2 (W2): the real wiring, with no reader handed in: the default reads status.repliedSinceStart with the process's
-   folder, so a sandbox with no transcript reads null and the agent is asked; a planted old transcript under that folder
-   reads false and it is not. */
-test('kosmos#9965 review 2: the default reader is wired to status.repliedSinceStart with the process\'s folder', async (t) => {
+/* Review 2 (W2): the default readers, with none handed in, are status.paneSessionReadAsync and status.conversationReplied,
+   called with the card's pane and then the record's folder and id. */
+test('kosmos#9965: the default readers are wired to engine/status in the right order', async (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' })]);
   t.after(() => board.restore());
   const status = require('./engine/status');
-  const real = status.repliedSinceStart;
+  const realP = status.paneSessionReadAsync; const realC = status.conversationReplied;
   const calls = [];
-  status.repliedSinceStart = (...args) => { calls.push(args); return false; };
-  t.after(() => { status.repliedSinceStart = real; });
+  status.paneSessionReadAsync = async (target) => { calls.push(['pane', target]); return { root: '/r', sessionId: 'id-1' }; };
+  status.conversationReplied = (root, id) => { calls.push(['conv', root, id]); return false; };
+  t.after(() => { status.paneSessionReadAsync = realP; status.conversationReplied = realC; });
   const sent = recordSends(t);
-  const d = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin', paneProcess: PROC });
+  const d = server._moveHandoffDepsForTest({ roster: () => cardIn('idle'), startedAt: async () => 4242000, platform: 'darwin' });
   assert.equal((await d.ask('mara')).asked, false);
-  assert.deepEqual(calls, [['mara', 'mara-discord', 4242000, { root: '/cfg/root' }]], 'the default passes name, session, start and the folder, in that order');
+  assert.deepEqual(calls, [['pane', CARDS.idle.target], ['conv', '/r', 'id-1']]);
   assert.equal(sent.length, 0);
 });

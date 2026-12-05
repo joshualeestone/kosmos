@@ -6,49 +6,45 @@ The new Kosmos job started at 12:30:33 with an empty session. At 12:30:55 the mo
 pointed at it and acted on an older note, running git and a node test in a relay worktree with no message from anyone.
 
 ## What changes
-- engine/status.js `repliedSinceStart(name, session, startMs, { root })`: true when the newest transcript's newest real
-  reply (newestReplyAt) is at or after the session's start; false only when that reply is before it AND the file is
-  under `root`'s projects folder (real paths, so a projects folder shared by link matches) AND the file has not been
-  written since the start; null otherwise (no start, no root, no transcript, no readable reply, another folder, or a
-  file written since the start). Claude Code writes no transcript before a session's first message, so a fresh
-  session's newest transcript is the previous session's.
-- engine/status.js `paneProcessReadAsync(target)`: the pane's own claude process (pane_pid is the claude process):
-  `root`, the config folder it reads (its CLAUDE_CONFIG_DIR from `ps eww`, or ~/.claude when unset), and `cmd`, its
-  command line.
-- server.js `moveHandoffDeps().ask`: reads the session start first; an IDLE Claude agent on a Mac or Linux pane whose
-  process is read, was not started with --resume / -r / --continue / -c, and reads false is not asked: "it had
-  answered nothing since its session started, so it had nothing to hand over." Nothing is typed and nothing is
-  pointed at.
+- engine/status.js `paneSessionReadAsync(target)`: the conversation the pane's claude holds, from Claude Code's own
+  record of its process, `<config>/sessions/<pid>.json` (pid: the pane's first process or a child of it; config: the
+  process's CLAUDE_CONFIG_DIR from `ps eww`, or ~/.claude when unset and the environment is shown). The record counts
+  only when it names that pid and this pane (`tmux` ends in the pane id). `{ root, sessionId }` or null.
+- engine/status.js `conversationReplied(root, id)`: false when that conversation has no transcript under root's
+  projects (none is written before the first message) or one with no real reply; true for any reply (a resumed
+  conversation's old replies count); null when it cannot be told.
+- server.js `moveHandoffDeps().ask`: an IDLE Claude agent on a Mac or Linux pane whose conversation reads false is not
+  asked: "it had not answered anything yet, so it had nothing to hand over." Nothing is typed, nothing pointed at.
 
 ## Decisions
+- Review 4 replaced the start-time reading (newest reply before the tmux start, under the process's folder, file not
+  written since, no resume flag). Four rounds each found another way a session holds context that those markers could
+  not see: a vendor folder, a resume by flag, a stale registry pick, a resume typed into a shell, an in-session /resume.
+  The record names the conversation itself, so all of those read it directly.
+- Measured 12-04 on 2.1.337, on a throwaway Haiku session in a private tmux: `/clear` changed the record's sessionId,
+  `/resume` changed it back to the resumed conversation's id. All 21 live records on this Mac named an existing
+  transcript except one session nobody had typed in, which read false.
 - Only a measured false skips. Every "cannot be told" asks, as before.
-- Not on Windows: the supervisor resumes the same conversation there. Not for other runners: their transcripts are
-  not read here. Not a busy card: a session on its first turn has a request in hand.
-- The folder the running PROCESS reads, not the job's: by the ask the move has already written the new account into
-  the job, and a vendor account's `~/.kosmos-*` folder is not one configRoots scans, so its current transcripts are
-  invisible and the old Claude file would be found in their place.
-- The session's own transcript, not the self-report hook record (selfreport.turnTakenOf): that record loses a turn
-  whose report never reached the board.
-- Rejected pointing the new session at the agent's last handoff instead: which file is "its" handoff is not known to
-  the move, and a stale one is the failure this card is about.
+- Not on Windows (no tmux pane; the supervisor resumes the same conversation). Not for other runners. Not a busy card.
+- Rejected pointing the new session at the agent's last handoff: which file is "its" handoff is not known to the move.
 
 ## Weakest premise
-That a session holding context always leaves a mark this can see: a reply since the start, a write to its file since
-the start, a resume flag on its process, or a folder other than the one found. A conversation switched inside Claude
-Code (its /resume command) after the start, with no row written yet, would show none of them. The reading of the file's
-write time is what covers it, and it is reasoned, not measured, that /resume writes to the file.
+That the record is current: Claude Code rewrites it on /clear and /resume (measured), and the reading takes it at the
+moment of the ask. A record format change in a later Claude Code (a renamed field, another folder) reads null and asks,
+so it fails toward asking. Second: a conversation whose first message is in flight with no row written yet reads false;
+the idle gate covers it (a card with a request in hand is working, not idle).
 
 ## Tests
-- engine/status.replied-since-9965.test.js (9): fresh, answered, the same-second edge, a prompt with no answer, an API
-  error row, no transcript or start, a vendor folder, a projects folder shared by link, a file written since the start.
-- server.move-handoff-9010.test.js (6 new): skipped with nothing typed and the right arguments; asked when true, null or
-  throwing; asked for resume and continue flags, an unreadable process; asked on Windows and for Codex; asked when busy;
-  the default reader wired in the right argument order.
-- Measured on this Mac: the process reader on PigeonPete's own pane read `.claude-account-b` and a claude command line,
-  and a missing pane read nulls; the reader on its own session read true, and false with the start moved a day later.
-- Mutants, all red: never skip, no platform, runner or idle check, unknown skips, strict boundary, no file or no reply
-  reads false, resume flag ignored, unreadable process skips, root not passed, no folder check, no written-since check,
-  a loose flag match.
+- engine/status.replied-since-9965.test.js (9): conversationReplied on absent, no reply, resumed, a reply past 1 MB,
+  and the null shapes; rootFromPsEnv; paneSessionReadAsync against real processes (node, since macOS shows no
+  environment for its own system programs) read by the real ps and pgrep with only tmux stubbed: the pane's process,
+  a child of a shell, another pane, no record, another pid, a bad id, tmux failing.
+- server.move-handoff-9010.test.js (6 for #9965): skipped with nothing typed and the right reads; asked when true,
+  null or throwing; asked for an unreadable record or no pane; Windows and Codex asked; busy asked; default wiring.
+- Live, read only: PigeonPete, Mikey and Leo read replied true; the untyped `josh` session read false; a missing pane
+  read null.
+- Mutants, all red (11): no pane match, no pid match, no child search, two files accepted, absent read null, any file
+  read as no reply, no id check, a partial record skips, unknown skips, no pane check, no platform or idle check.
 
 ## Review ledger
 | round | model | finding | outcome |
@@ -70,3 +66,9 @@ write time is what covers it, and it is reasoned, not measured, that /resume wri
 | 3 | Sonnet | NIT: realpath of a missing projects folder throws | NO CHANGE: caught, null, asks |
 | 3 | Sonnet | NIT: anything that touches an old transcript makes it ask | NO CHANGE: the safe direction |
 | 3 | Sonnet | NIT: no planted-transcript test through server.js's pair | NO CHANGE: the default wiring test pins the call, and the reader is tested on planted files and measured live |
+| 4 | Opus | BLOCKER: /recover-sessions runs claude --resume under a shell, so the pane's first process is zsh and the flag is unseen | FIXED by redesign: Claude Code's own per-process record, searched on the pane's process and its children |
+| 4 | Opus | WARNING: an in-session /resume leaves no flag | FIXED: the record follows it (measured: /clear and /resume both rewrite its sessionId) |
+| 4 | Opus | WARNING: the newer-file scan looked only in one folder spelling | FIXED: the conversation's id is searched in every projects folder |
+| 4 | Opus | WARNING: no test of the pane read; a comment overstated the wiring test | FIXED: real-process tests with only tmux stubbed; comment rewritten |
+| 4 | Opus | NIT: --from-pr, --teleport, a clock stepped back | FIXED: the record reading uses neither flags nor clocks |
+| 4 | Opus | NIT: an unreachable branch in rootFromPsEnv; default folder from the server's home | NO CHANGE: the branch guards a future ccdFromPsEnv; the supervisor runs agents as the board's own user |
