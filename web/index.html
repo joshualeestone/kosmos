@@ -4724,6 +4724,15 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
   background-image: linear-gradient(45deg, transparent 50%, var(--k-ink-2) 50%),
                     linear-gradient(135deg, var(--k-ink-2) 50%, transparent 50%); }
 .tsk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; margin: 16px 0 4px; }
+/* kosmos#9944: Your day, a short band above the tiles: two short lists in the page's own text styles. */
+.tsk-day { background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: 12px; padding: 14px 16px; margin: 16px 0 0; }
+.tsk-day-h { font: 650 .9375rem var(--font-ui); margin: 0 0 8px; }
+.tsk-day-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
+.tsk-day-col h4 { font: 650 .8125rem var(--font-ui); margin: 0 0 4px; color: var(--k-ink-2); }
+.tsk-day-col ul { list-style: none; margin: 0; padding: 0; }
+.tsk-day-col li { font-size: .8125rem; line-height: 1.4; margin: 2px 0; overflow-wrap: anywhere; }
+.tsk-day-col .tsk-day-why { display: block; color: var(--k-ink-2); }
+.tsk-day-col .tsk-day-none, .tsk-day-err { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
 /* #4053: one shared tile height (Josh's taller tiles), across rows too: a lone short tile on a wrapped row
    would otherwise size to itself. */
 #tsk-tiles { grid-auto-rows: 1fr; }
@@ -19470,6 +19479,13 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tsk-ctl"><label class="tsk-cl" for="tsk-projsel">Project:</label><select class="tsk-sel" id="tsk-projsel"></select></div>
         <div class="tsk-ctl"><label class="tsk-cl" for="tsk-win">Created:</label><select class="tsk-sel" id="tsk-win"></select></div>
       </div>
+      <!-- kosmos#9944: "Your day", what finished today and what waits on the person, from /api/your-day (engine/persondigest.js).
+           Inside the Tasks band, not a body child (web.consolidated-980 holds the body's row budget). Hidden until a read
+           answers; hidden when the person turned it off in Settings. -->
+      <div class="tsk-day" id="tsk-day" role="region" aria-labelledby="tsk-day-h" hidden>
+        <h3 class="tsk-day-h" id="tsk-day-h">Your day</h3>
+        <div class="tsk-day-body" id="tsk-day-body"></div>
+      </div>
       <div class="tsk-tiles" id="tsk-tiles"></div>
       </div>
       <div class="tsk-below">
@@ -20222,6 +20238,17 @@ window.kosmosMeasureScrollbarWidth();
         <button class="toggle" id="wb-toggle" role="switch" aria-label="Show the waiting count on the Kosmos icon" hidden><i></i></button>
       </div>
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
+    </section>
+    <!-- kosmos#9944: the Your day band on the Tasks screen, switchable. Kept on the board, as the app icon switch is, and
+         painted the same way: hidden until the setting has loaded, then only what the board holds. -->
+    <section class="dbox">
+      <h3 class="dlab">Your day</h3>
+      <div class="setrow" id="yd-row" style="margin-top:14px;">
+        <div><b>Show Your day on the Tasks screen</b>
+          <p class="dhint" style="margin:2px 0 0;">A short list of what finished today and what is waiting on you, at the top of Tasks. On by default.</p></div>
+        <button class="toggle" id="yd-toggle" role="switch" aria-label="Show Your day on the Tasks screen" hidden><i></i></button>
+      </div>
+      <p class="dhint" id="yd-note" role="status" tabindex="-1"></p>
     </section>
     <!-- kosmos#9827: the Mac app's own notification for a message. Kept in the app, not on the board: it is about THIS
          Mac (a laptop viewing another computer's board has its own switch). Shown only inside the Mac app (the
@@ -30579,6 +30606,50 @@ let AH_EPOCH = 0;
    hidden, never a guessed Off), and a click saves and repaints from the board's answer. */
 let WB_EPOCH = 0;
 let WB_SAVING = false;
+/* kosmos#9944: the Your day switch, the app icon switch's pattern: painted only from what the board holds (a failed read
+   hides it), and a click saves the other value and repaints from the board's answer. */
+let YD_EPOCH = 0;
+let YD_SAVING = false;
+async function paintYourDay() {
+  if (YD_SAVING) return;
+  const mine = ++YD_EPOCH;
+  const note = document.getElementById('yd-note');
+  try {
+    const res = await fetch('/api/settings', { cache: 'no-store' });
+    const r = res.ok ? await res.json() : null;
+    if (mine !== YD_EPOCH) return;
+    if (!r || typeof r.yourDay !== 'boolean') throw new Error('no setting');   // an older board
+    paintSwitch('yd-toggle', r.yourDay);
+    if (note) note.textContent = '';
+  } catch {
+    if (mine !== YD_EPOCH) return;
+    paintSwitch('yd-toggle', null);
+    if (note) note.textContent = 'We could not read this setting just now. Open Settings again to retry.';
+  }
+}
+async function saveYourDay() {
+  const tog = document.getElementById('yd-toggle');
+  if (!tog || YD_SAVING || !tog.hasAttribute('aria-checked')) return;   // not loaded: never write over a stored value
+  YD_SAVING = true;
+  const mine = ++YD_EPOCH;
+  const note = document.getElementById('yd-note');
+  try {
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ yourDay: tog.getAttribute('aria-checked') !== 'true' }) });
+    const out = await res.json().catch(() => null);
+    if (mine !== YD_EPOCH) return;
+    if (!res.ok || !out || typeof out.yourDay !== 'boolean') throw new Error('not saved');
+    paintSwitch('yd-toggle', out.yourDay);   // what the board stored, not the click
+    if (note) note.textContent = '';
+  } catch {
+    if (mine === YD_EPOCH) {
+      YD_SAVING = false;
+      await paintYourDay();
+      if (note && !tog.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
+    }
+  } finally { YD_SAVING = false; }
+}
+document.getElementById('yd-toggle') && document.getElementById('yd-toggle').addEventListener('click', saveYourDay);
 async function paintWaitingBadge() {
   if (WB_SAVING) return;   // a save in flight paints the board's answer itself; a repaint now could read the old value
   await readWaitingBadge();
@@ -31302,6 +31373,7 @@ async function paintSettings() {
      the master sound toggle from storage on open (always a real boolean, never null). */
   paintSwitch('snd-toggle', soundMasterOn());
   paintWaitingBadge();   // #4025
+  paintYourDay();   // kosmos#9944
   macNoticePaint();   // kosmos#9827
   paintDiagShow();   // kosmos#9853
   const loc = document.getElementById('set-applocation');
@@ -76279,7 +76351,43 @@ function tskScoped(all, st, now) {
 }
 /* `arrival`: the person just came to the view (a tab or the consolidated button), so ticks from an
    earlier visit are dropped, and a first visit says it is reading rather than showing zeros. */
+/* kosmos#9944: Your day. Read beside the tasks (its own route, its own epoch), painted only from the board's answer:
+   off in Settings hides it; an unread day says so, never "nothing finished". Shown on the all-projects view only, since
+   it is about the person's whole day. */
+let TSK_DAY_GEN = 0;
+const TSK_DAY_SHOWN = 5;   // items per list before "and N more"
+function tskDayList(title, items, more, none, withWhy) {
+  const n = items.length + (more || 0);
+  const rows = items.slice(0, TSK_DAY_SHOWN).map((x) => '<li><b>' + esc(x.projectName) + ' #' + esc(String(x.number)) + '</b> ' + esc(x.sentence)
+    + (withWhy && x.because ? '<span class="tsk-day-why">' + esc(x.because) + (x.suggest ? ' (suggested: ' + esc(x.suggest) + ')' : '') + '</span>' : '') + '</li>').join('');
+  const rest = n - Math.min(items.length, TSK_DAY_SHOWN);
+  return '<div class="tsk-day-col"><h4>' + esc(title) + ' (' + n + ')</h4>'
+    + (n === 0 ? '<p class="tsk-day-none">' + esc(none) + '</p>' : '<ul>' + rows + (rest > 0 ? '<li>and ' + rest + ' more</li>' : '') + '</ul>') + '</div>';
+}
+async function tskDayRead() {
+  const box = document.getElementById('tsk-day');
+  const body = document.getElementById('tsk-day-body');
+  if (!box || !body) return;
+  const mine = ++TSK_DAY_GEN;
+  if (TSK.proj) { box.hidden = true; return; }   // a single project's view: the day is about every project
+  let r = null;
+  try {
+    const res = await fetch('/api/your-day', { cache: 'no-store' });
+    r = res.ok ? await res.json().catch(() => null) : null;
+  } catch { r = null; }
+  if (mine !== TSK_DAY_GEN) return;
+  if (r && r.on === false) { box.hidden = true; return; }
+  if (!r || r.ok !== true || !Array.isArray(r.finished) || !Array.isArray(r.waiting)) {
+    body.innerHTML = '<p class="tsk-day-err">We could not read your day just now.</p>';
+    box.hidden = false;
+    return;
+  }
+  body.innerHTML = tskDayList('Finished today', r.finished, r.more && r.more.finished, 'Nothing finished yet today.', false)
+    + tskDayList('Waiting on you', r.waiting, r.more && r.more.waiting, 'Nothing is waiting on you.', true);
+  box.hidden = false;
+}
 async function tskLoad(arrival) {
+  tskDayRead();
   const mine = ++TSK.gen;
   /* #3949: who needs the person as of THIS read, so a question asked after the read and before the next poll
      still counts as a change (tskRosterChanged). */
