@@ -369,6 +369,15 @@ class RoomsPollerTest {
         assertEquals(mac + "api/project/spring/seen", asked[1].url)
     }
 
+    @Test fun aNewestPageWithNothingDrawableNeverClearsTheRoom() {
+        val shown = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1), olderCount = 5, cursor = "c1"), emptyMap(), 0L)
+        val blank = Rooms.roomAfterRead(shown, 2, room(olderCount = 7, cursor = "c9"), emptyMap(), 0L)
+        assertEquals("the rows shown stay", listOf("m1"), blank.rows!!.map { it.id })
+        assertEquals("and the earlier page with them", "c1", blank.older?.cursor)
+        val gap = Rooms.roomAfterRead(shown, 3, room(postRow("m9", 9), olderCount = 7, cursor = "c9"), emptyMap(), 0L)
+        assertEquals("control: a page with rows and no overlap still replaces", listOf("m9"), gap.rows!!.map { it.id })
+    }
+
     @Test fun aRoomNotReadIsNeverMarkedSeen() {
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, room(postRow("m1", 1)), emptyMap(), 0L)
         assertTrue(Rooms.shouldMarkSeen(read, null, false))

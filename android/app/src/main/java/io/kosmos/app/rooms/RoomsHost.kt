@@ -2,6 +2,7 @@ package io.kosmos.app.rooms
 
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,8 +92,11 @@ fun RoomsHost(
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
 
-    // A room's ended session closes it: the list hands back to the board page as the list's own rule says.
-    LaunchedEffect(room?.ended) { if (room?.ended == true) poller.close() }
+    // A room's ended session closes it: the list hands back to the board page as the list's own rule says. The list's
+    // session ending first closes it too (its loop stops with the list hidden, before the room could see it end), so
+    // signing in again comes back to the list.
+    LaunchedEffect(room?.ended, list.ended) { if (room?.ended == true || (list.ended && room != null)) poller.close() }
+    val projectsListState = rememberLazyListState()
 
     // The session ended under a list that was shown: the board page under it is stale, so it is loaded afresh (the
     // Agents tab's hand-back), where the person can sign in again.
@@ -147,6 +151,7 @@ fun RoomsHost(
             onOpen = { poller.open(it.id, it.members) },
             onOpenBoard = { openBoard(null) },
             onOpenArchived = { openBoard(it.id) },
+            listState = projectsListState,
             modifier = modifier,
         )
     }

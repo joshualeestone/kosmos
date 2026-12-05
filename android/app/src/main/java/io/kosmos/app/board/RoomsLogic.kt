@@ -344,7 +344,9 @@ object Rooms {
     fun refresh(shown: List<Row>?, older: Older?, page: Page): Pair<List<Row>, Older> {
         if (shown == null || older == null) return page.rows to Older(page.olderCount, page.olderCursor)
         val ids = shown.map { it.id }.toSet()
-        if (page.olderCount > 0 && shown.isNotEmpty() && page.rows.none { it.id in ids }) {
+        // page.rows not empty: a newest page with nothing this build draws (a newer Mac's kinds) is no gap, and replacing
+        // with it would clear the room on every read (the iPhone's refreshRoom lacks this guard).
+        if (page.olderCount > 0 && shown.isNotEmpty() && page.rows.isNotEmpty() && page.rows.none { it.id in ids }) {
             return page.rows to Older(page.olderCount, page.olderCursor)
         }
         return withSilence(merge(shown, page.rows), page.silent) to older

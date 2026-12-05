@@ -167,6 +167,7 @@ class RoomsPoller(
 
     /** The iPhone's roomPostRefusedBeforeSending line for no connection (here: no session for the Mac to send). */
     private val notConnected = "We cannot reach your computer right now, so nothing was posted."
+    /** Only for a direct caller of [post]: the screen disables Post for blank words and [submit] returns first. */
     private val nothingToPost = "There is nothing to post."
 
     /** Ask the room's loop to read now (after a post), instead of reading beside it. */

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,8 @@ fun ProjectsScreen(
     /** An archived project, on the board page. */
     onOpenArchived: (Rooms.Project) -> Unit,
     modifier: Modifier = Modifier,
+    /** Held by the host, so Back from a room comes back to the same place in a long list. */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val p = agentsPalette()
     val shown = remember(list) { Rooms.shown(list) }   // not sorted again on every recomposition
@@ -95,7 +98,7 @@ fun ProjectsScreen(
             Message(p, "No projects yet.", "Point Kosmos at a folder you already have, and put an agent on it.")
             return@Column
         }
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             if (behind) item(key = "banner") { Banner(p, Rooms.listUnreadable + " " + Rooms.listUnreadableWhy) }
             if (shown.open.isEmpty()) {
                 item(key = "all-archived") {
@@ -290,12 +293,17 @@ fun RoomScreen(
         if (stillTop) onLoadOlder()
     }
 
-    // A newer post arrived: a list keyed by id stays on the row it showed, so the new one would land out of sight.
-    // Brought into view when the person was at the newest post, or when it is their own.
+    // A newer post arrived: a list keyed by id stays on the row it showed, so the new ones would land out of sight.
+    // Brought into view when the person was at the newest post before (the list still anchored on that row, however
+    // many arrived in one read), or when it is their own.
     val newest = rows.lastOrNull()
+    var lastNewest by remember(project.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(newest?.id) {
-        // <= 1, not 0: the list is keyed, so the post that was newest has already moved to index 1 when this runs.
-        if (newest != null && (newest.byPerson || listState.firstVisibleItemIndex <= 1)) listState.scrollToItem(0)
+        val before = lastNewest
+        lastNewest = newest?.id
+        if (newest == null) return@LaunchedEffect
+        val atNewest = before == null || listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key == before
+        if (newest.byPerson || atNewest) listState.scrollToItem(0)
     }
 
     Column(modifier = modifier.fillMaxSize().background(p.ground).imePadding()) {
@@ -408,8 +416,9 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
 /** The button for the board's own page, on the list and in a room. */
 private const val BOARD_WORD = "Board"
 
-/** A bubble's widest share of the room's width. */
+/** The board's unread bubble (.pj-unread), and its grey for a quiet project (iOS systemGray, as the iPhone's). */
 private val UNREAD_RED = Color(0xFFD93A2F)
-private val UNREAD_QUIET = Color(0xFF8E8E93)   // iOS systemGray, the iPhone's quiet bubble
+private val UNREAD_QUIET = Color(0xFF8E8E93)
 
+/** A bubble's widest share of the room's width. */
 private const val BUBBLE_SHARE = 0.82f
