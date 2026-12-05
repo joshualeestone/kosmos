@@ -6,19 +6,26 @@ require('../test-support/tmpscope');
  *
  * Measured on the Windows box (12-05):
  * - cygpath -w: / is Git's install folder (C:\Program Files\Git); /opt, /etc, /home and /mingw64 are under it; /bin is its
- *   usr\bin; /tmp is the user's Temp folder (the usertemp mount); /c/x is C:\x.
+ *   usr\bin; /tmp is the user's Temp folder (TMP, else TEMP, else the profile's AppData\Local\Temp); /c/x is C:\x; `..`
+ *   is resolved first.
  * - started from a Windows process with each set to "D:\foo\bar;E:\x", Git Bash printed HOME, TMP, TEMP, TMPDIR and SHELL
  *   as /d/foo/bar;E:/x, LD_LIBRARY_PATH and ORIGINAL_PATH as /d/foo/bar:/e/x (lists), and left PKG_CONFIG_PATH, MANPATH,
  *   USERPROFILE, APPDATA and CLAUDE_PROJECT_DIR as written.
+ * - Claude Code's own Git Bash finder (read from its binary): CLAUDE_CODE_GIT_BASH_PATH when it names an existing
+ *   bash.exe/sh.exe/bash/sh by an absolute path; else C:\Program Files\Git, then C:\Program Files (x86)\Git; else the first
+ *   git.exe on PATH (<git>\cmd), whose <git>\bin\bash.exe exists.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
 const sc = require('./startcommands');
 
 const GIT = 'C:\\Program Files\\Git';
-const ENV = { CLAUDE_CODE_GIT_BASH_PATH: GIT + '\\bin\\bash.exe', TEMP: 'C:\\Users\\me\\AppData\\Local\\Temp' };
-const win = (p, env = ENV, exists = () => false) => sc.gitBashPaths(p, { platform: 'win32', env, exists });
+const is = (...files) => { const set = new Set(files.map((f) => f.toLowerCase())); return (p) => set.has(String(p).toLowerCase()); };
+const ENV = { TEMP: 'C:\\Users\\me\\AppData\\Local\\Temp' };
+const win = (p, env = ENV, exists = is(GIT + '\\bin\\bash.exe'), vars = null) => sc.gitBashPaths(p, { platform: 'win32', env, exists, vars });
 
 test('kosmos#8451 item 3: a POSIX path is where Git Bash puts it (the measured cygpath table)', () => {
   const table = {
@@ -35,25 +42,49 @@ test('kosmos#8451 item 3: a POSIX path is where Git Bash puts it (the measured c
   assert.deepEqual(win('/d'), ['D:\\'], 'a bare drive is its root');
 });
 
-test('kosmos#8451 item 3: Git\'s folder is found as Claude Code finds Git Bash, and not guessed when it cannot be', () => {
-  // CLAUDE_CODE_GIT_BASH_PATH, either bash.exe Git for Windows ships.
-  assert.deepEqual(win('/opt/x', { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Tools\\Git\\usr\\bin\\bash.exe' }), ['D:\\Tools\\Git\\opt\\x']);
-  // git.exe on PATH, in <git>\cmd or <git>\mingw64\bin.
-  const at = (f) => (p) => p.toLowerCase() === f.toLowerCase();
-  assert.deepEqual(win('/opt/x', { Path: 'C:\\Windows;E:\\G\\cmd' }, at('E:\\G\\cmd\\git.exe')), ['E:\\G\\opt\\x']);
-  assert.deepEqual(win('/opt/x', { PATH: 'E:\\G2\\mingw64\\bin\\' }, at('E:\\G2\\mingw64\\bin\\git.exe')), ['E:\\G2\\opt\\x']);
-  // The default under Program Files.
-  assert.deepEqual(win('/opt/x', { ProgramFiles: 'C:\\PF' }, at('C:\\PF\\Git\\bin\\bash.exe')), ['C:\\PF\\Git\\opt\\x']);
-  // Control: a \cmd folder with no git.exe in it is not Git.
-  assert.equal(win('/opt/x', { Path: 'E:\\G\\cmd', ProgramFiles: 'C:\\none' }), null, 'a folder named cmd was taken for Git');
+test('kosmos#8451 review 1: `..` is resolved before the mounts, as cygpath does', () => {
+  assert.deepEqual(win('/tmp/../opt/x.sh'), [GIT + '\\opt\\x.sh']);
+  assert.deepEqual(win('/c/../opt/x'), [GIT + '\\opt\\x']);
+  assert.deepEqual(win('/bin/../etc/x.sh'), [GIT + '\\etc\\x.sh']);
+});
+
+test('kosmos#8451 review 1: /tmp is TMP, else TEMP, else the profile\'s Temp (Git Bash\'s order, measured)', () => {
+  assert.deepEqual(win('/tmp/x', { TMP: 'C:\\a', TEMP: 'C:\\b' }), ['C:\\a\\x']);
+  assert.deepEqual(win('/tmp/x', { TEMP: 'C:\\b' }), ['C:\\b\\x']);
+  assert.deepEqual(win('/tmp/x', { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }), ['C:\\Users\\me\\AppData\\Local\\Temp\\x']);
+});
+
+test('kosmos#8451 review 1: Git\'s folder is found in Claude Code\'s own order, and not guessed when it cannot be', () => {
+  // 1. CLAUDE_CODE_GIT_BASH_PATH, only an absolute bash/sh that exists (either bash.exe Git for Windows ships).
+  assert.deepEqual(win('/opt/x', { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Tools\\Git\\usr\\bin\\bash.exe' }, is('D:\\Tools\\Git\\usr\\bin\\bash.exe')), ['D:\\Tools\\Git\\opt\\x']);
+  assert.deepEqual(win('/opt/x', { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Tools\\Git\\bin\\sh.exe' }, is('D:\\Tools\\Git\\bin\\sh.exe')), ['D:\\Tools\\Git\\opt\\x']);
+  // ... a stale one, or one that is not a shell, is passed over to the next way, as Claude Code does.
+  assert.deepEqual(win('/opt/x', { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Gone\\bin\\bash.exe' }), [GIT + '\\opt\\x']);
+  assert.deepEqual(win('/opt/x', { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Tools\\Git\\bin\\git.exe' }, is('D:\\Tools\\Git\\bin\\git.exe', GIT + '\\bin\\bash.exe')), [GIT + '\\opt\\x']);
+  // 2. Program Files, then Program Files (x86).
+  assert.deepEqual(win('/opt/x', {}, is('C:\\Program Files (x86)\\Git\\bin\\bash.exe')), ['C:\\Program Files (x86)\\Git\\opt\\x']);
+  // 3. The FIRST git.exe on PATH, in <git>\cmd, with <git>\bin\bash.exe there.
+  assert.deepEqual(win('/opt/x', { Path: 'C:\\Windows;E:\\G\\cmd' }, is('E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G\\opt\\x']);
+  // ... and only the first: one whose bash.exe is not where Claude Code looks (mingw64\bin) finds nothing.
+  assert.equal(win('/opt/x', { PATH: 'E:\\G2\\mingw64\\bin;E:\\G\\cmd' }, is('E:\\G2\\mingw64\\bin\\git.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), null);
+  // Control: a cmd folder with no git.exe is skipped.
+  assert.deepEqual(win('/opt/x', { Path: 'E:\\H\\cmd;E:\\G\\cmd' }, is('E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G\\opt\\x']);
   // Nothing found: null, and the caller reports the word; /tmp and a drive form need no Git folder.
-  assert.equal(win('/opt/x', {}), null);
-  assert.deepEqual(win('/c/x', {}), ['C:\\x']);
+  assert.equal(win('/opt/x', {}, () => false), null);
+  assert.deepEqual(win('/c/x', {}, () => false), ['C:\\x']);
+});
+
+test('kosmos#8451 review 1: a Git Bash the settings env names is named too (Claude Code applies it before it looks)', () => {
+  const vars = { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\PortableGit\\bin\\bash.exe' };
+  const got = win('/opt/x', ENV, is(GIT + '\\bin\\bash.exe', 'D:\\PortableGit\\bin\\bash.exe'), vars);
+  assert.deepEqual(got.sort(), ['C:\\Program Files\\Git\\opt\\x', 'D:\\PortableGit\\opt\\x'].sort());
+  // and a settings TMP for /tmp.
+  assert.ok(win('/tmp/x', ENV, undefined, { TMP: 'D:\\T' }).includes('D:\\T\\x'));
 });
 
 test('kosmos#8451 item 3 (control): off Windows, and for a path that is not POSIX-rooted, nothing changes', () => {
-  assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'darwin', env: ENV }), [require('node:path').normalize('/opt/x.sh')]);
-  assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'linux', env: ENV }), [require('node:path').normalize('/opt/x.sh')]);
+  assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'darwin', env: ENV }), [nodePath.normalize('/opt/x.sh')]);
+  assert.deepEqual(sc.gitBashPaths('/opt/x.sh', { platform: 'linux', env: ENV }), [nodePath.normalize('/opt/x.sh')]);
 });
 
 test('#8908 review 8: the variables Git Bash converts are pinned whole (a Git for Windows change shows up here)', () => {
@@ -76,15 +107,41 @@ function withEnv(vars, fn) {
   for (const k of Object.keys(vars)) { old[k] = process.env[k]; if (vars[k] === undefined) delete process.env[k]; else process.env[k] = vars[k]; }
   try { return fn(); } finally { for (const k of Object.keys(old)) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } }
 }
-const parse = (line) => sc.pathsOfWords(sc.shellWords(line), 'C:\\agent');
+// A Git install of its own, so the parser's finder (which checks the file exists) takes it over this box's real one.
+const FAKE_GIT = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-8451-git-'));
+fs.mkdirSync(nodePath.join(FAKE_GIT, 'bin'), { recursive: true });
+fs.writeFileSync(nodePath.join(FAKE_GIT, 'bin', 'bash.exe'), '');
+test.after(() => fs.rmSync(FAKE_GIT, { recursive: true, force: true }));
+const GITENV = { CLAUDE_CODE_GIT_BASH_PATH: nodePath.join(FAKE_GIT, 'bin', 'bash.exe'), TMP: 'C:\\tmp-of-test' };
+const parse = (line, vars = {}) => sc.pathsOfWords(sc.shellWords(line, vars), 'C:\\agent', vars);
+const lower = (a) => a.map((x) => x.toLowerCase());
 
 test('kosmos#8451 item 3: a hook line naming /opt/x.sh names the file Git Bash runs', WIN_ONLY, () => {
-  withEnv({ CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Git\\bin\\bash.exe' }, () => {
+  withEnv(GITENV, () => {
     const r = parse('bash /opt/x.sh');
-    assert.ok(r.paths.includes('D:\\Git\\opt\\x.sh'), JSON.stringify(r.paths));
+    assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'opt', 'x.sh').toLowerCase()), JSON.stringify(r.paths));
     assert.ok(!r.paths.some((p) => /^[A-Za-z]:\\opt\\x\.sh$/i.test(p)), 'the old drive-relative guess is still named: ' + JSON.stringify(r.paths));
     // macOS's sealed folders are not sealed here: /usr/bin is Git's (writable in a per-user install).
-    assert.ok(parse('/usr/bin/x.sh').paths.includes('D:\\Git\\usr\\bin\\x.sh'), 'a /usr/bin script was skipped as sealed on Windows');
+    assert.ok(lower(parse('/usr/bin/x.sh').paths).includes(nodePath.join(FAKE_GIT, 'usr', 'bin', 'x.sh').toLowerCase()), 'a /usr/bin script was skipped as sealed on Windows');
+  });
+});
+
+test('kosmos#8451 review 1: a PATH= folder and a cd are read as Git Bash reads them', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    const p = parse('PATH=/tmp/bin mytool');
+    assert.ok(JSON.stringify(p).toLowerCase().includes('c:\\\\tmp-of-test\\\\bin'), 'PATH=/tmp/bin did not name %TMP%\\bin: ' + JSON.stringify(p));
+    const c = parse('cd /c/work && ./run.sh');
+    assert.ok(lower(c.paths).includes('c:\\work\\run.sh'), 'cd /c/work did not move to C:\\work: ' + JSON.stringify(c.paths));
+    const t = parse('cd /tmp && bash x.sh');
+    assert.ok(lower(t.paths).includes('c:\\tmp-of-test\\x.sh'), 'cd /tmp did not move to %TMP%: ' + JSON.stringify(t.paths));
+  });
+});
+
+test('kosmos#8451 review 1: code a Windows program reads (node -e, python -c) keeps its drive-relative path, and Git\'s too', WIN_ONLY, () => {
+  withEnv(GITENV, () => {
+    const r = parse('node -e "require(\'/hooks/x.js\')"');
+    assert.ok(r.paths.some((p) => /^(?:[A-Za-z]:)?\\hooks\\x\.js$/i.test(p)), 'the file node loads (\\hooks\\x.js on its drive) is not named: ' + JSON.stringify(r.paths));
+    assert.ok(lower(r.paths).includes(nodePath.join(FAKE_GIT, 'hooks', 'x.js').toLowerCase()), JSON.stringify(r.paths));
   });
 });
 
@@ -92,7 +149,7 @@ test('kosmos#8451 item 3: with no Git folder to be found, the line is reported, 
   const realExists = fs.existsSync;
   fs.existsSync = () => false;   // no Git on this computer, for this arm (this box has one at the default place)
   try {
-    withEnv({ CLAUDE_CODE_GIT_BASH_PATH: undefined, Path: '', PATH: '', ProgramFiles: 'Z:\\nowhere', ProgramW6432: 'Z:\\nowhere' }, () => {
+    withEnv({ CLAUDE_CODE_GIT_BASH_PATH: undefined, Path: '', PATH: '' }, () => {
       const r = parse('bash /opt/x.sh');
       assert.ok(r.unsafe.some((u) => /Git Bash's own folders \(\/opt\/x\.sh\)/.test(u)), JSON.stringify(r.unsafe));
     });

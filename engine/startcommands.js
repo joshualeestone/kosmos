@@ -345,47 +345,64 @@ function shellWords(cmd, vars = {}) {
 
 /* kosmos#8451 item 3: where Git Bash puts a POSIX absolute path, on Windows (hook lines run in Git Bash there). Measured
    with cygpath -w on the Windows box (Git for Windows, 12-05): / is Git's install folder (C:\Program Files\Git), so /opt,
-   /etc, /home and /mingw64 are under it; /bin is its usr\bin; /tmp is the user's Temp folder (the usertemp mount, %TEMP%);
-   /c/x is C:\x. Before this, /opt/x.sh was resolved against whatever drive the board ran on, a file bash never runs.
-   Git's folder is found as Claude Code finds Git Bash: CLAUDE_CODE_GIT_BASH_PATH (<git>\bin\bash.exe or
-   <git>\usr\bin\bash.exe), else git.exe on PATH (<git>\cmd or <git>\mingw64\bin), else the default under Program Files.
-   Returns the Windows paths, or null when Git's folder cannot be found (the caller reports the word, fail closed).
-   Off Windows, or for a path that is not POSIX-rooted, the path as before. `env` and `exists` are seams. */
+   /etc, /home and /mingw64 are under it; /bin is its usr\bin; /tmp is the user's Temp folder (the usertemp mount: TMP,
+   else TEMP, else the profile's AppData\Local\Temp, in that order, measured with a fresh mount table); /c/x is C:\x;
+   `..` is resolved first (/tmp/../opt/x is <git>\opt\x). Before this, /opt/x.sh was resolved against whatever drive the
+   board ran on, a file bash never runs.
+   Git's folder is found in Claude Code's own order (read from its binary, review 1): CLAUDE_CODE_GIT_BASH_PATH when it is
+   an absolute path to bash.exe, sh.exe, bash or sh that exists (<git>\bin or <git>\usr\bin); else C:\Program Files\Git,
+   then C:\Program Files (x86)\Git, when bin\bash.exe is there; else the first git.exe on PATH, <git>\cmd\git.exe, whose
+   <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value the settings env gives
+   (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
+   Windows paths, or null when no Git folder can be found (the caller reports the word, fail closed). Off Windows, or for
+   a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams. */
+const BASH_NAMES = /^(?:bash|sh)(?:\.exe)?$/i;
 function gitBashRoot(env = process.env, exists = fs.existsSync) {
   const w = path.win32;
   const bash = env.CLAUDE_CODE_GIT_BASH_PATH;
-  if (bash) {
-    const m = /^(.*?)[\\/](?:usr[\\/])?bin[\\/]bash(?:\.exe)?$/i.exec(bash);
-    if (m && m[1]) return w.normalize(m[1]);
+  if (bash && w.isAbsolute(bash) && BASH_NAMES.test(w.basename(bash)) && exists(bash)) {
+    const dir = w.dirname(w.normalize(bash));
+    return /[\\/]usr[\\/]bin$/i.test(dir) ? w.dirname(w.dirname(dir)) : w.dirname(dir);
+  }
+  for (const root of ['C:\\Program Files\\Git', 'C:\\Program Files (x86)\\Git']) {
+    if (exists(w.join(root, 'bin', 'bash.exe'))) return root;
   }
   for (const dir of String(env.Path || env.PATH || '').split(';')) {
     const d = dir.trim().replace(/[\\/]+$/, '');
-    if (!d) continue;
-    if (/[\\/]cmd$/i.test(d) && exists(w.join(d, 'git.exe'))) return w.dirname(w.normalize(d));
-    if (/[\\/]mingw64[\\/]bin$/i.test(d) && exists(w.join(d, 'git.exe'))) return w.dirname(w.dirname(w.normalize(d)));
-  }
-  for (const pf of [env.ProgramFiles, env['ProgramW6432'], 'C:\\Program Files']) {
-    if (!pf) continue;
-    const root = w.join(pf, 'Git');
-    if (exists(w.join(root, 'bin', 'bash.exe')) || exists(w.join(root, 'usr', 'bin', 'bash.exe'))) return root;
+    if (!d || !exists(w.join(d, 'git.exe'))) continue;
+    const root = w.dirname(w.normalize(d));   // <git>\cmd\git.exe: <git>\cmd\..\..\bin\bash.exe is <git>\bin\bash.exe
+    return exists(w.join(root, 'bin', 'bash.exe')) ? root : null;   // Claude Code takes the FIRST git.exe only
   }
   return null;
 }
-function gitBashPaths(p, { platform = process.platform, env = process.env, exists = fs.existsSync } = {}) {
+const GIT_BASH_ENV_KEYS = ['CLAUDE_CODE_GIT_BASH_PATH', 'TMP', 'TEMP', 'PATH', 'Path'];
+function gitBashPaths(p, { platform = process.platform, env = process.env, exists = fs.existsSync, vars = null } = {}) {
   if (platform !== 'win32' || !/^\/(?!\/)/.test(p)) return [path.normalize(p)];
   const w = path.win32;
-  const drive = /^\/([A-Za-z])(?:\/(.*))?$/.exec(p);
+  const q = path.posix.normalize(p);   // review 1: `..` first, as cygpath resolves it
+  const drive = /^\/([A-Za-z])(?:\/(.*))?$/.exec(q);
   if (drive) return [w.normalize(drive[1].toUpperCase() + ':\\' + (drive[2] || ''))];
-  const tmp = /^\/tmp(?:\/(.*))?$/.exec(p);
+  // The settings env's own values (Claude Code applies them before running a hook), and the board's.
+  const given = {};
+  for (const k of GIT_BASH_ENV_KEYS) if (vars && typeof vars[k] === 'string' && vars[k]) given[k] = vars[k];
+  const envs = Object.keys(given).length ? [{ ...env, ...given }, env] : [env];
+  const out = [];
+  const add = (x) => { const n = w.normalize(x); if (!out.includes(n)) out.push(n); };
+  const tmp = /^\/tmp(?:\/(.*))?$/.exec(q);
   if (tmp) {
-    const temp = env.TEMP || env.TMP || require('os').tmpdir();
-    return [w.normalize(w.join(temp, tmp[1] || ''))];
+    for (const e of envs) {
+      const temp = e.TMP || e.TEMP || (e.LOCALAPPDATA ? w.join(e.LOCALAPPDATA, 'Temp') : e.USERPROFILE ? w.join(e.USERPROFILE, 'AppData', 'Local', 'Temp') : require('os').tmpdir());
+      add(w.join(temp, tmp[1] || ''));
+    }
+    return out;
   }
-  const root = gitBashRoot(env, exists);
-  if (!root) return null;
-  const bin = /^\/bin(?:\/(.*))?$/.exec(p);
-  if (bin) return [w.normalize(w.join(root, 'usr', 'bin', bin[1] || ''))];
-  return [w.normalize(w.join(root, p.slice(1)))];
+  for (const e of envs) {
+    const root = gitBashRoot(e, exists);
+    if (!root) continue;
+    const bin = /^\/bin(?:\/(.*))?$/.exec(q);
+    add(bin ? w.join(root, 'usr', 'bin', bin[1] || '') : w.join(root, q.slice(1)));
+  }
+  return out.length ? out : null;
 }
 
 /* An absolute path inside a word that is not itself a path (require('/x.js'), --config=/x). */
@@ -459,7 +476,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   /* kosmos#8451 item 3: an absolute path as Git Bash reads it on Windows (gitBashPaths), or as before; a POSIX path
      whose Git folder cannot be found is reported, never guessed. macOS's sealed system folders are sealed only there:
      on Windows /bin and /usr/bin are Git's own, which a per-user Git install leaves writable. */
-  const absOf = (p) => { const r = gitBashPaths(p); if (r) return r; unsafe.push(`a path in Git Bash's own folders (${p}), and Kosmos could not find where Git is installed`); return []; };
+  const absOf = (p) => { const r = gitBashPaths(p, { vars }); if (r) return r; unsafe.push(`a path in Git Bash's own folders (${p}), and Kosmos could not find where Git is installed`); return []; };
+  /* Review 1: code a Windows program reads (node -e, python -c, a heredoc given to one) is not read through Git Bash's
+     mounts: node resolves /opt/x.js against its own drive (C:\opt\x.js, measured). So the drive-relative form, as
+     before, and Git Bash's form too (one too many names is harmless; a Windows path is unchanged by either). */
+  const codeAbsOf = (p) => { const out = [path.normalize(p)]; for (const a of (gitBashPaths(p, { vars }) || [])) if (!out.includes(a)) out.push(a); return out; };
+  const posixHere = (p) => process.platform === 'win32' && /^\/(?!\/)/.test(p);
   const sealedHere = (p) => process.platform !== 'win32' && SEALED.test(p);
   /* Review 4: the folders this line may be in. `cd` (pushd) moves it, and a relative path is read from every folder
      seen so far (a subshell's cd is not undone, so this over-counts rather than misses); a cd Kosmos cannot follow
@@ -507,7 +529,9 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (pieces.unsure) unsafe.push('a PATH with too many home or temp folders in it to read every way the shell may');
     for (const c of pieces) {
       if (!c || c === PATH_MARK) continue;
-      for (const d of cwds) { const r = path.resolve(d, c); if (!pathDirs.includes(r)) pathDirs.push(r); }
+      // Review 1: a POSIX folder in it is where Git Bash puts it (PATH=/tmp/bin is %TMP%\bin), not this drive's /tmp.
+      const rs = posixHere(c) ? absOf(c) : cwds.map((d) => path.resolve(d, c));
+      for (const r of rs) if (!pathDirs.includes(r)) pathDirs.push(r);
     }
   };
   /* Review 7: decided at the end of the command, so a change-folder flag on it counts; a folder Kosmos cannot follow
@@ -528,6 +552,13 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const folderRunner = (name) => { if (!runnerPending) runnerPending = name; };
   const chdir = (w, t) => {
     if (w.dynamic) { cwdUnknown = true; cmdCwd = UNKNOWN_CWD; return; }
+    if (posixHere(t)) {   // review 1: cd /tmp is Git Bash's /tmp; a Git folder that cannot be found is a folder Kosmos cannot read
+      const to = absOf(t);
+      if (!to.length) { cwdUnknown = true; cmdCwd = UNKNOWN_CWD; return; }
+      for (const r of to) if (!cwds.includes(r)) cwds.push(r);
+      cmdCwd = to[0];
+      return;
+    }
     for (const d of [...cwds]) { const r = path.resolve(d, t); if (!cwds.includes(r)) cwds.push(r); }
     cmdCwd = path.resolve(cmdCwd && cmdCwd !== UNKNOWN_CWD ? cmdCwd : lastCwd, t);
   };
@@ -578,7 +609,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       else if (w.heredocMode === 'string' && w.dynamic && /^(?:(?:ba|z|da|k|fi|c|tc)?sh)$/.test(prog)) unsafe.push('a here-string given to a shell, made when the command runs');
       if (typeof w.body === 'string' && /^(?:(?:ba|z|da|k|fi|c|tc)?sh)$/.test(prog)) more(w.body);
       else if (typeof w.body === 'string' && INTERPRETER.test(prog)) {
-        for (const m of w.body.matchAll(INNER_ABS)) for (const a of absOf(m[1])) { paths.push(a); runPaths.push(a); }
+        for (const m of w.body.matchAll(INNER_ABS)) for (const a of codeAbsOf(m[1])) { paths.push(a); runPaths.push(a); }
         // Review 21: a program given on standard input imports from the folder it runs in, as -c does (review 18).
         if ((/^python[0-9.]*$/.test(prog) && !pyIsolated) || (/^(?:node|nodejs|deno|bun)$/.test(prog) && /\brequire\s*\(|\bimport\b/.test(w.body))) folderRunner(`${prog} <<`);
       }
@@ -590,6 +621,14 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       cdNext = false;
       if (w.head) { if (vars.HOME) { cwds.push(vars.HOME); lastCwd = vars.HOME; if (headsSeen <= 2 && !scopes.length) anchored = true; } }   // a bare cd goes home
       else if (w.dynamic || w.text === '-') { cwdUnknown = true; lastCwd = UNKNOWN_CWD; continue; }
+      else if (posixHere(w.text)) {   // kosmos#8451 review 1: cd /tmp or cd /c/work is where Git Bash puts it
+        const to = absOf(w.text);
+        if (!to.length) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; continue; }
+        for (const r of to) if (!cwds.includes(r)) cwds.push(r);
+        lastCwd = to[0];
+        if (headsSeen === 1 && !scopes.length) anchorPending = true;
+        continue;
+      }
       else if (!w.text.startsWith('-')) { for (const d of [...cwds]) { const t = path.resolve(d, w.text); if (!cwds.includes(t)) cwds.push(t); } lastCwd = path.resolve(lastCwd, w.text); if (path.isAbsolute(w.text) && headsSeen === 1 && !scopes.length) anchorPending = true; continue; }
       else { cdNext = true; continue; }   // cd -P dir
     }
@@ -715,7 +754,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       scriptSlot = false;
       if (/^(?:(?:ba|z|da|k|fi|c|tc)?sh)$/.test(prog)) more(text);
       else {
-        for (const m of text.matchAll(INNER_ABS)) for (const a of absOf(m[1])) { paths.push(a); runPaths.push(a); }
+        for (const m of text.matchAll(INNER_ABS)) for (const a of codeAbsOf(m[1])) { paths.push(a); runPaths.push(a); }
         // Review 17: python -c and node -e import from the folder they run in (sys.path '', ./node_modules).
         /* Review 18 narrowed it: python imports from there unless isolated (-I, -P); node, deno and bun only when the
            code loads a module (their own built-ins cannot be shadowed from the folder). */
