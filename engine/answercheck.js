@@ -82,11 +82,14 @@ function start(o) {
 const secs = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
 
 /* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
-   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer). */
+   cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
+   `unsure: true` on a waiting row: Kosmos has nothing that says whether it answered (an agent whose provider writes no
+   end-of-turn report has no history at all, kosmos#9496: five healthy Codex agents read as "No answer"). Such a row is
+   neither an answer nor a missing one, and lines() says so. */
 function outcome(row, s) {
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
-  if (!s || s.found !== true) return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
+  if (!s || s.found !== true) return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
   // Seen left in its input box when it was typed: a turn that ended since may have been for something else.
   if (s.unsubmitted === true) return { kind: 'waiting', words: 'no answer: the message was left unsent in its input box' };
   switch (s.status) {
@@ -97,7 +100,7 @@ function outcome(row, s) {
     case 'not_yet': return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
-    default: return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
+    default: return { kind: 'waiting', unsure: true, words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
@@ -116,20 +119,26 @@ function view(id, asker, statusOf) {
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every running agent answered. Agents that are not running are
-   named (a crash can have ended one) and do not count: many are stopped on purpose. */
+/* What both CLIs print, and the exit code: 0 only when every running agent answered; 1 when one did not; 4 when none is
+   known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
+   happened, in both CLIs). A row Kosmos
+   cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
+   are not running are named (a crash can have ended one) and do not count: many are stopped on purpose. */
 function lines(agents, waitS, stopped) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string');
   const yes = rows.filter((a) => a.kind === 'answered').sort((a, b) => (a.secs || 0) - (b.secs || 0));
-  const not = rows.filter((a) => a.kind !== 'answered');
+  const unsure = rows.filter((a) => a.kind !== 'answered' && a.unsure === true);
+  const not = rows.filter((a) => a.kind !== 'answered' && a.unsure !== true);
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
-  out.push(yes.length + ' of ' + rows.length + ' running agents answered.');
+  if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + oneLine(a.words).replace(/^cannot tell: /, '')));
+  out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
+    + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
-  return { lines: out, code: rows.length && !not.length ? 0 : 1 };
+  return { lines: out, code: !rows.length || not.length ? 1 : (unsure.length ? 4 : 0) };
 }
 
 /* `--wait <seconds>`: a whole number in range, or null. */
