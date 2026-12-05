@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: macinuse-9827
-diff_hash: e0b6fa968506fb8dd6a98a0d0d6ce3c9bad9e80993bf813356907f4c26f069d8
+diff_hash: cfc032c0d2ddcb19a973c41fcce514d842e44b6f9ed52c8d21665e1e93c79a99
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T19:49:37Z
@@ -45,5 +45,7 @@ converged: true
 - [NIT] shown sent for an alerts-None notice --> FIXED (c78688f871)
 - [NIT] board and page name the Guide by different rules (a Guide with no marker waits 12 s) --> ACCEPTED
 - [NIT] a LAN viewer logs as "on this Mac" --> ACCEPTED (log wording only)
+
+**Re-hashed after review:** only .claude/plans/macinuse-9827.md (the plan) was added after round 5; no code changed.
 
 **Weakest premise:** the cause of Josh's report (an old app on his laptop) is reasoned from code, not measured; this branch's log is what will measure it once the mini runs the release.
