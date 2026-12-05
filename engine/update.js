@@ -1180,6 +1180,11 @@ function ownerRefusal(owner) {
   return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE;
 }
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
+/* kosmos#10026: the automatic-updates switch on a board that does not own its install. Such a board never installs on its
+   own (autoInstallWouldStart), whatever the switch says, so GET and PUT /api/autoupdate carry this sentence as heldHere
+   and the switch's caption shows it in place of "New versions install themselves". Null on the install's own board. */
+const AUTO_HELD_HERE = 'This board does not update its install, so this setting has no effect here.';
+function autoHeldHere(platform = updatePlatform()) { return installOwner(platform) === 'this' ? null : AUTO_HELD_HERE; }
 /* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
    once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
 function updateOwnerRefusal(platform = updatePlatform()) {
@@ -2108,7 +2113,9 @@ module.exports = {
   installStartedFile, // #1728: the durable in-flight marker path (tests + direct readers)
   installStatusFile,  // kosmos#8423: for its absolute-root test
   selfInstallRefusal, // #570: null where self-update works, else the sentence to show
-  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
+  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE,
+  autoHeldHere, AUTO_HELD_HERE, // kosmos#10026
+  setAutoPref, setAutoDefer,
   resetCache, RUNNING, TTL, lastLook, checkNow,
   prodPublishesRunning, // #2934: has prod published the build we are running? true/false/null(unknown)
   readSourceChannelAt, setRecordedChannel, installPointer, // #2969: the install stamp the Mac channel falls back to, its test seam, and the pointer the installer reads
