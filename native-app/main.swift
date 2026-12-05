@@ -2292,6 +2292,13 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // The page asks for the switch's state, or sets it (Settings, "Notifications on this computer").
         if let d = body as? [String: Any] {
             if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
+            // kosmos#9827: the box's three buttons. Only these exact words act; the settings pane is a fixed URL.
+            if (d["ask"] as? String) == "permission" { askNoticePermission(); return }
+            if (d["open"] as? String) == "settings" {
+                if let url = Self.notificationSettingsURL(bundleId: Bundle.main.bundleIdentifier) { NSWorkspace.shared.open(url) }
+                return
+            }
+            if (d["test"] as? NSNumber).map({ CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue }) == true { postTestNotice(); return }
             if d["setting"] != nil || d["ask"] != nil { tellPageNoticeSetting(); return }
             if d["presence"] != nil { tellPagePresence(); return }   // kosmos#9827 slice 2
         }
@@ -2352,15 +2359,69 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     /// The switch, and whether macOS refuses Kosmos's notifications (a Don't Allow, or turned off in System Settings),
     /// so Settings can say why nothing appears while the switch reads on.
+    /// kosmos#9827 (Josh 12-05: never asked, and Settings could not tell him where things stood): the state is sent too,
+    /// one of macNoticeState's words, so the box can say it and offer the one button that helps.
     private func tellPageNoticeSetting() {
         let on = macNoticesOn ? "true" : "false"
-        let send: (Bool) -> Void = { refused in
-            self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on), refused: \(refused ? "true" : "false") } }))", completionHandler: nil)
+        let send: (Bool, String) -> Void = { refused, state in
+            self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on), refused: \(refused ? "true" : "false"), state: '\(state)' } }))", completionHandler: nil)
         }
-        guard Bundle.main.bundleIdentifier != nil else { send(false); return }
+        guard Bundle.main.bundleIdentifier != nil else { send(false, "unknown"); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let refused = settings.authorizationStatus == .denied
-            DispatchQueue.main.async { send(refused) }
+            let state = Self.macNoticeState(status: settings.authorizationStatus, alertsOn: settings.alertSetting == .enabled,
+                                            bannerStyle: settings.alertStyle != .none)
+            DispatchQueue.main.async { send(refused, state) }
+        }
+    }
+
+    /* kosmos#9827: where macOS stands on Kosmos's notices, in the page's words. ask: never asked (or only quietly, which
+       asking again upgrades); denied: Don't Allow, or turned off; quiet: allowed, but alerts off or set to None, so
+       nothing shows on screen; allowed: they show. (PURE, for --kosmos-app-notice-selftest.) */
+    static func macNoticeState(status: UNAuthorizationStatus, alertsOn: Bool, bannerStyle: Bool) -> String {
+        switch status {
+        case .notDetermined, .provisional: return "ask"
+        case .denied: return "denied"
+        default: return alertsOn && bannerStyle ? "allowed" : "quiet"
+        }
+    }
+
+    /// kosmos#9827: System Settings > Notifications, on Kosmos where macOS supports naming the app. A fixed URL, never
+    /// one from the page.
+    static func notificationSettingsURL(bundleId: String?) -> URL? {
+        guard let id = bundleId, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else {
+            return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        }
+        return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")
+    }
+
+    /// kosmos#9827: the box's "Ask macOS now": the same question a first notice raises, asked when the person presses it.
+    func askNoticePermission() {
+        guard Bundle.main.bundleIdentifier != nil, !noticeAskOpen else { tellPageNoticeSetting(); return }
+        noticeAskOpen = true
+        NSApp.activate(ignoringOtherApps: true)   // the question shows in front of the person who asked for it
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            DispatchQueue.main.async {
+                self.noticeAskOpen = false
+                logLine("#9827: macOS notification permission \(granted ? "given" : "not given") (asked from Settings)")
+                self.tellPageNoticeSetting()
+            }
+        }
+    }
+
+    /// kosmos#9827: the box's "Send a test notification": posted at once, whatever is in front, so the person sees one.
+    func postTestNotice() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Kosmos"
+        content.body = "Notifications from Kosmos show on this Mac. Clicking one brings Kosmos forward."
+        content.sound = .default
+        let req = UNNotificationRequest(identifier: "kosmos-test-notice", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req) { err in
+            DispatchQueue.main.async {
+                logLine(err == nil ? "#9827: test notice posted" : "#9827: the test notice was not posted: \(err!.localizedDescription)")
+                self.tellPageNoticeSetting()
+            }
         }
     }
 
@@ -10743,6 +10804,28 @@ if CommandLine.arguments.contains("--kosmos-app-notice-selftest") {
     show(true, false, true, true, false, "CONTROL: macOS never allowed Kosmos (or refused): cannot show, the phone's push goes")
     show(true, true, false, true, false, "alerts turned off in System Settings: cannot show")
     show(true, true, true, false, false, "alert style None (Notification Center only): cannot show")
+    // kosmos#9827: the state the Settings box says, and the one button it offers for it.
+    func state(_ st: UNAuthorizationStatus, _ alerts: Bool, _ banner: Bool, _ want: String, _ why: String) {
+        ran += 1
+        let got = AppDelegate.macNoticeState(status: st, alertsOn: alerts, bannerStyle: banner)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why + " (got " + got + ")")
+    }
+    state(.notDetermined, false, false, "ask", "never asked: ask (the box offers Ask macOS now)")
+    state(.provisional, true, true, "ask", "allowed only quietly: ask, so asking again brings banners")
+    state(.denied, false, false, "denied", "Don't Allow: denied (Open System Settings)")
+    state(.authorized, true, true, "allowed", "allowed with banners: allowed (Send a test)")
+    state(.authorized, false, true, "quiet", "CONTROL: allowed but alerts off: quiet, not allowed")
+    state(.authorized, true, false, "quiet", "CONTROL: allowed but style None: quiet, not allowed")
+    func url(_ id: String?, _ want: String, _ why: String) {
+        ran += 1
+        let got = AppDelegate.notificationSettingsURL(bundleId: id)?.absoluteString ?? "nil"
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why)
+    }
+    url("com.kosmos.app", "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.kosmos.app", "settings opens Notifications on Kosmos")
+    url("a&b=c", "x-apple.systempreferences:com.apple.Notifications-Settings.extension", "CONTROL: an id with other characters opens the Notifications pane, never a built query")
+    url(nil, "x-apple.systempreferences:com.apple.Notifications-Settings.extension", "no bundle: the Notifications pane")
     if bad > 0 { print("\nnotice: \(bad) row(s) wrong"); exit(1) }
     print("\nnotice: all good (\(ran) rows)")
     exit(0)

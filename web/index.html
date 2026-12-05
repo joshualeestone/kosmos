@@ -20322,6 +20322,14 @@ window.kosmosMeasureScrollbarWidth();
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
       <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
+      <!-- kosmos#9827 (Josh 12-05: never asked, and nothing in Settings showed where things stood): which state this Mac
+           is in, and the one button that helps (macNoticeStatePaint). -->
+      <p class="dhint" id="mn-state" role="status" style="margin:8px 0 0;" hidden></p>
+      <div class="frow" id="mn-actions" style="margin-top:8px;" hidden>
+        <button class="btn" id="mn-ask" type="button" hidden>Ask macOS now</button>
+        <button class="btn" id="mn-open" type="button" hidden>Open System Settings</button>
+        <button class="btn" id="mn-test" type="button" hidden>Send me a test notification</button>
+      </div>
     </section>
     <section class="dbox">
       <h3 class="dlab">Sounds</h3>
@@ -29154,6 +29162,14 @@ function macNoticeTell(agents) {
 function macNoticeAskPresence() {
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
   if (h) h.postMessage({ presence: true });
+  // kosmos#9827: the notice state, asked once a minute (it changes only when the person changes it), and "old" for an app
+  // with no notice bridge, so each poll can carry it to the board's log.
+  if (typeof MAC_NOTICE_STATE !== 'object') return;
+  if (!h) { if (macNoticeAppPresent()) MAC_NOTICE_STATE.state = 'old'; return; }
+  if (Date.now() - MAC_NOTICE_STATE.askedAt >= 60000 || Date.now() < MAC_NOTICE_STATE.askedAt) {
+    MAC_NOTICE_STATE.askedAt = Date.now();
+    h.postMessage({ ask: 'setting' });
+  }
 }
 /* kosmos#9827 slice 2 (Josh 12-05: his Mac's notices were still the iPhone's mirrored copy): while this Mac is in use and
    can show Kosmos's own notice, the status poll says so (?macuse=1), and the board holds a replied push for a moment.
@@ -29162,7 +29178,12 @@ function macNoticeAskPresence() {
    counts for 15 s: an app that stops answering (an older app, a stalled bridge) stops holding anything back. */
 const MAC_PRESENCE = { use: false, at: 0 };
 function macNoticeUseQuery() {
-  return MAC_PRESENCE.use && Date.now() - MAC_PRESENCE.at < 15000 && Date.now() >= MAC_PRESENCE.at ? '?macuse=1' : '';
+  const parts = [];
+  if (MAC_PRESENCE.use && Date.now() - MAC_PRESENCE.at < 15000 && Date.now() >= MAC_PRESENCE.at) parts.push('macuse=1');
+  // kosmos#9827: this Mac's notice state, for the board's log (one short word, never anything about the person).
+  const st = typeof MAC_NOTICE_STATE === 'object' && MAC_NOTICE_STATE ? MAC_NOTICE_STATE.state : null;
+  if (typeof st === 'string' && /^[a-z]{2,10}$/.test(st)) parts.push('macnotice=' + st);
+  return parts.length ? '?' + parts.join('&') : '';
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('kosmos-notice-presence', (e) => {
@@ -30908,9 +30929,41 @@ function macNoticeHandler() {
 function macNoticePaint() {
   const box = document.getElementById('mn-box');
   const h = macNoticeHandler();
-  if (box) box.hidden = !h;
-  if (!h) return;
+  // kosmos#9827: the Mac app (its Dock badge bridge) with no notice bridge is an app from before notices: the box shows,
+  // saying a restart brings them, since a connect computer keeps running its old app until it is reopened (#10116).
+  const app = macNoticeAppPresent();
+  if (box) box.hidden = !app;
+  if (!h) { if (app) { MAC_NOTICE_STATE.state = 'old'; macNoticeStatePaint('old', null); } return; }
   try { h.postMessage({ ask: 'setting' }); } catch { /* the app answers next time Settings opens */ }
+}
+/* kosmos#9827 (Josh 12-05 12:53-12:54: never asked, and "Do we have anything in settings ... that would allow me to find
+   that easily, or adjust it, or link out to it?"): which state this Mac is in, said in the box, with the one button that
+   helps. The state also rides the status poll (macNoticeUseQuery), and the board logs each change, so the next "I never
+   got one" can be read on the board. */
+const MAC_NOTICE_STATE = { state: null, askedAt: 0 };
+function macNoticeAppPresent() {
+  try { const m = window.webkit && window.webkit.messageHandlers; return !!(m && (m.kosmosNotify || m.kosmosBadge)); } catch { return false; }
+}
+const MAC_NOTICE_STATE_WORDS = {
+  old: 'Kosmos on this Mac is an older version that cannot show notifications. Quit Kosmos and open it again to turn them on.',
+  ask: 'macOS has not asked yet whether Kosmos may show notifications on this Mac.',
+  quiet: 'macOS lets Kosmos notify, but its alerts are off or set to None, so nothing appears on screen.',
+  allowed: 'macOS shows notifications from Kosmos on this Mac.',
+};
+function macNoticeStatePaint(state, on) {
+  const line = document.getElementById('mn-state');
+  const row = document.getElementById('mn-row');
+  const actions = document.getElementById('mn-actions');
+  const show = (id, yes) => { const b = document.getElementById(id); if (b) b.hidden = !yes; };
+  if (row) row.hidden = state === 'old';
+  // Denied keeps its own line (mn-refused); "off" and an app that does not say need no words.
+  const words = on === false ? null : MAC_NOTICE_STATE_WORDS[state] || null;
+  if (line) { line.textContent = words || ''; line.hidden = !words; }
+  const live = on === true;
+  show('mn-ask', live && state === 'ask');
+  show('mn-open', live && (state === 'denied' || state === 'quiet'));
+  show('mn-test', live && state === 'allowed');
+  if (actions) actions.hidden = !(live && ['ask', 'denied', 'quiet', 'allowed'].includes(state));
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('kosmos-notice-setting', (e) => {
@@ -30918,7 +30971,15 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
     const refused = document.getElementById('mn-refused');
     if (refused) refused.hidden = !(on === true && e.detail.refused === true);   // only a real "macOS said no" shows it
+    // kosmos#9827: an app from before the state was sent says only on and refused.
+    const said = typeof e.detail.state === 'string' ? e.detail.state : (e.detail.refused === true ? 'denied' : 'unknown');
+    if (typeof MAC_NOTICE_STATE === 'object') MAC_NOTICE_STATE.state = on === false ? 'off' : said;
+    if (typeof macNoticeStatePaint === 'function') macNoticeStatePaint(said, typeof on === 'boolean' ? on : null);
   });
+}
+for (const [id, msg] of [['mn-ask', { ask: 'permission' }], ['mn-open', { open: 'settings' }], ['mn-test', { test: true }]]) {
+  const b = document.getElementById(id);
+  if (b) b.addEventListener('click', () => { const h = macNoticeHandler(); if (h) try { h.postMessage(msg); } catch { /* the app answers or not; the box keeps its last state */ } });
 }
 document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener('click', () => {
   const tog = document.getElementById('mn-toggle');

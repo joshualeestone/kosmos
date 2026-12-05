@@ -153,3 +153,41 @@ test('a "shown" with no session, or a body that is not JSON, is refused', async 
   await r.arrayBuffer();
   assert.equal(r.status, 400);
 });
+
+/* kosmos#9827 (Josh 12-05 12:53): the app's notice state rides the poll, and the board logs each change, so "I never got
+   one" can be read on the board without that person's Mac. */
+async function saidLines(fn) {
+  const lines = [];
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk, ...rest) => { const t = String(chunk); if (t.includes('says its own notices are')) lines.push(t.trim()); return orig(chunk, ...rest); };
+  try { await fn(); } finally { process.stderr.write = orig; }
+  return lines;
+}
+
+test('the board logs a Mac\'s notice state once per change, and says whether it came through Kosmos+', async () => {
+  phonenotify.resetMacNoticeSaidForTests();
+  const lines = await saidLines(async () => {
+    await poll('?macnotice=old', { 'x-forwarded-for': '203.0.113.9' });
+    await poll('?macnotice=old', { 'x-forwarded-for': '203.0.113.9' });
+    await poll('?macuse=1&macnotice=ask');
+    await poll('?macnotice=allowed', { 'x-forwarded-for': '203.0.113.9' });
+  });
+  assert.deepEqual(lines.map((l) => l.replace(/^.*phonenotify: /, '')), [
+    'a Kosmos app viewing this board through Kosmos+ says its own notices are too old to show notices (a restart of Kosmos there would bring them) (old)',
+    'a Kosmos app viewing this board on this Mac says its own notices are never asked by macOS yet (ask)',
+    'a Kosmos app viewing this board through Kosmos+ says its own notices are allowed and showing (allowed)',
+  ], 'a repeat of the same state logs nothing; each place keeps its own last state');
+});
+
+test('CONTROL: junk, an unknown word, or an agent\'s poll logs nothing', async () => {
+  phonenotify.resetMacNoticeSaidForTests();
+  const lines = await saidLines(async () => {
+    await poll('?macnotice=hacked');
+    await poll('?macnotice=ALLOWED');
+    await poll('?macnotice=old', { 'x-kosmos-agent-token': 'a'.repeat(64) });
+    await poll('');
+  });
+  assert.deepEqual(lines, []);
+  const control = await saidLines(async () => { await poll('?macnotice=denied'); });
+  assert.equal(control.length, 1, 'CONTROL: the same harness sees a real state');
+});

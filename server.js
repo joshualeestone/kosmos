@@ -10609,7 +10609,13 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#9827 slice 2: the Mac app's page polls with ?macuse=1 while that Mac is in use and can show Kosmos's own
      notices (native-app/main.swift macInUse); a replied push then waits for it (phonenotify.happened). Not from an agent.
      Here, before the status route, so that route reads as before. */
-  if (pathname === '/api/status' && req.method === 'GET' && !req.headers['x-kosmos-agent-token'] && /[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
+  if (pathname === '/api/status' && req.method === 'GET' && !req.headers['x-kosmos-agent-token']) {
+    if (/[?&]macuse=1(&|$)/.test(req.url || '')) phonenotify.macInUse();
+    // kosmos#9827: the app's notice state (?macnotice=), logged on each change, so a person's "never got one" can be
+    // read here, on the board they view, without touching their Mac.
+    const said = /[?&]macnotice=([a-z]{2,10})(&|$)/.exec(req.url || '');
+    if (said) phonenotify.macNoticeSaid(said[1], cameThroughForwarder(req.headers));
+  }
   if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {
     const rosterOnly = pathname === '/api/agents/list';
     if (rosterOnly) {
