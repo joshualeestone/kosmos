@@ -904,7 +904,7 @@ fi
 # #7100: and KOSMOS_SHELL_PARALLEL other than 1: an invalid value would stop the cut at step 3 after the bump, and a
 # valid one would run the cut's shell part as shards at once, which a cut does not do.
 if { [ -n "${KOSMOS_TEST_PART+x}" ] && [ "$KOSMOS_TEST_PART" != all ]; } || [ -n "${KOSMOS_TEST_PART_LOCAL+x}" ] || [ -n "${KOSMOS_SHELL_SHARD+x}" ] || [ -n "${KOSMOS_NODE_SHARD+x}" ] || [ -n "${KOSMOS_NODE_PLATFORM+x}" ] || [ -n "${KOSMOS_SHELL_PLATFORM+x}" ] || { [ -n "${KOSMOS_SHELL_PARALLEL+x}" ] && [ "$KOSMOS_SHELL_PARALLEL" != 1 ]; }; then
-  echo "KOSMOS_TEST_PART, KOSMOS_TEST_PART_LOCAL, KOSMOS_SHELL_SHARD, KOSMOS_NODE_SHARD, KOSMOS_NODE_PLATFORM, KOSMOS_SHELL_PLATFORM or KOSMOS_SHELL_PARALLEL is set in this shell (parallel '${KOSMOS_SHELL_PARALLEL-}', part '${KOSMOS_TEST_PART-}', local '${KOSMOS_TEST_PART_LOCAL-}', shard '${KOSMOS_SHELL_SHARD-}', node shard '${KOSMOS_NODE_SHARD-}', platform '${KOSMOS_SHELL_PLATFORM-}'). A cut always tests the whole suite (#5934): unset them and run again."; exit 1
+  echo "KOSMOS_TEST_PART, KOSMOS_TEST_PART_LOCAL, KOSMOS_SHELL_SHARD, KOSMOS_NODE_SHARD, KOSMOS_NODE_PLATFORM, KOSMOS_SHELL_PLATFORM or KOSMOS_SHELL_PARALLEL is set in this shell (parallel '${KOSMOS_SHELL_PARALLEL-}', part '${KOSMOS_TEST_PART-}', local '${KOSMOS_TEST_PART_LOCAL-}', shard '${KOSMOS_SHELL_SHARD-}', node shard '${KOSMOS_NODE_SHARD-}', node platform '${KOSMOS_NODE_PLATFORM-}', platform '${KOSMOS_SHELL_PLATFORM-}'). A cut always tests the whole suite (#5934): unset them and run again."; exit 1
 fi
 # #7100: a plain local run-tests.sh now defaults to 4 shards at once; a cut's step 3 stays one at a time. Changing
 # that is the release gate's own decision, so the cut says 1 for every gate run it starts.
