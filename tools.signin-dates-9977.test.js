@@ -198,7 +198,7 @@ function filesNaming(root, pattern) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }   // review 7: another test's temp dir, gone mid-walk
     for (const e of entries) {
       const r = rel ? rel + '/' + e.name : e.name;
-      if (e.name === 'node_modules' || e.name === '.git' || e.isSymbolicLink()) continue;   // .git: a worktree's is a file naming its branch
+      if (e.name === 'node_modules' || e.name === '.git' || (!rel && e.name === 'dist') || e.isSymbolicLink()) continue;   // dist: a local bundle build (review 8)   // .git: a worktree's is a file naming its branch
       if (e.isDirectory()) { walk(path.join(dir, e.name), r); continue; }
       if (!e.isFile()) continue;
       let buf;
@@ -265,38 +265,42 @@ test('review 3: main hands the pin to the rows (the default reads the pinned ent
 test('review 3: pinnedDefault asks each tmux in turn until one can talk to the server; none is null', () => {
   const fail = (status, stderr) => { const e = new Error('tmux'); e.status = status; e.stderr = stderr; throw e; };
   const calls = [];
-  const exists = (f) => f === '/opt/homebrew/bin/tmux' || f === '/usr/local/bin/tmux';
+  const exists = (f) => f === '/nonexistent-sd9977/a/tmux' || f === '/nonexistent-sd9977/b/tmux';
   const ask = (answers) => sd.pinnedDefault({ exists, exec: (bin, args, opts) => { calls.push([bin, 'TMUX' in opts.env]); return answers[bin](); } });
   const wasTmux = process.env.TMUX;
   const wasKnown = process.env.KOSMOS_TMUX_KNOWN;
   process.env.TMUX = '/tmp/tmux-501/default,1,0';   // review 4: so "TMUX is never passed on" can fail off a pane too
-  delete process.env.KOSMOS_TMUX_KNOWN;
+  // review 8: paths that exist nowhere, so realpath and the machine's own tmux files cannot change the answer
+  process.env.KOSMOS_TMUX_KNOWN = '/nonexistent-sd9977/a/tmux /nonexistent-sd9977/b/tmux';
+  const wasBin = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  delete process.env.AGENT_WORKFORCE_TMUX_BIN;
   try {
   // the first tmux is another version: it is skipped, the second answers with the pin
-  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, 'protocol version mismatch (client 9, server 8)'),
-    '/usr/local/bin/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-work1\n' }), '/h/.claude-work1');
-  assert.deepStrictEqual(calls.map((c) => c[0]), ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux']);
+  assert.strictEqual(ask({ '/nonexistent-sd9977/a/tmux': () => fail(1, 'protocol version mismatch (client 9, server 8)'),
+    '/nonexistent-sd9977/b/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-work1\n' }), '/h/.claude-work1');
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['/nonexistent-sd9977/a/tmux', '/nonexistent-sd9977/b/tmux']);
   assert.ok(calls.every((c) => c[1] === false), 'TMUX is never passed on');
   // tmux's own "nothing pinned" ends the search
   calls.length = 0;
-  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, 'unknown variable: CLAUDE_CONFIG_DIR') }), '');
+  assert.strictEqual(ask({ '/nonexistent-sd9977/a/tmux': () => fail(1, 'unknown variable: CLAUDE_CONFIG_DIR') }), '');
   assert.strictEqual(calls.length, 1);
   // nobody can ask (not executable, timed out, and PATH's tmux missing): cannot tell
-  assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(126, ''), '/usr/local/bin/tmux': () => fail(null, ''), tmux: () => fail(null, '') }), null);
+  assert.strictEqual(ask({ '/nonexistent-sd9977/a/tmux': () => fail(126, ''), '/nonexistent-sd9977/b/tmux': () => fail(null, ''), tmux: () => fail(null, '') }), null);
   // tmux's other "nothing to read" answers end the search as none too
   for (const said of ['no server running on /tmp/tmux-501/default', 'error connecting to /tmp/tmux-501/default (No such file or directory)']) {
     calls.length = 0;
-    assert.strictEqual(ask({ '/opt/homebrew/bin/tmux': () => fail(1, said) }), '', said);
+    assert.strictEqual(ask({ '/nonexistent-sd9977/a/tmux': () => fail(1, said) }), '', said);
     assert.strictEqual(calls.length, 1, said);
   }
   // KOSMOS_TMUX_KNOWN replaces the known places, as the supervisor's ${KOSMOS_TMUX_KNOWN-...}
-  process.env.KOSMOS_TMUX_KNOWN = '/usr/local/bin/tmux';
+  process.env.KOSMOS_TMUX_KNOWN = '/nonexistent-sd9977/b/tmux';
   calls.length = 0;
-  assert.strictEqual(ask({ '/usr/local/bin/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-b\n' }), '/h/.claude-b');
-  assert.deepStrictEqual(calls.map((c) => c[0]), ['/usr/local/bin/tmux']);
+  assert.strictEqual(ask({ '/nonexistent-sd9977/b/tmux': () => 'CLAUDE_CONFIG_DIR=/h/.claude-b\n' }), '/h/.claude-b');
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['/nonexistent-sd9977/b/tmux']);
   } finally {
     if (wasTmux === undefined) delete process.env.TMUX; else process.env.TMUX = wasTmux;
     if (wasKnown === undefined) delete process.env.KOSMOS_TMUX_KNOWN; else process.env.KOSMOS_TMUX_KNOWN = wasKnown;
+    if (wasBin === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = wasBin;
   }
 });
 
@@ -396,9 +400,42 @@ test('review 7: entryExistsDefault off macOS: a missing credentials file is abse
   const fs = require('fs');
   const os = require('os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-exists-'));
+  const ccd = path.join(dir, '.claude-work1');
+  const opts = { platform: 'linux', home: dir, userHome: dir };   // loginexpiry reads no folder outside the given home
   try {
-    assert.strictEqual(sd.entryExistsDefault(dir, { platform: 'linux' }), false);
-    fs.writeFileSync(path.join(dir, '.credentials.json'), '{}');
-    assert.strictEqual(sd.entryExistsDefault(dir, { platform: 'linux' }), true);
+    fs.mkdirSync(ccd);
+    assert.strictEqual(sd.entryExistsDefault(ccd, opts), false);
+    fs.writeFileSync(path.join(ccd, '.credentials.json'), '{}');
+    assert.strictEqual(sd.entryExistsDefault(ccd, opts), true);
+    // control: a folder outside that home is never looked at, so its existence cannot be told
+    assert.strictEqual(sd.entryExistsDefault(ccd, { platform: 'linux', home: path.join(dir, 'elsewhere'), userHome: path.join(dir, 'elsewhere') }), null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('review 8: loginexpiry.credExists through its exec seam: exit 0 exists, 44 absent, anything else cannot tell; attributes only', () => {
+  const fail = (status, signal, code) => { const e = new Error('security'); e.status = status; e.signal = signal; e.code = code; throw e; };
+  const asked = [];
+  const ask = (doit) => le.credExists('Claude Code-credentials', undefined, { platform: 'darwin', exec: (cmd, args, opts) => { asked.push([cmd, args, opts.timeout]); return doit(); } });
+  const was = process.env.KOSMOS_BC_LOGIN_UNTIL_MS;
+  delete process.env.KOSMOS_BC_LOGIN_UNTIL_MS;
+  try {
+    assert.strictEqual(ask(() => ''), true);
+    assert.strictEqual(ask(() => fail(44)), false);
+    for (const [status, signal, code] of [[36, null, undefined], [51, null, undefined], [null, 'SIGTERM', 'ETIMEDOUT'], [null, null, 'ENOENT']]) {
+      assert.strictEqual(ask(() => fail(status, signal, code)), null, String(status || code));
+    }
+    assert.deepStrictEqual(asked[0], ['security', ['find-generic-password', '-s', 'Claude Code-credentials'], 5000]);   // never -w
+    assert.ok(asked.every((a) => !a[1].includes('-w')));
+  } finally {
+    if (was === undefined) delete process.env.KOSMOS_BC_LOGIN_UNTIL_MS; else process.env.KOSMOS_BC_LOGIN_UNTIL_MS = was;
+  }
+});
+
+test('review 8: a stale tmux socket (Connection refused) is no server, so no pin', () => {
+  const e = new Error('tmux'); e.status = 1; e.stderr = 'error connecting to /tmp/tmux-501/default (Connection refused)';
+  const was = process.env.KOSMOS_TMUX_KNOWN;
+  process.env.KOSMOS_TMUX_KNOWN = '/nonexistent-sd9977/a/tmux';
+  try {
+    assert.strictEqual(sd.pinnedDefault({ exists: (f) => f === '/nonexistent-sd9977/a/tmux', exec: () => { throw e; } }), '');
+  } finally { if (was === undefined) delete process.env.KOSMOS_TMUX_KNOWN; else process.env.KOSMOS_TMUX_KNOWN = was; }
 });

@@ -7,7 +7,7 @@
  * with no agent at all (#9079). So this reads the DEFAULT sign-in (always, even when its folder has no account record)
  * and every Claude account AI Models lists (accounts.list(), which the gate picks from), agent or not. A folder AI
  * Models does not list is not read: no agent and no gate can be started on it. A machine with no default sign-in at
- * all (unlisted and unreadable) has no default row, so it is not cannot-tell forever.
+ * all (unlisted, unreadable, and its entry proven absent) has no default row, so it is not cannot-tell forever.
  *
  * WHAT IT PRINTS: per account, the refresh token's own end date (claudeAiOauth.refreshTokenExpiresAt). A refresh
  * renews the access token and never moves this date (measured on #9977, 12-05 04:47); only a new sign-in does.
@@ -31,10 +31,11 @@
  * names: a board started with its own TMUX_TMPDIR (#668) is asked about another server, so run this with the same
  * TMUX_TMPDIR there (no plist on the fleet sets one, measured 12-05). A hung server costs about 5 s per distinct tmux.
  *
- * A KEYCHAIN DIALOG: `security find-generic-password` can raise one when the reader is not on the item's ACL. The read
+ * A KEYCHAIN DIALOG: the keychain read (in loginexpiry, the one seam that runs it) can raise one when the reader is not on the item's ACL. The read
  * is bounded (loginexpiry's 5 s timeout), so an unanswered dialog reads as `unreadable` with a long readMs, never a
  * hang. readMs is printed so a dialog shows up as a number someone can check. Reads run one after another, so the
- * worst case is about 5 s per account. Measured with a stand-in that never answers: 5002 to 5004 ms each, exit 2.
+ * worst case is about 5 s per account, plus 5 s for an unlisted default's existence check and 5 s per distinct
+ * tmux that hangs. Measured with a stand-in that never answers: 5002 to 5004 ms each, exit 2.
  * Whether a real dialog closes when `security` is killed at the timeout is not measured.
  *
  * Usage: node engine/signindates.js [--json] [--warn-days N]   (in a checkout: node tools/signin-dates.js, the same)
@@ -73,7 +74,8 @@ const MAX_DATE_MS = Date.UTC(10000, 0, 1) - 1;        // the last ms of 9999: be
  *   cannot tell (unreadable), never read as none: claudeProbeDir would read the bare entry there, but this tool's job is
  *   never to say ok about an entry it cannot name. With a pin set, the bare entry is not reported: the gate follows
  *   the pin. The default is read even when AI Models does not list it (review 1), and dropped only when it is
- *   unreadable and its entry belongs to no listed row (review 4): then there is no default sign-in at all.
+ *   unreadable, its entry belongs to no listed row (review 4), AND the entry is proven absent (review 7, credExists):
+ *   then there is no default sign-in at all. A read that failed keeps it as cannot-tell.
  * - Every other non-API-key row AI Models lists, by its folder. A row that reads the same keychain entry as the
  *   default (the pin names it) is not read twice.
  * Names are AI Models' own row labels, which a person on this machine already sees there. A label not in Kosmos's
@@ -109,7 +111,7 @@ function rowsToRead(list, { pinned = '', realHome = realHomeDir() } = {}) {
  * Kosmos's own copy beside this app, then PATH) is asked in turn: an answer, or tmux's own "unknown variable" / "no
  * server running", ends the search; anything else (a mismatch, not executable, a timeout) tries the next; none left
  * is null. stderr is captured, never printed. */
-const PIN_NONE = /unknown variable|no server running|error connecting to .*\(No such file or directory\)/i;   // review 5: not Permission denied
+const PIN_NONE = /unknown variable|no server running|error connecting to .*\((?:No such file or directory|Connection refused)\)/i;   // refused: a stale socket after a crash, no server (review 8)   // review 5: not Permission denied
 function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f).isFile(); } catch { return false; } }, exec } = {}) {   // worst case about 5 s per distinct tmux
   const { execFileSync } = require('child_process');
   const path = require('path');
@@ -142,26 +144,10 @@ function pinnedDefault({ exists = (f) => { try { return require('fs').statSync(f
   return null;
 }
 
-/* Review 7: whether the entry the default row reads EXISTS: true, false (proven absent), or null (cannot tell). The
- * date read returns null for a missing entry, a timed-out dialog and a denied read alike, so dropping the default on
- * that null was a false ok when the read failed. Only a proven absence drops it. On macOS this reads the item's
- * attributes only (`security find-generic-password -s` without -w: no secret, no ACL), with the same 5 s cap; exit 44
- * is "could not be found". Measured on the fleet Mac 12-05: 25 ms present (exit 0), 29 ms absent (exit 44), no
- * dialog. Its output (the item's attributes) is discarded. Off macOS: the credentials file the read would use. */
-function entryExistsDefault(ccd, { platform = process.platform } = {}) {
-  const service = le.serviceNameFor(ccd);
-  if (platform === 'darwin') {
-    try {
-      require('child_process').execFileSync('security', ['find-generic-password', '-s', service], { timeout: 5000, stdio: 'ignore' });
-      return true;
-    } catch (e) {
-      return e && e.status === 44 ? false : null;
-    }
-  }
-  const path = require('path');
-  const dir = ccd || path.join(require('os').homedir(), '.claude');
-  try { require('fs').lstatSync(path.join(dir, '.credentials.json')); return true; } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
-}
+/* Review 7/8: whether the entry the default row reads EXISTS (true, false = proven absent, null = cannot tell), through
+ * loginexpiry.credExists, the one keychain seam (engine/loginexpiry-sandbox-8050.test.js). The date read returns null
+ * for a missing entry, a timed-out dialog and a denied read alike, so only a proven absence drops the default row. */
+function entryExistsDefault(ccd, opts = {}) { return le.credExists(le.serviceNameFor(ccd), ccd, opts); }
 
 function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, readCred, clock = Date.now, entryExists } = {}) {
   // A caller with a stand-in readCred (a test) never reaches the real keychain through entryExists either: without
