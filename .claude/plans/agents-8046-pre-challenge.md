@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: agents-8046
-diff_hash: 755dd82bd04e4ffe6bea9137126e9fe24741740fdbdcc9e6ac2f98f8856dafca
-validation: passed (Android unit suite and assembleDebug at c0aaa37828, see below; the repo-root TypeScript validation was not run because the diff has no JS or TS file)
+diff_hash: a5592fccf88fabe7244a3167796e8ec0f14cefafc8cc94ca5936deefd6b203c4
+validation: passed (Android unit suite at 722a6ca87a after the android-shell-8046 merge: 312 tests, 0 failures; see the post-merge section)
 subdir_audit: passed
-timestamp: 2026-12-05T10:17:18Z
-iterations: 8
+timestamp: 2026-12-05T18:03:39Z
+iterations: 9
 converged: false
 ---
 
@@ -20,6 +20,18 @@ converged: false
 **Diff reviewed:** `d3b4c5c41e...HEAD`, the branch's own change over its stacked base `allowlist-8046`. The hash above uses `origin/main...HEAD` as the skill requires.
 
 **Validation (6g after every round, and 6j):** `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` ran through the shared heavy queue with JAVA_HOME (openjdk 21) and ANDROID_SDK_ROOT set. The result was read from the exit code and the result XML, never from the log text. Final run at c0aaa37828: EXIT=0, 290 tests, 0 failures, 0 errors, across 29 classes. No source file is newer than the APK, and the tree is clean. The repo's own validation helper picks the TypeScript stack, because the repo root has a package.json. This diff changes only files under `android/` and this plan, so that suite would not test anything here and was not run.
+
+### Post-merge round (iteration 9, 2026-12-05)
+
+The branch merged android-shell-8046 (#9814 squash, native push) at 48c7b43227 and ported the push wiring into the Agents code. That merge is new code, so one more blind round reviewed `6b18263d70..48c7b43227 -- android/` plus the remerge diff.
+- 0 BLOCKERs. Nothing from either parent was lost in the resolution; threading, exported components and the fresh-start tap path were checked and found correct.
+- [WARNING] MainActivity.kt: a restored push tap reopened its page over the Agents list on every rotation --> FIXED (722a6ca87a, only the tap count survives a recreation)
+- [NIT] AgentsTabTest.kt: the hand-back case did not assert its own setup --> FIXED (722a6ca87a)
+- [NIT] no test of the MainActivity to BoardHost tap wiring --> DEFERRED to the device check
+- [NIT] a Close bar can show with no list behind it on a cold start from a tap (cosmetic) --> DEFERRED
+- Pre-existing in both parents, out of this branch's scope: nothing asks for POST_NOTIFICATIONS on Android 13+, FirebasePush.stop is never called, the web sign-in path never starts push.
+
+Validation: `./gradlew --no-daemon testDebugUnitTest` through the heavy queue with JAVA_HOME (openjdk 21) and ANDROID_HOME set, at 722a6ca87a: EXIT=0, 312 tests, 0 failures, 0 errors, read from the result XML written at 12:03 CST. The round cap rule above still applies, so convergence is not claimed; no BLOCKER is open.
 
 ### Per-Iteration Breakdown
 
