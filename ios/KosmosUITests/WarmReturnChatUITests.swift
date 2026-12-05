@@ -21,7 +21,9 @@ final class WarmReturnChatUITests: XCTestCase {
     private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
     /// kosmos#9856: `pageKept` checks what the fix DOES (the page under the chat never became the connection screen), read
     /// from the Debug mark sample-page-swapped, since the chat staying open does not depend on the fix on the simulator.
-    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false, open: String = "cleo") {
+    /// Review 2: `moved` first checks the STAGE (the list's order really changed across the flip, read from the mark's
+    /// value), so the "issue" return cannot pass on a row that only changed in place.
+    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false, open: String = "cleo", moved: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": open]
         if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
@@ -38,6 +40,10 @@ final class WarmReturnChatUITests: XCTestCase {
         let fired = app.descendants(matching: .any)["sample-flip-fired"].exists
         XCTAssertEqual(fired, flip, flip ? "the sample flip (\(kind)) never happened on the return" : "a flip happened on a plain return")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = flip ? "after-return-flip" : "after-return"; a.lifetime = .keepAlways; add(a)
+        if moved {
+            let order = app.descendants(matching: .any)["sample-flip-fired"].value as? String
+            XCTAssertEqual(order, "moved", "THE STAGE DID NOT HAPPEN, so this says nothing about the app: the list's order did not change when the open agent turned (sample flip \(kind)); the test's setup is at fault, not the product")
+        }
         XCTAssertTrue(composer(app, open).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
         if pageKept {
             // The mark is there at all (so its absence below means something): the page under the chat is reported.
@@ -82,8 +88,10 @@ final class WarmReturnChatUITests: XCTestCase {
     // kosmos#8055 (Josh 12-04 5:06 pm, his second drop: the agent's row read Issue with 4 unread in his screenshot, and
     // the board classed that agent as needing him at about that minute). One second after the return the open agent
     // turns from working to needing the person with more unread, so the list re-sorts her row under the open chat.
-    // NOT KNOWN: whether this is what closed his chat. If this fails, it is.
-    func testAReturnWhereTheOpenAgentTurnsToIssueKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "issue", open: "dana") }
+    // NOT KNOWN: whether this is what closed his chat. If this fails on "the open chat closed", it is.
+    // Review 2: the first 6 of 6 (head 0369cb1fb1) was a row that changed in place and never moved. The sample now gives
+    // her a fresh last-talked time, and the test first requires the mark to say the order changed.
+    func testAReturnWhereTheOpenAgentTurnsToIssueKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "issue", open: "dana", moved: true) }
 
     func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
     // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat

@@ -466,6 +466,10 @@ final class BoardClient: ObservableObject {
     private var sampleFlipDone = false   // kosmos#8055: KOSMOS_SAMPLE_RETURN_FLIP flips once, on the first return
     /// kosmos#8055 review 3: set when that flip has happened, so WarmReturnChatUITests can see it did (ContentView marks it).
     @Published private(set) var sampleFlipped = false
+    /// kosmos#8055 review 2: for the "issue" return only, whether the list's order changed across the turn: "moved" when
+    /// the same agents are in another order, "stayed" otherwise; nil for every other return. ContentView gives it as the
+    /// mark's value, set before the mark itself appears.
+    @Published private(set) var sampleFlipOrder: String? = nil
     /// kosmos#9856: what the Agents tab draws under an open chat, for WarmReturnChatUITests (ContentView marks it): "list"
     /// or "screen" while a chat is open, nil with none. A page under a pushed chat is not in what a UI test can read.
     @Published private(set) var samplePageUnderChat: String?
@@ -588,16 +592,24 @@ final class BoardClient: ObservableObject {
             // Dana turns from working to needing the person with more unread, so the list sorts her row elsewhere under
             // an open chat. The start itself carries on below as any return. If the sample's text for Dana has changed,
             // nothing turns and the mark is never set, so the UI test fails instead of passing on nothing.
+            // Review 2: the turn alone left her row where it was (no sample agent has a last-talked time, so the default
+            // order fell to the name). She now also gets a last-talked time of this moment, as an agent who has just written
+            // does, which puts her first under the default order. The mark says whether the order REALLY changed
+            // (sampleFlipOrder: the same agents before and after, in another order), so a row that stayed cannot pass as moved.
             if flipKind == "issue", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                     guard let self, self.generation == gen else { return }
                     let was = #""sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1"#
-                    let now = #""sessionName":"dana","name":"Dana","role":"Writer","state":"needs_you","dmUnread":4"#
+                    let now = #""sessionName":"dana","name":"Dana","role":"Writer","state":"needs_you","lastTalkedAt":""# + ISO8601DateFormatter().string(from: Date()) + #"","dmUnread":4"#
                     let turned = self.sampleAgentsJSON.replacingOccurrences(of: was, with: now)
                     guard turned != self.sampleAgentsJSON else { return }
-                    self.agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(turned.utf8)) ?? []), sort: self.agentSort, projects: self.sortProjects, stars: self.shownStars)
+                    let before = self.agents.map(\.session)
+                    let next = Board.agentOrder(Board.sorted(Board.parseAgents(Data(turned.utf8)) ?? []), sort: self.agentSort, projects: self.sortProjects, stars: self.shownStars)
+                    let after = next.map(\.session)
+                    self.agents = next
                     self.waitingCount = Board.waitingCount(Data(turned.utf8))
+                    self.sampleFlipOrder = (before != after && before.sorted() == after.sorted()) ? "moved" : "stayed"
                     self.sampleFlipped = true
                 }
             }

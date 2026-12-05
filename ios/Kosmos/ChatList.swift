@@ -1000,8 +1000,8 @@ struct ChatList: UIViewRepresentable {
             if awaitingNewest, CACurrentMediaTime() - awaitingSince > Coordinator.awaitingStale { awaitingNewest = false }
             guard awaitingNewest, !atEnd, !heldByFocus, !ChatList.sampleNoSettleNewest, let list,
                   !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
-            // The newest message wholly shown counts at once. The end reached within its slack counts only at rest: a scroll
-            // still on its way there (VoiceOver's own, animated) is left to finish, not pinned to the end mid-move.
+            // The newest message wholly shown counts at once, moving or not (so a scroll still on its way may be pinned to the
+            // end from that frame). Only the other arm, the end reached within its slack, waits for the list to be at rest.
             guard newestShown() || (endReached(list) && !moving()) else { return }
             atEnd = true
             ChatView.trace("uikit list: back at the newest after a focus on it, read by where the list is (\(geometry(list)))", ring: false)
