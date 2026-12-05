@@ -228,6 +228,15 @@ test('a NUMBERED dialog on the new session reads dialog too (the consent rule le
   assert.deepEqual(await settle.settle('=casey:0.0', '100', fakePane([['200', scrolled]]).opts), { at: 'prompt' });
 });
 
+test('the newest dialog names it: an answered auto-compact heading above a live Bypass dialog does not relabel it', () => {
+  const bypass = [' WARNING: Claude Code running in Bypass Permissions mode', '', ' \u276f No, exit', '   Yes, I accept', '', ' Enter to confirm \u00b7 Esc to cancel'];
+  const stacked = ['  Autocompact now defaults to 400K tokens', '    Keep 1M', '', ...bypass].join('\n');
+  assert.match(status.startupDialogIn(stacked).because, /Bypass Permissions mode before it can start, and the default answer exits/);
+  // CONTROL: the other way round (an answered Bypass dialog above the live notice) keeps the notice's own label.
+  const other = [...bypass.slice(0, 1), '', ...AUTOCOMPACT.split('\n')].join('\n');
+  assert.equal(status.startupDialogIn(other).because, status.AUTOCOMPACT_BECAUSE);
+});
+
 test('an OSC hyperlink in a colour capture does not hide the dialog', () => {
   const osc = AUTOCOMPACT.replace('  Enter to confirm', '\x1b]8;;https://x\x07\x1b]8;;\x07  Enter to confirm');
   assert.equal(status.startupDialogIn(osc).because, status.AUTOCOMPACT_BECAUSE);

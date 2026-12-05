@@ -110,6 +110,14 @@ test('kosmos#9948: no wake hello unless the engine saw the prompt (or did not wa
   }
 });
 
+test('kosmos#9948 round 4: a "write handoff, then switch" that stops at a dialog says the handoff is still to be read', async () => {
+  const script = page.scriptOf(CURRENT_PAGE);
+  const fn = lift(script, 'async function changeProviderNow(');
+  assert.match(fn, /const handoffLeft = \(!greet && restarted && how && how\.viaAlt\)/, 'the handoff line is not decided by greet and viaAlt');
+  assert.match(fn, /tell\(greet \? switchWaiting : \(out\.because \|\| 'Switched\.'\) \+ handoffLeft/, 'the handoff line is not said');
+  assert.match(fn, /if \(greet && say\) autoHelloOnSwitchRestart\([^)]*pickupDeliver\)/, 'the pickup no longer rides the greet');
+});
+
 test('control: the page before this change left the dialog on Working… after a successful change, its button hidden', async () => {
   let before;
   try { before = execFileSync('git', ['show', 'origin/main:web/index.html'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
@@ -175,7 +183,7 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
       fn + ' no longer builds the waiting line once as switchWaiting to share with say/tell and the helper');
     /* kosmos#9948: the greeting waits on a real restart that did NOT stop at a question on its screen. */
     assert.match(body, /const greet = restarted && \(out\.reached === undefined \|\| out\.reached === 'prompt'\);/, fn + ' greets an agent the engine did not see reach its prompt');
-    assert.match(body, /(?:tell|say)\(greet \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\), greet, greet\);/,
+    assert.match(body, /(?:tell|say)\(greet \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\)(?: \+ handoffLeft)?, greet, greet\);/,
       fn + ' no longer paints switchWaiting, with the #4008 waking loader, on a real restart');
   }
 });

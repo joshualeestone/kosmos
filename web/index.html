@@ -66521,7 +66521,11 @@ async function changeProviderNow(say, how) {
     // the hello does not land.
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';
     const greet = restarted && (out.reached === undefined || out.reached === 'prompt');   // kosmos#9948: as changeModelNow
-    tell(greet ? switchWaiting : (out.because || 'Switched.'), greet, greet);
+    /* kosmos#9948 round 4: with no hello there is no pickup either (a pickup typed into a startup dialog would answer
+       it; the board refuses it there anyway), so the line says the handoff still has to be read. */
+    const handoffLeft = (!greet && restarted && how && how.viaAlt)
+      ? ' Its handoff is written: once it is at its prompt, ask it to read its newest handoff before anything else.' : '';
+    tell(greet ? switchWaiting : (out.because || 'Switched.') + handoffLeft, greet, greet);
     // #7410: after "Write handoff, then switch" the new session is pointed at the handoff it just wrote, not greeted.
     const pickupDeliver = (how && how.viaAlt) ? () => deliverPickup(forAgent) : undefined;
     if (greet && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, provName, 'Switched to ' + provName, pickupDeliver);

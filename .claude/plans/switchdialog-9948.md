@@ -79,6 +79,13 @@ claudeMenuRefusal reads the screen and refuses on any startup dialog.
 - A numbered menu left open on a restarted session reads 'dialog' in the watch: on a session seconds old, anything
   waiting on Enter is something the person should look at before a message lands in it.
 - Under the tests' zero budget the 'unsure' sentence says "within 0 seconds"; production never runs below 25 s.
+- After "Write handoff, then switch", no hello means no pickup either: the line then adds that the handoff is written
+  and should be read once the agent is at its prompt. Rejected: keeping the pickup pending until the prompt shows (a
+  second watcher on the page, for a case the sentence already covers).
+- The watch's target lookup is one roster read (`safeRoster`), the same one every command route makes through
+  commandGate, made once per switch beside a restart that costs more.
+- The account move has the same old sentence after its own restart: kosmos#9984, reusing switchsettle.
+- The auto-compact label is taken only when no Bypass row sits below its heading (the newest dialog names it).
 
 ## Validation
 
