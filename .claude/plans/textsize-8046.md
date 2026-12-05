@@ -65,8 +65,12 @@ crowds, the fallback is one "Text size" row that opens the same panel.
 
 ## Not covered
 - The document-start rule is `https://*.<relay domain>` plus the coordinator's origin (WebView rules cannot say "one
-  label"), so it also reaches hosts under the relay domain that are not a Mac. After such a page loads the shell takes
-  the style off (TextSizeLogic.inScriptRule); until then its first paint has the app's root size.
+  label"). The script checks where it runs first: the top document, the coordinator's origin or one https label
+  under the relay domain, else it does nothing. A label the shell's isMacHost refuses but that check lets through
+  (punycode, a '-' at either end) loses the style after its load (TextSizeLogic.inScriptRule).
+- One valid label under the relay domain that is not a Mac (community.<relay domain>) counts as a board page by the
+  shell's own rule; the rem probe finds no Text Size section there and gives the zoom the factor instead.
+- The script's host check is JavaScript and runs only in a WebView: the JVM tests read its text, not its behaviour.
 - A board reached on a LAN address or another port is not a board page here (as ShellLoad.isMacHost): it gets the
   factor as its zoom, which also scales the board's px text, and the Mac's own Text Size still applies on top.
 - The two A glyphs are drawn as text ("A−" with a minus sign, and "A+"), not Material's TextDecrease/TextIncrease: those are in

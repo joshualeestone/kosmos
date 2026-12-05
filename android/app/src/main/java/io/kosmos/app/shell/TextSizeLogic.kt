@@ -111,48 +111,58 @@ object TextSizeLogic {
             // Its own rule: a WebView without :has() drops only this one, not the button's (review 2).
             "#pnav-settings li:has(> [data-pnav-sec=\"text\"]) { display: none !important; }"
 
-    /** Whether a page is a board page that gets the style: one of the person's Macs (https://<mac>.<relay domain>/,
-     *  where the coordinator's sign-in opens the board, ShellLoad.isMacHost) or the coordinator's own origin. */
+    /** Whether a page is a board page that gets the style: the coordinator's own origin, or one of the person's Macs
+     *  (https://<mac>.<relay domain>/, where the coordinator's sign-in opens the board), by the shell's rule
+     *  ShellLoad.isMacHost. That rule accepts any one valid label under the relay domain, so a non-board host such as
+     *  community.<relay domain> also counts here; the rem probe after its load (it has no Text Size section) takes the
+     *  style off and gives the zoom the factor. A coordinator with no relay domain (http, a port, two labels) has
+     *  no Mac pages, the same as [scriptOrigins]. */
     fun appliesTo(pageUrl: String?, coordinatorOrigin: String): Boolean {
         val want = SignIn.pageOrigin(coordinatorOrigin) ?: return false
         val page = pageUrl?.let { SignIn.pageOrigin(it) } ?: return false
         if (page == want) return true
-        if (!page.startsWith("https://")) return false
-        val host = page.removePrefix("https://")
-        if (host.contains(':')) return false   // pageOrigin keeps only a port that is not the default
-        return ShellLoad.isMacHost(host, want.removePrefix("https://").substringBefore(':'))
+        val coordinator = coordinatorHost(coordinatorOrigin) ?: return false
+        val host = httpsHost(page) ?: return false
+        return ShellLoad.isMacHost(host, coordinator)
     }
 
     /** The document-start script's origin rules: the coordinator's origin and every https host under its relay domain
-     *  (WebView's "*." rule), which covers whichever Mac is opened. The rule also matches hosts that are not a Mac
-     *  (several labels, the community site); [inScriptRule] lets the shell take the style off those. Empty when the
+     *  (WebView's "*." rule: a Mac's name is not known before it is opened). The script itself puts the style on only
+     *  where [pageScript]'s host check passes, so the other hosts that rule reaches are left alone. Empty when the
      *  coordinator's origin cannot be read. */
     fun scriptOrigins(coordinatorOrigin: String): Set<String> {
         val want = SignIn.pageOrigin(coordinatorOrigin) ?: return emptySet()
-        val domain = relayDomain(coordinatorOrigin) ?: return setOf(want)
+        val domain = coordinatorHost(coordinatorOrigin)?.substringAfter('.') ?: return setOf(want)
         return setOf(want, "https://*.$domain")
     }
 
-    /** Whether the document-start rule ([scriptOrigins]) reaches this page: its origin, or an https host under the
-     *  relay domain on the default port. */
+    /** Whether the document-start rule ([scriptOrigins]) reaches this page: the coordinator's origin, or an https
+     *  host on the default port under the relay domain (not the bare domain: "*." needs a label). */
     fun inScriptRule(pageUrl: String?, coordinatorOrigin: String): Boolean {
         val want = SignIn.pageOrigin(coordinatorOrigin) ?: return false
         val page = pageUrl?.let { SignIn.pageOrigin(it) } ?: return false
         if (page == want) return true
-        val domain = relayDomain(coordinatorOrigin) ?: return false
-        return page.startsWith("https://") && !page.removePrefix("https://").contains(':') && page.endsWith(".$domain")
+        val domain = coordinatorHost(coordinatorOrigin)?.substringAfter('.') ?: return false
+        val host = httpsHost(page) ?: return false
+        return host.endsWith(".$domain")
     }
 
-    /** The coordinator's relay domain (login.kosmosplus.com -> kosmosplus.com), as ShellLoad.isMacHost reads it: every
-     *  label after the first, when there are at least three; null otherwise, or for a coordinator with its own port. */
-    private fun relayDomain(coordinatorOrigin: String): String? {
+    /** The coordinator's host when it has a relay domain (https, the default port, at least three labels, only the
+     *  letters a host name holds), as ShellLoad.isMacHost reads it; null otherwise. The one place both [appliesTo] and
+     *  [scriptOrigins] get it from. */
+    private fun coordinatorHost(coordinatorOrigin: String): String? {
         val origin = SignIn.pageOrigin(coordinatorOrigin) ?: return null
-        if (!origin.startsWith("https://")) return null
-        val host = origin.removePrefix("https://")
-        if (host.contains(':')) return null
+        val host = httpsHost(origin) ?: return null
         val labels = host.split(".")
         if (labels.size < 3 || labels.any { it.isEmpty() }) return null
-        return labels.drop(1).joinToString(".")
+        return if (host.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '.' }) host else null
+    }
+
+    /** The host of an origin that is https on the default port (pageOrigin keeps only a port that is not), else null. */
+    private fun httpsHost(origin: String): String? {
+        if (!origin.startsWith("https://")) return null
+        val host = origin.removePrefix("https://")
+        return if (host.isEmpty() || host.contains(':')) null else host
     }
 
     /** The WebView's text zoom for a page: 100 on the board's origin, where [pageCss] carries the factor (so it is
@@ -171,6 +181,25 @@ object TextSizeLogic {
      *  [pageScript]; review 11). */
     const val removeScript = "(function () { var s = document.getElementById('kapp-textsize'); if (s) s.remove(); })()"
 
+    /** Quoted for a single-quoted JavaScript string. */
+    private fun js(text: String): String = text.replace("\\", "\\\\").replace("'", "\\'")
+
+    /** The script's own check of where it runs, ahead of [scriptOrigins]' wider rule (review of the Mac-host fix): the
+     *  top document only, on the coordinator's origin or on an https host on the default port that is exactly one
+     *  label under the relay domain. Anywhere else (a host of several labels, the bare domain, a frame) the style is
+     *  never put on, so nothing has to be taken off and no page draws at the factor twice. The shell's isMacHost also
+     *  refuses a label that starts or ends with '-' or is punycode; those pass this check and lose the style after
+     *  their load ([inScriptRule]). Empty when no coordinator is given (a step on a page already known to be a board page). */
+    private fun hostCheck(coordinatorOrigin: String?): String {
+        if (coordinatorOrigin == null) return ""
+        val want = SignIn.pageOrigin(coordinatorOrigin) ?: return "return;"
+        val domain = coordinatorHost(coordinatorOrigin)?.substringAfter('.')
+        val mac = if (domain == null) "false" else
+            "(location.protocol === 'https:' && location.port === '' && /^[a-z0-9-]{1,63}${'$'}/.test(h.slice(0, -${domain.length + 1})) && h.slice(-${domain.length + 1}) === '.${js(domain)}')"
+        return "if (window !== window.top) return; var h = location.hostname.toLowerCase(); " +
+            "if (!(location.origin === '${js(want)}' || $mac)) return;"
+    }
+
     /** The control's value label and heading grow with the setting up to this much, then stop, so the label never
      *  wraps (the iPhone caps it at xxxLarge, about 1.35 times; only the two glyphs are fixed, Mona Lisa on #9832). */
     const val labelGrowsTo = 1.35
@@ -178,10 +207,11 @@ object TextSizeLogic {
 
     /** The script that puts [pageCss] on the page: at document start (before the first paint) and again on each
      *  step, replacing its own style element. Waits for the root element when it is not there yet. */
-    fun pageScript(factor: Double): String {
-        val css = pageCss(factor).replace("\\", "\\\\").replace("'", "\\'")
+    fun pageScript(factor: Double, coordinatorOrigin: String? = null): String {
+        val css = js(pageCss(factor))
         return """
         (function () {
+          ${hostCheck(coordinatorOrigin)}
           function put() {
             var s = document.getElementById('kapp-textsize');
             if (!s) { s = document.createElement('style'); s.id = 'kapp-textsize'; (document.head || document.documentElement).appendChild(s); }

@@ -157,6 +157,31 @@ class TextSizeLogicTest {
             assertTrue(u, TextSizeLogic.appliesTo(u, o) && TextSizeLogic.inScriptRule(u, o))
     }
 
+    /** Review of the Mac-host fix: the board-page test and the script's rule read the relay domain one way. */
+    @Test fun aCoordinatorWithNoRelayDomainHasNoMacPages() {
+        for (c in listOf("http://login.kosmosplus.com", "https://login.kosmosplus.com:8443", "https://kosmosplus.com")) {
+            assertFalse(c, TextSizeLogic.appliesTo("https://leo.kosmosplus.com/", c))
+            assertFalse(c, TextSizeLogic.inScriptRule("https://leo.kosmosplus.com/", c))
+            assertEquals(c, 1, TextSizeLogic.scriptOrigins(c).size)
+            assertTrue("its own origin still is", TextSizeLogic.appliesTo(c + "/x", c))
+        }
+        assertTrue("one valid label is a board page by the shell's rule; the probe decides its zoom",
+            TextSizeLogic.appliesTo("https://community.kosmosplus.com/", "https://login.kosmosplus.com"))
+        assertFalse("the bare domain is outside the script's rule", TextSizeLogic.inScriptRule("https://kosmosplus.com/", "https://login.kosmosplus.com"))
+    }
+
+    @Test fun theScriptChecksWhereItRunsBeforePuttingTheStyleOn() {
+        val js = TextSizeLogic.pageScript(1.25, "https://login.kosmosplus.com")
+        assertTrue("the top document only", js.contains("if (window !== window.top) return;"))
+        assertTrue("the coordinator's origin", js.contains("location.origin === 'https://login.kosmosplus.com'"))
+        assertTrue("one label under the relay domain", js.contains("/^[a-z0-9-]{1,63}$/.test(h.slice(0, -15))") && js.contains("h.slice(-15) === '.kosmosplus.com'"))
+        assertTrue("the check comes before the style is put on", js.indexOf("window.top") < js.indexOf("function put()"))
+        assertEquals("no coordinator: no check (a step on a page already known to be a board page)", false,
+            TextSizeLogic.pageScript(1.25).contains("window.top"))
+        assertTrue("an unreadable coordinator: the script does nothing",
+            TextSizeLogic.pageScript(1.25, "not a url").lines().any { it.trim() == "return;" })
+    }
+
     @Test fun aPageTheStyleDoesNotReachGetsTheFactorAsItsZoom() {
         val o = "https://login.kosmosplus.com"
         assertEquals("the board's origin: the style carries it", 100, TextSizeLogic.zoomFor("https://login.kosmosplus.com/x", o, 1.375))

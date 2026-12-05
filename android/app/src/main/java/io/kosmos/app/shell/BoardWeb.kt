@@ -156,7 +156,7 @@ class BoardTextSizeScript(
         if (applied == factor) return
         applied = factor
         webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
-        val script = TextSizeLogic.pageScript(factor)
+        val script = TextSizeLogic.pageScript(factor, coordinatorOrigin)
         val origins = TextSizeLogic.scriptOrigins(coordinatorOrigin)
         if (origins.isNotEmpty() && documentStart()) {
             handler?.remove()
@@ -177,8 +177,8 @@ class BoardTextSizeScript(
      *  the WebView has no document-start feature, put the style on now (review 1). */
     fun afterLoad(factor: Double) {
         if (!TextSizeLogic.appliesTo(webView.url, coordinatorOrigin)) {
-            // A page the document-start rule reached that is not a board page (another host under the relay domain):
-            // its zoom already carries the factor, so the style comes off.
+            // A page the script's own host check let through that the shell's rule refuses (a punycode label, or one
+            // that starts or ends with '-'): its zoom already carries the factor, so the style comes off.
             if (TextSizeLogic.inScriptRule(webView.url, coordinatorOrigin)) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
             return
         }
@@ -200,7 +200,7 @@ class BoardTextSizeScript(
         remPage = TextSizeLogic.isRemPage(answer)
         webView.settings.textZoom = TextSizeLogic.zoomFor(webView.url, coordinatorOrigin, factor, remPage)
         if (!remPage) webView.evaluateJavascript(TextSizeLogic.removeScript, null)
-        else webView.evaluateJavascript(TextSizeLogic.pageScript(factor), null)   // replaces its own element: idempotent
+        else webView.evaluateJavascript(TextSizeLogic.pageScript(factor, coordinatorOrigin), null)   // replaces its own element: idempotent
     }
 
     /** The load the next probe belongs to (for the test). */
