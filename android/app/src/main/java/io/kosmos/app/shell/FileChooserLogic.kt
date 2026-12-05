@@ -120,7 +120,7 @@ object FileChooserLogic {
     }
 
     /**
-     * A `type/subtype` media type, either part possibly a wildcard (so `*/png` passes too, and only filters); a `.ext`
+     * A `type/subtype` media type, either part possibly a wildcard (a wildcard type before an exact subtype passes too, and only filters); a `.ext`
      * extension or anything malformed is not one.
      */
     fun isMediaType(token: String): Boolean {
