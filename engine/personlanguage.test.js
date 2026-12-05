@@ -170,6 +170,7 @@ test('#5050: the test runners pin the language to English, so no test depends on
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-kosmos-bundle.sh'), 'utf8'), /^\s*AGENT_WORKFORCE_PERSON_LOCALE=en \\$/m, 'build-kosmos-bundle.sh smoke boot');
   // #5080: Windows reads the registry as a sure read, so the Windows CI job pins English too.
   assert.match(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'windows.yml'), 'utf8'), /^ {2}AGENT_WORKFORCE_PERSON_LOCALE: en$/m, 'windows.yml');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'tools', 'windows-tests.js'), 'utf8'), /if \(!process\.env\.AGENT_WORKFORCE_PERSON_LOCALE\) process\.env\.AGENT_WORKFORCE_PERSON_LOCALE = 'en';\s*const env = childEnv\(\);/, 'windows-tests.js, run by hand on a Windows computer');
 });
 
 test('#5050 review 2/3: a fallback read neither adds nor strips a block; a sure read does both', () => {
