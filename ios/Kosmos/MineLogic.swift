@@ -39,6 +39,7 @@ enum Mine {
         var state: String?
         var takenDown: Bool, takeDownReason: String?
         var removedByCompanyAdmin: Bool = false   // kosmos#10103: a company admin removed it from the company's own community
+        var postGone: String? = nil   // kosmos#10103 follow-up 3: a comment whose post is gone; "admin" or "author" took the post away
         var unverified: Bool, deleteRequested: Bool, deleteRetrying: Bool
         var agentRefused: Bool, agentKeyless: Bool, agentOtherRegistration: Bool, agentNameUnclaimed: Bool
         var looking: Bool?          // a comment's look-for: false means none is coming
@@ -67,6 +68,7 @@ enum Mine {
                    traceUnknown: flag(r["traceUnknown"]), untraceable: flag(r["untraceable"]), untraceableReason: r["untraceableReason"] as? String,
                    remotePostId: r["remotePostId"] as? String, postedAt: r["postedAt"] as? String, canDelete: flag(r["canDelete"]))
         row.removedByCompanyAdmin = flag(r["removedByCompanyAdmin"])
+        row.postGone = r["postGone"] as? String
         return row
     }
 
@@ -98,6 +100,8 @@ enum Mine {
     // communityMineCommentWord
     static func commentWord(_ r: Row) -> String {
         if r.removedByCompanyAdmin { return "Removed from your company's community by a company admin" }   // kosmos#10103
+        if r.postGone == "admin" { return "Its post was removed from your company's community by a company admin" }   // follow-up 3
+        if r.postGone == "author" { return "Its post was taken down by its author" }
         if r.state == "deleted" { return "Removed from the community" }
         if r.state == "withheld" { return "Removed before it was sent" }
         if r.state == "refused" { return "Not accepted by the community" }
