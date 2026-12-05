@@ -274,3 +274,19 @@ row; no `dropped` signal from the room store (a reader in earlier pages that van
   deleting the words with the field open goes to the newest post (as the old list's rebuild did), once.
 - Round 5 (blind, 04:32): no behaviour bug, every assertion can fail for the right reason. NIT fixed: the "room-list-uikit
   still exists" assertion moved right after typing, so it is the one the old code fails. Converged.
+
+### Slice 2 replayed onto #9983 (12-05 08:2x, Angel)
+- The ten slice 2 commits replayed onto roomuikit-9644 after its rebase onto build 85 (#10071). Skipped: the check for a
+  Settings "New room list" switch, which main removed (#9857) and #9983 replaced with the Diagnostics row.
+- Superseded above: "Known gaps for slice 2 ... no `dropped` signal" (piece 5 below closes it); round 3's "slice 1 leaves
+  rooms on the OLD list in Release" (#9983 turns the new list on, Splinter 07:19); round 4's search-counted-under-the-new-list
+  note (search now draws on the new list, so no swap).
+- Piece 5, dropped rows: a read that takes away rows the room had loaded (a page sharing none of them, or an archive move)
+  bumps RoomStore.dropped, which the room passes to ChatList.dropped; a reader whose rows all went lands at the top of what
+  remains, as in a chat. Board.roomRowsDropped has logic tests with controls. Weakest premise: no UI check reaches it (the
+  paged sample's re-read always merges), so the list side is the chat's code, proven in chats, not in rooms.
+- Review of the replay: the new list's blank check now follows build 85's "report" switch (off: the trace only, no line and
+  no Send button, which were on screen at every dead box on build 84); it asks the new list's own scroll view whether a
+  finger is on it (roomScrolling is the old list's); RoomListUITests counts 9; stale "search draws the old list" comments.
+- The new list's blank check never rebuilds or replaces the list (reported, not repaired), so it cannot recreate build
+  84's sequence of a list replaced after the keyboard went down.
