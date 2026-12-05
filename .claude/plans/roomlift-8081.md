@@ -18,11 +18,15 @@ A scratch build logged the room's and the box's laid-out frames and the keyboard
   nothing in it is fixed; no layout changes at all (control run).
 
 ## Change
-1. `RoomView.body`: `.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)` immediately before the keyboard rule,
-   so the room always fits what it is offered and the rule applies.
+1. `RoomView.body`: `.frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)` immediately before the keyboard rule,
+   so the room always fits what it is offered and the rule applies. Bottom, not top (review 1): in a real overflow
+   (landscape with the emoji panel or a reply bar, large text) the lines at the top give way and the box stays on screen;
+   before, the overflow was split by centring, and top would have pushed it all onto the box. The scratch run used top;
+   the branch run validates bottom.
 2. `AttachMenuUITests`: the `backAllowance` parameter and the room's 45 pt go; the room is held to the chat's 1.5 pt.
-3. Room logic tests: a source pin on the frame sitting right before the keyboard rule, because the UI check's readings
-   never saw the lift (only recorded frames did). Control: deleting the frame fails the pin.
+3. Room logic tests: a source pin on the frame sitting right before the keyboard rule (only comment lines between),
+   because the UI check's readings usually miss the lift: CI caught it once (11-05, 427 against 466), and 5 of 5 passed
+   locally while recorded frames showed it. Control: deleting the frame fails the pin.
 
 ## Evidence
 - Scratch build with the frame, 17e and 16 Plus: the check passes at 1.5 pt; the layout log shows no move of the room or

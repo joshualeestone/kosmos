@@ -193,8 +193,9 @@ final class AttachMenuUITests: XCTestCase {
 
     // Josh 11:00: with the keyboard up, the grid takes the keyboard's exact place as it drops, with no jump in the box. The
     // box is read as often as XCUITest can through the swap and back; it may not move. CONTROL: it did move for the keyboard.
-    // kosmos#8081: a room used to rise 38.7 pt for a moment on the way back, and these readings never saw it (too slow; only
-    // recorded frames did). It is held by RoomView's shrinkable frame, pinned in the room logic tests, not by this check alone.
+    // kosmos#8081: a room used to rise 38.7 pt for a moment on the way back. These readings usually missed it (CI caught it
+    // once, 11-05; 5 of 5 passed locally while recorded frames showed it), so RoomView's shrinkable frame is also pinned in
+    // the room logic tests.
     private func checkTheBoxHolds(_ app: XCUIApplication, plus label: String, box: XCUIElement) {
         XCTAssertTrue(box.waitForExistence(timeout: 20), "no message box")
         let down = box.frame.minY
