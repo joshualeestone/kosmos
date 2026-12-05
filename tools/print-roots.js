@@ -300,12 +300,29 @@ function realAnchors(env, platform) {
      every throwaway folder land, the CI runner's included. A folder INSIDE it is the sandbox's own; the temp folder
      itself, and everything else in AppData, stays an account tree. Mac and Linux keep temp outside these trees. */
   const temp = platform === 'win32' ? j.join(profile, 'AppData', 'Local', 'Temp') : null;
-  return { profile, real, trees, temp };
+  /* every temp folder the real board writes in: Windows' account temp folder; os.tmpdir() and /tmp elsewhere. */
+  const temps = platform === 'win32' ? [temp] : [...new Set([os.tmpdir(), '/tmp'])];
+  return { profile, real, trees, temp, temps };
+}
+/* kosmos#10018 (Homer's rule): the real board and its agents keep live folders directly in the temp folder, every one
+   named kosmos-<something> (kosmos-report-throttle, kosmos-agent-browser, kosmos-agy-throttle, kosmos-grok,
+   kosmos-orgchart-read, the per-run kosmos-*- work folders and the board task files). A folder that is the temp
+   folder, around it, or is or sits inside a kosmos-* entry directly under it is the product's, never the sandbox's
+   own, on every platform. Matched by the prefix, so a name added later is refused too. */
+function inProductTemp(d, anchors, platform) {
+  const j = platform === 'win32' ? path.win32 : path.posix;
+  const temps = anchors.temps || (anchors.temp != null ? [anchors.temp] : []);
+  return temps.some((t) => {
+    const r = relation(d, t, platform);
+    if (r === 'same' || r === 'around') return true;
+    return r === 'inside' && /^kosmos-/i.test(j.relative(t, d).split(/[\\/]/)[0]);
+  });
 }
 function trustedOwn(d, anchors, platform) {
   const p = relation(d, anchors.profile, platform);
   if (p === 'same' || p === 'around') return false;
   if (anchors.real.some((rv) => ['same', 'around', 'inside'].includes(relation(d, rv, platform)))) return false;
+  if (inProductTemp(d, anchors, platform)) return false;
   const inTemp = anchors.temp != null && relation(d, anchors.temp, platform) === 'inside';
   return !(anchors.trees || []).some((t) => {
     const r = relation(d, t, platform);
@@ -588,11 +605,13 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      ~/.claude/.credentials.json, with the agents) makes the agents use and refresh the person's real sign-ins. Every
      default sign-in place under the sandbox's homes, and every folder setting the sandbox points inside itself, is
      walked (a bounded depth and count), and every link in it is judged where it lands. A link to nothing yet is cannot
-     tell: the first sign-in writes through it. Read-only: lstat, readdir and realpath. */
-  if (sandboxed && platform !== 'win32') {
+     tell: the first sign-in writes through it. Read-only: lstat, readdir and realpath. kosmos#10018: on Windows too
+     (Node reads a junction as a link), with USERPROFILE as a home: a sandbox under the account temp folder is trusted
+     there, so its sign-in places must be walked. Only on the host it judges; another host cannot read its folders. */
+  if (sandboxed && (platform !== 'win32' || process.platform === 'win32')) {
     const own = ownFolders(env, base, platform).map(realFromNearest);
     const stays = (f) => own.some((d) => ['same', 'inside'].includes(relation(f, d, platform)));
-    const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
+    const homes = [...new Set([env.HOME, env.AGENT_WORKFORCE_HOME, platform === 'win32' ? env.USERPROFILE : null].filter(Boolean))].filter((h) => insideOwn(h, env, base, platform));
     const starts = [...homes.flatMap((h) => SIGNIN_PLACES.map((rel) => path.join(h, rel))),
       ...rows.filter((r) => r.key.startsWith('set:') && !r.realInstall && path.isAbsolute(String(r.value))).map((r) => String(r.value)),
       ...(env.TMUX_TMPDIR && ownSocketDir(env, base) ? [env.TMUX_TMPDIR] : [])];   // a link to the real socket in its own socket folder
@@ -660,4 +679,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };

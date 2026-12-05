@@ -745,6 +745,10 @@ test('kosmos#10018: on Windows a folder inside the account temp folder (AppData\
   assert.equal(roots.trustedOwn(p + '\\AppData\\Roaming\\kpr-sb', anchors, 'win32'), false, 'the rest of AppData was trusted');
   assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\TempX\\sb', anchors, 'win32'), false, 'a sibling named like Temp was trusted');
   assert.equal(roots.trustedOwn(p + '\\AppData\\Local', anchors, 'win32'), false, 'a folder around the temp folder was trusted');
+  // The product's own temp folders (kosmos-*) are never the sandbox's, at the folder or inside it, in any case.
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\kosmos-agent-browser', anchors, 'win32'), false, 'the agent browser output folder was trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\Kosmos-Report-Throttle\\x', anchors, 'win32'), false, 'a folder inside the report throttle folder was trusted');
+  assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\roots-kosmos-sb', anchors, 'win32'), true, 'CONTROL: a sandbox merely containing kosmos- in its name was refused');
   // A product folder under temp is still the product's: the real anchors are checked first.
   const inTempReal = Object.assign({}, anchors, { real: [p + '\\AppData\\Local\\Temp\\Kosmos'] });
   assert.equal(roots.trustedOwn(p + '\\AppData\\Local\\Temp\\Kosmos\\data', inTempReal, 'win32'), false, 'a real folder under temp was trusted');
@@ -752,4 +756,58 @@ test('kosmos#10018: on Windows a folder inside the account temp folder (AppData\
   const posix = { profile: '/home/t', real: [], trees: ['/home/t/.config', '/home/t/Library'], temp: null };
   assert.equal(roots.trustedOwn('/tmp/kpr-sb', posix, 'linux'), true);
   assert.equal(roots.trustedOwn('/home/t/.config/sb', posix, 'linux'), false);
+});
+
+test('kosmos#10018 review: on Windows a junction in the sandbox home (under the account temp folder) to a real sign-in folder is flagged', { skip: !WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb = sandboxEnv(dir);
+  const win = (e) => roots.report(e, 'win32');
+  assert.equal(iso(win(sb)), 0, 'premise: the sandbox under the temp folder reads Isolated');
+  const realSsh = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-realssh-'));   // stands in for the real ~\.ssh
+  fs.mkdirSync(sb.USERPROFILE, { recursive: true });
+  fs.symlinkSync(realSsh, path.join(sb.USERPROFILE, '.ssh'), 'junction');   // a junction needs no admin rights
+  const r = win(sb);
+  assert.ok(r.flagged.some((x) => x.key === 'link:' + path.join(sb.USERPROFILE, '.ssh')), 'a junction out to a sign-in folder passed: ' + JSON.stringify(r.flagged));
+  assert.notEqual(roots.exitCodeOf(r), 0, 'the sandbox still read Isolated');
+  fs.rmdirSync(path.join(sb.USERPROFILE, '.ssh'));
+  fs.mkdirSync(path.join(sb.USERPROFILE, 'mine'));
+  fs.symlinkSync(path.join(sb.USERPROFILE, 'mine'), path.join(sb.USERPROFILE, '.ssh'), 'junction');
+  assert.equal(iso(win(sb)), 0, 'CONTROL: a junction that stays inside the sandbox flagged');
+});
+
+test('kosmos#10018 (Homer): every folder the real board keeps in the temp folder is refused, by name, on Windows, Mac and Linux', () => {
+  const FIXED = ['kosmos-report-throttle', 'kosmos-agent-browser', 'kosmos-agy-throttle', 'kosmos-grok', 'kosmos-orgchart-read'];
+  const PER_RUN = ['kosmos-agy-check-ab12', 'kosmos-agy-install-ab12', 'kosmos-agy-usage-ab12', 'kosmos-setup-ab12', 'kosmos-muse-install-ab12',
+    'kosmos-pdfcount-ab12', 'kosmos-pdfpage-ab12', 'kosmos-preview-work-ab12', 'kosmos-orgchart-codex-ab12'];
+  const p = 'C:\\Users\\tester'; const wt = p + '\\AppData\\Local\\Temp';
+  const win = { profile: p, real: [], trees: [p + '\\AppData'], temp: wt, temps: [wt] };
+  const posix = { profile: '/home/t', real: [], trees: ['/home/t/.config'], temp: null, temps: ['/tmp', '/var/folders/zz/T'] };
+  for (const n of [...FIXED, ...PER_RUN]) {
+    assert.equal(roots.trustedOwn(wt + '\\' + n, win, 'win32'), false, 'Windows: ' + n + ' was trusted');
+    assert.equal(roots.trustedOwn(wt + '\\' + n + '\\sb', win, 'win32'), false, 'Windows: inside ' + n + ' was trusted');
+    assert.equal(roots.trustedOwn(wt + '\\' + n.toUpperCase(), win, 'win32'), false, 'Windows: ' + n + ' in capitals was trusted');
+    for (const t of posix.temps) {
+      assert.equal(roots.trustedOwn(t + '/' + n, posix, 'linux'), false, t + ': ' + n + ' was trusted');
+      assert.equal(roots.trustedOwn(t + '/' + n + '/sb', posix, 'linux'), false, t + ': inside ' + n + ' was trusted');
+    }
+  }
+  // The temp folder itself, and around it, are refused everywhere.
+  assert.equal(roots.trustedOwn(wt, win, 'win32'), false, 'the Windows temp folder was trusted');
+  assert.equal(roots.trustedOwn('/tmp', posix, 'linux'), false, '/tmp was trusted');
+  assert.equal(roots.trustedOwn('/var/folders/zz', posix, 'linux'), false, 'a folder around the temp folder was trusted');
+  // CONTROLS: a sandbox of its own under temp passes, even with kosmos in its name further in.
+  assert.equal(roots.trustedOwn(wt + '\\roots-9942-ab\\kosmos-data', win, 'win32'), true, 'CONTROL: Windows sandbox refused');
+  assert.equal(roots.trustedOwn('/tmp/roots-9942-ab/kosmos-data', posix, 'linux'), true, 'CONTROL: Linux sandbox refused');
+  assert.equal(roots.trustedOwn('/tmp/notkosmos-x', posix, 'linux'), true, 'CONTROL: a name merely containing kosmos refused');
+});
+
+test('kosmos#10018 review: the temp folders come from the platform (the Windows account temp folder; os.tmpdir() and /tmp elsewhere)', () => {
+  const w = roots.realAnchors({ ...base }, 'win32');
+  assert.equal(w.temp, path.win32.join(w.profile, 'AppData', 'Local', 'Temp'), 'the Windows temp folder moved');
+  assert.deepEqual(w.temps, [w.temp]);
+  for (const plat of ['linux', 'darwin']) {
+    const a = roots.realAnchors({ ...base }, plat);
+    assert.equal(a.temp, null, plat + ' has a temp exception');
+    assert.ok(a.temps.includes('/tmp') && a.temps.includes(os.tmpdir()), plat + ' temps: ' + JSON.stringify(a.temps));
+  }
 });
