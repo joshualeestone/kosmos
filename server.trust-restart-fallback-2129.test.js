@@ -263,3 +263,35 @@ test('an unknown agent: the route ANSWERS (no crash), skips the trust write, and
   assert.match(String(r.body.because || ''), /not started by Kosmos/,
     'the refusal does not explain why in the words the plain restart route uses: ' + JSON.stringify(r.body));
 });
+
+/* kosmos#10032: when the trust WAS written and the restart did not finish, the restart's own "Nothing was changed." is
+   false (the folder trust is saved), so the route says the trust is saved and leaves that sentence out. Its
+   may-have-closed next step stays (this route gives no next step of its own). An unwritten or already-there trust
+   leaves the restart's answer whole, which is the control: the same out, a different trust, a different answer. */
+test('kosmos#10032: a saved trust with an unfinished restart does not say "Nothing was changed."', () => {
+  const { _trustRestartAnswerForTest: answer } = require('./server');
+  const removal = require('./engine/remove');
+  const partial = { outcome: 'partial', steps: [], because: `Kosmos could not stop alice. ${removal.RESTART_MAY_HAVE_CLOSED} Nothing was changed.` };
+  const refused = { outcome: 'refused', steps: [], because: 'alice is not running, and Kosmos could not start it. Nothing was changed.' };
+  const wrote = { wrote: true, runner: 'claude', already: false };
+
+  const p = answer(partial, wrote);
+  assert.match(p.because, /^Its folder trust is saved\. /, JSON.stringify(p));
+  assert.doesNotMatch(p.because, /Nothing was changed/, JSON.stringify(p));
+  assert.ok(p.because.includes(removal.RESTART_MAY_HAVE_CLOSED), 'the may-have-closed next step was dropped: ' + p.because);
+  assert.equal(p.outcome, 'partial');
+  assert.deepEqual(p.trusted, wrote);
+
+  const r = answer(refused, wrote);
+  assert.match(r.because, /^Its folder trust is saved\. alice is not running/, JSON.stringify(r));
+  assert.doesNotMatch(r.because, /Nothing was changed/);
+
+  /* Controls: nothing was written, so the restart's sentence is true and stays. */
+  for (const t of [{ wrote: false, because: 'no job' }, { wrote: true, runner: 'claude', already: true }, undefined]) {
+    assert.equal(answer(partial, t).because, partial.because, JSON.stringify(t));
+    assert.equal(answer(refused, t).because, refused.because, JSON.stringify(t));
+  }
+  /* A finished restart keeps its own sentence whatever the trust did. */
+  const ok = { outcome: 'restarted', steps: [], because: 'alice is restarting.' };
+  assert.equal(answer(ok, wrote).because, ok.because);
+});
