@@ -225,6 +225,7 @@ test('#10088 button review 1: the page\'s marked reads (Safari before 16.4 sends
   assert.notEqual((await get('/api/export/download', marked)).status, 200, 'the download itself is not opened by the mark');
   assert.notEqual((await get('/api/export/summary', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark');
   assert.notEqual((await get('/api/export/download?check=1', {})).status, 204, 'CONTROL: unmarked, with no browser headers, the look is refused');
+  assert.notEqual((await get('/api/export/summary', {})).status, 200, 'CONTROL: unmarked, with no browser headers, the summary is refused');
 });
 
 test('#10088 button review 1: a remote sign-in refusal reaching the download navigation is an empty 204, never a body to save', async () => {
@@ -234,5 +235,33 @@ test('#10088 button review 1: a remote sign-in refusal reaching the download nav
   assert.equal(nav.body.length, 0);
   const look = await get('/api/export/download?check=1', { ...remote, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' });
   assert.equal(look.status, 403, 'CONTROL: the look still gets the sentence');
-  assert.match(look.body.toString(), /"code":"remote_step_up/);
+  // A test board has no Kosmos+ connector, so the gate's answer is "not known yet"; the age refusals need one (above).
+  assert.equal(JSON.parse(look.body.toString()).code, 'remote_step_up_unavailable');
+  // The keyed download (old Safari: no Sec-Fetch-Mode, a bdl key) gets the same empty 204 at the gate.
+  const keyed = await get('/api/export/download?bdl=' + 'ab'.repeat(32), remote);
+  assert.equal(keyed.status, 204, 'a keyed download got a body to save: ' + keyed.body.toString().slice(0, 120));
+  assert.equal(keyed.body.length, 0);
+});
+
+test('#10088 button review 2: the look says busy only for a download older than its own click\'s', async () => {
+  const snap = require('./engine/backupsnapshot');
+  const real = snap.yielder;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  snap.yielder = () => async () => { await gate; };   // the first download is held in its file loop
+  try {
+    const u = new URL(base + '/api/export/download');
+    const done = new Promise((resolve) => {
+      require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname, headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => { res.resume(); res.on('end', resolve); }).end();
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204, 'a look beside its own click\u2019s download is not busy');
+    await new Promise((r) => setTimeout(r, 3300));
+    const busy = await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' });
+    assert.equal(busy.status, 429, 'a look while an older download runs: ' + busy.status);
+    assert.match(busy.body.toString(), /already under way/);
+    release();
+    await done;
+    assert.equal((await get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })).status, 204, 'CONTROL: once it ends, not busy');
+  } finally { release(); snap.yielder = real; }
 });
