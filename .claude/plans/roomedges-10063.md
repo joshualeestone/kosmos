@@ -23,7 +23,11 @@ a device. Each is reproduced here as a failing logic test on main before its fix
 - Dropping a second like line on a page: two real lines would become one.
 
 ## Weakest premise
-Two like keyless lines at the same instant, when the newest page slides so that only one of them is still on it: the one
+Two like keyless lines at the same instant on either side of a page boundary (one last on an older page, one first on
+the newest) get the same id, and reading earlier messages keeps one row for the two. On main they stayed two. Left: a
+fix needs state across pages, for a computer old enough to send no keys and two identical lines in one second.
+
+Also, two like keyless lines at the same instant, when the newest page slides so that only one of them is still on it: the one
 left is read as the first, so the second's row is kept beside it as a stale copy until the room is reopened. It needs a
 computer old enough to send no keys and two identical lines in one second.
 
@@ -33,3 +37,10 @@ computer old enough to send no keys and two identical lines in one second.
 
 ## Not shown
 Nothing was looked at on a device or a simulator: these are pure functions and no screen changes.
+
+## Review record
+#### Iteration 1
+Nothing above MINOR. [MINOR] twins across a page boundary become one row: named above and in the code, left. [MINOR] a
+comment said the double-post invitation was gone; the words are still back in the box until a read settles it: reworded.
+[NIT] two new checks could not fail on main: one now compares single-row pages, with both ids unwrapped. [NIT] the
+order count took in posts: counted only for rows that use the fallback, with a test.
