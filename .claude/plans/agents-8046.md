@@ -40,3 +40,8 @@ the guide counts nothing, 99+, HTML 200 is a session ended, a 2xx JSON that is n
 grace, three misses mark the list not updating, rows hold still. `:app:testDebugUnitTest :app:assembleDebug`
 through the shared heavy queue. Not run on a device or emulator: the cookie read from the WebView's jar, the
 `?tab=detail&agent=` route opening the chat, and the lifecycle stop are reasoned from source only.
+
+## Verified (2026-12-04 22:48, through the shared heavy queue)
+`:app:testDebugUnitTest :app:assembleDebug` EXIT=0: 26 test classes, 253 tests, 0 failures, 0 errors, 0 skipped;
+AgentsLogicTest (21) and AgentsFeedTest (8) present in the results; app-debug.apk built. The branch is stacked on
+allowlist-8046 and is far behind origin/main by design (it opens after the shell PRs land), so it was not rebased.
