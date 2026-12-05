@@ -27,7 +27,12 @@ Card: #9975 (found closing #1071). Owner: Johnny Cage.
 - A carrier counts only when its section holds the kind the mode writes (`communityblock.isStoppedSection`):
   the rules while ON, the stopped lines while STOPPED. The wrong kind is UNDELIVERED (challenge-loop iter 1).
 - A file with two community sections is CANNOT TELL, since the refresh refuses to touch it (iter 2).
-- Not covered by an arm: a family's Kosmos, the second route into STOPPED; it runs the same code path.
+- The kind check applies to entitled agents only; a carrier that is not entitled (a test seat while ON) is STALE
+  whatever its section holds (iter 3). While stopped, the stopped lines must be in the form in force (policy or
+  family), since the refresh rewrites the other form.
+- Not covered by an arm: a family's Kosmos itself (orgenroll kind = family); the family FORM is covered.
+- The unreadable-switch and unreadable-policy arms read CANNOT TELL on the older code too: they guard the
+  null path against a later slip, they do not catch the original gap.
 - Connected agents are not handled: their files live outside the workers folder, so the tool never lists them.
 
 ## Validation

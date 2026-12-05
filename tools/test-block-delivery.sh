@@ -280,13 +280,14 @@ esac
 # switch (community.json) and the org policy (org-policy-applied.json), both under the data root, so each mode gets its
 # own sandbox home. The default sandbox home has neither file: the switch reads ON (no file is on), and with no policy
 # file the community is allowed.
-# cfile <file> rules|stopped|none: an agent file whose community section holds the real rules (blockBody), the real
-# stopped lines (stoppedBody), or no section. The two are told apart by content, so a placeholder body would not do.
+# cfile <file> rules|stopped|family|none: an agent file whose community section holds the real rules (blockBody), the
+# real stopped lines in the policy's form or the family's (stoppedBody), or no section. The two are told apart by content, so a placeholder body would not do.
 cfile() {
   node -e '
     const fs = require("fs"); const p = require("./engine/projects"); const cb = require("./engine/communityblock");
     const [file, kind] = process.argv.slice(1);
-    const body = kind === "rules" ? cb.blockBody() : kind === "stopped" ? cb.stoppedBody(false) : null;
+    const body = kind === "rules" ? cb.blockBody() : kind === "stopped" ? cb.stoppedBody(false)
+      : kind === "family" ? cb.stoppedBody(true) : null;
     fs.writeFileSync(file, body === null ? "# agent\n" : p.spliceBlock("# agent\n", body, cb.START, cb.END));
   ' "$1" "$2"
 }
@@ -329,6 +330,16 @@ case "$row" in
   *) bad "community ON, one holding the stopped lines, misread: $row" ;;
 esac
 
+# ON, and a test seat still holds the stopped lines (left from an earlier stop): the refresh takes a seat's section out
+# whatever it holds, so it is STALE, not hidden by the kind check.
+mkdir -p "$T/cm-seatstop/a" "$T/cm-seatstop/zz-livecheck-s"
+cfile "$T/cm-seatstop/a/CLAUDE.md" rules; cfile "$T/cm-seatstop/zz-livecheck-s/CLAUDE.md" stopped
+row="$(crow "$AGENT_WORKFORCE_HOME" "$T/cm-seatstop")"
+case "$row" in
+  *"STALE on zz-livecheck-s"*) ok "community ON: a test seat holding the stopped lines is STALE too" ;;
+  *) bad "community ON, seat holding the stopped lines, misread: $row" ;;
+esac
+
 # Switch OFF, policy allowing: the refresh writes nothing, so a carried block is STALE and an absent one is correct.
 OFF_HOME="$T/cm-off-home"; mkdir -p "$(root_of "$OFF_HOME")"
 printf '{"on":false}\n' > "$(root_of "$OFF_HOME")/community.json"
@@ -368,6 +379,25 @@ row="$(crow "$STOP_HOME" "$T/cm-stopwrong")"
 case "$row" in
   *"1/2      2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: an agent still holding the rules has not got the stopped lines (UNDELIVERED)" ;;
   *) bad "community STOPPED, one still holding the rules, misread: $row" ;;
+esac
+
+# STOPPED by the policy, but an agent holds the FAMILY's wording: the refresh rewrites it to the policy's, so not delivered.
+mkdir -p "$T/cm-stopfam/a" "$T/cm-stopfam/b"
+cfile "$T/cm-stopfam/a/CLAUDE.md" stopped; cfile "$T/cm-stopfam/b/CLAUDE.md" family
+row="$(crow "$STOP_HOME" "$T/cm-stopfam")"
+case "$row" in
+  *"1/2      2 "*"UNDELIVERED to 1"*) ok "community STOPPED by policy: the family's stopped wording is not the policy's (UNDELIVERED)" ;;
+  *) bad "community STOPPED, one holding the family wording, misread: $row" ;;
+esac
+
+# An org policy file that cannot be read is CANNOT TELL: never 'stopped' (every rules carrier would read UNDELIVERED)
+# and never 'allowed'.
+BADPOL_HOME="$T/cm-badpol-home"; mkdir -p "$(root_of "$BADPOL_HOME")"
+printf 'not json' > "$(root_of "$BADPOL_HOME")/org-policy-applied.json"
+row="$(crow "$BADPOL_HOME" "$T/cm-all")"
+case "$row" in
+  *"CANNOT TELL -- could not read its source"*) ok "community: an unreadable org policy is CANNOT TELL" ;;
+  *) bad "community, unreadable org policy, misread: $row" ;;
 esac
 
 # STOPPED by policy with an unreadable switch: the stop decides it, so the row still answers.

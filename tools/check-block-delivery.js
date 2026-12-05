@@ -109,17 +109,20 @@ function hasContent(name) {
   }
 }
 
-/* #9975: what the board-start refresh writes for the community block, read ONCE so hasContent and entitled cannot
-   disagree: 'on' (the block), 'stopped' (the stopped lines), 'off' (nothing), or null (a source could not be read). */
+/* #9975: what the board-start refresh writes for the community block, read ONCE so hasContent, entitled and the row's
+   count cannot disagree: 'on' (the block), 'stopped-policy' or 'stopped-family' (the stopped lines, in that form),
+   'off' (nothing), or null (a source could not be read). */
 let communityModeMemo;
 function communityMode() {
   if (communityModeMemo !== undefined) return communityModeMemo;
   communityModeMemo = (() => {
     try {
-      const cb = require(path.join(REPO, 'engine', 'communityblock.js'));   // loaded first: the row's count needs it too
+      /* Loaded here, inside the try, so a mode other than null means it loaded: the row's count requires it again
+         without a guard of its own. */
+      const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
       // The policy first: when it stops the community the refresh writes the stopped lines whatever the switch says.
       const allows = require(path.join(REPO, 'engine', 'orgpolicy.js')).communityAllows();
-      if (!allows || allows.ok !== true) return 'stopped';
+      if (!allows || allows.ok !== true) return allows && allows.family === true ? 'stopped-family' : 'stopped-policy';
       const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
       if (!sw || sw.ok !== true) return null;
       if (sw.on !== true) return 'off';
@@ -258,14 +261,6 @@ let currentDoctrine = null; let colleaguesShort = false;
 for (const name of names) {
   const marker = '<!-- kosmos:' + name + ':start -->';
   let have = agents.filter((a) => text[a].includes(marker));
-  /* #9975: the community markers hold either the rules or the stopped lines, so a carrier counts only when it holds the
-     kind this mode writes; the wrong kind is not delivered. Switch off, any carrier is STALE, so the markers are enough. */
-  const cmode = name === 'community' ? communityMode() : null;
-  if (cmode === 'on' || cmode === 'stopped') {
-    const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
-    const wantStopped = cmode === 'stopped';
-    have = have.filter((a) => cb.isStoppedSection(text[a]) === wantStopped);
-  }
   if (name === 'doctrine') {
     /* 🔑 THE WORKING RULES ARE CONSENTED, NOT SWEPT (#539). An agent is current
        when every section is in its file, inside the managed span or as its own
@@ -294,6 +289,26 @@ for (const name of names) {
   }
   const content = hasContent(name);
   const ent = entitled(name, agents, text);
+  /* #9975: the community markers hold either the rules or the stopped lines. An entitled agent counts only when its
+     section holds what this mode writes (the rules while on, the stopped lines in the form in force while stopped); the
+     wrong kind is not delivered. A carrier that is not entitled stays counted whatever it holds, so it reads STALE. A
+     file with two sections is left out of the count; entitled names it CANNOT TELL. Switch off, any carrier is STALE. */
+  const cmode = name === 'community' ? communityMode() : null;
+  if (ent && (cmode === 'on' || cmode === 'stopped-policy' || cmode === 'stopped-family')) {
+    const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
+    const want = cmode === 'on' ? null : cb.stoppedBody(cmode === 'stopped-family').trim();
+    const inner = (t) => {
+      const f = projects.findBlock(t, projects.COMMUNITY_START, projects.COMMUNITY_END);
+      return f && !f.ambiguous ? t.slice(f.start + projects.COMMUNITY_START.length, f.end - projects.COMMUNITY_END.length).trim() : null;
+    };
+    const right = (a) => {
+      const got = inner(text[a]);
+      if (got === null) return false;
+      return want === null ? !cb.isStoppedSection(text[a]) : got === want;
+    };
+    const unsureSet = new Set(ent.unsure || []);
+    have = have.filter((a) => !unsureSet.has(a) && (!ent.includes(a) || right(a)));
+  }
   let verdict;
   if (content === null || ent === null) { verdict = 'CANNOT TELL -- could not read its source'; cannotTell += 1; }
   else if (content === false) {
