@@ -70,3 +70,7 @@ the branch touches no spreadsheet code, and both files pass alone (16 and 54).
 | 3 | Sonnet | NIT: key folds case but not safeKey | NO CODE: recorded under Weakest premise |
 | 3 | Sonnet | NIT: the no-argument count getter's other callers unchecked | CHECKED: only the three valve test files call it |
 | 3 | Sonnet | claim: the #4491 outsider seed is decorative | REFUTED, MEASURED: with the valve moved above membership, #4491 goes red (round 2 mutant M5) |
+| 4 (final, whole branch, no plan file) | Opus | no BLOCKER, no WARNING; three files 6/6, 27/27, 18/18 | |
+| 4 | Opus | NIT: a tokenless caller's from_pane picks whose count it spends | NO CODE: the same spoof drained the shared count before; worth a line if the token becomes required |
+| 4 | Opus | NIT: the unnamed words' examples are broad | NO CHANGE: read as examples; a change now would reopen the final round |
+| 4 | Opus | NIT: "sent 1 task messages" | NO CHANGE: pre-existing |
