@@ -133,12 +133,14 @@ private fun BoardHost(session: String?) {
     // board marks a visible room seen, and whether a hidden WebView reports hidden is not certain), and its load (a
     // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
     var roomsWasOver by remember { mutableStateOf(false) }
+    var roomsReloadOwed by remember { mutableStateOf(false) }
     LaunchedEffect(roomsBoardOver, nativeShown) {
-        if (roomsReloadUnderList(roomsWasOver, roomsBoardOver, covered = nativeShown)) {
-            val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
-            webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it) } }
-        }
+        if (roomsWasOver && !roomsBoardOver) roomsReloadOwed = true
         roomsWasOver = roomsBoardOver
+        if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
+            val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
+            webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it); roomsReloadOwed = false } }
+        }
     }
 
     fun applyEffect(effect: Agents.Effect) {
@@ -162,7 +164,10 @@ private fun BoardHost(session: String?) {
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
                 // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
-                if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js ->
+                    webView?.evaluateJavascript(js, null)
+                    roomsWasOver = false; roomsReloadOwed = false   // the press moved the board off the page it closed
+                }
             }
         },
     ) { innerPadding ->

@@ -178,6 +178,7 @@ class RoomsLogicTest {
             answer(200, """{"delivery":{"state":"could_not","because":"there is no project by that name, so there is no room to post into"}}"""))
         assertEquals(PostResult.Refused("That is not a name we can read."), answer(400, """{"error":"that is not a name we can read"}"""))
         assertEquals(PostResult.Unsure, answer(502, null))
+        assertEquals("a 2xx with no delivery state may have been kept: unsure, never Not posted", PostResult.Unsure, answer(200, """{"ok":true}"""))
         assertEquals(PostResult.Unsure, answer(0, null))
         assertEquals("a server error WITH its own sentence is a refusal", PostResult.Refused("The board is restarting."),
             answer(503, """{"error":"the board is restarting"}"""))

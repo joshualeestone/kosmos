@@ -423,11 +423,11 @@ class RoomsPollerTest {
         assertTrue("control: no hand-back", io.kosmos.app.rooms.roomsPressReachesBoard(P, Rooms.ListState()))
     }
 
-    @Test fun theBoardPageUnderTheListIsReloadedOnlyOnTheCloseThatUncoversIt() {
-        assertTrue("the Projects list, or the Agents list a press went to, covers it", io.kosmos.app.rooms.roomsReloadUnderList(wasOver = true, boardOver = false, covered = true))
+    @Test fun theBoardPageUnderTheListIsReloadedOnceACloseIsOwedAndAListCoversIt() {
+        assertTrue("the Projects list, or the Agents list a press went to, covers it", io.kosmos.app.rooms.roomsReloadUnderList(owed = true, boardOver = false, covered = true))
         assertFalse("closed onto a tab where the WebView shows (its own press drives the page)", io.kosmos.app.rooms.roomsReloadUnderList(true, false, covered = false))
         assertFalse("still open", io.kosmos.app.rooms.roomsReloadUnderList(true, true, true))
-        assertFalse("no page was open", io.kosmos.app.rooms.roomsReloadUnderList(false, false, true))
+        assertFalse("nothing owed (no page closed, or a press moved the board since)", io.kosmos.app.rooms.roomsReloadUnderList(false, false, true))
     }
 
     @Test fun aRoomNotReadIsNeverMarkedSeen() {

@@ -601,7 +601,10 @@ object Rooms {
         val error = text(body?.get("error"))
         val d = body?.get("delivery") as? Map<*, *>
         val state = d?.get("state") as? String
-        // A 2xx with no delivery state is refused, as the iPhone's roomPostResult reads it (kept for parity).
+        // A 2xx with no delivery state is unsure here, where the iPhone's roomPostResult refuses it: the Mac answered
+        // yes and may have kept it, so "Not posted" with the words back would invite posting it twice. Unsure goes on
+        // to look for it in the room (settled).
+        if (status in 200..299 && state == null) return PostResult.Unsure
         if (status !in 200..299 || state == null) {
             if (status >= 500 && error == null) return PostResult.Unsure
             return PostResult.Refused(sentence(error ?: "we could not post that"))
