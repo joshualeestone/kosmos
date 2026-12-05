@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: badgesetting-9745
-diff_hash: 546e2ff51a31da3b9b721f5374833412772f3fe723784d870040e7713116d58d
+diff_hash: 8c51006526bcb7bb482879f193f208b8a59118d30654a16eab779a8405bc9ab3
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T13:37:50Z
@@ -32,3 +32,5 @@ and the iPhone's Settings says when iOS has Badges off for Kosmos. Two blind rou
 - iOS LogicTests run.sh: 3067/3067, the five #9745 checks among them. The app target itself is built by CI, not here
   (his board runs on this Mac).
 - Control: the old sum back in waitingTotal fails 3 tests.
+
+#### After CI (12-05): the #6512 guard (Kosmos.exe no older than KosmosLauncher.cs) went red on Windows shard 1 because review 1 corrected a comment in KosmosLauncher.cs. Reverted that file to main; the comment's stale sentence waits for the next exe rebuild, and tools/windows/README.md states the new count.
