@@ -13,20 +13,21 @@ Without TEST_RUNNER_KOSMOS_UIKITLIST=1 it opens the lazy list, which no phone op
 not asked.
 
 ## What changes (test only, no app code)
-1. Type the same text three words at a time and, after each, check the newest still exists and read the gap between its
-   bottom and the box's top; on the UIKit arm every gap must equal the first within 2 pt. Before, the check asked only
+1. Type the same text three words at a time and, after each, once the box and the newest have stopped moving, check the
+   newest still exists and read the gap between its bottom and the box's top; on the UIKit arm every gap must equal the first within 2 pt. Before, the check asked only
    that the newest was somewhere on screen once the box had grown.
-2. After the send: the sent message is 12 lines, taller than the space once "Dana is working" sits under it, so its top
-   is under the bar by design. Asked instead: its bottom on screen, just above the box (no more than 90 pt between, the
-   working row and the time). Measured 12-05 on the UIKit arm: 62 pt; 90 leaves room for the working row's height to
-   change without letting the message slide a line behind the box. A whole-message check for a message that fits was dropped: on the 17e 12 lines never fit, so it
+2. After the send: the sent message is 12 lines, taller than the space between the bar and the box, so its top is under
+   the bar by design. Asked instead: its bottom on screen, just above the box (no more than 90 pt between). Measured
+   12-05 on the UIKit arm: 62 pt, the same as before the send, so the list keeps its usual space under the newest; 90
+   allows a line's change in that space without letting the message slide a line behind the box. The working row's
+   frame is printed beside it (an earlier version of this plan assumed the row sat in that gap; the equal 62s say not). A whole-message check for a message that fits was dropped: on the 17e 12 lines never fit, so it
    could never run.
 
 ## Evidence (card comments 12-04 23:09 to 12-05 00:46)
 - UIKit list (TEST_RUNNER_KOSMOS_UIKITLIST=1), main, iPhone 17e, iOS 26.5, 12-04: 4 of 4 pass with the check as it then
   was (one read per long piece), gap 62 pt at every read; recorded frames: 0 blank frames in 2742. The per-three-words
   reads are measured in the 12-05 runs below.
-- UIKit list, branch (d2deb70e3a), 17e, 12-05 01:45: pass; gap 62 pt at all 21 reads (box 22 to 130 tall); after the
+- UIKit list, branch at d2deb70e3a (before the settle reads and the 90 bound), 17e, 12-05 01:45: pass; gap 62 pt at all 21 reads (box 22 to 130 tall); after the
   send the message ends 62 pt above the box.
 - Lazy list, same phone, recorded frames: blanks about 1 s on the first wrap (13 blank stretches). No phone opens it now
   (kosmos#9857), which is why the gap is asked on the UIKit arm only.
