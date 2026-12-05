@@ -11218,10 +11218,24 @@ let SESSION_CACHE = { at: 0, text: null };
 const SESSION_CACHE_MS = 2000;
 const SESSION_REFILL_WITHIN_MS = SESSION_CACHE_MS - 1000;   // kosmos#9486 slice 14: the margin GET /api/status refills with
 /* kosmos#9486 slice 14: GET /api/status's refill. Review 2: behind the same test seam the gather uses, so a test that
-   sets the session source never spawns a list-sessions here (sessionText reads the source first anyway). */
-async function sessionsRefill() {
+   sets the session source never spawns a list-sessions here (sessionText reads the source first anyway).
+   Review 3: the route waits at most SESSION_REFILL_WAIT_MS for it. A wedged tmux would otherwise hold every status
+   reply for list-sessions' own 5 s limit and then refill synchronously anyway; past the bound the cards read as before,
+   and a read that lands later still fills the list for the next poll. Requests arriving while a refill reads share it
+   (one list-sessions, not one each). */
+const SESSION_REFILL_WAIT_MS = 1000;
+let sessionsRefilling = null;
+async function sessionsRefill(waitMs = SESSION_REFILL_WAIT_MS) {
   if (sessionSource) return null;
-  return sessionsForGather(Date.now(), { within: SESSION_REFILL_WITHIN_MS });
+  if (!sessionsRefilling) {
+    sessionsRefilling = sessionsForGather(Date.now(), { within: SESSION_REFILL_WITHIN_MS })
+      .catch(() => null)
+      .finally(() => { sessionsRefilling = null; });
+  }
+  let timer = null;
+  try {
+    return await Promise.race([sessionsRefilling, new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); })]);
+  } finally { if (timer) clearTimeout(timer); }
 }
 
 function sessionText(now) {

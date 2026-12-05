@@ -324,3 +324,40 @@ test('kosmos#9486 slice 14 review 2: the route refill honours the session test s
     assert.equal(asked, 0, 'the refill read the seam itself: it has nothing to refill there');
   } finally { st.setSessionSource(null); }
 });
+
+test('kosmos#9486 slice 14 review 3: a wedged tmux holds the route at most the bound; requests meanwhile share one read', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-wedged-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-sessions) printf 'x' >> '${count}'; sleep 2; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  const offset = 30 * 60 * 1000;   // past anything an earlier test kept, so the list is aged
+  Date.now = () => realNow() + offset;
+  try {
+    const began = realNow();
+    const [a, b] = await Promise.all([st.sessionsRefill(300), st.sessionsRefill(300)]);
+    const took = realNow() - began;
+    assert.equal(a, null, 'the route waited past its bound for a wedged tmux');
+    assert.equal(b, null);
+    assert.ok(took < 1500, `the route was held ${took} ms by a 2 s list-sessions`);
+    assert.equal(spawned(), 1, 'two requests in the same moment spawned two list-sessions');
+    // The read that outlived the bound still lands, and fills the list for the next poll.
+    await new Promise((r) => setTimeout(r, 2600));   // the 2 s read lands (a synchronous reader before then would spawn its own)
+    assert.equal(st.sessionStartedAtFromTmux('one-discord'), 1700000000 * 1000, 'the late read\'s list was not kept');
+    assert.equal(spawned(), 1, 'the late read did not fill the list, so the next reader spawned again');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
