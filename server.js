@@ -3547,6 +3547,46 @@ async function sweepRosterWait({ person = false } = {}) {
   sweepRosterRefused(Date.now());
   return null;
 }
+
+/* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
+   reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
+   advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
+   minutes take no snapshot at all; a fresh read that fails reaches nothing (COULD_NOT: the band stays, retried next
+   minute). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
+let autohandoffBusy = false;
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic) {
+  if (autohandoffBusy) return null;
+  autohandoffBusy = true;
+  try {
+    const setting = autohandoff.settingFrom(settings());
+    if (!setting.enabled) return null;
+    const roster = await read();
+    if (!Array.isArray(roster)) return null;
+    let freshRead = false;
+    let freshRoster = null;
+    const swept = autohandoffSweep.sweepOnce({
+      setting,
+      roster,
+      lastBand: bands,
+      deliver: (session, textToSend) => {
+        if (!freshRead) { freshRead = true; try { freshRoster = fresh(); } catch { freshRoster = null; } }
+        if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT };
+        try { return send(session, textToSend, freshRoster, undefined, undefined); }
+        catch { return { state: chat.DELIVERY.COULD_NOT }; }
+      },
+      pathFor: (session) => autohandoffSweep.handoffPathFor(store, session),
+      autohandoff,
+      DELIVERY: chat.DELIVERY,
+      community: (session) => autohandoffSweep.communityFor(session),   // #5307
+      postAsked,
+    });
+    // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
+    for (const p of (swept && swept.prompted) || []) {
+      try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
+    }
+    return swept;
+  } finally { autohandoffBusy = false; }
+}
 /* The poll's tick: a round only while some sweep wants the reading, and only where the sweeps themselves run. */
 function sweepRosterPollTick(now = Date.now(), allowed = liveExecution.liveExecutionAllowed()) {
   if (!allowed || sweepRosterAskedAt === null || now - sweepRosterAskedAt > SWEEP_ROSTER_WANTED_MS) return false;
@@ -32514,30 +32554,8 @@ function start(port = PORT) {
          chat.deliver needs full snapshot cards to address a pane. */
       const autohandoffBands = new Map();
       const autohandoffPostAsked = new Map();   // #5307: one community post asked per climb
-      const ahSweep = setInterval(() => {
-        try {
-          const setting = autohandoff.settingFrom(store.readSettings());
-          if (!setting.enabled) return;
-          const roster = safeRoster();
-          const swept = autohandoffSweep.sweepOnce({
-            setting,
-            roster,
-            lastBand: autohandoffBands,
-            deliver: (session, textToSend) => {
-              try { return chat.deliverAutomatic(session, textToSend, roster, undefined, undefined); }
-              catch { return { state: chat.DELIVERY.COULD_NOT }; }
-            },
-            pathFor: (session) => autohandoffSweep.handoffPathFor(store, session),
-            autohandoff,
-            DELIVERY: chat.DELIVERY,
-            community: (session) => autohandoffSweep.communityFor(session),   // #5307
-            postAsked: autohandoffPostAsked,
-          });
-          // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
-          for (const p of (swept && swept.prompted) || []) {
-            try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
-          }
-        } catch { /* best-effort, like the nudge sweep */ }
+      const ahSweep = setInterval(async () => {
+        try { await autohandoffTick(autohandoffBands, autohandoffPostAsked); } catch { /* best-effort, like the nudge sweep */ }
       }, Number(process.env.AGENT_WORKFORCE_AUTOHANDOFF_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AUTOHANDOFF_MS) : 60 * 1000); // the env is the test seam only
       if (ahSweep && typeof ahSweep.unref === 'function') ahSweep.unref();
       /* #2808 class-1 (c): the INVISIBLE auto-handle sweep. Josh LOCKED 2026-09-14
@@ -34493,6 +34511,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
+  _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member
