@@ -1019,6 +1019,25 @@ enum Board {
     static func blankRing(blankFor: Double) -> BlankRing {
         blankFor >= blankRingGivesUp ? .failed : blankFor >= blankRingAfter ? .ring : .none
     }
+    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): the keyboard can leave a list under 1 pt, showing no
+    // row; squeezedByKeyboard, below, says so. keyboardCover is the height a will-show end frame takes from the screen: 0 for a frame that sits below it (a hardware keyboard with
+    // the software one hidden), as AttachMenu reads it. A shortcut bar still counts, so a list that collapses with one up
+    // is skipped until the keyboard goes down, when the look after the squeeze checks it.
+    static func keyboardCover(frameHeight: Double, frameMinY: Double, screenHeight: Double) -> Double {
+        frameHeight > 0 && frameMinY < screenHeight ? frameHeight : 0
+    }
+    static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
+    // The squeeze ending, by the list growing or the keyboard going down: the chat then looks at the list again.
+    static func squeezeEnded(before: Bool, after: Bool) -> Bool { before && !after }
+    // kosmos#9955: a list whose keyboard went down under squeezeGrace ago and has not yet laid out again is still the
+    // squeeze's: a check already scheduled skips it, and the look after the squeeze (its last at 1.8 s) checks it.
+    static let squeezeGrace: Double = 1.5
+    // The look after a squeeze: every squeezeLookEvery seconds, at most squeezeLooks times, while the list has no height.
+    static let squeezeLookEvery: Double = 0.6
+    static let squeezeLooks = 3
+    static func squeezeHeld(listHeight: Double, keyboardUp: Bool, endedAgo: Double?) -> Bool {
+        squeezedByKeyboard(listHeight: listHeight, keyboardUp: keyboardUp) || (listHeight < 1 && (endedAgo.map { $0 < squeezeGrace } ?? false))
+    }
     // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
     // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
@@ -1101,13 +1120,27 @@ enum Board {
         func rows(empty: Bool, now: Date = Date()) {
             if !empty { blankSince = nil } else if blankSince == nil { blankSince = now }
         }
+        // kosmos#9955: a list the keyboard left no height draws no rows for that reason. A blank that began during the squeeze
+        // (or up to squeezeSlack before it is reported: the rows can leave in the layout pass just before the size change)
+        // is the squeeze's: closed during it, it is not counted, and when it ends its clock starts again, so it counts only
+        // if it outlasts the squeeze by closedBlankAfter. A blank already running when the keyboard rose keeps its clock.
+        // The squeeze outlives a showing (reset keeps it), so a showing that opens squeezed is judged the same way.
+        static let squeezeSlack: Double = 1
+        private var squeezedAt: Date?
+        private func duringSqueeze(_ blank: Date) -> Bool { squeezedAt.map { blank >= $0.addingTimeInterval(-Self.squeezeSlack) } ?? false }
+        func squeezeStarted(now: Date = Date()) { squeezedAt = now }
+        func squeezeEnded(now: Date = Date()) {
+            if let blank = blankSince, duringSqueeze(blank) { blankSince = now }
+            squeezedAt = nil
+        }
         func reset() { shownAt = nil; blankSince = nil; rebuilds = 0 }
         // Ends the showing. nil when there is nothing to count: not shown, or a chat with no messages. excused: the caller
         // knows why no rows are drawn, so this is not a blank.
         func finish(hasRows: Bool, excused: Bool, app: String, now: Date = Date()) -> [String: Any]? {
             defer { reset() }
             guard shownAt != nil, hasRows else { return nil }
-            let closedBlank = !excused && (blankSince.map { now.timeIntervalSince($0) >= Self.closedBlankAfter } ?? false)
+            let squeezeBlank = blankSince.map(duringSqueeze) ?? false   // closed during the squeeze that blanked it
+            let closedBlank = !excused && !squeezeBlank && (blankSince.map { now.timeIntervalSince($0) >= Self.closedBlankAfter } ?? false)
             return ["app": app, "rebuilds": rebuilds, "closedBlank": closedBlank]
         }
     }
