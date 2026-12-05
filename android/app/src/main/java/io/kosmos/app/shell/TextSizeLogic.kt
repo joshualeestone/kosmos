@@ -87,6 +87,18 @@ object TextSizeLogic {
     /** What TalkBack says after a step: "Text size, 112.5 percent". */
     fun spoken(step: Int): String = "Text size, " + labels[step(step)].substringBefore("%") + " percent"
 
+    /** The label to show: the step's own, unless the cap draws less than it names, then the size actually drawn
+     *  against the phone's own, as a whole percentage (review 4: at a phone scale of 1.8, "137.5%" drew 111%). */
+    fun shown(phoneScale: Float, step: Int): String {
+        val s = step(step)
+        val drawn = factor(phoneScale, s) / phone(phoneScale)
+        return if (Math.abs(drawn - steps[s]) < 1e-9) labels[s] else Math.round(drawn * 100).toString() + "%"
+    }
+
+    /** TalkBack's words for [shown]. */
+    fun spokenShown(phoneScale: Float, step: Int): String =
+        "Text size, " + shown(phoneScale, step).substringBefore("%") + " percent"
+
     /** The factor as CSS reads it: a plain decimal, never a locale's comma. */
     fun cssNumber(factor: Double): String = String.format(Locale.ROOT, "%.4f", factor).trimEnd('0').trimEnd('.')
 

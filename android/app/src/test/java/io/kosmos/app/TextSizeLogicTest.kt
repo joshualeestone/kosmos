@@ -126,6 +126,16 @@ class TextSizeLogicTest {
         assertEquals("before any page", 100, TextSizeLogic.zoomFor(null, o, 1.0))
     }
 
+    @Test fun aCappedStepShowsTheSizeItDraws() {
+        assertEquals("not capped: the board's label", "137.5%", TextSizeLogic.shown(1f, 4))
+        assertEquals("100% (default)", TextSizeLogic.shown(1.8f, 1))
+        assertEquals("at 1.8 the cap draws 2.0, which is 111% of the phone's own", "111%", TextSizeLogic.shown(1.8f, 4))
+        assertEquals("Text size, 111 percent", TextSizeLogic.spokenShown(1.8f, 4))
+        assertEquals("Text size, 137.5 percent", TextSizeLogic.spokenShown(1f, 4))
+        assertEquals("above the cap a larger step draws the phone's own", "100%", TextSizeLogic.shown(2.2f, 3))
+        assertEquals("smaller is never capped", "87.5%", TextSizeLogic.shown(2.2f, 0))
+    }
+
     @Test fun theLabelGrowsWithTheSettingButStopsAtTheCap() {
         assertEquals(1.0, TextSizeLogic.labelScale(1.0), 0.0)
         assertEquals(1.25, TextSizeLogic.labelScale(1.25), 0.0)

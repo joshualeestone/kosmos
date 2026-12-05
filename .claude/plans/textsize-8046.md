@@ -53,3 +53,15 @@ crowds, the fallback is one "Text size" row that opens the same panel.
 - A board Settings page reached some other way (a notification) shows under Today, where the panel is not; the
   Settings tab, one tap away, always has it.
 - The panel is at most 45% of the screen and scrolls inside itself past that, so the page under it always has room.
+
+## Deliberate, after review 4
+- **LinearDensity at 100% too.** At the default step native text follows the phone's scale linearly, not Android 14's
+  curve, so at a large phone scale native titles are a little larger than before this branch. Kept: native and web
+  text then follow one rule at every step, and the sizes do not change kind the first time a step is taken. Native
+  text in the app today is sign-in, the load-error pane, the tab bar and this panel. Would change my mind: Mona Lisa
+  preferring the system curve at 100% after seeing the shots.
+- **On a Mac-hosted page the Mac's own Text Size still applies**, times the app's zoom: the style that overrides it is
+  only injected on the board's origin (as markScript). Recorded, not fixed here.
+- **The tick on each step is HapticFeedbackType.TextHandleMove**, the lightest tick Compose 1.7 offers; Mona asked for
+  a light selection tick, which LongPress is not.
+- A step the cap draws smaller than its name shows the size it draws (at a phone scale of 1.8, "111%", not "137.5%").

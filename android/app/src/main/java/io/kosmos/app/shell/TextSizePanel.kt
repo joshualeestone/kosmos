@@ -20,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,7 +87,7 @@ internal fun saveStep(context: Context, step: Int) {
  * non-linear font tables for a fontScale of about 1.03 and up (FontScaling's default toDp/toSp), while the board's rem
  * text is linear, so the preview would drift from a real message at every step above 100% (review 1).
  */
-internal class LinearDensity(override val density: Float, override val fontScale: Float) : Density {
+internal data class LinearDensity(override val density: Float, override val fontScale: Float) : Density {
     override fun TextUnit.toDp(): Dp {
         check(type == TextUnitType.Sp) { "Only sp can convert to dp" }
         return Dp(value * fontScale)
@@ -121,14 +123,23 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
     fun go(to: Int?) { to ?: return; ts.set(to); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     // The heading and the value grow with the setting, up to 1.35 times, so the label never wraps; the glyphs stay fixed.
     val grow = TextSizeLogic.labelScale(ts.factor).toFloat()
-    // After Reset the row it was on goes away: focus moves to the plus, as on the board (review 3).
+    // After Reset the row it was on goes away: focus moves to the plus, as on the board (review 3), once the redrawn
+    // row has it on; at a phone scale where the plus stays off, to the minus (review 4).
     val plusFocus = remember { FocusRequester() }
+    val minusFocus = remember { FocusRequester() }
+    var focusAfterReset by remember { mutableStateOf(false) }
+    LaunchedEffect(focusAfterReset, ts.step) {
+        if (!focusAfterReset) return@LaunchedEffect
+        focusAfterReset = false
+        runCatching { if (larger != null) plusFocus.requestFocus() else minusFocus.requestFocus() }
+    }
 
     // Never more than 45% of the screen, scrolling inside itself past that, so the board's page under it always has
     // room at the largest size, in landscape and on a small phone (review 2).
     val most = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
     Column(
-        modifier = modifier.fillMaxWidth().heightIn(max = most).background(colors.surface)
+        // The surface first, then the status bar's inset, so the strip under the status bar is the panel's colour.
+        modifier = Modifier.fillMaxWidth().background(colors.surface).then(modifier).heightIn(max = most)
             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         // A fixed size, so the row under it, and its two buttons, stay at one place on screen at every step (Mona Lisa).
@@ -139,10 +150,10 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
 
         // 1. The control row: a fixed height, the two buttons pinned to its ends.
         Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(glyph = "A−", label = "Smaller text", glyphSize = 16.dp, enabled = smaller != null) { go(smaller) }
+            StepButton(glyph = "A−", label = "Smaller text", glyphSize = 16.dp, enabled = smaller != null, focus = minusFocus) { go(smaller) }
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Text(
-                    TextSizeLogic.label(ts.step),
+                    TextSizeLogic.shown(ts.phoneScale, ts.step),
                     fontSize = fixedSp(17.dp * grow),
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
@@ -151,7 +162,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
                     softWrap = false,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.semantics {
-                        contentDescription = TextSizeLogic.spoken(ts.step)
+                        contentDescription = TextSizeLogic.spokenShown(ts.phoneScale, ts.step)
                         liveRegion = LiveRegionMode.Polite
                     },
                 )
@@ -180,7 +191,7 @@ fun TextSizePanel(modifier: Modifier = Modifier) {
         if (TextSizeLogic.showsReset(ts.step)) {
             Box(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { go(TextSizeLogic.defaultStep); runCatching { plusFocus.requestFocus() } },
+                    .clickable(role = Role.Button) { go(TextSizeLogic.defaultStep); focusAfterReset = true },
                 contentAlignment = Alignment.CenterStart,
             ) { Text("Reset to default", color = colors.primary, style = MaterialTheme.typography.bodyMedium) }
         }

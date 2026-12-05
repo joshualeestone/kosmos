@@ -1,0 +1,47 @@
+package io.kosmos.app
+
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
+import io.kosmos.app.shell.BoardTextSizeScript
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * kosmos#8046 text size, review 4: the WebView's zoom follows the page's origin as pages load and as the step
+ * changes, and putting the same factor on twice does nothing.
+ */
+@RunWith(RobolectricTestRunner::class)
+class BoardTextSizeScriptTest {
+    private val origin = "https://login.kosmosplus.com"
+    private val web = WebView(ApplicationProvider.getApplicationContext())
+    private val script = BoardTextSizeScript(web, origin)
+
+    @Test fun eachPageStartGetsItsOriginsZoom() {
+        script.started("https://login.kosmosplus.com/?tab=settings", 1.375)
+        assertEquals("the board's origin: the style carries the factor", 100, web.settings.textZoom)
+        script.started("http://192.168.1.20:7777/", 1.375)
+        assertEquals("a Mac-hosted page: the zoom carries it", 138, web.settings.textZoom)
+    }
+
+    @Test fun aStepOnAMacHostedPageChangesItsZoomAndTheSameStepTwiceDoesNothing() {
+        web.loadUrl("http://192.168.1.20:7777/")
+        script.apply(1.25)
+        assertEquals(125, web.settings.textZoom)
+        web.settings.textZoom = 77                        // a marker: a repeat apply must not touch it
+        script.apply(1.25)
+        assertEquals("the same factor again is not re-applied", 77, web.settings.textZoom)
+        script.apply(0.875)
+        assertEquals(88, web.settings.textZoom)
+    }
+
+    @Test fun aStepOnTheBoardKeepsItsZoomAt100() {
+        web.loadUrl("https://login.kosmosplus.com/")
+        script.apply(1.375)
+        assertEquals(100, web.settings.textZoom)
+        assertEquals("the board page's style was put on", true,
+            shadowOf(web).lastEvaluatedJavascript?.contains("calc(100% * 1.375)") == true)
+    }
+}
