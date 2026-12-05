@@ -1301,6 +1301,26 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
       const envRoot = gitBashUnprotected(fromEnv, process.env, undefined, reg.programFiles);
       if (envRoot) unsafe.push(`the bash every hook runs in (CLAUDE_CODE_GIT_BASH_PATH ${fromEnv}, from this computer's environment) is installed in ${envRoot}, which Kosmos cannot protect: use a Git installed under Program Files, or remove the setting`);
     }
+    /* kosmos#10023: with no CLAUDE_CODE_GIT_BASH_PATH anywhere, Claude Code finds the bash itself (Program Files Git, then
+       Program Files (x86), then the first git.exe on PATH, <git>\cmd: gitBashRoot follows that order), and that bash is
+       judged the same way: a Git installed "only for me" (%LOCALAPPDATA%\Programs\Git) or a settings PATH whose first git.exe
+       is in a writable folder gives every hook a bash the agent can replace. Looked up with the board's PATH and each
+       settings tier's PATH (Claude Code applies its settings env first). */
+    const keySet = [...envValues.keys()].some((k) => k.toLowerCase() === 'claude_code_git_bash_path')
+      || !!envGet(process.env, 'CLAUDE_CODE_GIT_BASH_PATH') || (reg.values || []).length > 0;
+    if (!keySet) {
+      const pathTiers = gitBashTiers.filter((t) => envGet(t, 'PATH') !== undefined);
+      const lookups = [process.env, ...pathTiers.map((t) => envLayer(process.env, t))];
+      const seen = new Set();
+      for (const e of lookups) {
+        const root = gitBashRoot(envLayer(e, { CLAUDE_CODE_GIT_BASH_PATH: '' }));
+        if (!root || seen.has(root.toLowerCase())) continue;
+        seen.add(root.toLowerCase());
+        const bash = path.win32.join(root, 'bin', 'bash.exe');
+        const bad = gitBashUnprotected(bash, process.env, undefined, reg.programFiles);
+        if (bad) unsafe.push(`the bash Claude Code finds by itself for every hook (${bash}) is installed in ${bad}, which Kosmos cannot protect: install Git for all users (under Program Files), or set CLAUDE_CODE_GIT_BASH_PATH to one there`);
+      }
+    }
   }
   /* A plugin folder is denied whole, so one that is the agent folder, a folder above it, the home or a config home would
      take the agent's own work away: named instead. */
