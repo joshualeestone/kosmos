@@ -656,9 +656,15 @@ enum Tasks {
     // that another follows ends its sentence first, so a built note with no stop does not run into "New input".
     static func spokenLines(_ lines: [String]) -> String {
         let kept = lines.filter { !$0.isEmpty }
-        return kept.enumerated().map { i, l in
-            i < kept.count - 1 && !(l.hasSuffix(".") || l.hasSuffix("!") || l.hasSuffix("?") || l.hasSuffix(":") || l.hasSuffix("\u{2026}")) ? l + "." : l
-        }.joined(separator: "\n")
+        // As the web row's rule: a stop, with or without a closing quote or bracket after it, an ellipsis, or a colon.
+        let closers: Set<Character> = ["\"", "'", "\u{201D}", "\u{2019}", ")", "]"]
+        func ended(_ l: String) -> Bool {
+            if l.hasSuffix(":") { return true }
+            var s = Substring(l)
+            while let c = s.last, closers.contains(c) { s = s.dropLast() }
+            return s.hasSuffix(".") || s.hasSuffix("!") || s.hasSuffix("?") || s.hasSuffix("\u{2026}")
+        }
+        return kept.enumerated().map { i, l in i < kept.count - 1 && !ended(l) ? l + "." : l }.joined(separator: "\n")
     }
     // The row as one accessibility element (the spec): "<Title>. <Project>. <row line>."
     static func spoken(_ t: Board.TaskRow, line: String, projectShown: Bool) -> String {

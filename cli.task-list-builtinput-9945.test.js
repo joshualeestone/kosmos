@@ -95,6 +95,8 @@ test('inputWords: the fixed words for a marked row with a time that is a date, n
   assert.equal(tasklist.inputWords(LIT), '  (' + WORDS + ')');
   for (const x of [IDLE, NO_DATE, NOT_TEXT, UNMARKED, null, undefined, {}]) assert.equal(tasklist.inputWords(x), '', JSON.stringify(x));
   assert.equal(tasklist.inputWords({ builtAt: '', builtInputAt: INPUT }), '', 'an empty mark time is no mark');
+  assert.equal(tasklist.inputWords({ ...LIT, builtForCaller: false }), '', 'review 2: a mark that does not cover the caller says nothing');
+  assert.equal(tasklist.inputWords({ ...LIT, builtForCaller: true }), '  (' + WORDS + ')', 'CONTROL: one that does, says it');
 });
 
 test('the compact built list says it last on the lit row, and prints every other row as without the field', () => {
@@ -146,6 +148,9 @@ for (const [name, printer] of [['Windows', windowsLines], ['Mac', async (rows) =
     assert.equal(rowFor(lines, HELD), '[8] [on hold] [built] [' + WORDS + '] Poster text (otto)');
     for (const x of [IDLE, NO_DATE, NOT_TEXT, UNMARKED, CLOSED]) assert.equal(rowFor(lines, x), rowFor(plain, x), 'a row that must not say it changed: ' + x.sentence);
     assert.equal(count(lines.join('\n')), 3, lines.join('\n'));
+    // review 2: a mark that does not cover the caller (kosmos#9177) prints no new-input mark.
+    const notMine = await printer([{ ...LIT, builtForCaller: false }]);
+    assert.equal(count(notMine.join('\n')), 0, notMine.join('\n'));
   });
 }
 

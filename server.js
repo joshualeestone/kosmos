@@ -26310,7 +26310,7 @@ const server = http.createServer(async (req, res) => {
         }
         return Object.assign({}, t, extra);
       } : (t) => t;
-      /* kosmos#9945 slice 2: on the lists that already pay a read per row, when new input last arrived on a row since
+      /* kosmos#9945 slice 2: on the lists named here, when new input last arrived on a row since
          its latest built mark (tasks.builtInputSinceOf, the Tasks view's own rule), so the list can print "new input
          since built": the built and held groups asked for in the list's order (order=state with state=built or
          state=held: --built, --blocked, --state built, --state held; a task both held and marked built is in the held
@@ -26320,7 +26320,9 @@ const server = http.createServer(async (req, res) => {
          state=built with no order and prints none of it, so it still pays nothing (review 1). The plain long list and
          the View-all door still read no transcript and carry no such field (slice 1's rule, pinned in
          server.tasks-builtinput-9945.test.js). The field is left out when there is none, and anything the read throws
-         says nothing. */
+         says nothing. Review 2: the one-project held lists read no file per row before this and now read one per held
+         row that carries a mark; the built list already read a seen file per row, the across lists a transcript. A
+         row's transcript is kept only until that row's last activity is worked out, never for the whole answer. */
       const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputOf = (t) => {
@@ -26328,12 +26330,12 @@ const server = http.createServer(async (req, res) => {
         let events = null;
         try { events = require('./engine/taskchat').read(t.projectId, t.number) || []; } catch { events = null; }
         if (!events) return t;
-        builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
+        if (listing) builtRead.set(String(t.projectId) + '\u0000' + String(t.number), events);
         let at = null;
         try { at = tasks.builtInputSinceOf(t, events); } catch { at = null; }
         return at ? Object.assign({}, t, { builtInputAt: at }) : t;
       };
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(inputOf).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives
