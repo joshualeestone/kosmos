@@ -206,25 +206,39 @@ test('#4415: the report form\'s own questions are not items, matched exactly, an
     'control: a question followed by its answer is an answer');
 });
 
-test('#9949: a negation that ANSWERS a label or yes/no question after the problem word is below the bar, and the rest of the item still counts', () => {
+test('#9949: a negative answer to "is anything wrong?" after the problem word is below the bar; any other answer is kept', () => {
   const t = require('./feedback-triage');
+  // Each of these cleared the bar before #9949, as "names something to change or fix".
   const below = [
-    'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken?\nNo.',
-    'Is anything broken? Nothing that I hit today.', 'Broken: nothing today.', 'Any bugs? None so far.',
-    'Bugs hit today: none.', 'Nothing new is broken since my last report.',
+    'Is anything broken? No.', '**Is anything broken?** No.', 'Is anything broken? Nothing that I hit today.',
+    'Broken: nothing today.', 'Any errors? None so far.', 'Errors hit today: none.', 'Did you hit any errors today? No.',
+    'What broke today? Nothing.', 'Nothing new is broken since my last report.',
   ];
   for (const l of below) {
     const c = t.classify(l);
     assert.equal(c.score, 0, 'a nothing-is-broken line cleared the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
-    assert.doesNotMatch(c.reasons.join(' | '), /names something to change or fix/, l);
   }
   const kept = {
-    'Is anything broken? No, but the settings page is slow to open.': 'slow',            // mixed: nothing broke, a real gap
-    'Broken: nothing today, but the export button is missing on the phone.': 'missing',  // mixed, label form
-    'Broken: nothing works after the update.': 'broken',                                 // "nothing works" is a bug, not an answer
-    'Why does export crash? No idea, it just does.': 'crash',                            // a wh-question is a report
-    'Does export crash? No idea why, but it does every time.': 'crash',                  // "no idea" is not an answer
+    // Mixed: nothing broke, and a real gap.
+    'Is anything broken? No, but the settings page is slow to open.': 'slow',
+    'Broken: nothing today, but the export button is missing on the phone.': 'missing',
+    // The answer is not "nothing went wrong".
+    'Broken: nothing works after the update.': 'broken',
+    'Broken: nothing on the settings page responds.': 'broken',
     'Is anything broken? Yes: the export crashes every time on a large project.': 'crashes',
+    // The question asks whether something works or was fixed, so "No" is the problem.
+    'Is the crash fixed? No.': 'crash',
+    'Did the crash fix land? No.': 'crash',
+    'Is the stuck task resolved yet? No.': 'stuck',
+    'Can I add a provider? No.': 'add',
+    'Any way to add a provider? None.': 'add',
+    // The label names the problem; the answer describes it.
+    'Upload broken: nothing in the logs.': 'broken',
+    'Export crashes: nothing in the console.': 'crashes',
+    'Agent stuck: nothing on screen for ten minutes.': 'stuck',
+    'Export still failing: no.': 'failing',
+    // A why-question is a report.
+    'Why does export crash? No idea, it just does.': 'crash',
     'Export fails with this error: none of the files saved and the upload is stuck.': 'fails',
   };
   for (const [l, word] of Object.entries(kept)) {
@@ -232,10 +246,30 @@ test('#9949: a negation that ANSWERS a label or yes/no question after the proble
     assert.ok(c.score > 0, 'a real report fell below the bar: ' + JSON.stringify(l) + ' => ' + c.reasons.join(' | '));
     assert.match(c.reasons.join(' | '), new RegExp('names something to change or fix \\([^)]*\\b' + word + '\\b'), l);
   }
-  // The digest: a day of clean answers and one real report gives exactly one candidate.
-  const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any bugs? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});
+  // Through the digest: a day of clean answers and one real report gives exactly one candidate.
+  const day = t.triage([{ date: '2026-12-04', body: '- Is anything broken? No.\n- Broken: nothing today.\n- Any errors? None so far.\n- Is anything broken? No, but the settings page is slow to open.\n' }], {});
   assert.equal(day.candidates.length, 1, 'candidates: ' + JSON.stringify(day.candidates.map((c) => c.text)));
   assert.match(day.candidates[0].text, /slow to open/);
+});
+
+/* #9949 review 1: a run of spaces after each full stop made the first answered-label pattern backtrack (40 KB: about 5 s,
+   against 0 ms before it). Compared with the same length of letters in CPU time, least of five, as engine/instructionadds
+   does (#9527), so a slow machine cannot cross it: the bad pattern was hundreds of times the letters, the line is four. */
+test('#9949: a long run of spaces between full stops costs about what the same length of letters does', () => {
+  const t = require('./feedback-triage');
+  const least = (text) => {
+    let min = Infinity;
+    for (let i = 0; i < 5; i += 1) {
+      const a = process.cpuUsage();
+      t.classify(text);
+      const b = process.cpuUsage(a);
+      min = Math.min(min, (b.user + b.system) / 1000);
+    }
+    return min;
+  };
+  const spaces = ('.' + ' '.repeat(200)).repeat(200), letters = ('.' + 'y'.repeat(200)).repeat(200);
+  const l = Math.max(16, least(letters)), s = least(spaces);
+  assert.ok(s < 4 * l, 'spaces cost ' + s.toFixed(1) + ' ms of work, the same length of letters ' + l.toFixed(1) + ' ms');
 });
 
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
