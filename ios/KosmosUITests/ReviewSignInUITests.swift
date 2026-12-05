@@ -32,7 +32,7 @@ final class ReviewSignInUITests: XCTestCase {
         passField.typeText(password)
 
         let signIn = app.buttons["Sign in"]
-        XCTAssertTrue(signIn.exists, "no Sign in button on the password step")
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5), "no Sign in button on the password step")
         let started = Date()
         // Behind the keyboard on a small screen the button cannot be tapped; the password field's Go does the same.
         if signIn.isHittable { signIn.tap() } else { passField.typeText("\n") }
