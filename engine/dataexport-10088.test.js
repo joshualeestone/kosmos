@@ -229,3 +229,47 @@ test('#10088: a file scanned off the board\'s thread gives the same zip, key mas
     for (const [name, data] of broken.files) assert.ok(!data.toString('latin1').includes(KEY), `no key in ${name} (fallback)`);
   } finally { w.done(); }
 });
+
+test('#10088: a file over MAX_FILE never counts against what one zip holds (it is never in it)', async () => {
+  const w = world();
+  try {
+    const snap = Object.assign({}, require('./backupsnapshot'), { MAX_FILE: 100 });
+    fs.writeFileSync(path.join(w.input.agents[0].dir, 'film.mov'), Buffer.alloc(5000, 7));
+    const s = await dataexport.summary(w.input, { backupsnapshot: snap });
+    assert.equal(s.tooBigFiles, 1);
+    assert.ok(s.bytes < 1000, `the big file is not in the bytes: ${s.bytes}`);
+    const { files } = await zipOf(w.input, { backupsnapshot: snap, maxBytes: 4000 });
+    assert.ok(files.has('Kosmos/workers/ada/CLAUDE.md'), 'the export ran beside a file larger than its byte limit');
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /film\.mov: larger than/);
+  } finally { w.done(); }
+});
+
+function stubWorker(dir, body) {
+  const f = path.join(dir, `stub-${Math.random().toString(16).slice(2)}.js`);
+  fs.writeFileSync(f, `'use strict';\nconst { parentPort } = require('node:worker_threads');\n${body}\n`);
+  return f;
+}
+
+test('#10088: at or over offThreadBytes the worker answers, not this thread', async () => {
+  const w = world();
+  try {
+    const stamp = stubWorker(w.root, "parentPort.on('message', (m) => parentPort.postMessage({ id: m.id, ok: true, action: 'store', data: Buffer.from('OFF'), redacted: [] }));");
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: stamp });
+    assert.equal(files.get('Kosmos/workers/ada/CLAUDE.md').toString(), 'OFF');
+    const below = await zipOf(w.input, { offThreadBytes: 1e9, scanWorkerFile: stamp });
+    assert.notEqual(below.files.get('Kosmos/workers/ada/CLAUDE.md').toString(), 'OFF', 'CONTROL: below the bound this thread scans');
+  } finally { w.done(); }
+});
+
+test('#10088: a worker that dies mid-file fails closed for that file, and never moves large files onto this thread', async () => {
+  const w = world();
+  try {
+    const dies = stubWorker(w.root, "parentPort.on('message', () => process.exit(3));");
+    const scanned = [];
+    const scan = Object.assign({}, require('./backupscan'), { scanFile: (rel, buf) => { scanned.push(rel); return require('./backupscan').scanFile(rel, buf); } });
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: dies, backupscan: scan });
+    assert.deepEqual(scanned, [], 'nothing was scanned on this thread');
+    assert.ok(!files.has('Kosmos/workers/ada/notes.md'));
+    assert.match(files.get('Kosmos/LEFT-OUT.txt').toString(), /notes\.md: it could not be checked/);
+  } finally { w.done(); }
+});

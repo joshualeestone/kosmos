@@ -33,43 +33,59 @@ const zipwrite = require('./zipwrite');
    about 3 s (measured, review 3), and the person is watching that board while the download runs. Smaller ones are
    scanned here, where a worker's copy would cost more than the scan. */
 const OFF_THREAD_BYTES = 1024 * 1024;
+// The worker's own heap is bounded (a whole-file scan of MAX_FILE needs a few hundred MB; see backupsnapshot MAX_FILE).
+const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
 
-/* One worker for one export, started at the first large file. Any failure of the worker (it cannot start, it errors or
-   exits, an answer it could not send) answers that file, and every later one, on this thread: the same answer, slower.
-   close() ends it. */
+/* An error whose message is a sentence for the person (the route forwards only these; any other is replaced). */
+function said(message) { const e = new Error(message); e.said = true; return e; }
+
+/* One worker for one export, started at the first large file. A worker that cannot START (none can be made, or it fails
+   before it is online) answers here instead: the same answer, slower. A worker that dies or misanswers mid-file fails
+   CLOSED for the files it held ("it could not be checked", as the scan itself does), and the next large file gets a new
+   worker, up to MAX_RESTARTS; past that, large files are left out rather than scanned on the board's thread. close()
+   ends it. Its scanner is always the real backupscan (the worker loads its own copy); a test that injects
+   deps.backupscan gets that one only below offThreadBytes, or gives scanWorkerFile. */
+const MAX_RESTARTS = 2;
 function offThreadScanner(scan, workerFile) {
-  let w = null, broken = false, next = 0;
+  let w = null, online = false, cannotStart = false, restarts = 0, next = 0;
   const waiting = new Map();
   const here = (rel, buf) => scan.scanFile(rel, buf);
+  const UNCHECKED = { action: 'skip', why: 'it could not be checked' };
   const fail = () => {
-    broken = true;
+    const wasOnline = online;
     const left = [...waiting.values()];
     waiting.clear();
     if (w) { w.terminate().catch(() => {}); w = null; }
-    for (const r of left) r.here();
+    online = false;
+    if (!wasOnline) cannotStart = true;
+    else restarts += 1;
+    for (const r of left) (wasOnline ? r.skip : r.here)();
   };
   const start = () => {
-    try { w = new (require('node:worker_threads').Worker)(workerFile || require('node:path').join(__dirname, 'dataexport-scan-worker.js')); } catch { broken = true; return; }
+    try { w = new (require('node:worker_threads').Worker)(workerFile || require('node:path').join(__dirname, 'dataexport-scan-worker.js'), { resourceLimits: WORKER_LIMITS }); } catch { cannotStart = true; w = null; return; }
+    w.once('online', () => { online = true; });
     w.on('message', (m) => {
       const r = waiting.get(m && m.id);
       if (!r) return;
       waiting.delete(m.id);
-      if (!m.ok) { r.here(); return; }
+      if (!m.ok) { r.skip(); return; }
       const data = m.data ? Buffer.from(m.data.buffer, m.data.byteOffset, m.data.byteLength) : m.data;
       r.resolve({ action: m.action, why: m.why, data, redacted: m.redacted });
     });
     w.on('messageerror', fail);
     w.on('error', fail);
-    w.on('exit', () => { w = null; if (waiting.size) fail(); });
+    w.on('exit', () => { if (waiting.size) fail(); w = null; online = false; });
   };
   return {
     scan(rel, buf) {
-      if (!broken && !w) start();
-      if (broken || !w) return Promise.resolve(here(rel, buf));
+      if (cannotStart) return Promise.resolve(here(rel, buf));
+      if (restarts > MAX_RESTARTS) return Promise.resolve({ action: 'skip', why: 'it could not be checked off the board\u2019s thread' });
+      if (!w) start();
+      if (!w) return Promise.resolve(here(rel, buf));
       return new Promise((resolve) => {
         const id = ++next;
-        waiting.set(id, { resolve, here: () => resolve(here(rel, buf)) });
-        try { w.postMessage({ id, rel, buf }); } catch { waiting.delete(id); resolve(here(rel, buf)); }
+        waiting.set(id, { resolve, here: () => resolve(here(rel, buf)), skip: () => resolve(UNCHECKED) });
+        try { w.postMessage({ id, rel, buf }); } catch { waiting.delete(id); resolve(UNCHECKED); }
       });
     },
     close() { if (w) { w.terminate().catch(() => {}); w = null; } },
@@ -116,7 +132,9 @@ async function collect(input, deps) {
 }
 
 /* Why these listed files cannot be one zip, or null. Listed sizes: what a masked file adds is caught while writing. */
-function tooLargeFor(files, maxEntries, maxBytes) {
+function tooLargeFor(files, maxEntries, maxBytes, maxFile) {
+  // A file over MAX_FILE is never read and never in the zip (it is named in LEFT-OUT.txt), so it counts toward neither.
+  files = files.filter((f) => !(f.size > maxFile));
   if (files.length > maxEntries) return `more than ${maxEntries} files, more than one download can hold`;
   const bytes = files.reduce((n, f) => n + f.size, 0);
   if (bytes > maxBytes) return `more than ${Math.round((maxBytes / 2 ** 30) * 10) / 10} GB, more than one download can hold`;
@@ -133,15 +151,16 @@ async function summary(input, deps) {
   for (const f of c.files) {
     const name = f.root;
     const r = per.get(name) || { name, files: 0, bytes: 0 };
+    if (f.size > parts(deps).snap.MAX_FILE) continue;   // never in the zip: counted in tooBigFiles instead
     r.files += 1; r.bytes += f.size; bytes += f.size;
     per.set(name, r);
   }
   const roots = [...per.values()];
-  const files = c.files.length;
   const maxFile = parts(deps).snap.MAX_FILE;
   // Files a backup would not take for their size alone (text over MAX_TEXT is known only once read, so it is not here).
   const tooBigFiles = c.files.filter((f) => f.size > maxFile).length;
-  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES);
+  const files = c.files.length - tooBigFiles;
+  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES, maxFile);
   // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
   const notCounted = 'Compressed files (zip archives, many PDFs), text files over 4 MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
@@ -187,9 +206,9 @@ function leftOutText(left, skipped, masked, extra, when) {
 async function writeExport(input, put, deps = {}) {
   const p = parts(deps);
   const c = await collect(input, deps);
-  if (!c.ok) throw new Error(c.because);
-  const over = tooLargeFor(c.files, (deps.maxEntries || MAX_ENTRIES) - 1, deps.maxBytes || MAX_BYTES);   // one entry kept for LEFT-OUT.txt
-  if (over) throw new Error(over);   // before the first byte, so the route refuses instead of cutting a download
+  if (!c.ok) throw said(c.because);
+  const over = tooLargeFor(c.files, (deps.maxEntries || MAX_ENTRIES) - 1, deps.maxBytes || MAX_BYTES, p.snap.MAX_FILE);   // one entry kept for LEFT-OUT.txt
+  if (over) throw said(over);   // before the first byte, so the route refuses instead of cutting a download
   const now = deps.now ? deps.now() : new Date();
   const maxBytes = deps.maxBytes || MAX_BYTES;
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
@@ -199,7 +218,7 @@ async function writeExport(input, put, deps = {}) {
   let offset = 0, count = 0;
   const add = async (entry, data) => {
     const h = zipwrite.localHeader(entry);
-    if (count + 1 > maxEntries || offset + h.length + data.length > maxBytes) throw new Error('the export grew past what one download can hold');
+    if (count + 1 > maxEntries || offset + h.length + data.length > maxBytes) throw said('the export grew past what one download can hold');
     await put(h);
     if (data.length) await put(data);
     central.push(zipwrite.centralRecord(entry, offset));
@@ -214,7 +233,7 @@ async function writeExport(input, put, deps = {}) {
   const pause = p.snap.yielder();   // as the backup's loop: a run of skipped files writes nothing, so nothing else waits
   for (const f of c.files) {
     await pause();
-    if (deps.aborted && deps.aborted()) throw new Error('the download was stopped');
+    if (deps.aborted && deps.aborted()) throw said('the download was stopped');
     const name = `${TOP}/${f.path}`;
     // The backup's own order and reasons (backupsnapshot takeSnapshot): over the cap is never read; a file that grew
     // since the walk is skipped; text over MAX_TEXT is never scanned (one scan holds it whole on the board's thread).
