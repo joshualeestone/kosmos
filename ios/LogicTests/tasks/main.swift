@@ -75,6 +75,8 @@ check(read?.tasks.first?.projectPath == ["Book A"] && read?.tasks.first?.builtBy
 check(read?.tasks[1].subtasks == Board.TaskRow.Subtasks(done: 1, total: 3, built: 2), "subtasks carried")
 check(read?.tasks[1].waitingOn == [Board.TaskRow.Waiting(who: "cleo-discord", reason: "question")], "who it waits on")
 check(Board.parseTasks(Data(#"{"tasks":[],"rosterUnreadable":true}"#.utf8))?.rosterUnknown == true, "rosterUnreadable reads as unknown")
+let downRead = Board.parseTasks(Data(#"{"tasks":[{"projectId":"p1","number":1,"state":"decision","repeatMissedDown":true},{"projectId":"p1","number":2,"state":"decision"}]}"#.utf8))
+check(downRead?.tasks.first?.repeatMissedDown == true && downRead?.tasks.last?.repeatMissedDown == false, "kosmos#10146: repeatMissedDown carried, absent reads false")
 check(Board.parseTasks(Data(#"{"error":"no"}"#.utf8)) == nil, "an answer with no tasks list is not a read")
 check(Board.parseTasks(Data("<html>sign in</html>".utf8)) == nil, "the gate's sign-in page is not a read")
 let req = Board.readyTasksRequest(mac: URL(string: "https://studio.kosmosplus.com")!)
@@ -285,6 +287,10 @@ check(Tasks.rowLine(told, now: now, name: name) == "Repeats daily. Last run 60 s
 section("review 1: a row's lines stack as tskRow stacks them")
 let missedReview = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am" }
 check(Tasks.rowLine(missedReview, now: now, name: name) == "Missed the run due today at 9am. Repeats daily.", "a missed run you review, under Needs Your Decision, says why (it names no agent)")
+let missedDown = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+check(Tasks.rowLine(missedDown, now: now, name: name) == "Missed the run due today at 9am. Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run. Repeats daily.", "kosmos#10146: a run due while Kosmos was not running says why and the choice, as the page")
+let missedDownNotDecision = row(1, "scheduled") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+check(Tasks.rowLine(missedDownNotDecision, now: now, name: name) == "Missed the run due today at 9am. Repeats daily.", "kosmos#10146 control: not under Needs Your Decision, no reason")
 let builtDecision = row(1, "decision") { $0.waitingOn = [.init(who: "cleo-discord", reason: "question")]; $0.waitingSince = iso(24); $0.builtAt = iso(7200); $0.builtBy = "rex-discord" }
 check(Tasks.rowLine(builtDecision, now: now, name: name) == "Cleo: Waiting for your answer for 24 seconds.\nMarked built by Rex 2 hours ago", "a built task under Needs Your Decision keeps both the wait and who marked it")
 let kidsDecision = row(1, "decision") { $0.subtasks = .init(done: 1, total: 3, built: 2); $0.waitingOn = [.init(who: "cleo-discord", reason: "question")]; $0.waitingSince = iso(24) }
