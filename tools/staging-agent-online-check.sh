@@ -515,6 +515,8 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   // The row the agent is made on: the first usable one, or (every one skipped) the first skipped, tested anyway below.
   const made = used!==null ? used : firstSkipped;
   if (usual && made!==null && usual.idx!==made && usual.why) process.stdout.write("fellback\t"+usual.dir+"\t"+usual.why+"\n");
+  // A signed-in account listed before a signed-in default: the first is used, as always; the note names the default.
+  else if (usual && made!==null && usual.idx!==made && usual.isDefault) process.stdout.write("defaultlater\t"+usual.dir+"\n");
 })')"
 
 get_dir() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v p="$1" '$1==p{print $2; exit}'; }
@@ -540,9 +542,12 @@ if [ -n "$FELLBACK_FROM" ] && [ -n "$ANTHROPIC_DIR" ]; then
   ACCOUNT_NOTE="SIGN-IN: this machine's usual Claude account ($FELLBACK_FROM) was not used: $FELLBACK_WHY. The Claude agent is made on $ANTHROPIC_DIR instead."
 else
   FELLBACK_FROM=""
-  ACCOUNT_NOTE="The Claude agent is made on ${ANTHROPIC_DIR:-(no Claude account)}."
+  DEFAULT_LATER="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="defaultlater"{print $2; exit}')"
+  ACCOUNT_NOTE=""
+  [ -z "$ANTHROPIC_DIR" ] || ACCOUNT_NOTE="The Claude agent is made on $ANTHROPIC_DIR."
+  [ -z "$ACCOUNT_NOTE" ] || [ -z "$DEFAULT_LATER" ] || ACCOUNT_NOTE="The Claude agent is made on $ANTHROPIC_DIR, the first signed-in Claude account listed; the default account ($DEFAULT_LATER) is listed after it."
 fi
-say "  [anthropic] $ACCOUNT_NOTE"
+[ -z "$ACCOUNT_NOTE" ] || say "  [anthropic] $ACCOUNT_NOTE"
 
 MISSING=""
 [ -z "$ANTHROPIC_DIR" ] && MISSING="$MISSING anthropic"
@@ -786,13 +791,13 @@ create_and_wait openai "$OPENAI_DIR"; OPENAI_RC=$?
 #     OPENAI_RC 1 -> exit 3 (Claude ONLINE, OpenAI/Codex FAILED: a possible separate codex
 #                            issue #2129 does not fix - SURFACE + route, do not auto-hold)
 #     OPENAI_RC 2 -> exit 2 (Claude ONLINE, OpenAI cannot-tell: HOLD, forceable)
-say "$ACCOUNT_NOTE"
+[ -z "$ACCOUNT_NOTE" ] || say "$ACCOUNT_NOTE"
 if   [ "$CLAUDE_RC" -eq 1 ]; then
   say "FAIL: the CLAUDE agent did not come online (trust wedge / auth / timeout). DO NOT PROMOTE - the #2129 Claude fix is not working in this build."
   exit 1
 elif [ "$CLAUDE_RC" -eq 2 ]; then
   say "CANNOT-TELL: could not determine the CLAUDE arm (board/create error, shape mismatch, no enforcing board, or a first-run question on an account the check fell back to). Not a pass; not a proven failure."
-  [ -z "$FELLBACK_FROM" ] || say "  This machine's usual Claude sign-in is gone ($FELLBACK_FROM: $FELLBACK_WHY). Sign it in again and run the check again, or check by hand."
+  [ -z "$FELLBACK_FROM" ] || say "  This machine's usual Claude account was not used ($FELLBACK_FROM: $FELLBACK_WHY). Sign it in again and run the check again, or check by hand."
   exit 2
 else
   case "$OPENAI_RC" in
