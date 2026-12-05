@@ -347,4 +347,5 @@ bar, because Chrome owns the tap: `notificationclick` runs in Chrome and calls
 the next coordinator deploy and, for its Mac half, the next Mac release) sends the tap through this
 app instead: the sign-in page opens in the app, and "Open my Kosmos" hands the address and agent to
 `OpenAddressActivity`, which should open it full screen. The URL it opens is measured (#4171;
-`evidence/tap-agent-4171/`); the full-screen board is not yet seen on a device.
+`evidence/tap-agent-4171/`); a full-screen open was reported from a Play-installed copy on 2026-10-13
+(#4761).
