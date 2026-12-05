@@ -458,10 +458,8 @@ const newLook = async (page) => {
   if (await page.$('#firstrun:not([hidden])')) await page.keyboard.press('Escape');   // as the render check does after a reload
   await page.waitForTimeout(900);
 };
-/* kosmos#10115: the My Agents rows screen, in either look, and FLAT (Josh 12:55: the gray and green go edge to edge, no rounded
-   bubbles, no gaps). The open agent keeps the row's own thin outline, drawn square: no left colour bar (Josh 09-24, via Mona). FLAT is a style added for this shot only, so Josh can pick it before anything ships. */
-const MYAGENTS_FLAT_10115 = '.myagents-list { padding: 0 !important; display: block !important; } .myagents-list .lrow { border-radius: 0 !important; margin: 0 !important; }';
-async function myAgentsRow10115(page, data, look, flat) {
+/* kosmos#10115: the My Agents rows screen, in either look. The rows are flat since Josh's 12-05 12:55 ruling. */
+async function myAgentsRow10115(page, data, look) {
     { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
     await page.route('**/api/status*', async (r) => {
       try {
@@ -483,10 +481,6 @@ async function myAgentsRow10115(page, data, look, flat) {
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
     await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
-    if (flat) {   // after the page has loaded: a style added before a navigation is gone after it
-      await page.addStyleTag({ content: MYAGENTS_FLAT_10115 });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector('#my-agents .lrow')).borderTopLeftRadius === '0px', null, { timeout: 5000 });
-    }
     await page.waitForTimeout(600);
 }
 async function myAgentsRow10115After(page, data) {
@@ -3805,10 +3799,8 @@ const SCREENS = [
      name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
      the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
      star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
-  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', false), after: myAgentsRow10115After },
-  { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic', false), after: myAgentsRow10115After },
-  { name: 'myagents-row-10115-flat', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', true), after: myAgentsRow10115After },
-  { name: 'myagents-row-10115-classic-flat', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic', true), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new'), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic'), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },
