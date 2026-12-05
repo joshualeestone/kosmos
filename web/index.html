@@ -22076,9 +22076,9 @@ function avatarSwapToBundle(root) {
     if (next !== el.getAttribute(attr)) el.setAttribute(attr, next);
   }
 }
-(() => {
-  if (typeof fetch !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
-  fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
+const AVATAR_BUNDLE_READY = (() => {   // kosmos#9672 slice 3: settled once the bundle is drawn or given up on
+  if (typeof fetch !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+  return fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
     const pics = j && j.pictures && typeof j.pictures === 'object' ? j.pictures : null;
     if (!pics) return null;
     /* Decoded by the browser (a data: read), not by a byte loop on the main thread while the start-up reads land. */
@@ -22089,6 +22089,29 @@ function avatarSwapToBundle(root) {
         .catch(() => { /* that one draws from the route */ });
     })).then(() => { if (AVATAR_BUNDLE.size) avatarSwapToBundle(document); });
   }).catch(() => { /* every picture draws from the route, as before */ });
+})();
+/* kosmos#9672 slice 3: the first status poll goes out HERE, before the start-up reads, and the first tick() takes its
+   answer instead of asking again. Through Kosmos+ the rail waited on that one answer, which queued behind about forty
+   start-up reads (2.8 s at 300 ms latency). Only the first tick uses it; every later poll is tick()'s own, as before.
+   The first tick's own time limit (STATUS_POLL_TIMEOUT_MS) covers it: when that limit ends the poll, this one is
+   aborted too. */
+const AVATAR_BUNDLE_WAIT_MS = 1500;
+let EARLY_STATUS = null;
+(() => {
+  try {
+    if (typeof fetch !== 'function') return;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const asked = fetch('/api/status', ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' });
+    /* Handed to the first tick only once the bundle has settled (at most AVATAR_BUNDLE_WAIT_MS more), so the first paint
+       draws pictures from it: with status this early, the two answer together, and a status answer that won would
+       draw every picture from the route, spending the round trips the bundle saves. */
+    const ready = AVATAR_BUNDLE_READY
+      ? Promise.race([AVATAR_BUNDLE_READY.catch(() => {}), new Promise((r) => setTimeout(r, AVATAR_BUNDLE_WAIT_MS))])
+      : null;
+    const p = ready ? Promise.all([asked, ready]).then(([res]) => res) : asked;
+    p.catch(() => { /* the first tick reads the failure */ });
+    EARLY_STATUS = { p, ac, at: Date.now() };
+  } catch { EARLY_STATUS = null; }
 })();
 /* kosmos#8790: on a browser that sends no Sec-Fetch-Site, the board's pictures load through the service worker
    (web/sw.js isImageRequest), which asks again with X-Kosmos-Board-Page when one is refused. A page the worker (this
@@ -29136,7 +29159,14 @@ async function tick() {
        fetch); where neither exists the poll goes out with no limit, as before. */
     const statusAbort = typeof AbortController === 'function' ? new AbortController() : null;
     if (statusAbort) statusCut = setTimeout(() => { statusTimedOut = true; statusAbort.abort(); }, statusLimit);
-    const res = await fetch('/api/status', statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
+    /* kosmos#9672 slice 3: the first poll takes the answer the page asked for before its start-up reads (EARLY_STATUS),
+       once; typeof-guarded, as tests lift tick() alone. This poll's limit aborts that request too. */
+    const early = pollSeq === 1 && typeof EARLY_STATUS === 'object' && EARLY_STATUS && EARLY_STATUS.p ? EARLY_STATUS : null;
+    if (early) {
+      EARLY_STATUS = null;
+      if (statusAbort && early.ac) statusAbort.signal.addEventListener('abort', () => early.ac.abort());
+    }
+    const res = early ? await early.p : await fetch('/api/status', statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
     /* 🛑 THE SERVER'S SENTENCE WAS NEVER READ. This threw `status 500` and the
        box showed exactly that, while the response body carried a sentence and,
        since #281, tmux's own words for what went wrong. Josh spent a morning on
