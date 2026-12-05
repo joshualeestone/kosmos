@@ -116,6 +116,13 @@ case "$route" in
       rows='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"none","badge":"signed_out"}}'
       rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
       emit "{\"accounts\":[$rows]}" 200
+    elif [ "$a" = claude-default-out ]; then
+      # kosmos#10086: the 0.8.48 promote on Mortals. The machine's default Claude account is no longer signed in (state
+      # none), a secondary one is, and the check makes its agent there.
+      rows='{"provider":"anthropic","dir":"/x/.claude-gone","isDefault":true,"connection":{"state":"none","badge":"signed_out"}}'
+      rows="$rows,{\"provider\":\"anthropic\",\"dir\":\"/x/.claude\",\"connection\":{\"state\":\"connected\",\"badge\":\"working\"}}"
+      rows="$rows,{\"provider\":\"openai\",\"dir\":\"/x/.codex\",\"connection\":{\"state\":\"connected\"}}"
+      emit "{\"accounts\":[$rows]}" 200
     elif [ "$a" = claude-default-first ]; then
       # review 3: the real board order, the connected default first and a dead secondary after it.
       rows='{"provider":"anthropic","dir":"/x/.claude","isDefault":true,"connection":{"state":"connected","badge":"working"}}'
@@ -495,6 +502,17 @@ run_case "#9079 review 2: a SIGNED_OUT secondary row (state connected) is skippe
 # refusal stands (1), never a forceable cannot-tell.
 run_case "#9079 review 3: only a Claude row marked dead -> tested anyway, its create refusal stands (1)" 1 --expect "is tested anyway" MOCK_ACCOUNTS=claude-dead-only MOCK_AGENT_STATE=idle
 run_case "#9079 review 3: a connected DEFAULT row first, a dead secondary after: passes on the default (0)" 0 --reject "create REFUSED" MOCK_ACCOUNTS=claude-default-first MOCK_AGENT_STATE=idle
+# kosmos#10086: the check says which Claude account it used, and when that is not the machine's usual one it says which
+# was expected and why; a first-run question met on such a fallback account is cannot-tell (2), never a refusal (1).
+run_case "#10086: the default account signed out: said at the top, passes on the other (0)" 0 --expect "[anthropic] SIGN-IN: this machine's usual Claude account (/x/.claude-gone) was not used: the board reads it as not signed in (state none, badge signed_out). The Claude agent is made on /x/.claude instead." MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=idle
+run_case "#10086: a first-run question on the fallback account -> cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "FAIL: the CLAUDE agent did not come online" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: ... and the verdict names the sign-in (2)" 2 --expect "This machine's usual Claude sign-in is gone (/x/.claude-gone: the board reads it as not signed in (state none, badge signed_out))" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: the same on a coded board (2)" 2 --expect "on an account the check fell back to" --reject "FAIL: the CLAUDE agent did not come online" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=coded-other-trustwords
+run_case "#10086: a skipped first row is the usual account too: first-run question -> cannot-tell (2)" 2 --expect "usual Claude account (/x/.claude-dead) was not used: its login has ended" MOCK_ACCOUNTS=claude-ended-first MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086 control: the trust prompt on a fallback account is still a refusal (1)" 1 --expect "WEDGED at the trust prompt" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=trust-wedge
+run_case "#10086 control: an auth failure on a fallback account is still a refusal (1)" 1 --expect "auth_failed" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=auth
+run_case "#10086 control: the usual account in use, a first-run question stays a refusal (1)" 1 --expect "first-run wedge" --reject "was not used" MOCK_ACCOUNTS=claude-default-first MOCK_AGENT_STATE=needs-you-firstrun
+run_case "#10086: with the usual account in use the check still names it (0)" 0 --expect "The Claude agent is made on /x/.claude." --reject "SIGN-IN" MOCK_ACCOUNTS=claude-default-first MOCK_AGENT_STATE=idle
 run_case "agent never appears (shape mismatch) -> cannot-tell" 2 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=noshow
 # kosmos#6906: a populated board is checked, not refused: its agents are removed after (the assertion in run_case).
 run_case "populated board (5 agents) -> checked, PASS, removed (0)" 0 --expect "removed 'verify2129-openai-" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_PREEXISTING=5

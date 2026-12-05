@@ -472,6 +472,10 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
   let j; try{ j=JSON.parse(s) }catch{ process.exit(0) }
   const rows = Array.isArray(j) ? j : (j.accounts || j.rows || []);
   const seen={};
+  // kosmos#10086: the Claude account this check usually runs on (the default row, or the first listed when no row is
+  // marked default), and why it was not used. Said only when another account is used in its place.
+  let usual=null, used=null;
+  const clean = (v) => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "none";
   for (const r of rows) {
     const prov = r.provider || r.kind || "";
     if (prov!=="anthropic" && prov!=="openai") continue;
@@ -484,6 +488,11 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     const st = String(conn.state || "");
     const badge = String(conn.badge || "");
     const ok = st==="connected" || badge==="working" || badge==="signed_in_unverified";
+    if (prov==="anthropic" && (r.isDefault===true ? !(usual && usual.isDefault) : !usual)) {
+      const d0 = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ") || "(no folder named)";
+      usual = { dir: d0, isDefault: r.isDefault===true,
+        why: ok ? "" : "the board reads it as not signed in (state "+clean(st)+", badge "+clean(badge)+")" };
+    }
     if (!ok) continue;
     // kosmos#9079 review 3: no tab or newline from the board can reach the tab- and line-split output below.
     const dir = String(r.dir || r.account || r.accountDir || "").replace(/[\t\n\r]/g, " ");
@@ -493,11 +502,14 @@ let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
     // dead would otherwise pass on another account. The default is tested as it is, and its create answer stands.
     // Nothing is ever skipped on what a create answers.
     if (prov==="anthropic" && r.isDefault!==true && (badge==="rejected" || badge==="signed_out" || conn.loginEnded===true)) {
-      process.stdout.write("skipped\t"+(dir || "(no folder named)")+"\t"+(conn.loginEnded===true ? "its login has ended" : "the board marks it "+badge)+"\n");
+      const dead = conn.loginEnded===true ? "its login has ended" : "the board marks it "+badge;
+      if (usual && usual.dir===(dir || "(no folder named)") && !usual.why) usual.why = dead;
+      process.stdout.write("skipped\t"+(dir || "(no folder named)")+"\t"+dead+"\n");
       continue;
     }
-    if (!seen[prov]) { seen[prov]=1; process.stdout.write(prov+"\t"+dir+"\n"); }
+    if (!seen[prov]) { seen[prov]=1; if (prov==="anthropic") used = dir || "(no folder named)"; process.stdout.write(prov+"\t"+dir+"\n"); }
   }
+  if (usual && used!==null && usual.dir!==used && usual.why) process.stdout.write("fellback\t"+usual.dir+"\t"+usual.why+"\n");
 })')"
 
 get_dir() { printf '%s\n' "$PROV_DIRS" | awk -F'\t' -v p="$1" '$1==p{print $2; exit}'; }
@@ -515,6 +527,17 @@ if [ -z "$ANTHROPIC_DIR" ]; then
   [ -z "$ANTHROPIC_DIR" ] || say "  [anthropic] every connected Claude account is marked dead by the board, so the first is tested anyway: $ANTHROPIC_DIR"
 fi
 OPENAI_DIR="$(get_dir openai)"
+# kosmos#10086: which Claude account the agent is made on, and, when it is not this machine's usual one, which was
+# expected and why it was not used. Said here and again at the verdict, so a red or held check names the sign-in.
+FELLBACK_FROM="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $2; exit}')"
+FELLBACK_WHY="$(printf '%s\n' "$PROV_DIRS" | awk -F'\t' '$1=="fellback"{print $3; exit}')"
+if [ -n "$FELLBACK_FROM" ] && [ -n "$ANTHROPIC_DIR" ]; then
+  ACCOUNT_NOTE="SIGN-IN: this machine's usual Claude account ($FELLBACK_FROM) was not used: $FELLBACK_WHY. The Claude agent is made on $ANTHROPIC_DIR instead."
+else
+  FELLBACK_FROM=""
+  ACCOUNT_NOTE="The Claude agent is made on ${ANTHROPIC_DIR:-(no Claude account)}."
+fi
+say "  [anthropic] $ACCOUNT_NOTE"
 
 MISSING=""
 [ -z "$ANTHROPIC_DIR" ] && MISSING="$MISSING anthropic"
@@ -724,6 +747,13 @@ create_and_wait() {
           return 2 ;;
       esac
     fi
+    # kosmos#10086: met on an account the check fell back to, that question does not show that this build cannot bring
+    # a fresh agent online: the usual account was never tried. Cannot-tell (a HOLD a hand check can pass), not a refusal.
+    # The trust prompt is still a refusal on any account (it returned 1 above, inside the window).
+    if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
+      say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
+      return 2
+    fi
     say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - a first-run wedge: do not promote."
     return 1
   fi
@@ -748,11 +778,13 @@ create_and_wait openai "$OPENAI_DIR"; OPENAI_RC=$?
 #     OPENAI_RC 1 -> exit 3 (Claude ONLINE, OpenAI/Codex FAILED: a possible separate codex
 #                            issue #2129 does not fix - SURFACE + route, do not auto-hold)
 #     OPENAI_RC 2 -> exit 2 (Claude ONLINE, OpenAI cannot-tell: HOLD, forceable)
+say "$ACCOUNT_NOTE"
 if   [ "$CLAUDE_RC" -eq 1 ]; then
   say "FAIL: the CLAUDE agent did not come online (trust wedge / auth / timeout). DO NOT PROMOTE - the #2129 Claude fix is not working in this build."
   exit 1
 elif [ "$CLAUDE_RC" -eq 2 ]; then
   say "CANNOT-TELL: could not determine the CLAUDE arm (board/create error, shape mismatch, or no enforcing board). Not a pass; not a proven failure."
+  [ -z "$FELLBACK_FROM" ] || say "  This machine's usual Claude sign-in is gone ($FELLBACK_FROM: $FELLBACK_WHY). Sign it in again and run the check again, or check by hand."
   exit 2
 else
   case "$OPENAI_RC" in
