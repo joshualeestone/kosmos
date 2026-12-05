@@ -58,7 +58,7 @@ test('#10116: a failed restart on a connect computer goes back to the idle-gated
   assert.match(SRC.slice(at - 400, at), /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)\n\s+UserDefaults\.standard\.removeObject\(forKey: Self\.connectReturnKey\)/,
     'a failed restart leaves the page to return to behind');
   const offer = body('private func showInstalledOffer(_ v: String)');
-  assert.match(offer, /let note = connectRestartFor == v\n\s+\? "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or press Restart now\."\n\s+: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."/);
+  assert.match(offer, /let note = connectRestartFor == v\n\s+\? "Kosmos \\\(v\) is installed\. Kosmos can restart onto it by itself while you are away, or you can press Restart now\."\n\s+: "Kosmos \\\(v\) is installed\. Restart Kosmos to start using it\."/);
 });
 
 test('#10116: loadConnect opens the kept page, and only another process uses it up', () => {
@@ -72,7 +72,9 @@ test('#10116: loadConnect opens the kept page, and only another process uses it 
 test('#10116: one loop per version, and none on a version this app came back from', () => {
   const start = body('private func startConnectRestart(to v: String)');
   assert.match(start, /guard computerMode == \.connect, connectRestartFor != v else \{ return \}/);
-  assert.match(start, /if let came = cameBackAtLaunch, came == runningAppVersion\(\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
+  // review 6: refuses only the version the restart came back from (rows in the update self-test).
+  assert.match(start, /if Self\.cameBackRefuses\(came: cameBackAtLaunch, cameFor: cameBackFor, running: runningAppVersion\(\), v: v\) \{[\s\S]*?return\n\s+\}\n\s+connectRestartFor = v/);
+  assert.match(SRC, /relaunchedAtVersion = mine\n\s+UserDefaults\.standard\.set\(theirs, forKey: Self\.relaunchedTargetKey\)/, 'the version a restart was for is not kept with the marker');
   // review 4: read once at launch, before this process restarts anything (relaunch() writes the live marker as it tries).
   assert.match(SRC, /startPutAway = consumePutAwayRelaunch\(\)   \/\/ kosmos#10116 review 4\n(\s+\/\/[^\n]*\n)+\s+cameBackAtLaunch = handoff \? relaunchedAtVersion : nil/,
     'review 5: a launch the person made is never a came-back, whatever the stored marker says');
@@ -109,10 +111,15 @@ test('#10116 review 4: a window put away restarts put away, and only an unattend
   const at = SRC.indexOf('var relaunchEnv = ProcessInfo.processInfo.environment');
   const env = SRC.slice(at, SRC.indexOf('conf.environment = relaunchEnv', at));
   assert.match(env, /relaunchEnv\.removeValue\(forKey: kRelaunchPutAwayEnvKey\)\n\s+if !asked, let away = relaunchPutAway \{ relaunchEnv\[kRelaunchPutAwayEnvKey\] = away \}\n\s+relaunchPutAway = nil/);
-  assert.match(SRC, /switch startPutAway \{\n\s+case "hidden": logLine[^\n]*\n\s+case "mini": window\.makeKeyAndOrderFront\(nil\); window\.miniaturize\(nil\)[^\n]*\n\s+case "apphidden": window\.makeKeyAndOrderFront\(nil\); NSApp\.hide\(nil\)[^\n]*\n\s+default: window\.makeKeyAndOrderFront\(nil\)\n\s+\}/);
+  assert.match(SRC, /switch startPutAway \{\n\s+case "hidden": logLine[^\n]*\n\s+case "mini": window\.makeKeyAndOrderFront\(nil\); window\.miniaturize\(nil\)[^\n]*\n\s+case "apphidden": window\.orderBack\(nil\); NSApp\.hide\(nil\)[^\n]*\n\s+default: window\.makeKeyAndOrderFront\(nil\)\n\s+\}/);
   assert.match(SRC, /return v == "hidden" \|\| v == "mini" \|\| v == "apphidden" \? v : nil/, 'only the three known states are honoured');
   // review 5: Cmd-H is read before the window, whose isVisible is false under it too.
-  assert.match(body('private var connectWindowPutAwayState: String?'), /\{\n\s+if NSApp\.isHidden \{ return "apphidden" \}/);
+  const state = body('private var connectWindowPutAwayState: String?');
+  assert.match(state, /if NSApp\.isHidden \{ return windowClosedByPerson \? "hidden" : "apphidden" \}/);
+  assert.ok(state.indexOf('isMiniaturized') < state.indexOf('NSApp.isHidden'), 'a window in the Dock is read before Cmd-H');
+  // review 6: a window closed before Cmd-H stays closed after the restart; showing it again clears the record.
+  assert.match(body('func windowShouldClose(_ sender: NSWindow) -> Bool'), /logLine\("windowShouldClose: hiding \(stay-running mode\)"\)\n\s+windowClosedByPerson = true/);
+  assert.match(SRC, /func windowDidBecomeKey\(_ notification: Notification\) \{ windowClosedByPerson = false \}/);
 });
 
 test('#10116 review 5: the microphone check is input only, and the wait log names one reason', () => {
@@ -125,4 +132,14 @@ test('#10116 review 5: the microphone check is input only, and the wait log name
     assert.ok(why.includes(r), 'the wait log has no reason of its own for: ' + r);
   }
   assert.doesNotMatch(SRC, /noteConnectWait\("the Mac is in use, or busy without input"\)/);
+});
+
+test('#10116 review 6: a Mac held busy with no input for 24 hours stops promising and leaves the bar to ask', () => {
+  const step = body('private func stepConnectRestart(to v: String)');
+  assert.match(SRC, /static let connectBusyCeiling: TimeInterval = 24 \* 3600/);
+  assert.match(step, /if why\.hasPrefix\("the display is held awake"\) \|\| why == "a microphone is in use" \{\n\s+let since = connectBusySince \?\? Date\(\); connectBusySince = since\n\s+if Date\(\)\.timeIntervalSince\(since\) >= Self\.connectBusyCeiling \{[\s\S]*?connectRestartFor = nil\n\s+if installedUpdate == v \{ showInstalledOffer\(v\) \}\n\s+return/);
+  assert.match(step, /\} else \{ connectBusySince = nil \}/, 'any other reason (a person) must restart the 24 hours');
+  // Its two prefixes are the reasons connectWaitWhy really writes.
+  const why = body('private func connectWaitWhy(idle: TimeInterval) -> String');
+  assert.ok(why.includes('return "the display is held awake by "') && why.includes('return "a microphone is in use"'));
 });
