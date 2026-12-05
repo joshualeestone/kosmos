@@ -319,6 +319,24 @@ class ChatPollerTest {
         assertNull(p.state.value.etag)
     }
 
+    @Test fun aCookieJarThatThrowsIsAMissedReadNotASignOut() = runBlocking {
+        val m = Mac(thread("a"))
+        var broken = false
+        val p = ChatPoller(mac, "dana", m.net, { if (broken) throw IllegalStateException("WebView updating") else "tok" })
+        p.readOnce()
+        broken = true
+        p.readOnce()
+        assertFalse(p.state.value.signedOut)
+        assertEquals(1, p.state.value.failures)
+        assertEquals(1, m.calls)
+    }
+
+    @Test fun aSendThatThrowsIsLeftFailedNotSending() = runBlocking {
+        val p = ChatPoller(mac, "dana", { throw IllegalStateException("boom") }, { "tok" })
+        assertTrue(p.send("hi"))
+        assertEquals(Chat.PendingState.Failed(null), p.state.value.pending.single().state)
+    }
+
     @Test fun tryAgainStopsWhenItsReadFindsTheSessionEnded() = runBlocking {
         val m = Mac(thread(), BoardReply(0, null), BoardReply(401, null))
         val p = poller(m)

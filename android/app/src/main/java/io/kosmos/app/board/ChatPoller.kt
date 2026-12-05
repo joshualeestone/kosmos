@@ -81,8 +81,11 @@ class ChatPoller(
         val n = ++readsStarted
         val s = _state.value
         val (tail, tag) = Chat.threadAsk(s.fullRead, s.thread != null, s.etag)
-        val request = Chat.threadRequest(mac, session, cookie(), tail, tag)
-        val read = if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(net(request))
+        val c = readCookie()
+        val request = if (c === CookieFailed) null else Chat.threadRequest(mac, session, c as String?, tail, tag)
+        // A cookie jar that could not be read is a missed read, not an ended session: no hand-back for a hiccup.
+        val read = if (c === CookieFailed) Chat.ThreadRead.NoAnswer
+            else if (request == null) Chat.ThreadRead.SignedOut else Chat.readThread(net(request))
         coroutineContext.ensureActive()
         if (n < readApplied) return false
         readApplied = n
@@ -118,8 +121,14 @@ class ChatPoller(
     }
 
     private suspend fun seen() {
-        Chat.seenRequest(mac, session, cookie())?.let { net(it) }
+        val c = readCookie()
+        if (c !== CookieFailed) Chat.seenRequest(mac, session, c as String?)?.let { net(it) }
     }
+
+    /** Stands for a cookie jar that threw (the WebView provider missing or updating), told apart from no cookie at all. */
+    private object CookieFailed
+
+    private suspend fun readCookie(): Any? = try { cookie() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { CookieFailed }
 
     /**
      * Sends [text]. false only for words the board would never take (blank, too long) or a name the app refuses: the words
@@ -138,7 +147,8 @@ class ChatPoller(
      *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
     private suspend fun deliver(id: String, text: String) {
         try {
-            val request = Chat.sendRequest(mac, session, cookie(), text)
+            val c = readCookie()
+            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text)
             val reply = request?.let { net(it) }
             val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
             settleSend(id, Chat.pendingState(result))
@@ -148,6 +158,9 @@ class ChatPoller(
         } catch (e: kotlinx.coroutines.CancellationException) {
             settleSend(id, Chat.PendingState.Failed(null))
             throw e
+        } catch (e: Exception) {
+            // Anything else part way (the net or the session read throwing): failed with no answer, never stuck sending.
+            settleSend(id, Chat.PendingState.Failed(null))
         }
     }
 
@@ -200,7 +213,8 @@ class ChatPoller(
         if (offered?.canRetry != true) return
         // The session is read before the state: reading it suspends, and a read, a send or a second tap may land meanwhile,
         // so the state is read (and the tap checked) only after, with no suspension before it is marked flying.
-        val request = Chat.retryRequest(mac, session, cookie(), row.text, at)
+        val c = readCookie()
+        val request = if (c === CookieFailed) null else Chat.retryRequest(mac, session, c as String?, row.text, at)
         if (request == null) {
             // No gate session to send it with: said, as the iPhone's refused Try again says it.
             _state.value = _state.value.copy(note = Chat.sentence("we could not send it again"))

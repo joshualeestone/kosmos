@@ -67,8 +67,9 @@ private fun makeChatPoller(mac: String, session: String): ChatPoller {
     return ChatPoller(
         mac = mac, session = session,
         net = { r -> withContext(Dispatchers.IO) { net.send(r) } },
-        // CookieManager throws while the WebView provider is missing or updating: read that as no session, never a crash.
-        cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
+        // CookieManager throws while the WebView provider is missing or updating; the poller reads a throw as a missed
+        // read (never a crash, and never an ended session).
+        cookie = { withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) } },
     )
 }
 

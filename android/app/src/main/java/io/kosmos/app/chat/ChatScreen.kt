@@ -252,15 +252,21 @@ private fun Conversation(
     var opened by remember { mutableStateOf(false) }
     var shownCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(state.pending.size) }
+    var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
         val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         val wasAtEnd = lastSeen >= shownCount - 2
         // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
         val ownSend = state.pending.size > pendingCount
+        // Only older rows added (the whole window landing under a first page): nothing new to offer.
+        val newest = thread.rows.lastOrNull { it.atRaw != null }?.id
+        val onlyOlder = opened && !ownSend && newest == newestShown
         shownCount = lines.size
         pendingCount = state.pending.size
-        if (!opened || wasAtEnd || ownSend) { list.scrollToItem(lines.size - 1); opened = true; unseen = false } else unseen = true
+        newestShown = newest
+        if (!opened || wasAtEnd || ownSend) { list.scrollToItem(lines.size - 1); opened = true; unseen = false }
+        else if (!onlyOlder) unseen = true
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
