@@ -1794,7 +1794,9 @@ function trustAgentFolder(name, opts) {
   try { t = require('./trust').trustFolder(folder, { configDir: job.configDir, createIfAbsent: true, agentDefaultAccount: !job.configDir }); }
   catch (err) { t = { ok: false, because: String((err && err.message) || err) }; }
   return t && t.ok
-    ? { wrote: true, runner: 'claude', already: !!t.already }
+    /* kosmos#10032 review 5: `already` only when NOTHING was written. trustFolder answers already:true when the main key
+       was there even if it newly wrote the second spelling (`also`, kosmos#4260), the one the runner looks up. */
+    ? { wrote: true, runner: 'claude', already: !!t.already && !t.also }
     : { wrote: false, runner: 'claude', because: (t && t.because) || 'the trust write did not complete' };
 }
 
@@ -3795,7 +3797,7 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   /* kosmos#9419: never the person's own default Codex home off Windows, however a caller names it (a default-account
      create passes no home; a switch passes that account's folder, which is this same ~/.codex). The supervisor's write
      into an agent's private home is a different path and is never stopped here. */
-  if (personCodexHomeSkipped(home, agentDefaultAccount)) return;
+  if (personCodexHomeSkipped(home, agentDefaultAccount)) return false;   // nothing written here (kosmos#10032 review 5)
   const cfg = path.join(codexHome, 'config.toml');
   /* #5434 slice 8: the read and the append run under the lock forgetCodexFolder takes on the
      same file, so an append cannot land between a forget's read and its rename and be lost

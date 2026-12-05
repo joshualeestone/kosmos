@@ -4371,6 +4371,23 @@ test('#1600 control: switching onto a NON-default OpenAI row still writes CODEX_
   assert.ok(carried, 'a non-default row stopped carrying its home, so the fix went too wide');
 });
 
+/* kosmos#10032 review 5: Trust & Restart reads `already` to keep a restart's true "Nothing was changed." The codex arm
+   says already only when its entry was there: made at create, already; taken out of config.toml, a new write. */
+test('kosmos#10032: trustAgentFolder says already for a codex trust that was there, and not for a new one', WIN_LAUNCHD, () => {
+  recorder();
+  create.setDryRun(false);
+  const home = nodePath.join(process.env.AGENT_WORKFORCE_HOME, '.codex-already');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(nodePath.join(home, 'auth.json'), JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-proj-testtesttesttestALRD' }), 'utf8');
+  const made = create.createAgent({ ...BINS, name: 'codexalready', role: 'pm', provider: 'openai', codexBin: CODEX_BIN, account: home });
+  assert.equal(made.outcome, create.OUTCOME.CREATED, made.because);
+  assert.deepEqual(create.trustAgentFolder('codexalready'), { wrote: true, runner: 'codex', already: true }, 'the create already trusted it');
+  const cfg = nodePath.join(home, 'config.toml');
+  fs.writeFileSync(cfg, '', 'utf8');   // the entry gone (the person removed it)
+  assert.deepEqual(create.trustAgentFolder('codexalready'), { wrote: true, runner: 'codex', already: false }, 'a new entry is not already');
+  assert.match(fs.readFileSync(cfg, 'utf8'), /trust_level = "trusted"/);
+});
+
 test('an OpenAI agent made on a non-default OpenAI account carries CODEX_HOME, and its folder is trusted in THAT home (#540)', WIN_LAUNCHD, () => {
   recorder();
   create.setDryRun(false);

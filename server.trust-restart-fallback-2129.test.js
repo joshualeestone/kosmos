@@ -295,13 +295,18 @@ test('kosmos#10032: a saved trust with an unfinished restart does not say "Nothi
   /* An agent's name is never re-cased: "alice" above stays "alice", and nor does one that starts like a word. */
   assert.equal(answer({ outcome: 'refused', steps: [], because: 'its-bot is not running. Nothing was changed.' }, wrote).because,
     'Its folder trust is saved. its-bot is not running.');
+  /* kosmos#10032 review 5: the reason a restart gives while the agent is being deleted starts with "what". */
+  assert.equal(answer({ outcome: 'refused', steps: [], because: 'what is left of this agent is being deleted now, so it was not started. Nothing was changed.' }, wrote).because,
+    'Its folder trust is saved. What is left of this agent is being deleted now, so it was not started.');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'engine', 'create.js'), 'utf8'),
+    /already: !!t\.already && !t\.also \}/, "the claude arm reads a newly written second key as already again (review 5)");
   /* The routes answer through these helpers (the tests above call them directly, so pin the calls). */
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /sendJson\(res, out\.outcome === removal\.OUTCOME\.REFUSED \? 400 : 200, trustRestartAnswer\(out, trusted\)\);/, 'trust-and-restart no longer answers through trustRestartAnswer');
   assert.match(src, /because: savedThenWhy\('Your answer is saved\.', out\) \}\);/, 'decline-imports no longer answers through savedThenWhy');
 
   /* Controls: nothing was written, so the restart's sentence is true and stays. */
-  for (const t of [{ wrote: false, because: 'no job' }, { wrote: true, runner: 'claude', already: true }, undefined]) {
+  for (const t of [{ wrote: false, because: 'no job' }, { wrote: true, runner: 'claude', already: true }, { wrote: true, runner: 'codex', already: true }, undefined]) {
     assert.equal(answer(partial, t).because, partial.because, JSON.stringify(t));
     assert.equal(answer(refused, t).because, refused.because, JSON.stringify(t));
   }
