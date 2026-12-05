@@ -36,21 +36,51 @@ test('the default row reads the BARE entry and any other row its folder entry (#
   assert.deepStrictEqual(r.accounts.map((a) => [a.account, a.state, a.daysLeft]), [['account-b', 'soon', 2], ['default', 'ok', 10]]);
 });
 
-test('the default sign-in is read even when AI Models does not list it; zero accounts is cannot-tell, never ok', () => {
-  assert.deepStrictEqual(sd.rowsToRead([]).map((r) => [r.account, r.ccd]), [['default', undefined]]);
+test('the default sign-in is read even when AI Models does not list it; dropped only when unlisted AND unreadable', () => {
+  assert.deepStrictEqual(sd.rowsToRead([]).map((r) => [r.account, r.ccd, r.dropIfUnreadable]), [['default', undefined, true]]);
   assert.deepStrictEqual(sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }]).map((r) => r.account), ['default', 'x']);
+  // unlisted and unreadable: no default sign-in on this machine, so no row (review 2: not cannot-tell forever)
+  const kc = fakeKeychain({ '/h/.claude-x': cred(NOW + 30 * 24 * H) });
+  const none = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude-x', label: 'x' }]), now: NOW, readCred: kc.readCred });
+  assert.deepStrictEqual([none.accounts.map((a) => a.account), none.worst], [['x'], 'ok']);
+  // unlisted but readable (the 12-05 case: an ended default with no account record): read and told
+  const kc2 = fakeKeychain({ DEFAULT: cred(NOW - H) });
+  assert.strictEqual(sd.readSigninDates({ rows: sd.rowsToRead([]), now: NOW, readCred: kc2.readCred }).worst, 'ended');
+  // listed and unreadable: kept, cannot tell
+  const listed = sd.readSigninDates({ rows: sd.rowsToRead([{ dir: '/h/.claude', isDefault: true }]), now: NOW, readCred: () => null });
+  assert.deepStrictEqual([listed.accounts.map((a) => [a.account, a.state]), listed.worst], [[['default', 'unreadable']], 'unreadable']);
+  // nothing at all: cannot tell, never ok
   const r = sd.readSigninDates({ rows: [], now: NOW, readCred: () => null });
   assert.deepStrictEqual([r.worst, sd.exitCodeFor(r.worst)], ['unreadable', 2]);
 });
 
-test('a folder name not in Kosmos shape is never echoed: it prints as account-<n>', () => {
+test('review 2, the #3417 pin: a global CLAUDE_CONFIG_DIR makes the default read that folder entry, and its row is not read twice', () => {
+  const list = [{ dir: '/h/.claude', isDefault: true }, { dir: '/h/.claude-work1', label: 'work1' }, { dir: '/h/.claude-b', label: 'b' }];
+  const rows = sd.rowsToRead(list, { pinned: '/h/.claude-work1' });
+  assert.deepStrictEqual(rows.map((r) => [r.account, r.ccd]), [['default', '/h/.claude-work1'], ['b', '/h/.claude-b']]);
+  const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H), '/h/.claude-work1': cred(NOW + 24 * H), '/h/.claude-b': cred(NOW + 30 * 24 * H) });
+  const r = sd.readSigninDates({ rows, now: NOW, readCred: kc.readCred });
+  assert.deepStrictEqual(kc.asked, [le.serviceNameFor('/h/.claude-work1'), le.serviceNameFor('/h/.claude-b')]);
+  assert.strictEqual(r.accounts.find((a) => a.account === 'default').state, 'soon');   // the pinned date, not the bare one
+  // no pin ('' none, null tmux could not be asked): the bare entry, as create.claudeProbeDir reads it
+  for (const pinned of ['', null]) assert.strictEqual(sd.rowsToRead(list, { pinned })[0].ccd, undefined);
+});
+
+test('names: AI Models labels as they are; a folder name not in that shape prints as row.<n>, which no label can equal', () => {
   const rows = sd.rowsToRead([
     { dir: '/h/.claude', isDefault: true },
     { dir: '/h/.claude-jane.doe@corp.com', label: 'jane.doe@corp.com' },
     { dir: '/h/.claude-work1', label: 'work1' },
     { dir: '/h/.claude-x', label: 'default' },
+    { dir: '/h/.claude-row-2', label: 'row-2' },
   ]);
-  assert.deepStrictEqual(rows.map((r) => r.account), ['default', 'account-2', 'work1', 'account-4']);
+  assert.deepStrictEqual(rows.map((r) => r.account), ['default', 'row.2', 'work1', 'row.4', 'row-2']);
+});
+
+test('review 2: an end date out of range (1e300) is that row unreadable, never a throw that hides the rest', () => {
+  const kc = fakeKeychain({ '/a': cred(1e300), '/b': cred(NOW + 30 * 24 * H) });
+  const r = sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }, { account: 'b', ccd: '/b' }], now: NOW, readCred: kc.readCred });
+  assert.deepStrictEqual(r.accounts.map((a) => [a.account, a.state]), [['b', 'ok'], ['a', 'unreadable']]);
 });
 
 test('soon is under N x 24 hours: 47, 49 and 71 h soon, exactly 72 h ok, 73 h ok; exactly now is ended; N 0 turns soon off', () => {
@@ -123,20 +153,21 @@ test('arguments: --warn-days takes a whole number; anything unknown is refused w
 
 test('main: prints the report and returns the exit code; the accounts list and output are seams', () => {
   const said = [];
-  const code = sd.main(['--json', '--warn-days', '0'], { out: (t) => said.push(t), err: () => {}, list: () => [], readCred: () => null });
-  assert.strictEqual(code, 2);   // the default sign-in is still read; none here, so cannot tell
+  const code = sd.main(['--json', '--warn-days', '0'], { out: (t) => said.push(t), err: () => {}, list: () => [], pinned: () => '', readCred: () => null });
+  assert.strictEqual(code, 2);   // no default sign-in and nothing listed: no accounts, so cannot tell
   const r = JSON.parse(said[0]);
-  assert.deepStrictEqual([r.schema, r.warnDays, r.worst, r.accounts.length, r.accounts[0].account], [1, 0, 'unreadable', 1, 'default']);
+  assert.deepStrictEqual([r.schema, r.warnDays, r.worst, r.accounts.length], [1, 0, 'unreadable', 0]);
   const errs = [];
-  assert.strictEqual(sd.main(['--bad'], { out: () => {}, err: (t) => errs.push(t), list: () => [], readCred: () => null }), 64);
+  assert.strictEqual(sd.main(['--bad'], { out: () => {}, err: (t) => errs.push(t), list: () => [], pinned: () => '', readCred: () => null }), 64);
   assert.match(errs[0], /unknown argument: --bad/);
+  assert.match(errs[1], /^usage: signindates\.js /);
 });
 
 test('main with accounts: the schema-1 key set is pinned, and exit and text follow the worst state', () => {
   const said = [];
   const list = () => [{ dir: '/h/.claude', isDefault: true }, { dir: '/h/.claude-b', label: 'b' }];
-  const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(Date.now() + 24 * H) });
-  const code = sd.main(['--json'], { out: (t) => said.push(t), err: () => {}, list, readCred: kc.readCred });
+  const kc = fakeKeychain({ DEFAULT: cred(NOW + 30 * 24 * H), '/h/.claude-b': cred(NOW + 24 * H) });
+  const code = sd.main(['--json'], { out: (t) => said.push(t), err: () => {}, list, pinned: () => '', readCred: kc.readCred, now: NOW });
   const r = JSON.parse(said[0]);
   assert.deepStrictEqual(Object.keys(r), ['schema', 'readAt', 'warnDays', 'worst', 'accounts']);
   assert.strictEqual(r.accounts.length, 2);
@@ -147,25 +178,38 @@ test('main with accounts: the schema-1 key set is pinned, and exit and text foll
 
 test('a failure inside the read is exit 2 with one line, and no message text (it can hold a path)', () => {
   const errs = [];
-  const code = sd.main([], { out: () => {}, err: (t) => errs.push(t), readCred: () => null, list: () => { const e = new Error('/Users/someone/secret path'); e.code = 'EACCES'; throw e; } });
+  const code = sd.main([], { out: () => {}, err: (t) => errs.push(t), pinned: () => '', readCred: () => null, list: () => { const e = new Error('/Users/someone/secret path'); e.code = 'EACCES'; throw e; } });
   assert.strictEqual(code, 2);
   assert.deepStrictEqual(errs, ['signin-dates: could not read the accounts (EACCES)']);
 });
 
-test('privacy (Splinter 12-05): nothing in the product requires engine/signindates; only its tools/ wrapper and tests do', () => {
+/* Privacy (Splinter 12-05): the reader runs only when a person or our own job calls it, so nothing else may mention it.
+ * Review 2: every file of every type in the repository is read (the extensionless `kosmos` command, shell, HTML, the
+ * Windows and Linux builders' inputs), for either spelling, so a require, a spawn by path or a CLI verb all show.
+ * Only the reader, its tools/ wrapper, tests and the .claude/ plan notes may name it. Not covered: a name built at run
+ * time from pieces ('signin' + 'dates'); a reviewer reads for that. */
+const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/');
+function filesNaming(root, pattern) {
   const fs = require('fs');
-  const root = __dirname;
-  const skip = new Set(['node_modules', '.git', 'dist', 'build', 'Kosmos', 'ios', 'android']);
   const found = [];
-  const walk = (dir, rel) => {
+  (function walk(dir, rel) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.isDirectory()) { if (!skip.has(e.name) && !e.name.startsWith('.')) walk(path.join(dir, e.name), rel ? rel + '/' + e.name : e.name); continue; }
-      if (!/\.(c|m)?js$/.test(e.name) || /\.test\.(c|m)?js$/.test(e.name)) continue;
-      const file = rel ? rel + '/' + e.name : e.name;
-      if (file === 'engine/signindates.js') continue;
-      if (/signindates/.test(fs.readFileSync(path.join(dir, e.name), 'utf8'))) found.push(file);
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.name === 'node_modules' || e.name === '.git' || e.isSymbolicLink()) continue;   // .git: a worktree's is a file naming its branch
+      if (e.isDirectory()) { walk(path.join(dir, e.name), r); continue; }
+      if (!e.isFile() || fs.statSync(path.join(dir, e.name)).size > 5e6) continue;
+      const buf = fs.readFileSync(path.join(dir, e.name));
+      if (buf.subarray(0, 8000).includes(0)) continue;   // a binary file
+      if (pattern.test(buf.toString('utf8'))) found.push(r);
     }
-  };
-  walk(root, '');
-  assert.deepStrictEqual(found, ['tools/signin-dates.js']);
+  })(root, '');
+  return found;
+}
+
+test('privacy (Splinter 12-05): no file in the repository but the reader, its wrapper, tests and plan notes names it', () => {
+  const others = filesNaming(__dirname, /signin-?dates/i).filter((f) => !MAY_NAME_IT(f));
+  assert.deepStrictEqual(others, []);
+  // control: the same walk finds the files that do name it, so an empty list above is a search that ran
+  const all = filesNaming(path.join(__dirname, 'tools'), /signin-?dates/i);
+  assert.ok(all.includes('signin-dates.js'), JSON.stringify(all));
 });
