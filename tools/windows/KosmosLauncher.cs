@@ -3677,7 +3677,7 @@ class KosmosLauncher
         + "html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;text-align:center;"
         + "font:15px 'Segoe UI',sans-serif;color:#555;background:#fafafa;padding:0 2em}"
         + "@media (prefers-color-scheme:dark){body{color:#bbb;background:#1e1e1e}}"
-        + "</style></head><body>Kosmos is busy (starting, or just updated) and has not answered this window yet.<br>"
+        + "</style></head><body>Kosmos is busy and has not answered this window yet.<br>"
         + "It shows here by itself as soon as it answers.</body></html>";
     // #9979: how long the window says "still starting" before it says it could not sign you in. The measured stall was
     // 46 s; three minutes is several times that, and well short of leaving a person waiting on a board that is gone.
@@ -3689,6 +3689,17 @@ class KosmosLauncher
     internal static bool ShowsStillStarting(ReuseCheck why, long noAnswerForMs)
     {
         return why == ReuseCheck.NoAnswer && noAnswerForMs >= 0 && noAnswerForMs < StillStartingPatienceMs;
+    }
+
+    // #9979 review 1: once the busy page is up, what a later RecoverBoard look (one check, not the patient one) does to
+    // the words. A listener that answered without proving ends them at once. Nothing on the port, no answer, or a token
+    // that cannot be read are what a board restarting or busy looks like (the updater stops one board and starts the
+    // next), so they keep the busy words until the patience runs out; a proof signs in (RecoverBoard, below).
+    internal static bool StopsSayingBusy(ReuseCheck look, long busyForMs)
+    {
+        if (MayNavigateSignedIn(look)) return false;
+        if (look == ReuseCheck.NotProven) return true;
+        return busyForMs < 0 || busyForMs >= StillStartingPatienceMs;
     }
 
     const string BrowserUnknownMessage =
@@ -4633,7 +4644,8 @@ class BoardWindowForm : System.Windows.Forms.Form
     bool recheckRefused;
     bool recoveryInFlight;
     int autoRecoveries;
-    // #9979: since when the window's own checks have had no answer, while it shows StillStartingPage (null otherwise).
+    // #9979: since when the window has shown StillStartingPage (set by ShowNotConfirmed, cleared when it stops saying
+    // busy; read only while recheckRefused, which only ShowNotConfirmed sets).
     Stopwatch stillStartingFor;
 
     // Set when this PC could not host the window after all: RunBoardWindow then opens the browser.
@@ -5071,10 +5083,11 @@ class BoardWindowForm : System.Windows.Forms.Form
                 BeginInvoke(new Action(() =>
                 {
                     recoveryInFlight = false;
-                    // #9979: still not proving while the window says "still starting": change the words once it is
-                    // not (an answer that did not prove) or no longer (past the patience) only that.
+                    // #9979: while the window says Kosmos is busy, change the words only when a look says it is not
+                    // (StopsSayingBusy: an answer that did not prove, or no proof past the patience). A board letting
+                    // go of its port to restart, or a token held for a moment, is still busy.
                     if (visit == boardVisit && boardNotConfirmed && recheckRefused && !signingInAgain && stillStartingFor != null
-                        && !KosmosLauncher.MayNavigateSignedIn(check) && !KosmosLauncher.ShowsStillStarting(check, stillStartingFor.ElapsedMilliseconds))
+                        && KosmosLauncher.StopsSayingBusy(check, stillStartingFor.ElapsedMilliseconds))
                     { StopSayingStillStarting(); return; }
                     if (visit != boardVisit || !boardNotConfirmed || !recheckRefused || signingInAgain || !KosmosLauncher.MayNavigateSignedIn(check)) return;
                     autoRecoveries++;
