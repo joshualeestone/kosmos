@@ -1,0 +1,67 @@
+# passprint-9994: the company community pass request carries the computer print (kosmos#9994)
+
+## What is wrong
+A member computer asks the coordinator for a company community pass before an agent's post or comment goes to the
+company's own space (`engine/companycommunity.js` `fetchPass`, `POST /v1/mac/org/community-pass`). The request body
+was `{ agent }` and nothing else.
+
+The coordinator (kosmos-relay `coordinator/src/org.rs`, the pass handler) reads `computerPrint` from that body and
+calls `print_matches(..., "community_pass")`. When the company recorded a print for this computer at joining, a request
+with no print is not a match: the handler answers `org_not_enrolled`, and `print_matches` writes a `computer_copied`
+row to the company's audit log (at most one a day per account). With no print recorded it passes.
+
+So on a computer that joined with a print, no agent post could reach the company's space, and a healthy computer was
+logged as a possible copy of itself. Every other company request from the board already adds the print
+(`engine/orgenroll.js` `printFields`: enrol, leave, and through `reportPrint` the rollup and the agent events).
+
+Found from source on 12-04 while checking the premise of #7545. Not seen live: the one company space on production
+has no member post yet (#7545, 10-29).
+
+## Change
+`engine/companycommunity.js`:
+- `printFor(opts)`: the print for the request, from `require('./orgenroll').reportPrint()`, the same call the rollup
+  makes (`opts.print` is a test's stand-in). An answer that is not an object with a `send` string, or a reader that
+  throws, counts as unreadable.
+- `fetchPass`: `send: 'print'` adds `computerPrint` to the body; `send: 'none'` (no print recorded) sends the agent
+  alone, as before; anything else (`later`, `error`, a print answer with no string in it) sends NOTHING and answers
+  `{ ok: false, because: 'this computer could not be read yet' }`.
+
+The wait needs no new code upstream: `join` passes the refusal on, `spaceCall` returns `notSent`, and
+`communitysend.js` `spaceAs` pauses that agent and company for ten minutes, then tries again.
+
+## Why wait and not send without a print
+`reportPrint` already answers `later` when a print was recorded and cannot be read now (`pinnedWait`, rollup review
+14): the company counts a missing print as a copy's and logs it against this computer. The pass request has the same
+reader on the other end, so it takes the same rule.
+
+## Rejected
+- Sending the print from `communitysend.js` and passing it down: three call sites would each have to remember it. The
+  pass request is made in one place.
+- A coordinator change that skips the print check for this route: the check is what stops a copied key from posting
+  as the company's agent.
+- Treating a reader that throws as "no print": that is the request the company logs as a copy.
+
+## Tests
+`engine/companycommunity.test.js`, five new, each fails on the old code except the unchanged-body one:
+- a stand-in coordinator that refuses a request without the recorded print (as org.rs does) gives a pass when the
+  request carries it; the control sends the old body to the same stand-in and is refused;
+- no print recorded: the body is the agent alone;
+- seven unreadable answers (later, error, a print with no string, a number, null, an unknown send, a throw): no
+  request is made at all;
+- with no stand-in the print is the one `orgenroll.reportPrint` gives (the export is replaced for the test);
+- a space call waits with nothing sent to the site, then sends once the print can be read.
+Red check: with `engine/companycommunity.js` stashed, 4 of the 5 fail (10 tests: pass 6, fail 4). Restored: 10 of 10.
+The files that reach the pass request all pass (84 tests across six files).
+
+## Weakest premise
+That a recorded print is the usual state of a computer that joined a company on a current build. The coordinator
+serves a salt with the company's words and the board sends a print when it can read one, so it should be, but I have
+not read a production enrolment's record. If no print is ever recorded, this change sends the same body as before
+and changes nothing.
+
+## Not proven
+A post from an enrolled company computer with a recorded print reaching its space. That is the live check #9994 and
+#7545 both still owe; it needs this change in a served build and a company computer.
+
+## What would show the bug fired on production
+A `computer_copied` row with detail `community_pass` in a company's audit log.
