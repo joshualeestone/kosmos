@@ -1529,6 +1529,14 @@ final class BoardClient: ObservableObject {
     // preview route answers with the whole image), fetched once per run, nothing kept on disk.
     @Published private(set) var thumbnails: [String: Data] = [:]
     private var thumbnailAsked: Set<String> = []
+    // kosmos#10095: how many times each picture's download failed in a way that asks again; past thumbnailTries it is not
+    // asked again this run, so a picture that keeps timing out is not downloaded again on every scroll.
+    private var thumbnailFailed: [String: Int] = [:]
+    static let thumbnailTries = 3
+    private func thumbnailAskAgain(_ id: String) {
+        thumbnailFailed[id, default: 0] += 1
+        if thumbnailFailed[id, default: 0] < Self.thumbnailTries { thumbnailAsked.remove(id) }
+    }
 
     func loadThumbnail(_ a: Board.Attachment) async {
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
@@ -1541,13 +1549,18 @@ final class BoardClient: ObservableObject {
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
-        guard let (data, response) = answer else { thumbnailAsked.remove(a.id); return }
+        guard let (data, response) = answer else { thumbnailAskAgain(a.id); return }
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
-        if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }
+        if ok, isImage {
+            // kosmos#10095: shrunk off the main actor, as a link preview's picture is (the file can be up to 12 MB).
+            let small = await Task.detached(priority: .utility) { Self.smallPicture(data) }.value
+            guard epoch == chatEpoch else { return }
+            if let small { thumbnails[a.id] = small }
+        }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again on the next draw.
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
-        else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAsked.remove(a.id) }
+        else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAskAgain(a.id) }
     }
 
     // kosmos#7864: a link preview's picture, by its path on the Mac (/api/unfurl/image, the Mac fetches the site, never
@@ -1625,7 +1638,7 @@ final class BoardClient: ObservableObject {
     }
 
     // A picture drawn at most 192 px on its longer side (a 64 pt square at @3x), as PNG; nil for bytes that are not a picture.
-    static func smallPicture(_ data: Data) -> Data? {
+    nonisolated static func smallPicture(_ data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 192,
@@ -1748,6 +1761,7 @@ final class BoardClient: ObservableObject {
         answered = [:]
         thumbnails = [:]
         thumbnailAsked = []
+        thumbnailFailed = [:]
         previewImages = [:]
         previewImageAsked = []
         previewImageOrder = []

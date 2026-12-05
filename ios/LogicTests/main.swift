@@ -4356,6 +4356,14 @@ section("native board loop: connecting")
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(flaky)
         check(c.thumbnails[flaky.id] != nil, "a picture that failed with a 5xx is asked again")
+        // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again this run.
+        let stubborn = Board.Attachment(id: "9999999999999999999999ee", name: "s.pdf", type: "application/pdf", size: 1, kind: "pdf",
+                                        url: "/api/attachment/9999999999999999999999ee", preview: "/api/attachment/9999999999999999999999ee/preview")
+        w.attachmentAnswer = (503, "application/json", Data("{}".utf8))
+        let beforeStubborn = w.attachmentAsks.count
+        for _ in 0..<(BoardClient.thumbnailTries + 2) { await c.loadThumbnail(stubborn) }
+        check(w.attachmentAsks.count - beforeStubborn == BoardClient.thumbnailTries && BoardClient.thumbnailTries >= 2,
+              "a picture that keeps failing is downloaded thumbnailTries times, then not again")
         let gone = Board.Attachment(id: "9999999999999999999999bb", name: "g.pdf", type: "application/pdf", size: 1, kind: "pdf",
                                     url: "/api/attachment/9999999999999999999999bb", preview: "/api/attachment/9999999999999999999999bb/preview")
         w.attachmentAnswer = (404, "application/json", Data("{}".utf8))
