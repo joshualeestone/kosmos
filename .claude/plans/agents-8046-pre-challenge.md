@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: agents-8046
-diff_hash: a5592fccf88fabe7244a3167796e8ec0f14cefafc8cc94ca5936deefd6b203c4
+diff_hash: a98cba4859b2788d3f9094f93e5f60be541cc13400c55bb58bc7aa6982bf4053
 validation: passed (Android unit suite at 722a6ca87a after the android-shell-8046 merge: 312 tests, 0 failures; see the post-merge section)
 subdir_audit: passed
-timestamp: 2026-12-05T18:03:39Z
+timestamp: 2026-12-05T22:00:00Z
 iterations: 9
 converged: false
 ---
@@ -32,6 +32,10 @@ The branch merged android-shell-8046 (#9814 squash, native push) at 48c7b43227 a
 - Pre-existing in both parents, out of this branch's scope: nothing asks for POST_NOTIFICATIONS on Android 13+, FirebasePush.stop is never called, the web sign-in path never starts push.
 
 Validation: `./gradlew --no-daemon testDebugUnitTest` through the heavy queue with JAVA_HOME (openjdk 21) and ANDROID_HOME set, at 722a6ca87a: EXIT=0, 312 tests, 0 failures, 0 errors, read from the result XML written at 12:03 CST. The round cap rule above still applies, so convergence is not claimed; no BLOCKER is open.
+
+### Merge of #10090 (attach), 2026-12-05 15:58 CST
+
+android-shell-8046 gained #10090 (attach). The merge conflicted in MainActivity only; the resolution keeps the agents layout and adds attach's single `webChromeClient = chromeClient` assignment, the same line #10090's own review covered. Checked by hand that attach's MainActivity changes are exactly the import, the remembered client and that line. Independent review of #10042 by Raiden at 8a4193c625: no BLOCKER or WARNING. Validation after the merge: 332 unit tests, 0 failures, assembleDebug green.
 
 ### Per-Iteration Breakdown
 
