@@ -88,6 +88,8 @@ function personReviewMissed(t, now = Date.now()) {
   return !(Number.isFinite(named) && missed.lastAt < named);
 }
 
+const LONG_DOWN_MS = 60 * 60 * 1000;   // kosmos#10146 review 2: the shortest down time that puts a missed run on the person
+
 /* kosmos#10146: a repeating task with NO reviewer named (neither an agent nor the person) whose run was missed while
    Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
    have covered that run, and the agent may never notice, so it waits on the person, in Needs Your Decision, until it
@@ -98,8 +100,12 @@ function personReviewMissed(t, now = Date.now()) {
 function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
+  /* Review 2: only a down time of an hour or more. boardup keeps any gap over three minutes, so a short nap would put
+     an hourly task (or two daily runs close together) on the person for a run its owner's nudge restarts within minutes;
+     a night asleep or a computer off for the afternoon still counts. */
+  const long = (Array.isArray(downs) ? downs : []).filter((d) => d && d.to - d.from >= LONG_DOWN_MS);
   // Review 1 (cost): the down times first, which answers at once on a board that has not been off; then the count.
-  if (taskrepeat.missedWhileDown(t, now, downs).count < 1) return false;
+  if (long.length === 0 || taskrepeat.missedWhileDown(t, now, long).count < 1) return false;
   return !!taskrepeat.missedRuns(t, now);
 }
 
