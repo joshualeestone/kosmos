@@ -84,11 +84,58 @@ final class RoomListUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-post-from-higher-up"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    private static func open(_ test: XCTestCase) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
+    // kosmos#9644 slice 2: the room a page at a time (KOSMOS_SAMPLE_ROOM_PAGED: posts 101 to 150 first, then 51 to 100, then 1
+    // to 50). Swiped up to the top of the first page: the earlier page lands above the reader, who stays where they were (the
+    // post they were reading is still on screen once it has landed, and 2 s later), and swiping on reaches the room's first post.
+    func testRoomOnTheNewListReadsEarlierPagesInPlace() throws {
+        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
+        let (app, list, box) = try Self.open(self, paged: true)
+        XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
+        // Before any swipe only the newest page is there: the check below is about a page that arrives, not one held all along.
+        XCTAssertFalse(Self.post(list, 100).exists, "post 100 is in the room before any earlier page was asked for")
+        let firstOfPage = Self.post(list, 101)
+        var swipes = 0
+        while !Self.read(firstOfPage, list, box).0 && swipes < 12 { list.swipeDown(velocity: .fast); swipes += 1 }
+        XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) swipes did not reach the first page's oldest post")
+        let earlier = Self.post(list, 100)
+        XCTAssertTrue(earlier.waitForExistence(timeout: 10), "the earlier page (posts 51 to 100) never arrived")
+        let kept = Self.onScreenWithin(3, firstOfPage, list, box)
+        XCTAssertTrue(kept.0, "once the earlier page landed, the post being read left the screen: \(kept.1)")
+        Thread.sleep(forTimeInterval: 2)
+        let still = Self.onScreenWithin(2, firstOfPage, list, box)
+        XCTAssertTrue(still.0, "2 s after the earlier page landed, the post being read is not on screen: \(still.1)")
+        let first = Self.post(list, 1)
+        swipes = 0
+        while !first.exists && swipes < 30 { list.swipeDown(velocity: .fast); swipes += 1; Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "\(swipes) more swipes did not reach the room's first post")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-earlier-pages"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    // kosmos#9644 slice 2: in the paged room the newest post answers post 101, the first page's oldest. Its "the message this
+    // answers" jump takes the reader there: post 101 on screen, and still 2 s later (no late move back to the newest).
+    func testRoomOnTheNewListJumpsToTheMessageAReplyAnswers() throws {
+        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
+        let (app, list, box) = try Self.open(self, paged: true)
+        XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
+        let target = Self.post(list, 101)
+        XCTAssertFalse(Self.read(target, list, box).0, "post 101 is already on screen, so a jump to it would prove nothing")
+        let jump = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'the message this answers. Go to it'")).firstMatch
+        XCTAssertTrue(jump.waitForExistence(timeout: 10), "the newest post shows no jump to the message it answers")
+        jump.tap()
+        let there = Self.onScreenWithin(5, target, list, box)
+        XCTAssertTrue(there.0, "the jump did not bring post 101 on screen: \(there.1)")
+        Thread.sleep(forTimeInterval: 2)
+        let stays = Self.onScreenWithin(2, target, list, box)
+        XCTAssertTrue(stays.0, "2 s after the jump, post 101 is not on screen: \(stays.1)")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-reply-jump"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    private static func open(_ test: XCTestCase, paged: Bool = false) throws -> (XCUIApplication, XCUIElement, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                  "KOSMOS_SAMPLE_ROOM_LONG": "150", "KOSMOS_SAMPLE_ROOMLIST": "1",
                                  "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
+        if paged { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_PAGED"] = "1" }
         UIKitListArm.set(app)
         app.launch()
         let list = app.collectionViews["room-list-uikit"]

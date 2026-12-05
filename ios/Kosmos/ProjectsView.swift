@@ -230,12 +230,28 @@ final class RoomStore: ObservableObject {
                 room = room.replacingOccurrences(of: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"#,
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
-            rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
+            let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
             }
-            older[project] = (0, nil)
+            // kosmos#9644 slice 2: KOSMOS_SAMPLE_ROOM_PAGED=1 serves a long room as the computer does, its newest pageSize
+            // posts and a cursor before them (loadOlder answers from samplePage), so earlier pages run in a check. A re-read
+            // keeps the pages already read and their cursor, as a real re-read that overlaps them does (mergeRoom).
+            if Self.samplePaged, full.count > Self.pageSize {
+                let start = full.count - Self.pageSize
+                let page = Array(full[start...])
+                if let shown = rows[project], !shown.isEmpty, let kept = older[project] {
+                    rows[project] = Board.mergeRoom(shown, with: page)
+                    older[project] = kept
+                } else {
+                    rows[project] = page
+                    older[project] = (start, "sample-\(start)")
+                }
+            } else {
+                rows[project] = full
+                older[project] = (0, nil)
+            }
             // kosmos#7365 slice 3c: KOSMOS_SAMPLE_ARCHIVE=1 gives the sample room an archive, for its screenshots.
             archivedCount[project] = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ARCHIVE"] == "1" ? 1240 : 0
             return true
@@ -362,6 +378,19 @@ final class RoomStore: ObservableObject {
         loadingOlder.insert(project)
         olderFailed.remove(project)
         defer { loadingOlder.remove(project) }
+        #if DEBUG
+        // kosmos#9644 slice 2: the paged sample room's earlier pages (KOSMOS_SAMPLE_ROOM_PAGED, loadRoom), after a moment, as
+        // a read through the computer takes one. The cursor is where the rows shown begin in the whole sample room.
+        if Self.sample, let end = Self.sampleCursorEnd(cursor) {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard older[project]?.cursor == cursor, !Task.isCancelled else { return }
+            let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? Self.sampleRoom).utf8), names: names)?.rows ?? [], hiddenIn(project))
+            let start = max(0, min(end, full.count) - Self.pageSize)
+            rows[project] = Board.mergeRoom(rows[project] ?? [], with: Array(full[start..<min(end, full.count)]))
+            older[project] = (start, start > 0 ? "sample-\(start)" : nil)
+            return
+        }
+        #endif
         let epoch = client.chatEpoch
         let answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: cursor) }
         guard same(epoch), older[project]?.cursor == cursor else { return }   // a re-read replaced the room meanwhile
@@ -714,6 +743,13 @@ final class RoomStore: ObservableObject {
     // kosmos#7645: KOSMOS_SAMPLE_ROOM_LONG=1 is a room of 220 posts ("Post 1 of 220." to "Post 220 of 220."), as the DM's
     // KOSMOS_SAMPLE_LONG, to check whether the keyboard moves a room read higher up; =<n> makes it n posts (#7654: 50 is a
     // real room's first page, RoomStore.pageSize). Its own name, so the DM's long-chat runs never change the room.
+    // kosmos#9644 slice 2: KOSMOS_SAMPLE_ROOM_PAGED=1, with KOSMOS_SAMPLE_ROOM_LONG, serves that room a page at a time.
+    static var samplePaged: Bool { ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_PAGED"] == "1" }
+    // The index in the whole sample room where a "sample-<n>" cursor's rows begin; nil for any other cursor.
+    static func sampleCursorEnd(_ cursor: String) -> Int? {
+        guard cursor.hasPrefix("sample-"), let n = Int(cursor.dropFirst("sample-".count)), n > 0 else { return nil }
+        return n
+    }
     static var sampleLongRoom: String? {
         guard let v = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_LONG"], let asked = Int(v), asked > 0 else { return nil }
         let n = asked == 1 ? 220 : asked
@@ -730,6 +766,9 @@ final class RoomStore: ObservableObject {
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_TALL"] == "1", i == n - 12 || i == n - 4 {
                 row["text"] = "Post \(i + 1) of \(n), a tall one." + String(repeating: "\nA line of a long post, so this post is far taller than a screen row.", count: 30)
             }
+            // kosmos#9644 slice 2: in the paged room the newest post answers the oldest post of the first page, the farthest
+            // reply jump that page holds.
+            if samplePaged, i == n - 1, n > pageSize { row["replyTo"] = "p\(n - pageSize + 1)" }
             row["mentioned"] = [String]()
             rows.append(row)
         }
