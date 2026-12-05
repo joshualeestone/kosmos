@@ -23,10 +23,14 @@ The agent doing the second write is told nothing. This tells it, at the write.
 - **Same call, no new request.** The hook already waits (3 s cap) on keep-copy before every edit. The notice is worked
   out in the route BEFORE the answer and BEFORE noteWrite (which runs after the answer, in setImmediate), so it reads
   the previous writer, not this one.
-- **engine/filewriters.js `recentOther(file, who)`**: resolves once, finds the deepest project, reads its record entry.
+- **engine/filewriters.js `recentOther(file, who)`**: resolves the path once within its own call (noteWrite, after the
+  answer, resolves it again for its own record), finds the deepest project, reads its record entry.
   Names the other agent only when it is a session name (SESSION_NAME_RE, as ownerNotice), differs from `who`, was
   recorded at most RECENT_OTHER_MS (10 min) ago, and `writerOf` agrees with the file's mtime (the record is made before
   an edit; one the person refused never landed and must not be reported as a write).
+- **Members only.** The keep route takes any agent's token, so the notice is given only to an agent on the project
+  (onProject), or any agent could ask who writes another project's files. (Any keep call still moves the record to its
+  caller, as on main.)
 - **Session names, not display names**, as the owner notices do: it is what `kosmos msg` takes, and it is never free
   text a person or agent typed.
 - **The writer is resolved once** and shared with noteWrite (memoised), so the lookup is not paid twice.

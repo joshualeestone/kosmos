@@ -13,6 +13,7 @@ process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fw = require('./filewriters');
+const projectsStore = require('./projects');
 
 const real = fs.realpathSync(SB);
 const MIN = 60000;
@@ -24,6 +25,9 @@ function room() {
   const folder = path.join(real, 'projects', id);
   fs.mkdirSync(folder, { recursive: true });
   const projects = [{ id, folder }];
+  // Its members, as projects.readAll gives them: only a member is told (onProject). `outsider` is on no project.
+  projectsStore.writeAll([...projectsStore.readAll(), { id, name: id, folder, agents: ['kitty', 'mona'], createdAt: '2026-01-01T00:00:00.000Z' }]);
+  fw.resetForTests();
   const file = (name) => path.join(folder, name);
   return {
     file,
@@ -124,4 +128,11 @@ test('kosmos#9950: the minutes read naturally', () => {
   assert.match(fw.recentOtherText({ ...base, ago: 20000 }), / less than a minute ago,/);
   assert.match(fw.recentOtherText({ ...base, ago: 90000 }), / 1 minute ago,/);
   assert.match(fw.recentOtherText({ ...base, ago: 9 * MIN + 59000 }), / 9 minutes ago,/);
+});
+
+test('kosmos#9950: an agent that is not on the project is told nothing about who writes its files', () => {
+  const r = room();
+  r.wrote('report.md', 'kitty', T);
+  assert.equal(r.ask('report.md', 'outsider', T + MIN), null);
+  assert.ok(r.ask('report.md', 'mona', T + MIN), 'CONTROL: a member at the same moment is told');
 });

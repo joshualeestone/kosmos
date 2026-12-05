@@ -170,8 +170,9 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
 const RECENT_OTHER_MS = 10 * 60 * 1000;
 /* kosmos#9950: the OTHER agent that wrote `file` within RECENT_OTHER_MS, for the agent about to write it now, or null.
    Asked by the keep route BEFORE noteWrite records this write, so the record still holds the previous writer. `who` may
-   be a function (as noteWrite), called only once there is a recent entry to compare it with. Named only when the
-   recorded agent is a session name, is not `who`, and the file's modification time agrees with that record (writerOf:
+   be a function (as noteWrite), called only once there is a recent entry to compare it with. Named only to a member
+   of the project (onProject), and only when the recorded agent is a session name, is not `who`, and the file's
+   modification time agrees with that record (writerOf:
    the record is made before an edit, and an edit the person refused never landed). Never throws. */
 function recentOther(file, who, { now = Date.now(), projects } = {}) {
   try {
@@ -185,6 +186,9 @@ function recentOther(file, who, { now = Date.now(), projects } = {}) {
     if (!(since >= 0 && since <= RECENT_OTHER_MS)) return null;
     if (typeof who === 'function') who = who();
     if (typeof who !== 'string' || !who || who === entry.agent) return null;
+    /* Only a member of the project hears who wrote its files: the route takes any agent's token, so without this any
+       agent could ask about any project's folder. */
+    if (!onProject(at.projectId, who, now)) return null;
     const st = fs.lstatSync(abs);
     if (!st.isFile() || !writerOf(entry, new Date(st.mtimeMs).toISOString())) return null;
     return { projectId: at.projectId, name: at.name, agent: entry.agent, at: entry.at, ago: since };
@@ -197,8 +201,8 @@ function recentOtherText({ name, agent, ago }) {
   const when = mins < 1 ? 'less than a minute ago' : mins === 1 ? '1 minute ago' : mins + ' minutes ago';
   return 'Kosmos: another agent, ' + agent + ', wrote ' + quotedName(name) + ' in this project ' + when + ', and you are '
     + 'writing it now. If you are both doing the same piece of work, one of you is replacing the other\'s. Read the file '
-    + 'and check with ' + agent + ' (kosmos msg ' + agent + ') before you go on. A notice, not a lock: your write was not '
-    + 'stopped.';
+    + 'and check with ' + agent + ' (kosmos msg ' + agent + ') before you go on. A notice, not a lock: Kosmos did not '
+    + 'stop your write.';
 }
 /* kosmos#9950: the report hook's PreToolUse answer for it, as one line of JSON, or '' when there is nothing to say. */
 function recentOtherHook(found) {

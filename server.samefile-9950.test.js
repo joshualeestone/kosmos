@@ -116,6 +116,35 @@ test('kosmos#9950: a call with no agent token (the session and folder lookup) is
   assert.equal(await keepNoToken('sess-nobody'), '');
 });
 
+test('kosmos#9950: an agent not on the project gets an empty answer, and an as=hook call still keeps the undo copy', async () => {
+  const cyd = mk('cyd');   // has a token, is on no project
+  require('./engine/undo').resetForTests();
+  const folder = project();
+  const file = path.join(folder, 'brief.md');
+  await writeAs(amy, file, 'amy');
+  // CONTROL first: any keep call moves the record to its caller (as on main), so the member asks before the outsider.
+  assert.match((await keep(bob, { path: file, cwd: folder, session: 's' })).text, /another agent, amy/, 'CONTROL: a member is told');
+  await new Promise((done) => setImmediate(done));
+  assert.equal((await keep(cyd, { path: file, cwd: folder, session: 's' })).text, '', 'a non-member learned who wrote the file');
+  // The copy is still kept for an as=hook call while the person's undo switch is on (undo.keep runs before the branch).
+  const put = await fetch(base + '/api/undo-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }) });
+  assert.equal(put.status, 200);
+  const index = () => { try { return fs.readFileSync(path.join(store.ROOT, 'undo', 'index.jsonl'), 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+  // A copy is kept only for a session Kosmos ties to an agent: a transcript under amy's own folder, as the no-token test lays down.
+  const flat = fs.realpathSync(path.join(process.env.AGENT_WORKFORCE_WORKERS, 'amy')).replace(/[^A-Za-z0-9]/g, '-');
+  fs.mkdirSync(path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', flat), { recursive: true });
+  fs.writeFileSync(path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', flat, 'sess-amy-9950.jsonl'), '{}\n');
+  require('./engine/undo').resetForTests();
+  const before = index();
+  const plain = JSON.parse((await keep(amy, { path: file, cwd: folder, session: 'sess-amy-9950' }, '')).text);
+  assert.equal(plain.kept, true, 'CONTROL: the plain call kept no copy for this session: ' + JSON.stringify(plain));
+  assert.equal(index(), before + 1);
+  fs.writeFileSync(file, 'amy again');   // a different content, so the next copy is not the same one again
+  await keep(amy, { path: file, cwd: folder, session: 'sess-amy-9950' });
+  assert.equal(index(), before + 2, 'an as=hook call kept no copy');
+  await fetch(base + '/api/undo-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: false }) });
+});
+
 test('kosmos#9950: without as=hook (the bridges, an older hook) the answer is the JSON it always was', async () => {
   const folder = project();
   const file = path.join(folder, 'plan.md');
