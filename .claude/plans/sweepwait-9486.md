@@ -16,9 +16,10 @@ All three are once-a-minute sweeps. This branch moves exactly these three.
 2. Connection-lost heal (engine/connlost-heal.js): the tick accepts a promise roster and stays busy while it waits. A
    reading that is not a list, a rejected one, and a throwing clock each skip that tick without leaving it busy. The
    plain-array path is unchanged. The board passes sweepRosterWait().
-   The send reads safeRoster() when it types (the slice-3 rule: sends read fresh). Only a sending tick pays that, at
-   most MAX_NUDGES per outage, and it is fresher than before, when the send used the roster read before the network
-   probe.
+   Before a retry is sent, sweepOnce reads the cards again through an optional fresh(), at most once a sweep and only
+   when it would send. It sends only to an agent whose fresh card shows the same lost connection (same error line),
+   and addresses the line from those fresh cards. A failed fresh read sends nothing and counts no try. The tick asks
+   its gate and brake again after the wait.
 3. Class-1 (engine/class1-autohandle.js): the board awaits sweepRosterWait(). sweepOnce takes an optional fresh() and
    plans an agent again from its fresh card before writing trust or restarting. It is handled only if that plan is
    still trust-and-restart. A failed fresh read holds it and counts no attempt. fresh() is read at most once a sweep,
@@ -30,6 +31,15 @@ Runner restart, connlost and class-1 each have engine tests for the new path. Th
 on both sides. Each guard was removed once in a copy (never the worktree) and its test went red. The server wiring is
 pinned by source in server.sweeproster-unheld-9486.test.js, and each pin was checked to fail on its revert. The #4588
 connlost send pin now reads the fresh-at-send shape, like its agy-quota sibling.
+
+## Review 1
+- Taken (W1-W3, one fix): connlost's first version read the cards per send (12 lost agents meant 12 blocking reads
+  in one tick), never re-checked the gate after the wait, and decided from the shared reading with no check of the
+  agent's current card. It now has the fresh() seam above, like class-1, and checks the gate again after the wait.
+  deliver is back to its original (session, text, r) form, so the #4588 pin reads as it did on main.
+- Taken (N4): runner restart asks allowed() again last, after the fresh read and the reread, before a try is spent.
+- Left (N5): after a restart in the first pass, the second pass may keep one tick of pre-restart idle memory from the
+  shared reading. It cannot restart on that tick (max 0), and the fresh check stands before any later restart.
 
 ## Not in this branch, and why
 - The other minute sweeps on safeRoster() (unanswered sweep, room-hold flushes and digests, the limit queue,
