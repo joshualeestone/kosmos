@@ -299,7 +299,8 @@ test('a ps read for a heavy job is given a short timeout, not the 5 s default', 
   rs.processStart = (pid, opts) => { asked.push(opts && opts.timeoutMs); return 'A'; };
   try { hj.defaultStartOf(94001, Date.now() + 3 * 60 * 60 * 1000, 'fresh'); } finally { Object.assign(rs, was); }
   assert.deepEqual(asked, [750]);
-  if (process.platform === 'win32') return;
+  // kosmos#10142: nor on Linux, where the start time is read from /proc and no ps runs, so there is nothing to cut off.
+  if (process.platform === 'win32' || process.platform === 'linux') return;
   // A fast ps can, rarely, answer inside 1 ms; with the option ignored (5 s) it answers every time. So one cut-off read
   // in five tells them apart without depending on one read's timing.
   let cut = 0;

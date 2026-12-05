@@ -161,7 +161,9 @@ test('kosmos#9942: the command exits 1 when it finds something shared and 2 when
     // A stub with no socket folder of its own: reading the file cannot say whether it runs the real tmux.
     const noSock = { ...sandboxEnv(dir) }; delete noSock.TMUX_TMPDIR;
     const unsure = run(noSock);
-    assert.equal(unsure.status, MAC ? 1 : 2, unsure.stdout + unsure.stderr);   // a Mac also flags the shared sign-in
+    // A Mac also flags the shared sign-in. kosmos#10142: elsewhere it is what the first run found for this account
+    // (1 on an account with something of the person's, as a hosted runner's has; 2 on one with nothing).
+    assert.equal(unsure.status, MAC ? 1 : ok.status, unsure.stdout + unsure.stderr);
     assert.match(unsure.stdout, /CANNOT TELL/);
     assert.doesNotMatch(unsure.stdout, /Isolated/i);
   }
