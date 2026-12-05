@@ -4306,8 +4306,8 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 @media (max-width: 480px) { .setrow:has(> a.btn-quiet:not([hidden])) { flex-wrap: wrap; } }
 .btn-quiet:hover { background: rgba(198,154,50,.14); }
 .btn-quiet:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
-.btn-quiet[disabled], .btn-quiet[aria-disabled="true"] { opacity: .55; cursor: default; }
-.btn-quiet[disabled]:hover, .btn-quiet[aria-disabled="true"]:hover { background: transparent; }
+.btn-quiet[disabled], .btn-quiet[aria-disabled="true"]:not(.dl-busy) { opacity: .55; cursor: default; }
+.btn-quiet[disabled]:hover, .btn-quiet[aria-disabled="true"]:hover { background: transparent; }   /* the app's Saving and Saved stay full strength (.dl-busy) */
 /* .llmrow / .settings-connected retired with #864's standalone
    "Claude subscription" box -- both were exclusive to accountRow(),
    which no longer exists. */

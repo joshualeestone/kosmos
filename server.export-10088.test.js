@@ -94,8 +94,15 @@ test('#10088: an agent token, a request with no browser headers, or another webs
     assert.notEqual(agent.status, 200, `${p} answered an agent token`);
     assert.ok(!agent.body.includes(Buffer.from('three beds')), `${p} gave an agent the work`);
     const bare = await get(p);
-    assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers`);
-    assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
+    if (p === '/api/export/summary') {
+      assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers`);
+      assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
+    } else {
+      /* Button review 4: the Mac app's own download at this computer carries no Sec-Fetch-* (#7952), so the download takes
+         a signed-in request with no agent token and no Sec-Fetch-Site. isViaScreen was only ever advisory (a local
+         process can send the header); the agent token and the sign-in are what hold. */
+      assert.equal(bare.status, 200, `${p} refused the Mac app's own download (no Sec-Fetch-*)`);
+    }
     const cross = await get(p, { 'sec-fetch-site': 'cross-site' });
     assert.notEqual(cross.status, 200, `${p} answered another website`);
     assert.ok(!cross.body.includes(Buffer.from('three beds')), `${p} gave another website the work`);
@@ -222,7 +229,7 @@ test('#10088 button review 1: the page\'s marked reads (Safari before 16.4 sends
   const marked = { 'x-kosmos-page': 'export' };
   assert.equal((await get('/api/export/summary', marked)).status, 200, 'the summary');
   assert.equal((await get('/api/export/download?check=1', marked)).status, 204, 'the look');
-  assert.notEqual((await get('/api/export/download', marked)).status, 200, 'the download itself is not opened by the mark');
+  assert.notEqual((await get('/api/export/download', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark, on the download');
   assert.notEqual((await get('/api/export/summary', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark');
   assert.notEqual((await get('/api/export/download?check=1', {})).status, 204, 'CONTROL: unmarked, with no browser headers, the look is refused');
   assert.notEqual((await get('/api/export/summary', {})).status, 200, 'CONTROL: unmarked, with no browser headers, the summary is refused');
@@ -263,8 +270,10 @@ test('#10088 button review 3: the look says busy only for a download that is not
     assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
     assert.match(busy.body.toString(), /already under way/);
     assert.equal((await get('/api/export/download?check=1', so)).status, 429, 'a look with no ticket while a download runs');
+    assert.equal((await get('/api/export/download?t=late', so)).status, 429, 'a second click\u2019s download while this one runs');
     release();
     await done;
     assert.equal((await get('/api/export/download?check=1&t=theirs', so)).status, 204, 'CONTROL: once it ends, not busy');
+    assert.equal((await get('/api/export/download?check=1&t=late', so)).status, 429, 'the refused click\u2019s late look, after the other download ended, said nothing');
   } finally { release(); snap.yielder = real; }
 });

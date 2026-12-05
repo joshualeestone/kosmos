@@ -233,8 +233,14 @@ test('kosmos#10088: "Download my Kosmos" opens once with a key, as the other dow
   _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'max', dir: path.join(SANDBOX, 'workers', 'max') }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
   try {
     assert.notEqual((await get('/api/export/download')).code, 200, 'CONTROL: with no key and no browser headers it is refused');
-    // Signed in (the board token) but with no browser headers and no key: the route's own isViaScreen is what refuses.
-    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK })).code, 200, 'CONTROL: the board token alone opens the download');
+    /* Button review 4: the Mac app's own download at this computer (WebKit's .download, #7952) carries the person's sign-in
+       and no Sec-Fetch-* and no key: it is the person's click, and it opens. An agent's token never does, and a
+       cross-site navigation is refused. */
+    const app = await get('/api/export/download?t=abc&kdl=kAPP', 'GET', { 'x-kosmos-board-token': TOK, referer: base + '/' });
+    assert.equal(app.code, 200, 'the Mac app\'s own download at this computer: ' + app.body.slice(0, 160));
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'x-kosmos-agent-token': 'any' })).code, 200, 'an agent with the board token');
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })).code, 200, 'another website\'s navigation');
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'navigate' })).code, 200, 'a sibling site\'s navigation');
     const m = await mint('/api/export/download');
     assert.equal(m.code, 200);
     const one = await get(withKey('/api/export/download', m.key));
