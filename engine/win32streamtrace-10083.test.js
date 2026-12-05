@@ -1,0 +1,117 @@
+'use strict';
+// kosmos#10083: the opt-in stream trace records shapes and times only, is off without its flag, can be turned on while
+// the agent runs, stops at its size cap, and never changes what the publisher is told or returns.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { traced, shapeOf, FLAG_CHECK_MS } = require('./win32streamtrace');
+
+function fakePublisher(calls) {
+  let seq = 0;
+  return {
+    started(pid, sid) { calls.push(['started', pid, sid]); },
+    event(e) { calls.push(['event', e]); },
+    wrote() { calls.push(['wrote']); seq += 1; return seq; },
+    wroteUntracked() { calls.push(['wroteUntracked']); },
+    stopped() { calls.push(['stopped']); },
+    rekey(id) { calls.push(['rekey', id]); },
+    restarting(o) { calls.push(['restarting', o]); },
+  };
+}
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace10083-'));
+  let t = Date.parse('2026-12-05T18:00:00.000Z');
+  const clock = { now: () => t, step: (ms) => { t += ms; } };
+  return { dir, clock, file: path.join(dir, 'homer.jsonl'), flag: path.join(dir, 'homer.on') };
+}
+const SECRET = 'the words a person wrote, never to be kept';
+const assistant = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: SECRET }, { type: 'text', text: SECRET }] }, session_id: 'abc' };
+
+test('off without its flag: nothing written, every call and return unchanged', () => {
+  const s = setup();
+  const calls = [];
+  const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
+  p.started(11, 'sid');
+  p.event(assistant);
+  assert.strictEqual(p.wrote(), 1);
+  p.wroteUntracked();
+  assert.strictEqual(fs.existsSync(s.file), false);
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['started', 'event', 'wrote', 'wroteUntracked']);
+  assert.strictEqual(calls[1][1], assistant, 'the publisher gets the very event, not a copy');
+});
+
+test('on: each call recorded in order with its time, shapes only, and never a word or an id', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const calls = [];
+  const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
+  p.started(4242, 'sid-secret');
+  s.clock.step(5);
+  assert.strictEqual(p.wrote(), 1);
+  p.wroteUntracked();
+  p.event({ type: 'system', subtype: 'init', session_id: 'sid-secret' });
+  p.event(assistant);
+  p.event({ type: 'user', parent_tool_use_id: 'toolu_x', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_x', content: SECRET }] } });
+  p.event({ type: 'result', subtype: 'success', is_error: false, result: SECRET });
+  p.rekey('sid-secret');
+  p.stopped();
+  const text = fs.readFileSync(s.file, 'utf8');
+  assert.ok(!text.includes('never to be kept'), 'no words');
+  assert.ok(!text.includes('sid-secret') && !text.includes('toolu_x'), 'no ids');
+  const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepStrictEqual(lines.map((l) => l.call), ['started', 'wrote', 'wroteUntracked', 'event', 'event', 'event', 'event', 'rekey', 'stopped']);
+  assert.strictEqual(lines[0].pid, 4242);
+  assert.strictEqual(lines[0].t, '2026-12-05T18:00:00.000Z');
+  assert.strictEqual(lines[1].t, '2026-12-05T18:00:00.005Z');
+  assert.deepStrictEqual(lines[3], { t: lines[3].t, call: 'event', type: 'system', subtype: 'init' });
+  assert.deepStrictEqual(lines[4], { t: lines[4].t, call: 'event', type: 'assistant', stop: 'end_turn', blocks: ['thinking', 'text'] });
+  assert.deepStrictEqual(lines[5], { t: lines[5].t, call: 'event', type: 'user', parent: true, blocks: ['tool_result'] });
+  assert.deepStrictEqual(lines[6], { t: lines[6].t, call: 'event', type: 'result', subtype: 'success', is_error: false });
+  assert.strictEqual(calls.length, 9, 'every call still reached the publisher');
+});
+
+test('turned on while running: recorded from the next flag check, with no restart', () => {
+  const s = setup();
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir });
+  p.wrote();
+  fs.writeFileSync(s.flag, '');
+  p.wrote();   // inside the check window: still off
+  assert.strictEqual(fs.existsSync(s.file), false);
+  s.clock.step(FLAG_CHECK_MS);
+  p.wrote();
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+});
+
+test('a trace that cannot be written changes nothing else', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  fs.mkdirSync(s.file);   // the trace file's name is taken by a folder, so every append fails
+  const calls = [];
+  const p = traced('homer', fakePublisher(calls), { now: s.clock.now, dir: () => s.dir });
+  assert.strictEqual(p.wrote(), 1);
+  p.event(assistant);
+  assert.strictEqual(calls.length, 2);
+});
+
+test('shapeOf survives odd events', () => {
+  assert.deepStrictEqual(shapeOf(null), { type: 'null' });
+  assert.deepStrictEqual(shapeOf([1]), { type: 'object' });
+  assert.deepStrictEqual(shapeOf({ type: 'user', message: { content: SECRET } }), { type: 'user', blocks: ['string'] });
+});
+
+test('stops at its cap with one last line, and starts over when turned off and on', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: 200 });
+  for (let i = 0; i < 20; i += 1) p.wrote();
+  const lines = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(lines[lines.length - 1].call, 'trace-full');
+  assert.strictEqual(lines.filter((l) => l.call === 'trace-full').length, 1);
+  const before = lines.length;
+  fs.rmSync(s.flag); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  fs.rmSync(s.file); fs.writeFileSync(s.flag, ''); s.clock.step(FLAG_CHECK_MS); p.wrote();
+  assert.ok(before > 1);
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8').trim().split('\n').length, 1);
+});
