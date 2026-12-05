@@ -5,8 +5,9 @@
 #
 #   ios/tools/ui-review-signin.sh [--keep]
 #
-# The password goes to the test as a 0600 file in the run's own folder (never the environment, the repo, a log or the
-# command line). The simulator is new for each run and deleted at the end, with the build and the test results.
+# The password goes to the test as a 0600 file in the run's own folder, not in the environment, the repo or the command
+# line. XCTest records typed text, so the run's test log and result bundle hold it too: never copy them out of the
+# folder. The simulator is new for each run and deleted at the end, with the folder (unless --keep).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
@@ -18,7 +19,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-email="$(secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_ACCOUNT)" || email=""
+email="$(secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_ACCOUNT 2>/dev/null)" || email=""
 [ -n "$email" ] || { echo "FAIL  ui-review-signin: no review account in the secrets map (kosmos-review-door)" >&2; exit 1; }
 
 work="$(mktemp -d)"; chmod 700 "$work"
@@ -48,7 +49,7 @@ log="$work/xcodebuild.log"
     -only-testing:KosmosUITests/ReviewSignInUITests/testReviewPasswordSignInReachesTheAgentsList \
     -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
 rc=$?
-grep -o 'TIMING .*' "$log" | sort -u | head -2 | grep . || echo "TIMING none printed"
+grep -o 'TIMING .*' "$log" | awk '!seen[$0]++' | grep . || echo "TIMING none printed"
 if [ "$rc" -eq 0 ] && grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* passed" "$log"; then
   echo "PASS  ui-review-signin: the review account signed in with its password on a fresh simulator and the Agents list loaded"
   exit 0
