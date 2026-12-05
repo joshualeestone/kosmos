@@ -9258,7 +9258,10 @@ const server = http.createServer(async (req, res) => {
        this computer (WebKit's .download, #7952) carries no Sec-Fetch-* and no key, so isViaScreen refused the person's
        own click there. Another website is refused by crossSiteRead below; an agent by its token. */
     const exportDownloadAsk = () => DL_KEY_REQS.has(req) || (!presentedAgentToken(req, {}) && (isViaScreen(req) || !req.headers['sec-fetch-site']));
-    if (!(isDownloadCheck(req) ? (DL_KEY_REQS.has(req) || exportPageAsk()) : exportDownloadAsk())) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    // The look is a fetch, never keyed; its refusal carries a code, so the page can tell "not recognised" (said nothing)
+    // from every other refusal (said) (button review 5).
+    if (isDownloadCheck(req) && !exportPageAsk()) { sendJson(res, 403, { ok: false, code: 'export_look_unrecognised', because: 'only you can download your Kosmos, from the board' }); return; }
+    if (!isDownloadCheck(req) && !exportDownloadAsk()) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
     const look = isDownloadCheck(req) || req.method === 'HEAD';
@@ -9278,6 +9281,8 @@ const server = http.createServer(async (req, res) => {
        (button review 3): the page puts one ticket, ?t=, on the click's look and on its download, so another tab's
        download or one that outlasted the page's wait reads busy, and the click's own never does, however late either
        arrives. A look with no ticket cannot be told from another click, so any download under way is busy for it. */
+    /* Not handled, and small: another tab's download ending between this look's 429 and the click's own download makes
+       the look say busy under a download that then works (button review 5). The look and the download leave together. */
     const ticket = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
     if (look && isDownloadCheck(req) && ((EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) || (ticket && ticket === EXPORT_REFUSED_T))) {
       refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return;
