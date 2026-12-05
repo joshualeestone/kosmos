@@ -23,3 +23,16 @@ comparison (`fold` near the darwin case-fold) is Mac-only.
 `kosmos#10128` in tools.print-roots-9942.test.js: three cases written plainly (the control: two must flag their rows,
 one must flag none), then in five spellings that must flag exactly the same rows. Mutant: the mapping left out turns
 it red on the first spelling.
+
+## Review rounds
+#### Iteration 1: Round 1 (Sonnet, blind)
+- [BLOCKER] (measured) The kosmos-*/tmux-* name check under a temp folder read the raw spelling with path.relative, so
+  \\?\C:\Temp\kosmos-x (and every other form) read as the sandbox's own. Fixed: the name is read in the mapped spelling;
+  a test runs every form, kosmos-x refused and a folder of the tester's own accepted (plain form as the control).
+  Mutant: the name check unmapped turns it red.
+- [WARNING] Other spellings: \\.\C:\x now mapped (the device form). \\localhost.\C$, this computer's own name and
+  \\::1\ stay as stated limits (Rejected above): no host name for a report written on another machine.
+- landing()'s prefix strip turned \\?\UNC\server\share into UNC\server\share. It now goes through winLocalForm.
+- [NIT] .. inside \\?\ is folded by text; harmless (no real folder is named ..). Accepted.
+- [NIT] \\?\C: with no separator is C:, the same as the plain form. Accepted.
+- [NIT] The forward-slash form is checked through report and trustedOwn (callers convert slashes first). Accepted.
