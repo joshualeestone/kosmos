@@ -52276,6 +52276,9 @@ async function whatsNewCheck() {
     }).then((r) => r.text()).catch(() => { /* tried again next load */ });
     if (!carried && !got.seen) { record(); return; }          // a fresh install: installed, not updated
     if (!carried && got.seen === got.current) return;
+    /* kosmos#9980: the board says this version is where a rollback landed: recorded quietly, never "updated to" it,
+       however old the seen record is (on the Windows box it was 0.8.40, below the 0.8.46 rolled back to). */
+    if (!carried && got.rolledBack === true) { record(); return; }
     /* Only a move UP is an update (review round 1): a rollback or a channel switch to an older
        version is recorded quietly, never announced as new with the old version's highlights. */
     if (!carried && wnNewer(got.current, got.seen) !== true) { record(); return; }

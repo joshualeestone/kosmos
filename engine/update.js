@@ -1435,6 +1435,23 @@ function windowsStatusRecord() {
   if (status.outcome === 'updated') return null;
   return { startedAt: status.at, endedAt: status.at, code: 1, because: status.sentence || status.because || 'the update did not take', log: null };
 }
+/**
+ * kosmos#9980: is `version` (the one running) where a ROLLBACK landed? On Windows the helper's update-status.json says
+ * how the last swap ended: an 'updated' outcome whose `to` is OLDER than its `from` is a rollback (a forward update never
+ * goes down; the helper's own `rollback` flag, when a newer helper writes one, says the same). The What's New window
+ * reads this so a person who chose to go back is not told they were "updated to" that version. Read-only; false when
+ * there is no record, it does not parse, or it names another version. Mac and Linux keep no such record: false.
+ */
+function rolledBackTo(version) {
+  if (updatePlatform() !== 'win32' || typeof version !== 'string') return false;
+  const anchor = windowsAnchorDir();
+  if (!anchor) return false;
+  let status = null;
+  try { status = JSON.parse(fs.readFileSync(require('./win32apply').statusPathFor(anchor), 'utf8')); } catch { return false; }
+  if (!status || typeof status !== 'object' || status.outcome !== 'updated') return false;
+  if (!sameVersion(status.to, version)) return false;
+  return status.rollback === true || (typeof status.from === 'string' && newer(status.from, status.to) === true);
+}
 function lastAttemptView() {
   if (!lastAttempt) seedFromDisk();
   else if (lastAttempt.fromMarker) reseedFromMarker();
@@ -2042,6 +2059,7 @@ async function pauseRefusalNow({ fetchImpl } = {}) {
 module.exports = {
   canPressUpdate, boardUnitInCgroup, setLinuxPress, setLinuxPressReaders, // kosmos#8786 slice 1: the Linux press
   noteAutoUpdateAtBoot, setAutoLog, // kosmos#8421: the board log says an automatic update started, and how it ended
+  rolledBackTo, // kosmos#9980: What's New does not announce a rollback as an update
   paused, pauseRefusalNow, // kosmos#6620
   PAUSED_SENTENCE: manifestVerify.PAUSED_SENTENCE, // kosmos#6620
 
