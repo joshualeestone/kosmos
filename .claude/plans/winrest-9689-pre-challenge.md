@@ -20,7 +20,7 @@ converged: true
 **Not shown:** four of the seven files (engine/musefront.failing-9817, server.avatar-cache-9004, server.room-connections-9837, test-support.failing-files-reporter-9703) have never run on Windows in this form. They moved from the nightly to the pull request's Windows job, so that job's run on this pull request is their first. Each file's own PASS line is what counts there, not the total. No mutation of the What's New tool was run against the rewritten recorder.
 
 #### Iteration 1
-Reviewer model: opus. Read e4bec7f078, the whole branch. BLOCKER 0, WARNING 2, NIT 2.
+Blind reviewer, a fresh session. Read e4bec7f078, the whole branch. BLOCKER 0, WARNING 2, NIT 2.
 - [WARNING] the brief said eight files, the diff changes seven (one file is in both commits). FIXED: the plan and this proof say seven.
 - [WARNING] tools.whats-new-pool-shipped-9829.test.js: the in-process recorder sees only child_process.execFileSync, where the old PATH spy saw git however it was started. SAID in the test's comment (commit 5949148112); the tool starts git only through execFileSync today, measured by the reviewer.
 - [NIT] engine/update-pause-6620.test.js: on a Mac the new install root takes update.js's not-ENOENT arm (an unlink that fails and is caught). Harmless, left, noted in the plan.
@@ -28,7 +28,7 @@ Reviewer model: opus. Read e4bec7f078, the whole branch. BLOCKER 0, WARNING 2, N
 - Selection measured with the repo's own selectTree and speaksWindows on main and on the branch: four files are now selected for the pull request Windows job, three stay in the nightly.
 
 #### Iteration 2
-Reviewer model: opus. Read 5949148112, the whole branch, nothing marked as settled. BLOCKER 0, WARNING 0, NIT 3. Converged: no code change.
+Blind reviewer, a second fresh session. Read 5949148112, the whole branch, nothing marked as settled. BLOCKER 0, WARNING 0, NIT 3. Converged: no code change.
 - [NIT] engine/update-pause-6620.test.js lines 57 to 58: the comment says the old root was unwritable "on a Mac only"; it is also unwritable on Linux for a user that is not root. Left: a comment's breadth, the point it makes about Windows is right. A change here would move the validated hash for no change in what is tested.
 - [NIT] the recorder wraps execFileSync only (the round 1 warning, restated): a later read through spawnSync or execSync would go unrecorded. Left as said in the comment; wrapping the other four starters is a possible follow-up.
 - [NIT] the plan's "nightly: measured green" was measured one commit before this head. True as written in the plan's Measured section, which names e4bec7f078; the head changed a comment only.
