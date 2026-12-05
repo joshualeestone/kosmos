@@ -375,3 +375,90 @@ test('an event that throws while it is shaped still reaches the publisher', () =
   p.event(e);
   assert.strictEqual(calls[0][1], e);
 });
+
+/* Review 7: a recorded run, replayed through a fresh real publisher, makes the same state writes and the same reports.
+   One clock and one timer queue per run; a run's timers fire in time order as the clock moves. */
+function realRun(onLine) {
+  let t = Date.parse('2026-12-05T18:00:00.000Z');
+  const timers = [];
+  const writes = [];
+  const reports = [];
+  const { publisher } = require('./win32streamstate');
+  const pub = publisher('trace-replay-test', {
+    write: (rec) => writes.push(JSON.parse(JSON.stringify(rec))), clear: () => {},
+    setTimer: (fn, ms) => { const x = { at: t + ms, fn, done: false }; timers.push(x); return { unref() {} }; },
+    now: () => t, onUnstarted: (u) => reports.push({ at: t, ...u }), usageDir: () => null, recordUsage: () => {},
+  });
+  const to = (ms) => {
+    for (;;) {
+      const due = timers.filter((x) => !x.done && x.at <= ms).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      t = due.at; due.done = true; due.fn();
+    }
+    t = ms;
+  };
+  return { pub, to, now: () => t, writes, reports };
+}
+// What a write means to the card, less the words and ids a trace never keeps.
+// The publisher stamps `at`, and a limit's or sign-in's `since`, from the real clock (not the injected one): left out too.
+const meaning = (rec) => {
+  const r = JSON.parse(JSON.stringify(rec, (k, v) => (k === 'sessionId' || k === 'line' ? undefined : v)));
+  delete r.at;
+  if ('step' in r) r.step = !!r.step;   // the step's words (a tool's command) are never kept: only whether there is one
+  if (r.limit) delete r.limit.since;
+  if (r.auth) delete r.auth.since;
+  return JSON.stringify(r);
+};
+
+test('a recorded run replays through the real publisher to the same writes and reports', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const live = realRun();
+  const p = traced('homer', live.pub, { now: live.now, dir: () => s.dir });
+  const at = (sec, f) => { live.to(Date.parse('2026-12-05T18:00:00.000Z') + sec * 1000); f(); };
+  at(0, () => p.started(100, 'session-a'));
+  at(1, () => p.wrote());
+  at(2, () => p.event({ type: 'system', subtype: 'init', session_id: 'session-a' }));
+  at(3, () => p.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: SECRET } }] } }));
+  at(3.5, () => p.wrote());   // written behind the open turn
+  at(9, () => p.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: SECRET }] } }));
+  at(10, () => p.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1796600000, rateLimitType: 'five_hour' } }));
+  at(11, () => p.event({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: SECRET }] } }));
+  at(12, () => p.event({ type: 'result', subtype: 'success', is_error: false, result: SECRET }));
+  at(20, () => p.wrote());    // into an idle agent: no turn ever opens for it
+  at(400, () => p.event({ type: 'result', is_error: true, result: 'Invalid API key · Please run /login', api_error_status: 401 }));
+  at(410, () => p.rekey('session-b'));
+  at(420, () => p.stopped());
+  assert.ok(live.reports.length >= 1, 'the run made a report to replay');
+
+  const rep = realRun();
+  let key = null;
+  for (const l of fs.readFileSync(s.file, 'utf8').trim().split('\n').map((x) => JSON.parse(x))) {
+    if (l.call === 'trace-on' || l.call === 'trace-full') continue;
+    rep.to(Date.parse(l.t));
+    if (l.call === 'event') rep.pub.event(require('./win32streamtrace').rebuildEvent(l));
+    else if (l.call === 'started') { key = l.sid ? 's' + l.pid : null; rep.pub.started(l.pid, l.sid ? key : ''); }
+    else if (l.call === 'rekey') { if (l.valid && !l.same) key = key + 'r'; rep.pub.rekey(l.valid ? key : ''); }
+    else if (l.call === 'restarting') rep.pub.restarting(l.keepEarlier ? { keepEarlier: true } : undefined);
+    else rep.pub[l.call]();
+  }
+  assert.deepStrictEqual(rep.writes.map(meaning), live.writes.map(meaning));
+  assert.deepStrictEqual(rep.reports, live.reports);
+});
+
+test('a nearly full file deleted between checks starts over with its own trace-on, never stuck full', () => {
+  const s = setup();
+  fs.writeFileSync(s.flag, '');
+  const max = 560;
+  const p = traced('homer', fakePublisher([]), { now: s.clock.now, dir: () => s.dir, maxBytes: max });
+  for (let i = 0; i < 4; i += 1) p.wrote();
+  assert.ok(!/trace-full/.test(fs.readFileSync(s.file, 'utf8')), 'not full yet');
+  fs.rmSync(s.file);
+  for (let i = 0; i < 4; i += 1) p.wrote();   // before the next check notices
+  for (let k = 0; k < 2; k += 1) { s.clock.step(FLAG_CHECK_MS); p.wrote(); }
+  const all = fs.readFileSync(s.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  // Lines written before a check notices the deletion can come first (stated in the header); the record is marked.
+  assert.ok(all.some((l) => l.call === 'trace-on' && l.why === 'file'), all.map((l) => l.call + ':' + l.why).join(','));
+  assert.ok(!all.some((l) => l.call === 'trace-full'), 'not stuck full');
+  assert.strictEqual(all.filter((l) => l.call === 'wrote').length, 6, all.map((l) => l.call).join(','));
+});

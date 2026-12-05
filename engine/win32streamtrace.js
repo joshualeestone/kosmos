@@ -27,7 +27,8 @@
  *
  * Replaying: one publisher per `sup` (a new supervisor process starts a fresh publisher, nothing carried; a child
  * restart inside one supervisor keeps its publisher), from a `started` line. A `trace-on` line marks where a record
- * begins and says why (`process`, `flag` turned on, or `file` deleted or cut); one begun mid-process has calls
+ * begins and says why (`process`, `flag` turned on, or `file` deleted or cut: lines made in the moments before the
+ * next check notices a deletion can sit above that line); one begun mid-process has calls
  * already open that it never saw. What the publisher decided is not here: the agent's task log has each
  * `message-unstarted` line, to check a replay against.
  */
@@ -148,8 +149,11 @@ function traced(name, publisher, opts) {
         try { now_ = fs.statSync(fileOf()).size; } catch { now_ = 0; }
         /* A full file starts a new allowance only when it was deleted or cut. One a previous process filled (it ends with
            the marker, usually a little under the cap) is full for this one too. */
-        if (full && now_ < fullAt) full = false;
-        if (!full && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
+        /* A full file that was deleted or cut since it filled is a new file: never judged by its last line (it may hold
+           only a marker written before this check noticed the deletion). */
+        const cleared = full && now_ < fullAt;
+        if (cleared) full = false;
+        if (!full && !cleared && now_ > 0 && (now_ >= maxBytes || endsFull())) { full = true; fullAt = now_; }
         if (wasOnBefore && now_ < size) { wasOn = false; shrunk = true; }   // deleted or cut while on: a new record begins
         size = now_;
         /* Turned on (or this supervisor started with it on): said once, so a replay knows where the record begins. Only a
@@ -186,6 +190,16 @@ function traced(name, publisher, opts) {
       const marker = JSON.stringify({ t: obj.t, sup: obj.sup, call: 'trace-full' }) + '\n';
       const bytes = Buffer.byteLength(line);
       if (size + bytes + Buffer.byteLength(marker) > maxBytes) {
+        /* Before calling it full, look at the file itself: deleted or cut since the last check, it has room, and its
+           record begins here (with its own trace-on line). Only near the cap, so not a stat per line. */
+        let real = 0;
+        try { real = fs.statSync(fileOf()).size; } catch { real = 0; }
+        if (real < size) {
+          size = real;
+          write({ t: obj.t, sup, call: 'trace-on', why: 'file' });
+          shrunk = false; wasOn = true;
+          return write(obj);
+        }
         if (size + Buffer.byteLength(marker) <= maxBytes) { fs.appendFileSync(fileOf(), marker); size += Buffer.byteLength(marker); }
         full = true; fullAt = size;
         return;
@@ -230,4 +244,46 @@ function traced(name, publisher, opts) {
   return wrapped;
 }
 
-module.exports = { traced, shapeOf, traceDir, FLAG_CHECK_MS, MAX_BYTES };
+/**
+ * For a replay: a stream event the publisher reads exactly as it read the one this `event` line was recorded from.
+ * Words and ids are made up (a tool call's number becomes its id; a sign-in error gets a sentence that reads as one).
+ */
+function rebuildEvent(line) {
+  if (!line || typeof line !== 'object') return null;
+  if (line.type === 'null') return null;
+  const e = { type: line.type };
+  if (line.subtype !== undefined) e.subtype = line.subtype;
+  if (line.parent) e.parent_tool_use_id = 'parent';
+  if (line.stop !== undefined || line.blocks !== undefined) {
+    const m = {};
+    if (line.stop !== undefined) m.stop_reason = line.stop;
+    if (Array.isArray(line.blocks)) {
+      if (line.blocks.length === 1 && line.blocks[0] === 'string') m.content = 'text';
+      else {
+        m.content = line.blocks.map((b) => {
+          let r = /^tool_use(?:#(\d+))?(:unnamed)?$/.exec(b);
+          if (r) return { type: 'tool_use', ...(r[1] ? { id: 'tool' + r[1] } : {}), ...(r[2] ? {} : { name: 'Tool' }) };
+          r = /^tool_result>(\d+)$/.exec(b);
+          if (r) return { type: 'tool_result', tool_use_id: 'tool' + r[1] };
+          return { type: b };
+        });
+      }
+    }
+    if (line.apiErrMsg) m.is_api_error_message = true;
+    e.message = m;
+  } else if (line.apiErrMsg) e.message = { is_api_error_message: true };
+  if (line.is_error !== undefined) e.is_error = line.is_error;
+  if (line.authFailed) e.error = 'authentication_failed';
+  if (line.apiError || line.status401) e.api_error = line.status401 ? { status: 401 } : { message: 'error' };
+  if (line.apiErrorStatus !== undefined) e.api_error_status = line.apiErrorStatus;
+  if (e.type === 'result') e.result = line.signInText ? 'Invalid API key · Please run /login' : 'done';
+  if (line.limit) {
+    const i = {};
+    for (const k of ['status', 'isUsingOverage', 'overageInUse', 'overageStatus', 'rateLimitType']) if (line.limit[k] !== undefined) i[k] = line.limit[k];
+    if (line.limit.resetsAt !== undefined) i.resetsAt = line.limit.resetsAt === '?' ? 'unreadable' : line.limit.resetsAt;
+    e.rate_limit_info = i;
+  }
+  return e;
+}
+
+module.exports = { traced, shapeOf, rebuildEvent, traceDir, FLAG_CHECK_MS, MAX_BYTES };
