@@ -3011,13 +3011,22 @@ _say_msg_id() {
 # command again finds it; an answered send removes it, and one older than a day is not reused. Only in an installed
 # Kosmos (its app/ folder), as the room copies (#8769); elsewhere, or with no hash or random source, it prints nothing
 # and the message goes with no id, as before. Prints "<id> <file>".
-_msg_send_id() {   # <to> <text> <in-reply-to> <no-reply> <token or board marker>
+# kosmos#10276: a sixth argument is how many minutes a kept id is reused for (a task message gives 60). Without it a
+# direct message's day is read exactly as before.
+_msg_send_id() {   # <to> <text> <in-reply-to> <no-reply> <token or board marker> [minutes a kept id is reused for]
   [ -d "$KOSMOS_HOME/app" ] || return 0
   local _dir="$KOSMOS_HOME/state/msg-pending" _key _f _id=""
   _key="$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$URL" "${5:-}" "$1" "${3:-}" "${4:-0}" "$2" | { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-32 || true)"
   case "$_key" in ''|*[!0-9a-f]*) return 0 ;; esac
   _f="$_dir/$_key"
-  if [ -f "$_f" ] && [ -n "$(find "$_f" -mtime -1 2>/dev/null)" ]; then
+  local _young=""
+  if [ -f "$_f" ]; then
+    case "${6:-}" in
+      ''|*[!0-9]*) _young="$(find "$_f" -mtime -1 2>/dev/null)" ;;
+      *) _young="$(find "$_f" -mmin "-$6" 2>/dev/null)" ;;
+    esac
+  fi
+  if [ -n "$_young" ]; then
     _id="$(LC_ALL=C tr -dc '0-9a-f' < "$_f" 2>/dev/null | cut -c1-32)"
   fi
   if [ "${#_id}" -ne 32 ]; then
@@ -9026,8 +9035,11 @@ KOSMOS_PIECES
       # kosmos#10276: this message's send id (the same one if the same command is run again), so the board records it
       # once, as a direct message's (kosmos#9637). Keyed by the project, the task number, the --to list and the words, so
       # any of them changed is a new message. None outside an installed Kosmos: it then goes with no id, as before.
+      # Review 1: a kept id is reused for an hour, not a direct message's day. The same words on the same task hours
+      # later are meant as a new message, and an id still kept from an unanswered send would have the board answer
+      # "already recorded" and record nothing.
       local _sid="" _sid_file="" _sid_line
-      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}" "$text" "" 0 "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}")"
+      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}" "$text" "" 0 "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" 60)"
       case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/message" \
         -H 'content-type: application/json' \
@@ -9037,16 +9049,20 @@ KOSMOS_PIECES
       # "maybe" (exit 3, as the Windows CLI), with the id kept for that second run.
       if [ -n "$_sid" ]; then
         case "$rc" in 18|28|52|56)
-          say "Kosmos was slow to answer, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded."
+          say "Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded."
           exit 3 ;;
         esac
       fi
       [ "$rc" -eq 0 ] || { say_unreached "send that message" "$rc" write; exit 1; }
-      # kosmos#10276: the board answered, so the id is not needed for a repeat; the same words sent again are a new message.
-      [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true
+      # kosmos#10276: the board recorded this message (now, or the first time), so the id is not needed for a repeat; the
+      # same words sent again are a new message. Review 1: only then. A refusal keeps the id: the board may refuse the
+      # second run (it could not read who is running, say) without looking for the first, which may be on the record,
+      # and a new id on the third run would record the words twice. Keeping it costs nothing: if no message carries
+      # the id, the next run is recorded as new.
+      case "$body" in '{"ok":true'*) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;; esac
       # Success is the board's own {"ok":true,...} shape, not merely the absence of an error.
       case "$body" in
-        '{"ok":true,"duplicate":true'*)
+        '{"ok":true'*'"duplicate":true'*)
           # kosmos#10276: the board had these words from the first try; it says when, and recorded nothing new.
           local again; again=$(printf '%s' "$body" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')
           say "Your message on task $num of ${project:-the project}: ${again:-It had been recorded the first time; it was not recorded twice.}" ;;

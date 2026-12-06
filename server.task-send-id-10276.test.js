@@ -77,13 +77,16 @@ test.after(() => {
 });
 
 // A process post, as an agent's CLI sends it: its own token, no browser header.
-const send = async (who, task, body) => {
+const send = async (who, task, body, headers = {}) => {
   const r = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${task}/message`, {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(who ? { 'x-kosmos-agent-token': tokens[who] } : {}) },
+    method: 'POST', headers: { 'content-type': 'application/json', ...(who ? { 'x-kosmos-agent-token': tokens[who] } : {}), ...headers },
     body: JSON.stringify(body),
   });
-  return { status: r.status, json: await r.json() };
+  const raw = await r.text();
+  return { status: r.status, json: JSON.parse(raw), raw };
 };
+// The screen, as the board's own page sends it: a browser header and no agent token.
+const SCREEN = { 'sec-fetch-site': 'same-origin' };
 const said = (task) => taskchat.read(projectId, task).filter((r) => r.kind === 'said');
 
 test('the same sender with the same send id twice records ONE message, tells nobody twice, and is not counted twice', async () => {
@@ -103,7 +106,13 @@ test('the same sender with the same send id twice records ONE message, tells nob
   assert.equal(again.json.ok, true);
   assert.equal(again.json.duplicate, true, 'the repeat was not answered as a repeat: ' + JSON.stringify(again.json));
   assert.equal(again.json.at, rows[0].at, 'the repeat does not say when the first one was recorded');
-  assert.match(again.json.summary, /^It had been recorded the first time \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\); it was not recorded twice\.$/);
+  /* Review 1: the sentence also says what the repeat cannot know (who was told), and what to do if a new message was
+     meant (the CLI lets the id go on this answer, so the same command once more is recorded as new). */
+  assert.match(again.json.summary, /^It had been recorded the first time \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\); it was not recorded twice\. Kosmos cannot say here who was told\. If you meant a new message, run the command once more\.$/);
+  // Review 1: install/kosmos reads the answer as text: it starts {"ok":true and carries "duplicate":true.
+  assert.ok(again.raw.startsWith('{"ok":true'), again.raw);
+  assert.ok(again.raw.includes('"duplicate":true'), again.raw);
+  assert.equal(first.raw.includes('"duplicate":true'), false, 'CONTROL: a first send does not read as a repeat: ' + first.raw);
   assert.equal(again.json.summary.includes('"'), false, 'install/kosmos reads the summary up to the next double quote');
   assert.equal('delivered' in again.json, false, 'a repeat tells nobody, so it lists nobody');
   assert.equal(said(taskOne).length, 1, 'the repeat was recorded a second time');
@@ -198,4 +207,45 @@ test('tasks.saidWithId finds only that sender\'s message with that id; tasks.say
   const last = said(taskTwo).pop();
   assert.equal(last.text, 'stored without an id');
   assert.equal('send_id' in last, false);
+});
+
+test('review 1: the screen with a send id twice is one message; an agent with the person\'s id is not folded into it', async () => {
+  const ID_P = 'e6'.repeat(16);
+  const before = said(taskTwo).length;
+  const first = await send(null, taskTwo, { text: 'from the person', send_id: ID_P }, SCREEN);
+  assert.equal(first.status, 200, first.raw);
+  assert.equal('duplicate' in first.json, false);
+  const row = said(taskTwo).pop();
+  assert.equal(row.person, true, 'setup: this request was not read as the screen: ' + JSON.stringify(row));
+  assert.equal(row.send_id, ID_P);
+  const again = await send(null, taskTwo, { text: 'from the person', send_id: ID_P }, SCREEN);
+  assert.equal(again.status, 200, again.raw);
+  assert.equal(again.json.duplicate, true, 'the person\'s repeat was recorded a second time: ' + again.raw);
+  assert.equal(said(taskTwo).length, before + 1);
+  // An agent sending the person's id is another sender: recorded, not answered as the person's repeat.
+  const agent = await send('leo', taskTwo, { text: 'from an agent', send_id: ID_P });
+  assert.equal(agent.status, 200, agent.raw);
+  assert.equal('duplicate' in agent.json, false, 'an agent\'s message was folded into the person\'s: ' + agent.raw);
+  assert.equal(said(taskTwo).length, before + 2);
+  assert.equal(said(taskTwo).pop().by, 'leo');
+  // And the other way: the screen sending an id an agent used (kit recorded ID_X on this task) is recorded.
+  const person = await send(null, taskTwo, { text: 'the person, with an agent\'s id', send_id: ID_X }, SCREEN);
+  assert.equal(person.status, 200, person.raw);
+  assert.equal('duplicate' in person.json, false, 'the person\'s message was folded into an agent\'s: ' + person.raw);
+  assert.equal(said(taskTwo).length, before + 3);
+});
+
+test('review 1: a reader of the task\'s activity is not given a message\'s send id', async () => {
+  // CONTROL: the record itself carries ids on this task, so their absence below is the route's doing.
+  assert.ok(said(taskOne).some((r) => r.send_id === ID_X), 'setup: no recorded message carries a send id');
+  for (const headers of [{ 'x-kosmos-agent-token': tokens.leo }, SCREEN]) {
+    for (const q of ['', '?words=1']) {
+      const r = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${taskOne}/activity${q}`, { headers });
+      const raw = await r.text();
+      assert.equal(r.status, 200, raw);
+      assert.ok(raw.includes('the lease is signed'), 'setup: the answer does not carry the task\'s messages: ' + raw.slice(0, 200));
+      assert.equal(raw.includes('send_id'), false, 'the activity answer carries a send id: ' + raw.slice(0, 400));
+      assert.equal(raw.includes(ID_X), false);
+    }
+  }
 });
