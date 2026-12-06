@@ -4818,13 +4818,20 @@ ok
 # if absent), marker-guarded so reruns never duplicate it; --uninstall
 # removes exactly the two lines this writes and nothing else. A profile we
 # cannot write degrades to the old honest note, never to silence.
-# wire_profile_file FILE WHAT [FAILNOTE]: append the marker and the export to FILE once, saying WHAT it buys.
 # "Already wired" requires BOTH halves AND their adjacency: the export-shaped line directly after the marker,
 # anchored. A profile carrying the marker with the export hand-deleted or commented out must fall through and repair
 # the functional half, not report wired forever -- the silent class this step ends. (An unanchored grep matched
 # '# export ...' and any person-owned export of that shape anywhere in the file.) STICKY across every marker
 # occurrence: a scan that latched on the first marker never recognized the repaired pair below an orphan, so each
 # rerun appended another pair, unbounded.
+profile_is_wired() { # FILE: holds the marker with an export-shaped line directly after it
+  [ -f "$1" ] \
+    && awk -v m="$PATH_MARKER" '
+         $0 == m { f = 1; next }
+         f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
+         END { exit (ok == 1) ? 0 : 1 }
+       ' "$1" 2>/dev/null
+}
 # bin_dir_safe_for_profile: BIN_DIR has none of the characters that would corrupt (or execute inside) a file sourced
 # at every login. One definition for every profile write, so the two writes cannot disagree.
 bin_dir_safe_for_profile() {
@@ -4834,14 +4841,8 @@ bin_dir_safe_for_profile() {
   esac
   return 0
 }
-profile_is_wired() { # FILE: holds the marker with an export-shaped line directly after it
-  [ -f "$1" ] \
-    && awk -v m="$PATH_MARKER" '
-         $0 == m { f = 1; next }
-         f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
-         END { exit (ok == 1) ? 0 : 1 }
-       ' "$1" 2>/dev/null
-}
+# wire_profile_file FILE WHAT [FAILNOTE]: append the marker and the export to FILE once, saying WHAT it buys, or
+# FAILNOTE when the write fails.
 wire_profile_file() {
   if profile_is_wired "$1"; then
     # No works-claim here: the wired export names whatever bin dir
