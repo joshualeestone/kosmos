@@ -394,6 +394,25 @@ test('kosmos#9942 (PigeonPete round 1): a relative folder is unresolved, never q
   assert.ok(!roots.report(sandboxEnv(dir)).flagged.some((x) => x.key === 'workers'), 'CONTROL: an absolute sandbox folder flagged');
 });
 
+test('a relative folder reads the same wherever the tool is run from (the 0.8.49 cut ran it from the temp folder)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const env = { ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: 'work/workers', AGENT_WORKFORCE_PROJECTS: 'Kosmos/Projects' };
+  const was = process.cwd();
+  const from = (d) => { process.chdir(d); try { return roots.report(env); } finally { process.chdir(was); } };
+  /* A release tree is built at <the account's temp folder>/kosmos-release.<x>, and a kosmos-* entry directly under the
+     temp folder is the product's own (kosmos#10018). So this one is made there, by that name, and removed below. */
+  const m = /^((?:\/private)?\/var\/folders\/[^/]+\/[^/]+\/T)(?:\/|$)/.exec(os.tmpdir());
+  const tree = fs.mkdtempSync(path.join(m ? m[1] : os.tmpdir(), 'kosmos-release.rootscwd-'));
+  t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
+  const inTemp = from(tree);
+  assert.equal(found(inTemp), 'undecided', 'run from the temp folder: ' + JSON.stringify(inTemp.flagged.map((x) => x.key)));
+  assert.equal(found(from(os.homedir())), 'undecided', 'run from the home folder');
+  assert.ok(!inTemp.flagged.some((x) => /^own:/.test(x.key)), 'a relative folder was judged against the tool\'s own folder');
+  // CONTROL: an absolute sandbox folder inside the real temp folder's live trees is still judged, from anywhere.
+  const bad = from(dir) && roots.report({ ...sandboxEnv(dir), AGENT_WORKFORCE_WORKERS: os.homedir() });
+  assert.equal(found(bad), 'shared', 'CONTROL: an absolute folder that is the real home is flagged');
+});
+
 test('kosmos#9942 (PigeonPete round 2): on a Mac, the launchd labels a sandbox board would register', { skip: process.platform !== 'darwin' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb = sandboxEnv(dir);
