@@ -4,7 +4,8 @@ One step in .github/workflows/linux-family-install-7281.yml (hand-run, installs 
 
 ## The call
 - The installer's PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc or ~/.profile: a hard check.
-- From a bare environment, bash -lc and bash -ic must each find kosmos and run kosmos --version.
+- From a bare environment, bash -lc and bash -ic must each find a path to kosmos; kosmos --version must exit 0 (its
+  last line) and its first word must be WANT_VERSION. Each check that stops the step says FAIL and why.
 - Rejected: the login shell alone (stock Ubuntu's ~/.profile adds ~/.local/bin by itself, so it passes untested).
 
 ## Weakest premise
@@ -50,3 +51,8 @@ the installer's line, though the marker check does not depend on it.
 ## Review 6 (sonnet): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
 - `test -n "$WANT_VERSION"` first (empty, the version pattern matched a blank line). Arm: empty -> fails.
 - kosmos-rc=0 must be the captured output's last line, not any line.
+
+## Review 7 (opus): 0 BLOCKER, 0 WARNING, 3 NIT, all fixed
+- Both shells' answers print before any check (a red -lc no longer hides -ic).
+- An answer that is not a path to kosmos prints as <not found>, not as the dotfile's text.
+- Each check says FAIL and why, as the workflow's other steps do. "The call" above updated to the gates the step has.
