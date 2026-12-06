@@ -43,11 +43,11 @@ test('#10235 the heading is matched in the spellings a reporter writes, and a la
   for (const h of ['## Not retried on 0.8.50', '### not re-tried (0.8.50)', '## **Not tried again** on 0.8.51', '# Not retried',
     // the shapes a reporter copies: `kosmos version`'s own output, the product name, a platform, the unfilled placeholder
     '## Not retried on 0.8.50 (build 1a2b3c4d5e)', '## Not retried on Kosmos 0.8.50', '## Not retried on 0.8.50 (mac)',
-    '## Not retried on <version>']) {
+    '## Not retried on <version>', '## Not retried on 0.8.50 (build 1a2b3c4d5e-dirty)']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 1, h);
   }
   for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet', '## Not retried, still broken on 0.8.50',
-    '## Not tried again but confirmed still failing', '## Not retried on 0.8.50 (still broken)']) {
+    '## Not tried again but confirmed still failing', '## Not retried on 0.8.50 (still broken)', '## Not retried on v0.8.50-still-broken']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 0, 'not the not-retried heading: ' + h);
   }
   const after = t.triage([report(body('## Not retried on 0.8.50') + '\n\n## Is anything broken?\n- ' + NEW.replace('emoji', 'accent'))]);
@@ -110,8 +110,20 @@ test('#10235 nothing new hides inside a carried item: a plain line or a sub-poin
   const sub = t.triage([report(body('## Not retried on 0.8.50') + '\n  - ' + NEWLINE + '\n- The second carried item still shows an old warning banner on start.')]);
   assert.deepEqual(sub.notRetried.map((n) => n.text), [FIXED, 'The second carried item still shows an old warning banner on start.']);
   assert.ok(sub.candidates.some((c) => c.text === NEWLINE), 'a sub-point under a carried item was carried with it');
+  // An indented wrap is the carried bullet's own text: it folds in, and the bullets after it stay carried.
+  const SECOND = 'The second carried item still shows an old warning banner on start.';
+  const wrapped = t.triage([report('## Not retried on 0.8.50\n- The export button crashes the board every time a project\n  has more than a hundred files.\n- ' + SECOND)]);
+  assert.deepEqual(wrapped.notRetried.map((n) => n.text), [FIXED, SECOND], 'an indented wrap broke the section');
+  assert.equal(wrapped.summary.items, 0);
   // Control: outside the section, a sub-point still folds into its parent as it always has.
   assert.deepEqual(t.parseItems('- parent item\n  - its sub-point'), ['parent item its sub-point']);
+});
+
+test('#10235 a note added later ends the section even before its first bullet', () => {
+  const NOTE = 'Pasting an image into a chat now freezes the composer until the page is reloaded.';
+  const r = t.triage([report('## Not retried on 0.8.50\nThese came from yesterday.\nAdded later (2026-12-06 20:00 UTC):\n- ' + NOTE)]);
+  assert.equal(r.notRetried.length, 0, 'the note was carried');
+  assert.ok(r.candidates.some((c) => c.text === NOTE), 'the note added later is a candidate');
 });
 
 test('#10235 the #admin post counts the carried items, so a day of them never reads as empty', () => {

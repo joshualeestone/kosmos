@@ -221,7 +221,7 @@ function tokens(text) {
    stays an ordinary heading and its items stay candidates. A version may follow, after "on" or in parentheses, in the
    shapes a reporter copies: "Kosmos 0.8.50", what `kosmos version` prints ("0.8.50 (build 1a2b3c4d5e)"), a platform
    ("0.8.50 (mac)"), or the ask's own placeholder left unfilled ("<version>"). */
-const VERSION_WORDS = '(?:kosmos\\s+)?(?:v?[0-9][\\w.+-]*|<version>)(?:\\s*\\((?:build\\s+[0-9a-f]+|mac|macos|windows|win|linux)\\))?';
+const VERSION_WORDS = '(?:kosmos\\s+)?(?:v?[0-9]+(?:\\.[0-9A-Za-z]+)*(?:-[0-9A-Za-z.]+)?|<version>)(?:\\s*\\((?:build\\s+[0-9a-f]+(?:-dirty)?|mac|macos|windows|win|linux)\\))?';
 const NOT_RETRIED = new RegExp('^\\s*#{1,6}\\s+(?:\\*+\\s*)?not\\s+(?:re-?tried|tried\\s+again)(?:\\s*\\*+)?'
   + '(?:\\s+on\\s+' + VERSION_WORDS + '|\\s*\\(\\s*' + VERSION_WORDS + '\\s*\\))?(?:\\s*\\*+)?\\s*[:.]?\\s*$', 'i');
 /* A line `kosmos feedback note` writes before an addition (engine/feedback.js): what follows is new, so it ends a
@@ -240,8 +240,8 @@ const ADDED_LATER = /^\s*Added later \(/;
  */
 function parseItems(body) { return parseSections(body).map((x) => x.text); }
 /* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's own bullet lines are
-   carried: a sub-bullet or a plain line under one is an ordinary item (so nothing new can hide inside a carried item),
-   and a plain line ends the section, as do any heading, an "Added later (" line, and a paragraph after the section's
+   carried, with their wrapped lines (indented past the bullet): a sub-bullet, or a plain line not indented past the
+   bullet, is an ordinary item (so nothing new can hide inside a carried item), and such a plain line ends the section, as do any heading, an "Added later (" line, and a paragraph after the section's
    first bullet. An intro paragraph before that first bullet is an ordinary item and leaves the section open. */
 function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
@@ -290,9 +290,9 @@ function parseSections(body) {
         carried = notRetried;
         if (notRetried) sectionBullet = true;
       }
-    } else if (current != null && carried) {
-      // kosmos#10235: a plain line straight under a carried item is not folded into it (it may be new); it is an
-      // ordinary item and ends the section.
+    } else if (current != null && carried && (line.match(/^\s*/) || [''])[0].length <= currentIndent) {
+      // kosmos#10235: a plain line not indented under a carried item is not folded into it (it may be new); it is an
+      // ordinary item and ends the section. One indented past the bullet is that bullet's own wrapped text.
       push();
       notRetried = false;
       carried = false;
