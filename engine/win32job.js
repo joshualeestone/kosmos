@@ -50,14 +50,16 @@ const TASK_PREFIX = 'Kosmos\\agent-';
    Windows PC 12-05: zz9087a and zz9087b from an isolated 0.8.48 board). A sibling folder, not a subfolder, so no
    query of `Kosmos\` can reach it. The product's names and its listing are exactly what they were. */
 const SANDBOX_TASK_PREFIX = 'KosmosSandbox\\agent-';
-/* The prefix this process names its agents' tasks with: the sandbox folder wherever the sandbox guard is on (guardBoot
-   not null, '' included: a sandbox that cannot name its anchor is still a sandbox), else the product's. */
+/* The prefix this process names its agents' tasks with: the sandbox folder for a sandbox that names its own anchor, else
+   the person's. The fail-closed sandbox ('': its anchor cannot be told from the person's, #9557) keeps the person's
+   folder: it registers none, lists none and acts on none there already, so its folder changes nothing it does, and a
+   product ever misjudged as one would still find the person's agents by name, as before kosmos#10188. */
 function taskPrefix() {
   return prefixFor(guardBoot());
 }
 /* The one rule, from a guardBoot answer already read, so the roster (folderRowsNow) and the names cannot disagree. */
 function prefixFor(boot) {
-  return boot !== null ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+  return boot ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
 }
 /* The Task Scheduler folder a prefix names, as a query names it (`Kosmos\`, `KosmosSandbox\`). */
 function folderOf(prefix) {
