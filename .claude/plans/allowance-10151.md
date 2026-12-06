@@ -17,8 +17,9 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
   `allowance: (session) => communityAllowance(session)` (the valve is keyed by session name).
 - engine/replynudge.js `sweepOnce`: ask the allowance when an agent is counted, as the quota hold does, and again at
   the line (lines are spaced), before the told record is written ahead.
-  - None left: the agent is not read from the service and takes no slot, so it cannot starve later agents; the
-    reminder is held (`community-limit-held`), said once per hold (its own flag, limitSaid, dropped once a write is
+  - None left: the agent is not read from the service and takes no slot, so it cannot starve later agents; the log
+    says it was not looked at (nothing was counted, so no reminder is claimed), and at the line it says the reminder
+    is held (`community-limit-held` both); a cap of 0 says writing is switched off; said once per hold (its own flag, limitSaid, dropped once a write is
     allowed again), and nothing is recorded as told, so a later pass offers it. The log says when that is.
   - Fewer left than the comments owed (every one the read would show, told before or not, past the read's cap
     included, since answering any of them uses the same writes; none counted, nothing said): the line says so, after its first sentence:

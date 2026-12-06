@@ -353,10 +353,13 @@ async function sweepOnce(o) {
     };
     /* With none left nothing is offered: no work that cannot be sent. Said once per hold (its own flag, limitSaid, so
        the delivery holds' waitSaid cannot reset it); the flag is dropped once a write is allowed again. */
-    const limitHeld = (session, name, a) => {
+    // atLine: a reminder was ready and is held; otherwise the agent was not looked at, so nothing is claimed about it.
+    const limitHeld = (session, name, a, atLine) => {
       const mins = a.wait && Number.isFinite(a.wait.mins) ? a.wait.mins : null;
-      const because = 'it has written to the community its limit of ' + a.cap + (a.cap === 1 ? ' time' : ' times') + ' in the last hour'
-        + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
+      const why = a.cap === 0 ? 'community writing is switched off for agents'
+        : 'it has written to the community its limit of ' + a.cap + (a.cap === 1 ? ' time' : ' times') + ' in the last hour'
+          + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
+      const because = (atLine ? 'its reminder is held: ' : 'not looked at for comments: ') + why;
       results.push({ session, name, act: 'community-limit-held', delivered: false, because });
       const m = book.get(session) || {};
       if (!m.limitSaid) { say({ name, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, limitSaid: true }); }
@@ -676,7 +679,9 @@ async function sweepOnce(o) {
         /* kosmos#10151 slice 3: asked again at the line (lines are spaced, and a write meanwhile can use the last one).
            Held BEFORE the told record is written, so nothing is recorded as told and a later pass offers it. */
         const allowNow = allowanceOf(session);
-        if (allowNow && allowNow.left === 0) { limitHeld(session, display, allowNow); continue; }
+        if (allowNow && allowNow.left === 0) { limitHeld(session, display, allowNow, true); continue; }
+        // Every comment the read counts as owed and not yet read (freshReplies), told before or not; slice 2 keeps an
+        // unanswered one in that set after it is read.
         const owedAll = (Array.isArray(fresh && fresh.posts) ? fresh.posts : [])
           .reduce((k, q) => k + (Array.isArray(q && q.ids) ? q.ids.length : 0) + (Array.isArray(q && q.more) ? q.more.length : 0), 0);
         const allow = allowNow ? { ...allowNow, owed: owedAll } : null;
