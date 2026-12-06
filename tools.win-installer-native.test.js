@@ -628,6 +628,19 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a refused add changed the Path');
     assert.equal(remembered(), path.join(second, 'bin'), 'a refused add changed what Kosmos records');
 
+    // Review 6: a first add with no room is refused with no record left behind; a folder whose name holds ";" is never
+    // added (unquoted, it would be two entries).
+    const before = userPath();
+    reg('delete', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/f');
+    const fresh = fields(run('userpath', parent, 'add', first, '32700').out);
+    assert.match(fresh.result, /nearly full/);
+    assert.equal(remembered(), null, 'a refused first add left a record');
+    assert.equal(userPath(), before);
+    const semi = fields(run('userpath', parent, 'add', path.join(base, 'Tools;x', 'Kosmos'), '0').out);
+    assert.match(semi.result, /";"/, 'a folder with ";" in its name was added');
+    assert.equal(userPath(), before);
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin'), '/f').status, 0);
+
     // Review 5: a move stopped after the record was written and before the Path was (a crash, a sign-out). The record
     // names both folders, so the next launch still finds the old entry and takes it off.
     assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
