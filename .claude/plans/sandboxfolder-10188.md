@@ -66,3 +66,9 @@ all go through taskName; uninstall is the product's. Not run on Windows.
 - Review 5: uninstall run in a sandboxed process found the person's Kosmos\ agents but would have acted by name on
   the sandbox's folder; it now leaves them and says why (agentsLeftBySandbox). print-roots names KosmosSandbox\ only
   for a board with its own data root and keeps the replace warning for every other isolation.
+- Review 6: a sandbox starts or restores only tasks in its own folder, which passed sandboxSameNameRefusal when
+  installed (same name and world as the pipe's key). Residual, accepted: the PERSON creating an agent later with
+  the name of a live sandbox agent is not checked (the product does not read KosmosSandbox\); sandbox names are
+  test fixtures (zz...), and #10190 tracks leftovers.
+- Review 6, by design (#9549): with a stand-in runner and no setSandboxGuard(true), a test sees the product's names;
+  the sandbox tests force the guard on.
