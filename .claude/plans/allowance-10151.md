@@ -39,7 +39,11 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
 - engine/replynudge test: none left holds the line, writes nothing told, says it once, the next pass with room types
   it (control), and a later hold is said again; a held agent is not read and takes no slot (a second agent is told
   with one slot; it fails with the count-time hold removed); fewer left adds the sentence with N; enough left, no
-  comment counted with room, and an unreadable allowance leave it unchanged.
+  comment counted with room, and an unreadable allowance leave it unchanged; room at the count and none at the line
+  holds it with nothing told (control: room at both types it); room coming back with nothing typed ends the hold, so
+  the next is said. Each of the count-time hold, the line-time hold and the freed flag has a test that fails without it.
+- The count is of owed comments only (freshReplies counts comments on the post, never replies under a comment), so
+  the "fewer left" sentence compares like with like.
 - server.community-valve-3485.test.js: `communityAllowance` counts the window, never goes below 0, gives a wait only
   at none left, and a cap of 0 gives left 0 and no wait.
 
