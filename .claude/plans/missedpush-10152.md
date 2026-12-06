@@ -25,6 +25,10 @@ timer runs it.
   owner restarts in that hour.
 - **Recorded whether or not a phone was reached** (notices off, no phone, the cooldown): a miss is not sent hours late
   after the person turns notices on.
+- **At most one push an hour per task** (missedPushSentAt, kept after a stall ends): a task that repeats every few
+  minutes and runs late now and then starts a new stall each time.
+- **A pause, hold or removed holder that ends a stall and a return to the same missed slot reuse the push's id**, which
+  the coordinator drops as a duplicate, so no second push goes out for that slot.
 - **Its own cooldown class** (`needs_you_missed`, a board-side flag as #7212's stall and #9705's stop), so it neither
   swallows nor is swallowed by the agent's own needs_you buzz.
 - **No burst on update:** the board's first sweep after this ships records what already waits without sending
@@ -44,7 +48,8 @@ timer runs it.
 ## Weakest premise
 That the person reads "<Agent> needs you in <Project>" as enough to open the task. The lock screen does not say it is a
 missed run; the phone's extension finds no words for a `missedrun:` id (phonenotice answers 'unaskable'), so it shows
-the plain notice. A second slice can give it words through engine/phonenotice.js.
+the plain notice, and tapping it opens the agent's conversation, not the task. A second slice can give it words through
+engine/phonenotice.js.
 
 ## Not done
 - Words on the lock screen (above).

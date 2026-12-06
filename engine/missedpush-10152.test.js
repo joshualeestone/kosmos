@@ -184,7 +184,8 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   assert.match(body, /missedtell\.missedPushSweep\(\{/);
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
-  assert.match(body, /if \(boardup\.read\(\)\) \{\s*const downs = boardup\.downs\(at\);[\s\S]*missedtell\.missedPushSweep\(/, 'the sweep runs only on a down-time record that reads');
+  assert.match(body, /const rec = boardup\.read\(\);\s*if \(rec\) \{[\s\S]*const downs = rec\.downs\.map\([\s\S]*missedtell\.missedPushSweep\(/, 'the sweep runs only on a down-time record that reads, with that record\'s down times');
+  assert.doesNotMatch(body, /boardup\.downs\(at\)/, 'not the cached list');
   assert.match(body, /writeFileSync\(seedMark[\s\S]*missedtell\.missedPushSweep\(/, 'the seed mark is written before the sweep');
   const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));
   assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
@@ -198,4 +199,21 @@ test('#10152: why the sweep checks the record: a damaged down-time file reads as
   assert.equal(boardup.read(), null, 'damaged: null, which the board skips on');
   assert.deepEqual(boardup.downs(NOW + 7 * D), [], 'while downs() reads it as none');
   assert.deepEqual(run(store([daily()]), NOW, []).sent, [], 'and a sleep-missed task then looks dealt with');
+});
+
+test('#10152: a task that runs late now and then buzzes at most once an hour', () => {
+  const every15 = daily({ repeat: { every: 'minutes', n: 15 }, repeatReviewerPerson: true, repeatReviewerSetAt: iso(NOW - 30 * D),
+    lastRunAt: iso(NOW - 2 * H) });
+  const st = store([every15]);
+  const M = 60 * 1000;
+  let n = 0;
+  for (let m = 0; m < 4 * 12; m += 1) {   // twelve hours: a late run after each push, so every stall is a new one
+    const at = NOW + m * 15 * M;
+    const r = run(st, at, []);
+    n += r.sent.length;
+    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + M) };
+    run(st, at + 2 * M, []);   // ran: acked and cleared
+    st.list[0].tasks[0] = { ...st.list[0].tasks[0], lastRunAt: iso(at + M - 2 * H) };   // then late again
+  }
+  assert.ok(n >= 2 && n <= 13, 'about hourly over twelve hours, got ' + n);
 });
