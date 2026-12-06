@@ -36,6 +36,8 @@ engine/signinnotice-10251.test.js: told once naming agent and date, fresh accoun
 sign-in told again; not recorded until handed on; ended / unread / no agent send nothing; a week-old date dropped;
 phone words and a broken date; own phone window and no flag in the payload; status keeps advisories for two TTLs and
 drops them after a sign-in; an unwritable book tells once per run; the board tick's order, brake, gate and remember.
+Perturbed red: the book check removed, the own window removed, the 5-day window, recording an unsent notice, and
+(review 1) the in-memory record, the sign-in check, the brake, and remembering an unsent notice.
 
 ## Review rounds
 - 1 (opus): an unwritable book repeated the notice every 5 minutes (now also kept in memory); the kept advisories
@@ -43,7 +45,6 @@ drops them after a sign-in; an unwritable book tells once per run; the board tic
   a doc sentence gave the stuck row's once-a-day rule to the sign-in row. Fixed, each new test perturbed red.
 - 2 (sonnet): no defects; one warning it did not ask to change (a held notice is retried each minute, and only
   another sign-in notice for the same agent can hold it). Converged.
-Perturbed red: the book check removed, the own window removed, the 5-day window, recording an unsent notice.
 
 ## Not covered
 - A real phone receiving it: needs a release and an iPhone build. The card stays open for that look.
