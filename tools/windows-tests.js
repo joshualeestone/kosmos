@@ -262,6 +262,8 @@ const ALL_SKIP_OK = {
   'engine/win32agysignin.e2e.test.js': 'needs Antigravity installed; the runner has none',
   'engine/win32codexreply.e2e.test.js': 'needs a signed-in Codex; the runner has none',
   'engine/win32codexsup.integration.test.js': 'needs a real Codex binary; the runner has none',
+  // kosmos#10229: all 13 tests skip on the Windows runner (run 47682990364 for PR #10238).
+  'engine/signinend-10229.test.js': 'the agy and Muse sign-ins run in tmux, which Windows does not have (endSession returns at once on win32)',
   // kosmos#9431: both tests skip on the Windows runner (run for PR #9434).
   'engine/agenttmux-9431.test.js': 'the stand-in tmux binaries are shell scripts, which a Windows host cannot run',
   // kosmos#8593: every test skips on the Windows runner (run 46244103737).
