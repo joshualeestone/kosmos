@@ -132,3 +132,7 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
   ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
   #10129 lands, rather than riding in the chat wiring.
+
+## Taken from Kano's #10089 review (2026-12-06, PR comment 7457360283), not yet done
+- Nit 1 (Liu Kang m8397: in this branch, after code 6 ships): KeyboardLeftToTheChat uses SDK_INT >= 35 as a stand-in for "drawn edge to edge". Add a JVM test that fails if a theme or the manifest opts out of edge to edge (or edge to edge is turned on below 15), placed in this PR because MainActivity lives here.
+- Nit 2: done. Retaken at 6dd473926b on 2026-12-06 11:06 (adjust=resize), committed d3d4032dca, merged into the shell with #10089 (f3c711bf0b).
