@@ -297,6 +297,20 @@ test('#10088: a worker that errors (as an out-of-memory one does) never hands la
   } finally { w.done(); }
 });
 
+test('#10268: a worker that errors before its ready is read is not one that cannot start: no file is sent until ready', async () => {
+  const w = world();
+  try {
+    // Throws on any file it gets, and says ready only later: a file sent before ready makes its error come first.
+    const f = path.join(w.root, 'late-ready.js');
+    fs.writeFileSync(f, "'use strict';\nconst { parentPort } = require('node:worker_threads');\nparentPort.on('message', () => { throw new Error('as an OOM'); });\nsetTimeout(() => parentPort.postMessage({ ready: true }), 200);\n");
+    const scanned = [];
+    const scan = Object.assign({}, require('./backupscan'), { scanFile: (rel, buf) => { scanned.push(rel); return require('./backupscan').scanFile(rel, buf); } });
+    const { files } = await zipOf(w.input, { offThreadBytes: 0, scanWorkerFile: f, backupscan: scan });
+    assert.deepEqual(scanned, [], 'nothing was scanned on this thread');
+    assert.ok(!files.has('Kosmos/workers/ada/CLAUDE.md'), 'a file no worker checked is left out');
+  } finally { w.done(); }
+});
+
 test('#10088: a worker that never answers is ended after the wait, and the download finishes', async () => {
   const w = world();
   try {
