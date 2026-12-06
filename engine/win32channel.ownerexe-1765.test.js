@@ -168,3 +168,23 @@ test('a found check Windows will not start falls back to PowerShell; a named one
   assert.deepEqual(seen.slice(0, 2), [channel.OWNER_EXE, 'powershell.exe']);
   assert.match(String(namedErr && namedErr.message), /would not start Kosmos's owner check program/);
 });
+
+test('review 6: a block that node THROWS (as a real policy block does) falls back to PowerShell too', NEEDS_EXE, async () => {
+  const cp = require('node:child_process');
+  const real = cp.execFile;
+  const seen = [];
+  cp.execFile = (file, args, opts, cb) => {
+    seen.push(path.basename(file).toLowerCase());
+    if (path.basename(file).toLowerCase() === channel.OWNER_EXE) throw Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' });
+    setImmediate(() => cb(null, '{"owner":"S-1-5-21-1-2-3-1001","me":"S-1-5-21-1-2-3-1001"}', '')); return { kill() {} };
+  };
+  let found; let namedErr;
+  try {
+    found = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-thrown`, 3000, null);
+    namedErr = await channel.serverOwnerOf(String.raw`\\.\pipe\kosmos-test-thrown`, 3000, null, { ownerExe: REPO_EXE }).then(() => null, (x) => x);
+  } finally { cp.execFile = real; }
+  assert.equal(found.owner, 'S-1-5-21-1-2-3-1001');
+  assert.deepEqual(seen.slice(0, 2), [channel.OWNER_EXE, 'powershell.exe']);
+  assert.match(String(namedErr && namedErr.message), /would not start Kosmos's owner check program/);
+  assert.ok(!/UNKNOWN|spawn/.test(namedErr.message), 'node\'s words stay in the detail');
+});
