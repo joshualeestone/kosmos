@@ -88,3 +88,9 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 - Nits: a line that only mentions edit_facts still names its model (fixed, tested); the claim that the fixture
   test watches future Muse versions was false (reworded); an unreadable event is now tested. Left: three
   asserts that a caught throw cannot fail (they state intent only).
+
+## Mutations
+
+Seventeen mutations of the new code against the four test files: sixteen red. The survivor removes the bridge's
+early return for an unreadable file-changed event; nothing is sent either way, because no state report is mapped
+for that event, so the line is a second guard and no test fails without it.
