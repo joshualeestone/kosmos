@@ -8331,8 +8331,9 @@ function switchedOffSentence(name, switchedOff, platform) {
      System Settings. No full stop, as the others (the row adds its own). */
   if (plat === 'win32') {
     let task = 'agent-' + name;
-    try { task = require('./win32job').taskName(name).split('\\').pop(); } catch { /* the default spelling still identifies it */ }
-    return `this agent is not running because its background job was switched off in Task Scheduler. Open Task Scheduler, find ${task} in the Kosmos folder and choose Enable, and it can start again`;
+    let folder = 'Kosmos';
+    try { [folder, task] = require('./win32job').taskName(name).split('\\'); } catch { /* the default spelling still identifies it */ }
+    return `this agent is not running because its background job was switched off in Task Scheduler. Open Task Scheduler, find ${task} in the ${folder} folder and choose Enable, and it can start again`;
   }
   return 'this agent is not running because its background job was switched off, probably in System Settings under Login Items. Switch it back on there and it can start again';
 }
