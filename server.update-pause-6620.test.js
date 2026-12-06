@@ -47,7 +47,7 @@ test.before(async () => {
 });
 test.after(() => {
   if (before === undefined) delete process.env.KOSMOS_UPDATE_PAUSE_URL; else process.env.KOSMOS_UPDATE_PAUSE_URL = before;
-  update.setFetcher(null); update.setInstalledRoot(null); update.setAutoPref(null); update.setInstallRunner(null); update.setPlatform(null); update.resetCache();
+  update.setFetcher(null); update.setInstalledRoot(null); update.setAutoPref(null); update.setInstallRunner(null); update.setLinuxPress(null); update.setPlatform(null); update.resetCache();
   try { server.closeAllConnections(); server.close(); } catch { /* best effort */ }
   try { meta.close(); } catch { /* best effort */ }
 });
@@ -63,6 +63,9 @@ async function offer(version) {
   // above) also needs a sha256 and the Linux build's name, and with the bare version nothing was on offer there.
   update.setFetcher(async () => ({ ok: true, json: async () => ({ version, sha256: 'a'.repeat(64), versioned: update.linuxBuildName(version) }) }));
   update.setInstalledRoot(() => path.join(SANDBOX, 'kosmos-install-root'));
+  // kosmos#10142: on Linux a press is taken only by a board whose service keeps the installer running, which no test
+  // board is; without this stand-in the press is refused for that reason before the pause is ever asked about.
+  update.setLinuxPress(() => true);
   update.setAutoPref(() => ({ on: false, ok: true }));
   update.setInstallRunner(() => ({ on() {}, unref() {} }));
   await update.refresh();
