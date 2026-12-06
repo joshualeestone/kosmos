@@ -32706,7 +32706,9 @@ async function stopAccountMove() {
       /* The board names the agent by its session; the person knows it by its name. */
       const w = (out && out.waitingFor) || '';
       const card = w && Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === w) : null;
-      return { ok: true, said: '', waitingFor: (card && card.name) || w };
+      /* kosmos#10189: carry the board's "waiting for its handoff" on, or the offer names that agent as restarting
+         when a Stop there puts it back unrestarted. Only when the board says so, so older answers read as before. */
+      return { ok: true, said: '', waitingFor: (card && card.name) || w, ...(out && out.waitingForHandoff === true ? { waitingForHandoff: true } : {}) };
     }
     return { ok: false, said: (out && (out.because || out.error)) || 'The move could not be stopped. Try again in a moment.' };
   } catch (e) {
