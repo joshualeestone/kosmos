@@ -38,9 +38,13 @@
  * heading scrolled out of the capture, is no. A later Claude Code that draws it differently gets the plain sentence.
  *
  * Every pass over a file's text is linear in its length (review rounds 2 and 3: three separate passes were not, and
- * each could hold the server for seconds on one large file; this runs on a page read that repeats).
+ * each could hold the server for seconds on one large file; this runs on a page read that repeats). So is the pass
+ * over a screen row, and a row longer than any real one is not read at all (review round 4: a long run of spaces
+ * inside one row cost seconds). The files read in one walk are capped together at about a megabyte (round 4 again:
+ * 64 files of 256 KB each was 16 MB, more than a second, every ten seconds).
  *
- * Only files whose REAL path is under the home folder are opened, from either list. That keeps a link to another
+ * Only files whose REAL path is under the home folder are opened, from either list (the home file itself is opened
+ * wherever its own link leads). That keeps a link to another
  * disk from being followed. It does not make a hang impossible: resolving a path that crosses a dead mount under
  * the home folder can itself wait, and nothing here can bound that.
  */
@@ -50,6 +54,8 @@ const path = require('node:path');
 
 const MAX_BYTES = 256 * 1024; // one instructions file; a larger one is not read
 const MAX_FILES = 64;         // files followed in all
+const MAX_TOTAL = 1024 * 1024; // characters read in one walk; once passed, no further file is opened
+const MAX_ROW = 4096;         // a screen row longer than this is not a row of the dialog
 const MAX_DEPTH = 5;          // Claude Code follows imports of imports this deep
 const MAX_TARGETS = 256;      // `@` words taken in all, found or not: each costs two failed reads when it names no file
 const MAX_LISTED = 64;        // rows of the question's list
@@ -60,7 +66,20 @@ const KEEP_MS = 10 * 1000;    // the home reading is kept this long: the agent p
 const homeDir = () => process.env.AGENT_WORKFORCE_HOME || os.homedir();
 
 const HEADING = /^External imports:$/;
-const strip = (line) => String(line).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim().replace(/^[\s│]+/, '').replace(/[\s│]+$/, '');
+/* A row without its colour codes, its frame bars and the space around it. The ends are cut by position: a pattern
+   anchored at the end is tried from every place in a long run of spaces (review round 4). A row too long to be one
+   comes back as text no rule here accepts, never as a blank row (a blank row ends the list). */
+const EDGE = (ch) => ch === '│' || /\s/.test(ch);
+const strip = (line) => {
+  const raw = String(line);
+  if (raw.length > MAX_ROW) return '(a row too long to read)';
+  const s = raw.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  let a = 0;
+  let b = s.length;
+  while (a < b && EDGE(s[a])) a += 1;
+  while (b > a && EDGE(s[b - 1])) b -= 1;
+  return s.slice(a, b);
+};
 
 const YES_ROW = /(^|[\s>❯›])Yes, allow external imports$/;
 const QUESTION_ROW = /Allow external CLAUDE\.md file imports\?/;
@@ -215,10 +234,11 @@ function walkHome(base) {
   const seen = new Set();
   const files = [];
   let taken = 0;
+  let chars = 0;
   const top = path.join(base, '.claude', 'CLAUDE.md');
   const realBase = real(base) || path.resolve(base);
   const walk = (file, depth) => {
-    if (depth > MAX_DEPTH || files.length >= MAX_FILES || taken >= MAX_TARGETS || seen.has(file)) return;
+    if (depth > MAX_DEPTH || files.length >= MAX_FILES || taken >= MAX_TARGETS || chars >= MAX_TOTAL || seen.has(file)) return;
     seen.add(file);
     // Only the home file itself, and files spelled AND really under the home folder, are opened (review round 3:
     // by spelling alone, a link under the home folder to another disk was followed).
@@ -230,6 +250,7 @@ function walkHome(base) {
     const text = readCapped(file);
     if (text === null) return;
     counts.reads += 1;
+    chars += text.length;
     files.push(file);
     // The cap is on `@` words in ALL files (review round 3: it was per file, and a spent budget turned back into
     // a full one).
@@ -264,7 +285,19 @@ function fromHomeInstructions(screenText, opts) {
     // Review round 3: an account whose own CLAUDE.md IS the home one (a link). Claude Code does not ask because of
     // the home file there, so a question on that account comes from somewhere else.
     const mine = real(path.join(configDir, 'CLAUDE.md'));
-    if (mine !== null && mine === real(path.join(home, '.claude', 'CLAUDE.md'))) return false;
+    const homeFile = path.join(home, '.claude', 'CLAUDE.md');
+    if (mine !== null && mine === real(homeFile)) return false;
+    // Review round 4: the same account by another road, its own CLAUDE.md bringing the home one in with an `@`. Not
+    // measured against Claude Code, so it gets the plain sentence.
+    if (mine !== null) {
+      const own = readCapped(mine);
+      if (own === null) return false;
+      const homeReal = real(homeFile);
+      for (const token of importTokens(own, MAX_TARGETS)) {
+        const t = resolveToken(token, configDir, home);
+        if (t === homeFile || (homeReal !== null && real(t) === homeReal)) return false;
+      }
+    }
     if (opts && opts.agentDir !== undefined) {
       const dir = opts.agentDir;
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;

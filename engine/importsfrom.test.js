@@ -175,6 +175,36 @@ test('reading the @ words of a large file is fast (review round 2: it was 18 sec
   assert.ok(ms < 3000, `took ${ms.toFixed(0)} ms`);
 });
 
+test('a screen full of long rows is read fast, and a row too long to be one is no row (review round 4)', () => {
+  const hostile = [
+    Array.from({ length: 300 }, () => 'x' + ' '.repeat(3000) + 'x').join('\n'),
+    Array.from({ length: 300 }, () => 'x' + '│'.repeat(3000) + 'x').join('\n'),
+    Array.from({ length: 300 }, () => '\x1b[' + '1'.repeat(1500) + ' '.repeat(1500) + '\x01').join('\n'),
+    'x' + ' '.repeat(100000) + 'x',
+  ];
+  for (const screen of hostile) {
+    const t0 = process.hrtime.bigint();
+    assert.deepEqual(importsfrom.listedImports(screen + '\n' + dialog(['/h/.claude/A.md'])), ['/h/.claude/A.md']);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 400, `took ${ms.toFixed(0)} ms`);
+  }
+  // A list row padded past any real row's length is not taken as a blank row or as a path.
+  const padded = dialog(['/h/.claude/A.md', '/h/.claude/B.md']).replace('/h/.claude/B.md', ' '.repeat(5000) + '/h/.claude/B.md');
+  assert.deepEqual(importsfrom.listedImports(padded), []);
+});
+
+test('the files of one walk are capped together at about a megabyte (review round 4: 16 MB in one read)', () => {
+  const files = {};
+  const body = ('plain words\n').repeat(Math.floor(200 * 1024 / 12));
+  for (let i = 0; i < 20; i += 1) files[`.claude/BIG${i}.md`] = body;
+  const home = homeWith(Array.from({ length: 20 }, (_, i) => `@BIG${i}.md`).join('\n') + '\n', files);
+  const before = importsfrom._test.counts.reads;
+  const t = importsfrom.homeImportTargets(home);
+  const reads = importsfrom._test.counts.reads - before;
+  assert.ok(reads >= 5 && reads <= 8, `opened ${reads} files`);   // the home file, then 200 KB files until a megabyte is passed
+  assert.ok(t.size >= 20, 'every import the home file names is still listed, opened or not');
+});
+
 test('the home instructions imports are followed, relative to the file that names them', () => {
   const home = homeWith('@DOMAIN.md\n@~/notes/far.md\n', {
     '.claude/DOMAIN.md': 'words\n@deeper/NESTED.md\n',
@@ -234,7 +264,9 @@ test('the cap on @ words is on all the files together (review round 3: it was pe
   const home = homeWith(Array.from({ length: 63 }, (_, i) => `@W${i}.md`).join('\n') + '\n', files);
   const t = importsfrom.homeImportTargets(home);
   // Each word adds at most two paths (as written and by real path).
-  assert.ok(t.size <= 2 * 256, `took ${t.size}`);
+  // 256 words, of which only the one that names a real file can also add its real path (review round 4: the bound
+  // was 512, and the cap could be deleted under it).
+  assert.ok(t.size <= 256 + 2, `took ${t.size}`);
   assert.ok(t.size >= 256, 'CONTROL: it did read up to the cap');
 });
 
@@ -296,6 +328,15 @@ test('yes only when every listed file is a home import and the agent is on anoth
     fs.mkdirSync(own);
     fs.writeFileSync(path.join(own, 'CLAUDE.md'), 'its own words\n');
     assert.equal(ask([d, b], own), true, 'CONTROL: an account with a CLAUDE.md of its own is still another account');
+    // Review round 4: the same account by another road, its own CLAUDE.md bringing the home one in.
+    const brings = path.join(home, '.claude-brings');
+    fs.mkdirSync(brings);
+    fs.writeFileSync(path.join(brings, 'CLAUDE.md'), 'its own words\n@~/.claude/CLAUDE.md\n');
+    assert.equal(ask([d, b], brings), false, 'an account whose CLAUDE.md imports the home one');
+    const bringsOther = path.join(home, '.claude-brings-other');
+    fs.mkdirSync(bringsOther);
+    fs.writeFileSync(path.join(bringsOther, 'CLAUDE.md'), '@~/.claude/DOMAIN.md\n');
+    assert.equal(ask([d, b], bringsOther), true, 'CONTROL: importing another file from there is not importing the home one');
   }
   // Review round 2: an account folder that is not a whole path cannot be told from the home one.
   assert.equal(ask([d, b], '~/.claude'), false, 'an unexpanded ~');
