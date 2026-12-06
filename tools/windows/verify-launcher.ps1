@@ -74,6 +74,7 @@
 param([string]$Exe, [switch]$Cli, [switch]$Owner)
 
 $ErrorActionPreference = 'Stop'
+if ($Cli -and $Owner) { Write-Error 'choose one: -Cli or -Owner'; exit 2 }
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $src = Join-Path $here 'KosmosLauncher.cs'
