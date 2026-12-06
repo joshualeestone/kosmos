@@ -46,3 +46,6 @@ root names its own anchor, so a person's own agents never do.
   process, the fail-closed HOME-only one included, touches no leftover and reports nothing (it would otherwise have
   told the person to delete that sandbox's own live agents). A failed first read adds no second note. Accepted: the
   empty KosmosSandbox folder itself stays in Task Scheduler; it holds nothing and starts nothing.
+- Review 2: removeSandboxTask accepts only KosmosSandbox\agent-<leaf>, a leaf with no backslash, slash, quote or
+  '..'. A full-uninstall arm (Windows) pins that a kept leftover makes the removal unfinished while the person's
+  folders still go.
