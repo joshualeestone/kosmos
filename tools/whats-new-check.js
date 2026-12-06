@@ -46,7 +46,7 @@ function main(argvIn) {
     }
     process.stderr.write(name + ' is missing. Write the highlights for ' + version
       + ' (1 to 5: an icon, a short title and one line each) and commit it before cutting, or set'
-      + ' KOSMOS_CUT_NO_WHATS_NEW=1 to cut with no "Kosmos has been updated" window.\n');
+      + ' KOSMOS_CUT_NO_WHATS_NEW=1 to cut with no "Kosmos has been updated" window; a Mac cut then also needs KOSMOS_CUT_NO_WHATS_NEW_WHY="<why>".\n');
     return NOT_READY;
   }
   let obj;
@@ -57,7 +57,7 @@ function main(argvIn) {
   const bad = whatsnew.problems(obj, version);
   if (bad.length) {
     process.stderr.write(name + ' is not ready for ' + version + ':\n' + bad.map((b) => '  - ' + b).join('\n') + '\n'
-      + 'Fix it and commit it before cutting, or set KOSMOS_CUT_NO_WHATS_NEW=1 to cut with no "Kosmos has been updated" window.\n');
+      + 'Fix it and commit it before cutting, or set KOSMOS_CUT_NO_WHATS_NEW=1 to cut with no "Kosmos has been updated" window; a Mac cut then also needs KOSMOS_CUT_NO_WHATS_NEW_WHY="<why>".\n');
     return NOT_READY;
   }
   const per = whatsnew.countsByPlatform(obj);   // #5224: a Mac-only highlight is not shown on Windows
@@ -65,7 +65,7 @@ function main(argvIn) {
     + Object.entries(per).map(([p, c]) => p + ' ' + c).join(', ') + ')\n');
   if (platform !== null && !per[platform]) {
     process.stderr.write(name + ' has no highlight for ' + platform + ': every one is tagged for another platform, so ' + platform
-      + ' would show no "Kosmos has been updated" window. Tag one for ' + platform + ', or set KOSMOS_CUT_NO_WHATS_NEW=1 to cut with none.\n');
+      + ' would show no "Kosmos has been updated" window. Tag one for ' + platform + ', or set KOSMOS_CUT_NO_WHATS_NEW=1 to cut with none; a Mac cut then also needs KOSMOS_CUT_NO_WHATS_NEW_WHY="<why>".\n');
     return NOT_READY;
   }
   for (const [p, c] of Object.entries(per)) {

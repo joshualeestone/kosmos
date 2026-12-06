@@ -90,7 +90,7 @@ improvement it gained would have died with the session that wrote it.
    `KOSMOS_CUT_NO_WHATS_NEW_WHY="<why, in a sentence>" KOSMOS_CUT_NO_WHATS_NEW=1 yarn release X.Y.Z`,
    and that release shows no "Kosmos has been updated" window. The reason is required
    (kosmos#10252: four releases in a row went out with the opt-out and nobody noticed): without
-   it the cut stops before it starts. The cut's LAST line then reads `THIS RELEASE SHIPS WITH NO
+   it the cut stops before it starts. The LAST line of a finished cut (and of a step 8 rerun) then reads `THIS RELEASE SHIPS WITH NO
    WHAT'S NEW WINDOW`, with the reason; a cut that shows the window ends `What's New: X.Y.Z
    shows ...`, and a cut whose check could not run ends `WHETHER THIS RELEASE SHOWS A WHAT'S NEW
    WINDOW IS NOT KNOWN`: read the list at the cut's commit before any promote. Whoever gives a promote its go reads that last line first. The check runs again on the frozen tree (`2b-ii`), since the
