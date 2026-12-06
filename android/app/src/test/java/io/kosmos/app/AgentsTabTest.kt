@@ -176,6 +176,14 @@ class AgentsTabTest {
         assertNull(board.chat)
         assertNull(Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
         assertNull("a tap made on another tab drops the kept chat too", Agents.pushOpened(open, agentsTab = false).chat)
+        // Kept across a tab change and drawn again on Agents, as the iPhone keeps a pushed chat on its tab's stack.
+        assertFalse(Agents.listShown(false, open))
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
+        assertNull("never drawn under a board page", Agents.chatShown(open.copy(boardOver = true)))
+        val a = Agents.Agent(session = "dana", name = "Dana", role = null, state = "restarting", running = false)
+        assertTrue("restarting is not not-running, as on the row", Agents.runningForChat(a))
+        assertFalse(Agents.runningForChat(a.copy(state = "stopped")))
+        assertFalse("a session gone from the list", Agents.runningForChat(null))
     }
 
     // kosmos#8046 slice 3's hand-back from the chat: the chat closes and the agent's web chat opens as a board page.

@@ -122,7 +122,7 @@ fun AgentsHost(
             onOpenBoard = { poller.chatHandedBack(chat.session)?.let(onEffect) },
             onClose = { poller.closeChat() },
             // A session gone from the list is not running as far as the app knows: a failed send says so.
-            agentRunning = agent?.running ?: false,
+            agentRunning = Agents.runningForChat(agent),
             modifier = modifier,
         )
     } else if (Agents.listShown(agentsTab, state)) {

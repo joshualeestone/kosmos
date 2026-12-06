@@ -194,6 +194,9 @@ object Agents {
         "needs_trust" to "Waiting on a trust prompt", "question" to "Question", "approval" to "Needs permission",
     )
 
+    /** Running as the row says it: a restarting agent is not called not running (statusWord, pill, presence). */
+    fun runningForChat(agent: Agent?): Boolean = agent != null && (agent.running || agent.state == "restarting")
+
     fun statusWord(agent: Agent): String {
         agent.macWord?.let { return it }
         if (!agent.running && agent.state != "restarting") {

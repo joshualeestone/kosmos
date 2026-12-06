@@ -483,8 +483,9 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  * window up, so the keyboard is counted twice and the header leaves the screen; measured on an Android 15 emulator
  * through ChatFixtureActivity, with the same layout without this as the control (kosmos#8046, evidence in
  * android/evidence/chatwire-8046). Android 15 and later only: there the app is drawn edge to edge (targetSdk 36), so
- * imePadding sees the keyboard. Below that the window's own handling is left as it was, not measured. The old mode
- * is put back when the chat leaves.
+ * imePadding sees the keyboard. Below that the window's own handling is left as it was, not measured. The window's
+ * own mode is put back when the last chat leaves; unspecified, which Android will not take back, goes back as what
+ * Android resolves it to.
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
@@ -507,18 +508,27 @@ private fun KeyboardLeftToTheChat() {
                 val original = held.original
                 if (held.count == 0 && original != null) {
                     held.original = null
-                    // Android ignores an unspecified mode (it keeps the current one), so unspecified goes back as
-                    // pan, the window manager's own choice for it before the chat (measured: dumpsys read
-                    // adjust=pan). A choice, not a measurement of every screen: the board is one WebView.
+                    // Android keeps the current mode when given unspecified, by setSoftInputMode or through the
+                    // attributes alike (measured: dumpsys still read adjust=nothing after either). So unspecified goes
+                    // back as what Android itself resolves it to: resize when a scroll container is shown, else pan
+                    // (ViewRootImpl's rule; the fixture, with none, read pan before the chat).
                     val adjust = original and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
                     @Suppress("DEPRECATION")
-                    window.setAdjust(if (adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) adjust
-                        else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+                    window.setAdjust(when {
+                        adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED -> adjust
+                        window.decorView.showsScrollContainer() -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        else -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+                    })
                 }
             }
         }
     }
 }
+
+/** Whether a shown view in this tree is a scroll container, the test Android uses to resolve an unspecified mode. */
+private fun android.view.View.showsScrollContainer(): Boolean =
+    (isScrollContainer && isShown) ||
+        (this is android.view.ViewGroup && (0 until childCount).any { getChildAt(it).showsScrollContainer() })
 
 /** Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. */
 private fun android.view.Window.setAdjust(adjust: Int) =

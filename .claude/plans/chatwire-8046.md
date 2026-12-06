@@ -32,9 +32,12 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   through ChatFixtureActivity: inside BoardHost's layout (a Column with a weighted Box) Android also slid the window,
   the keyboard was counted twice and the header left the screen; taking one piece away at a time showed the weighted
   Box is what triggers it, not the tab bar or the Scaffold's insets. The change is posted (set from the composition it
-  never reached the window manager) and the old mode is posted back on leaving, as pan when it was unspecified, since
-  Android ignores unspecified and the window manager had chosen pan; dumpsys read nothing while open and pan after.
-  The restore to pan is a choice for the board's one WebView, not a measurement of every screen. Only the adjust part
+  never reached the window manager) and the window's own mode is posted back on leaving. Android will not take back
+  unspecified (measured: by setSoftInputMode and through the attributes alike, dumpsys still read nothing), so
+  unspecified goes back as what Android resolves it to: resize when a scroll container is shown, else pan
+  (ViewRootImpl's rule). The fixture read pan before the chat and pan after. Weakest part of this piece: the rule is
+  read from Android's source, not measured on MainActivity's window with the board's WebView in it, which needs a
+  sign-in. Only the adjust part
   of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
   first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
   on nothing.
@@ -45,12 +48,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the account-change
   clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
-  one or the other.
+  one or the other. The place is the scroll offset: the first read after the chat may re-sort the list (a new run
+  re-sorts unless the feed was read in the last 5 seconds), so the rows under it can change. Accepted: the re-sort is
+  the list's own rule for a new run, as when the app comes back to the front.
 - A tapped notification's board page closes an open or kept native chat, whatever tab the tap is made on, so neither
   Close nor a later press of Agents lands on another agent's conversation (the iPhone starts the tapped agent's chat
   afresh, kosmos#7418).
-- A session gone from the list counts as not running in the chat, so a failed send does not offer a retry to an agent
-  that is gone.
+- The chat's running state is the row's rule (`Agents.runningForChat`): a restarting agent is not called not running,
+  and a session gone from the list counts as not running, so a failed send does not offer a retry to an agent that is
+  gone.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
   page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
   own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.

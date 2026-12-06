@@ -50,7 +50,7 @@ class ChatFixtureActivity : ComponentActivity() {
             MaterialTheme {
                 // The back arrow closes the chat and leaves the activity up, as AgentsHost does, so the window's keyboard
                 // mode can be read after the chat has gone.
-                var open by remember { mutableStateOf(true) }
+                var open by remember { mutableStateOf(!intent.getBooleanExtra("closed", false)) }
                 var draft by remember { mutableStateOf(if (show == "conversation") "Thanks, that looks right" else "") }
                 val screen: @Composable () -> Unit = {
                     ChatScreen(

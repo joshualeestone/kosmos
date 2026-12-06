@@ -18,7 +18,10 @@ and the consumed padding. Setting the window to do nothing for the keyboard at t
 What the window manager read (`dumpsys window`, the `sim=` of the fixture's window), with the fix:
 
 - chat open, full screen and inside the tabs (padding consumed or not): `adjust=nothing`;
-- after the chat's back arrow (the fixture leaves the activity up, as AgentsHost does): `adjust=pan`, as before the chat.
+- before the chat: `adjust=pan` (the fixture's mode is unspecified and Android resolved it to pan);
+- after the chat's back arrow (the fixture leaves the activity up, as AgentsHost does): `adjust=pan` again. Android will
+  not take unspecified back (tried both ways; it kept `adjust=nothing`), so ChatScreen puts back what Android resolves
+  unspecified to: resize when a scroll container is shown, else pan.
 
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.
