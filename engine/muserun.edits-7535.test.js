@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
 /* kosmos#7535: Meta Muse names a file it changed only AFTER the write. These lines are from two real headless turns
    (Muse Code 1.4.25, 2026-12-05, the arguments turnArgs builds), copied whole; only my scratch folder's path was
    replaced. The turn that used the shell is here too: it names no file at all. */
