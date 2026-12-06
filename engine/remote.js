@@ -4300,7 +4300,12 @@ async function clearHalfIdentity() {
     process.stderr.write('remote: an unfinished earlier sign-in could not be retired at Kosmos+ yet (' + transient.trim() + '); kept, so a retry can\n');
     return { kept: retireReason(r) };
   }
-  if (!r.ok) process.stderr.write('remote: an unfinished earlier sign-in could not be retired at Kosmos+ (' + r.because + '); its address may show on the account page until it is removed there\n');
+  /* kosmos#6390 (Renet's 10-17 note): an earlier sign-in already removed on the account page is refused as retired.
+     That is the outcome this retire asks for, as Forget reads it (retiredAlready): cleared, not stranded, so a later
+     "name in use" is not blamed on it and the person is not told to remove what is already removed. */
+  const already = !r.ok && retiredAlready(r);
+  if (already) process.stderr.write('remote: an unfinished earlier sign-in was already removed from your Kosmos+ account; cleared here\n');
+  else if (!r.ok) process.stderr.write('remote: an unfinished earlier sign-in could not be retired at Kosmos+ (' + r.because + '); its address may show on the account page until it is removed there\n');
   /* kosmos#5422: the sign-in's device key lives in this folder too and is not part of the half identity: it is the
      device the person just signed in as. The folder is emptied entry by entry around it, so finishing a sign-in does
      not make this computer another device next time; the key file itself is never rewritten (a rewrite would lose
@@ -4308,7 +4313,7 @@ async function clearHalfIdentity() {
   // The key file is never touched: its contents and its owner-only protection (on Windows an ACL) stay.
   clearStateDir([path.basename(DEVICE_KEY_FILE())]);
   secureStateDir();
-  return r.ok ? null : { stranded: retireReason(r) };
+  return r.ok || already ? null : { stranded: retireReason(r) };
 }
 /* The register's answer when a half identity was kept for a retry. */
 const KEPT_HALF = (why) => ({ ok: false, because: 'an earlier sign-in on this computer could not be removed from your Kosmos+ account yet (' + why + '); try again in a moment' });
