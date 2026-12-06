@@ -571,6 +571,8 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     // Review 1: with no Apps entry to remember it in, the Path is not touched (a move or an uninstall could not find it).
     assert.match(fields(run('userpath', parent, 'add', first, '0').out).result, /Apps entry[^\n]*missing/);
     assert.equal(userPath(), null, 'the Path was written with nowhere to remember the entry');
+    // Kept SHORTER than first's path: the "no room" arm moves from second to first, and only a Path that grows is
+    // checked for room.
     const second = path.join(base, 'D', 'Kosmos');
     const exe = path.join(first, 'Kosmos.exe');
     assert.deepEqual(run('register', parent, exe, first, '1.0.0', '1'), { code: 0, out: 'OK' });
@@ -682,6 +684,14 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(remembered(), null, 'an entry the person typed was remembered as Kosmos\'s');
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '0' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + typed, 'the uninstall took off an entry the person typed');
+    // Review 11: typed with a variable, it is still the same folder.
+    const local = process.env.LOCALAPPDATA;
+    if (local && path.join(first, 'bin').toLowerCase().startsWith(local.toLowerCase() + '\\')) {
+      const viaVar = 'C:\\Mine;%LOCALAPPDATA%' + path.join(first, 'bin').slice(local.length);
+      assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', viaVar, '/f').status, 0);
+      assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' }, 'an entry typed with %LOCALAPPDATA% got a second copy');
+      assert.equal(remembered(), null);
+    } else t.diagnostic('the test folder is not under LOCALAPPDATA, so the variable arm did not run');
     // Review 9: typed in quotes, it is still the same folder: no second copy.
     const quoted = 'C:\\Mine;"' + path.join(first, 'bin') + '"';
     assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', quoted, '/f').status, 0);
