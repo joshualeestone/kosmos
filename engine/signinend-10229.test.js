@@ -231,6 +231,26 @@ test('#10229 at start-up, a record whose board is still running is that board\'s
   } finally { gate.resetForTests(); for (const p of [pid, board]) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } } }
 });
 
+test('#10229 when ps cannot run, the record is kept for the next start, and the leftover is ended once it can', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'psfail-'));
+  const prog = standIn(dir, 'agy');
+  detached(prog.bin);
+  const pid = await pidOf(prog.pidFile);
+  const record = path.join(dir, tmuxsignin.RECORD);
+  try {
+    fs.writeFileSync(record, JSON.stringify({ pid, started: lstart(pid) }));
+    // The gate closed: every ps is refused (in a test process its report throws), as a ps that times out fails.
+    gate.resetForTests();
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    assert.equal(fs.existsSync(record), true, 'the record was dropped while nothing could be checked: the leftover is unfindable');
+    assert.equal(alive(pid), true);
+    gate.allowLiveExecution();
+    tmuxsignin.endLeftover('signinend-test', dir, { atBoot: true });
+    await gone(pid, 'the leftover to be ended once ps can run');
+    assert.equal(fs.existsSync(record), false);
+  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+});
+
 const skipMuse = skip || (process.platform !== 'darwin' && 'the Muse sign-in is Mac only (musestatus.enabled)');
 test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip: skipMuse }, async () => {
   process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;
