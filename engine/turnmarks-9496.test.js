@@ -8,7 +8,7 @@ const path = require('node:path');
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-turnmarks-9496-'));
 
 /**
- * kosmos#9496, the Gemini and Grok slice: their bridges mark a turn's start and end on the report, the record keeps
+ * kosmos#9496, the Gemini and Grok slice, and the Antigravity one after it: their bridges mark a turn's start and end on the report, the record keeps
  * the mark, the history reads it, and so `kosmos msg --status` and `kosmos agent check` can say such an agent took a
  * message in and finished its turn. The whole chain with the real parts: the bridge's own event mapping, the record
  * on disk, the history reader, the status reader and the check. Only the message row is made up.
@@ -172,8 +172,10 @@ test('#9496 the mark is kept only on an automatic working (start) or idle (end);
 test('#9496 which cards the check reads turn ends for: Claude, Gemini and Grok anywhere, any Windows agent, and an Antigravity agent while its newest turn end was marked', () => {
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'codex' }, false],
-    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [null, true]]) {
+    [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'muse', reachedByChannel: true }, true], [{ runner: 'antigravity', reachedByChannel: true }, true], [null, true]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
+    // Any Windows agent, the gated runner too, whatever the marks read says (review 5).
+    if (card && card.reachedByChannel) assert.equal(ac.turnReportsOf(card, nonClaude, () => false), true, JSON.stringify(card));
   }
   const yes = () => true;
   assert.equal(ac.turnReportsOf({ runner: 'antigravity' }, nonClaude, yes), true);
@@ -236,6 +238,8 @@ test('#9496 an Antigravity mark: only the turn\'s first model call starts it, an
   assert.equal(mark('PreInvocation', null), undefined);
   assert.equal(mark('PreInvocation', 'x'), undefined);
   assert.equal(mark('Stop', { ...AGY_STOP, fullyIdle: false }), undefined);
+  // And an end is a Stop's only (review 5): the same fields on a PreInvocation mark nothing.
+  assert.equal(mark('PreInvocation', { ...AGY_STOP }), undefined);
   // A start is a PreInvocation's only: a Stop that carried the count would still be read as a Stop (review 4).
   assert.equal(mark('Stop', { ...AGY_STOP, invocationNum: 0 }), 'end');
   assert.equal(mark('Stop', { ...AGY_STOP, terminationReason: 'MAX_STEPS' }), undefined);

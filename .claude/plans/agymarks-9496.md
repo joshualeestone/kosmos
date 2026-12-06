@@ -35,7 +35,7 @@ that marks none, it stays "cannot tell", as before this slice.
 - Tests: `engine/turnmarks-9496.test.js` runs the whole chain for Antigravity as for Gemini and Grok, the mark's
   edges, the REAL bridge as a child process against a stand-in board (what main() puts on the wire, and the
   throttle), and a failed turn followed by a good one; `server.agent-check-9496.test.js` runs an Antigravity agent
-  through the real server routes, before and after its first mark; `engine/answercheck-9496.test.js`.
+  through the real server routes, while his newest turn end is unmarked and after it is marked; `engine/answercheck-9496.test.js`.
 
 ## Rejected
 
@@ -133,4 +133,11 @@ Review 4 (blind): 0 blocker, 0 major, 3 minor, 4 nit; all answered. Texts correc
 session hook reason, three comments outside the diff that named only Gemini and Grok). Tests added for the four
 mutants that survived: `fullyIdle` missing or of another type, three more termination reasons, a Stop carrying
 `invocationNum: 0`, and a person's clear after a marked turn.
+
+Review 5 (blind, the whole branch): 0 blocker, 0 major, 1 minor, 5 nit. Converged. Answered: the Windows rule is
+now held for an Antigravity card (the gated runner), an end is tied to the Stop event by a test, and three stale
+texts are corrected. Two left as they are, on purpose: `bin/agent-supervisor.sh:1889` still says agy has no
+session-start hook (outside this diff, and a script deploy guards compare; the bridge's comment carries the
+correction), and an agy that marks ends and not starts (a candidate for 1.2.x, unmeasured) is not listed among the
+shapes: it passes the gate and reads as the plan already states for a count that never returns to 0.
 
