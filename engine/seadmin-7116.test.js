@@ -245,7 +245,7 @@ test('#7116: kosmos-se refuses to overwrite a key, and refuses bytes that are no
   await assert.rejects(se.sign(hex(V.bytes.cancel), dead), /only what prepare returned/);
 });
 
-test('#7892 item 2: kosmos-se signs only when the key it loaded is the one it was told to expect, and says so before any signature', { skip: SKIP }, async () => {
+test('#7892 item 2: kosmos-se signs only when the key it loaded is the one it was told to expect, and prints no signature otherwise', { skip: SKIP }, async () => {
   whole();
   const keyFile = path.join(DIR, 'probe');
   const mine = (await se.publicKey({ helper: HELPER, keyFile })).toString('hex');
@@ -481,7 +481,7 @@ test('#7892: two signs asked for at once run one after the other, so two prompts
   const log = path.join(FAKE_DIR, 'serial.log');
   fs.rmSync(log, { force: true });
   const slow = path.join(FAKE_DIR, 'serial-se');
-  fs.writeFileSync(slow, '#!/bin/sh\ncase "$1" in\n  pub) echo ' + APPLE.key + ' ;;\n' +
+  fs.writeFileSync(slow, '#!/bin/sh\ncase "$1" in\n' +
     '  sign) cat > /dev/null; echo start >> "' + log + '"; sleep 0.3; echo end >> "' + log + '"; echo 3006020101020101 ;;\nesac\n', { mode: 0o755 });
   const opts = { helper: slow, keyFile: '/k1', expectedKey: FAKE_PUB };
   // Both reject (the stand-in's signature is not a real one); what matters is the order the helper saw.
