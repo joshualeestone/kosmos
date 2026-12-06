@@ -46,6 +46,9 @@
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
  * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
  * and an agent's ordinary commands, not against an agent that sets out to go round it. Do not describe it as more.
+ * It is a wall against READING. It does not stop a walled tool from interfering with the person's background jobs,
+ * the programs the computer keeps running for them (an unwalled tool can do the same). Never promise that a walled
+ * tool cannot disturb other programs.
  *
  * WHERE THE SETTING LIVES. `<store root>/agent-keychain-wall.json`, `{ "agents": ["<roster name>", ...] }`, matched
  * exactly (the name as the roster has it: the session's name without a `-discord` ending or a world's suffix; a
