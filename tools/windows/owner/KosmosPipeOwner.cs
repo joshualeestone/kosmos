@@ -1,7 +1,7 @@
 // kosmos-pipe-owner.exe: the Windows owner check for an agent's channel, natively (kosmos#1765 item 1).
 //
 // engine/win32channel.js serverOwnerOf runs this before the delivery helper writes anything. It does exactly
-// what OWNER_SCRIPT did in Windows PowerShell, without starting PowerShell (about 0.3 to 0.5 s of every
+// what OWNER_SCRIPT did in Windows PowerShell, without starting PowerShell (about 0.25 s of every
 // delivery, measured on the Windows box, held by the board while it waited):
 //   1. connect a client to the pipe named by KOSMOS_PIPE_NAME, asking only to read data and permissions,
 //      anonymous, waiting at most KOSMOS_PIPE_CONNECT_MS;

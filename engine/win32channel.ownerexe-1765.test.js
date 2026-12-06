@@ -188,3 +188,21 @@ test('review 6: a block that node THROWS (as a real policy block does) falls bac
   assert.match(String(namedErr && namedErr.message), /would not start Kosmos's owner check program/);
   assert.ok(!/UNKNOWN|spawn/.test(namedErr.message), 'node\'s words stay in the detail');
 });
+
+test('review 7: a delivery with no ownerExe of its own (production) runs the native check first', NEEDS_EXE, async () => {
+  const cp = require('node:child_process');
+  const real = cp.execFile;
+  const seen = [];
+  cp.execFile = (file, args, opts, cb) => {
+    seen.push(path.basename(file).toLowerCase());
+    setImmediate(() => cb(null, '{"owner":"S-1-5-21-1-2-3-1001","me":"S-1-5-21-1-2-3-1002"}', '')); return { kill() {} };
+  };
+  let r;
+  const addr = await pipeOfMine();
+  try {
+    // A deliberately foreign owner, so the delivery stops at the check and nothing is written.
+    r = await new Promise((resolve) => channel.clientMain('defaultroute', 'hello', { pipe: addr, timeoutMs: 2000, onDone: resolve }));
+  } finally { cp.execFile = real; }
+  assert.equal(seen[0], channel.OWNER_EXE, 'the native check ran: ' + seen.join(','));
+  assert.equal(r.ok, false);
+});
