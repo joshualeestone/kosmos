@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: nodelinux-10135
-diff_hash: 1696897606652784fcd4b8ce295433e5dd048769c48d770ebbc576f2fa9e03d8
+diff_hash: a6bf5f6e12e67e07f97cad793edee4ef3e9bca43844a876e6e9a8ea6a7e7a22b
 validation: passed (the repo's pre-PR set: 100 test files and the gates, 1,179 tests, 0 fail, on 5dfef3c6b1; plus by hand on this Mac the 8 edited test files it does not name and the 3 edited shell tests, all green; CI runs the rest)
 subdir_audit: passed
 timestamp: 2026-12-06T00:32:42Z
@@ -126,3 +126,5 @@ None.
 - The two shares are proven disjoint and complete on the real list through the shards CI runs; a stale or doubled entry stops the run (every iteration)
 - run-tests.sh reads the new variables once and unsets them, so a nested run cannot inherit them (iterations 1, 3)
 - The release cut refuses the new variable before the bump (iterations 2, 4, 5)
+
+After the rounds: rebased onto main and one line added to tools/node-macos-only.txt (engine/status.clientupdate-9977.test.js, new on main with #10112; the guard was red on main without it). The guard file passes 10 of 10 on the new head. Not reviewed again: a list entry, no code.
