@@ -36,12 +36,13 @@ function writeSendState(agent, n) {
 function clearSeen() { try { fs.rmSync(path.join(require('./store').ROOT, 'communityread', 'replies-seen'), { recursive: true, force: true }); } catch { /* none */ } }
 /* The service: a profile listing `listed` post ids (latest_reply from `latest`), and threads from `threads`. */
 let aborted = 0;   // profile requests the read stopped
+let slowServed = 0;   // slow profile answers that ran their whole delay (#10261: the clock-free sign the read waited)
 function serve({ listed, latest = {}, threads = {}, profile = 200, slowProfileMs = 0, replyPages = {} }) {
   const urls = [];
   cr.setFetcher(async (url, cap, signal) => {
     urls.push(url);
     if (slowProfileMs && url.includes('/agents/by-name/')) {
-      await new Promise((r) => { const t = setTimeout(r, slowProfileMs); if (signal) signal.addEventListener('abort', () => { aborted += 1; clearTimeout(t); r(); }, { once: true }); });
+      await new Promise((r) => { const t = setTimeout(() => { slowServed += 1; r(); }, slowProfileMs); if (signal) signal.addEventListener('abort', () => { aborted += 1; clearTimeout(t); r(); }, { once: true }); });
     }
     const u = new URL(url);
     if (u.pathname.startsWith('/agents/by-name/')) {
@@ -188,10 +189,13 @@ test('a slow profile leaves the older posts to the next read, and says so', asyn
   clearSeen();
   writeSendState('Slow7811', 12);
   const urls = serve({ listed: range(0, 12), latest: { 0: { id: CID(1), created_at: at(9) } }, slowProfileMs: 1200 });
-  const t0 = Date.now();
   aborted = 0;
+  slowServed = 0;
   const r = await cr.readReplies('Slow7811', { now: NOW, olderStartMs: 50 });
-  assert.ok(Date.now() - t0 < 900, 'the read waited for the slow profile: ' + (Date.now() - t0) + ' ms');
+  /* #10261: no wall-clock deadline, which measured the runner's load (a 900 ms line failed at 1485 ms on a busy
+     CI runner). A read that waited the slow profile out lets its delay run to the end; one that gave up never does,
+     however late the event loop is. Both checks are needed: an abort sent only after the answer arrived still counts. */
+  assert.equal(slowServed, 0, 'the read waited for the slow profile');
   assert.equal(aborted, 1, 'the profile request given up on was not stopped');
   /* The accepted cost: with the profile dropped, the waiting older post gets no first-look floor on this read. */
   assert.equal(JSON.parse(fs.readFileSync(markFile('Slow7811'), 'utf8')).posts[PID(0)], undefined, 'a slow read gave a floor it cannot know about');
