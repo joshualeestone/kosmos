@@ -34,8 +34,15 @@ sign-in in the keychain: Codex and Grok.
   today's. When the engine can be asked, the agent IS listed and the wall cannot be built, the log says so. With
   no node or no engine nobody is known to be listed, so that case is silent.
 - **The wall is tried before it is used.** The engine starts `/usr/bin/true` behind the built words; if that fails
-  (a supervisor that is itself inside a sandbox), the agent starts without the wall and the log says so. Without
-  this a listed agent would never start, under a log line saying the wall was on (review round 1).
+  (a supervisor that is itself inside a sandbox), the agent starts without the wall and the log says so, with how
+  it failed. Without this a listed agent under a sandboxed supervisor would never start, under a log line saying
+  the wall was on (review round 1). It is tried in the supervisor's process; the tool is started by the tmux
+  server. A tmux server that was itself started inside a sandbox is not seen by this, and a listed agent there
+  does not start (review round 2, reasoned, not measured).
+- **A list that is there and cannot be read is said in the log** of every Codex and Grok agent at its start: the
+  person who wrote it meant somebody (review round 2).
+- **The sentence in the dialog belongs to the form.** It is hidden with the form when the dialog shows Success and
+  comes back when the dialog closes (review round 2).
 - **The folder is the account's real one** (`os.userInfo().homedir`), not `$HOME`: a test board's HOME is a
   scratch folder and the keychain that matters belongs to the account.
 - **The profile takes the folder as a parameter**, as `engine/pdfpages.js` does, never spliced into the text.
@@ -83,7 +90,7 @@ against a tool's own habits and an agent's ordinary commands; the code comment a
 
 ## Validation
 
-- `node --test supervisor.keychainwall-10228.test.js` (12 tests), with web.membertold-8938 and web.accounts-add
+- `node --test supervisor.keychainwall-10228.test.js` with web.membertold-8938, web.accounts-add and web.connect-success-1656
 - the launch tests it sits beside: engine/create.test.js, engine/codex-docbytes-4477.test.js,
   supervisor.grokplugins-9897, supervisor.codexhook-5812, supervisor.grokhook-7976
 - browser-check gate and surface gate on the committed branch

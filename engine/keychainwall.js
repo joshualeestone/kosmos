@@ -17,8 +17,9 @@
  *
  * WHAT IT COSTS A LISTED AGENT, measured. (1) git over https to a private repo stops working where the password
  * comes from the keychain, and so does anything else that asks the keychain. (2) No program that runs with another
- * account's rights (setuid) can be started inside ANY macOS sandbox: `ps` and `top` are refused ("Operation not
- * permitted"), and by the same rule `sudo`, `su`, `crontab` and `at`. An agent that lists processes cannot. (3) A
+ * account's rights (setuid) starts inside this wall: `ps` and `top` are refused ("Operation not permitted";
+ * measured, and the same with a profile that denies nothing), and by the same rule `sudo`, `su`, `crontab` and
+ * `at`. An agent that lists processes cannot. (3) A
  * sandbox cannot be started inside a sandbox, so a tool that sandboxes its own commands may refuse to run them
  * here. Reading and writing files, git on a local repo, https requests and a Playwright browser all worked. These
  * costs are why the setting is off by default.
@@ -33,8 +34,10 @@
  * different case or a display name does not match, and nothing says so), in the store root the agent's own world
  * uses, beside the token-only list it is modelled on (sendertoken.tokenOnlyFor). No file, an unreadable file or
  * a wrong shape all read as nobody listed: the setting only ever narrows an agent, so failing toward off is
- * failing toward what every agent does today. The supervisor asks at every launch, so a change takes effect at the
- * agent's next start and needs no plist rewrite.
+ * failing toward what every agent does today. A file that is THERE and cannot be read as a list (a stray comma)
+ * is said in the log of every Codex and Grok agent at its start, because the person who wrote it meant somebody.
+ * The supervisor asks at every launch, so a change takes effect at the agent's next start and needs no plist
+ * rewrite.
  */
 const fs = require('fs');
 const os = require('os');
@@ -49,16 +52,23 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
-function wallList() {
+/* `{ agents, damaged }`: `damaged` is true when the file is there and is not a list this can read. */
+function readWall() {
+  let text;
+  try { text = fs.readFileSync(wallFile(), 'utf8'); } catch (e) {
+    return { agents: [], damaged: !(e && e.code === 'ENOENT') };
+  }
   let j;
-  try { j = JSON.parse(fs.readFileSync(wallFile(), 'utf8')); } catch { return []; }
-  if (!j || !Array.isArray(j.agents)) return [];
-  return j.agents.filter((a) => typeof a === 'string' && a);
+  try { j = JSON.parse(text); } catch { return { agents: [], damaged: true }; }
+  if (!j || !Array.isArray(j.agents)) return { agents: [], damaged: true };
+  return { agents: j.agents.filter((a) => typeof a === 'string' && a), damaged: false };
 }
-function wallFor(name) {
+function wallList() { return readWall().agents; }
+function listed(agents, name) {
   if (typeof name !== 'string' || !name) return false;
-  return wallList().some((a) => a === name);
+  return agents.some((a) => a === name);
 }
+function wallFor(name) { return listed(wallList(), name); }
 
 /* The account's real home, not $HOME: a test board's HOME is a scratch folder, and the keychain that matters is
    the one that belongs to the account the process runs as. */
@@ -73,12 +83,17 @@ function wordsFor(keychainsDir) {
 }
 
 /* Does a harmless program start behind these words? A sandbox cannot be applied from inside another one (rc 71),
-   and then the tool would never start: so the wall is tried on /usr/bin/true before it is put before the tool. */
+   and then the tool would never start: so the wall is tried on /usr/bin/true before it is put before the tool.
+   Returns '' when it started, else how it failed. It is tried HERE, in the supervisor's process; the tool is
+   started by the tmux server. The two agree unless the tmux server itself was started inside a sandbox, which this
+   cannot see: then the pane's command fails and the agent does not start. */
 function wallStarts(words) {
   try {
     const r = spawnSync(words[0], words.slice(1).concat('/usr/bin/true'), { stdio: 'ignore', timeout: 5000 });
-    return r.status === 0;
-  } catch { return false; }
+    if (r.status === 0) return '';
+    if (r.error) return r.error.code === 'ETIMEDOUT' ? 'no answer in 5 seconds' : String(r.error.code || r.error.message);
+    return r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status;
+  } catch (e) { return String(e && e.message || e); }
 }
 
 /**
@@ -91,7 +106,11 @@ function wallStarts(words) {
  * then nobody is known to be listed, the wall is off, and the log is silent.
  */
 function launchPrefix(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts } = {}) {
-  if (!wallFor(name)) return { words: [], why: '' };
+  const wall = readWall();
+  if (wall.damaged) {
+    return { words: [], why: 'the keychain wall\'s list (' + wallFile() + ') is there but cannot be read as a list, so nobody is behind the wall; this agent starts without it' };
+  }
+  if (!listed(wall.agents, name)) return { words: [], why: '' };
   if (!RUNNERS.includes(runner)) {
     return { words: [], why: 'the keychain wall covers Codex and Grok only; this agent runs ' + runner + ', so it starts without it' };
   }
@@ -107,8 +126,9 @@ function launchPrefix(name, runner, { platform = process.platform, exists = fs.e
   if (typeof dir !== 'string' || words.some((w) => /[\r\n]/.test(w))) {
     return { words: [], why: 'the keychain wall cannot be used with a line break in the Keychains folder\'s path; this agent starts without it' };
   }
-  if (!starts(words)) {
-    return { words: [], why: 'the keychain wall could not be started here (a sandbox cannot be started from inside another one); this agent starts without it' };
+  const failed = starts(words);
+  if (failed) {
+    return { words: [], why: 'the keychain wall did not start here (' + failed + '; exit code 71 is what a sandbox inside another sandbox gives); this agent starts without it' };
   }
   return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir };
 }

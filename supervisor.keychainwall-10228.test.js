@@ -51,7 +51,7 @@ fs.mkdirSync(WORK, { recursive: true });
 const ENV = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: DATA, CODEX_HOME };
 
 /* Where the engine itself says the list lives, asked under the same environment the supervisor runs in. */
-const LIST = spawnSync(process.execPath, ['-e', 'process.stdout.write(require(process.argv[1]).wallFile())', WALL], { env: ENV, encoding: 'utf8' }).stdout;
+const LIST = spawnSync(process.execPath, ['-e', 'process.stdout.write(require(process.argv[1]).wallFile())', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout;
 function setList(value) {
   if (value === null) { fs.rmSync(LIST, { force: true }); return; }
   fs.mkdirSync(nodePath.dirname(LIST), { recursive: true });
@@ -91,6 +91,8 @@ for (const runner of ['codex', 'grok']) {
       setList(value);
       const r = launch(name, runner);
       assert.deepEqual(r.words, none.words, `${label}: word for word the launch built with no list`);
+      // A list that is there and cannot be read was meant for somebody: the log says nobody is behind the wall.
+      assert.equal(/list \(.*agent-keychain-wall\.json\) is there but cannot be read as a list/.test(r.out), label.startsWith('a list that is not') || label.startsWith('a list of the wrong'), `${label}: ${r.out}`);
     }
     setList(null);
   });
@@ -149,7 +151,7 @@ test('the name is the roster\'s: a session ending in -discord is listed without 
 });
 
 test('the engine refuses every runner but Codex and Grok, and says so for a listed agent', () => {
-  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' }).stdout);
+  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
   setList(null);
   const unlisted = ask();
   setList(['listed']);
@@ -175,10 +177,10 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       linux: k.launchPrefix('a', 'codex', { platform: 'linux' }),
       noTool: k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => false }),
       noFolder: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => { throw new Error('gone'); } }),
-      built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => true }),
-      nested: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => false }),
-      lineBreak: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => '/Users/a\\nb/Library/Keychains', starts: () => true }),
-      tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => true, realpath: () => '/k', starts: (w) => { seen.push(w); return true; } }); return seen; })(),
+      built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }),
+      nested: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
+      lineBreak: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => '/Users/a\\nb/Library/Keychains', starts: () => '' }),
+      tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => true, realpath: () => '/k', starts: (w) => { seen.push(w); return ''; } }); return seen; })(),
       unlisted: k.launchPrefix('b', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => p }),
     };
     process.stdout.write(JSON.stringify(out));`;
@@ -189,10 +191,38 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.equal(out.built.words.length, 5);
   // path.join is the platform's own, so the expectation is built the same way (this test runs on Windows too).
   assert.ok(out.built.words[4].startsWith('KEYCHAINS=/real') && out.built.words[4].endsWith(nodePath.join('Library', 'Keychains')), out.built.words[4]);
-  assert.deepEqual(out.nested.words, [], 'a wall that does not start is not used'); assert.match(out.nested.why, /could not be started here/);
+  assert.deepEqual(out.nested.words, [], 'a wall that does not start is not used'); assert.match(out.nested.why, /did not start here \(exit code 71;/);
   assert.deepEqual(out.lineBreak.words, [], 'a path with a line break would be cut short by the supervisor\'s reader'); assert.match(out.lineBreak.why, /line break/);
   assert.deepEqual(out.tried, [out.built.words.slice(0, 4).concat('KEYCHAINS=/k')], 'the words that are tried are the words that are used');
   assert.deepEqual(out.unlisted, { words: [], why: '' });
+});
+
+test('an engine that cannot answer leaves the launch as it was and says so once, without saying the agent was listed', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  // An install of its own: the shipped supervisor beside an engine-path that names an engine whose keychainwall.js
+  // throws. Every other engine file is the real one.
+  const inst = fs.mkdtempSync(nodePath.join(SANDBOX, 'inst-'));
+  const eng = nodePath.join(inst, 'eng');
+  fs.mkdirSync(nodePath.join(inst, 'bin'), { recursive: true });
+  fs.mkdirSync(eng);
+  for (const f of fs.readdirSync(nodePath.join(__dirname, 'engine'))) {
+    if (f !== 'keychainwall.js') fs.symlinkSync(nodePath.join(__dirname, 'engine', f), nodePath.join(eng, f));
+  }
+  fs.writeFileSync(nodePath.join(eng, 'keychainwall.js'), 'throw new Error("boom\\nsecond line");\n');
+  const sup = nodePath.join(inst, 'bin', 'agent-supervisor.sh');
+  fs.copyFileSync(SUP, sup);
+  fs.writeFileSync(nodePath.join(inst, 'bin', 'engine-path'), eng);
+  const run = (rec) => {
+    const r = spawnSync('/bin/bash', [sup, 'wall-broken', WORK, FAKE_GROK, FAKE_TMUX, '', 'grok-4.6', 'grok'], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
+    return { out: (r.stdout || '') + (r.stderr || ''), words: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [] };
+  };
+  setList(['wall-broken']);
+  const r = run(nodePath.join(inst, 'rec.txt'));
+  setList(null);
+  assert.ok(r.words.includes('new-session') && r.words.includes(FAKE_GROK), `the agent still starts: ${r.out}`);
+  assert.deepEqual(wallWords(r.words), [], 'with no wall');
+  const said = r.out.split('\n').filter((l) => /keychain wall/.test(l));
+  assert.equal(said.length, 1, r.out);
+  assert.match(said[0], /could not check whether this agent is behind the keychain wall \(boom\); it starts without it$/);
 });
 
 /* Arms 2 and 3. Skipped, with the reason shown, where a sandbox cannot be started at all: off the Mac, and inside
