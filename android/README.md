@@ -101,6 +101,17 @@ The Projects tab draws the project list and one project's room natively, over th
 
 Not yet verified on a device: the list over the real gate, the keyboard, gesture Back, dark mode, reaching the earlier page, a room's ended session, TalkBack reading of a post, and a cold start onto Projects. The full list and the reasoning are in `.claude/plans/rooms-8046.md`.
 
+## Native chat (kosmos#8046 slice 3)
+
+One agent's conversation, drawn natively and ported from the iPhone's chat. Its rules are in `board/ChatLogic.kt` (pure, unit-tested in `ChatLogicTest`), its read loop and sends in `board/ChatPoller.kt` (`ChatPollerTest`, against a scripted Mac), and its screen and wiring in `chat/ChatScreen.kt` and `chat/ChatHost.kt`.
+
+- **Reading.** While the chat is open and the app is in front, it reads `/api/agent/<name>/thread` every 5 s: the newest 30 first, then the whole window at once, then with the conversation's ETag (a 304 keeps the conversation and clears a shown failure). It stops in the background and reads again on return, marking the chat seen (`/seen`) after the first read the Mac answers in each opening (again on the next read if the Mac did not take it), and after each read that brings a newer message from the agent, only while the chat is on screen, since a seen also acks the needs-you emails (the iPhone gates this on the unread count, which this chat does not read).
+- **Sending.** A sent message shows at once, faded until the Mac has it, and settles into the row the Mac kept. One that failed says so and can be tried again; one that got no answer is read for before it is sent again, so one the Mac did take is not sent twice. If that read gets no answer either, it is sent anyway, as on the iPhone (BoardClient.retry), so a flaky connection can still duplicate it.
+- **Signed out.** A 401, or the gate's sign-in page where JSON should be, stops the reads and hands back to the board page, which signs in again, as the Agents list does.
+- **One thread.** The poller, `ChatPollers` and `ChatDrafts` are used from the main thread only; their plain maps rely on it.
+- **Kept per Mac and agent.** Conversations, phone-sent messages and drafts are kept for the app's process (`ChatPollers`, `ChatDrafts`), so a rotation loses nothing. Nothing calls their `clear()` yet: the wiring that opens the chat from the Agents list must call both on every change of account, or one account's conversation could show to the next.
+- **Not opened yet.** Nothing opens the screen except the debug-only `ChatFixtureActivity` (`src/debug`), which draws it over fixed rows for screenshots (`android/evidence/chat-8046`). The Agents list's tap still opens the board's chat page.
+
 ## Browser warmup
 
 Before Android Browser Helper launches the TWA, `KosmosLauncherActivity` binds to the browser's Custom Tabs service and calls `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.

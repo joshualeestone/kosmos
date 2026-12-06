@@ -29,6 +29,8 @@ data class BoardReply(
     val body: Map<String, Any?>?,
     val setCookies: List<String> = emptyList(),
     val contentType: String? = null,
+    /** kosmos#8046 chat: the answer's ETag, named back in If-None-Match so an unchanged conversation answers 304. */
+    val etag: String? = null,
 )
 
 /** kosmos#8046 agents: an answer read as bytes (an agent's picture). [status] 0 when no answer came; [oversize] when the
@@ -104,7 +106,7 @@ class UrlBoardNet : BoardNet {
                 val cookies = c.headerFields.entries
                     .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
                     .flatMap { it.value }
-                BoardReply(status, parse(text), cookies, c.contentType)
+                BoardReply(status, parse(text), cookies, c.contentType, c.getHeaderField("ETag"))
             } finally {
                 c.disconnect()
             }

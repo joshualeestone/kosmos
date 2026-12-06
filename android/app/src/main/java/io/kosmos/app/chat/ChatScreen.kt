@@ -1,0 +1,629 @@
+package io.kosmos.app.chat
+
+import android.view.WindowManager
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.shell.AppTextSizeScope
+import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
+class ChatPalette(val dark: Boolean) {
+    private fun pair(light: Long, darkHex: Long) = Color((if (dark) darkHex else light) or 0xFF000000)
+    val ground = pair(0xffffff, 0x000000)
+    val primary = pair(0x1d1d1f, 0xf5f5f7)
+    val secondary = pair(0x6e6e73, 0x98989d)
+    val separator = pair(0xd2d2d7, 0x38383a)
+    val personBubble = pair(0xe8ebf5, 0x1b1f65)
+    val agentBubble = pair(0xfbf4e4, 0x252529)
+    val link = pair(0x2457c5, 0x9db8ff)
+    val banner = pair(0xf3efe6, 0x1c1f23)
+    val danger = pair(0xc62828, 0xff6961)
+    val field = pair(0xf2f2f7, 0x1c1c1e)
+    val send = pair(0x2457c5, 0x9db8ff)
+}
+
+@Composable
+fun chatPalette(): ChatPalette { val dark = isSystemInDarkTheme(); return remember(dark) { ChatPalette(dark) } }
+
+/**
+ * kosmos#8046 slice 3: one agent's conversation, ported from ios/Kosmos/ChatView.swift (origin/main): bubbles (the
+ * person's on the right, the agent's on the left), Kosmos's lines centred, a day line on each new day, the time under the
+ * last bubble of a run, a phone-sent bubble faded until it is shown as sent, the failed lines and their Try again, the
+ * dots loader only, and a composer of one to six lines where Return is a new line and only the arrow sends.
+ * Every decision is in Chat (ChatLogic.kt, unit-tested); this file only draws.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatScreen(
+    name: String,
+    state: ChatPoller.State,
+    draft: String,
+    onDraft: (String) -> Unit,
+    /** Called on the main thread, as every callback here: the poller and ChatPollers are single-threaded by design. */
+    onSend: suspend (String) -> Boolean,
+    onRetryPending: suspend (String) -> Unit,
+    onRetryRow: suspend (Chat.Row) -> Unit,
+    onDelete: (String) -> Unit,
+    onOpenBoard: () -> Unit,
+    onBack: () -> Unit,
+    /** The box's words now (not as they were when Send was pressed). */
+    currentDraft: () -> String,
+    /** The clock the day lines are read against; the host ticks it each minute so "Today" rolls over at midnight. */
+    now: Long,
+    macName: String? = null,
+    agentRunning: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val p = chatPalette()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // Taken again on a locale change. The 12/24-hour setting and the time zone are not configuration changes: they apply
+    // when the chat is next opened.
+    val configuration = LocalConfiguration.current
+    val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
+    // One function per format, so the rows taking it can skip recomposing while the person types.
+    val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
+    var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
+
+    KeyboardLeftToTheChat()
+    Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
+        TopBar(name, p, onBack)
+        HorizontalDivider(color = p.separator, thickness = 0.5.dp)
+        if (state.thread != null && (state.notAnswering || state.refused != null)) {
+            Text(
+                // A refusal over a conversation already shown is said too, in the Mac's own words.
+                state.refused?.let(Chat::sentence) ?: Chat.notUpdatingLine(macName, state.lastChecked?.let(time)),
+                color = p.secondary, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().background(p.banner).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val thread = state.thread
+            when {
+                thread != null -> Conversation(name, thread, state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete)
+                // A message sent before any conversation was read is still shown, with its not-sent line if it fails
+                // (ChatView's pendingBubbles under the loading and failure states).
+                else -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (state.loading || state.signedOut) Loading(p)   // signed out: the host is handing back
+                        else Failure(state.refused?.let(Chat::sentence) ?: Chat.unreachableTitle(macName), p, onOpenBoard)
+                    }
+                    // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
+                    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
+                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted; scrolls, so
+                    // several failed sends on a small screen all stay in reach.
+                    Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp).verticalScroll(rememberScrollState())) {
+                        for (pending in state.pending) key(pending.id) {
+                            SentRow(pending, name, p, time, maxWidth, agentRunning, pending.id in state.retrying,
+                                onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                        }
+                    }
+                }
+            }
+            if (thread != null && thread.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
+        }
+        Composer(
+            name = name, draft = draft, p = p, note = blocked ?: state.note,
+            onDraft = { onDraft(it); blocked = null },
+            onSend = {
+                // The box as it is now, not as this composition drew it: a second tap in the same frame finds it
+                // already emptied, so one message goes once.
+                val text = currentDraft()
+                val why = Chat.sendBlocked(text)
+                if (why != null) blocked = why
+                else if (Chat.sameWords(text).isNotEmpty()) {
+                    onDraft("")
+                    // false only for words the board would never take, which sendBlocked already said; put them back
+                    // only if nothing was typed since.
+                    scope.launch { if (!onSend(text) && currentDraft().isEmpty()) onDraft(text) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TopBar(name: String, p: ChatPalette, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack)
+                .semantics { contentDescription = "Back" },
+            contentAlignment = Alignment.Center,
+        ) { Text("‹", color = p.link, fontSize = 30.sp) }
+        Text(name, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() })
+    }
+}
+
+@Composable
+private fun Loading(p: ChatPalette) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        AndroidView(factory = { ctx -> SweepDots(ctx) })
+        Spacer(Modifier.height(10.dp))
+        Text(Chat.loadingLine, color = p.secondary, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun Failure(title: String, p: ChatPalette, onOpenBoard: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = p.primary, fontSize = 17.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        Text(Chat.openOnBoardLine, color = p.link, fontSize = 15.sp,
+            modifier = Modifier.clickable(role = Role.Button, onClick = onOpenBoard).padding(8.dp))
+    }
+}
+
+@Composable
+private fun Empty(name: String, p: ChatPalette) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(Chat.emptyTitle(name), color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(Chat.emptyHint(name), color = p.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** One line of the list: a real row's item, or a phone-sent bubble. */
+private sealed class Line {
+    abstract val key: String
+    data class Item(val item: Chat.Item) : Line() { override val key get() = item.id }
+    data class Sent(val pending: Chat.Pending) : Line() { override val key get() = "pending|" + pending.id }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Conversation(
+    name: String, thread: Chat.Thread, state: ChatPoller.State, p: ChatPalette, now: Long, time: (Long) -> String,
+    agentRunning: Boolean, onRetryPending: suspend (String) -> Unit, onRetryRow: suspend (Chat.Row) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val lines = remember(thread, state.pending, now) {
+        Chat.items(thread.rows, now).map { Line.Item(it) } + state.pending.map { Line.Sent(it) }
+    }
+    val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
+    val list = rememberLazyListState()
+    val lineCount by rememberUpdatedState(lines.size)   // the newest count, for the effects below
+    // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
+    // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
+    val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
+    // Strictly at the end: the last line wholly on screen. It shows and clears the capsule after a follow that another
+    // scroll took over, where the loose test above would miss a single new line.
+    val lastShown by remember { derivedStateOf {
+        val info = list.layoutInfo
+        info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset + 1 } ?: true
+    } }
+    var unseen by remember { mutableStateOf(false) }
+    // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
+    val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed }
+    var opened by remember { mutableStateOf(false) }
+    var shownCount by remember { mutableStateOf(0) }
+    var pendingCount by remember { mutableStateOf(state.pending.size) }
+    var newestShown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(follow) {
+        if (lines.isEmpty()) return@LaunchedEffect
+        val lastSeen = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val wasAtEnd = lastSeen >= shownCount - 2
+        // The person's own send always follows down, wherever they had scrolled; only others' messages wait for them.
+        val ownSend = state.pending.size > pendingCount
+        // Only older rows added (the whole window landing under a first page): nothing new to offer.
+        val newestRow = thread.rows.lastOrNull { it.atRaw != null }
+        val newest = newestRow?.id
+        // Nothing new to offer when only older rows came, or when the newest is the person's own (a send settling into
+        // its row) and no agent row came after what was shown (an agent reply arriving beside a send from the computer).
+        val shownAt = thread.rows.indexOfFirst { it.id == newestShown }
+        val agentAfter = shownAt >= 0 && thread.rows.drop(shownAt + 1).any { it.who == Chat.Who.AGENT }
+        val onlyOlder = opened && !ownSend && (newest == newestShown || (newestRow?.who == Chat.Who.PERSON && !agentAfter))
+        shownCount = lines.size
+        pendingCount = state.pending.size
+        newestShown = newest
+        if (!opened || wasAtEnd || ownSend) {
+            // From the lines, not the measured count: the layout may not have them yet. The person's drag or fling,
+            // or the capsule's own scroll, can take this one over: then, once the new lines are laid out, the capsule
+            // shows unless the last line is on screen, by the same test that clears it.
+            val there = list.toTheEnd(lines.size - 1)
+            opened = true; unseen = false
+            if (!there) {
+                // Ends when the lines are laid out, or with this effect when the next change arrives.
+                snapshotFlow { list.layoutInfo.totalItemsCount >= lineCount }.first { it }
+                unseen = !lastShown
+            }
+        }
+        else if (!onlyOlder) unseen = true
+    }
+    // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
+    // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
+    // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
+    // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
+    LaunchedEffect(list) {
+        var viewportWas = 0
+        var atEndWas = true
+        snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
+            val shrank = viewport < viewportWas
+            val endBefore = atEndWas
+            viewportWas = viewport; atEndWas = end
+            // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
+            // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
+            // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
+            // the next reading decides).
+            // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
+            // list clamps an index past its measured items).
+            val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
+            if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
+        }
+    }
+    // Either test reaching the end clears the capsule: the loose one as the follow-down always has, the strict one for
+    // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
+    LaunchedEffect(atEnd) { if (atEnd) unseen = false }
+    LaunchedEffect(lastShown) { if (lastShown) unseen = false }
+    // Wider bubbles for large text, by the text size drawn: the app's own (LocalDensity under AppTextSize), not the
+    // phone's alone.
+    val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            items(lines, key = { it.key }) { line ->
+                when (line) {
+                    is Line.Item -> when (val it = line.item) {
+                        is Chat.Item.Day -> Text(it.label, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
+                        is Chat.Item.Message -> MessageRow(it, name, p, time, maxWidth, newestMine, state.flying,
+                            onRetry = { r -> scope.launch { onRetryRow(r) } })
+                    }
+                    is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
+                        onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
+                }
+            }
+        }
+        if (unseen) {
+            // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
+            Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50))
+                    .background(p.link).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(lines.size - 1) } }
+                    .padding(horizontal = 14.dp, vertical = 7.dp))
+        }
+    }
+}
+
+@Composable
+private fun MessageRow(
+    item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
+    newestMine: String?, flying: Set<String>, onRetry: (Chat.Row) -> Unit,
+) {
+    val r = item.row
+    val top = if (item.firstOfRun) 8.dp else 2.dp
+    when {
+        r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        r.wayThrough != null -> Text(Chat.wayThroughLine(r.wayThrough, name, open = false), color = p.secondary, fontSize = 13.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        else -> {
+            val mine = r.who == Chat.Who.PERSON
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
+                horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun)
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
+                if (failed != null) FailedLineView(failed, p) { onRetry(r) }
+                else r.notSent?.let { words ->
+                    Text(words + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FailedLineView(line: Chat.FailedLine, p: ChatPalette, onRetry: () -> Unit) {
+    // One element for TalkBack (its words, the Mac's reason, and Try again as its one action), as the iPhone's
+    // FailedLineView; the line is in the secondary colour, as there (only a phone-sent bubble's line is red).
+    val spoken = line.text + " " + line.because
+    if (line.canRetry) {
+        Row(
+            Modifier.padding(start = 6.dp, end = 6.dp).minimumInteractiveComponentSize()
+                .clickable(role = Role.Button, onClickLabel = Chat.tryAgainAction, onClick = onRetry)
+                .clearAndSetSemantics { contentDescription = spoken; role = Role.Button },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(Chat.failedWords + ", ", color = p.secondary, fontSize = 12.sp)
+            Text(line.button ?: "", color = p.link, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(".", color = p.secondary, fontSize = 12.sp)
+        }
+    } else Text(line.text, color = p.secondary, fontSize = 12.sp,
+        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { contentDescription = spoken })
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SentRow(
+    pending: Chat.Pending, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
+    agentRunning: Boolean, retrying: Boolean, onRetry: (String) -> Unit, onDelete: (String) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
+        Box(Modifier.alpha(if (pending.shownAsSent) 1f else 0.6f).combinedClickable(
+            // A button only when tapping does something; otherwise only the long press (Copy, Delete) is offered.
+            role = if (pending.failed && agentRunning) Role.Button else null,
+            onClickLabel = if (pending.failed && agentRunning) Chat.tryAgainAction else null,
+            onLongClickLabel = "More",
+            onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
+            onLongClick = { menu = true },
+        )) {
+            Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
+            // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppTextSizeScope {
+                    DropdownMenuItem(text = { Text(Chat.copyAction) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                    if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction) }, onClick = { onDelete(pending.id); menu = false })
+                }
+            }
+        }
+        val small = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)
+        when (val s = pending.state) {
+            // Keeps the line's height while sending, unseen and unread (no time is said for a message not yet sent).
+            Chat.PendingState.Sending -> Text(time(pending.at), color = Color.Transparent, fontSize = 11.sp, modifier = small.clearAndSetSemantics { })
+            is Chat.PendingState.Kept, Chat.PendingState.Taken -> Text(time(pending.at), color = p.secondary, fontSize = 11.sp, modifier = small)
+            is Chat.PendingState.KeptUndelivered -> Text(s.note, color = p.secondary, fontSize = 12.sp, modifier = small)
+            Chat.PendingState.Unconfirmed -> Text("Not confirmed", color = p.secondary, fontSize = 12.sp, modifier = small)
+            is Chat.PendingState.Failed -> {
+                val (line, canRetry) = Chat.notSentLine(agentRunning, name)
+                // The line that says "Tap to try again" is itself the button, as the iPhone's NotSentLine.
+                Text("! " + if (retrying) "sending…" else line, color = p.danger, fontSize = 12.sp,
+                    // Read without the "!" glyph, as the failed line is.
+                    modifier = small.semantics { contentDescription = if (retrying) "sending…" else line }.minimumInteractiveComponentSize().then(
+                        if (canRetry && !retrying) Modifier.clickable(role = Role.Button, onClickLabel = Chat.tryAgainAction) { onRetry(pending.id) }
+                        else Modifier))
+                s.reason?.let { Text(Chat.sentence(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, end = 6.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean) {
+    val shape = RoundedCornerShape(
+        topStart = 18.dp, topEnd = 18.dp,
+        bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
+        bottomEnd = if (mine && lastOfRun) 4.dp else 18.dp,
+    )
+    // Opening a link never crashes the app: a phone with no browser for it just does nothing.
+    val uris = LocalUriHandler.current
+    val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
+    Text(
+        messageText(text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp,
+        modifier = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
+}
+
+/** A message's text as the bubble draws it: Chat.spans, links tappable (web pages only). */
+private fun messageText(text: String, p: ChatPalette, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    for (s in Chat.spans(text)) when (s) {
+        is Chat.Span.Link -> withLink(LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = p.link, textDecoration = TextDecoration.Underline)),
+            linkInteractionListener = { open(s.url) })) { append(s.text) }
+        is Chat.Span.Text -> withStyle(SpanStyle(
+            fontWeight = if (s.bold) FontWeight.SemiBold else null,
+            fontFamily = if (s.code) FontFamily.Monospace else null,
+            textDecoration = if (s.strike) TextDecoration.LineThrough else null,
+        )) { append(s.text) }
+    }
+}
+
+@Composable
+private fun Composer(name: String, draft: String, p: ChatPalette, note: String?, onDraft: (String) -> Unit, onSend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding()) {
+        note?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                if (draft.isEmpty()) Text(Chat.placeholder(name), color = p.secondary, fontSize = 16.sp)
+                BasicTextField(
+                    value = draft, onValueChange = onDraft, minLines = 1, maxLines = 6,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                    textStyle = TextStyle(color = p.primary, fontSize = 16.sp),
+                    cursorBrush = SolidColor(p.link),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 21.dp)
+                        // Named only while empty, so TalkBack reads the typed words, not the placeholder, once there are some.
+                        .then(if (draft.isEmpty()) Modifier.semantics { contentDescription = Chat.placeholder(name) } else Modifier),
+                )
+            }
+            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
+            if (Chat.sameWords(draft).isNotEmpty()) {
+                Spacer(Modifier.size(8.dp))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
+                    .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                    Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * While the chat is drawn, the window keeps the header on screen with the keyboard up (kosmos#8046, measured through
+ * ChatFixtureActivity on a read-only emulator, API 34 and 35; shots in android/evidence/chat-8046):
+ * - Android 15 and later (measured on 15): the app is drawn edge to edge (targetSdk 36; the app's themes set no opt-
+ *   out), so the chat's imePadding lifts the box and the window does nothing. Without it, inside the app's tabs (a
+ *   Column with a weighted Box, MainActivity's BoardHost, on the wiring branch) Android also slides the window up,
+ *   so the keyboard is counted twice and the header leaves the screen. The version stands in for "drawn edge to
+ *   edge": if the app ever opts in earlier (enableEdgeToEdge below 15), measure those versions again, since the
+ *   window's handling of the keyboard there changes with it.
+ * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
+ *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
+ * When the last chat leaves the hold is cleared: a set original comes back at once, and an unspecified one is decided
+ * again by Android at the next view visibility change.
+ */
+@Composable
+private fun KeyboardLeftToTheChat() {
+    // Which hold, by Android version: see the KDoc above.
+    @Suppress("DEPRECATION")
+    val hold = if (android.os.Build.VERSION.SDK_INT >= 35) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    val window = LocalContext.current.findActivity()?.window ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(window, lifecycle) {
+        val held = KeyboardHolds.forWindow(window)   // its bookkeeping, unit-tested: KeyboardHold
+        held.enter(window.attributes.softInputMode)
+        // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
+        // manager (measured: dumpsys still read adjust=pan).
+        val set = Runnable { if (held.held) window.setAdjust(hold) }
+        window.decorView.post(set)
+        // Set again each time the app comes back to the front, since Android may decide the mode afresh when its views
+        // are shown again. An observer added to a resumed lifecycle also hears ON_RESUME straight away.
+        // Measured on Android 15: still nothing after Home and back.
+        val again = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) { window.decorView.removeCallbacks(set); window.decorView.post(set) }
+        }
+        lifecycle.addObserver(again)
+        onDispose {
+            lifecycle.removeObserver(again)
+            held.leave()
+            window.decorView.removeCallbacks(set)
+            // Posted for the same reason, and only once no chat holds it; the window's own handling then
+            // comes back at the next view visibility change (below). When the activity is going away (a
+            // rotation, a finish) it may never run: that window is gone with its mode.
+            window.decorView.post {
+                val original = held.restoreDue()
+                if (original != null) {
+                    // Through the attributes: setSoftInputMode drops an unspecified mode on this
+                    // side. For an unspecified original this only clears the hold: Android keeps
+                    // the hold's adjust (nothing from 15, resize below, reasoned there) until the
+                    // next view visibility change (the board WebView's, between the list and a
+                    // board page) decides afresh, as before the chat (measured with the wiring:
+                    // nothing after Back onto the list, resize once a scroll container shows). A
+                    // copy, so the change does not rest on the window's own params object being
+                    // compared with itself.
+                    window.attributes = WindowManager.LayoutParams().apply {
+                        copyFrom(window.attributes)
+                        softInputMode = KeyboardHold.withAdjust(softInputMode, original)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. Set every
+ * time, even when the attributes already read it: after Home and back Android decides the mode afresh on its own side,
+ * which the attributes do not show (measured on Android 15: skipping a set that "matched" left the window on pan).
+ */
+private fun android.view.Window.setAdjust(adjust: Int) =
+    setSoftInputMode(KeyboardHold.withAdjust(attributes.softInputMode, adjust))
+
+/**
+ * To the very end of item [last], measured, so a last bubble taller than the screen shows its end. False when the
+ * scroll was taken over by another (the person's drag, or another follow); a cancelled caller still ends.
+ */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last: Int): Boolean {
+    if (last < 0) return true
+    try {
+        scrollToItem(last)
+        val info = layoutInfo
+        val over = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size - info.viewportEndOffset } ?: 0
+        if (over > 0) scrollBy(over.toFloat())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        if (!kotlin.coroutines.coroutineContext.isActive) throw e
+        return false
+    }
+    return true
+}
+
+/** Per window, the keyboard hold's bookkeeping (main thread only). */
+private object KeyboardHolds {
+    private val byWindow = java.util.WeakHashMap<android.view.Window, KeyboardHold>()
+    fun forWindow(window: android.view.Window): KeyboardHold = byWindow.getOrPut(window) { KeyboardHold() }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
