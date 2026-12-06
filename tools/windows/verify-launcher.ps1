@@ -66,7 +66,12 @@
 # its own source, output name and flags (a console exe, no icon).
 #
 #   powershell -File tools/windows/verify-launcher.ps1 -Cli
-param([string]$Exe, [switch]$Cli)
+#
+# #1765 item 1: -Owner checks bin\kosmos-pipe-owner.exe (tools/windows/owner/kosmos-pipe-owner.exe, built
+# from tools/windows/owner/KosmosPipeOwner.cs), the native owner check: a console exe, no icon, like -Cli.
+#
+#   powershell -File tools/windows/verify-launcher.ps1 -Owner
+param([string]$Exe, [switch]$Cli, [switch]$Owner)
 
 $ErrorActionPreference = 'Stop'
 
@@ -83,7 +88,13 @@ if ($Cli) {
   $srcRel = 'tools\windows\cli\KosmosCli.cs'
   $exeRel = 'tools\windows\cli\kosmos.exe'
 }
-$committed = if ($Exe) { [System.IO.Path]::GetFullPath($Exe) } elseif ($Cli) { Join-Path $here 'cli\kosmos.exe' } else { Join-Path $here 'Kosmos.exe' }
+if ($Owner) {
+  $src = Join-Path $here 'owner\KosmosPipeOwner.cs'
+  $outName = 'kosmos-pipe-owner.exe'
+  $srcRel = 'tools\windows\owner\KosmosPipeOwner.cs'
+  $exeRel = 'tools\windows\owner\kosmos-pipe-owner.exe'
+}
+$committed = if ($Exe) { [System.IO.Path]::GetFullPath($Exe) } elseif ($Cli) { Join-Path $here 'cli\kosmos.exe' } elseif ($Owner) { Join-Path $here 'owner\kosmos-pipe-owner.exe' } else { Join-Path $here 'Kosmos.exe' }
 
 # The pinned compiler. Framework64 v4.0.30319 is present on every Windows 10/11
 # machine; naming the path rather than searching keeps two runs comparable.
@@ -101,7 +112,7 @@ $buildFlags = $FLAGS + @("/win32icon:$icon")
 # #8770: the kosmos command is a CONSOLE program (its output is the command's output)
 # and carries no icon. Shared with tools/windows/README.md, like $FLAGS.
 $CLI_FLAGS = @('/nologo', '/target:exe', '/optimize+', '/platform:anycpu')
-if ($Cli) {
+if ($Cli -or $Owner) {
   $FLAGS = $CLI_FLAGS
   $ICON_FLAG_FROM_REPO_ROOT = ''
   $buildFlags = $CLI_FLAGS
