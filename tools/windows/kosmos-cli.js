@@ -2325,6 +2325,8 @@ function takeTo(ctx, args) {
   }
   return { to, rest };
 }
+// kosmos#10276: what a task message with a send id says when no answer came back; the words install/kosmos says.
+const TASK_SEND_ID_AGAIN = 'Kosmos was slow to answer, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded.';
 async function taskMessage(ctx, args) {
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
@@ -2334,8 +2336,23 @@ async function taskMessage(ctx, args) {
   const text = left.join(' ');
   if (!project || !num || !text) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
-  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}) });
-  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.') : ctx.unreachable('send that message');
+  /* kosmos#10276, as install/kosmos: this message's send id (the same one if the same command is run again), so the board
+     records it once. Keyed by the project, the task number, the --to list and the words. None outside an installed Kosmos. */
+  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : ''), text, '', false);
+  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(sid ? { send_id: sid.id } : {}) });
+  if (!r.reached) {
+    // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
+    if (sid && !r.refused) return maybe(ctx.err, TASK_SEND_ID_AGAIN);
+    return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.') : ctx.unreachable('send that message');
+  }
+  // kosmos#10276: answered, so the id is not needed for a repeat; the same words sent again are a new message.
+  if (sid) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
+  if (r.json && r.json.ok === true && r.json.duplicate === true) {
+    // kosmos#10276: the board had these words from the first try; it says when, and recorded nothing new.
+    const again = typeof r.json.summary === 'string' && r.json.summary.trim() ? r.json.summary.trim() : 'It had been recorded the first time; it was not recorded twice.';
+    ctx.out('Your message on task ' + num + ' of ' + project + ': ' + again);
+    return 0;
+  }
   if (r.json && r.json.ok === true) {
     // #4540: the board's own sentence about who was told and who was not; none from an older board.
     const told = typeof r.json.summary === 'string' && r.json.summary.trim() ? ' ' + r.json.summary.trim() : '';

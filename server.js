@@ -30989,6 +30989,10 @@ const server = http.createServer(async (req, res) => {
       let body = null;
       try { body = JSON.parse(raw || 'null'); } catch { body = null; }
       if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      /* kosmos#10276: send_id, an optional id the sender's CLI made for this message (as a direct message's, kosmos#9637),
+         so the same message sent again after an unanswered try is recorded once. Refused, not ignored, when malformed:
+         ignoring it would record a repeat. */
+      if ('send_id' in body && !messages.sendIdOk(body.send_id)) { sendJson(res, 400, { error: 'send_id must be 32 lowercase hexadecimal characters' }); return; }
       /* Who is sending: the screen (the operator's board) or a process (an agent
          running `kosmos task message`). A request that presents an agent token, in
          the header or the body, is always an agent (isViaScreen), so it is named and
@@ -31045,6 +31049,18 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 403, { error: 'that agent is not on this project, so it cannot write in its tasks' + NOT_ON_PROJECT_FIX });
             return;
           }
+        }
+        /* kosmos#10276: the same sender's same send id on this task again is the message it already recorded (its first try
+           went unanswered, so it ran the command again). Answered from the task's own record with when it was recorded:
+           nothing is recorded, nobody is told a second time and nothing is counted against the limit below. It cannot
+           say who was told: the first try may still be telling them, and the record does not keep that. */
+        const saidBy = viaScreen ? null : ((senderCard && senderCard.sessionName) || null);
+        const saidBefore = 'send_id' in body ? tasks.saidWithId(id, taskSay[2], body.send_id, { person: viaScreen, by: saidBy }) : null;
+        if (saidBefore) {
+          const when = String(saidBefore.at).slice(0, 16).replace('T', ' ') + ' UTC';
+          sendJson(res, 200, { ok: true, duplicate: true, at: saidBefore.at,
+            summary: 'It had been recorded the first time (' + when + '); it was not recorded twice.' });
+          return;
         }
         /* #7408: `to` names agents to tell besides the assignees (a ruling on a task nobody holds reached nobody). Checked
            whole before anything is recorded: a list of 1 to 10 names, each an agent on this project (its reply into the
@@ -31117,7 +31133,7 @@ const server = http.createServer(async (req, res) => {
         const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, body.text) : body.text;
         /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
            nobody could identify records none), so a built task can tell new input from its builder's own word. */
-        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: viaScreen ? null : ((senderCard && senderCard.sessionName) || null) });
+        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: saidBy, sendId: 'send_id' in body ? body.send_id : null });   // kosmos#10276
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
            answers the hold, and each holder's line says to take it off hold if it does. Best-effort, after the record. */
         const holdtold = require('./engine/holdtold');
