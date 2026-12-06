@@ -253,6 +253,8 @@ function run(s, bin, home, env, o, check) {
   child.on('error', () => { s.alive = false; end(s, 'failed', 'Kosmos could not start Antigravity'); });
   child.on('close', (code) => {
     s.alive = false;
+    // kosmos#10227: this run is itself a start of agy, which can update it: look at the file now and once more later.
+    require('./agyversion').afterRun(bin);
     if (s.ended) return;
     const text = s.err + '\n' + s.out;
     if (code !== 0) { end(s, 'failed', failureFrom(text, s)); return; }
