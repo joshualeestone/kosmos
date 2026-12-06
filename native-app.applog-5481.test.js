@@ -72,6 +72,10 @@ test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#658
   assert.equal((back.match(/settingsPane/g) || []).length, 1, 'settingsPane reaches the line other than through the fixed pair: ' + back);
   // kosmos#9901 review 1 (#5311): the dictation error line, error domains and codes only, was NSLog and so unreadable.
   assert.ok(calls.some((c) => c === 'logToSystem(said)'), 'the #5311 voice-ended line is not one of them');
+  /* review 2: `said` is built from filtered error domains, codes and the fixed reason words, nothing else. */
+  const MAIN = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
+  assert.ok(MAIN.includes('let said = "voice: ended, " + logSafeDomain(error.domain) + " " + String(error.code)\n                + (under.map { ", under " + logSafeDomain($0.domain) + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)'), 'the voice-ended line is built from something besides filtered domains, codes and the reason');
+  assert.match(MAIN, /func logSafeDomain\(_ d: String\) -> String \{ d\.filter \{ \$0\.isASCII && \(\$0\.isLetter \|\| \$0\.isNumber \|\| \$0 == "\."\) \} \}/, 'logSafeDomain no longer keeps only ASCII letters, digits and dots');
   assert.equal((fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8').match(/NSLog\(/g) || []).length, 0, 'an NSLog call is left in main.swift; its argument reaches the unified log as <private>');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
   assert.ok(calls.some((c) => c.startsWith('logToSystem(mismatch ? "tls-pin: refused a computer: ')), 'the tls-pin refusal line is not one of them');
