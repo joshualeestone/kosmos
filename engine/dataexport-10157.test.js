@@ -62,9 +62,9 @@ function world(files) {
   return { root, input, done: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-async function zipOf(input) {
+async function zipOf(input, deps) {
   const parts = [];
-  const res = await dataexport.writeExport(input, async (b) => { parts.push(Buffer.from(b)); });
+  const res = await dataexport.writeExport(input, async (b) => { parts.push(Buffer.from(b)); }, deps);
   const files = unzip(Buffer.concat(parts));
   return { res, files, left: files.get('Kosmos/LEFT-OUT.txt').toString() };
 }
@@ -216,5 +216,28 @@ test('#10157: a Files folder under workers that is no recorded agent\'s keeps th
     const { files } = await zipOf(w.input);
     assert.ok(files.has('Kosmos/workers/ada/Files/a.zip'), 'CONTROL: the recorded agent keeps it');
     assert.ok(!files.has('Kosmos/workers/stray/Files/a.zip'), 'a folder no agent is recorded in does not');
+  } finally { w.done(); }
+});
+
+test('#10157 review 5: kept zips that would make the export too large are left out and named, not the export refused', async () => {
+  const big = Buffer.concat([ZIP, Buffer.alloc(4096)]);
+  const w = world({ 'workers/ada/Files/big.zip': big, 'workers/ada/Files/note.md': 'hello\n' });
+  try {
+    const maxBytes = 2048;   // room for the note, not for the zip
+    const { files, left } = await zipOf(w.input, { maxBytes });
+    assert.strictEqual(files.get('Kosmos/workers/ada/Files/note.md').toString(), 'hello\n');
+    assert.ok(!files.has('Kosmos/workers/ada/Files/big.zip'));
+    assert.match(left, /workers\/ada\/Files\/big\.zip: compressed; kept from Files only when the download has room/);
+    const { files: roomy } = await zipOf(w.input, { maxBytes: 1 << 20 });
+    assert.ok(roomy.has('Kosmos/workers/ada/Files/big.zip'), 'CONTROL: with room it is kept');
+    const s = await dataexport.summary(w.input, { maxBytes });
+    assert.strictEqual(s.ok, true);
+  } finally { w.done(); }
+});
+
+test('#10157 review 5: an export too large without the kept zips is still refused, as before', async () => {
+  const w = world({ 'workers/ada/Files/big.zip': ZIP, 'workers/ada/Files/note.md': 'x'.repeat(4096) });
+  try {
+    await assert.rejects(zipOf(w.input, { maxBytes: 1024 }), /more than/);
   } finally { w.done(); }
 });

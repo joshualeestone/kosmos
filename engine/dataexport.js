@@ -217,7 +217,19 @@ async function collect(input, deps) {
   // By the longest root name the stored path starts with, never the real path: transcript roots that keep only named
   // files may share one folder (every agent's Codex sessions), and each file's stored path carries its own root's name.
   const names = roots.map((r) => r.name).filter((n) => typeof n === 'string' && n).sort((a, b) => b.length - a.length);
-  const files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
+  let files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
+  // kosmos#10157 review 5: the compressed files only the waiver lets in never cost an export that fits without them;
+  // when they are what makes it too large, they are left out and named instead.
+  const onlyByWaiver = (f) => f.compressedOk === true && p.scan.pathDecision(f.path).include !== true;
+  const maxEntries = ((deps && deps.maxEntries) || MAX_ENTRIES) - 1;
+  const maxBytes = (deps && deps.maxBytes) || MAX_BYTES;
+  if (files.some(onlyByWaiver) && tooLargeFor(files, maxEntries, maxBytes, p.snap.MAX_FILE)) {
+    const without = files.filter((f) => !onlyByWaiver(f));
+    if (!tooLargeFor(without, maxEntries, maxBytes, p.snap.MAX_FILE)) {
+      for (const f of files) if (onlyByWaiver(f)) skipped.push({ path: f.path, why: 'compressed; kept from Files only when the download has room for it' });
+      files = without;
+    }
+  }
   return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0, recorded };
 }
 
