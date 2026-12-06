@@ -842,6 +842,11 @@ test('a pinned release: a carriage return added anywhere on the version line is 
     assert.equal(JSON.parse(gitIn(r.clone, 'show', c + ':package.json')).version, VERSION, where + ': the file is still JSON at the version, so only the line rule can refuse it');
     assert.match(commitRefusal(c, VERSION, { root: r.clone }), /not the one line/, where);
   }
+  // inside the value it is not JSON at all, and that is what refuses it
+  gitIn(r.clone, 'checkout', '-q', '--detach', r.pin);
+  const before = fs.readFileSync(path.join(r.clone, 'package.json'), 'utf8');
+  fs.writeFileSync(path.join(r.clone, 'package.json'), before.replace(was, '  "version": "' + VERSION + '\r",')); gitIn(r.clone, '-c', 'core.autocrlf=false', 'add', '-A'); gitIn(r.clone, 'commit', '-q', '-m', 'c');
+  assert.match(commitRefusal(gitIn(r.clone, 'rev-parse', 'HEAD'), VERSION, { root: r.clone }), /not on the remote's main/);
 });
 test('a pinned release: with colour and an external diff set, the answers are the same (a guard against going back to a parsed diff; it cannot fail today)', () => {
   const r = pinnedRepo();
