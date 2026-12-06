@@ -40,6 +40,8 @@ fs.writeFileSync(FAKE_TMUX, [
 ].join('\n') + '\n', { mode: 0o755 });
 const FAKE_GROK = nodePath.join(SANDBOX, 'grok.sh');
 fs.writeFileSync(FAKE_GROK, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+const FAKE_GEMINI = nodePath.join(SANDBOX, 'gemini.sh');
+fs.writeFileSync(FAKE_GEMINI, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 const FAKE_CODEX = nodePath.join(SANDBOX, 'codex.sh');
 fs.writeFileSync(FAKE_CODEX, `#!/bin/sh\nif [ "$1" = --version ]; then echo "codex-cli ${require('./engine/runners').MANIFEST.openai.version}"; fi\nexit 0\n`, { mode: 0o755 });
 const CODEX_HOME = nodePath.join(SANDBOX, '.codex-acct');
@@ -58,11 +60,12 @@ function setList(value) {
   fs.writeFileSync(LIST, typeof value === 'string' ? value : JSON.stringify({ agents: value }));
 }
 
+const TOOL = { codex: FAKE_CODEX, grok: FAKE_GROK, gemini: FAKE_GEMINI };   // kosmos#10228 slice 2a: Gemini too
 let n = 0;
 function launch(name, runner, modelArg) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
-  const bin = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
-  const model = modelArg !== undefined ? modelArg : (runner === 'codex' ? 'gpt-5.2' : 'grok-4.6');
+  const bin = TOOL[runner];
+  const model = modelArg !== undefined ? modelArg : { codex: 'gpt-5.2', grok: 'grok-4.6', gemini: 'gemini-2.5-pro' }[runner];
   const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
   // The launch-secrets file gets a fresh random name at every launch; it is the one word that differs run to run.
   const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
@@ -80,7 +83,7 @@ test('the list lives in the store root the supervisor uses', { skip: SKIP_POSIX_
   assert.ok(LIST.startsWith(DATA + nodePath.sep) && LIST.endsWith('agent-keychain-wall.json'), LIST);
 });
 
-for (const runner of ['codex', 'grok']) {
+for (const runner of ['codex', 'grok', 'gemini']) {
   test(`${runner}, setting OFF: the launch command is the same with no list, an empty list, a list naming another agent, and a damaged list`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
     const name = `wall-off-${runner}`;
     setList(null);
@@ -117,7 +120,7 @@ for (const runner of ['codex', 'grok']) {
     assert.equal(wall[4], 'KEYCHAINS=' + accountKeychains(), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
     const without = on.words.slice(0, at).concat(on.words.slice(at + 5));
     assert.deepEqual(without, off.words, 'take the five wall words out and the launch is today\'s, word for word');
-    const tool = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
+    const tool = TOOL[runner];
     assert.ok(on.words.indexOf(tool) > at, 'the wall comes before the tool, so the tool runs inside it');
     assert.match(on.out, /keychain wall is on/, 'the agent\'s log says so');
   });
@@ -150,8 +153,8 @@ test('the name is the roster\'s: a session ending in -discord is listed without 
   assert.equal(wallWords(on.words).length, MAC ? 3 : 0, on.out);
 });
 
-test('the engine refuses every runner but Codex and Grok, and says so for a listed agent', () => {
-  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
+test('the engine refuses every runner but Codex, Grok and the Gemini CLI, and says so for a listed agent', () => {
+  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["antigravity","claude","muse","agy"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
   setList(null);
   const unlisted = ask();
   setList(['listed']);
@@ -161,7 +164,7 @@ test('the engine refuses every runner but Codex and Grok, and says so for a list
   assert.equal(listed.length, 4);
   for (const x of listed) {
     assert.deepEqual(x.words, []);
-    assert.match(x.why, /covers Codex and Grok only/);
+    assert.match(x.why, /covers Codex, Grok and the Gemini CLI only/);
   }
 });
 
