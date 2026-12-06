@@ -56,6 +56,10 @@ OUT="$(kosmos_whats_new_last_line "$T/broken" 9.9.01)"
 chk "check cannot run: says it is not known" has "$OUT" "WHETHER THIS RELEASE SHOWS A WHAT'S NEW WINDOW IS NOT KNOWN"
 chk "check cannot run: does not say it shows" hasnt "$OUT" "What's New: 9.9.01 shows"
 chk "check cannot run: does not say it ships with none" hasnt "$OUT" "SHIPS WITH NO"
+chk "check cannot run, no opt-out: does not speak of an opt-out" hasnt "$OUT" "opted out"
+OUT="$(KOSMOS_CUT_NO_WHATS_NEW=1 KOSMOS_CUT_NO_WHATS_NEW_WHY="a fix for one screen" kosmos_whats_new_last_line "$T/broken" 9.9.01)"
+chk "check cannot run, with a reason: still not known" has "$OUT" "IS NOT KNOWN: the highlights check could not run on what shipped"
+chk "...and it says the cut opted out and why" has "$OUT" "This cut opted out of What's New. Reason given at the cut: a fix for one screen"
 
 # 6. The reason rule.
 m() { ( unset KOSMOS_CUT_NO_WHATS_NEW KOSMOS_CUT_NO_WHATS_NEW_WHY; [ "$1" = - ] || export KOSMOS_CUT_NO_WHATS_NEW="$1"; [ "$2" = - ] || export KOSMOS_CUT_NO_WHATS_NEW_WHY="$2"; kosmos_whats_new_optout_reason_missing ); }
@@ -78,12 +82,17 @@ chk "release.sh: nothing after it in the trap prints" hasnt "${TRAP#*kosmos_what
 chk "release-step8-rerun.sh: the call is the last thing that runs before its finish mark (comments only between)" \
   test "$(awk '/^kosmos_whats_new_last_line "\$BUILD" "\$V" /{f=1; next} f && /^[[:space:]]*#/{next} f{print; exit}' "$S8")" = "_RERUN_FINISHED=1"
 chk "release-step8-rerun.sh: nothing after its finish mark prints" test -z "$(awk '/^_RERUN_FINISHED=1$/{f=1; next} f && /^[[:space:]]*(echo|printf) /' "$S8")"
-RERUN_SAYS="$(sed -n 's/^kosmos_whats_new_last_line "\$BUILD" "\$V" "\(.*\)"   # kosmos#10252.*$/\1/p' "$S8")"
+RERUN_SAYS="$(sed -n 's/^kosmos_whats_new_last_line "\$BUILD" "\$V" "\(.*\)" || true   # kosmos#10252.*$/\1/p' "$S8")"
 chk "release-step8-rerun.sh: it passes its own words for a reason it was not given" test -n "$RERUN_SAYS"
 OUT="$(kosmos_whats_new_last_line "$T/none" 9.9.01 "$RERUN_SAYS")"
 chk "a rerun with no reason in its environment does not say none was given" hasnt "$OUT" "No reason was given"
 chk "...nor call its own words the reason" hasnt "$OUT" "Reason given at the cut:"
-chk "...it says the reason was not passed to it" has "$OUT" "was not passed to this rerun; the cut's own log has it."
+chk "...it says the reason was not passed to it, and where the cut's log has it" has "$OUT" "was not passed to this rerun; the cut's own log has it, at step 1b-ii."
+# ...and that is true: release.sh prints the reason at step 1b-ii, right after it announces the opt-out.
+chk "release.sh: the reason is printed at step 1b-ii, where the opt-out is announced" \
+  test "$(awk '/^  whats_new_optout_note "\$REPO"$/{getline; print; exit}' "$R" | grep -c '^  kosmos_whats_new_optout_reason_line')" = 1
+OUT="$(KOSMOS_CUT_NO_WHATS_NEW_WHY="$(printf 'a fix with `ticks` and $HOME\nline two')" kosmos_whats_new_optout_reason_line)"
+chk "the reason line prints the reason as given, on one line" test "$OUT" = "KOSMOS_CUT_NO_WHATS_NEW=1, the reason given: a fix with \`ticks\` and \$HOME line two"
 
 # 8. The trap itself, run: release.sh's full EXIT trap with stand-ins for what it calls. A finished cut's LAST line of
 #    output is the What's New line, after the wall-time lines; a failed or unfinished cut prints no such line.
@@ -119,4 +128,4 @@ chk "release.sh: and it does mark itself somewhere after (the anchor above is re
   test "$(grep -c '^kosmos_mark_run ' "$R")" -ge 1
 
 echo "test-whats-new-optout-10252: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 45 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 50 ]
