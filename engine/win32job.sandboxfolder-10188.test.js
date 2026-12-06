@@ -54,26 +54,66 @@ test('#10188: the guard off (a stand-in runner, as 249 test files use) keeps the
   assert.equal(job.taskName('x'), 'Kosmos\\agent-x');
 });
 
-test("#10188: a sandboxed board registers its agent in its own folder, and never asks about the person's", () => {
-  job.setSandboxGuard(true);
-  sandboxed();
-  const calls = [];
+/* A stand-in schtasks for install: every per-name read answers "no such task"; the whole list (no /TN) holds `listed`
+   (or fails when `listed` is null); every act succeeds. */
+function installRunner(listed, calls) {
   job.setRunner((args) => {
     calls.push(args);
+    if (args[0] === '/Query' && !args.includes('/TN')) {
+      return listed ? { ok: true, out: ['"\\Microsoft\\Windows\\Fixture\\Task","N/A","Ready"'].concat(listed.map((t) => '"\\' + t + '","N/A","Ready"')).join('\r\n') }
+        : { ok: false, out: 'ERROR: Access is denied.' };
+    }
     if (args[0] === '/Query') return { ok: false, out: 'ERROR: The system cannot find the file specified.' };
     return { ok: true, out: 'SUCCESS' };
   });
+}
+function installAs(name) {
   job.setAnchorer(() => ({ ok: true, node: 'C:\\sbx\\runtime\\node.exe', boot: job.sandboxBootPath() }));
-  try {
-    const r = job.install({ name: 'zz9087b', cwd: 'C:\\work\\workers\\zz9087b', env: { USERNAME: 'person', USERDOMAIN: 'BOX' } });
-    assert.equal(r.ok, true, JSON.stringify(r));
-  } finally {
-    job.setAnchorer(null);
-  }
-  const names = calls.map((a) => a[a.indexOf('/TN') + 1]).filter(Boolean);
-  assert.ok(names.length > 0, 'control: install named a task');
+  try { return job.install({ name, cwd: 'C:\\work\\workers\\' + name, env: { USERNAME: 'person', USERDOMAIN: 'BOX' } }); }
+  finally { job.setAnchorer(null); }
+}
+
+test('#10188: a sandboxed board registers its agent in its own folder, and names no task outside it', () => {
+  job.setSandboxGuard(true);
+  sandboxed();
+  const calls = [];
+  installRunner(['Kosmos\\agent-homer'], calls);
+  const r = installAs('zz9087b');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const names = calls.filter((a) => a.includes('/TN')).map((a) => a[a.indexOf('/TN') + 1]);
   assert.ok(calls.some((a) => a[0] === '/Create'), 'control: install registered a task');
-  assert.deepEqual(names.filter((n) => !/^KosmosSandbox\\/.test(n)), [], "the sandbox named a task outside its own folder: " + JSON.stringify(names));
+  assert.deepEqual(names.filter((n) => !/^KosmosSandbox\\/.test(n)), [], 'the sandbox named a task outside its own folder: ' + JSON.stringify(names));
+});
+
+test("#10188 review 1: a sandbox registers no agent the person already has by name (their pipe has that name)", () => {
+  job.setSandboxGuard(true);
+  sandboxed();
+  const calls = [];
+  installRunner(['Kosmos\\agent-homer'], calls);
+  const r = installAs('Homer');
+  assert.equal(r.ok, false, 'a second agent of the person\'s agent\'s name was registered');
+  assert.equal(r.refused, 'sandbox');
+  assert.match(r.because, /already has an agent named "Homer"/);
+  assert.equal(calls.filter((a) => a[0] === '/Create').length, 0, 'a /Create reached schtasks');
+  // A list that cannot be read refuses too (fail closed), and says so.
+  const calls2 = [];
+  installRunner(null, calls2);
+  const r2 = installAs('zzunread');
+  assert.equal(r2.ok, false);
+  assert.match(r2.because, /could not say/);
+  assert.equal(calls2.filter((a) => a[0] === '/Create').length, 0);
+  // CONTROL: the product registers its own agent of that name, and never reads the whole list for it.
+  notSandboxed();
+  const calls3 = [];
+  installRunner(['Kosmos\\agent-homer'], calls3);
+  assert.equal(job.sandboxSameNameRefusal('homer'), null, 'the product refused its own agent');
+  assert.equal(calls3.length, 0, 'the product read the task list for a refusal it never makes');
+});
+
+test('#10188: uninstall sees only the person\'s folder; a sandbox task is not classified as an agent of theirs', () => {
+  const uninstall = require('./win32uninstall');
+  assert.equal(uninstall.classifyTask('KosmosSandbox\\agent-zz9087a').kind, 'other');
+  assert.equal(uninstall.classifyTask('Kosmos\\agent-zz9087a').kind, 'agent', 'CONTROL: the person\'s own agent task');
 });
 
 test("#10188: the product's roster keeps only Kosmos\\ tasks, even if a listing carried a sandbox's row", () => {

@@ -71,6 +71,8 @@ function standIn(tasks, extra) {
   return calls;
 }
 const mutated = (calls) => calls.filter((a) => MUTATING.has(a[0]));
+/* kosmos#10188: the machine's whole task list (no /TN), which a sandbox's install reads for the person's same-name agent. */
+const WHOLE_LIST = (args) => (args[0] === '/Query' && !args.includes('/TN') ? { ok: true, out: '"\\Microsoft\\Windows\\Fixture\\Task","N/A","Ready"' } : null);
 
 test('#9549: sandboxBootPath is null for the product, in the default world and in a named world', () => {
   assert.equal(job.sandboxBootPath({}), null, 'no data root: the product');
@@ -226,7 +228,7 @@ test("#9549 review 1: install (/Create /F) over a REAL agent's task is refused b
   job.setSandboxGuard(true);
   job.setAnchorer(() => ({ ok: true, node: 'C:\\sbx\\runtime\\node.exe', boot: job.sandboxBootPath() }));
   try {
-    const calls = standIn({ homer: xmlFor(REAL_NODE, REAL_BOOT, 'homer') });
+    const calls = standIn({ homer: xmlFor(REAL_NODE, REAL_BOOT, 'homer') }, WHOLE_LIST);   // #10188: install also reads the whole list
     const spec = (name) => ({ name, cwd: 'C:\\work\\workers\\' + name, env: { USERNAME: 'person', USERDOMAIN: 'BOX' } });
     const r = job.install(spec('homer'));
     assert.equal(r.ok, false, 'a model or account change would have overwritten the real task');
