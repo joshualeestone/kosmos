@@ -2640,6 +2640,11 @@ BOARDEOF
   fi
   _marker="$PATH_MARKER"
   _pline="$PATH_LINE"
+  _main_profile="$_profile"
+  # _unwire_profile FILE: take the installer's marker and export out of FILE, and nothing else. Called for the
+  # profile above and (kosmos#10237) for the login file the install may also have wired.
+  _unwire_profile() {
+  _profile="$1"
   if [ -n "$_profile" ] && [ -f "$_profile" ] && grep -qxF "$_marker" "$_profile" 2>/dev/null; then
     _ptmp="$(mktemp "${TMPDIR:-/tmp}/kosmos-profile.XXXXXXXXXX" 2>/dev/null || true)"
     # The export is matched by ADJACENCY to the marker as well as by exact
@@ -2714,6 +2719,16 @@ BOARDEOF
       rm -f "$_pbak" "$_ptmp" 2>/dev/null || true
       info "note: could not edit ${_profile##*/}; the leftover kosmos PATH line is harmless and safe to delete by hand"
     fi
+  fi
+  }
+  _unwire_profile "$_main_profile"
+  # kosmos#10237: on Linux the install also wires ~/.bash_profile or ~/.bash_login when one hides the profile from a
+  # login shell. Each is checked for the marker, so a file the install never wrote is left alone. Not when
+  # KOSMOS_PROFILE_FILE names the file, nor in a sandboxed run (the main profile is then empty), as on install.
+  if [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ] && [ -n "$_main_profile" ]; then
+    for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+      [ "$_lf" = "$_main_profile" ] || _unwire_profile "$_lf"
+    done
   fi
   # ⚠️ THE AGENTS' BACKGROUND JOBS ARE STOPPED AND REMOVED. The app installs
   # one launchd job per agent (com.kosmos.agent.*), set to start at every
@@ -4803,6 +4818,32 @@ ok
 # if absent), marker-guarded so reruns never duplicate it; --uninstall
 # removes exactly the two lines this writes and nothing else. A profile we
 # cannot write degrades to the old honest note, never to silence.
+# wire_profile_file FILE WHAT: append the marker and the export to FILE once, saying WHAT it buys.
+# "Already wired" requires BOTH halves AND their adjacency: the export-shaped line directly after the marker,
+# anchored. A profile carrying the marker with the export hand-deleted or commented out must fall through and repair
+# the functional half, not report wired forever -- the silent class this step ends. (An unanchored grep matched
+# '# export ...' and any person-owned export of that shape anywhere in the file.) STICKY across every marker
+# occurrence: a scan that latched on the first marker never recognized the repaired pair below an orphan, so each
+# rerun appended another pair, unbounded.
+wire_profile_file() {
+  if [ -f "$1" ] \
+     && awk -v m="$PATH_MARKER" '
+          $0 == m { f = 1; next }
+          f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
+          END { exit (ok == 1) ? 0 : 1 }
+        ' "$1" 2>/dev/null; then
+    # No works-claim here: the wired export names whatever bin dir
+    # the EARLIER install used, which this run cannot vouch for.
+    info "the kosmos command is already wired into ${1##*/}"
+  elif { printf '\n%s\n%s\n' "$PATH_MARKER" "$PATH_LINE" >> "$1"; } 2>/dev/null; then
+    info "wired ${1##*/} so $2"
+    if [ -n "${KOSMOS_PROFILE_FILE:-}" ]; then
+      info "note: run --uninstall with the same KOSMOS_PROFILE_FILE so the line comes off with it"
+    fi
+  else
+    info "note: typing 'kosmos' in Terminal will not work yet on this computer (could not write ${1##*/}); the app icon step below and the closing lines cover how to open Kosmos"
+  fi
+}
 if [ "$(uname -s)" = "Linux" ]; then
   if [ -n "${KOSMOS_PROFILE_FILE:-}" ]; then
     PROFILE_FILE="$KOSMOS_PROFILE_FILE"
@@ -4853,32 +4894,22 @@ case ":$PATH:" in
           info "note: typing 'kosmos' in Terminal will not work yet on this computer (the bin folder's name contains a character unsafe to write into ${PROFILE_FILE##*/}); the app icon step below and the closing lines cover how to open Kosmos"
           ;;
         *)
-          # "Already wired" requires BOTH halves AND their adjacency: the
-          # export-shaped line directly after the marker, anchored. A
-          # profile carrying the marker with the export hand-deleted or
-          # commented out must fall through and repair the functional
-          # half, not report wired forever -- the silent class this step
-          # ends. (An unanchored grep matched '# export ...' and any
-          # person-owned export of that shape anywhere in the file.)
-          # STICKY across every marker occurrence: a scan that latched on
-          # the first marker never recognized the repaired pair below an
-          # orphan, so each rerun appended another pair, unbounded.
-          if [ -f "$PROFILE_FILE" ] \
-             && awk -v m="$PATH_MARKER" '
-                  $0 == m { f = 1; next }
-                  f == 1 { if ($0 ~ /^export PATH=".*:\$PATH"$/) ok = 1; f = 0 }
-                  END { exit (ok == 1) ? 0 : 1 }
-                ' "$PROFILE_FILE" 2>/dev/null; then
-            # No works-claim here: the wired export names whatever bin dir
-            # the EARLIER install used, which this run cannot vouch for.
-            info "the kosmos command is already wired into ${PROFILE_FILE##*/}"
-          elif { printf '\n%s\n%s\n' "$PATH_MARKER" "$PATH_LINE" >> "$PROFILE_FILE"; } 2>/dev/null; then
-            info "wired ${PROFILE_FILE##*/} so typing 'kosmos' works in NEW Terminal windows (windows already open keep their old PATH)"
-            if [ -n "${KOSMOS_PROFILE_FILE:-}" ]; then
-              info "note: run --uninstall with the same KOSMOS_PROFILE_FILE so the line comes off with it"
+          # wire_profile_file (above the profile choice) says what "already wired" means.
+          wire_profile_file "$PROFILE_FILE" "typing 'kosmos' works in NEW Terminal windows (windows already open keep their old PATH)"
+          # kosmos#10237: a login bash (ssh, a console login, bash -l) reads only the FIRST of ~/.bash_profile,
+          # ~/.bash_login and ~/.profile. A person's own ~/.bash_profile that sources neither ~/.profile nor ~/.bashrc
+          # (nvm and rvm write one; so does the GitHub ubuntu-24.04 image) hides the line above from every login
+          # shell, so the same two lines go there too. Linux only: on a Mac the line is in ~/.zprofile, which a
+          # login zsh reads. Not when KOSMOS_PROFILE_FILE names the file: that run asked for one file.
+          if [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ]; then
+            LOGIN_FILE=""
+            for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+              [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
+            done
+            if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] \
+               && ! grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$LOGIN_FILE" 2>/dev/null; then
+              wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too"
             fi
-          else
-            info "note: typing 'kosmos' in Terminal will not work yet on this computer (could not write ${PROFILE_FILE##*/}); the app icon step below and the closing lines cover how to open Kosmos"
           fi
           ;;
       esac

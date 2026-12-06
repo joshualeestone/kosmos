@@ -104,8 +104,32 @@ jobs:
       - name: Execute install/setup.sh
         # sh, not bash: people run curl ... | sh, and on Ubuntu sh is dash, so the installer is tested in the shell it
         # really meets (the bash 3.2 parse is covered on the Mac by install.linux-board-4920.test.js).
+        # kosmos#10237: a person's own ~/.bash_profile that sources neither ~/.profile nor ~/.bashrc (the ubuntu-24.04
+        # image ships one, an nvm loader; one is written here if an image ever stops) must not hide the kosmos command
+        # from a login shell. The installer wires its line only when ~/.local/bin is not on ITS PATH, as for a person,
+        # so it runs with that one folder taken out (system node, which this job installs with, stays on PATH).
         run: |
-          sh install/setup.sh
+          [ -f "$HOME/.bash_profile" ] || printf 'export KOSMOS_TEST_OWN_LOGIN_FILE=1\n' > "$HOME/.bash_profile"
+          if grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$HOME/.bash_profile"; then
+            echo "FAIL: this runner's ~/.bash_profile sources ~/.profile or ~/.bashrc, so it no longer tests kosmos#10237" >&2; exit 1
+          fi
+          cp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before"
+          cp "$HOME/.bashrc" "$RUNNER_TEMP/bashrc.before"
+          PATH="$(printf '%s\n' "$PATH" | tr ':' '\n' | grep -vxF "$HOME/.local/bin" | paste -sd: -)" sh install/setup.sh
+
+      - name: A new login shell and a new terminal find the kosmos command (kosmos#10237)
+        run: |
+          MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
+          grep -qxF "$MARK" "$HOME/.bashrc" || { echo "FAIL: no PATH line in ~/.bashrc" >&2; exit 1; }
+          grep -qxF "$MARK" "$HOME/.bash_profile" || { echo "FAIL: no PATH line in ~/.bash_profile, so a login shell cannot see it" >&2; exit 1; }
+          # The person's own lines are all still there, in order, ahead of the two the installer added.
+          head -n "$(wc -l < "$RUNNER_TEMP/bash_profile.before")" "$HOME/.bash_profile" | cmp -s - "$RUNNER_TEMP/bash_profile.before" \
+            || { echo "FAIL: the installer changed the person's own ~/.bash_profile lines" >&2; exit 1; }
+          for how in -lc -ic; do
+            got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+            echo "bash $how: ${got:-<not found>}"
+            case "$got" in */kosmos) ;; *) echo "FAIL: a new shell (bash $how) does not find kosmos" >&2; exit 1 ;; esac
+          done
 
       - name: Verify installed pieces
         run: |
@@ -239,6 +263,9 @@ jobs:
       - name: Test uninstall
         run: |
           sh install/setup.sh --uninstall
+          # kosmos#10237: both PATH lines come out, and each file is byte-for-byte what it was before the install.
+          cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before" || { echo "FAIL: ~/.bash_profile is not as it was" >&2; exit 1; }
+          cmp "$HOME/.bashrc" "$RUNNER_TEMP/bashrc.before" || { echo "FAIL: ~/.bashrc is not as it was" >&2; exit 1; }
           UNIT_FILE="$HOME/.config/systemd/user/kosmos-board.service"
           test ! -f "$UNIT_FILE"
           # The enable link is what a failed disable leaves behind (the file is deleted either way).
