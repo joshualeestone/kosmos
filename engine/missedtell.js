@@ -192,7 +192,8 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
    It goes as needs_you, the kind the coordinator already words ("<Agent> needs you in <Project>"): no coordinator change.
    The coordinator emails a needs_you nobody deals with within 30 minutes, so once the task stops waiting a push that went
    out (missedPushSent) is acked, which calls that email off. Pure: returns what to send and what to ack, and
-   missedPushSweep acts. `projectList` as projects.readAll() gives it. */
+   missedPushSweep acts. `projectList` as projects.readAll() gives it. A holder already asking the person something is
+   not skipped, as missedForPersonCount skips it: that question is about other work, and the push keeps its own cooldown. */
 function missedPushOwed(projectList, now = Date.now(), downs = []) {
   const projects = require('./projects');
   const tasks = require('./tasks');
