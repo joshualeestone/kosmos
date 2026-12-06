@@ -18,8 +18,10 @@ in either (no SecurityAgent process). The new flag run for real in a sandbox env
 
 `tools/print-roots.js`
 - `readKeychainItem(home, item, env, run)`: that read, under the given HOME. `{ bytes }` (0 for exit 44),
-  or `{ error }`. The bytes are counted and wiped; stderr is not read. `KOSMOS_PRINT_ROOTS_SECURITY_BIN`
-  names a stand-in program, for tests.
+  or `{ error }` (found but empty is an error, not "none"). The item is counted from the buffer and the buffer
+  wiped; it is never made a string, returned or printed; stderr is not read.
+- `KOSMOS_PRINT_ROOTS_SECURITY_BIN` names a stand-in program, for tests. Its answer comes back marked, and the
+  row never takes a marked answer as a reading: it says CANNOT TELL, names the program and what it answered.
 - The darwin row in `report()`:
   - plain, agents' HOME is the account's own: flagged, as before (said as not read);
   - plain, any other HOME: `unknown` (CANNOT TELL), naming `--read-keychain`;
@@ -51,3 +53,13 @@ answers, and the command line with a stand-in program). No test reads the real K
 Every plain Mac sandbox reading now carries one "could not be decided" where it carried "SHARED 1", and
 exits 2 where it exited 1. Callers that read the exit code: none in the repo (searched tools/, engine/,
 docs for print-roots).
+
+## Review round 1 (fixed)
+
+- A leftover `KOSMOS_PRINT_ROOTS_SECURITY_BIN` naming a script that exits 44 read "none" with no sign of it: a
+  stand-in's answer is now never a reading. The command-line test therefore shows the wiring (flag, HOME, the
+  answer reaching the row, the item never printed, also in --json); the three outcomes are shown with a given read.
+- Exit 0 with nothing printed (an item found, empty) was "none": it is no reading.
+- The count made two string copies of the item: it is taken from the buffer, in bytes.
+- With the flag and the account's own HOME, an answer that is no reading said "not read here": undecided now.
+- Wording: the plain row says "Not read in this run" before the one measurement; a stale comment corrected.

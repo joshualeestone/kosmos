@@ -1258,6 +1258,13 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   const dunno = rep({ error: 'no answer in 5 seconds' });
   assert.ok(dunno.unknown.some((x) => x.key === 'login' && /no answer in 5 seconds/.test(x.source)) && !dunno.flagged.some((x) => x.key === 'login') && !dunno.notes.some((n) => /Claude sign-in: none/.test(n)));
   for (const odd of [null, undefined, {}, { bytes: NaN }, { bytes: -1 }]) assert.ok(rep(odd).unknown.some((x) => x.key === 'login'), 'an answer that is no reading is undecided: ' + JSON.stringify(odd));
+  // review 1: a stand-in program's answer is never a reading, whatever it says
+  for (const a of [{ bytes: 0, standIn: '/x/fake' }, { bytes: 701, standIn: '/x/fake' }, { error: 'e', standIn: '/x/fake' }]) {
+    const r = rep(a);
+    assert.ok(r.unknown.some((x) => x.key === 'login' && /\/x\/fake was asked in place of \/usr\/bin\/security/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => /Claude sign-in: none/.test(n)), JSON.stringify(a));
+  }
+  // review 1: with the flag and the account's own HOME, an answer that is no reading is undecided, never "not read here"
+  { const own = { ...sb, HOME: roots.accountProfile(), AGENT_WORKFORCE_HOME: roots.accountProfile() }; const r = rep(null, own); assert.ok(r.unknown.some((x) => x.key === 'login') && !r.flagged.some((x) => x.key === 'login'), JSON.stringify(r.flagged)); }
   // without the flag nothing is read, even when a reader is given
   const n0 = calls.length;
   const plain = roots.report(sb, 'darwin', { keychainRead: () => { calls.push('x'); return { bytes: 701 }; } });
@@ -1282,37 +1289,49 @@ test('kosmos#10210: the read itself: what each answer of the program means, and 
   assert.ok(item.every((b) => b === 0), 'the item was left in memory');
   assert.deepEqual(seen[0], ['/usr/bin/security', ['find-generic-password', '-s', 'It', '-w'], '/h', ['ignore', 'pipe', 'ignore']], 'the read Claude Code makes, with the given HOME, stderr not read');
   assert.deepEqual(roots.readKeychainItem('/h', 'It', {}, run({ status: 44, signal: null, stdout: Buffer.alloc(0) })), { bytes: 0 }, 'exit 44 is "no such item"');
+  assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: 0, signal: null, stdout: Buffer.alloc(0) })).error, /found, and it is empty/, 'review 1: found and empty is not "none"');
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', {}, run({ status: 0, signal: null, stdout: Buffer.from('ab\r\n') })), { bytes: 2 }, 'the line end is not counted');
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', {}, run({ status: 0, signal: null, stdout: Buffer.from([0xc3, 0xa9, 10]) })), { bytes: 2 }, 'bytes, not characters');
   assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: 36, signal: null, stdout: Buffer.alloc(0) })).error, /ended with 36/, 'another exit is no reading, never "none"');
   assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: null, signal: 'SIGTERM', stdout: Buffer.alloc(0), error: Object.assign(new Error('t'), { code: 'ETIMEDOUT' }) })).error, /no answer in 5 seconds/);
   assert.match(roots.readKeychainItem('/h', 'It', {}, run({ status: null, signal: null, stdout: null, error: Object.assign(new Error('n'), { code: 'ENOENT' }) })).error, /is not on this computer/);
   assert.match(roots.readKeychainItem('/h', 'It', {}, () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); }).error, /could not be started \(EACCES\)/);
-  assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, run({ status: 44, stdout: null }))  && seen[seen.length - 1][0], '/x/fake', 'the stand-in program is used when named');
+  // review 1: a stand-in program is used when named, and every answer of it is marked as a stand-in's
+  assert.deepEqual(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, run({ status: 44, stdout: null })), { bytes: 0, standIn: '/x/fake' });
+  assert.equal(seen[seen.length - 1][0], '/x/fake');
+  assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, run({ status: 0, stdout: Buffer.from('x\n') })).standIn, '/x/fake');
+  assert.equal(roots.readKeychainItem('/h', 'It', { KOSMOS_PRINT_ROOTS_SECURITY_BIN: '/x/fake' }, () => { throw new Error('x'); }).standIn, '/x/fake');
+  assert.equal(roots.readKeychainItem('/h', 'It', {}, run({ status: 44, stdout: null })).standIn, undefined, 'CONTROL: the real program\'s answer is not marked');
 });
 
-test('kosmos#10210: --read-keychain on the command line: found exits 1 and SHARED, not found exits 2 with the note; the item is never printed', { skip: WIN ? 'a #!/bin/sh stand-in for /usr/bin/security; the row is macOS-only' : !MAC ? 'the tool reports this row for the platform it runs on, and it is macOS-only' : false }, () => {
+test('kosmos#10210: --read-keychain on the command line: the read is made with the agents\' HOME, its answer reaches the row, and the item is never printed', { skip: WIN ? 'a #!/bin/sh stand-in for /usr/bin/security; the row is macOS-only' : !MAC ? 'the tool reports this row for the platform it runs on, and it is macOS-only' : false }, () => {
+  /* The command line can only be driven with a stand-in program (no test reads the real Keychain), and a stand-in's
+     answer is never taken as a reading (review 1), so what this shows is the wiring: the flag starts the read, with the
+     agents' HOME, and what it answers is said. The three real outcomes are shown above with a given read. */
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-10210-'));
   const fake = path.join(dir, 'security');
   const run = (script, flags = ['--read-keychain']) => {
     fs.writeFileSync(fake, '#!/bin/sh\n' + script + '\n', { mode: 0o755 });
     return require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'tools', 'print-roots.js'), ...flags], { env: { ...sandboxEnv(dir), KOSMOS_PRINT_ROOTS_SECURITY_BIN: fake }, encoding: 'utf8' });
   };
-  const none = run('exit 44');
-  assert.equal(none.status, 2, none.stdout + none.stderr);
-  assert.match(none.stdout, /note: Claude sign-in: none for default-account agents/);
-  assert.match(none.stdout, /NO SHARED FOLDER FOUND in \d+ checks\. /, 'nothing is left undecided once the read is made');
-  const there = run('printf "TOPSECRETITEM\\n"');
-  assert.equal(there.status, 1, there.stdout + there.stderr);
-  assert.match(there.stdout, /Keychain item[^\n]*13 bytes, not shown[^\n]*REAL install/);
-  assert.match(there.stdout, /SHARED: 1 of these/);
-  assert.ok(!(there.stdout + there.stderr).includes('TOPSECRETITEM'), 'the item was printed');
-  // the stand-in is asked with the agents' HOME
-  const asked = run('printf "%s" "$HOME" > "' + path.join(dir, 'asked.txt') + '"; exit 44');
-  assert.equal(asked.status, 2);
-  assert.equal(fs.readFileSync(path.join(dir, 'asked.txt'), 'utf8'), path.join(dir, 'home'));
-  // CONTROL: without the flag the stand-in is never started
-  fs.rmSync(path.join(dir, 'asked.txt'));
-  const plain = run('printf x > "' + path.join(dir, 'asked.txt') + '"; exit 44', []);
-  assert.equal(plain.status, 2);
-  assert.ok(!fs.existsSync(path.join(dir, 'asked.txt')), 'a plain run started the read');
-  assert.match(plain.stdout, /CANNOT TELL/);
+  try {
+    const none = run('printf "%s" "$HOME" > "' + path.join(dir, 'asked.txt') + '"; exit 44');
+    assert.equal(none.status, 2, none.stdout + none.stderr);
+    assert.equal(fs.readFileSync(path.join(dir, 'asked.txt'), 'utf8'), path.join(dir, 'home'), 'the stand-in is asked with the agents\' HOME');
+    assert.match(none.stdout, /Keychain item[^\n]*was asked in place of \/usr\/bin\/security[^\n]*answered: nothing found[^\n]*CANNOT TELL/);
+    assert.doesNotMatch(none.stdout, /Claude sign-in: none/, 'a stand-in\'s "nothing" was taken as the Keychain\'s');
+    const there = run('printf "TOPSECRETITEM\\n"');
+    assert.equal(there.status, 2, there.stdout + there.stderr);
+    assert.match(there.stdout, /answered: the item is there \(13 bytes, not shown\)[^\n]*CANNOT TELL/);
+    assert.doesNotMatch(there.stdout, /SHARED: \d/);
+    assert.ok(!(there.stdout + there.stderr).includes('TOPSECRETITEM'), 'the item was printed');
+    const js = run('printf "TOPSECRETITEM\\n"', ['--read-keychain', '--json']);
+    assert.ok(!(js.stdout + js.stderr).includes('TOPSECRETITEM') && /13 bytes, not shown/.test(js.stdout), 'the item reached the JSON, or its count did not');
+    // CONTROL: without the flag the stand-in is never started
+    fs.rmSync(path.join(dir, 'asked.txt'));
+    const plain = run('printf x > "' + path.join(dir, 'asked.txt') + '"; exit 44', []);
+    assert.equal(plain.status, 2);
+    assert.ok(!fs.existsSync(path.join(dir, 'asked.txt')), 'a plain run started the read');
+    assert.match(plain.stdout, /Not read in this run[^\n]*--read-keychain[^\n]*CANNOT TELL/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
