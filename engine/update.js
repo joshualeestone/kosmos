@@ -1035,13 +1035,29 @@ function noteAutoUpdateAtBoot() {
   autoLog(line);
   return line;
 }
+/* kosmos#10255: a failed automatic attempt that left this board alive (exit 96 or 97, a refusal before setup.sh) holds
+   THIS board life through autoFailedAt, but the record noteAutoEndedAlive removes was the only thing a later board life
+   could hold from, so a person's restart, the watchdog or a reboot installed again at once (measured 3 minutes after the
+   failure, served 0.8.50). Keep the same stamp seedAutoFailure keeps, from the attempt's own start. A code of 0, a
+   version that landed, or a record with no usable start keeps nothing: those are not failures this backoff is for. */
+function keepAliveFailure(rec, code) {
+  if (code === 0 || !rec || typeof rec !== 'object' || !notLanded(rec.to)) return;
+  const t = Date.parse(rec.startedAt);
+  if (!Number.isFinite(t)) return;
+  const stampFile = autoFailedFile();
+  if (!stampFile) return;
+  const at = Math.min(t, Date.now());   // a stamp from the future is read as the clock going back and removed
+  try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
+}
 /* kosmos#8421: an automatic installer that ended while this board was still alive did not restart it (a refusal before
    the installer stopped the board): say so, and remove the record, so the next boot does not report it again. */
-function noteAutoEndedAlive() {
+function noteAutoEndedAlive(code) {
   if (updatePlatform() === 'win32') return;   // review 3: as noteAutoStart; the Windows half is specified on the card
   const file = autoRecordFile();
   let rec = null;
-  if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } try { fs.unlinkSync(file); } catch { /* none */ } }
+  if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } }
+  keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
+  if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
   autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
 }
 
@@ -1642,7 +1658,7 @@ function wireChild(child, opts) {
        present, is watching, and gets an immediate attempt every time. */
     if (opts && opts.auto) autoFailedAt = Date.now();
     process.stderr.write(`Kosmos update could not start: ${String((err && err.message) || err)}\n`);
-    if (opts && opts.auto && mine) noteAutoEndedAlive();   // kosmos#8421 review 1: a spawn that failed emits error, not exit
+    if (opts && opts.auto && mine) noteAutoEndedAlive(null);   // kosmos#8421 review 1 (#10255: null is a failure, so it keeps the stamp): a spawn that failed emits error, not exit
   });
   // ⚠️ And the PIPELINE failing after a clean spawn (release host 404, a
   // dropped download, the installer's checksum refusal): the child exits
@@ -1690,7 +1706,7 @@ function wireChild(child, opts) {
        needs a signal the status file was expected-but-unwritten, a separate change. */
     const status = readStatusRaw();
     const realCode = (status && status.startedAt === (owner && owner.startedAt)) ? status.code : code;
-    if (opts && opts.auto && owner === lastAttempt) noteAutoEndedAlive();   // kosmos#8421: this board is alive, so the update did not restart it
+    if (opts && opts.auto && owner === lastAttempt) noteAutoEndedAlive(realCode);   // kosmos#8421: this board is alive, so the update did not restart it
     if (realCode !== 0) {
       installStarted = false;
       noteAttemptEnd(owner, realCode, 'the installer stopped before it could restart the board');
