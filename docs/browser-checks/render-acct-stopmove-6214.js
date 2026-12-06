@@ -149,19 +149,21 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     /* Restart Kosmos refused because a move holds the board (round 6): at phone width the toast hides its small line,
        so the refusal and the stop's answer must be readable in what IS shown. The toast is the one the page paints
        (its classes and the real button id), drawn here because painting it for real needs a stale-engine status. */
-    for (const [tw, th] of [[390, 844], [1100, 900]]) {
-      const ttag = '[' + engine + ' toast ' + tw + ']';
+    /* kosmos#10189: the third pass is a Stop pressed while the move waits for an agent's handoff. That agent is put back,
+       not restarted, so the answer must not say "once Al has finished restarting". */
+    for (const [tw, th, handoff] of [[390, 844, false], [1100, 900, false], [1100, 900, true], [390, 844, true]]) {
+      const ttag = '[' + engine + ' toast ' + tw + (handoff ? ' handoff wait' : '') + ']';
       const tp = await browser.newPage({ viewport: { width: tw, height: th } });
       const terrs = []; tp.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) terrs.push(e.message); });
       await tp.goto('file://' + PAGE);
-      const t = await tp.evaluate(async () => {
+      const t = await tp.evaluate(async (handoff) => {
         const realFetch = window.fetch;
         let stops = 0;
         window.fetch = (u, opts) => {
           const url = String(u);
           const reply = (status, body) => new Promise((r) => setTimeout(() => r({ ok: status >= 200 && status < 300, status, json: async () => body }), 20));
           if (url === '/api/engine/restart') return reply(409, { ok: false, because: 'An account move is restarting agents one at a time, so Kosmos cannot restart now.', moveStoppable: true });
-          if (url === '/api/agents/account-moves/stop') { stops++; return reply(200, { id: 'mv1', stopped: true, waitingFor: 's-al', agents: [] }); }
+          if (url === '/api/agents/account-moves/stop') { stops++; return reply(200, { id: 'mv1', stopped: true, waitingFor: 's-al', ...(handoff ? { waitingForHandoff: true } : {}), agents: [] }); }
           return realFetch(u, opts);
         };
         LAST = [{ sessionName: 's-al', name: 'Al' }];
@@ -184,11 +186,12 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
         await wait(() => !slot.querySelector('[data-stop-move-offer]'), 3000);
         await new Promise((x) => setTimeout(x, 50));
         return { offered, offerVisible, afterRefusal, title, afterStop: shownText(), stops };
-      });
+      }, handoff);
       say(t.offered && t.offerVisible, ttag + ' the refusal offers a visible Stop the move');
       say(t.title === 'An account move is running, so Kosmos cannot restart yet', ttag + ' #6231: the title says an account move is why at this width', JSON.stringify(t.title));
       say(/account move/i.test(t.afterRefusal), ttag + ' what is shown says an account move is why', JSON.stringify(t.afterRefusal));
-      say(t.stops === 1 && /The move will stop once Al has finished restarting/.test(t.afterStop), ttag + ' the stop\'s answer is shown, naming the agent', JSON.stringify(t.afterStop));
+      if (handoff) say(t.stops === 1 && /The move will stop\. Kosmos puts the agents/.test(t.afterStop) && !/finished restarting/.test(t.afterStop), ttag + ' kosmos#10189: the stop\'s answer names no agent as restarting', JSON.stringify(t.afterStop));
+      else say(t.stops === 1 && /The move will stop once Al has finished restarting/.test(t.afterStop), ttag + ' the stop\'s answer is shown, naming the agent', JSON.stringify(t.afterStop));
       say(terrs.length === 0, ttag + ' no page error', terrs.join(' | '));
       await tp.close();
     }
