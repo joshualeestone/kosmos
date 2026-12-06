@@ -6,6 +6,13 @@
  *
  *   node tools/print-roots.js            (run it with exactly the environment the board will get)
  *   node tools/print-roots.js --json
+ *   node tools/print-roots.js --read-keychain   (macOS, kosmos#10210: also makes the read Claude Code makes for its sign-in,
+ *                                             /usr/bin/security find-generic-password, with the agents' HOME, and says
+ *                                             whether it finds the item; the item is counted, never shown. When
+ *                                             it finds nothing it makes the same read with the account's own
+ *                                             HOME, as the control. If macOS asks to allow the read, answer Deny
+ *                                             (never Always Allow: that changes the real item for good); each
+ *                                             read is given up after 5 seconds and the row reads CANNOT TELL)
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
@@ -551,6 +558,35 @@ function probeTmux(env, run = require('node:child_process').spawnSync, places = 
   return { verdict: 'no-real-found', why: 'AGENT_WORKFORCE_TMUX_BIN lists none of the real server\'s ' + real.length + ' sessions' };
 }
 
+/* kosmos#10210: the Keychain read Claude Code itself makes for its sign-in, under `home`. Returns { bytes } (0 when
+   the item is not found: security exits 44) or { error }. The item is counted from the buffer and the buffer wiped; it
+   is never made a string, returned or printed, and stderr is not read. KOSMOS_PRINT_ROOTS_SECURITY_BIN names another
+   program in place of /usr/bin/security, for tests: its answer comes back marked (standIn), and report() never takes
+   a marked answer as a reading (review 1: a leftover export naming a script that exits 44 would otherwise read "none"). */
+function readKeychainItem(home, item, env = process.env, run = require('node:child_process').spawnSync) {
+  const standIn = env.KOSMOS_PRINT_ROOTS_SECURITY_BIN || '';
+  const bin = standIn || '/usr/bin/security';
+  const mark = (o) => (standIn ? { ...o, standIn } : o);
+  let r;
+  try { r = run(bin, ['find-generic-password', '-s', item, '-w'], { env: { ...env, HOME: home }, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); }
+  catch (e) { return mark({ error: 'the read could not be started (' + ((e && e.code) || 'error') + ')' }); }
+  if (!r) return mark({ error: 'no result' });
+  let bytes = 0;
+  const out = r.stdout;
+  if (typeof out === 'string') bytes = Buffer.byteLength(out.replace(/\r?\n$/, ''));   // only if a caller's run() hands back text; the real read asks for none
+  else if (out && out.length) {
+    bytes = out.length;
+    if (out[bytes - 1] === 10) { bytes -= 1; if (bytes && out[bytes - 1] === 13) bytes -= 1; }   // less the line end security adds
+    if (typeof out.fill === 'function') out.fill(0);
+  }
+  if (r.error) return mark({ error: r.error.code === 'ENOENT' ? bin + ' is not on this computer' : r.error.code === 'ETIMEDOUT' ? 'no answer in 5 seconds' : 'the read failed (' + (r.error.code || 'error') + ')' });
+  if (r.signal) return mark({ error: 'the read was ended by ' + r.signal });
+  if (r.status === 0 && bytes > 0) return mark({ bytes });
+  if (r.status === 44) return mark({ bytes: 0 });   // errSecItemNotFound: no such item in the keychains this HOME searches
+  if (r.status === 0) return mark({ error: 'the item was found, and it is empty' });   // found is not "none" (review 1)
+  return mark({ error: 'security ended with ' + r.status });
+}
+
 function report(env = process.env, platform = process.platform, opts = {}) {
   /* a pane in a named Kosmos inherits that world's roots (under the real data root) and a marker
      recording the roots before it. The engine's own worlds.preWorldEnv puts those back; whether this is a sandbox at all
@@ -652,12 +688,63 @@ function report(env = process.env, platform = process.platform, opts = {}) {
   }
   /* macOS keeps a Claude sign-in in the Keychain under a name from CLAUDE_CONFIG_DIR alone, not HOME
      (engine/loginexpiry.js serviceNameFor), and a default-account agent's plist passes none (engine/create.js), so a
-     sandbox's default-account agents sign in as, and refresh the token of, the person's own default account. */
+     sandbox's default-account agents ask for the item the person's own default account uses. */
+  /* kosmos#10210: the NAME is shared, but whether an agent can READ the item is another matter, and the row said "the
+     real one" from the name alone. Claude Code reads it by running /usr/bin/security find-generic-password -s <item> -w,
+     and which keychains that searches follows HOME: under a sandbox HOME it finds nothing (measured 2026-12-06: exit 44,
+     0 bytes; under the account's own HOME, the item), so those agents have NO Claude sign-in, the opposite of the row.
+     The row now says only what it knows. Run plainly, this tool starts no process (round 9), so:
+       the agents' HOME is the account's own  -> flagged as before: the read is the account's own read
+       any other HOME                         -> CANNOT TELL, with how to find out
+     and with --read-keychain (opts.readKeychain) the read is MADE, the way Claude Code makes it, under the HOME the
+     agents get (readKeychainItem: bytes are counted and wiped, never kept or printed), and the row says what it found:
+       found      -> flagged (a Mac whose keychain search does not follow HOME)
+       not found  -> a note (no Keychain sign-in here; not shared, so not counted) ONLY when the control below finds
+                     the item; otherwise cannot tell
+       no answer  -> cannot tell (the tool could not run, or did not answer).
+     A HOME that is not an absolute path is never read with: security would resolve it against this tool's folder and
+     an agent against its own (review 3). */
   if (sandboxed && platform === 'darwin') {
     let item = 'Claude Code-credentials';
     try { item = require(path.join(ENGINE, 'loginexpiry')).serviceNameFor(null); } catch { /* the engine's name, as above */ }
-    flagged.push({ key: 'login', label: 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')', value: 'the real one',
-      source: 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own' });
+    const label = 'the Claude sign-in its default-account agents use (the Keychain item ' + item + ')';
+    const named = 'a default-account agent gets no CLAUDE_CONFIG_DIR, and the Keychain item is named by that alone; an agent on its own account has its own';
+    const agentsHome = env.AGENT_WORKFORCE_HOME || homeUnder;   // the HOME a default-account agent's plist sets (rootsFor)
+    const ownHome = samePath(agentsHome, accountProfile(), platform);
+    // review 2: a reader that throws is no reading, never the end of the report
+    const ask = (h) => { try { return (opts.keychainRead || readKeychainItem)(h, item, env); } catch (e) { return { error: 'the read threw (' + ((e && e.code) || 'error') + ')' }; } };
+    const relHome = !path.isAbsolute(String(agentsHome)) && !(platform !== process.platform && /^([A-Za-z]:[\\/]|\/)/.test(String(agentsHome)));
+    const got = opts.readKeychain && !relHome ? ask(agentsHome) : null;
+    /* review 2: "nothing found" needs a CONTROL. From a session that cannot reach the login keychain at all (ssh, a
+       locked keychain) security says "not found" for every HOME, and a sandbox would read "none" while its agents, in
+       the person's own session, do use the item. So nothing found is believed only when the same read, with the
+       account's own HOME, finds the item from here. With the account's own HOME as the agents', there is no such
+       control, and nothing found is undecided. */
+    const nothing = !!got && !got.standIn && got.bytes === 0;
+    const control = nothing && !ownHome ? ask(accountProfile()) : null;
+    const controlFound = !!control && !control.standIn && Number.isFinite(control.bytes) && control.bytes > 0;
+    const how = 'read as Claude Code reads it (security find-generic-password) with the agents\' HOME, ' + agentsHome;
+    if (relHome) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. The agents\' HOME here (' + agentsHome + ') is not a full path, so it means one folder to this tool and another to an agent started elsewhere: no read made with it says what an agent finds' });
+    } else if (got && got.standIn) {
+      // Never a reading: a program named by the environment answered, not /usr/bin/security.
+      const said = Number.isFinite(got.bytes) ? (got.bytes > 0 ? 'the item is there (' + got.bytes + ' bytes, not shown)' : 'nothing found') : ((got.error) || 'no reading');
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. KOSMOS_PRINT_ROOTS_SECURITY_BIN is set, so ' + got.standIn + ' was asked in place of /usr/bin/security, with the agents\' HOME, ' + agentsHome + ', and answered: ' + said + '. That is not the Keychain\'s answer: unset it and run again' });
+    } else if (!opts.readKeychain && ownHome) {
+      flagged.push({ key: 'login', label, value: 'the real one', source: named + '. The agents\' HOME (' + agentsHome + ') is the account\'s own, so the read Claude Code makes finds the account\'s item (not read here; --read-keychain makes the read)' });
+    } else if (!opts.readKeychain) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. But Claude Code reads it with security find-generic-password, which searches the keychains of HOME, and the agents\' HOME here is ' + agentsHome + ', not the account\'s. Not read in this run. (On the one Mac where it was measured, kosmos#10210, such a read found nothing, so those agents had no Claude sign-in at all.) Run again with --read-keychain to make the read here (it starts /usr/bin/security; the item is counted, never shown)' });
+    } else if (got && Number.isFinite(got.bytes) && got.bytes > 0) {
+      flagged.push({ key: 'login', label, value: 'the real one', source: named + '. ' + how + ': the item is there (' + got.bytes + ' bytes, not shown)' });
+    } else if (nothing && controlFound) {
+      notes.push('Claude sign-in: no Keychain sign-in for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, while the same read with the account\'s own HOME finds the item from this session (the control). So a default-account agent started with that HOME does not get the real account\'s Keychain sign-in, and has none of its own there. This says nothing of a sign-in in the environment or in a file under that HOME, and an agent on its own account has its own.');
+    } else if (nothing) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', finds nothing, but ' + (ownHome ? 'that HOME is the account\'s own, so there is no second read to compare it with'
+        : control && control.bytes === 0 && !control.standIn ? 'the same read with the account\'s own HOME finds nothing either'
+          : 'the same read with the account\'s own HOME, the control, gave no answer (' + ((control && control.error) || 'no reading') + '), so there is nothing to compare it with') + ': either this account has no Keychain sign-in, or this session cannot reach the login keychain (over ssh, or while it is locked), and an agent started in the person\'s own session may still find it' });
+    } else {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', gave no answer (' + ((got && got.error) || 'no reading') + ')' });
+    }
   }
   /* Linux: what the account shares with any board it runs, which no environment moves: the keyring (the D-Bus Secret
      Service gh and other programs read, found at /run/user/<uid>/bus from the uid alone), the per-user runtime folder
@@ -884,7 +971,7 @@ function print(r, write = (s) => process.stdout.write(s + '\n')) {
 
 if (require.main === module) {
   try {
-    const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux') });
+    const r = report(process.env, process.platform, { probeTmux: process.argv.includes('--probe-tmux'), readKeychain: process.argv.includes('--read-keychain') });
     /* kosmos#10018: the JSON carries the same two outcomes as the text, so a caller never works out its own verdict from an empty list. */
     if (process.argv.includes('--json')) process.stdout.write(JSON.stringify({ ...r, result: exitCodeOf(r) === 1 ? (r.sandboxed ? 'SHARED' : 'NOT A SANDBOX') : 'NO SHARED FOLDER FOUND', exit: exitCodeOf(r), notProof: NOT_PROOF }, null, 2) + '\n');
     else print(r);
@@ -896,4 +983,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
+module.exports = { realAnchors, SIGNIN_VARS, SIGNIN_SHAPE, SETTING_FOLDERS, trustedOwn, rootsFor, report, print, withoutSandbox, samePath, relation, tmuxVerdict, probeTmux, readKeychainItem, exitCodeOf, accountProfile, SANDBOX_VARS, REAL_TMUX_PLACES };
