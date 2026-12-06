@@ -29,10 +29,7 @@ class EdgeToEdgeGuardTest {
     /** Files that change edge to edge: an opt-out in resources or the manifest, or an opt-in call in code. */
     fun changers(resources: Map<String, String>, code: Map<String, String>): List<String> {
         val res = resources.filterValues { optOut.containsMatchIn(it) }.keys
-        val src = code.filterValues { text ->
-            val lines = text.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
-            optIn.containsMatchIn(lines.joinToString("\n"))
-        }.keys
+        val src = code.filterValues { optIn.containsMatchIn(withoutComments(it)) }.keys
         return (res + src).sorted()
     }
 
@@ -51,7 +48,12 @@ class EdgeToEdgeGuardTest {
     }
 
     /** Edge to edge is enforced from targetSdk 35 on Android 15; a lower target would undo the stand-in. */
-    fun targetSdk(gradle: String): Int? = Regex("""targetSdk\s+(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
+    /** Kotlin or Java source with its block and line comments taken out (a string holding // is rare here). */
+    fun withoutComments(code: String): String =
+        code.replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""//[^\n]*"""), "")
+
+    /** Groovy (`targetSdk 36`) or Kotlin DSL (`targetSdk = 36`). */
+    fun targetSdk(gradle: String): Int? = Regex("""targetSdk\s*=?\s*(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
 
     @Test fun theTargetKeepsEdgeToEdgeOn15() {
         val target = targetSdk(File(appDir(), "build.gradle").readText())
@@ -77,7 +79,13 @@ class EdgeToEdgeGuardTest {
         assertEquals(listOf("M.kt"), changers(emptyMap(), mapOf("M.kt" to "override fun onCreate() { enableEdgeToEdge() }")))
         assertEquals(listOf("W.kt"), changers(emptyMap(), mapOf("W.kt" to "WindowCompat.setDecorFitsSystemWindows(window, false)")))
         assertEquals("a comment is not a call", emptyList<String>(), changers(emptyMap(), mapOf("C.kt" to "// an enableEdgeToEdge( for earlier")))
+        assertEquals("a trailing comment is not a call", emptyList<String>(),
+            changers(emptyMap(), mapOf("T.kt" to "val x = 1 // then enableEdgeToEdge()")))
+        assertEquals("a block comment is not a call", emptyList<String>(),
+            changers(emptyMap(), mapOf("B.kt" to "/** enableEdgeToEdge()\n * below 15 */ val x = 1")))
+        assertEquals(listOf("A.kt"), changers(emptyMap(), mapOf("A.kt" to "/* note */ enableEdgeToEdge()")))
         assertEquals(34, targetSdk("defaultConfig {\n        targetSdk 34\n}"))
+        assertEquals(35, targetSdk("defaultConfig {\n        targetSdk = 35\n}"))
         assertEquals(null, mainActivityKeyboardMode("<activity android:name=\".MainActivity\" android:exported=\"true\">"))
         assertEquals("adjustPan", mainActivityKeyboardMode(
             "<activity android:name=\"io.kosmos.app.MainActivity\"\n android:windowSoftInputMode=\"adjustPan\">"))

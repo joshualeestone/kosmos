@@ -16,14 +16,15 @@ f3c711bf0b (code 6's tip) in 987b641e71. The PR goes into android-shell-8046.
 
 ## Verified
 
+Older runs first; the latest, which covers the code, is under "Verified after the shell merge" at the end.
+
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test
   then; an earlier run, the current count is below).
 - Later, the keyboard follow (shared with chat-8046): built through its every-frame follow, Gradle exit 0, test XML
   406 tests, 0 failures, 0 errors, 0 skipped, Android 15 readings unchanged (nothing while open, nothing after Home
-  and back). NOT BUILT from the next commit on: the capsule decided by a strict end test, the follow aimed at a row
-  arriving in the same frame, an unpaired let-go ignored, and this round's openChat closing any chat. They are built
-  and the Android 15 shot retaken after the 0.8.49 cut (Liu Kang m8251), before the PR.
+  and back). The changes after it (the capsule decided by a strict end test, the follow aimed at a row arriving in
+  the same frame, an unpaired let-go ignored, openChat closing any chat) were built in the runs below.
 - At the iteration 19 code (the Android 14 resize included): Gradle exit 0 through the heavy queue, test XML 399
   tests, 0 failures, 0 errors, 0 skipped; Android 15 readings redone: nothing while open, pan before, nothing after
   Back onto the list, resize once the board stand-in shows, nothing after Home and back, the keyboard down after the
@@ -123,6 +124,10 @@ f3c711bf0b (code 6's tip) in 987b641e71. The PR goes into android-shell-8046.
   its own: the pure TabState steps are tested, and the tap on a real list needs a signed-in Mac (m8113). A Compose UI
   test would need a new test dependency (no compose ui-test in app/build.gradle), so it is left for its own change;
   the PR marks the first "Finished looks like" item as not checked on a device.
+- Sign-out (review after the shell merge): the native app has no sign-out of its own; the session token is never
+  cleared in-process, so `onSignedIn` (MainActivity) is the only way another account arrives, and it clears every kept
+  chat and draft. A sign-out on the board side reaches an open chat as the chat's own SignedOut, which hands back to
+  the board (ChatHost). A draft kept in memory until the next sign-in is not shown to anyone in between.
 - The board settling on another Mac while a chat is open (a redirect in the hidden WebView) closes the chat
   (pageSettled starts the tab over); the draft is kept.
 - Base: android-shell-8046 at f3c711bf0b, merged in 987b641e71 and revalidated (Verified, below).
