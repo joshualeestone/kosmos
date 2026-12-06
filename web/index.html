@@ -8959,6 +8959,27 @@ html.has-speak .asp-speak { display: grid; }
 .pj-doc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-doc-w { flex: 0 0 auto; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
 #d-filesall-list .pj-doc-w { font: var(--text-callout) var(--font-ui); }   /* kosmos#9847: 12px, the size #9846 gives the Documents view (not yet on main when written) */
+/* kosmos#9843: the file's own first words, quieter than its name. A row with a line lays its name and the line side by
+   side: the name keeps its whole width (up to the row's) and only the line gives way, so a name is never cut to make
+   room for a line (an inline line ran 2px past a phone's edge in the shots; a shared shrink cut "BRIEF.md"). */
+.pj-doc-n.pj-doc-hasl { display: flex; align-items: baseline; gap: 6px; }
+.pj-doc-t { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-doc-l { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-callout) var(--font-ui); color: var(--k-ink-2); }
+/* Design review (Mona Lisa, kosmos#9843): in the Documents view a row has two kinds of text, the name in ink and
+   everything else muted at one size, 12px (the caption size, 10px, read as a third and too small). */
+#docs-list .pj-doc-w { font: var(--text-callout) var(--font-ui); color: var(--label-3); }   /* her second pass: the facts are quieter than the description, or a stacked row reads as one grey paragraph */
+/* On a phone the row stacks: the name, then what the file is on its own line (full width, two lines at most), then
+   the small line, all starting level with the name. Beside the name the first words were the part that got cut, and
+   the small line left the name one letter wide. */
+@media (max-width: 600px) {
+  #docs-list .pj-doc { flex-wrap: wrap; row-gap: 2px; align-items: flex-start; }   /* the icon sits level with the name, not beside the middle of a stacked row */
+  #docs-list .pj-doc .ficon { align-self: flex-start; }   /* .ficon centres itself; in a stacked row that is beside the second line */
+  #docs-list .pj-doc-n { flex: 1 1 60%; }
+  #docs-list .pj-doc-n.pj-doc-hasl { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
+  #docs-list .pj-doc-hasl .pj-doc-t { flex: 0 0 100%; }
+  #docs-list .pj-doc-hasl .pj-doc-l { flex: 0 0 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+  #docs-list .pj-doc-w { flex: 1 1 100%; white-space: normal; padding-left: calc(18px + var(--space-4)); }
+}
 .pj-doc-w.att-bad { flex: 0 1 auto; white-space: normal; color: var(--warn-ink); }   /* kosmos#9016: long words, so they wrap and the name keeps room */
 .pj-doc-line { display: flex; align-items: center; gap: var(--space-2); }   /* kosmos#7952: a file row and its download button */
 .pj-doc-line .pj-doc { flex: 1; min-width: 0; }
@@ -81129,16 +81150,26 @@ let PJ_DOCS_FILES = [];
 let PJ_DOCS_TOTAL = 0;
 let PJ_DOCS_PAGE = 0;
 const PJ_DOCS_PER = 50;
-/* One Files row's small line: date, size, and (#5812) the agent that changed it last when the board recorded one. */
+/* One Files row's small line: date, size, (kosmos#9843) the agent that made it, or was first seen changing a file
+   Kosmos did not see being made (one already there, or one it cannot tie to the write that made it), and (#5812) the
+   agent that changed it last when the board recorded one. "changed by" is left out when it would only repeat the
+   maker's name. */
 /* kosmos#9847: the fingerprint (#6761) is no longer in this line: twelve hex characters a person cannot use, the longest
    thing in it, and it filled in a moment after the list opened, so one row read two ways. It stays on the row's hover
    (the whole value), its spoken description and the file preview's bar (the short form). For agents, the
    /documents and /files answers still carry it, and `kosmos fingerprint` prints any file's. */
 function pjDocMeta(f) {
   const day = fileDay(f.modified);
+  // Inside this function, not beside it: page tests lift pjDocMeta on its own.
+  /* Design review: "first changed by Ada · changed by Basil" read as two ideas. A file Kosmos did not see being made
+     says only who changed it, in order: "changed by Ada, then Basil". */
+  const made = f.made === true;
+  const who = typeof f.by === 'string' && f.by ? (made ? 'made by ' : 'changed by ') + f.by : '';
+  const last = typeof f.changedBy === 'string' && f.changedBy && !(who && f.changedBy === f.by) ? f.changedBy : '';
   // Mona's review: the date first, as on the agent's Files screen (both lists sort by it), then the size.
   return (day ? day + ' · ' : '') + pjSize(f.size)
-    + (typeof f.changedBy === 'string' && f.changedBy ? ' · changed by ' + f.changedBy : '');
+    + (who ? ' · ' + who : '')
+    + (last ? (who && !made ? ', then ' + last : ' · changed by ' + last) : '');
 }
 /* #6761 iteration 1: the Documents view reads its list once, when it opens, and the board hashes files in the background,
    so a row is often sent before its fingerprint exists. While the same open is showing and a listed row has none, read
@@ -81199,6 +81230,13 @@ function pjDocsPaintPage() {
     b.type = 'button'; b.className = 'pj-doc'; b.dataset.doc = f.name;
     b.insertAdjacentHTML('afterbegin', fileIcon(f.name));
     const n = document.createElement('span'); n.className = 'pj-doc-n'; n.textContent = f.name;
+    /* kosmos#9843: what the file is, in its own first words, beside its name (text, never markup; the name keeps its
+       width and the line shortens first when the row is narrow). */
+    if (typeof f.line === 'string' && f.line.trim()) {
+      const t = document.createElement('span'); t.className = 'pj-doc-t'; t.textContent = f.name;
+      const l = document.createElement('span'); l.className = 'pj-doc-l'; l.textContent = f.line.trim();
+      n.textContent = ''; n.classList.add('pj-doc-hasl'); n.append(t, l);
+    }
     const w = document.createElement('span'); w.className = 'pj-doc-w';
     w.textContent = pjDocMeta(f);
     if (fileFingerprint(f)) b.title = f.name + ', fingerprint sha256 ' + fileFingerprint(f);   // #6761: the whole value

@@ -102,9 +102,37 @@ function rootsOf(projects) {
   return roots;
 }
 
+/* kosmos#9843 review 2: whether a file is there, and when it was born (ms; null when this computer cannot say). */
+function statOfFile(abs) {
+  try {
+    const st = fs.lstatSync(abs);
+    return { exists: true, birth: Number.isFinite(st.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : null };
+  } catch (e) { return e && e.code === 'ENOENT' ? { exists: false, birth: null } : { exists: true, birth: null }; }
+}
+/* Review 3: the look noteWrite needs, taken by its caller while the edit is still held. The board answers the hook
+   first and records after (the hook must never wait on the record), so a look taken at record time can come after the
+   write has landed, and would then read a file the agent just made as one that was already there. Never throws;
+   null for a path noteWrite would not record, and for one too long to be a real file's (review 4: this runs before
+   the hook is answered, and walking up a path of 100,000 folders took 4 s). */
+const LOOK_MAX_PATH = 4096;
+function lookBefore(file) {
+  try {
+    if (typeof file !== 'string' || file.length > LOOK_MAX_PATH || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
+    return statOfFile(resolved(file));
+  } catch { return null; }
+}
+/* Does a file born at `birth` follow from the writes record `e` holds? Born at the last recorded write (the write made
+   it, or saved it by rename), or still the very file that write found. */
+function follows(e, birth) {
+  if (!e || !Number.isFinite(birth)) return false;
+  if (typeof e.birth === 'number' && e.birth === birth) return true;
+  const at = Date.parse(e.at);
+  return Number.isFinite(at) && birth - at <= WRITE_WINDOW_MS && at - birth <= SLACK_MS;
+}
+
 /* Record that `who` is about to write `file`. `who` may be a function, called only for a file inside a project (the
    agent lookup is not paid for any other edit). Returns true when recorded. */
-function noteWrite(file, who, { now = Date.now(), projects } = {}) {
+function noteWrite(file, who, { now = Date.now(), projects, statOf } = {}) {
   try {
     if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return false;
     /* kosmos#8464 review 3: resolved ONCE, and that one result both placed inside the project and passed to the notice; a
@@ -126,6 +154,31 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
     const first = prev ? (typeof prev.first === 'string' && prev.first ? prev.first : null) : who;
     const entry = { agent: who, at: new Date(now).toISOString() };
     if (first) entry.first = first;
+    /* kosmos#9843: the list of files a project's agents made (`owned`). This runs just before the edit, so a file that
+       is not there yet is one this agent is about to MAKE; a file already there is only being changed.
+
+       Review 2: the record is a claim made before the write, and the file can change with no record (a write that never
+       landed; the person deleting it and putting their own there). It is held to the file by its birth time, which
+       this keeps as it stood at the last recorded write (`birth`). Birth time alone is not "when it was made": Claude's
+       own Edit saves by writing a new file and renaming it, so an agent's file is born again at each of its edits
+       (measured). So the file on disk follows from the recorded writes when it was born at the last recorded write, or
+       is still the file that write found (`follows`). When it does not, or is gone, the file this agent is about to
+       write is not the recorded one: `made` starts again (true only if nothing is there) and `since` names this agent
+       as the first seen on the file as it now is. `first` (kosmos#7989's owner, and its notices) is not touched. */
+    const seen = (typeof statOf === 'function' ? statOf : statOfFile)(abs);
+    if (!prev) { if (!seen.exists) entry.made = true; }
+    else if (seen.exists && seen.birth === null) {   // this computer cannot say: carried, and `owned` never calls it made
+      if (prev.made === true) entry.made = true;
+      if (typeof prev.since === 'string') entry.since = prev.since;
+    } else if (seen.exists && follows(prev, seen.birth)) {
+      if (prev.made === true) entry.made = true;
+      if (typeof prev.since === 'string') entry.since = prev.since;
+    } else if (prev.made === true || typeof prev.birth === 'number' || typeof prev.since === 'string') {
+      // A record this change wrote, and the file is not the one it describes.
+      if (!seen.exists) entry.made = true;
+      entry.since = who;
+    }
+    if (seen.exists && seen.birth !== null) entry.birth = seen.birth;
     /* kosmos#7989: another agent about to change an owned file is said in the project's room, at most once per writer and
        owner per NOTICE_EVERY_MS (NOTICES_KEY keeps when each pair was last said, stamped before the note is written, so a
        note that fails silences that pair for the hour, the quiet direction), and at most NOTICE_ROOM_MAX pairs per project
@@ -293,6 +346,44 @@ function annotate(projectId, files, nameOf = (s) => s) {
   });
 }
 
+/* kosmos#9843: the files of one project that an agent was first seen writing, for the project's list of what its agents
+   made. `files` are listFiles rows (so a file that is gone, hidden or outside the listing is not here). Each answer
+   row is { name, modified, by, made }: `by` is the owner as `nameOf` shows it, `made` is true only when the file did
+   not exist at that first write. A file with no record, or a record with no owner, is left out: nobody is named for a
+   file the person put there and no agent has touched. The input order is kept. Never throws.
+
+   Review 1 and 2: the record is written before the write, so it is held to the file as it is now (see noteWrite).
+   `birthOf(name)` gives the file's birth time in ms, or null when this computer or the read cannot say:
+     - the file does not follow from the recorded writes (`follows`): it is not one Kosmos can tie to an agent (the
+       recorded write never landed, or something unrecorded replaced the file since), and it is left out;
+     - `made` only for a file that follows and was not there when its first agent was about to write it;
+     - birth time unknown: listed, never as made;
+     - a record from before this change (no `made`, no `birth`) cannot be held to anything: listed, never as made.
+   `by` is the first agent seen on the file as it now is (`since`), or else its owner (`first`).
+   Not seen: a file replaced within WRITE_WINDOW_MS of an agent's write to that name. Left out though an agent wrote
+   it: a file whose write landed more than WRITE_WINDOW_MS after its record, and one the person (or a tool nothing
+   records) has since saved by rename, until an agent writes it again. */
+function owned(projectId, files, nameOf = (s) => s, opts = null) {
+  const rec = readRecord(projectId);
+  const birthOf = opts && typeof opts.birthOf === 'function' ? opts.birthOf : null;
+  const out = [];
+  for (const f of (Array.isArray(files) ? files : [])) {
+    if (!f || typeof f.name !== 'string' || f.name === NOTICES_KEY) continue;
+    const e = rec[f.name];
+    if (!e || typeof e !== 'object' || typeof e.first !== 'string' || !SESSION_NAME_RE.test(e.first)) continue;
+    const who = typeof e.since === 'string' && SESSION_NAME_RE.test(e.since) ? e.since : e.first;
+    let birth = null;
+    if (birthOf) { try { const b = birthOf(f.name); birth = Number.isFinite(b) && b > 0 ? b : null; } catch { birth = null; } }
+    const legacy = e.made !== true && typeof e.birth !== 'number' && typeof e.since !== 'string';
+    const ok = birth !== null && follows(e, birth);
+    if (birth !== null && !ok && !legacy) continue;
+    let shown = who;
+    try { shown = nameOf(who) || who; } catch { shown = who; }
+    out.push({ name: f.name, modified: f.modified, by: String(shown), made: e.made === true && ok });
+  }
+  return out;
+}
+
 /* kosmos#7989 slice 2: what the record says about one file, for `kosmos project who <file>` (filewhoview.renderWho prints
    it). `file` is an absolute path; it is read against the projects' folders as they are now (not the edit-time cache,
    since a project made a moment ago must answer). `lastChange` compares the file's modification time with the last
@@ -391,5 +482,5 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
+module.exports = { about, owned /* kosmos#9843 */, lookBefore /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
   recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */ };

@@ -13964,6 +13964,9 @@ const server = http.createServer(async (req, res) => {
         const only = agentTokenOnlyCaller(req);
         if (only === '') { sendJson(res, 403, { kept: false, because: 'that agent token names nobody' }); return; }
         const undo = require('./engine/undo');
+        /* kosmos#9843 review 3: whether the file is there (and when it was born) is read NOW, while the hook still
+           holds the edit (it waits about 3 s; a board slower than that looks late, and the file reads as changed). The record below is written after the answer, by when the write may have landed. */
+        const seenBefore = require('./engine/filewriters').lookBefore(body.path);
         const kept = undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
            looked up only for a file inside a project). The record is written after the answer, so the hook (which waits at
@@ -14004,7 +14007,7 @@ const server = http.createServer(async (req, res) => {
         } else sendJson(res, 200, kept);
         setImmediate(() => {
           try {
-            require('./engine/filewriters').noteWrite(body.path, writerOnce);
+            require('./engine/filewriters').noteWrite(body.path, writerOnce, seenBefore ? { statOf: () => seenBefore } : {});
           } catch { /* the record is best-effort */ }
         });
       })
@@ -26109,7 +26112,28 @@ const server = http.createServer(async (req, res) => {
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
       // kosmos#9837: what the members reach (projectConnectionSources: disk only, each source on its own).
-      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster) }); } catch (err) {
+      /* kosmos#9843 review 1 and 2: who gets the files' names and lines. The same rule as GET /api/find, by the same
+         two functions: a caller that may read this board's projects (the board token) gets them for every project, and
+         an agent held to its own token gets them only for a project it is on. Said plainly, since review 2 measured
+         it: an agent's CLI sends the board token by default (install/kosmos agent_board_token), so today this narrows
+         only an agent that is held to its own token (KOSMOS_AGENT_TOKEN_ONLY); every other agent on this computer
+         reads every project's list, as it can already search every project. A caller Kosmos cannot name gets none. */
+      let files;
+      try {
+        const tokenOnly = agentTokenOnlyCaller(req);
+        let on = false;
+        if (tokenOnly) {
+          let stored = [];
+          try { stored = projects.readAll().filter((x) => x && x.id === found.id); } catch { stored = []; }
+          on = stored.length > 0 && stored.every((x) => tokenOnlyOnProject(x, tokenOnly));
+        }
+        files = tokenOnly === null || on ? projectAgentFiles(found) : { withheld: true };
+      } catch { files = null; }   // not read: said as such, never as "you are not on it"
+      /* Do posts in this project's room go to another Kosmos? federateOut sends for ANY link (review 2: the owner who
+         invited another person has a plain owner link, which sharedRoomOf does not count). */
+      let roomLeaves = false;
+      try { roomLeaves = !!fedseats.linkFor(found.id); } catch (err) { fedseats.logUnreadable(err); roomLeaves = false; }   // a record that cannot be read sends nothing either (federateOut)
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files, roomLeaves }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }
@@ -28554,6 +28578,7 @@ const server = http.createServer(async (req, res) => {
           return names.get(s);
         };
         listed.files = require('./engine/filewriters').annotate(record.id, listed.files, nameOf);
+        listed.files = withAgentFileFacts(record, listed.files, nameOf);   // kosmos#9843: who made it, and its line
       } catch { /* the list stands without writers */ }
     }
     sendJson(res, 200, listingAnswer(listed));
@@ -32009,6 +32034,74 @@ function joinedProjectName(ownerName) {
   return 'Shared project ' + Date.now();
 }
 
+
+/* kosmos#9843: the files a project's agents wrote, for its overview (`kosmos project show`, the project page): the
+   folder's listing (projects.listFiles: no link, no hidden or skipped folder, newest first), kept to the files the
+   who-changed-it record has an owner for (filewriters.owned), each with one line read from the file's own head
+   (engine/fileline.js). The line is read only for the rows shown, through resolveListedFile's `listed` rules, so a
+   file swapped for a link between the listing and the read is refused, not followed. null when the folder cannot be
+   read. Never throws. `deps` is for tests. */
+const AGENT_FILES_SHOWN = 12;
+const AGENT_FILES_SCAN = 500;
+function projectAgentFiles(project, deps) {
+  const d = deps || {};
+  try {
+    if (!project || !project.id || typeof project.folder !== 'string' || !project.folder) return null;
+    const listed = (d.listFiles || projects.listFiles)(project.folder, AGENT_FILES_SCAN);
+    if (!listed || !listed.ok || !Array.isArray(listed.files)) return null;
+    const names = new Map();
+    const nameOf = d.nameOf || ((s) => {
+      if (!names.has(s)) names.set(s, require('./engine/status').readIdentity(s).displayName || s);
+      return names.get(s);
+    });
+    const owned = require('./engine/filewriters').owned(project.id, listed.files, nameOf, { birthOf: d.birthOf || listedBirthOf(project.folder) });
+    const rows = owned.slice(0, AGENT_FILES_SHOWN).map((r) => ({ name: r.name, by: r.by, made: r.made === true, line: listedFileLine(project.folder, r.name) }));
+    // A folder too big to list whole (listFiles' budget): the count is a floor, and says so.
+    return { rows, more: Math.max(0, owned.length - rows.length), ...(listed.truncated === true ? { partial: true } : {}) };
+  } catch { return null; }
+}
+/* A listed file's birth time in ms, for filewriters.owned (review 1: "made by" is held to when the file on disk was
+   born). Only its metadata is read, by a name the listing gave, never through a link. null when it cannot be said. */
+function listedBirthOf(folder) {
+  return (name) => {
+    try {
+      const st = fs.lstatSync(path.join(folder, ...String(name).split('/')));
+      return st.isFile() && Number.isFinite(st.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : null;
+    } catch { return null; }
+  };
+}
+/* One listed file's line (engine/fileline.js), read through resolveListedFile's `listed` rules: a file swapped for a
+   link between the listing and this read is refused, not followed. '' when the kind has no line. Never throws. */
+function listedFileLine(folder, name) {
+  try {
+    const fileline = require('./engine/fileline');
+    if (!fileline.kindOf(name)) return '';
+    const at = projects.resolveListedFile(folder, name, 'this project', { listed: true });
+    // The stat the walk took is handed on: the file read must be that one (a swap after the walk gives no line).
+    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target, at.st ? { st: at.st, same: projects.sameOpenedFile } : undefined) : '';
+  } catch { return ''; }
+}
+/* kosmos#9843: the same facts on the rows of the project's file list (GET /api/project/<id>/documents), so the page's
+   Documents view says who made a file and what it is: `by` and `made` for a row with an owner, and `line` for the first
+   DOC_LINES_MAX such rows (this route is polled, and each line is a read). Rows are copied; a row with no owner is
+   returned as it is. Never throws: the list stands without them. */
+const DOC_LINES_MAX = 60;
+function withAgentFileFacts(project, files, nameOf) {
+  try {
+    const owned = new Map(require('./engine/filewriters').owned(project.id, files, nameOf, { birthOf: listedBirthOf(project.folder) }).map((r) => [r.name, r]));
+    if (!owned.size) return files;
+    let read = 0;
+    return files.map((f) => {
+      const o = f && typeof f.name === 'string' ? owned.get(f.name) : null;
+      if (!o) return f;
+      const out = { ...f, by: o.by, made: o.made === true };
+      // Only a kind that has a line costs a read, so rows of other kinds do not use up the budget (review 1).
+      if (read < DOC_LINES_MAX && require('./engine/fileline').kindOf(f.name)) { read += 1; const line = listedFileLine(project.folder, f.name); if (line) out.line = line; }
+      return out;
+    });
+  } catch { return files; }
+}
+
 /* #3311: send a post that landed in a federated project's room out through its
    seat. Only the words and who said them leave this Mac; a post that did not
    land (no id) is never sent, and what is sent is the text the room STORED, so
@@ -34696,7 +34789,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it

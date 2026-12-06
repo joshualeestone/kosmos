@@ -256,9 +256,9 @@ test('msg, post and react: never exempt for a network peer or with NO credential
   assert.match(src, /const agentTokenRoute = \(key\) => AGENT_TOKEN_ROUTES\.has\(key\) \|\| AGENT_TOKEN_ROUTE_PATTERNS\.some\(/, 'the route check no longer reads the set and the patterns');
   assert.match(src, /agentTokenRoute\([^)]*\) && agentTokenOk\(req\)/, 'the agent-token exemption no longer requires a valid token');
   /* Slice 4: both narrowed reads ask who came through on a token alone; #4475 added the removal route as a third, and
-     #5874 the task activity read as a fourth, #6994 the records read as a fifth, #9488 the find read as a sixth, kosmos#9761 the project-find read as a seventh. Seven call sites, so dropping one is
+     #5874 the task activity read as a fourth, #6994 the records read as a fifth, #9488 the find read as a sixth, kosmos#9761 the project-find read as a seventh, kosmos#9843 the overview's list of files (names and first lines) as an eighth. Eight call sites, so dropping one is
      an edit here. */
-  assert.equal((src.match(/const tokenOnly = agentTokenOnlyCaller\(req\);/g) || []).length, 7, 'the room, task list, task activity, records, find and project-find reads and the removal no longer all narrow a token-only caller');
+  assert.equal((src.match(/const tokenOnly = agentTokenOnlyCaller\(req\);/g) || []).length, 8, 'the room, task list, task activity, records, find, project-find and overview-files reads and the removal no longer all narrow a token-only caller');
   /* #4491 slice 3: a network peer stays refused on the pattern routes too: remoteWriteGuard reads only the exact
      REMOTE_AGENT_ROUTES set, never the agent-token set or its patterns, and that set names no task route. */
   const guard = (src.match(/function remoteWriteGuard\([^)]*\) \{[\s\S]*?\n\}/) || [''])[0];
