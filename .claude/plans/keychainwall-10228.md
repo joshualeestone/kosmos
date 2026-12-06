@@ -139,7 +139,7 @@ wall and behind slice 1's profile alike; no environments on that call.
   unfiltered refusal leaves the wall test green (mutated and seen). The environment refusal is pinned.
 - Not probed: the newer launchd interface (`launchctl print`), which can show a job's environment.
 
-## After the reviews: the launchd route is pinned by a test (2026-12-06, 15:4x CST)
+## After the reviews: the launchd route is pinned by a test (2026-12-06, about 15:23 CST)
 
 Splinter asked for the launchd job-list refusal to be pinned before merge. Mona Lisa's probe is a compiled C
 program; this test asks the same question (`launch_msg` "GetJobs") from the system Python, so it needs no compiler.
