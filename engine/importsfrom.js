@@ -43,8 +43,9 @@
  * inside one row cost seconds). The files read in one walk are capped together at about a megabyte (round 4 again:
  * 64 files of 256 KB each was 16 MB, more than a second, every ten seconds).
  *
- * Only files whose REAL path is under the home folder are opened, from either list (the home file itself is opened
- * wherever its own link leads). That keeps a link to another
+ * Only files whose REAL path is under the home folder are opened: the home file's imports, and the account's own
+ * CLAUDE.md (the home file itself is opened wherever its own link leads). No path longer than 256 characters is
+ * resolved through links at all (review round 5). That keeps a link to another
  * disk from being followed. It does not make a hang impossible: resolving a path that crosses a dead mount under
  * the home folder can itself wait, and nothing here can bound that.
  */
@@ -185,7 +186,11 @@ function resolveToken(token, fromDir, home) {
   return path.resolve(fromDir, token);
 }
 
-const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+/* The one place a path is resolved through links. A path longer than any ordinary one is not resolved: the lookup
+   costs by the number of folders in it, and the caps here allow hundreds of lookups in one call (review round 5:
+   paths 460 folders deep made one call 1.8 seconds). Such a path simply has no real path here, which is a no. */
+const MAX_PATH = 256;
+const real = (p) => { if (typeof p !== 'string' || p.length > MAX_PATH) return null; try { return fs.realpathSync.native(p); } catch { return null; } };
 /* Mac and Windows disks usually ignore letter case, and a real path keeps the case it was asked in on some of them. */
 const sameFolder = (a, b) => {
   const fold = (p) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
@@ -275,6 +280,22 @@ function walkHome(base) {
  *   absent: the default account, for which the answer is always no), the agent's own folder (when given it must be
  *   under the home folder), and the home folder for tests.
  */
+/* Whether the account's own CLAUDE.md (by its real path) has any `@` import, or cannot be told. One stat on a call
+   that finds the file unchanged. */
+const keptAccounts = new Map();   // real path of an account's CLAUDE.md -> { key, has }
+function accountImports(file, realHome) {
+  if (!under(file, realHome)) return true;   // elsewhere: not opened, and not vouched for
+  let key;
+  try { const st = fs.statSync(file); key = `${st.size}:${st.mtimeMs}`; } catch { return true; }
+  const had = keptAccounts.get(file);
+  if (had && had.key === key) return had.has;
+  const text = readCapped(file);
+  const has = text === null ? true : importTokens(text, 1).length > 0;
+  keptAccounts.delete(file);
+  keptAccounts.set(file, { key, has });
+  while (keptAccounts.size > MAX_KEPT) keptAccounts.delete(keptAccounts.keys().next().value);
+  return has;
+}
 function fromHomeInstructions(screenText, opts) {
   try {
     const home = (opts && opts.home) || homeDir();
@@ -287,23 +308,22 @@ function fromHomeInstructions(screenText, opts) {
     const mine = real(path.join(configDir, 'CLAUDE.md'));
     const homeFile = path.join(home, '.claude', 'CLAUDE.md');
     if (mine !== null && mine === real(homeFile)) return false;
-    // Review round 4: the same account by another road, its own CLAUDE.md bringing the home one in with an `@`. Not
-    // measured against Claude Code, so it gets the plain sentence.
-    if (mine !== null) {
-      const own = readCapped(mine);
-      if (own === null) return false;
-      const homeReal = real(homeFile);
-      for (const token of importTokens(own, MAX_TARGETS)) {
-        const t = resolveToken(token, configDir, home);
-        if (t === homeFile || (homeReal !== null && real(t) === homeReal)) return false;
-      }
-    }
+    // Review rounds 4 and 5: an account whose own CLAUDE.md imports ANYTHING. It may bring the home file in, directly
+    // or through another file, and what Claude Code asks then was never measured, so it gets the plain sentence. The
+    // file is read only when it is really under the home folder, and that reading is kept until the file changes.
+    if (mine !== null && accountImports(mine, real(home) || path.resolve(home))) return false;
+    // Round 5: an account folder INSIDE the home .claude was never measured either.
+    const homeClaude = real(path.join(home, '.claude')) || path.resolve(home, '.claude');
+    if (under(real(configDir) || path.resolve(configDir), homeClaude)) return false;
     if (opts && opts.agentDir !== undefined) {
       const dir = opts.agentDir;
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
       // By real path when there is one: Claude Code walks up from where the folder really is, so a link under the
       // home folder to a folder elsewhere is elsewhere.
-      if (!under(real(dir) || path.resolve(dir), real(home) || path.resolve(home))) return false;
+      const realDir = real(dir) || path.resolve(dir);
+      if (!under(realDir, real(home) || path.resolve(home))) return false;
+      // Round 5: an agent folder inside the home .claude has the home file as its own project file. Not measured.
+      if (realDir === homeClaude || under(realDir, homeClaude)) return false;
     }
     const listed = listedImports(screenText);
     if (!listed.length) return false;
