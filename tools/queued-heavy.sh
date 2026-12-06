@@ -229,6 +229,25 @@ if [ -e "${1:-}" ] && [ ! -x "${1:-}" ]; then
   exit 126
 fi
 [ "$#" -gt 0 ] || { echo "usage: queued-heavy.sh \"<what>\" <command> [args...]" >&2; exit 2; }
+# kosmos#10262: refuse to start on a nearly full disk. On 12-06 the fleet Mac ran out at 15:47 and two pre-pr runs that
+# started with 13 GB and 6 GB free were read as code results; one died on mkstemp and named an unrelated test as red.
+# Checked where a run joins, before it marks a place or claims anything, so a refusal leaves nothing to undo. The volume
+# measured is the one TMPDIR is on, where tests write. KOSMOS_DISK_MIN_GB sets the floor (default 20, the fleet's own
+# guidance); 0 turns the check off. Skipped under CI (GitHub sets CI on every runner, its own too): a runner has its own disk,
+# often under 20 GB free by design, and is not the fleet Mac this guards. Exit 7, so a caller can tell it from a red (1) and from try-again-later (75).
+QH_DISK_MIN_GB="${KOSMOS_DISK_MIN_GB:-20}"
+case "$QH_DISK_MIN_GB" in ''|*[!0123456789]*) echo "QUEUED-HEAVY: KOSMOS_DISK_MIN_GB must be a whole number of GB (0 turns the check off), not '$QH_DISK_MIN_GB'" >&2; exit 2 ;; esac
+if [ "$QH_DISK_MIN_GB" -gt 0 ] && [ -z "${CI:-}" ]; then
+  QH_DISK_DIR="${TMPDIR:-/tmp}"
+  QH_FREE_K=$(df -Pk "$QH_DISK_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+  case "$QH_FREE_K" in
+    ''|*[!0123456789]*) echo "QUEUED-HEAVY $(date '+%H:%M:%S') could not read free disk space for $QH_DISK_DIR; going on without the check (#10262)" >&2 ;;
+    *) if [ "$QH_FREE_K" -lt $(( QH_DISK_MIN_GB * 1048576 )) ]; then
+         echo "QUEUED-HEAVY $(date '+%H:%M:%S') REFUSED: only $(( QH_FREE_K / 1048576 )) GB free on the disk holding $QH_DISK_DIR, under the ${QH_DISK_MIN_GB} GB floor, so $1 would measure the disk, not the code (#10262). Nothing was claimed. Free space first, or run it later; KOSMOS_DISK_MIN_GB=0 skips this check." >&2
+         exit 7
+       fi ;;
+  esac
+fi
 # #4977: the guards come from ONE checkout shared by every waiter on the Mac, never the worktree this is run from: each
 # branch's own lib would put several lib generations in one queue (the cause of #4977's item 1). That checkout is meant
 # to sit at origin/main; the #5923 block below checks it on every join and moves it when that is safe.
