@@ -41,6 +41,17 @@ a message sent to it would answer that question.
 - Not done here: Kosmos answers nothing on the agent's behalf (as #9948 decided), and the page sends no hello after a
   move today, so there is no hello to hold back.
 
+## Known, and left
+- A Stop pressed while an agent's new session is being watched takes effect when the watch answers (up to 25 s, 60 s
+  at the backstop), as a Stop pressed during a restart waits for that restart. The watch is not cut short: the agent
+  has already restarted, and cutting it would say the idle words about a session nobody looked at.
+- The one-agent route holds its answer for the watch without holding the agent, as the model and provider switches
+  do. A second restart of the same agent in that window respawns the pane; the watch starts over on the new pid
+  (switchsettle's own rule) and reports the newest session.
+- `reached` is what the watch saw, not a live reading. It is changed afterwards only by a handoff pickup that landed,
+  which the board types only after reading the screen and refusing at a startup dialog (chat.js claudeMenuRefusal).
+  A question answered later leaves the record saying `dialog`: the safe direction.
+
 ## Tests
 - `engine/accountmove-settle-9984.test.js` (the sentence and the move, with controls).
 - `server.movesettle-9984.test.js` (both routes end to end, the deps, the unasked caller).
