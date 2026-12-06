@@ -109,8 +109,8 @@ function rootsOf(projects) {
    its report takes a new process, the board's proof and a send to get here: seconds, past SLACK_MS). The record is
    then dated by the file's own change time, read here from the resolved file and never taken from the caller, when
    that change is within AFTER_WRITE_MAX_MS. It is dated now, as any other record, when the file cannot be read, when
-   it changed longer ago, or when ANOTHER agent's record for it is as new as that change (review 2, W2: that change may
-   be theirs, and a late report must not take it; nobody is named then, as before this card). Only the record's own date
+   it changed longer ago, or when ANOTHER agent's record for it is within SLACK_MS of that change (review 2, W2: that
+   change may be theirs, and a late report must not take it; nobody is named then, as before this card). Only the record's own date
    moves: the caches, the pruning and the notice throttles keep the real clock (review 2, W1: a date in the past read
    a later notice stamp as not said yet, and the notice was said twice). The file's time says when it last changed,
    not who changed it: a person's own save within those seconds is still credited to the agent that reports. */
@@ -131,8 +131,15 @@ function noteWrite(file, who, { now = Date.now(), projects, after = false } = {}
     if (after === true) {
       try {
         const m = Math.floor(fs.statSync(abs).mtimeMs);
-        const theirs = prev && prev.agent !== who && Date.parse(prev.at) >= m - SLACK_MS;
-        if (Number.isFinite(m) && now - m >= 0 && now - m <= AFTER_WRITE_MAX_MS && !theirs) stamp = m;
+        const prevAt = prev ? Date.parse(prev.at) : NaN;
+        /* Review 3 (N1): another agent's record is NEWER than the file's change, so that agent is about to write and
+           this report is about an older change: its record stands, untouched. */
+        if (prev && prev.agent !== who && Number.isFinite(m) && prevAt > m) return true;
+        const theirs = prev && prev.agent !== who && prevAt >= m - SLACK_MS;
+        /* Review 3 (W1): never dated behind this agent's OWN record. A first late report held at now by `theirs` was
+           undone by a second one for the same file: its previous record was then its own, and it was back-dated. */
+        const mine = prev && prev.agent === who && prevAt > m;
+        if (Number.isFinite(m) && now - m >= 0 && now - m <= AFTER_WRITE_MAX_MS && !theirs && !mine) stamp = m;
       } catch { /* gone, or not readable: dated now */ }
     }
     const since = prev ? stamp - Date.parse(prev.at) : NaN;
@@ -164,14 +171,14 @@ function noteWrite(file, who, { now = Date.now(), projects, after = false } = {}
           /* kosmos#8464: the path resolved once above, the one placed inside the project, never the raw one: the raw path
              can reach outside through a link and '..' (path.resolve drops '..' before the kernel follows a link). */
           notice = { projectId: at.projectId, name: at.name, owner: first, writer: who, file: abs };
-          book[pair] = entry.at;
+          book[pair] = new Date(now).toISOString();   // the real clock, also for a back-dated record (kosmos#7535)
         } else if (!held) {
           notice = { projectId: at.projectId, heldBack: true };
-          held = entry.at;
+          held = new Date(now).toISOString();
         }
       }
     }
-    if (Object.keys(book).length || held) rec[NOTICES_KEY] = { at: entry.at, by: book, ...(held ? { held } : {}) }; else delete rec[NOTICES_KEY];
+    if (Object.keys(book).length || held) rec[NOTICES_KEY] = { at: new Date(now).toISOString(), by: book, ...(held ? { held } : {}) }; else delete rec[NOTICES_KEY];
     rec[at.name] = entry;
     const kept = Object.entries(rec)
       .filter(([, v]) => v && typeof v === 'object' && now - Date.parse(v.at) <= KEEP_MS)

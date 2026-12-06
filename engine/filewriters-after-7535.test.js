@@ -71,7 +71,7 @@ test('#7535: an after-the-write record is dated by the file\'s change, inside th
   assert.equal(r.at('str.md'), T);
 });
 
-test('#7535 review 2 (W2): a late report never takes a change another agent\'s record is as new as', () => {
+test('#7535 review 2 (W2): a late report does not take a change that another agent\'s record is within two seconds of, or newer than', () => {
   const r = room(); const T = day(6);
   // Mo wrote at T-8 s; Cy recorded at T-4 s and wrote at T-3.5 s; Mo's report lands at T. The file's time is Cy's write.
   r.file('f.md', T - 3500);
@@ -80,7 +80,16 @@ test('#7535 review 2 (W2): a late report never takes a change another agent\'s r
   assert.equal(r.agent('f.md'), 'mo');
   assert.equal(r.at('f.md'), T, 'the late report was dated by another agent\'s change');
   assert.equal(fw.writerOf({ agent: 'mo', at: iso(r.at('f.md')) }, iso(T - 3500)), null, 'Mo was named for Cy\'s change');
-  // CONTROL: the other agent's record is well before the change, so the change is not theirs and the date moves.
+  // Review 3 (W1): Mo edited twice before Cy's write, so a SECOND late report arrives. It must not undo the first.
+  r.write('f.md', 'mo', T + 200, true);
+  assert.equal(fw.writerOf({ agent: r.agent('f.md'), at: iso(r.at('f.md')) }, iso(T - 3500)), null, 'the second late report named Mo for Cy\'s change');
+  // Review 3 (N1): Cy recorded half a second ago and has not written yet; Mo's late report is about an older change.
+  r.file('p.md', T - 8000);
+  r.write('p.md', 'cy', T - 500);
+  assert.equal(r.write('p.md', 'mo', T, true), true);
+  assert.equal(r.agent('p.md'), 'cy', 'a report about an older change replaced the record of the agent about to write');
+  assert.equal(r.at('p.md'), T - 500);
+  // CONTROL: the other agent's record is a minute before the change, outside the two seconds, so the date moves.
   r.file('g.md', T - 3500);
   r.write('g.md', 'cy', T - 60000);
   r.write('g.md', 'mo', T, true);
