@@ -47,17 +47,17 @@ test('an ended window never says signed out, and says nobody signed the person o
   assert.equal(p.relaySignedOut(401, JSON.parse(RELAY_BODY)), true);
   for (const s of [p.signedOutLead(), p.signedOutLong()]) {
     assert.doesNotMatch(s, /signed out of your Kosmos/, s);
-    assert.match(s, /Nobody signed you out\./, s);
+    assert.match(s, /Nobody signed you out[.,]/, s);
     assert.match(s, /another of your computers/, s);
     assert.match(s, /and your agents are fine\./, s);
-    assert.match(s, /Switch to it again from that computer/, s);
+    assert.match(s, /Open this window again from that computer/, s);
   }
   // Where there is no Sign in button (the long form), it says where the button is.
   assert.match(p.signedOutLong(), /sign in again from the Agents or Projects page\.$/);
   assert.match(p.signedOutLead(), /, or sign in\.$/);
   // The sign-in box: no bold "Sign in again" above "Nobody signed you out".
   const html = p.deviceSignedOutHtml('agents');
-  assert.match(html, /<b>Open this window again to see your agents\.<\/b>/);
+  assert.match(html, /<b>This window has closed\.<\/b>/);
   assert.match(html, /Nobody signed you out/);
   assert.doesNotMatch(html, /signed out of your Kosmos|Sign in again to see/);
   // Review 2: the latest answer wins. A later plain 401 (a real Sign out everywhere, an unpairing) brings back the
@@ -80,7 +80,7 @@ function runLines(agent, f) {
 }
 
 test('the model line says a window closed only while the relay says so (#10200 review 3)', () => {
-  assert.equal(runLines({}, { relay: true, ended: true })[0], 'Window closed: open it again to see its model');
+  assert.equal(runLines({}, { relay: true, ended: true })[0], 'Window closed: open this window again to see its model');
   assert.equal(runLines({}, { relay: true })[0], 'Signed out: sign in to see its model', 'CONTROL: a plain sign-out');
   // A stale flag with only "not signed in yet" (a 403 after the window ended) says the sign-in line, not a closed window.
   assert.equal(runLines({}, { needs: true, ended: true })[0], 'Signed out: sign in to see its model');
@@ -91,11 +91,21 @@ test('the model line says a window closed only while the relay says so (#10200 r
 });
 
 test('the member picker and the projects read do not say signed out for a closed window (#10200 review 2)', () => {
+  const p0 = load(); p0.relaySignedOut(401, { signed_out: true, window_ended: true }); p0.signedOutLongEnded = p0.signedOutLong();
+  // Several of these are text pins, not runs: the painters need the DOM. They break on a reformat, on purpose.
   const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window has closed'/);
   assert.ok(picker, 'the member picker no longer branches on WINDOW_ENDED');
   // The agent page's note is rewritten when the relay's answer changes between a sign-out and a closed window: its
   // kind tells them apart (a text check: paintDetailSignedOut needs the DOM).
   assert.match(page.lift(SCRIPT, 'paintDetailSignedOut'), /WINDOW_ENDED\) \? 'relay-ended' : 'relay'/);
+  // Its ended wording never says "sign in again" (review 5), and the plain one keeps it.
+  const detail = page.lift(SCRIPT, 'paintDetailSignedOut');
+  assert.match(detail, /kind === 'relay-ended'[^\n]*\n\s*\? 'shows what it last read, and nothing on it can be saved until the window is open again;/);
+  assert.match(detail, /: 'shows what it last read, and nothing on it can be saved until you sign in again;/);
+  // The add-agents box paints exactly signedOutLong() (review 5: a text pin, the painter needs the DOM).
+  assert.match(SCRIPT, /setLive\(box, '<p class="fhint">' \+ \(typeof signedOutLong === 'function' \? signedOutLong\(\) : SIGNED_OUT_SENTENCE\) \+ '<\/p>'\);/);
+  // The long form still says why nothing is drawn.
+  assert.match(p0.signedOutLongEnded, /cannot see your agents or projects/);
   // A retired projects read must not set the flag: relaySignedOut comes after the generation check.
   const at = SCRIPT.indexOf("const res = await fetch('/api/projects');");
   const seg = SCRIPT.slice(at, at + 2000);
