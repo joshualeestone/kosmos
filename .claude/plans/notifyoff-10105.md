@@ -56,3 +56,7 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 - f3639cc43c: 545 tests, 0 failures, 0 errors, 0 skipped (12:19 CST).
 - 11b4307add: 545 tests, 0 failures, 0 errors, 0 skipped (12:21 CST).
 - 93c8b41bc2: 546 tests, 0 failures, 0 errors, 0 skipped (12:23 CST).
+- 473ed4cdd6: 546 tests, 0 failures, 0 errors, 0 skipped (12:26 CST), then on the read-only API 35 emulator (5590,
+  debug AgentsFixtureActivity, fresh install): Turn on notifications showed Android's box; Allow left
+  POST_NOTIFICATIONS granted=true with the app back in front (no settings page opened over the grant: the switch read
+  on right after the answer) and the card gone; FATAL=0. Not checked there: below 33, and the 24-25 details page.
