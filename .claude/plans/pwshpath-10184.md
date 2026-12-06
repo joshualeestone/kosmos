@@ -16,7 +16,7 @@ and so does cmd.exe and a RemoteSigned PowerShell. Agents are unchanged.
 
 ## Decision
 - Ship the same kosmos.exe alone in `<zip>\bin\terminal\`.
-- kosmos.exe: when kosmos-cli.js is not beside it, use the folder above it (one source change, so the exe is
+- kosmos.exe: when its own folder is named `terminal`, use the folder above it (one source change, so the exe is
   rebuilt and re-signed on the Windows PC).
 - Kosmos.exe puts `<root>\bin\terminal` on the person's Path. An install that recorded `<root>\bin` (#10183's
   shape) has it swapped on the next launch by the existing move logic.
@@ -50,3 +50,7 @@ was run.
   without `bin/terminal/kosmos.exe`, so a launcher newer than its `bin\` needs a hand-assembled folder. A guard
   would also make every probe arm stage the folder. Would change my mind: an update path that moves Kosmos.exe
   without `bin\`.
+- Iteration 3: the probe again has a control that Restricted is in force (with `bin\` on the Path it refuses).
+- Accepted: a `bin\` the person typed into their own Path stays first, so their PowerShell still picks kosmos.ps1
+  (said in the README). A rollback to a build from before #5358 leaves the `bin\terminal` entry behind, harmless,
+  the same leftover #5358 already had.
