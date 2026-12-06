@@ -10,8 +10,8 @@ import org.junit.Test
 
 /**
  * kosmos#10064: one builder for every request the app sends to a Mac with its gate session (Board.macHeaders and
- * Board.macRequest). The values are written out here, not read back from the builder, so a change to the shared
- * headers turns this red rather than moving every caller with it.
+ * Board.macRequest). theThreeHeadersInOrder writes the values and their order out; the last test checks only that
+ * Agents, Rooms and Chat use the shared builder.
  */
 class BoardMacRequestTest {
     private val mac = "https://studio.kosmosplus.com/"
