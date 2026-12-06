@@ -327,7 +327,7 @@ class InstallerProbe {
         KosmosLauncher.machinePath = () => new string('x', int.Parse(a[4]));
         int broadcasts = 0;
         KosmosLauncher.broadcastEnvironmentChange = () => { broadcasts++; };
-        string result = a[2] == "add" ? KosmosLauncher.AddBinToUserPath(a[3]) : KosmosLauncher.RemoveBinFromUserPath(a[3]);
+        string result = a[2] == "add" ? KosmosLauncher.AddBinToUserPath(a[3]) : KosmosLauncher.RemoveBinFromUserPath();
         Console.Write("result=" + (result ?? "OK") + "\\nbroadcasts=" + broadcasts);
         return 0;
       }
@@ -520,8 +520,8 @@ test('#5358 source: the Path is the user\'s, read unexpanded, written as the kin
   assert.ok(refresh.indexOf('AddBinToUserPath(root)') > refresh.indexOf('RegisterUninstallEntry('), 'the Path entry is not added after the Apps entry that remembers it');
   assert.ok(refresh.indexOf('RegisterUninstallEntry(') > -1, 'the refresh no longer writes the Apps entry');
   const uninstall = method('Uninstall');
-  assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') > -1, 'the uninstall leaves the kosmos command on the Path');
-  assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') < uninstall.indexOf('RemoveUninstallEntry()'), 'the Apps entry, which remembers the Path entry, goes first');
+  assert.ok(uninstall.indexOf('RemoveBinFromUserPath()') > -1, 'the uninstall leaves the kosmos command on the Path');
+  assert.ok(uninstall.indexOf('RemoveBinFromUserPath()') < uninstall.indexOf('RemoveUninstallEntry()'), 'the Apps entry, which remembers the Path entry, goes first');
 });
 
 /* A zip-shaped folder for a NEW terminal: bin\ with the shipped kosmos.exe and kosmos.ps1 and a stub kosmos-cli.js that
@@ -655,8 +655,8 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     reg('delete', 'HKCU\\' + parent, '/f');
     const rest = reg('query', 'HKCU\\Software\\KosmosTest');
     if (rest.status === 0 && !/HKEY_CURRENT_USER\\Software\\KosmosTest\\/.test(String(rest.stdout))) reg('delete', 'HKCU\\Software\\KosmosTest', '/f');
-    // In the finally, so a red arm above still says whether the REAL Path was touched (that red is reported first).
     realAfter = realPath();
+    if (realAfter !== realBefore) t.diagnostic('CONTROL FAILED: the runner\'s REAL user Path changed while the probe ran');
   }
   assert.equal(realAfter, realBefore, 'CONTROL: the runner\'s REAL user Path changed while the probe ran');
 });
@@ -1061,13 +1061,16 @@ test('🛑 uninstall probe: a clean removal takes the shortcut, the Apps entry a
     assert.ok(clean.told.startsWith('NOTICE Kosmos is removed. You can now delete the folder ' + path.dirname(exe) + '.'), clean.told);
     assert.ok(clean.told.includes('Your projects were kept in P.'), clean.told);
 
-    const partial = fields(run('uninstall', 'person', 'yes,yes', 'LEFT the startup job for the agent "ava" (Kosmos\\agent-ava), which is still in Task Scheduler', programs, parent, kept, exe).out);
+    const partial = fields(run('uninstall', 'person', 'yes,yes', 'LEFT the startup job for the agent "ava" (Kosmos\\agent-ava), which is still in Task Scheduler', programs, parent, kept, exe,
+      { env: { ...process.env, PROBE_SEED_PATH: 'C:\\Other;BIN' } }).out);
+    assert.equal(partial.path, 'C:\\Other;BIN', '#5358: an uninstall that could not finish took Kosmos\'s Path entry off');
     assert.equal(partial.code, '1');
     assert.match(partial.helper, / --delete-data /, 'a yes to the chats question was not passed on');
     assert.deepEqual([partial.shortcut, partial.key, partial.kept], ['True', 'True', 'True'],
       'an uninstall that could not finish removed the Start menu entry, the Apps entry or the memory, so it cannot be run again');
     assert.ok(partial.told.startsWith('ERROR Kosmos could not remove everything.'), partial.told);
     assert.ok(partial.told.includes('Kosmos\\agent-ava') && partial.told.includes('still in the Start menu and in Settings > Apps'), partial.told);
+    spawnSync('reg.exe', ['delete', 'HKCU\\' + parent + '\\Env', '/f'], { windowsHide: true });
 
     // #5358: a clean removal takes Kosmos's Path entry off and leaves the person's; a Path that is not text holds nothing
     // of Kosmos's and does not hold the uninstall up; a Path it cannot open keeps the shortcut and the Apps entry

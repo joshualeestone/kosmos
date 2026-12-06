@@ -15,7 +15,7 @@ In the launcher's every-launch registration (RefreshWindowsRegistration), after 
   never setx (1024-char cut), then broadcast WM_SETTINGCHANGE "Environment";
 - remember the entry in the Apps entry (KosmosPathEntry) so a moved install swaps it and uninstall removes exactly it;
 - skip, and say so under --console, when machine Path + user Path would pass 32,766 characters.
-Uninstall removes the remembered entry and <here>\bin before removing the Apps entry.
+Uninstall removes the remembered entry (only that one) before removing the Apps entry.
 
 Rejected: machine Path (admin, Kosmos is per user); a shim in an already-on-Path folder (not ours);
 changing the person's PowerShell execution policy (a security setting that is theirs).
