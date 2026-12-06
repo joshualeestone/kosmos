@@ -17,8 +17,12 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
-- The keyboard-mode readings and shots are from the iteration 11 code; iterations 15 and 16 changed the hold (set
-  again on resume, the restore from a copy) and are rebuilt and re-read at the next validation, after the 0.8.49 cut.
+- At the iteration 19 code (the Android 14 resize included): Gradle exit 0 through the heavy queue, test XML 399
+  tests, 0 failures, 0 errors, 0 skipped; Android 15 readings redone: nothing while open, pan before, nothing after
+  Back onto the list, resize once the board stand-in shows, nothing after Home and back, the keyboard down after the
+  chat closes. Android 14: pan before the fix, resize after. Assumption, not measured on the real WebView: the posted
+  restore lands before the visibility change is resolved (the fixture's stand-in turns visible in the same composition
+  the chat leaves, and read resize).
 - After the iteration 11 fixes (the commit that adds this line): Gradle exit 0, 399 tests, 0 failures, 0 errors, 0
   skipped (399 = `@Test` in app/src/test); on the emulator the keyboard shots before and after, the shipped layout,
   and the window manager's readings in android/evidence/chatwire-8046/.
@@ -101,10 +105,11 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
 
-- Android 14 and earlier (most installed phones) are not measured: the keyboard fix does not run there, and the same
-  layout may double-count the keyboard if imePadding sees it. Decided: a follow-up card filed with the PR, for one
-  keyboard check through ChatFixtureActivity `--ez tabs true` on an Android 13 or 14 emulator, which needs an emulator
-  other than the one I am cleared for.
+- Android 14 and earlier: measured on 14 (the read-only moto-g-play-2024 emulator, cleared by Liu Kang m8226, m8233).
+  The window there is not edge to edge and Android panned it, sliding the chat header off; the hold sets resize below
+  15, which keeps the header (evidence README). Liu Kang asked for the same resize on chat-8046 (#10089), where the
+  full-screen chat has it too. Not measured: 13 and earlier (the same call). Weakest part: on 14 the hand-back restore
+  order is not measured either.
 
 - The AgentsHost wiring (a row tap opening ChatHost, Back to the list, the hand-back, the loop pausing) has no test of
   its own: the pure TabState steps are tested, and the tap on a real list needs a signed-in Mac (m8113). A Compose UI

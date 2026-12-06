@@ -492,8 +492,12 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
-    // Edge to edge from Android 15 for targetSdk 35 and later; the app sets no windowOptOutEdgeToEdgeEnforcement.
-    if (android.os.Build.VERSION.SDK_INT < 35) return
+    // Edge to edge from Android 15 for targetSdk 35 and later (the app sets no windowOptOutEdgeToEdgeEnforcement):
+    // there the chat's imePadding lifts the box and the window does nothing. Below, the window fits the system bars
+    // and Android pans it, which slides the header off (measured on Android 14); resize keeps it.
+    @Suppress("DEPRECATION")
+    val hold = if (android.os.Build.VERSION.SDK_INT >= 35) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     val window = LocalContext.current.findActivity()?.window ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(window, lifecycle) {
@@ -505,10 +509,11 @@ private fun KeyboardLeftToTheChat() {
         if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
         // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
         // manager (measured: dumpsys still read adjust=pan).
-        val set = Runnable { if (held.count > 0) window.setAdjust(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) }
+        val set = Runnable { if (held.count > 0) window.setAdjust(hold) }
         window.decorView.post(set)
-        // Set again each time the app comes back to the front: Android may decide the mode afresh from the window's
-        // first one when its views are shown again (reasoned from its source; the Home and back reading is queued).
+        // Set again each time the app comes back to the front (and once at once: an observer added to a resumed
+        // lifecycle hears ON_RESUME straight away): Android may decide the mode afresh when its views are shown again.
+        // Measured on Android 15: still nothing after Home and back.
         val again = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) { window.decorView.removeCallbacks(set); window.decorView.post(set) }
         }

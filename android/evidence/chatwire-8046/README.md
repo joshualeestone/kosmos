@@ -30,6 +30,16 @@ What the window manager read (`dumpsys window`, the `sim=` of the fixture's wind
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.
 
-Not shown: Android 14 and earlier (the fix does not run there and nothing was measured); the tap on a real Agents
+Android 14 (the read-only moto-g-play-2024 emulator, API 34, the same fixture). There the window is not edge to
+edge, so the chat's imePadding reads nothing and Android pans the window: the box sits on the keyboard but the header
+and back arrow slide off the top (`android14-as-shipped-keyboard-pan.png`, dumpsys `adjust=pan`, full screen too, so
+it is the chat itself). Below Android 15 the hold sets resize instead of nothing: the window shrinks above the
+keyboard and the header stays (`android14-as-shipped-keyboard-resize.png`, `android14-full-screen-keyboard-resize.png`,
+dumpsys `adjust=resize` in all three layouts).
+
+Android 15, rebuilt at the iteration 19 code: still `adjust=nothing` after Home and back with the chat open, and
+`mInputShown=false` after Back closes the chat with the keyboard up.
+
+Not shown: Android 13 and earlier (the resize path is the same call, measured on 14 only); the tap on a real Agents
 list; and the real board WebView after a chat (the readings above use a debug ScrollView in its place). The last two
 need a signed-in Mac (no emulator sign-ins with the review account, Liu Kang m8113).
