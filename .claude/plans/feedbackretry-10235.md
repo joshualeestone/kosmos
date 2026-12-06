@@ -19,6 +19,11 @@ work, the third report in a row to do so.
   items; any other heading, a bare paragraph, or the "Added later (" line `kosmos feedback note` writes ends it, so a
   note added later the same day is an ordinary item again (review 1). A paragraph before the section's first bullet (an
   intro line) is an ordinary item and does not end the section (review 2).
+- The heading accepts the version shapes a reporter copies: "Kosmos 0.8.50", `kosmos version`'s output
+  ("0.8.50 (build 1a2b3c4d5e)"), a platform in parentheses, or the unfilled `<version>`; the ask gives an example
+  with the number only. Only the section's own bullet lines are carried: a plain line or a sub-bullet under a carried
+  item is an ordinary item, and a plain line ends the section, so nothing new hides inside a carried item (review 3).
+  The cost: a carried bullet wrapped onto a second line without indentation shows its second half as a candidate.
 - Not matched, deliberately: a heading worded otherwise ("Items not retried", "Carried over, not retried"). Its items
   stay candidates, as before this change, which is the safe direction.
 - The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
@@ -39,4 +44,6 @@ test pins only that the ask names the heading triage reads.
 heading is a candidate); the heading's spellings, and a later heading ends the section; the digest section; the ask
 names the heading triage reads; a note added later with `feedback note`, and a closing paragraph, are ordinary items
 again (fails with the section-ending checks removed); an intro line under the heading is ordinary and its bullets stay
-carried (fails with that guard removed); the #admin post counts carried items.
+carried (fails with that guard removed); a plain line or sub-point under a carried item is ordinary (fails with those
+guards removed); the heading built from `kosmos version`'s output and the ask's own example are read; the #admin post
+counts carried items.

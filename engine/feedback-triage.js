@@ -217,15 +217,19 @@ function tokens(text) {
 }
 
 /* kosmos#10235: the heading the report form asks for over items carried from an earlier report and not tried again on
-   this version ("## Not retried on 0.8.50"). The WHOLE heading must say only that (a version, in parentheses or after
-   "on", may follow), so "Not retried, still broken" stays an ordinary heading and its items stay candidates. */
-const NOT_RETRIED = /^\s*#{1,6}\s+(?:\*+\s*)?not\s+(?:re-?tried|tried\s+again)(?:\s*\*+)?(?:\s+on\s+v?[0-9][\w.+-]*|\s*\(\s*v?[0-9][\w.+-]*\s*\))?(?:\s*\*+)?\s*[:.]?\s*$/i;
+   this version ("## Not retried on 0.8.50"). The WHOLE heading must say only that, so "Not retried, still broken"
+   stays an ordinary heading and its items stay candidates. A version may follow, after "on" or in parentheses, in the
+   shapes a reporter copies: "Kosmos 0.8.50", what `kosmos version` prints ("0.8.50 (build 1a2b3c4d5e)"), a platform
+   ("0.8.50 (mac)"), or the ask's own placeholder left unfilled ("<version>"). */
+const VERSION_WORDS = '(?:kosmos\\s+)?(?:v?[0-9][\\w.+-]*|<version>)(?:\\s*\\((?:build\\s+[0-9a-f]+|mac|macos|windows|win|linux)\\))?';
+const NOT_RETRIED = new RegExp('^\\s*#{1,6}\\s+(?:\\*+\\s*)?not\\s+(?:re-?tried|tried\\s+again)(?:\\s*\\*+)?'
+  + '(?:\\s+on\\s+' + VERSION_WORDS + '|\\s*\\(\\s*' + VERSION_WORDS + '\\s*\\))?(?:\\s*\\*+)?\\s*[:.]?\\s*$', 'i');
 /* A line `kosmos feedback note` writes before an addition (engine/feedback.js): what follows is new, so it ends a
    not-retried section. */
 const ADDED_LATER = /^\s*Added later \(/;
 
 /**
- * Split one report body into candidate items.
+ * Split one report body into candidate items: a flattening of parseSections below.
  *
  * The body is freeform markdown, but the pm-role instruction asks for "a short
  * note of what did not work and what would make it better", which in practice
@@ -235,10 +239,10 @@ const ADDED_LATER = /^\s*Added later \(/;
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
 function parseItems(body) { return parseSections(body).map((x) => x.text); }
-/* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's bullet items (and their
-   wrapped lines) are carried. A paragraph is always an ordinary item; one after the section's first bullet ends the
-   section, as do any heading and an "Added later (" line, so a note added afterwards or a closing paragraph is an
-   ordinary item again, while an intro line under the heading leaves its bullets carried. */
+/* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's own bullet lines are
+   carried: a sub-bullet or a plain line under one is an ordinary item (so nothing new can hide inside a carried item),
+   and a plain line ends the section, as do any heading, an "Added later (" line, and a paragraph after the section's
+   first bullet. An intro paragraph before that first bullet is an ordinary item and leaves the section open. */
 function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
   const items = [];
@@ -269,7 +273,12 @@ function parseSections(body) {
       // that happens to be indented (every bullet at 4+) must still be N items,
       // not one item with N-1 sub-points folded in.
       const indent = (line.match(/^\s*/) || [''])[0].length;
-      if (current != null && indent > currentIndent) {
+      if (current != null && indent > currentIndent && carried) {
+        // kosmos#10235: a sub-point under a carried item is its own ordinary item, never carried with it.
+        push();
+        current = m[1].trim();
+        carried = false;
+      } else if (current != null && indent > currentIndent) {
         current += ' ' + m[1].trim();
       } else {
         push();
@@ -278,6 +287,14 @@ function parseSections(body) {
         carried = notRetried;
         if (notRetried) sectionBullet = true;
       }
+    } else if (current != null && carried) {
+      // kosmos#10235: a plain line straight under a carried item is not folded into it (it may be new); it is an
+      // ordinary item and ends the section.
+      push();
+      notRetried = false;
+      carried = false;
+      current = line.trim();
+      currentIndent = 0;
     } else if (current != null) {
       // A continuation line of the current item (wrapped prose or a bullet's
       // second line).

@@ -40,11 +40,14 @@ test('#10235 an item under "Not retried on <version>" is listed apart, never as 
 });
 
 test('#10235 the heading is matched in the spellings a reporter writes, and a later heading ends the section', () => {
-  for (const h of ['## Not retried on 0.8.50', '### not re-tried (0.8.50)', '## **Not tried again** on 0.8.51', '# Not retried']) {
+  for (const h of ['## Not retried on 0.8.50', '### not re-tried (0.8.50)', '## **Not tried again** on 0.8.51', '# Not retried',
+    // the shapes a reporter copies: `kosmos version`'s own output, the product name, a platform, the unfilled placeholder
+    '## Not retried on 0.8.50 (build 1a2b3c4d5e)', '## Not retried on Kosmos 0.8.50', '## Not retried on 0.8.50 (mac)',
+    '## Not retried on <version>']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 1, h);
   }
   for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet', '## Not retried, still broken on 0.8.50',
-    '## Not tried again but confirmed still failing']) {
+    '## Not tried again but confirmed still failing', '## Not retried on 0.8.50 (still broken)']) {
     assert.equal(t.triage([report(body(h))]).notRetried.length, 0, 'not the not-retried heading: ' + h);
   }
   const after = t.triage([report(body('## Not retried on 0.8.50') + '\n\n## Is anything broken?\n- ' + NEW.replace('emoji', 'accent'))]);
@@ -66,6 +69,10 @@ test('#10235 the daily ask names the heading triage reads, so the two cannot dri
   assert.ok(m, 'the daily ask no longer names the not-retried heading');
   const written = m[1].replace('<version>', '0.8.50');
   assert.equal(t.triage([report(body(written))]).notRetried.length, 1, 'triage does not read the heading the ask gives');
+  // The example the ask spells out, and the heading built from what `kosmos version` prints (install/kosmos cmd_version).
+  const example = ask.match(/such as `(## Not retried on [^`]+)`/);
+  assert.ok(example, 'the ask no longer gives an example heading');
+  assert.equal(t.triage([report(body(example[1]))]).notRetried.length, 1, 'triage does not read the ask\'s own example');
 });
 
 test('#10235 a note added later, or a closing paragraph, after the section is an ordinary item again', () => {
@@ -93,6 +100,18 @@ test('#10235 an intro line under the heading is an ordinary item and leaves the 
   const r = t.triage([report(body('## Not retried on 0.8.50\n' + INTRO))]);
   assert.deepEqual(r.notRetried.map((n) => n.text), [FIXED], 'the intro line ended the section before its bullets');
   assert.ok(r.candidates.some((c) => c.text === INTRO), 'the intro line was carried: it must stay an ordinary item');
+});
+
+test('#10235 nothing new hides inside a carried item: a plain line or a sub-point under one is an ordinary item', () => {
+  const NEWLINE = 'Also new today: saving settings crashes the app every time on this version.';
+  const folded = t.triage([report(body('## Not retried on 0.8.50') + '\n' + NEWLINE)]);
+  assert.deepEqual(folded.notRetried.map((n) => n.text), [FIXED]);
+  assert.ok(folded.candidates.some((c) => c.text === NEWLINE), 'a plain line under a carried item was carried with it');
+  const sub = t.triage([report(body('## Not retried on 0.8.50') + '\n  - ' + NEWLINE + '\n- The second carried item still shows an old warning banner on start.')]);
+  assert.deepEqual(sub.notRetried.map((n) => n.text), [FIXED, 'The second carried item still shows an old warning banner on start.']);
+  assert.ok(sub.candidates.some((c) => c.text === NEWLINE), 'a sub-point under a carried item was carried with it');
+  // Control: outside the section, a sub-point still folds into its parent as it always has.
+  assert.deepEqual(t.parseItems('- parent item\n  - its sub-point'), ['parent item its sub-point']);
 });
 
 test('#10235 the #admin post counts the carried items, so a day of them never reads as empty', () => {
