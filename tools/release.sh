@@ -753,7 +753,9 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     # is stranded and its subject is the one step 2 writes, since the reset drops everything under "only here".
     _STRANDED="$(git -C "$REPO" rev-list origin/main..HEAD 2>/dev/null || true)"
     case "$_STRANDED" in ''|*[!0-9a-f]*) _STRANDED="" ;; esac
-    if [ -n "$_STRANDED" ] && git -C "$REPO" log -1 --format=%s "$_STRANDED" 2>/dev/null | grep -Eq '^v[0-9]+ -- version$'; then
+    _STRANDED_SUBJECT=""
+    [ -z "$_STRANDED" ] || _STRANDED_SUBJECT="$(git -C "$REPO" log -1 --format=%s "$_STRANDED" 2>/dev/null || true)"
+    if [[ "$_STRANDED_SUBJECT" =~ ^v[0-9]+\ --\ version$ ]]; then
       echo "OR, if that one commit is the bump of a cut made from a commit BEHIND main (kosmos#10232), it does not belong"
       echo "on main, and the line above is wrong for it. First see that the remote kept it:"
       echo "   git -C $REPO ls-remote origin 'refs/tags/archive/*' | grep $_STRANDED"
