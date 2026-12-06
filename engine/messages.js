@@ -2735,6 +2735,18 @@ const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank
 // toward silence. Words that also start code after an annotation (do, is, any) are left out.
 const AT_REQUEST_NEXT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|does|did|are|were|have|has|need|needs|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank|when|what|how|where|why|who)\b/i;
 const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
+/* Review 10 (whole branch, after main moved): "so", "ok", "okay" and a bare short phrase with a comma ("Also, ", "In the
+   service class, ") start prose as often as they start an address, so after them a lower-case word counts only when it
+   reads as a request (AT_REQUEST_NEXT): 'So @Transactional and @Cacheable fix it' is silent. A plain clause start, or a
+   real greeting with or without a short phrase ('Hi team, @Marla and @Quist review this'), keeps any lower-case word. */
+const PLAIN_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?)?$/iu;
+const PLAIN_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?)?$/iu;
+// Review 10: a one-line post that opens with thanks or approval and ends with the run names those people ('lgtm @Marla
+// @Quist', 'thanks for the review @Marla and @Quist'); an annotation list does not open that way.
+// Review 10: after a weak opener ('So ', 'Also, ') in a post of one line, only words that ask something of people count;
+// 'are', 'has', 'need' and the like read as prose about the annotations ('Also, @Transactional and @Cacheable are needed').
+const AT_ASK_STRICT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank)\b/i;
+const THANKS_OPEN = /^[ \t]*(?:thanks|thank you|thx|lgtm|great work|nice work|good work|well done|congrats|congratulations|kudos)\b/i;
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
@@ -2754,12 +2766,22 @@ function atRuns(text, oneLine) {
     const at = words[l].start;
     const before = text.slice(Math.max(0, at - 64), at);
     const startsClause = (at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before)) && !NOT_CLAUSE_END.test(before);
+    const plainStart = startsClause && (at <= 64 ? PLAIN_START.test(before) : PLAIN_START_MID.test(before));
     const rest = text.slice(words[r].end, words[r].end + 64);
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
+    // Review 10: a run that ends a one-line post with ? or ! is addressed wherever it stands ('Can you two check the lease
+    // draft @Marla, @Quist?'); an annotation list never ends that way. Also a run ending a post that opened with thanks.
+    // Only the last run can end the post, so the rest is sliced once per post, not once per run (kosmos#9872: linear).
+    const tail = r > l && oneLine && !startsClause && r === words.length - 1 ? text.slice(words[r].end).trim() : null;
+    const endsAsked = tail !== null && /^[?!]+$/.test(tail);
+    const endsThanked = tail !== null && /^[.!]*$/.test(tail) && THANKS_OPEN.test(text.slice(0, 64));
+    // A request word may follow a comma or a dash ('@Marla, @Quist - can you sign').
+    const asks = AT_REQUEST_NEXT.test(rest.replace(/^[ \t]*[,\u2013-][ \t]*/, ''));
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (oneLine ? /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest)))
-      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || left === '' || left === '.'));
+    const addressed = /^[ \t]*:/.test(rest) || endsAsked || endsThanked || (startsClause && (/^[ \t]*[?!]/.test(rest)
+      || (oneLine ? (plainStart ? /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) : AT_ASK_STRICT.test(rest.replace(/^[ \t]*,[ \t]*/, ''))) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || asks))
+      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || (plainStart && (left === '' || left === '.'))));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
   }

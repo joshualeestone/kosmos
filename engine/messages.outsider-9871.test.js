@@ -184,3 +184,27 @@ test('kosmos#9874: the hold step names this room by its id, and only a plain id'
     assert.match(n, /kosmos task hold <project-id> <task-number>/, 'kosmos#9874: ' + JSON.stringify(pid) + ': ' + n);
   }
 });
+
+test('kosmos#9872/#9874 review 10: names ending a post with a question or after thanks are told; annotations after an opener are not', () => {
+  const told = (text) => assert.match(send({ text }).ambiguousNote || '', /^@Marla and @Quist are not names/, text);
+  const quiet = (text) => assert.equal(send({ text }).ambiguousNote, undefined, text);
+  // Measured silent on the branch before this round, told on main.
+  told('Can you two check the lease draft @Marla, @Quist?');
+  told('Could you look at PR 12, @Marla and @Quist?');
+  told('great work @Marla, @Quist');
+  told('thanks for the review @Marla and @Quist');
+  told('lgtm @Marla @Quist');
+  told('done\n@Marla, @Quist - can you sign');
+  // Kept: a greeting with a short phrase, and a plain clause start, still take any lower-case word.
+  told('Hi team, @Marla and @Quist review this');
+  told('Thanks. @Marla, @Quist, can you sign');
+  told('So @Marla and @Quist can you sign');   // after an opener, a request word still counts
+  // Measured told on the branch before this round, silent on main: an annotation list after an opener.
+  quiet('So @Transactional and @Cacheable fix it');
+  quiet('Also, @Transactional and @Cacheable are needed');
+  // CONTROLS, kosmos#9872's own shapes stay quiet: a list ending a plain post, and one ending with a full stop.
+  quiet('added @Transactional, @Cacheable and @Async');
+  quiet('done, @Marla and @Quist.');   // commalist-9872.md: silent; a later opener rule had made it speak
+  // and a real greeting ending the post still speaks.
+  told('Thanks all, @Marla and @Quist.');
+});
