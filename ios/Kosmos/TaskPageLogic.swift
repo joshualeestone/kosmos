@@ -537,7 +537,7 @@ extension Board {
         // kosmos#10153: the person left the runs missed while Kosmos was not running for the next run (taskactphrase.js).
         case "missed-left":
             let n = number(ev["count"]) ?? 0
-            return n > 1 ? "\(Int(n))" + (isTrue(ev["more"]) ? " or more" : "") + " missed runs left for the next run" : "Missed run left for the next run"
+            return isTrue(ev["more"]) ? "More than \(Int(n)) missed runs left for the next run" : n > 1 ? "\(Int(n)) missed runs left for the next run" : "Missed run left for the next run"
         case "said": return (nameOf("who").map { $0 + ": " } ?? "") + (ev["text"] as? String ?? "")
         case "kept-sent", "kept-dropped":
             let to = nameOf("to") ?? "an agent"
