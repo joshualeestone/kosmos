@@ -9157,6 +9157,33 @@ function conversationRefusedReport(reported) {
     && /^provider api \(conversation_refused\)$/.test(String(reported.on || ''));
 }
 
+/* kosmos#9880: Codex calls nobody when a turn fails (its notify program fires only for a turn that completes), so a
+   Codex agent whose provider refused it read Idle. Its session file does say so (engine/codexsession.js turnFailedAt:
+   the last turn ended in an error and nothing has happened since), and this sweep already reads that file once a tick.
+   So the failure stands in for the report the agent could not send: the same automatic "blocked on the provider"
+   line the Claude, Grok and Gemini hooks file (a kind selfreport TRANSIENT_PROVIDER_BLOCK names), with the same
+   words. Nothing is written: it is read again every tick, and it ends by itself when the session file shows a new
+   turn (codexsession clears it at task_started). A report the record holds that is as new as the failure, or newer,
+   stands instead: the agent or the person has spoken since. The same residual as those hooks: it replaces an older
+   wait the agent filed on purpose, until the next turn. A record whose time cannot be read is left alone. */
+const CODEX_FAILED_TURN_ON = 'provider api (api_error)';
+const CODEX_FAILED_TURN_WORDS = 'Its last turn failed, so it is not answering';
+function codexFailedTurnReport(reported, codexSess) {
+  if (!codexSess || codexSess.found !== true || typeof codexSess.turnFailedAt !== 'string') return reported;
+  const failedMs = Date.parse(codexSess.turnFailedAt);
+  if (!Number.isFinite(failedMs)) return reported;
+  if (reported && reported.found === true) {
+    const saidMs = Date.parse(reported.at);
+    if (!Number.isFinite(saidMs) || saidMs >= failedMs) return reported;
+  }
+  const code = typeof codexSess.turnFailedCode === 'string' && /^[a-z0-9_ ]{1,60}$/.test(codexSess.turnFailedCode) ? codexSess.turnFailedCode : '';
+  return {
+    found: true, state: 'blocked', at: codexSess.turnFailedAt, by: 'auto',
+    on: CODEX_FAILED_TURN_ON, owner: 'provider',
+    because: CODEX_FAILED_TURN_WORDS + (code ? ': ' + code : ''),
+  };
+}
+
 // #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
 function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner) {
   /* #1930: a live-HEALTHY account means a scraped auth_failed is STALE, whether or not the
@@ -10668,7 +10695,13 @@ function snapshot() {
       }
     }
     const reportNow = isNamedOurs(pane) ? selfreport.read(pane.name) : { found: false };
-    const reconcileWith = (scrape) => reconcileReport(reportNow, scrape, now, liveAuth, disruptionRec, codexLiveAuth, activityFresh, cardRunnerOf(pane));   // #5948: the card's own runner
+    const kinds = paneObservedKinds(pane);   // #5959 slice 2: one derivation, shared with observedProviderOf
+    const isCodexPane = kinds.codex;
+    const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;
+    /* kosmos#9880: a Codex agent whose last turn ended in an error reads as blocked on its provider. The card's state
+       is reconciled from this; `reportNow` itself stays what the agent's record holds (waitCleared reads that). */
+    const reportForCard = codexFailedTurnReport(reportNow, codexSess);
+    const reconcileWith = (scrape) => reconcileReport(reportForCard, scrape, now, liveAuth, disruptionRec, codexLiveAuth, activityFresh, cardRunnerOf(pane));   // #5948: the card's own runner
     /* #5949: A HELD READING IS A MEMORY, SO IT NEVER OUTRANKS A REPORT. reconcileReport lets a screen lead a report (a
        working screen over an idle report, #188), which is right for a look taken this tick and wrong for a remembered
        one: an agent whose Stop hook just said idle would read working off a look from before it stopped. So a held
@@ -10769,9 +10802,7 @@ function snapshot() {
     // codexsession.read WALKS THE SESSIONS TREE to match by workdir, so a second
     // derivation per pane per sweep is avoidable duplicate work. null for a non-codex or
     // untied pane (neither consumer reads a rollout for it).
-    const kinds = paneObservedKinds(pane);   // #5959 slice 2: one derivation, shared with observedProviderOf
-    const isCodexPane = kinds.codex;
-    const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;
+    // kosmos#9880: `kinds`, `isCodexPane` and `codexSess` are now read above, before the report is reconciled.
     /* #3296: the Gemini arm. TAG-ONLY recognition -- a Gemini agent runs as
        `node <bundle>/gemini.js`, so its pane command is `node` (the dev-server
        ambiguity isCodexCommand exists to avoid), never a distinguishing binary.
@@ -11613,7 +11644,7 @@ module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES
   tmuxRepick, tmuxPanes, launcherTmux, readerTmux, attachTmux, ownTmux, setOwnTmux: (p) => { TMUX_OWN_SEAM = p; }, setTmuxCandidates: (c) => { TMUX_CANDIDATES_SEAM = c; TMUX_REPICK_MISSED_AT = 0; TMUX_LAST_SEARCH = 'none'; }, setLauncherTmux: (v) => { TMUX_LAUNCHER_SEAM = v; TMUX_SWITCHED_TO = null; TMUX_LAST_SEARCH = 'none'; TMUX_READ_BY = null; }, shDetail,
   /* #188's third verb: one state from two witnesses. Exported so the suite
      can pin every precedence rule without standing up a fleet. */
-  reconcileReport, waitClearedOf, WAIT_CLEARED_SHOW_MS, limitResetAt, limitResetTimeOnlyAt, claudeLimitUntil, noteLimitRows, limitFirstSeenOf, limitCaptureSweep, resetLimitFirstSeenForTests, retireResetLimits, turnDoneAt, claudeLimitMenuUp, providerLimitReport, quotaPauseUntil, quotaResetOf, QUOTA_REPORT_PREFIX, QUOTA_RESUME_WINDOW_MS, REPORT_WORKING_DECAY_MS, liveAuthForAuthFailed, claudeSignedOutConfirmed, codexLiveAuthFor,
+  reconcileReport, codexFailedTurnReport /* kosmos#9880 */, waitClearedOf, WAIT_CLEARED_SHOW_MS, limitResetAt, limitResetTimeOnlyAt, claudeLimitUntil, noteLimitRows, limitFirstSeenOf, limitCaptureSweep, resetLimitFirstSeenForTests, retireResetLimits, turnDoneAt, claudeLimitMenuUp, providerLimitReport, quotaPauseUntil, quotaResetOf, QUOTA_REPORT_PREFIX, QUOTA_RESUME_WINDOW_MS, REPORT_WORKING_DECAY_MS, liveAuthForAuthFailed, claudeSignedOutConfirmed, codexLiveAuthFor,
   freshestActivity, activeWhileWaitingFrom, authErrorLineCount,
   PANE_FORMAT, PANE_COLUMNS, STATE, CONFIDENCE, CONTEXT_LIMITS,
   /* ⚠️ EXPORTED for the restart-survival repair, which has to put the model an
