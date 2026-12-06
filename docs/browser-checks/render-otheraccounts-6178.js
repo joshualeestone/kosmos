@@ -12,6 +12,8 @@
  *   workshop  answers 401 (its gate: this browser is not let in there)
  *   oldmac   answers 200 with agents but no accountsWeekly (a Kosmos from before #6178)
  * The routes add the CORS pair themselves, so this proves the page's side only; the relay's own tests cover its answer.
+ * The laptop route passes each request to the board with the connector's forwarded headers, so the board treats every
+ * request in those contexts as a remote one (kosmos#8909, kosmos#10220).
  *
  * Claims, each able to fail:
  *   S1 one group per other computer, in the account list's order, this computer left out;
@@ -96,9 +98,8 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         try {
           const u = new URL(route.request().url());
           if (u.pathname === '/api/remote/computers') return await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COMPUTERS) });
-          /* kosmos#8909: the three headers the real connector sets on every request it forwards (kosmos-relay
-             crates/tunnel proxy.rs), so the board answers as it does behind a Kosmos+ address. Without them the page
-             keeps the board's connect policy and no other computer can be read (the red this check had). */
+          /* kosmos#8909: the three headers the connector sets on a page or API request it forwards (kosmos-relay
+             crates/tunnel proxy.rs at ca771d45c3), so the board answers as it does behind a Kosmos+ address. */
           const fwd = Object.assign({}, route.request().headers(), { 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'laptop.kosmosplus.com' });
           const resp = await route.fetch({ url: 'http://127.0.0.1:' + port + u.pathname + u.search, headers: fwd });
           return await route.fulfill({ response: resp });
@@ -207,7 +208,9 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
         await ctx.route('https://*.kosmosplus.com/**', (route) => { elsewhere.push(route.request().url()); return route.abort(); });
         const page = await ctx.newPage();
         const before = elsewhere.length;
-        await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
+        const own = await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
+        const policy = String((own && own.headers()['content-security-policy']) || '');
+        chk(/(^|;)\s*connect-src 'self'\s*(;|$)/.test(policy), 'A CONTROL the Mac\'s own window keeps the board\'s connect policy (#8909)', JSON.stringify(policy));
         await settle(page);
         await openModels(page);
         await page.waitForTimeout(1500);
