@@ -220,8 +220,11 @@ function lines(agents, waitS, stopped) {
    runner, not by whether marks arrive: an agent whose hooks do not reach the board, or whose bridge copy was not
    refreshed when the board started (create.installSupervisor; a failure there is not fatal), is listed as a missing
    answer (exit 1: "it has not started a turn", or "cannot tell" when not even its session's start is on record), where
-   it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Antigravity, Muse) mark none. */
-const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
+   it used to be set apart as "cannot tell" (exit 4). Antigravity's bridge marks them the same way (a PreInvocation
+   with invocationNum 0, and a Stop that ended on the model's reply: bin/agy-report-bridge.js turnOf, measured on agy
+   1.5.25), and one of its turns that ends with an error leaves a start with no end, like a refused Gemini turn. The
+   bridges of the rest (Codex, Muse) mark none. */
+const MARKS_TURNS = Object.freeze(['gemini', 'grok', 'antigravity']);
 function turnReportsOf(card, isNonClaudeRunner) {
   const runner = card && card.runner;
   return !isNonClaudeRunner(runner) || MARKS_TURNS.includes(runner) || Boolean(card && card.reachedByChannel === true);

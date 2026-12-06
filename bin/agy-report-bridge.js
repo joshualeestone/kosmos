@@ -324,17 +324,52 @@ function reportFor(eventName, payload, nowMs) {
       };
     }
   }
+  const turn = turnOf(eventName, payload);
+  if (turn) return final ? { state, text, final, turn } : { state, text, turn };
   return final ? { state, text, final } : { state, text };
+}
+
+/* kosmos#9496: a turn's two edges, so `kosmos msg --status` and `kosmos agent check` can say an Antigravity agent took
+   a message in and finished its turn (the board cannot read that from the words: this bridge sends none on either).
+   MEASURED on agy 1.5.25, one signed-in turn through a closed launcher (card comment 7459923261): the hooks that
+   fire are SessionStart, PreInvocation, PostInvocation and Stop. UserPromptSubmit and PostResponse, though named in
+   agy's program, did not fire. PreInvocation carries invocationNum, 0 for the turn's first model call; Stop carries
+   fullyIdle true, error "" and terminationReason "NO_TOOL_CALL" for a turn that ended on the model's reply.
+   - start: a PreInvocation whose invocationNum is exactly 0. The later calls of the same turn count up and are the
+     heartbeat, not a new turn.
+   - end: a Stop with fullyIdle true, no error, and terminationReason "NO_TOOL_CALL". Not for a Stop with an error
+     (the text above already says the turn ended with one; it is no answer), not for one still running a
+     continuation or not fully idle, and not for a reason nobody has seen: a renamed reason reads as "has not
+     finished its turn", never as a false answer.
+   The Muse front (engine/musefront.js) sends its own PreInvocation and Stop through this bridge with neither field,
+   so a Muse agent gets no mark and stays "cannot tell", as before. No payload carries the reply's words, so unlike
+   Grok an end does not need them; that a NO_TOOL_CALL with no error is a reply is the measured premise. */
+function turnOf(eventName, payload) {
+  if (!payload || typeof payload !== 'object') return undefined;
+  if (eventName === 'PreInvocation' && payload.invocationNum === 0) return 'start';
+  if (eventName === 'Stop' && payload.fullyIdle === true && payload.terminationReason === 'NO_TOOL_CALL'
+    && (payload.error === undefined || payload.error === '') && payload.continuationActive !== true) return 'end';
+  return undefined;
+}
+
+/* The throttle's key for a mapped report (shouldSend): a working with the same key within THROTTLE_MS is not sent.
+   #4612: a working report that newly carries an answer is not a repeat, so the answer is part of the key.
+   kosmos#9496: a turn's start is never a repeat: a new turn's first working can follow the last turn's within the
+   minute, and a dropped start reads as "has not started a turn". The time makes its key new each time. */
+function sendKeyFor(mapped, nowMs) {
+  return (mapped.waiting ? mapped.waiting.n + '/' + mapped.waiting.yours : '') + (mapped.final ? ' answer ' + mapped.final.startedAt : '')
+    + (mapped.turn === 'start' ? ' turn start ' + nowMs : '');
 }
 
 /* The /api/report body. `auto: true` is the field the correctness argument rests on (a turn ending
    must not erase a blocked the agent filed deliberately, #1456); asserted by the test.
    `final` (#4612) is the 5th argument and `until` (#4588, a quota reset) the 6th. */
-function buildBody(state, text, env, waiting, final, until, on, owner) {
+function buildBody(state, text, env, waiting, final, until, on, owner, turn) {
   const e = env || process.env;
   const body = { state, text, on: on || '', owner: owner || '', until: until || '', auto: true, from_pane: e.TMUX_PANE || '' };   // on, owner: kosmos#9817
   if (waiting) body.waiting = waiting;   // #4569 fix 4
   if (final) body.final = final;         // #4612
+  if (turn === 'start' || turn === 'end') body.turn = turn;   // kosmos#9496: see turnOf
   return body;
 }
 
@@ -465,9 +500,8 @@ async function main() {
   }
   const mapped = reportFor(eventName, payload, Date.now());
   if (!mapped) return;
-  // #4612: a working report that newly carries an answer is not a repeat, so the answer is part of the key.
-  const waitKey = (mapped.waiting ? mapped.waiting.n + '/' + mapped.waiting.yours : '') + (mapped.final ? ' answer ' + mapped.final.startedAt : '');
-  if (!shouldSend(mapped.state, Date.now(), process.env, waitKey)) return;
+  const now = Date.now();
+  if (!shouldSend(mapped.state, now, process.env, sendKeyFor(mapped, now))) return;
 
   const port = Number(process.env.KOSMOS_PORT) || 16180;
   const headers = boardHeaders(process.env);   // review 3: one header builder for the report and the keep
@@ -485,7 +519,7 @@ async function main() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), left);
   await fetch(`http://127.0.0.1:${port}/api/report`, {
-    method: 'POST', headers, body: JSON.stringify(buildBody(mapped.state, mapped.text, process.env, mapped.waiting, mapped.final, mapped.until, mapped.on, mapped.owner)), signal: controller.signal,
+    method: 'POST', headers, body: JSON.stringify(buildBody(mapped.state, mapped.text, process.env, mapped.waiting, mapped.final, mapped.until, mapped.on, mapped.owner, mapped.turn)), signal: controller.signal,
     redirect: 'manual',   // kosmos#6464: the board never redirects; never carry the tokens elsewhere
   }).catch(() => { /* a missed report must never become a failed turn */ })
     .finally(() => clearTimeout(timer));
@@ -500,4 +534,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { FILE_CHANGED_EVENT, changedRequestFor, TURNS_FAILING_EVENT, TURNS_FAILING_ON, CONVERSATION_REFUSED_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
+module.exports = { turnOf, sendKeyFor, FILE_CHANGED_EVENT, changedRequestFor, TURNS_FAILING_EVENT, TURNS_FAILING_ON, CONVERSATION_REFUSED_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };

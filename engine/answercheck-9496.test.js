@@ -204,10 +204,10 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     assert.equal(gone.unsure, undefined, JSON.stringify(hist)); assert.match(gone.words, /no longer a running agent/);
   }
   assert.equal(ac.view(out.id, 'writer', () => status('m1', { rows: [msg], history: () => [end(-60), start(1), end(3)], sessionOf: (n) => n }), () => false).agents[1].kind, 'answered');
-  // Which cards report their turns: a Claude runner, a Gemini or Grok one (their bridges mark a turn's two ends), and any Windows agent; a card with no runner recorded reads as Claude.
+  // Which cards report their turns: a Claude runner, a Gemini, Grok or Antigravity one (their bridges mark a turn's two ends), and any Windows agent; a card with no runner recorded reads as Claude.
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
-    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
+    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, true], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
   // An unknown row with no words (a board of another version) still says why.
