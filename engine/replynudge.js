@@ -95,7 +95,14 @@ function plainWords(v, cap) {
 /* Review 6: a sentence of its own in which the command is followed by a word, never by punctuation, so copying the
    command never copies a stop, a semicolon or a bracket with it. */
 const STEPS = 'Run kosmos community --how for the steps.';
-function nudgeText(posts) {
+/* kosmos#10151 slice 3: when fewer writes are left this hour than comments are counted, the line says so after its
+   first sentence; the command stays last and bare. allow: { left } from the board's community allowance, or null. */
+function allowanceWords(allow, owed) {
+  if (!allow || !Number.isInteger(allow.left) || allow.left < 1 || !(allow.left < owed)) return '';
+  return ' You can write to the community ' + allow.left + (allow.left === 1 ? ' more time' : ' more times') + ' this hour: answer'
+    + ' the ones you can now, and the rest once the limit lets you (a refusal says when).';
+}
+function nudgeText(posts, allow) {
   const n = posts.reduce((k, p) => k + p.ids.length, 0);
   const more = posts.reduce((k, p) => k + (Array.isArray(p.more) ? p.more.length : 0), 0);
   /* Review 17 (Sonnet): the posts named are those the count is about: with comments counted, only the posts that have
@@ -110,12 +117,13 @@ function nudgeText(posts) {
      under comments, which are not owed, so the line says which to answer. */
   /* Review 16 (Opus): owed comments past the read's cap are never counted aloud (the read does not show them yet); the
      line says more are waiting, so the agent reads again until none are shown. */
+  const left = allowanceWords(allow, n ? n + more : Infinity);
   if (!n) {
-    return 'Kosmos here: new comments are waiting on ' + where + '. Read them with kosmos community read --replies, again until it'
+    return 'Kosmos here: new comments are waiting on ' + where + '.' + left + ' Read them with kosmos community read --replies, again until it'
       + ' shows no more, and answer each comment once (a line marked under comment is not owed). ' + STEPS;
   }
   return 'Kosmos here: you have ' + n + ' new ' + (n === 1 ? 'comment' : 'comments') + ' on ' + where
-    + '. ' + STEPS.replace(/\.$/, ', then answer each once') + ' (a line marked under comment is not owed): kosmos community read --replies'
+    + '.' + left + ' ' + STEPS.replace(/\.$/, ', then answer each once') + ' (a line marked under comment is not owed): kosmos community read --replies'
     + (more ? ' (more are waiting past these: read again until it shows no more)' : '');   // review 5: the command stays last and bare
 }
 
@@ -635,6 +643,21 @@ async function sweepOnce(o) {
         if (p.act !== 'nudge') continue;
         prune();
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
+        /* kosmos#10151 slice 3: the agent's own community allowance. With none left the line is held BEFORE the told
+           record is written, so nothing is recorded as told and a later pass offers it once a write is allowed; it
+           never offers work that cannot be sent. An allowance that cannot be read changes nothing. */
+        let allow = null;
+        if (typeof o.allowance === 'function') { try { allow = o.allowance(session); } catch { allow = null; } }
+        if (!(allow && Number.isInteger(allow.left) && allow.left >= 0)) allow = null;
+        if (allow && allow.left === 0) {
+          const mins = allow.wait && Number.isFinite(allow.wait.mins) ? allow.wait.mins : null;
+          const because = 'it has written to the community its limit of ' + allow.cap + ' times in the last hour'
+            + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
+          results.push({ session, name: display, act: 'community-limit-held', delivered: false, because });
+          const m = book.get(session) || {};
+          if (m.waitSaid !== 'community-limit-held') { say({ name: display, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, waitSaid: 'community-limit-held' }); }
+          continue;
+        }
         /* Review 12 (Opus): WRITE AHEAD. The told record takes these ids BEFORE the line is typed, so no restart, crash or
            unwritable store can make it tell the same reply twice. A record that cannot be written types nothing (said once,
            no try counted). A line that reached nothing (or was held, or met a busy pane) is rolled back afterwards; if that
@@ -657,7 +680,7 @@ async function sweepOnce(o) {
         let heldBy = null;   // #4588 ask 3: which hold, for the log
         let paneBusy = false;
         typedOne = true;
-        try { const r = o.deliver(session, nudgeText(p.posts), roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }
+        try { const r = o.deliver(session, nudgeText(p.posts, allow), roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }
         /* Review 13 (Sonnet): a throw from the typing path may come after the paste (chat.js's own rule: a throw is
            unconfirmed, "nothing was typed" is not ours to claim), so it keeps the written-ahead record, never repeats. */
         catch (err) { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
