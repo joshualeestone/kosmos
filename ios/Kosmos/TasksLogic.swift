@@ -584,7 +584,38 @@ enum Tasks {
         return "Missed " + (t.repeatMissedMore ? "more than " + String(t.repeatMissed) : String(t.repeatMissed)) + " runs, the latest due " + words + "."
     }
 
-    // tskRepeatSentence (with tskToldSentence): the schedule as the board words it.
+    // kosmos#10161: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running, as the page's
+    // leaveBtn and tskLeaveMissed (kosmos#10153): the same rule that offers it in repeatSentence, so the button is never
+    // shown without the sentence that offers it, nor the sentence without the button.
+    static func offersLeaveMissed(_ t: Board.TaskRow) -> Bool {
+        t.repeatMissedDown && t.state == "decision" && !repeatMissed(t).isEmpty
+    }
+
+    // POST /api/project/<id>/task/<n>/missed-leave, body {}. The route takes the person's screen only (isViaScreen); every
+    // request BoardClient sends to the Mac says it is the board's own (#7075), so nothing is added here.
+    static func leaveMissedRequest(mac: URL, project: String, number: Int) -> URLRequest? {
+        guard Board.isProjectId(project), number >= 1,
+              let url = URL(string: "/api/project/\(project)/task/\(number)/missed-leave", relativeTo: mac) else { return nil }
+        var r = URLRequest(url: url.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data("{}".utf8)
+        return r
+    }
+
+    // The line the Tasks tab shows after a tap, in the page's words. A 409 "not waiting on you" means another device, or the
+    // agent's run, got there first: the goal is met, so it is said as that, never as an error. status 0: no answer came.
+    static func leaveMissedWords(number: Int, status: Int, body: Data?) -> String {
+        if (200...299).contains(status) { return "Left task \(number) for its next run." }
+        if status == 0 { return "We could not reach Kosmos, so nothing was changed." }
+        let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let why = obj?["error"] as? String ?? ""
+        if status == 409 && why.contains("not waiting on you") { return "Task \(number) is no longer waiting on you." }
+        let said = Board.sentence(why)
+        return said.isEmpty ? "That was not saved." : said
+    }
+
     static func repeatSentence(_ t: Board.TaskRow, now: Date, name: (String) -> String) -> String {
         let words = t.repeatWords ?? "on a schedule"
         let missed = repeatMissed(t)

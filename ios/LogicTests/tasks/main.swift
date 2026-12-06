@@ -380,6 +380,32 @@ check(Tasks.whoLeftLine(closedWho, name: nm) == "", "control: a closed row has n
 check(repoText("ios/Kosmos/TasksView.swift").contains("Tasks.whoLeftLine(t, name: agentName)"), "the row draws it")
 check(page.contains("'Reported finished: '") && page.contains("'Still to finish: '"), "the words are the board's (tkWhoLeftWords)")
 
+section("kosmos#10161: Leave it on a row waiting on you for a missed run")
+check(Tasks.offersLeaveMissed(missedDown), "offered on a decision row whose run was missed while Kosmos was not running")
+check(!Tasks.offersLeaveMissed(missedReview), "control: a missed run you review (no repeatMissedDown) is not offered it")
+check(!Tasks.offersLeaveMissed(missedDownNotDecision), "control: not under Needs Your Decision, not offered")
+let downNoMiss = row(1, "decision") { $0.repeating = true; $0.repeatMissedDown = true }
+check(!Tasks.offersLeaveMissed(downNoMiss), "control: no missed run to name, no button (the offering sentence is absent too)")
+// The button and the sentence that offers it are one rule: each offered row's line carries the offer, and no other does.
+for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss")] {
+    let offers = Tasks.rowLine(r, now: now, name: name).contains("leave it for the next run")
+    check(offers == Tasks.offersLeaveMissed(r), "the button and its sentence agree: \(label)")
+}
+let mac = URL(string: "http://127.0.0.1:7777")!
+let leave = Tasks.leaveMissedRequest(mac: mac, project: "launch-2", number: 4)
+check(leave?.url?.absoluteString == "http://127.0.0.1:7777/api/project/launch-2/task/4/missed-leave", "the route the page posts to")
+check(leave?.httpMethod == "POST" && leave?.httpBody == Data("{}".utf8), "a POST with an empty JSON body, as the page sends")
+check(Tasks.leaveMissedRequest(mac: mac, project: "../x", number: 4) == nil, "an id that is not a project id builds no request")
+check(Tasks.leaveMissedRequest(mac: mac, project: "launch", number: 0) == nil, "no task 0")
+check(Tasks.leaveMissedWords(number: 4, status: 200, body: Data(#"{"ok":true,"leftAt":"x"}"#.utf8)) == "Left task 4 for its next run.", "200: the page's words")
+check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is not waiting on you for a missed run"}"#.utf8)) == "Task 4 is no longer waiting on you.", "409 not waiting: another device or the run got there first, never an error")
+check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is closed"}"#.utf8)) == "That task is closed.", "409 closed: the Mac's words, as a sentence")
+check(Tasks.leaveMissedWords(number: 4, status: 404, body: Data(#"{"error":"there is no task by that number"}"#.utf8)) == "There is no task by that number.", "404: the Mac's words")
+check(Tasks.leaveMissedWords(number: 4, status: 0, body: nil) == "We could not reach Kosmos, so nothing was changed.", "no answer: nothing was changed")
+check(Tasks.leaveMissedWords(number: 4, status: 500, body: nil) == "That was not saved.", "an answer with no words")
+// The page's own words, read from it, so the phone cannot drift from them.
+check(page.contains("'Left task ' + number + ' for its next run.'") && page.contains("'Task ' + number + ' is no longer waiting on you.'") && page.contains("/missed-leave"), "premise: the page says the same and posts to the same route")
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

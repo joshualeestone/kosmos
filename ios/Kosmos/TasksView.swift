@@ -19,6 +19,7 @@ struct TasksTab: View {
     // kosmos#7078: the New task sheet (its project, picked in the list) and the line it leaves after a create.
     @State private var newTaskFor: NewTaskStart?
     @State private var notice: String?
+    @State private var leaving = false   // kosmos#10161: one Leave it in the air at a time, as the page's TSK.busy
     @State private var newTaskDraft = NewTask.Draft()   // kept when the sheet closes, as the board keeps its draft
     @State private var newTaskHeld: NewTask.Held?        // words that got "could not tell", kept with the draft
 
@@ -42,6 +43,7 @@ struct TasksTab: View {
                               answersOnBoard: { who in Board.opensBoardFor(who, agents: client.agents) && client.chatURL(session: who) != nil },   // review 6: only when the tap can open it
                               refresh: { await client.refreshTasks() },
                               newTask: { picked in notice = nil; newTaskFor = NewTaskStart(picked: picked) },
+                              leaveMissed: leaveMissed,
                               notice: notice, switcher: AnyView(MacSwitcher(client: client)), project: $listProject)
                 }
             }
@@ -106,6 +108,22 @@ struct TasksTab: View {
     private func name(_ session: String) -> String { client.agents.first { $0.session == session }?.name ?? session }
     // The agent the decision row waits on (the first named), in its native chat; one the roster does not list yet opens
     // its chat on the board instead.
+    // kosmos#10161: Leave it, as the page's tskLeaveMissed: the answer becomes the tab's line, said aloud, and the list is
+    // read again so the row leaves Needs Your Decision. Another account or Mac meanwhile: the answer is not this one's.
+    private func leaveMissed(_ t: Board.TaskRow) {
+        guard !leaving else { return }
+        leaving = true
+        let epoch = client.chatEpoch
+        Task {
+            let got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
+            leaving = false
+            guard epoch == client.chatEpoch else { return }
+            let line = Tasks.leaveMissedWords(number: t.number, status: got?.1.statusCode ?? 0, body: got?.0)
+            notice = line
+            UIAccessibility.post(notification: .announcement, argument: line)
+            await client.refreshTasks()
+        }
+    }
     private func answer(_ t: Board.TaskRow) {
         guard let who = t.waitingOn.first?.who else { return }
         answer(who: who)
@@ -142,6 +160,7 @@ struct TasksView: View {
     // kosmos#7078: the New task sheet, opened with the project picked here (nil on All projects), and the line the
     // sheet leaves after a create ("Added task 12 to Launch."). Both optional, so the samples and checks need neither.
     var newTask: ((String?) -> Void)? = nil
+    var leaveMissed: ((Board.TaskRow) -> Void)? = nil   // kosmos#10161: optional, so the samples and checks need none
     var notice: String? = nil
     // kosmos#7343: the computer switcher for the shared bar (TasksTab passes it; previews and tests need none).
     var switcher: AnyView? = nil
@@ -387,6 +406,18 @@ struct TasksView: View {
                 .accessibilityLabel("Answer")   // kosmos#8957: never the board icon's symbol name
                 .accessibilityHint(t.waitingOn.first.map { answersOnBoard($0.who) } ?? false ? "" : "Opens the chat")   // the note says it
                 if t.waitingOn.first.map({ answersOnBoard($0.who) }) ?? false { OpensOnBoardNote() }   // kosmos#8957
+            }
+            // kosmos#10161: the row's "leave it for the next run" as a button, under the sentence that offers it (the page's
+            // leaveBtn, kosmos#10153). Outlined, not filled: Answer is the row's main act; this is the quieter choice.
+            if let leaveMissed, Tasks.offersLeaveMissed(t) {
+                Button { leaveMissed(t) } label: {
+                    Text("Leave it").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(Capsule().stroke(Palette.primary, lineWidth: 1))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Leave it: task \(t.number), for its next run")
             }
         }
         .padding(.vertical, 4)
