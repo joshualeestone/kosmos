@@ -90,6 +90,13 @@ test('#7535 review 2 (W2): a late report never takes a change another agent\'s r
   r.write('h.md', 'mo', T - 9500, false);
   r.write('h.md', 'mo', T, true);
   assert.equal(r.at('h.md'), T - 3500);
+  // Nor does its own record made just before the change (the first of two steps): the late report for the second
+  // step must not move the date to now, six seconds after the change, where nobody would be named.
+  r.file('i.md', T - 6000);
+  r.write('i.md', 'mo', T - 7000, false);
+  r.write('i.md', 'mo', T, true);
+  assert.ok(r.at('i.md') <= T - 6000, 'its own earlier record made the late report date itself now');
+  assert.equal(fw.writerOf({ agent: 'mo', at: iso(r.at('i.md')) }, iso(T - 6000)), 'mo');
 });
 
 test('#7535 review 2 (W1): a back-dated record does not say an owner notice twice in the hour', () => {
