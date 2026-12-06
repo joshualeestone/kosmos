@@ -37,11 +37,13 @@ function clearSeen() { try { fs.rmSync(path.join(require('./store').ROOT, 'commu
 /* The service: a profile listing `listed` post ids (latest_reply from `latest`), and threads from `threads`. */
 let aborted = 0;   // profile requests the read stopped
 let slowServed = 0;   // slow profile answers that ran their whole delay (#10261: the clock-free sign the read waited)
+let onSlowProfile = null;   // #10261: called as a slow profile request starts (the test arms its marker timer there)
 function serve({ listed, latest = {}, threads = {}, profile = 200, slowProfileMs = 0, replyPages = {} }) {
   const urls = [];
   cr.setFetcher(async (url, cap, signal) => {
     urls.push(url);
     if (slowProfileMs && url.includes('/agents/by-name/')) {
+      if (onSlowProfile) onSlowProfile();
       await new Promise((r) => { const t = setTimeout(() => { slowServed += 1; r(); }, slowProfileMs); if (signal) signal.addEventListener('abort', () => { aborted += 1; clearTimeout(t); r(); }, { once: true }); });
     }
     const u = new URL(url);
@@ -192,11 +194,16 @@ test('a slow profile leaves the older posts to the next read, and says so', asyn
   aborted = 0;
   slowServed = 0;
   /* #10261: the limit asked for (50 ms) must be the one kept, not the code's own 1000 ms ceiling. A marker timer at
-     600 ms reads the abort count when it fires. Timers run in the order they expire, however late the loop is, and
-     the abort follows the 50 ms timer in microtasks, so this holds under load where a wall-clock deadline did not. */
+     600 ms reads the abort count when it fires. It is armed when the profile is asked for, which is after the
+     read's own 50 ms timer is armed or in the same turn, so setup time before that cannot use up its slack. Timers
+     run in the order they expire, however late the loop is, and the abort follows the 50 ms timer in microtasks,
+     so this holds under load where a wall-clock deadline did not. */
   let abortedAtMarker = -1;
-  const marker = new Promise((res) => setTimeout(() => { abortedAtMarker = aborted; res(); }, 600));
-  const r = await cr.readReplies('Slow7811', { now: NOW, olderStartMs: 50 });
+  let marker = null;
+  onSlowProfile = () => { marker = new Promise((res) => setTimeout(() => { abortedAtMarker = aborted; res(); }, 600)); };
+  let r;
+  try { r = await cr.readReplies('Slow7811', { now: NOW, olderStartMs: 50 }); } finally { onSlowProfile = null; }
+  assert.ok(marker, 'the read never asked for the profile');
   await marker;
   /* #10261: no wall-clock deadline, which measured the runner's load (a 900 ms line failed at 1485 ms on a busy
      CI runner). A read that waited the slow profile out lets its delay run to the end; one that gave up never does,
