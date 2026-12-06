@@ -235,19 +235,22 @@ const ADDED_LATER = /^\s*Added later \(/;
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
 function parseItems(body) { return parseSections(body).map((x) => x.text); }
-/* Items with the section they sit in: [{ text, notRetried }]. A not-retried section holds only its bullet items (and
-   their wrapped lines): any heading, a bare paragraph, or an "Added later (" line ends it, so a note added afterwards
-   or a closing paragraph is an ordinary item again. */
+/* Items with the section they sit in: [{ text, notRetried }]. Only a not-retried section's bullet items (and their
+   wrapped lines) are carried. A paragraph is always an ordinary item; one after the section's first bullet ends the
+   section, as do any heading and an "Added later (" line, so a note added afterwards or a closing paragraph is an
+   ordinary item again, while an intro line under the heading leaves its bullets carried. */
 function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
   const items = [];
   let current = null;
   let currentIndent = 0;
-  let notRetried = false;
+  let notRetried = false;      // inside a not-retried section
+  let sectionBullet = false;   // that section has had a bullet
+  let carried = false;         // the current item is one of its bullets
   const push = () => {
     if (current != null) {
       const t = current.trim();
-      if (t) items.push({ text: t, notRetried });
+      if (t) items.push({ text: t, notRetried: carried });
     }
     current = null;
   };
@@ -256,7 +259,7 @@ function parseSections(body) {
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '');
     if (line.trim() === '') { push(); continue; }
-    if (heading.test(line)) { push(); notRetried = NOT_RETRIED.test(line); continue; }
+    if (heading.test(line)) { push(); notRetried = NOT_RETRIED.test(line); sectionBullet = false; continue; }
     if (notRetried && ADDED_LATER.test(line)) { push(); notRetried = false; }
     const m = line.match(bullet);
     if (m) {
@@ -272,13 +275,16 @@ function parseSections(body) {
         push();
         current = m[1].trim();
         currentIndent = indent;
+        carried = notRetried;
+        if (notRetried) sectionBullet = true;
       }
     } else if (current != null) {
       // A continuation line of the current item (wrapped prose or a bullet's
       // second line).
       current += ' ' + line.trim();
     } else {
-      notRetried = false;   // kosmos#10235: a paragraph is not one of the section's bullet items
+      if (sectionBullet) notRetried = false;   // kosmos#10235: a paragraph after the section's bullets ends it
+      carried = false;                          // and is never carried itself
       // A bare paragraph line with no bullet: start a paragraph item. Reset the
       // fold baseline to 0 so a stale currentIndent from an earlier deeply-
       // indented bullet cannot make a following bullet fold into this paragraph.
