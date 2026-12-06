@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uilist-9815
-diff_hash: 7ac644e8e2cdbfcf0b2e580870928d84864d0faef63ecd3281fc4715d4617ef1
+diff_hash: 27efd4b91d28964717cf3fcd218be2522d9c98f37322bbc9c41ecb66cee85644
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T19:10:49Z
-iterations: 8
+timestamp: 2026-12-06T09:04:50Z
+iterations: 9
 converged: true
 ---
 
@@ -104,3 +104,12 @@ that run; the branch did not change between the run and this file.
 - [NIT] needs: exact text --> DEFERRED (fails safe)
 - [NIT] ui-sample.sh print vs -only-testing not pinned --> DEFERRED (true today, checked twice)
 - [NIT] plan wrap --> FIXED
+
+### Iteration 9 (after merging main, 2026-12-06)
+Main's kosmos#9889 C put an if: on uibuild and the arms, which the workflow rule refused. The rule now allows exactly those
+two conditions; any other stays red. Two swap controls added; a mutant allowing any if: is red.
+**Reviewer model:** sonnet (the merge's change to the test and ui-sample.sh's resolution)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [NIT] a continuation line under an allowed if: --> FIXED (the next line must be a key; control; mutant red)
+- [NIT] the controls' if: finder could leave its job --> FIXED (bounded to the job)
+- [NIT] a trailing comment on an allowed if: reads red --> DEFERRED (over-strict, fails safe)
