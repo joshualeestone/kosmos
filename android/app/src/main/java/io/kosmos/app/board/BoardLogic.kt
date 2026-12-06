@@ -208,6 +208,14 @@ object Board {
     const val macCookieName = "__Host-kosmos_tunnel_session"
 
     /**
+     * A gate session value the app keeps and sends: ASCII letters, digits, '-', '_' and '.', nothing else. The gate mints
+     * 16 random bytes in base64url without padding (gate.rs mint_entry), so its values fit; a value that does not is
+     * refused rather than passed into a Cookie header. kosmos#8046 agents sends what this accepts (Agents.macCookie).
+     */
+    fun isCookieToken(value: String): Boolean =
+        value.isNotEmpty() && value.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' || it == '.' }
+
+    /**
      * The gate's session from its Set-Cookie headers, as the one cookie line the WebView takes for that computer, so the
      * board page opens it already let in. Rebuilt with the gate's own attributes (gate.rs set_cookie_for), never the
      * header as sent, so nothing else in it reaches the WebView: the value, then HttpOnly, Secure, SameSite=Lax, Path=/
@@ -219,7 +227,7 @@ object Board {
             val parts = line.split(';').map { it.trim() }
             if (!parts[0].startsWith("$macCookieName=")) continue
             val value = parts[0].removePrefix("$macCookieName=")
-            if (value.isEmpty() || !value.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' || it == '.' }) continue
+            if (!isCookieToken(value)) continue
             val maxAge = parts.drop(1).firstOrNull { it.startsWith("Max-Age=", ignoreCase = true) }?.substringAfter('=')?.toLongOrNull()
             if (maxAge != null && maxAge <= 0) continue
             return "$macCookieName=$value; HttpOnly; Secure; SameSite=Lax; Path=/" + (maxAge?.let { "; Max-Age=$it" } ?: "")

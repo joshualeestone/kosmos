@@ -37,14 +37,21 @@ class BoardWebViewClient(
     private val isOnline: () -> Boolean,
     private val onLoadFailure: (ShellLoad.LoadFailure, String?) -> Unit,
     private val onMainFrameFinished: () -> Unit = {},
+    /** kosmos#8046 agents: the address a main-frame page settled on, and whether its load failed, so the Agents tab
+     *  knows which Mac the board is on. */
+    private val onPageUrl: (url: String?, failed: Boolean) -> Unit = { _, _ -> },
     private val onMainFrameStarted: (String?) -> Unit = {},
     /** A main-frame load that did not get a 2xx page (an HTTP error, or no answer): its address. kosmos#8046 text
      *  size, Liu Kang's review of #10041: such a page (the relay's offline page) is not remembered as px. */
     private val onMainFrameNotOk: (String) -> Unit = {},
 ) : WebViewClient() {
 
+    /** The main-frame load in progress failed (onReceivedError), until the next one starts. */
+    private var mainFrameFailed = false
+
     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        mainFrameFailed = false
         onMainFrameStarted(url) // kosmos#8046 text size: the zoom for this page's origin
     }
 
@@ -54,6 +61,7 @@ class BoardWebViewClient(
         super.onPageFinished(view, url)
         // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
         view.evaluateJavascript(SignInTheme.script, null)
+        onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
 
@@ -80,6 +88,7 @@ class BoardWebViewClient(
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
+        mainFrameFailed = true
         onMainFrameNotOk(request.url.toString())
         val failure = ShellLoad.classify(isOnline(), error.errorCode, request.url.host, coordinatorHost)
         onLoadFailure(failure, request.url.host)
