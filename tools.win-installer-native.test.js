@@ -498,7 +498,9 @@ test('#5358 source: the Path is the user\'s, read unexpanded, written as the kin
   assert.match(write, /env\.SetValue\("Path", after, kind\);/, 'the Path is not written back as the kind it was');
   assert.doesNotMatch(CODE, /setx/i, 'setx cuts a Path at 1024 characters');
   assert.doesNotMatch(CODE, /SetEnvironmentVariable\("Path"/, 'SetEnvironmentVariable(User) expands nothing and rewrites the kind');
-  assert.match(method('RefreshWindowsRegistration'), /RegisterUninstallEntry\([^\n]*\n[^\n]*\n\s*string pathProblem = AddBinToUserPath\(root\);/, 'the Path entry is not added after the Apps entry that remembers it');
+  const refresh = method('RefreshWindowsRegistration');
+  assert.ok(refresh.indexOf('AddBinToUserPath(root)') > refresh.indexOf('RegisterUninstallEntry('), 'the Path entry is not added after the Apps entry that remembers it');
+  assert.ok(refresh.indexOf('RegisterUninstallEntry(') > -1, 'the refresh no longer writes the Apps entry');
   const uninstall = method('Uninstall');
   assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') > -1, 'the uninstall leaves the kosmos command on the Path');
   assert.ok(uninstall.indexOf('RemoveBinFromUserPath(here)') < uninstall.indexOf('RemoveUninstallEntry()'), 'the Apps entry, which remembers the Path entry, goes first');
@@ -547,6 +549,9 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
   try {
     assert.equal(run('userpath', 'Environment', 'add', 'C:\\K', '0').code, 3, 'the probe would write the REAL environment');
     const first = stageCliZip(base);
+    // Review 1: with no Apps entry to remember it in, the Path is not touched (a move or an uninstall could not find it).
+    assert.match(fields(run('userpath', parent, 'add', first, '0').out).result, /Apps entry[^\n]*missing/);
+    assert.equal(userPath(), null, 'the Path was written with nowhere to remember the entry');
     const second = path.join(base, 'D', 'Kosmos');
     const exe = path.join(first, 'Kosmos.exe');
     assert.deepEqual(run('register', parent, exe, first, '1.0.0', '1'), { code: 0, out: 'OK' });
@@ -566,14 +571,14 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
       return env;
     };
     const STUB = /KOSMOS-STUB \["--version"\]/;
-    const cmd = () => spawnSync('cmd.exe', ['/d', '/c', 'kosmos --version'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: terminalEnv() });
+    const cmd = () => spawnSync('cmd.exe', ['/d', '/c', 'kosmos --version'], { cwd: base, encoding: 'utf8', windowsHide: true, timeout: 30000, env: terminalEnv() });
     const ps = (policy) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', policy, '-Command', 'kosmos --version'],
-      { encoding: 'utf8', windowsHide: true, timeout: 60000, env: terminalEnv() });
+      { cwd: base, encoding: 'utf8', windowsHide: true, timeout: 60000, env: terminalEnv() });
     // CONTROL: before the duty, a new terminal does not find it (the person's report, 11-24).
     assert.doesNotMatch(String(cmd().stdout), STUB, 'CONTROL: a new cmd found kosmos before Kosmos added it to the Path');
 
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin'), 'bin\\ is not appended once, or the person\'s entries or the value\'s kind changed');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';', 'bin\\ is not added once before the trailing ";", or the person\'s entries or the value\'s kind changed');
     assert.equal(remembered(), path.join(first, 'bin'), 'the Apps entry does not remember which Path entry is Kosmos\'s');
 
     // The point of the card: a NEW terminal finds it. cmd runs kosmos.exe.
@@ -590,24 +595,32 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
 
     // Once: a second launch writes nothing and tells nobody.
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin'));
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';');
 
     // Kosmos moved: the old entry goes, the new one comes, nothing else changes.
     assert.deepEqual(fields(run('userpath', parent, 'add', second, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin'), 'a move left the old entry or lost the person\'s');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a move left the old entry or lost the person\'s');
     assert.equal(remembered(), path.join(second, 'bin'));
 
     // A Path with no room: nothing is written, and it says why.
     const full = fields(run('userpath', parent, 'add', first, '32700').out);
     assert.match(full.result, /nearly full/, 'a full Path was written past its limit');
     assert.equal(full.broadcasts, '0');
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin'), 'a refused add changed the Path');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a refused add changed the Path');
 
     // Uninstall: exactly the person's own Path again, trailing semicolon included.
     assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'the uninstall did not give back exactly the person\'s Path');
     assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '0' }, 'a second removal wrote or broadcast');
     assert.doesNotMatch(String(cmd().stdout), STUB, 'a new cmd still finds kosmos after the uninstall');
+
+    // A person with no Path of their own: Kosmos makes one, and the uninstall leaves none, not an empty one.
+    assert.equal(reg('delete', envKey, '/v', 'Path', '/f').status, 0);
+    assert.equal(userPath(), null, 'CONTROL: the Path value is still there');
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + path.join(first, 'bin'), 'a new Path is not just the entry, expandable');
+    assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), null, 'the uninstall left an empty Path value where the person had none');
   } finally {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     reg('delete', 'HKCU\\' + parent, '/f');
