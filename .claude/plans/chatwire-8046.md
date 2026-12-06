@@ -46,14 +46,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   a plain unit test. While a chat holds it, the hold is set again each time the app comes back to the front
   (ON_RESUME): Android may decide the mode afresh from the window's first one when its views are shown again (reasoned
   from its source by review 15; a Home and back reading on the Android 15 emulator is queued for after the 0.8.49 cut,
-  since the hold does not run on 14). Only the adjust part of the mode is changed, so a restore never shows or hides
-  the keyboard. The original mode is kept per window by the first chat to hold it and put back when the last lets go,
-  so a close and an open in one frame cannot leave the app on nothing. The keyboard fix does not depend on the tab
-  bar: measured with it and without it. Weakest part: Android 14 and earlier are not measured and the setting does not
-  run there (there the app is not drawn edge to edge, so imePadding may not see the keyboard); the window's own
-  handling, as before this branch, applies. What would change it: a device check on Android 14, which needs an
-  emulator other than the one I am cleared for. MainActivity's hunks: the account-change clear and
-  `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
+  since the hold does not run on 14). The same run reads whether the keyboard is still up after Back closes the chat
+  with it open (Compose drops the input session when the text box leaves; reasoned). Only the adjust part of the mode
+  is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the first chat
+  to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app on nothing.
+  The keyboard fix does not depend on the tab bar: measured with it and without it. Weakest part: Android 14 and
+  earlier are not measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding
+  may not see the keyboard); the window's own handling, as before this branch, applies. What would change it: a device
+  check on Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the
+  account-change clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), as on the iPhone, where an open chat has
   no tab bar on a phone (TwoPanes.swift, #7847). So no tab change happens under a chat, and Back (ChatHost's handler,
   the only one while it shows) or its back arrow returns to the list and the tabs. MainActivity's bottomBar returns
