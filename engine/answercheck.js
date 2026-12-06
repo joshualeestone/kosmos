@@ -231,7 +231,9 @@ function lines(agents, waitS, stopped) {
    The cost, all on the side of "cannot tell": an agent that hangs in its first turn after a launch, or in the turn
    after one whose end was not marked (a turn that used tools was not measured), reads "cannot tell", with the words
    "its turns are not reported to Kosmos" even if a start mark has just arrived. One of its turns that ends with an
-   error leaves a start with no end, like a refused Gemini turn, though its card says the turn ended. */
+   error leaves a start with no end: the check that was running reads "has not finished it", like a refused Gemini
+   turn, and a check started after it reads "cannot tell" until the next marked end (the failed Stop is itself an
+   unmarked idle; review 4). */
 const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
 const MARKS_TURNS_WHILE_ENDS_MARKED = Object.freeze(['antigravity']);
 /* Whether a record shows its agent's tool marking turn ends now: its newest automatic idle row is an end mark.

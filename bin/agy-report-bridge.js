@@ -59,7 +59,8 @@ const STATE_FOR_EVENT = Object.freeze({
   PostToolUse: 'working', // ask_question only
 });
 /* #4417: NOT an agy hook. The supervisor runs this bridge once with this event right after it starts an agy pane,
-   because agy has no session-start hook: its only reports come at a turn's start and end, so an agent restarted and
+   because Kosmos hooks no session start for agy (1.5.25 was seen to fire SessionStart, #9496; older ones are not
+   known to, and none is hooked or mapped here): its only reports come at a turn's start and end, so an agent restarted and
    not yet spoken to read "Can't tell" until its first message (Josh read that as a broken status, #4414). Kept out of
    STATE_FOR_EVENT on purpose: that map is what agy's hooks fire, and agy never fires this. */
 const LAUNCH_EVENT = 'KosmosLaunch';
