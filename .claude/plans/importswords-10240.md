@@ -327,3 +327,28 @@ skipped by reading the screen first.
 
 Mutations for this round: every lookup failure a null; the hold eight wide; a refused agent not held; the exported
 reader throwing. All four red (two were green until their tests were tightened).
+
+## Review round 8, the last (blind, read only, at 1fcfa868cd): 0 BLOCKER, 0 MAJOR, 2 MINOR, 2 NIT. "Ship: yes."
+
+Measured by the reviewer: the ordinary case (four imports, a second account with no CLAUDE.md, an agent folder under
+the home folder) is yes cold in 4.4 ms and warm in 0.7 ms, and no for seven controls; no single call passed 332 ms
+on the worst fixture; the total does not grow with polling; round 7's claims hold.
+
+1. MINOR, fixed after the round. An import on an indented list row of the ACCOUNT's own CLAUDE.md was dropped as
+   code, so the "account imports anything" refusal was skipped (reading less made the answer yes there). The
+   account check now takes any `@` that starts a word in the raw text.
+2. MINOR, fixed after the round. A refused walk of the home files was held agent by agent, so twenty agents of one
+   pathological home each paid the budget again (4 seconds a round). It is held for the home folder too.
+3. NIT, said. One import the server may not look at (no permission) now refuses the whole home for good: a wrong no.
+4. NIT, fixed. An answer is held as "slow" only when its key is under 8,192 characters, so the hold cannot grow to
+   tens of megabytes on a hostile screen.
+
+**The fixes to 1, 2 and 4 are NOT reviewed.** Eight rounds is the limit unless a blocker is open, and none is. Each
+has a test and a mutation that goes red (the account check reading after dropping code; a refused walk not held
+for the home). The full suite runs on the final head before the pull request.
+
+## What eight rounds cost, in one paragraph
+
+Rounds 2 to 6 each found the page read could be held for seconds, each time next to the last fix. I capped inputs
+five times (a pass, a word count, a row, a file total, a path length) before bounding the call itself. The rule I
+take from it: for work that runs on a repeating read, bound the TIME first and the inputs second.
