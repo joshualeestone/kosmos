@@ -5731,7 +5731,8 @@ test('#3391: the shipped supervisor launches a grok agent with bypass, always-ap
 test('#4426 #4446 #9897: the Mac grok launch sets the ten cells the Windows turn env sets, plus the eight in grokcompat.js', () => {
   // Without these a grok agent loads the person's own ~/.claude/CLAUDE.md, skills, rules and MCP
   // servers on top of its AGENTS.md. Two launch sites carry the list (the supervisor's grok arm
-  // and win32keyed.js), so this pins them equal: a cell added to one and not the other goes red.
+  // and win32keyed.js). The Mac launch carries the Windows ten plus the eight in grokcompat.js (#9897), and this
+  // pins it to exactly that: a cell added to or dropped from either list, and not the launcher, goes red.
   const script = supervisorText();
   const arm = script.slice(script.indexOf('GROK_MODEL="${MODEL:-grok-4.6}"'));
   const launch = arm.slice(0, arm.indexOf('"$CLAUDE" --permission-mode bypassPermissions --always-approve --trust'));
