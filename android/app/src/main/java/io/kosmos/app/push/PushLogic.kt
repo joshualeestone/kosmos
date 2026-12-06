@@ -119,7 +119,8 @@ object PushLogic {
     /**
      * Android's box only when it can still grant something: from API 33 with the permission not yet allowed. Below 33
      * there is no box, and with the permission allowed but the switch off a request would come back allowed and change
-     * nothing; in both the app's notification settings open, where the switch is.
+     * nothing; in both the app's notification settings open (PushNotices.openSettings: its notification page with the
+     * switch from API 26, its App info page, one tap from it, on 24-25).
      */
     fun allow(sdkInt: Int, permissionGranted: Boolean): Allow =
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS

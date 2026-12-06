@@ -193,6 +193,8 @@ class PushLogicTest {
             PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = false, noticesOn = true))
         assertEquals("allowed, but the app's switch is still off", PushLogic.AfterAsk.OPEN_SETTINGS,
             PushLogic.afterAsk(granted = true, rationaleBefore = false, rationaleAfter = false, noticesOn = false))
+        assertEquals("a refusal in the box with the switch off is still an answer", PushLogic.AfterAsk.DONE,
+            PushLogic.afterAsk(granted = false, rationaleBefore = false, rationaleAfter = true, noticesOn = false))
     }
 
     /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */

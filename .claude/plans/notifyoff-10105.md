@@ -55,8 +55,8 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
 
 ## Verified
 - Gradle testDebugUnitTest + assembleDebug through queued-heavy, counted from the result XML, base android-shell-8046
-  f3c711bf0b. Each run below is at the named commit; the latest one covers the code, and commits after it change
-  only this plan.
+  f3c711bf0b. Each run below is at the named commit; commits after the last run change only this
+  plan.
 - f3639cc43c: 545 tests, 0 failures, 0 errors, 0 skipped (12:19 CST).
 - 11b4307add: 545 tests, 0 failures, 0 errors, 0 skipped (12:21 CST).
 - 93c8b41bc2: 546 tests, 0 failures, 0 errors, 0 skipped (12:23 CST).
