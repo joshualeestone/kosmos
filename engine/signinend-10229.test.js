@@ -32,8 +32,17 @@ const gate = require('./live-execution');
 /* Every pid a stand-in wrote, so none outlives this file whatever a test does. */
 const STARTED = [];
 function alive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+/* SIGKILL a pid only while it is still the process this file started (same start time): by cleanup time the system
+   may have given the number to another program on this shared Mac. */
+function killOurs(pid) {
+  const s = STARTED.find((x) => x.pid === pid);
+  if (!s || !s.started || !alive(pid)) return;
+  let now = null;
+  try { now = lstart(pid); } catch { return; }
+  if (now === s.started) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+}
 test.after(() => {
-  for (const pid of STARTED) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  for (const s of STARTED) killOurs(s.pid);
   fs.rmSync(DATA, { recursive: true, force: true });
 });
 
@@ -49,7 +58,9 @@ async function pidOf(pidFile) {
   const pid = await eventually(() => {
     try { const n = Number(fs.readFileSync(pidFile, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; }
   }, (v) => v, { timeoutMs: 15000, stepMs: 100, describe: () => 'the stand-in to write its pid' });
-  STARTED.push(pid);
+  let started = null;
+  try { started = lstart(pid); } catch { /* already exited (a group leader that only starts a child): never signalled */ }
+  STARTED.push({ pid, started });
   return pid;
 }
 async function gone(pid, what) {
@@ -103,7 +114,7 @@ test('#10229 CONTROL: the stand-in outlives its tmux session being killed, as ag
     execFileSync(TMUX, ['-L', socket, 'kill-session', '-t', 'x']);
     await new Promise((r) => setTimeout(r, 1000));
     assert.equal(alive(pid), true, 'the stand-in died with its session, so it cannot show the defect: every test below would pass on the old code');
-    process.kill(pid, 'SIGKILL');
+    killOurs(pid);
   } finally { killServer(socket); }
 });
 
@@ -205,7 +216,7 @@ test('#10229 a record whose pid now belongs to another program leaves that progr
     fs.writeFileSync(path.join(dir, tmuxsignin.RECORD), JSON.stringify({ pid, started }));
     tmuxsignin.endLeftover('signinend-test', dir);
     await gone(pid, 'the recorded program to be gone when its start time matches');
-  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  } finally { gate.resetForTests(); killOurs(pid); }
 });
 
 test('#10229 at start-up, a record whose board is still running is that board\'s live sign-in: left alone until it is gone', { skip }, async () => {
@@ -237,12 +248,12 @@ test('#10229 at start-up, a record whose board is still running is that board\'s
     detached(prog2.bin);
     const pid2 = await pidOf(prog2.pidFile);
     fs.writeFileSync(record, JSON.stringify({ pid: pid2, started: lstart(pid2), board, boardStarted: lstart(board) }));
-    process.kill(board, 'SIGKILL');
+    killOurs(board);
     await gone(board, 'the other board to be gone');
     tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid2, 'the gone board\'s leftover to be ended at start-up');
     assert.equal(fs.existsSync(record), false, 'the record was kept');
-  } finally { gate.resetForTests(); for (const p of [pid, board]) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } } }
+  } finally { gate.resetForTests(); for (const p of [pid, board]) { killOurs(p); } }
 });
 
 test('#10229 when ps cannot run, the record is kept for the next start, and the leftover is ended once it can', { skip }, async () => {
@@ -262,7 +273,7 @@ test('#10229 when ps cannot run, the record is kept for the next start, and the 
     tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid, 'the leftover to be ended once ps can run');
     assert.equal(fs.existsSync(record), false);
-  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  } finally { gate.resetForTests(); killOurs(pid); }
 });
 
 test('#10229 a program under a pane shell is still found after the shell died with its tmux server (Muse\'s shape)', { skip }, async () => {
@@ -310,7 +321,7 @@ test('#10229 a dead pane\'s group number, since led by an unrelated group, is le
     fs.writeFileSync(record, JSON.stringify({ pid: group, started: lstart(pid) }));
     tmuxsignin.endLeftover('signinend-test', dir, {});
     await gone(pid, 'the member of the recorded group to be ended');
-  } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  } finally { gate.resetForTests(); killOurs(pid); }
 });
 
 test('#10229 a record kept because its process could not be checked is never overwritten by the next sign-in', { skip }, async () => {
