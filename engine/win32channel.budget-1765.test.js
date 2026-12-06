@@ -57,20 +57,20 @@ test('a check that uses the whole budget ends in a definite no, and nothing is w
 
 test('a slow check leaves the conversation only what is left of the budget', async () => {
   const h = await silent();
-  // Budget 2000 + 2000 = 4000 ms; the check takes ~2600, so the conversation may wait only ~1400 (400 ms over
-  // the 1000 ms floor, slack for a late timer), not its own 2000 (which would end near 4600 ms, the old behaviour).
-  const r = await ask('budget-b', h.addr, { timeoutMs: 2000, checkBudgetMs: 2000, checkServer: mine(2600) });
+  // Budget 3000 + 3000 = 6000 ms; the check takes ~3500, so the conversation may wait only ~2500 (1000 ms over
+  // the 1500 ms floor, slack for a late timer), not its own 3000 (which would end near 6500 ms, the old behaviour).
+  const r = await ask('budget-b', h.addr, { timeoutMs: 3000, checkBudgetMs: 3000, checkServer: mine(3500) });
   assert.equal(r.v.ok, false);
   assert.equal(r.v.unsure, true, 'the request was written and nothing came back');
   assert.match(h.got.join(''), /"type":"say"/);
-  assert.ok(r.ms < 4400, 'the helper ended within its 4000 ms budget, took ' + r.ms + ' ms');
+  assert.ok(r.ms < 6300, 'the helper ended within its 6000 ms budget, took ' + r.ms + ' ms');
 });
 
 test('control: a fast check leaves the conversation its whole bound', async () => {
   const h = await silent();
-  const r = await ask('budget-c', h.addr, { timeoutMs: 300, checkBudgetMs: 300, checkServer: mine(10) });
+  const r = await ask('budget-c', h.addr, { timeoutMs: 1000, checkBudgetMs: 1000, checkServer: mine(10) });
   assert.equal(r.v.unsure, true);
-  assert.ok(r.ms >= 300, 'the conversation waited its full 300 ms, took ' + r.ms + ' ms');
+  assert.ok(r.ms >= 1000, 'the conversation waited its full 1000 ms, took ' + r.ms + ' ms');
 });
 
 test('the budget is read from the clock seam, not the wall: a check that took "forever" by the seam is a definite no', async () => {
