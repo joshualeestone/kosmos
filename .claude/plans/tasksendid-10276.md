@@ -117,4 +117,78 @@ unanswered send and run it again, and short enough that the same words later are
 
 What would change this: if the person wants a check that sends nothing, add the status verb over `saidWithId`.
 
-@@VALIDATION@@
+## Review 1
+
+A blind review found no blocker, 2 major, 4 minor and 8 small points. Taken: the kept id is let go only on an
+`ok:true` answer, on both CLIs (a refusal of the second run used to drop it, so a third run recorded the words
+twice); a kept task message id is reused for one hour, not a day, and the repeat's sentence says what to do if
+a new message was meant; the sentence also says Kosmos cannot say who was told; on Windows a send that never
+connected keeps main's words and exit 1; the Mac knows a repeat by `"duplicate":true` anywhere in the answer;
+the unanswered sentence is true for a cut answer too; the activity route no longer returns a message's send id.
+New tests hold each of these, and the screen as a sender, and another sender on this computer. What was left,
+and why, is under Known and left.
+
+## Validation
+
+After review 1. Each file run by name, as
+`( cd <worktree> && AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude node --test <file> )`. 33 files, every one
+exit 0:
+
+| file | tests | pass | fail |
+|---|---|---|---|
+| server.task-send-id-10276.test.js | 9 | 9 | 0 |
+| cli.task-send-id-10276.test.js | 13 | 13 | 0 |
+| server.task-message-768.test.js | 9 | 9 | 0 |
+| server.task-message-summary-4540.test.js | 15 | 15 | 0 |
+| server.task-msg-valve-768.test.js | 6 | 6 | 0 |
+| cli.task-message-summary-4540.test.js | 2 | 2 | 0 |
+| cli.task-message-to-7408.test.js | 18 | 18 | 0 |
+| web.task-say-outcome-5842.test.js | 12 | 12 | 0 |
+| cli.agent-token-verbs-4491.test.js | 78 | 78 | 0 |
+| tools.windows-kosmos-cli-verbs.test.js | 19 | 19 | 0 |
+| tools.windows-kosmos-cli-verbs-parity.test.js | 12 | 12 | 0 |
+| tools.windows-kosmos-cli-570.test.js | 69 | 69 | 0 |
+| tools.windows-kosmos-cli-token-only-4491.test.js | 44 | 44 | 0 |
+| tools.windows-kosmos-cli-unknown-flag-4889.test.js | 60 | 60 | 0 |
+| tools.windows-kosmos-cli-busy-4466.test.js | 14 | 14 | 0 |
+| cli.msg-noprobe-9243.test.js | 3 | 3 | 0 |
+| server.msg-status-8961.test.js | 8 | 8 | 0 |
+| server.ios-routes-6838.test.js | 5 | 5 | 0 |
+| cli.unknown-flag-4889.test.js | 63 | 63 | 0 |
+| engine.reachable.test.js | 8 | 8 | 0 |
+| engine/tasks.test.js | 31 | 31 | 0 |
+| server.holdtold-8259.test.js | 5 | 5 | 0 |
+| server.tasks-builtinput-9945.test.js | 8 | 8 | 0 |
+| engine/taskchat.progress-4786.test.js | 13 | 13 | 0 |
+| fixture-discipline.test.js | 20 | 20 | 0 |
+| no-brand-refs-1881.test.js | 4 | 4 | 0 |
+| no-name-refs-3071.test.js | 4 | 4 | 0 |
+| test-support.tmpscope-first-9104.test.js | 2 | 2 | 0 |
+| cli.task-activity-5874.test.js | 4 | 4 | 0 |
+| server.task-activity-5874.test.js | 5 | 5 | 0 |
+| server.task-activity-768.test.js | 3 | 3 | 0 |
+| web.task-activity-768.test.js | 17 | 17 | 0 |
+| cli.busy-health-4466.test.js | 65 | 65 | 0 |
+
+Also `bash -n install/kosmos`, `node --check server.js`, `node --check engine/tasks.js`,
+`node --check tools/windows/kosmos-cli.js`: all clean.
+
+Mutations, each applied alone, the named new test file run, the source file restored from a saved copy and
+compared byte for byte with it. All 12 went red:
+
+| mutation | test file | result |
+|---|---|---|
+| server: the repeat branch switched off | server.task-send-id-10276 | 9 tests, 3 fail |
+| Mac: the kept file removed on any answer | cli.task-send-id-10276 | 13 tests, 1 fail |
+| Windows: the kept file removed on any answer | cli.task-send-id-10276 | 13 tests, 1 fail |
+| Windows: the new words for a send that never connected | cli.task-send-id-10276 | 13 tests, 1 fail |
+| server: the activity route returns the send id | server.task-send-id-10276 | 9 tests, 1 fail |
+| Mac: a task message id reused for a day | cli.task-send-id-10276 | 13 tests, 1 fail |
+| Windows: a task message id reused for a day | cli.task-send-id-10276 | 13 tests, 1 fail |
+| Mac: a repeat known by the answer's first bytes only | cli.task-send-id-10276 | 13 tests, 1 fail |
+| server: a screen repeat looked up as an agent's | server.task-send-id-10276 | 9 tests, 1 fail |
+| Mac: the id's key without the token and pane | cli.task-send-id-10276 | 13 tests, 1 fail |
+| server: the repeat's sentence without its two new sentences | server.task-send-id-10276 | 9 tests, 1 fail |
+| Mac: a direct message's id reused for an hour, not a day | cli.task-send-id-10276 | 13 tests, 1 fail |
+
+Not run: the full suite, and any browser check (no `web/` file changed).
