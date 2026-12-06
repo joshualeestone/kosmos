@@ -207,7 +207,7 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
   // Which cards report their turns: a Claude runner, a Gemini, Grok or Antigravity one (their bridges mark a turn's two ends), and any Windows agent; a card with no runner recorded reads as Claude.
   const nonClaude = require('./create').isNonClaudeRunner;
   for (const [card, want] of [[{ runner: 'claude' }, true], [{ runner: '' }, true], [{}, true], [null, true], [{ runner: 'codex' }, false],
-    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, true], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
+    [{ runner: 'gemini' }, true], [{ runner: 'grok' }, true], [{ runner: 'antigravity' }, false], [{ runner: 'muse' }, false], [{ runner: 'codex', reachedByChannel: true }, true], [{ runner: 'codex', reachedByChannel: false }, false]]) {
     assert.equal(ac.turnReportsOf(card, nonClaude), want, JSON.stringify(card));
   }
   // An unknown row with no words (a board of another version) still says why.

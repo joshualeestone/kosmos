@@ -20,14 +20,19 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
 ## The change
 
 - `bin/agy-report-bridge.js`: `turnOf(eventName, payload)` gives `start` for a PreInvocation whose `invocationNum` is
-  exactly 0, and `end` for a Stop with `fullyIdle` true, no error, `terminationReason` "NO_TOOL_CALL" and no
-  continuation running. `reportFor` adds it; `buildBody` takes it as its 9th argument and sends only the two words.
-  `sendKeyFor(mapped, nowMs)` is the throttle key, moved out of `main()` so it is tested: a start's key carries the
-  time, so a start is never held back as a repeat working.
-- `engine/answercheck.js`: `antigravity` joins `MARKS_TURNS`.
-- Tests: `engine/turnmarks-9496.test.js` runs the whole chain for Antigravity as for Gemini and Grok (bridge, record,
-  history, status reader, check), plus the mark's edges and the throttle; `engine/answercheck-9496.test.js` now
-  expects an Antigravity card to report its turns.
+  exactly 0, and `end` for a Stop of exactly the measured shape: `fullyIdle` true, `error` "", `continuationActive`
+  false, `terminationReason` "NO_TOOL_CALL" (a missing or changed field is no end). `reportFor` adds it; `buildBody`
+  takes it as its 9th argument and sends only the two words. `sendKeyFor(mapped)` is the throttle key, moved out of
+  `main()` so it is tested; a start has NO key of its own (review 1: one would let a run of starts switch the
+  throttle off inside agy's blocking loop). A start after a Stop is a change of state and always sent.
+- `engine/answercheck.js`: an Antigravity agent is read from its marks ONCE ONE OF ITS MARKS IS ON RECORD
+  (`turnReportsOf(card, isNonClaudeRunner, hasMarked)`; the server reads the agent's history). Until then it stays
+  "cannot tell" (exit 4), as before. Why: the marks are measured on agy 1.5.25 only and Kosmos runs agy back to 1.1.9;
+  an agy that sends none must not turn a healthy agent into a missing answer (review 1, M3).
+- Tests: `engine/turnmarks-9496.test.js` runs the whole chain for Antigravity as for Gemini and Grok, the mark's
+  edges, the REAL bridge as a child process against a stand-in board (what main() puts on the wire, and the
+  throttle), and a failed turn followed by a good one; `server.agent-check-9496.test.js` runs an Antigravity agent
+  through the real server routes, before and after its first mark; `engine/answercheck-9496.test.js`.
 
 ## Rejected
 
@@ -38,6 +43,16 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
 - Marking on UserPromptSubmit or PostResponse: measured not to fire.
 
 ## Known and left
+
+- **Not measured, the start (review 1, M2):** the one measured turn made one model call. That a turn's later calls
+  count up, and that the next turn starts at 0 again, were never seen, and neither was the Stop of a turn that used
+  tools. If the count never returns to 0, only an agent's first turn sends a start and later turns read "finished
+  the turn it was in" (still answered; `kosmos msg --status` then says it "was already in a turn", which is false).
+  If every call carries 0, the throttle still holds and the reader counts only the first start after an end. If a
+  tool-using turn's Stop names another reason, that turn has no end and reads "has not finished its turn". Settling
+  these needs a two-turn run of the real agy with a tool call, which is not run on this Mac (the hand-run launcher
+  is not cleared); it is a request for a throwaway machine.
+- An Antigravity agent that hangs before its first marked turn reads "cannot tell", not a missing answer.
 
 - **Weakest premise:** that a Stop with `NO_TOOL_CALL` and an empty `error` is a reply. Measured once, on a good turn.
   A turn Google refuses is expected to set `error` (the bridge already words it); a refused turn that does not is
@@ -52,10 +67,15 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
 
 ## Validation
 
-- `node --test` on every test file that loads the agy bridge or the check, the tree guards and engine.reachable,
-  with `AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude`: 335 tests, 334 pass, 0 fail, 1 skipped.
-- Eight mutations, each red: Antigravity out of the check (3 red), every PreInvocation a start (2), any reason an
-  end (1), an error an end (1), a continuation an end (1), not fully idle an end (1), the start throttled (1), the
-  body dropping the mark (4).
-
-## Review rounds
+- Review 1 (blind): 0 blocker, 3 major, 5 minor, 5 nit; all majors and minors answered in code or stated above.
+- `node --test engine/turnmarks-9496.test.js engine/answercheck-9496.test.js engine/agyhooks.test.js` with
+  `AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude`: 70 pass, 0 fail. `server.agent-check-9496.test.js`: 11 pass.
+- Mutations, each red: main() not passing the mark; a start key with a time; a missing error an end; a missing
+  continuation flag an end; a failed Muse turn an end; the seen-mark read ignored (2 red); the null-payload guard
+  removed; a throwing read not caught; the server passing no read (2 red). **One mutation stays GREEN and is OPEN:**
+  the server's read answering true for any history (`.length >= 0`) passes all 11 server tests. The server test's
+  first phase ("cannot tell" before any mark) reads unsure either way, so it does not tell the two apart; the
+  engine-level test does (turnmarks: a record without a mark gives false). Fix next: find why the server row is
+  unsure for a reporting agent with no record, and give phase 1 a state that differs.
+- Still to run before a PR: the wider set (every file that loads the agy bridge or the check, the tree guards,
+  engine.reachable), then full validation through the queue.
