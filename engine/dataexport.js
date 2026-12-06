@@ -195,7 +195,6 @@ function recordedOf(input) {
    each file judged again with its root's parent folders in front, the file limit across all roots). Returns
    { ok, files, left, skipped, over } or { ok: false, because }. files: listRoots' own records ({ path: '<root>/<rel>',
    rel, rootReal, near, dev, ino, size }), which readListed takes as they are. left: folders rootsFor left out. */
-
 async function collect(input, deps) {
   const p = parts(deps);
   const { roots, left: rootLeft } = p.tick.rootsFor(input || {});
@@ -218,15 +217,15 @@ async function collect(input, deps) {
   // files may share one folder (every agent's Codex sessions), and each file's stored path carries its own root's name.
   const names = roots.map((r) => r.name).filter((n) => typeof n === 'string' && n).sort((a, b) => b.length - a.length);
   let files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
-  // kosmos#10157 review 5: the compressed files only the waiver lets in never cost an export that fits without them;
-  // when they are what makes it too large, they are left out and named instead.
+  // kosmos#10157 review 5: files listed only because the waiver set aside the compressed-NAME rule are left out and
+  // named when they are what makes the export too large.
   const onlyByWaiver = (f) => f.compressedOk === true && p.scan.pathDecision(f.path).include !== true;
   const maxEntries = ((deps && deps.maxEntries) || MAX_ENTRIES) - 1;
   const maxBytes = (deps && deps.maxBytes) || MAX_BYTES;
   if (files.some(onlyByWaiver) && tooLargeFor(files, maxEntries, maxBytes, p.snap.MAX_FILE)) {
     const without = files.filter((f) => !onlyByWaiver(f));
     if (!tooLargeFor(without, maxEntries, maxBytes, p.snap.MAX_FILE)) {
-      for (const f of files) if (onlyByWaiver(f)) skipped.push({ path: f.path, why: 'compressed; kept from Files only when the download has room for it' });
+      for (const f of files) if (onlyByWaiver(f)) skipped.push({ path: f.path, why: 'named as a compressed file; left out so the download fits' });
       files = without;
     }
   }
