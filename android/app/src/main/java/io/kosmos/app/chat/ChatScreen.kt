@@ -266,6 +266,7 @@ private fun Conversation(
     }
     val newestMine = remember(thread) { Chat.newestMineAt(thread.rows) }
     val list = rememberLazyListState()
+    val lineCount by rememberUpdatedState(lines.size)   // the newest count, for the effects below
     // Follow a new message down only when the reader was at the end before it came; otherwise offer the capsule. "At
     // the end" is measured against the count BEFORE the change: the layout may not be measured yet for the new count.
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 2 } ?: true } }
@@ -296,13 +297,13 @@ private fun Conversation(
         if (!opened || wasAtEnd || ownSend) {
             // From the lines, not the measured count: the layout may not have them yet. Another scroll can take this
             // one over (the person's drag, or the keyboard follow below): then, once the new lines are laid out, the
-            // capsule shows unless the last of them is on screen, and clears when the reader gets to the end.
+            // capsule shows unless the list is at the end, by the same test that clears it.
             val there = list.toTheEnd(lines.size - 1)
             opened = true; unseen = false
             if (!there) {
                 // Ends when the lines are laid out, or with this effect when the next change arrives.
-                snapshotFlow { list.layoutInfo.totalItemsCount }.first { it >= lines.size }
-                unseen = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) < lines.size - 1
+                snapshotFlow { list.layoutInfo.totalItemsCount >= lineCount }.first { it }
+                unseen = !atEnd
             }
         }
         else if (!onlyOlder) unseen = true
@@ -310,7 +311,6 @@ private fun Conversation(
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
-    val lineCount by rememberUpdatedState(lines.size)
     LaunchedEffect(list) {
         var viewportWas = 0
         var atEndWas = true
@@ -518,8 +518,8 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  *   the keyboard there changes with it.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
  *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
- * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
- * the next view visibility change.
+ * When the last chat leaves the hold is cleared: a set original comes back at once, and an unspecified one is decided
+ * again by Android at the next view visibility change.
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
