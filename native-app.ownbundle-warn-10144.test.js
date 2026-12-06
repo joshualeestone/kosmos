@@ -58,6 +58,16 @@ test('the bundle build runs the rows through the plain file, and requires the re
   assert.ok(SRC.includes('through \\(plain): it is the same program'));
 });
 
+test('every flag the app answers is either a self-test by name, which warns, or one the app starts itself', () => {
+  const flags = [...new Set(SRC.match(/--kosmos-app-[a-z0-9-]+/g))];
+  assert.ok(flags.length >= 20, 'CONTROL: the flags are found (' + flags.length + ')');
+  const own = ['--kosmos-app-axcheck', '--kosmos-app-axprompt', '--kosmos-app-fileaccessprompt', '--kosmos-app-scan'];
+  // A new flag that is neither would be a check a person runs from a shell that the warning cannot see: name it
+  // ...selftest, or add it here with the reason it is not one.
+  const other = flags.filter((f) => !f.endsWith('selftest') && !own.includes(f));
+  assert.deepEqual(other, [], 'a flag that is not named as a self-test and is not one the app starts itself: ' + other.join(', '));
+});
+
 test('the rule is in CLAUDE.md, among the numbered conventions', () => {
   const doc = fs.readFileSync(path.join(__dirname, 'CLAUDE.md'), 'utf8');
   const rule = doc.indexOf("9. **Never run the installed app bundle's binary from a shell, not even a self-test. Run self-tests\n   through `app/bin/kosmos-app`.**");

@@ -78,3 +78,10 @@ two greps (rc 0); the plain file prints none (grep rc 1). The first cut's build 
   round and equal the build's table.
 - The rule's heading carries no hedge: DEFERRED, its text says "measured once".
 - NITs not changed: the wiring test's reach, hatches passed through a variable, a flag with =value, line length.
+
+## Review round 5 (sonnet): 2 WARNING, 3 NIT
+- Nothing pinned that every self-test flag has the shape the warning looks for: FIXED, a test lists every flag the app
+  answers and fails on one that is neither named ...selftest nor one of the four the app starts itself.
+- The build's sealed-copy step not run for real: duplicate, DEFERRED ("Not shown").
+- NITs: duplicates of rounds 3 and 4 (the wiring test pins positions; the rule's heading), and one that reads the
+  capitals row as intended.
