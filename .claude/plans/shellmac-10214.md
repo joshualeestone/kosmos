@@ -41,7 +41,9 @@ red; deleting the runs-on alternative made the text pin red.
 
 - No automatic fallback: a job routed to an offline Mac waits (up to GitHub's 24 hours) until someone sets
   `KOSMOS_CI_RUNNER` to anything but `on`. The node part already waits the same way, and the required `test` check
-  already needs it, so routing this job adds no new way for `test` to hang.
+  already needs it, so routing this job adds no new way for `test` to hang. (`test` IS required: the main ruleset's
+  required_status_checks read `test`, `windows`, `scope` on 2026-12-06 05:57 CST. test.yml's comments at its top and
+  near `test` saying no check is required predate that ruleset; review 3 read them and doubted this line.)
 - Whether the macOS-only commands all pass on the self-hosted Mac is unmeasured: they ran there inside `test:shell`
   before #6791 split them off, but not since. The first routed run is the first reading.
 - Pull requests lose the cut's shape for the macOS-only commands once routed: run-tests.sh runs the shell part plain on
