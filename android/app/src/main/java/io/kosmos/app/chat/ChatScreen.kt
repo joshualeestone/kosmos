@@ -496,6 +496,8 @@ private fun KeyboardLeftToTheChat() {
         val held = KeyboardHolds.forWindow(window)
         // The window's own mode is read once, by the first chat to hold it, and kept until the last lets go: a chat
         // closing and another opening in one frame would otherwise read the first one's setting as the original.
+        // Two assumptions hold this up: Compose runs a leaving effect's onDispose before an entering one starts, and
+        // the restore below is posted, not run in onDispose, so it checks the count after both have run.
         if (held.count++ == 0 && held.original == null) held.original = window.attributes.softInputMode
         // Posted: set while the frame is being drawn, the change stays on this side and never reaches the window
         // manager (measured: dumpsys still read adjust=pan).

@@ -195,7 +195,7 @@ class AgentsTabTest {
     @Test fun theNativeChatHidesTheTabBar() {
         val open = openChat()
         assertFalse(Agents.tabBarShown(true, open))
-        assertFalse("Back is ChatHost's, not the board's", Agents.backClosesBoard(true, open))
+        assertFalse("the board's Back handler stands down under the chat (ChatHost's own takes Back)", Agents.backClosesBoard(true, open))
         assertTrue(Agents.tabBarShown(true, Agents.chatClosed(open)))
         assertTrue("on another tab the chat is not drawn", Agents.tabBarShown(false, open))
         assertTrue("a page over the tab brings the bar back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))

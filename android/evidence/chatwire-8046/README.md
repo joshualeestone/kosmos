@@ -23,8 +23,9 @@ What the window manager read (`dumpsys window`, the `sim=` of the fixture's wind
 - after the chat's back arrow (the fixture leaves the activity up, as AgentsHost does): the window's own unspecified
   mode is put back, and Android resolves it again on the next view visibility change. With `--ez board true` (a scroll
   container that shows in the same composition the chat leaves, as the board WebView does when the chat hands back to
-  the board or a notification is tapped) it read `adjust=resize`; without one, nothing changes visibility and it still read `adjust=nothing`, which is Back onto the Agents list (the WebView stays hidden;
-  the list has no text box, and any way to the board shows the WebView).
+  the board or a notification is tapped) it read `adjust=resize`; without one, nothing changes visibility and it still
+  read `adjust=nothing`, which is Back onto the Agents list (the WebView stays hidden; the list has no text box, and
+  any way to the board shows the WebView).
 
 Set without posting, from the composition, the change never reached the window manager (it still read
 `adjust=pan`), which is why ChatScreen posts it.

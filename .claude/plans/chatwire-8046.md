@@ -18,8 +18,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
 - After the iteration 11 fixes (the commit that adds this line): Gradle exit 0, 399 tests, 0 failures, 0 errors, 0
-  skipped (399 = `@Test` in app/src/test); on the emulator the keyboard shots before and after, the shipped layout, and
-  the window manager's readings in android/evidence/chatwire-8046/.
+  skipped (399 = `@Test` in app/src/test); on the emulator the keyboard shots before and after, the shipped layout,
+  and the window manager's readings in android/evidence/chatwire-8046/.
 
 ## Decisions
 
@@ -42,25 +42,27 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   manifest (changes the board's keyboard for everyone, unmeasured: the board needs a sign-in). The app cannot read the
   mode Android resolved (attributes and the decor view's params both read 0). Weakest part of this piece: the board's
   own keyboard after a chat is not measured on MainActivity's window, which needs a sign-in. The per-window hold count
-  (a close and an open in one frame) is reasoned, not tested: it needs a window, so a Robolectric or device test,
-  not a plain unit test. Only the adjust part
-  of the mode is changed, so a restore never shows or hides the keyboard. The original mode is kept per window by the
-  first chat to hold it and put back when the last lets go, so a close and an open in one frame cannot leave the app
-  on nothing.
-  The keyboard fix does not depend on the tab bar: measured with it and without it. Weakest part: Android 14 and earlier are
-  not measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding may not see
-  the keyboard); the window's own handling, as before this branch, applies. What would change it: a device check on
+  (a close and an open in one frame) is reasoned, not tested: it needs a window, so a Robolectric or device test, not
+  a plain unit test. While a chat holds it the mode is set outright to nothing, not left unspecified, and Android
+  re-resolves only an unspecified mode, so leaving the app and coming back with the chat open keeps nothing (reasoned;
+  added to the queued Android 14 run as a Home and back reading). Only the adjust part of the mode is changed, so a
+  restore never shows or hides the keyboard. The original mode is kept per window by the first chat to hold it and put
+  back when the last lets go, so a close and an open in one frame cannot leave the app on nothing. The keyboard fix
+  does not depend on the tab bar: measured with it and without it. Weakest part: Android 14 and earlier are not
+  measured and the setting does not run there (there the app is not drawn edge to edge, so imePadding may not see the
+  keyboard); the window's own handling, as before this branch, applies. What would change it: a device check on
   Android 14, which needs an emulator other than the one I am cleared for. MainActivity's hunks: the account-change
   clear and `consumeWindowInsets` on the Scaffold content (the same line is on rooms-8046, m8209).
 - The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), as on the iPhone, where an open chat has
-  no tab bar on a phone (TwoPanes.swift, #7847). So no tab change happens under a chat, and Back (ChatHost's handler, the
-  only one while it shows) or its back arrow returns to the list and the tabs. MainActivity's bottomBar returns early
-  for it, so rooms-8046's tab-press lambda keeps its indentation (m8209).
+  no tab bar on a phone (TwoPanes.swift, #7847). So no tab change happens under a chat, and Back (ChatHost's handler,
+  the only one while it shows) or its back arrow returns to the list and the tabs. MainActivity's bottomBar returns
+  early for it, so rooms-8046's tab-press lambda keeps its indentation (m8209).
 - The Agents list keeps its scroll place under the chat: AgentsHost holds the list state outside the branch that draws
   one or the other, keyed on the list's Mac (another Mac's list starts at its top). It now also keeps its place across
-  a board page or a tab change, where it used to return to the top. The place is the scroll offset: the first read after the chat may re-sort the list (a new run
-  re-sorts unless the feed was read in the last 5 seconds), so the rows under it can change. Accepted: the re-sort is
-  the list's own rule for a new run, as when the app comes back to the front.
+  a board page or a tab change, where it used to return to the top. The place is the scroll offset: the first read
+  after the chat may re-sort the list (a new run re-sorts unless the feed was read in the last 5 seconds), so the rows
+  under it can change. Accepted: the re-sort is the list's own rule for a new run, as when the app comes back to the
+  front.
 - A tapped notification's board page closes an open or kept native chat, whatever tab the tap is made on, so neither
   Close nor a later press of Agents lands on another agent's conversation (the iPhone starts the tapped agent's chat
   afresh, kosmos#7418).
@@ -68,8 +70,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   and a session gone from the list counts as not running, so a failed send does not offer a retry to an agent that is
   gone.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
-  page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
-  own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.
+  page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the
+  list's own hand-back the loop does not read under it or take it down; Close returns to the list, which reads again.
 - `agentRunning` comes from the list's row for that session (`Agent.running`), so the chat shows the same not-running
   state the row does.
 
@@ -77,18 +79,19 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - The chat's not-running state is the row's at the moment of the tap: the list does not read under the chat, so an
   agent that starts while its chat is open still shows as not running until the chat is reopened. The iPhone reads it
-  live from its client. The same stale value decides whether a failed send offers a retry. Rejected for this step: reading the list under the chat, which review 7 stopped on purpose
-  (two pollers on one Mac). What would change it: the thread read carrying the agent's running state.
+  live from its client. The same stale value decides whether a failed send offers a retry. Rejected for this step:
+  reading the list under the chat, which review 7 stopped on purpose (two pollers on one Mac). What would change it:
+  the thread read carrying the agent's running state.
 - A rotation, or any other configuration change (dark mode, text size, language, split screen), closes the chat: the
-  Agents tab's state is not saved across a recreation (the board page reloads too),
-  which predates this branch. The draft survives (kept per process). What would change it: saving TabState, which is a
-  change to the whole tab, not to the chat.
+  Agents tab's state is not saved across a recreation (the board page reloads too), which predates this branch. The
+  draft survives (kept per process). What would change it: saving TabState, which is a change to the whole tab, not to
+  the chat.
 - The account-change clear runs on a native sign-in only. A web sign-in (the native screen's web step) or signing in
-  again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another account
-  sees them only on the same Mac, where signing in already gives the board's own chats with that agent. What would
-  change it: a native sign-out path, or the board telling the app the account
-  changed. In the other direction, a native sign-in after a session expired clears the same account's unsent drafts
-  too: the app cannot tell the accounts apart there, and dropping a draft is the safe side.
+  again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another
+  account sees them only on the same Mac, where signing in already gives the board's own chats with that agent. What
+  would change it: a native sign-out path, or the board telling the app the account changed. In the other direction, a
+  native sign-in after a session expired clears the same account's unsent drafts too: the app cannot tell the accounts
+  apart there, and dropping a draft is the safe side.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
 
@@ -96,6 +99,15 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   layout may double-count the keyboard if imePadding sees it. Decided: a follow-up card filed with the PR, for one
   keyboard check through ChatFixtureActivity `--ez tabs true` on an Android 13 or 14 emulator, which needs an emulator
   other than the one I am cleared for.
+
+- The AgentsHost wiring (a row tap opening ChatHost, Back to the list, the hand-back, the loop pausing) has no test of
+  its own: the pure TabState steps are tested, and the tap on a real list needs a signed-in Mac (m8113). A Compose UI
+  test would need a new test dependency (no compose ui-test in app/build.gradle), so it is left for its own change;
+  the PR marks the first "Finished looks like" item as not checked on a device.
+- The board settling on another Mac while a chat is open (a redirect in the hidden WebView) closes the chat
+  (pageSettled starts the tab over); the draft is kept.
+- Base: stacked on 33def5a150 (chat-8046 with notifyask-10105 merged). Once both land in agents-8046, this branch is
+  rebased onto agents-8046 and revalidated before its PR opens.
 
 ## Raiden's NITs
 
