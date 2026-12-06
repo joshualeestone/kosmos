@@ -24686,7 +24686,11 @@ function modelLine(a) {
      (tied pane, no plist), so every surface splits the same way. */
   /* kosmos#8662: signed out, the board cannot read the model, so it says that rather than "Unknown Model". */
   if (!name && ((typeof BOARD_NEEDS_SIGNIN !== 'undefined' && BOARD_NEEDS_SIGNIN === true)
-    || (typeof BOARD_SIGNED_OUT !== 'undefined' && BOARD_SIGNED_OUT === true))) return 'Signed out: sign in to see its model';
+    || (typeof BOARD_SIGNED_OUT !== 'undefined' && BOARD_SIGNED_OUT === true))) {
+    // kosmos#10200: a window that closed after a day unused is not a sign-out.
+    return (typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'Window closed: open it again to see its model'
+      : 'Signed out: sign in to see its model';
+  }
   /* kosmos#8667 (feedback 11-17): no model recorded, with a launch record, said a bare "Unknown Model", which read as a
      fault with no way forward (an agent made with no model, or adopted from outside the app). It says so and where to
      set it; modelLineHtml links "AI Settings" where the line is drawn on a card or list row. Review 7: only for an agent
@@ -45364,21 +45368,23 @@ function paintDetailSignedOut() {
 }
 function relaySignedOut(status, body) {
   const out = status === 401 && !!body && body.signed_out === true;
-  // kosmos#10200: the tunnel says when this was a window opened from another computer that went a day unused.
-  if (out && body.window_ended === true) WINDOW_ENDED = true;
+  // kosmos#10200: the tunnel says when this was a window opened from another computer that went a day unused. The
+  // latest answer wins (review 2): after a real sign-out the tunnel stops saying it, and so must the page.
+  if (out) WINDOW_ENDED = body.window_ended === true;
   return out;
 }
 /* kosmos#10200 (Josh 12-06 01:08): a window opened from his own other computer ended, and the banner said "This phone or
    computer was signed out", which he never did. When the tunnel says the window ended (window_ended), every
-   signed-out sentence says what is true instead. Set once and kept: the page reloads to come back in. */
+   signed-out sentence says what is true instead. Each signed-out answer sets it afresh, so a later real sign-out is
+   never called "nobody signed you out". */
 let WINDOW_ENDED = false;
-const WINDOW_ENDED_SENTENCE = 'This window, opened from your other computer, went a day without use, so it closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine.';
+const WINDOW_ENDED_SENTENCE = 'This window, opened from your other computer, went a day without use, so it closed. Nobody signed you out. ' + hostMachineCap() + ' and your agents are fine. Open it again from your other computer, or sign in.';
 function signedOutLead() {
   return WINDOW_ENDED ? WINDOW_ENDED_SENTENCE : ORG_SIGNED_OUT_SENTENCE;
 }
 function signedOutLong() {
   return WINDOW_ENDED
-    ? WINDOW_ENDED_SENTENCE + ' Open it again from your own computer, or sign in again from the Agents or Projects page.'
+    ? WINDOW_ENDED_SENTENCE.replace(/, or sign in\.$/, ', or sign in again from the Agents or Projects page.')
     : SIGNED_OUT_SENTENCE;
 }
 const ORG_SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos. ' + hostMachineCap() + ' and your agents are fine.';
@@ -45435,7 +45441,8 @@ function deviceOfflineHtml() {
 const SIGNED_OUT_SENTENCE = 'This phone or computer was signed out of your Kosmos, so it cannot see your agents or projects. ' + hostMachineCap() + ' and your agents are fine. Sign in again from the Agents or Projects page.';
 function deviceSignedOutHtml(what) {
   return '<div class="pj-empty boardfail">'
-    + '<p><b>Sign in again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.</b><br>'
+    + '<p><b>' + ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) ? 'This window closed.' // kosmos#10200
+      : 'Sign in again to see your ' + (what === 'projects' ? 'projects' : 'agents') + '.') + '</b><br>'
     + esc(typeof signedOutLead === 'function' ? signedOutLead() : ORG_SIGNED_OUT_SENTENCE) + '</p>'
     + DEVICE_SIGNIN_BUTTON
     + '</div>';
@@ -76030,8 +76037,9 @@ async function loadProjects() {
     reached = true;
     got403 = res.status === 403; // #2023: captured before json(), so a 403 with an unparseable body still flags.
     const body = await res.json();
-    gotSignedOut = relaySignedOut(res.status, body);
     if (mine !== PJ_GEN) return false;
+    // After the generation check (#10200 review 2): a retired read must not set the window-ended flag.
+    gotSignedOut = relaySignedOut(res.status, body);
     // ⚠️ Checked BEFORE anything is assigned. The first version of this fix
     // assigned PROJECTS and then threw, so the comment claiming "PROJECTS is
     // not clobbered on failure" described a guard that was not there -- a
@@ -81426,7 +81434,8 @@ function paintFreeAgentPicker(p, sel, btn) {
   const on = new Set((p.agents || []).map((a) => a.sessionName));
   const free = (LAST || []).filter((a) => !(a && a.isGuide === true)).filter((a) => !on.has(a.sessionName));
   const emptyBecause = BOARD_DEVICE_OFFLINE ? 'this phone or computer is offline'
-    : BOARD_SIGNED_OUT ? 'this phone or computer needs to sign in again'
+    : BOARD_SIGNED_OUT ? ((typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED) // kosmos#10200
+      ? 'this window closed after a day unused' : 'this phone or computer needs to sign in again')
     : BOARD_NEEDS_SIGNIN // #2023: distinct from "cannot see them".
     ? 'this board is not signed in yet'
     : BOARD_LOOK_FAILED
