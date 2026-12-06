@@ -264,7 +264,7 @@ async function summary(input, deps) {
   // Files a backup would not take for their size alone (text over MAX_TEXT is known only once read, so it is not here).
   const tooBigFiles = c.files.filter((f) => f.size > maxFile).length;
   const files = c.files.length - tooBigFiles;
-  const tooLarge = tooLargeFor(c.files, MAX_ENTRIES - 1, MAX_BYTES, maxFile);
+  const tooLarge = tooLargeFor(c.files, ((deps && deps.maxEntries) || MAX_ENTRIES) - 1, (deps && deps.maxBytes) || MAX_BYTES, maxFile);
   // Known only while the zip is made, so not counted here: what the scan leaves out (compressed content such as a zip,
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
   const notCounted = 'Compressed files (zip archives, many PDFs) outside Files and project folders, text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';

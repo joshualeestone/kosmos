@@ -231,7 +231,11 @@ test('#10157 review 5: kept zips that would make the export too large are left o
     const { files: roomy } = await zipOf(w.input, { maxBytes: 1 << 20 });
     assert.ok(roomy.has('Kosmos/workers/ada/Files/big.zip'), 'CONTROL: with room it is kept');
     const s = await dataexport.summary(w.input, { maxBytes });
-    assert.strictEqual(s.ok, true);
+    assert.strictEqual(s.tooLarge, null, 'the summary agrees it fits once the zip is left out');
+    const room = await dataexport.summary(w.input, { maxBytes: 1 << 20 });
+    assert.strictEqual(s.files, room.files - 1, 'and counts one file fewer: the zip');
+    const tight = await dataexport.summary(w.input, { maxBytes: 64 });
+    assert.match(String(tight.tooLarge), /more than/, 'CONTROL: the summary does read the limit it is given');
   } finally { w.done(); }
 });
 
