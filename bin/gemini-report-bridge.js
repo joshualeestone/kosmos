@@ -94,11 +94,12 @@ function readStdin() {
   });
 }
 
-/* The pure event -> report translation, exported for tests (`env`: the environment the hook
-   runs in, read only for PER_TURN_ENV). Returns { state, text }
-   or null for an event we do not map. Kept side-effect-free so the mapping (the
-   thing most likely to drift) is testable without a live board. */
-function reportFor(event, env) {
+/* The event -> report translation, exported for tests (`env`: the environment the hook
+   runs in, read only for PER_TURN_ENV). Returns { state, text } (kosmos#9496: and `turn` at a turn's two edges)
+   or null for an event we do not map. It writes nothing and sends nothing, so the mapping (the
+   thing most likely to drift) is testable without a live board; its one read is the agent's own session file, for
+   an AfterAgent that carries no words (cameBack; `seams`: { fs, now } for the test). */
+function reportFor(event, env, seams) {
   if (!event || typeof event !== 'object') return null;
   const state = STATE_FOR_EVENT[event.hook_event_name];
   if (!state) return null; // an unobserved event is ignored, never guessed at
@@ -133,9 +134,59 @@ function reportFor(event, env) {
      cannot read that from the words: the idle carries the agent's last words and the working none, where the Claude
      hook sends two fixed sentences. With the mark, `kosmos msg --status` and `kosmos agent check` can say a Gemini
      agent took a message in and finished its turn. Not for a per-turn agent (Windows): its supervisor marks the turn's
-     end itself, and that is left as it was. */
-  const turn = env && env[PER_TURN_ENV] === '1' ? null : (state === 'working' ? 'start' : state === 'idle' ? 'end' : null);
-  return turn ? { state, text, turn } : { state, text };
+     end itself, and that is left as it was.
+     An end is marked only when the model came back in this turn (cameBack, below): AfterAgent also fires when the
+     provider refused the turn, and that is no finished turn. */
+  if (env && env[PER_TURN_ENV] === '1') return { state, text };
+  if (state === 'working') return { state, text, turn: 'start' };
+  if (state === 'idle' && cameBack(event, seams)) return { state, text, turn: 'end' };
+  return { state, text };
+}
+
+/* kosmos#9496: did the model answer in the turn this AfterAgent ends? MEASURED on gemini-cli 0.61.0 (2026-12-06, an
+   interactive session with a made-up key, so every turn was refused with a 400): BeforeAgent and AfterAgent both fire
+   as for any turn, AfterAgent's prompt_response is exactly "[no response text]", and no session file is written.
+   So: words in prompt_response, the model came back. With none (that placeholder, or nothing), the turn may have been
+   refused, or the model may have ended a turn in silence, which is what the answer check asks of it. The agent's own
+   session file (transcript_path, in the payload) tells the two apart: a model reply is a row of type "gemini" there,
+   written when it arrives (read in the real session files of 0.61.0 on one Mac), so the turn counts only when the
+   file's last message row is one, written within RECENT_REPLY_MS of now. The time bound is for a refused turn in a
+   session that had good ones: its last "gemini" row is the turn before's.
+   NOT MEASURED, and the side it errs on: what a healthy turn that ends in silence writes (no working Gemini key was
+   at hand). If it writes no "gemini" row, such a turn carries no mark and the agent reads as not having finished: a
+   missing answer for a healthy agent, never an answer for a refused one. The one way to a false mark: a turn refused
+   within RECENT_REPLY_MS of the turn before's reply.
+   Only the file's last TRANSCRIPT_TAIL bytes are read, once, and any failure reads as "did not come back". */
+const NO_RESPONSE_TEXT = '[no response text]';
+const RECENT_REPLY_MS = 15 * 1000;
+const TRANSCRIPT_TAIL = 256 * 1024;
+function cameBack(event, seams) {
+  const said = typeof event.prompt_response === 'string' ? event.prompt_response.trim() : '';
+  if (said && said !== NO_RESPONSE_TEXT) return true;
+  const file = typeof event.transcript_path === 'string' ? event.transcript_path : '';
+  if (!file) return false;
+  const fs = (seams && seams.fs) || require('node:fs');
+  const now = seams && Number.isFinite(seams.now) ? seams.now : Date.now();
+  let text;
+  let fd = null;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const from = Math.max(0, size - TRANSCRIPT_TAIL);
+    const buf = Buffer.alloc(size - from);
+    const n = fs.readSync(fd, buf, 0, buf.length, from);
+    text = buf.slice(0, n).toString('utf8');
+  } catch { return false; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } } }
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    let row;
+    try { row = JSON.parse(lines[i]); } catch { continue; }   // blank, or the piece of a line the tail began inside
+    if (!row || typeof row !== 'object' || typeof row.type !== 'string') continue;   // a "$set" row, or the file's head
+    if (row.type !== 'gemini') return false;   // the last message is the person's, a tool's result, or a notice
+    const at = Date.parse(row.timestamp || '');
+    return Number.isFinite(at) && at <= now + 5000 && now - at <= RECENT_REPLY_MS;
+  }
+  return false;
 }
 
 /* #5812: just before gemini writes (write_file) or edits (replace) a file, the board is asked to keep a copy (#5153,
