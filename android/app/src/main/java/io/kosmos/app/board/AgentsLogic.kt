@@ -708,7 +708,7 @@ object Agents {
 
     /**
      * kosmos#8046: a tapped row's native chat, over the list, for the list's Mac only, and only for an agent's session
-     * (as [chatUrl] allows); anything else changes nothing. The tab bar is hidden while it shows ([tabBarShown]), as
+     * ([isAgentSession]); anything else changes nothing. The tab bar is hidden while it shows ([tabBarShown]), as
      * on the iPhone (#7847).
      */
     fun chatOpened(state: TabState, session: String): TabState {
@@ -759,7 +759,8 @@ object Agents {
     fun openChat(state: TabState, session: String, coordinatorHost: String): Step {
         val mac = state.listMac ?: return Step(state)
         val url = chatUrl(mac, session, coordinatorHost) ?: return Step(state)
-        return Step(loadStarted(state.copy(boardOver = true, handBack = false)), Effect.LoadBoard(url))
+        // A page over the tab closes any chat, so chatShown's guarantee holds whatever the caller.
+        return Step(loadStarted(state.copy(boardOver = true, handBack = false, chat = null)), Effect.LoadBoard(url))
     }
 
     /**

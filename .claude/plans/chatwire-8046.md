@@ -18,6 +18,11 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test
   then; an earlier run, the current count is below).
+- Later, the keyboard follow (shared with chat-8046): built through its every-frame follow, Gradle exit 0, test XML
+  406 tests, 0 failures, 0 errors, 0 skipped, Android 15 readings unchanged (nothing while open, nothing after Home
+  and back). NOT BUILT from the next commit on: the capsule decided by a strict end test, the follow aimed at a row
+  arriving in the same frame, an unpaired let-go ignored, and this round's openChat closing any chat. They are built
+  and the Android 15 shot retaken after the 0.8.49 cut (Liu Kang m8251), before the PR.
 - At the iteration 19 code (the Android 14 resize included): Gradle exit 0 through the heavy queue, test XML 399
   tests, 0 failures, 0 errors, 0 skipped; Android 15 readings redone: nothing while open, pan before, nothing after
   Back onto the list, resize once the board stand-in shows, nothing after Home and back, the keyboard down after the
