@@ -43,10 +43,16 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 - The same bridge and route, with a flag. Rejected: a new route (a second place that must find the agent, check
   the token and prove the board).
 - A record sent after the write is dated by the file's own change time when that is within the last 10 s, read
-  by the board from the file, never from the caller. The bridge may take up to 3 s (a new process, the board's
-  proof, the send), which is past the 2 s `writerOf` allows. Rejected: widening `SLACK_MS` for every provider.
-- One bridge process per edit, bounded in the front: the same file within 5 s is not sent again, and past 8
-  bridges running a report is dropped.
+  by the board from the file, never from the caller (`filewriters.noteWrite`, option `after`). The bridge may
+  take several seconds (a new process, up to 1 s for its input, up to 3 s for the board's proof and the send),
+  past the 2 s `writerOf` allows. Rejected: widening `SLACK_MS` for every provider. Only the record's date
+  moves; the notice throttles and caches keep the real clock. It is not back-dated when another agent's record
+  for the file is as new as that change, so a late report never takes another agent's change (nobody is named
+  then). The file's time says when it changed, not who changed it: the person's own save in those seconds is
+  credited to the agent that reports, and a caller can claim a change up to 10 s old where it was 2 s.
+- One bridge process per edit, bounded in the front: past 8 bridges running a report is dropped, and a bridge
+  still running after 15 s is stopped. A repeat of the same file is sent (another agent may have written it in
+  between, and only the board can tell).
 - A result line may be up to 4 MiB when edits are read (the diff rides on that line); 64 KB before.
 - Weakest premise: three turns, one version, small files. A report that reaches the board more than 10 s after
   the write names nobody, and so does a result line over 4 MiB.
@@ -62,8 +68,10 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 - `engine/musefront.test.js`: the front passes the path on; a failing reporter does not end the turn.
 - `server.musewriter-7535.test.js`: the reporter, the real bridge as a process, and a real board name the
   agent in the project's documents list; `after: true` keeps no copy with the undo switch on (control: the
-  ordinary call does); a report six seconds late still names the writer (control: without the flag it does
-  not); fifteen seconds and a minute do not; an unreadable event sends nothing; the reporter's two bounds.
+  ordinary call does); a report four seconds late still names the writer (control: without the flag it does
+  not); fifteen seconds and a minute do not; an unreadable event sends nothing; the reporter's bounds.
+- `engine/filewriters-after-7535.test.js`: the dating and its 10 s bound; another agent's newer record is not
+  taken; a back-dated record does not say an owner notice twice.
 
 ## Not covered
 
@@ -89,8 +97,18 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
   test watches future Muse versions was false (reworded); an unreadable event is now tested. Left: three
   asserts that a caught throw cannot fail (they state intent only).
 
+## Review 2 (blind, no blocker, 3 warnings)
+
+- W1 the file's time was passed as the recorder's clock, so a date in the past read a later notice stamp as not
+  said and the owner notice went out twice (the reviewer measured it): FIXED, the date is its own value; tested.
+- W2 a late report could take another agent's newer change: FIXED as above; the person's own save is not
+  distinguishable and is stated under Calls.
+- W3 the repeat guard hid a real second edit after another agent wrote in between: FIXED, guard removed.
+- Nits fixed: a watchdog on a hung bridge; four seconds, not six, in the board test; the over-long line also fed
+  in pieces; the stat is made only for a file inside a project; stale comments.
+
 ## Mutations
 
-Seventeen mutations of the new code against the four test files: sixteen red. The survivor removes the bridge's
-early return for an unreadable file-changed event; nothing is sent either way, because no state report is mapped
-for that event, so the line is a second guard and no test fails without it.
+Twenty mutations of the new code against the five test files, run after review 2: see the proof for the count.
+One is known to survive: removing the bridge's early return for an unreadable file-changed event. Nothing is
+sent either way, because no state report is mapped for that event, so the line is a second guard.
