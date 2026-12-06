@@ -19,3 +19,6 @@ the coordinator's sentence, not ours. Its live check is the card's other half (a
   retired row, and register treats a retired holder on the same account as free.
 - Tests: look-alike lines (gateway, 403, another route) stay stranded in the sign-in path too; the Settings setup has a
   removed-already arm.
+
+## Review 2 (sonnet): 0 BLOCKER, 0 WARNING, 1 NIT, fixed
+- The setup arm now asserts the coordinator's sentence is kept and the "cleared here" log line.
