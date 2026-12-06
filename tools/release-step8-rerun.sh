@@ -623,5 +623,5 @@ if [ "$CUT_CHANNEL" = prod ]; then
 fi
 # ---- END release.sh steps 9-11 ----
 echo "release-step8-rerun: $V deployed from the kept build and verified as served (kosmos#9686)"
-kosmos_whats_new_last_line "$BUILD" "$V" "not passed to this rerun (the cut's own log has it)"   # kosmos#10252: as release.sh ends
+kosmos_whats_new_last_line "$BUILD" "$V" "The reason given at the cut was not passed to this rerun; the cut's own log has it."   # kosmos#10252: as release.sh ends
 _RERUN_FINISHED=1

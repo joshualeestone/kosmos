@@ -45,7 +45,7 @@ chk "opt-out but a good list: no capitals" hasnt "$OUT" "SHIPS WITH NO"
 tree none
 OUT="$(kosmos_whats_new_last_line "$T/none" 9.9.01)"
 chk "no list: capitals" has "$OUT" "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW"
-chk "no list: says no reason was given" has "$OUT" "Reason given at the cut: none was given"
+chk "no list: says no reason was given" has "$OUT" "No reason was given at the cut."
 OUT="$(KOSMOS_CUT_NO_WHATS_NEW_WHY="$(printf 'one\ntwo')" kosmos_whats_new_last_line "$T/none" 9.9.01)"
 chk "a reason on two lines is printed on one" test "$(printf '%s\n' "$OUT" | grep -c .)" = 1
 chk "...with both halves" has "$OUT" "one two"
@@ -75,15 +75,48 @@ chk "release.sh: the trap prints the line only for a finished cut, right after t
 chk "release.sh: and before the frozen tree is thawed and removed" \
   has "${TRAP#*kosmos_whats_new_last_line}" 'release_thaw "$MAIN_REPO" "$BUILD"; rm -rf "$BUILD_ROOT"'
 chk "release.sh: nothing after it in the trap prints" hasnt "${TRAP#*kosmos_whats_new_last_line}" 'echo'
-chk "release-step8-rerun.sh: ends on it too" \
-  test "$(grep -B3 -n '^_RERUN_FINISHED=1$' "$S8" | grep -c 'kosmos_whats_new_last_line "\$BUILD" "\$V" ')" = 1
-OUT="$(kosmos_whats_new_last_line "$T/none" 9.9.01 "not passed to this rerun (the cut's own log has it)")"
-chk "a rerun with no reason in its environment does not say none was given" hasnt "$OUT" "none was given"
-chk "...it says the reason was not passed to it" has "$OUT" "Reason given at the cut: not passed to this rerun"
+chk "release-step8-rerun.sh: the call is the last thing that runs before its finish mark (comments only between)" \
+  test "$(awk '/^kosmos_whats_new_last_line "\$BUILD" "\$V" /{f=1; next} f && /^[[:space:]]*#/{next} f{print; exit}' "$S8")" = "_RERUN_FINISHED=1"
+chk "release-step8-rerun.sh: nothing after its finish mark prints" test -z "$(awk '/^_RERUN_FINISHED=1$/{f=1; next} f && /^[[:space:]]*(echo|printf) /' "$S8")"
+RERUN_SAYS="$(sed -n 's/^kosmos_whats_new_last_line "\$BUILD" "\$V" "\(.*\)"   # kosmos#10252.*$/\1/p' "$S8")"
+chk "release-step8-rerun.sh: it passes its own words for a reason it was not given" test -n "$RERUN_SAYS"
+OUT="$(kosmos_whats_new_last_line "$T/none" 9.9.01 "$RERUN_SAYS")"
+chk "a rerun with no reason in its environment does not say none was given" hasnt "$OUT" "No reason was given"
+chk "...nor call its own words the reason" hasnt "$OUT" "Reason given at the cut:"
+chk "...it says the reason was not passed to it" has "$OUT" "was not passed to this rerun; the cut's own log has it."
+
+# 8. The trap itself, run: release.sh's full EXIT trap with stand-ins for what it calls. A finished cut's LAST line of
+#    output is the What's New line, after the wall-time lines; a failed or unfinished cut prints no such line.
+trap_run() {  # <finished 0|1> <exit code> : prints what the trap prints
+  TRAPLINE="$TRAP" LIB="$HERE/lib/whats-new-optout.sh" bash -c '
+    cut_record_done() { echo "   (cut wall-time total: 5s)"; }
+    release_site_restore() { :; }; release_thaw() { [ -d "$2" ] && echo thawed >> "$THAWLOG"; return 0; }
+    . "$LIB"
+    BUILD="$1"; V=9.9.01; DEPLOYED=1; SITE=x; MAIN_REPO=x; BUILD_ROOT="$2"; _pair_had=; _ptr_had=; _staging_ptr_had=; _linux_pair_had=
+    _REL_FINISHED=0
+    eval "$TRAPLINE"
+    echo "the cut body"
+    _REL_FINISHED="$3"
+    exit "$4"
+  ' _ "$T/shows" "$T/trap-build-root.$1.$2" "$1" "$2" 2>/dev/null
+}
+export THAWLOG="$T/thaw.log"; : > "$THAWLOG"
+OUT="$(trap_run 1 0)"; RC=$?
+chk "trap, finished cut: exits 0" test "$RC" = 0
+chk "trap, finished cut: the LAST line printed is the What's New line" has "$(printf '%s\n' "$OUT" | tail -n 1)" "What's New: 9.9.01 shows"
+chk "trap, finished cut: it comes after the wall-time line" test "$(printf '%s\n' "$OUT" | tail -n 2 | head -n 1)" = "   (cut wall-time total: 5s)"
+chk "trap, finished cut: the frozen tree was still there when it was read (thawed after)" test "$(grep -c thawed "$THAWLOG")" = 1
+chk "trap: the tree it reads is not removed by the trap in this harness (fixture intact)" test -f "$T/shows/web/whats-new.json"
+OUT="$(trap_run 1 7)"; RC=$?
+chk "trap, failed cut: keeps its exit code" test "$RC" = 7
+chk "trap, failed cut: no What's New line" hasnt "$OUT" "What's New"
+OUT="$(trap_run 0 0)"; RC=$?
+chk "trap, a cut that stopped early with exit 0: recorded as failed (rc 1)" test "$RC" = 1
+chk "trap, a cut that stopped early: no What's New line" eval '! has "$OUT" "What'"'"'s New" && ! has "$OUT" "WHAT'"'"'S NEW"'
 chk "release.sh: the reason is asked for before the cut marks itself" \
   test "$(awk '/^if kosmos_whats_new_optout_reason_missing; then$/{print "reason"} /^kosmos_mark_run /{print "mark"}' "$R" | head -n 1)" = reason
 chk "release.sh: and it does mark itself somewhere after (the anchor above is real)" \
   test "$(grep -c '^kosmos_mark_run ' "$R")" -ge 1
 
 echo "test-whats-new-optout-10252: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 33 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 45 ]
