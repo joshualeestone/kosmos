@@ -81,7 +81,7 @@ helper notices on the session name itself, so for a name with a capital or a dot
 | Test notice | someone running Kosmos+ sends a test from the coordinator (iPhone only; a tap opens nothing) | `Kosmos has something for you` | `in Kosmos` | none (operator only) | on demand |
 
 The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row keeps its own, so it and a
-permission prompt never swallow each other, and so does the sign-in row; it is told at most once a day per agent (twice when the first push may not
+permission prompt never swallow each other, and the sign-in row keeps its own as well. The stuck-messages row is told at most once a day per agent (twice when the first push may not
 have arrived). A stall whose push went out within the
 day and still stands holds back a later idle-nudge give-up, and a give-up whose push went out within the day and still
 stands holds back the stall. The agents whose stalls are due at the

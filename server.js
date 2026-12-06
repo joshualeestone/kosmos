@@ -34081,19 +34081,16 @@ function start(port = PORT) {
       let signinBusy = false;
       const signinTick = async () => {
         if (signinBusy) return;
-        if (!liveExecution.liveExecutionAllowed() || process.env.AGENT_WORKFORCE_SIGNIN_NOTICE_OFF === '1') return;
         signinBusy = true;
         try {
-          const cards = await sweepRosterWait();   // a fresh reading first, so the kept notices are this minute's
-          if (!Array.isArray(cards)) return;
-          signinNotice.sweepOnce({
-            advisories: require('./engine/status').loginAdvisoriesKept(Date.now()),
-            notify: (event) => {
-              const sent = phonenotify.happened(event);
-              if (sent) require('./engine/needsyouack').remember(event.session, event.id);
-              return sent;
-            },
-            log: (r, adv) => process.stdout.write(`signin-notice: told the phone that ${r.session}'s Claude sign-in ends ${new Date(adv.expiresAt).toISOString()}\n`),
+          await signinNotice.tick({   // the gate, the brake and the order are signinnotice.tick's (its tests run them)
+            allowed: () => liveExecution.liveExecutionAllowed() === true,
+            env: process.env,
+            roster: () => sweepRosterWait(),
+            advisories: (now) => require('./engine/status').loginAdvisoriesKept(now),
+            happened: (event) => phonenotify.happened(event),
+            remember: (session, id) => require('./engine/needsyouack').remember(session, id),
+            log: (line) => process.stdout.write(line + '\n'),
           });
         } catch { /* best-effort, like the sweeps above */ } finally { signinBusy = false; }
       };
