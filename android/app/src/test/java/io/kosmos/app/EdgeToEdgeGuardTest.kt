@@ -30,7 +30,8 @@ class EdgeToEdgeGuardTest {
     /** In code: the calls and flags that can draw the window behind the bars (any setDecorFitsSystemWindows call
      *  counts, true included: a loud false alarm rather than a guess at its argument). */
     private val optIn = Regex(
-        """\b(enableEdgeToEdge|setDecorFitsSystemWindows)\s*\(|SYSTEM_UI_FLAG_LAYOUT_(HIDE_NAVIGATION|FULLSCREEN|STABLE)\b"""
+        """\b(enableEdgeToEdge|setDecorFitsSystemWindows)\s*\(|SYSTEM_UI_FLAG_LAYOUT_(HIDE_NAVIGATION|FULLSCREEN|STABLE)\b""" +
+            """|\bFLAG_(TRANSLUCENT_STATUS|TRANSLUCENT_NAVIGATION|LAYOUT_NO_LIMITS)\b"""
     )
 
     /**
@@ -122,6 +123,8 @@ class EdgeToEdgeGuardTest {
         assertEquals("a URL is not a comment", listOf("U.kt"),
             changers(emptyMap(), mapOf("U.kt" to "load(\"https://x\"); enableEdgeToEdge()")))
         assertEquals(listOf("F.kt"), changers(emptyMap(), mapOf("F.kt" to "flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION")))
+        for (flag in listOf("FLAG_TRANSLUCENT_STATUS", "FLAG_TRANSLUCENT_NAVIGATION", "FLAG_LAYOUT_NO_LIMITS"))
+            assertEquals(flag, listOf("W.kt"), changers(emptyMap(), mapOf("W.kt" to "window.addFlags(WindowManager.LayoutParams.$flag)")))
         assertEquals(listOf("t.xml"), changers(mapOf("t.xml" to """<item name="android:windowTranslucentNavigation">true</item>"""), emptyMap()))
         assertEquals(34, targetSdk("defaultConfig {\n        targetSdk 34\n}"))
         assertEquals(35, targetSdk("defaultConfig {\n        targetSdk = 35\n}"))

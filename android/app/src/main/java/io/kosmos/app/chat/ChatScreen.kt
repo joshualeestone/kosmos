@@ -535,8 +535,10 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  *   so the keyboard is counted twice and the header leaves the screen. The version stands in for "drawn edge to
  *   edge": if the app ever opts in earlier (enableEdgeToEdge below 15), measure those versions again, since the
  *   window's handling of the keyboard there changes with it.
- * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
- *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
+ * - Android 14 and earlier: the window fits the system bars and imePadding reads nothing, so the hold sets resize,
+ *   which MainActivity also declares (adjustResize), and the header stays on screen. Only a window that declares no
+ *   mode, such as the debug fixture without --ez resize, panned, header off the top, full screen too (measured on 14;
+ *   13 and earlier not measured).
  * When the last chat leaves the hold is cleared: a set original comes back at once, and an unspecified one is decided
  * again by Android at the next view visibility change.
  */
