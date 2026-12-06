@@ -3978,7 +3978,7 @@ cmd_post() {
   esac
   if [ "$check_only" = 1 ]; then
     case "$body" in
-      '{"delivery":{"state":"placed"'*|'{"delivery":{"state":"unconfirmed"'*) say "This Kosmos is older than --check, so it posted the message. What it said:" ;;
+      '{"delivery":{"state":"unconfirmed"'*|'{"delivery":{"state":"placed"'*) say "This Kosmos is older than --check, so it posted the message. What it said:" ;;
     esac
   fi
   # kosmos#9656: name each member whose own input box held the post (unsent text in it), at once. Read from the
