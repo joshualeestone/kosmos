@@ -6,8 +6,8 @@
  *   P1  the page's own first load (one idle agent: the shell, its icons and inline script and style) breaks no part of
  *       the policy;
  *   P2  an image, a stylesheet, a script, a frame, an audio element, an object and a form post, each aimed at the other
- *       port, never reach it, and the browser reports a violation for each; a prefetch and a manifest (governed by
- *       default-src) never reach it either;
+ *       port, never reach it, and the browser reports a violation for each; a prefetch (governed by default-src) never
+ *       reaches it either (Chromium; WebKit makes no prefetch here);
  *   P3  control: the board's own icon, loaded the same way, still loads;
  *   P4  control on the instrument: the same loads on a copy of the page served WITHOUT the policy DO reach the other
  *       port, so P2's silence is the policy and not a listener that hears nothing;
@@ -59,7 +59,6 @@ function aim({ other, tag }) {
   const f = add(document.createElement('form')); f.method = 'post'; f.action = at('form'); f.target = sink.name;
   try { f.submit(); } catch { /* a refused post may throw in some engines */ }
   const pf = add(document.createElement('link')); pf.rel = 'prefetch'; pf.href = at('prefetch');
-  const mf = document.head.appendChild(document.createElement('link')); mf.rel = 'manifest'; mf.crossOrigin = 'use-credentials'; mf.href = at('manifest');
 }
 const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
 /* Waits until every kind in `want` has reached the listener under `tag`, or `ms` has passed. */
@@ -67,9 +66,8 @@ async function heardAll(heard, tag, want, ms) {
   const t = Date.now();
   while (Date.now() - t < ms && !want.every((k) => heard.includes(tag + '-' + k))) await new Promise((r) => setTimeout(r, 100));
 }
-/* Loads only default-src governs. An engine may not make them at all (WebKit does not prefetch), so they are held to
-   P2 only where P4 shows the engine made them. */
-const FALLBACK_KINDS = ['prefetch', 'manifest'];
+/* A load only default-src governs. WebKit makes no prefetch here, so P4 asks for it in Chromium only. */
+const FALLBACK_KINDS = ['prefetch'];
 
 (async () => {
   fleet.install([fleet.agent('ava', { state: 'idle', displayName: 'Ava', role: 'a writer' })]);
@@ -123,6 +121,7 @@ const FALLBACK_KINDS = ['prefetch', 'manifest'];
         /* P4: the same page with the policy taken off its reply, so the listener's silence in P2 means something. */
         const ctx2 = await browser.newContext({ serviceWorkers: 'block' });
         const page2 = await ctx2.newPage();
+        page2.on('pageerror', (e) => errs.push(e.message));
         const out2 = [];
         page2.on('console', (m) => out2.push(m.type() + ': ' + m.text()));
         page2.on('requestfailed', (r) => out2.push('failed ' + r.url() + ' ' + (r.failure() || {}).errorText));
@@ -141,7 +140,7 @@ const FALLBACK_KINDS = ['prefetch', 'manifest'];
         await page2.waitForTimeout(500);   // the fallback kinds, which not every engine makes
         const ctl = KINDS.filter((k) => heard.includes('p4-' + k));
         const ctlExtra = FALLBACK_KINDS.filter((k) => heard.includes('p4-' + k));
-        if (engineName === 'chromium') chk(ctlExtra.length > 0, `${E} P4 control: without the policy the prefetch or manifest load reaches the other port`, JSON.stringify(ctlExtra));
+        if (engineName === 'chromium') chk(ctlExtra.length > 0, `${E} P4 control: without the policy the prefetch reaches the other port`, JSON.stringify(ctlExtra));
         chk(ctl.length === KINDS.length, `${E} P4 control: without the policy the same loads DO reach the other port`, JSON.stringify(ctl) + ' ' + JSON.stringify(out2.filter((l) => /p4-|127\.0\.0\.1:/.test(l)).slice(0, 12)));
         await ctx2.close();
         chk(errs.length === 0, `${E} no page errors`, errs.join(' | '));

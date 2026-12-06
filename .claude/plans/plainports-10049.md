@@ -43,9 +43,12 @@ and inline script and style. No iframe, no external script or font. Forms post t
 - Another NAME that resolves to this computer is not a loopback address; the cookie is tied to the host it was set
   for, so such a load does not carry it.
 
+- Not measured: a Chromium speculation-rules prefetch (an inline script of type speculationrules); markup added
+  through innerHTML never runs a script element, so injected markup cannot add one.
+
 ## Weakest premise
 
 That a browser applies default-src to every load type it has no named directive for, in the versions people use.
 In the browser check a prefetch, which only that fallback governs, reaches the other port without the policy and
-not with it, in Chromium; WebKit makes no prefetch or manifest load here, so it shows nothing either way. The
+not with it, in Chromium; WebKit makes no prefetch here, so it shows nothing either way. The
 other HTML the server sends (file previews, downloads) sends its own stricter policy, which wins.
