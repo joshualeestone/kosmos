@@ -52,6 +52,8 @@ timer runs it.
   already do; nothing found reads a project's updatedAt for ordering.
 - **Cost accepted, a damaged down-time file:** the board rewrites it empty, so sleep-missed pushes are acked a minute
   later and their emails called off. The Tasks route stops showing those tasks at the same moment.
+- **Cost accepted, a push the person opened:** nothing acks it while the task still waits, so the coordinator emails
+  it at 30 minutes, as for any needs_you the person has not dealt with. Dealing with the task (run, Leave it) acks it.
 - **Cost accepted, the cooldown and the email:** after a night asleep every daily task of one holder starts waiting in
   the same minute; one buzzes, naming its project, and the rest are recorded unsent. When that one task runs, its ack
   calls off the coordinator's email although the others still wait. They still show in Needs Your Decision and on the
