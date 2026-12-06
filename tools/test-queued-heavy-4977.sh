@@ -1212,8 +1212,12 @@ ok "#9246: every character the board refuses or trims becomes a space, in C$btno
 orph10196() {
   local n=$1; shift
   mkdir -p $S/m10196-$n; [ -e $S/m10196-$n/machine-claim ] || printf '%s-%s-1 %s %s host queued run (not a cut): fake heavy\n' $H $((NOW-300)) $H $((NOW+1800)) > $S/m10196-$n/machine-claim
-  rm -f $S/o10196-$n.pid $S/o10196-$n.log
-  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '[ -z "$ORPH_IGN_TERM" ] || trap "" TERM; /bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
+  rm -f $S/o10196-$n.pid $S/o10196-$n.log $S/o10196-$n.spid
+  # ORPH_NOREAP: the starter is a CHILD of a process that never reaps it (bash reaps its own at once), so a killed
+  # starter stays a zombie. Its pid is written to o10196-<name>.spid; OS is then the parent that holds it.
+  local pl='POSIX::setsid(); exec @ARGV or die'
+  [ -z "${ORPH_NOREAP:-}" ] || pl='POSIX::setsid(); my $p=fork; if(!$p){exec @ARGV or die} open(F,">",$ENV{ORPH_SPID}); print F $p; close F; sleep 300'
+  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10196-$n "$@" ORPH_SPID=$S/o10196-$n.spid && exec perl -MPOSIX -e "$pl" /bin/sh -c '[ -z "$ORPH_IGN_TERM" ] || trap "" TERM; /bin/bash "$1" "$4" sh -c "echo STARTED-$4" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/o10196-$n.log $S/o10196-$n.pid "o10196-$n" ) </dev/null >/dev/null 2>&1 & OS=$!; BG="$BG $OS"
   until_true 30 '[ -s $S/o10196-'$n'.pid ] && grep -q "waiting for a turn: o10196-'$n' " $S/o10196-'$n'.log && [ -e $S/m10196-'$n'/suitewait.$(cat $S/o10196-'$n'.pid) ] && [ -e $S/m10196-'$n'/qh-label.$(cat $S/o10196-'$n'.pid) ]'; OQ=$?
   OW=$(cat $S/o10196-$n.pid 2>/dev/null); BG="$BG $OW"
 }
@@ -1251,7 +1255,7 @@ orph10196 ign QUEUED_HEAVY_NEEDS_CALLER=1 ORPH_IGN_TERM=1 QH_TEST_CALLER_BLIND=p
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
 o="$(cat $S/o10196-ign.log)"
-ok "#10196: an orphan that ignores TERM still leaves within a poll on a held box (a plain exit), with no place and nothing run" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && grep -q "fake heavy" $S/m10196-ign/machine-claim && [ ! -e $S/m10196-ign/suitewait.$OW ] && [ ! -e $S/m10196-ign/qh-label.$OW ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-ign* ]]'
+ok "#10196: an orphan whose starter had ignored TERM leaves within a poll on a held box (a plain exit, no signal), and a seam value that only contains a look's name (polls) blinds nothing" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && grep -q "fake heavy" $S/m10196-ign/machine-claim && [ ! -e $S/m10196-ign/suitewait.$OW ] && [ ! -e $S/m10196-ign/qh-label.$OW ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-ign* ]]'
 # Review 3: the card's own run. Capped, behind a CUT: past the cap it waits in another loop (no library wait). The
 # orphan must leave there too, while the cut still holds the box.
 cap_hold $S/m10196-cut "release 0.9.99"
@@ -1275,8 +1279,31 @@ ok "#10196: a capped orphan whose wait gave up early leaves from the capped wait
 orph10196 reused QUEUED_HEAVY_NEEDS_CALLER=1 "QH_TEST_CALLER_START=Mon Jan 1 00:00:00 2001"
 until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
 o="$(cat $S/o10196-reused.log)"
-ok "#10196: a caller pid that is alive under ANOTHER start time is a reused pid: the waiter leaves" '[ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-reused* ]]'
+ok "#10196: a caller pid that is alive under ANOTHER start time is a reused pid: the waiter leaves" '[ -s $S/o10196-reused.pid ] && [ "$og" = 0 ] && [[ "$o" == *"has gone while it waited"* && "$o" != *STARTED-o10196-reused* ]]'
 kill -KILL $OS 2>/dev/null
+# Review 5: the other three proofs of "gone", each ALONE (test seam blinds the rest), on a held box.
+# The starter is killed and NOT reaped (its parent never waits): a zombie, whose pid still answers. Only the zombie
+# proof is left.
+ORPH_NOREAP=1 orph10196 pz QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=nsp,start,parent
+OZ="$(cat $S/o10196-pz.spid 2>/dev/null)"; kill -KILL ${OZ:-0} 2>/dev/null
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?; oz="$(ps -o stat= -p ${OZ:-0} 2>/dev/null)"; kill -KILL $OS 2>/dev/null
+ok "#10196: a ZOMBIE caller alone proves gone (state ${oz:-none})" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && [[ "$oz" == Z* ]] && grep -q "has gone while it waited" $S/o10196-pz.log'
+wait $OS 2>/dev/null
+# Killed and reaped: "No such process" alone.
+orph10196 pn QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=zombie,start,parent
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
+ok "#10196: No such process alone proves gone" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && grep -q "has gone while it waited" $S/o10196-pn.log'
+# Killed and reaped: this run's NEW PARENT alone.
+orph10196 pp QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=nsp,zombie,start
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null
+until_true 30 '! kill -0 $OW 2>/dev/null'; og=$?
+ok "#10196: another parent alone proves gone" '[ "$OQ" = 0 ] && [ "$og" = 0 ] && grep -q "has gone while it waited" $S/o10196-pp.log'
+# CONTROL: all four blinded, the same death: nothing proves it, and the waiter stays.
+orph10196 pc QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_GONE_BLIND=nsp,zombie,start,parent
+kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
+ok "#10196 CONTROL: with all four proofs blinded the same death proves nothing (the seam works, and the arms above rest on one proof each)" '[ "$OQ" = 0 ] && kill -0 $OW 2>/dev/null && ! grep -q "has gone while it waited" $S/o10196-pc.log'
+kill $OW 2>/dev/null
 # CONTROL: the same death with the watch off. The waiter keeps its place (a detached run's starter is meant to go).
 orph10196 off QUEUED_HEAVY_NEEDS_CALLER=0
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; sleep 4
@@ -1308,7 +1335,7 @@ mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /
 ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run is live here."* ]]'
 kill -KILL $OS 2>/dev/null; wait $OS 2>/dev/null; for n in off nogha alive; do kill $(cat $S/o10196-$n.pid 2>/dev/null) 2>/dev/null; done
 
-EXPECTED=240   # sixteen #10196 arms (a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=244   # twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"
