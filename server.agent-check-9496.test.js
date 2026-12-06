@@ -372,6 +372,86 @@ test('#9496 a Codex agent is read from its own session file: answered, or has th
   }
 });
 
+// The Gemini and Grok slice: through the real server and the real report route, with the bodies the two bridges build.
+// A Gemini agent (mara) and a Grok agent (kai): the one whose hooks report a turn started and finished after the
+// message is answered; the one that only started is a missing answer, not a "cannot tell". The control is the same
+// two events with the mark taken off the body (the bridges as they were): no answer is read from them.
+test('#9496 a Gemini or Grok agent is read from the turn marks its bridge sends: answered, or started and not finished', async () => {
+  const gemini = require('./bin/gemini-report-bridge');
+  const grok = require('./bin/grok-report-bridge');
+  const dir = path.join(require('./engine/store').ROOT, 'selfreports');
+  const away = dir + '.away3';
+  const bodyOf = { mara: (ev) => { const r = gemini.reportFor(ev, {}); return gemini.buildBody(r.state, r.text, {}, r.turn); },
+    kai: (ev) => { const r = grok.reportFor(ev, {}); return grok.buildBody(r.state, r.text, {}, r.on, r.owner, r.turn); } };
+  const EV = { mara: { start: { hook_event_name: 'BeforeAgent', prompt: 'x' }, end: { hook_event_name: 'AfterAgent', prompt_response: 'Nothing to add.' } },
+    kai: { start: { hook_event_name: 'UserPromptSubmit', prompt: 'x' }, end: { hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'Nothing to add.' } } };
+  // The agent's own hook, as its bridge sends it: its token, and the body the bridge builds.
+  const hooked = async (who, edge, unmarked) => {
+    await tick();
+    const body = bodyOf[who](EV[who][edge]);
+    assert.equal(body.turn, edge, 'the bridge marks this edge');
+    if (unmarked) delete body.turn;
+    const r = await post('/api/report', who, body);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.recorded, true, JSON.stringify(r.json));
+  };
+  fs.renameSync(dir, away);
+  try {
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? 'Ready.\n' : '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, runner: n === 'mara' ? 'gemini' : n === 'kai' ? 'grok' : '' })).join('\n') + '\n');
+    const check = async () => {
+      answercheck.resetForTests();
+      const r = await post('/api/agents/check', 'writer', {});
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      const id = r.json.id;
+      await until(() => sentTo(id).length === 2);
+      const read = async () => Object.fromEntries((await post('/api/agents/check/status', 'writer', { id })).json.agents.map((a) => [a.session, a]));
+      await until(async () => Object.values(await read()).every((a) => a.words !== 'being sent'));
+      return read;
+    };
+    // The control first: both agents start and finish a turn after the message, and their hooks carry no mark.
+    let read = await check();
+    for (const who of ['mara', 'kai']) { await hooked(who, 'start', true); await hooked(who, 'end', true); }
+    let by = await read();
+    for (const who of ['mara', 'kai']) assert.notEqual(by[who].kind, 'answered', JSON.stringify(by));
+    // With the marks: mara finishes her turn; kai starts his and does not finish.
+    read = await check();
+    await hooked('mara', 'start'); await hooked('mara', 'end');
+    await hooked('kai', 'start');
+    by = await read();
+    assert.deepEqual([by.mara.kind, by.mara.words], ['answered', 'answered'], JSON.stringify(by));
+    assert.equal(by.kai.kind, 'waiting', JSON.stringify(by));
+    assert.equal(by.kai.unsure, undefined, 'a missing answer, not a "cannot tell": ' + JSON.stringify(by));
+    assert.match(by.kai.words, /^started its turn after \d+ s and has not finished it$/);
+    // Then kai finishes too.
+    await hooked('kai', 'end');
+    by = await read();
+    assert.deepEqual([by.kai.kind, by.kai.words], ['answered', 'answered'], JSON.stringify(by));
+    // What is on disk for mara: the idle keeps the agent's own last words and the mark beside them.
+    const rows = fs.readFileSync(path.join(dir, 'mara.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const last = rows[rows.length - 1];
+    assert.deepEqual([last.state, last.because, last.by, last.turn], ['idle', 'Nothing to add.', 'auto', 'end']);
+    // An agent's own report (not automatic) carrying the word is kept without it.
+    const own = await post('/api/report', 'mara', { state: 'idle', text: 'done for now', turn: 'end' });
+    assert.equal(own.json.recorded, true, JSON.stringify(own.json));
+    const mine = fs.readFileSync(path.join(dir, 'mara.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
+    assert.deepEqual([mine.because, mine.by, 'turn' in mine], ['done for now', 'agent', false]);
+  } finally {
+    chat.setRunner((args) => {
+      if (args[0] !== 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+      const session = String(args[args.indexOf('-t') + 1] || '').split(':')[0].replace(/^=/, '');
+      return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t' + session + '\t0\n', err: '' };
+    });
+    status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(away, dir);
+  }
+});
+
 // Last: it leaves a kept message for kai, which every later send to kai would wait behind.
 test('#9496 a ping is never kept to be typed later', async () => {
   const messages = require('./engine/messages');

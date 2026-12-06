@@ -22519,6 +22519,7 @@ const server = http.createServer(async (req, res) => {
           held: body.held === true,   // #7915
           clear: body.clear === true,   // kosmos#9011: `kosmos report clear`, kept on the line as `cleared`
           missed: body.missed,   // kosmos#9539: a lost report's time; selfreport keeps it only on a sane automatic working
+          turn: body.turn,   // kosmos#9496: a turn's start or end, from a hook; selfreport keeps it only on an automatic working or idle
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
