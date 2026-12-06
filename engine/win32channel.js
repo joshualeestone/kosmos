@@ -427,10 +427,21 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
     // Review 7: only a value names the program; a key holding undefined is the finder's choice, as no key is.
     const named = Boolean(opts && opts.ownerExe !== undefined);
+    // Review 8: null is the one "use PowerShell" seam; any other named value must be a program path, else refused.
+    if (named && opts.ownerExe !== null && !(typeof opts.ownerExe === 'string' && opts.ownerExe)) {
+      reject(new Error('Kosmos could not find its owner check program'));
+      return;
+    }
     const native = named ? opts.ownerExe : ownerExePath();
+    const startedAt = Date.now();
     /* Review 4: an exe the finder saw and that is gone when started (an update swapping bin\ in between) falls
-       back to PowerShell for that one delivery, as a folder without it would. One named by a caller does not. */
-    const vanished = () => { serverOwnerOf(at, timeoutMs, onChild, { ownerExe: null }).then(resolve, reject); };
+       back to PowerShell for that one delivery, as a folder without it would. One named by a caller does not.
+       Review 8: the fallback gets only what is left of this check's time. */
+    const vanished = () => {
+      const left = timeoutMs - (Date.now() - startedAt);
+      if (left < 500) { reject(new Error('Windows did not say in time')); return; }
+      serverOwnerOf(at, left, onChild, { ownerExe: null }).then(resolve, reject);
+    };
     const [file, args] = native ? [native, []] : [ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT]];
     /* Review 1 and 3: Windows refusing to START the native check (an application control policy that blocks
        programs under this profile, or a file that is not a program) is its own sentence. Node reports some of
