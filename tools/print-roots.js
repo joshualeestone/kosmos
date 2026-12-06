@@ -10,8 +10,9 @@
  *                                             /usr/bin/security find-generic-password, with the agents' HOME, and says
  *                                             whether it finds the item; the item is counted, never shown. When
  *                                             it finds nothing it makes the same read with the account's own
- *                                             HOME, as the control. If macOS asks to allow the read, answer Deny:
- *                                             the row then reads CANNOT TELL)
+ *                                             HOME, as the control. If macOS asks to allow the read, answer Deny
+ *                                             (never Always Allow: that changes the real item for good); the
+ *                                             read is given up after 5 seconds and the row reads CANNOT TELL)
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
  *
@@ -698,8 +699,11 @@ function report(env = process.env, platform = process.platform, opts = {}) {
      and with --read-keychain (opts.readKeychain) the read is MADE, the way Claude Code makes it, under the HOME the
      agents get (readKeychainItem: bytes are counted and wiped, never kept or printed), and the row says what it found:
        found      -> flagged (a Mac whose keychain search does not follow HOME)
-       not found  -> a note: the agents have no Claude sign-in here. Not shared, so not counted.
-       no answer  -> cannot tell (the tool could not run, or did not answer). */
+       not found  -> a note (no Keychain sign-in here; not shared, so not counted) ONLY when the control below finds
+                     the item; otherwise cannot tell
+       no answer  -> cannot tell (the tool could not run, or did not answer).
+     A HOME that is not an absolute path is never read with: security would resolve it against this tool's folder and
+     an agent against its own (review 3). */
   if (sandboxed && platform === 'darwin') {
     let item = 'Claude Code-credentials';
     try { item = require(path.join(ENGINE, 'loginexpiry')).serviceNameFor(null); } catch { /* the engine's name, as above */ }
@@ -709,7 +713,8 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const ownHome = samePath(agentsHome, accountProfile(), platform);
     // review 2: a reader that throws is no reading, never the end of the report
     const ask = (h) => { try { return (opts.keychainRead || readKeychainItem)(h, item, env); } catch (e) { return { error: 'the read threw (' + ((e && e.code) || 'error') + ')' }; } };
-    const got = opts.readKeychain ? ask(agentsHome) : null;
+    const relHome = !path.isAbsolute(String(agentsHome)) && !(platform !== process.platform && /^([A-Za-z]:[\\/]|\/)/.test(String(agentsHome)));
+    const got = opts.readKeychain && !relHome ? ask(agentsHome) : null;
     /* review 2: "nothing found" needs a CONTROL. From a session that cannot reach the login keychain at all (ssh, a
        locked keychain) security says "not found" for every HOME, and a sandbox would read "none" while its agents, in
        the person's own session, do use the item. So nothing found is believed only when the same read, with the
@@ -719,7 +724,9 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     const control = nothing && !ownHome ? ask(accountProfile()) : null;
     const controlFound = !!control && !control.standIn && Number.isFinite(control.bytes) && control.bytes > 0;
     const how = 'read as Claude Code reads it (security find-generic-password) with the agents\' HOME, ' + agentsHome;
-    if (got && got.standIn) {
+    if (relHome) {
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. The agents\' HOME here (' + agentsHome + ') is not a full path, so it means one folder to this tool and another to an agent started elsewhere: no read made with it says what an agent finds' });
+    } else if (got && got.standIn) {
       // Never a reading: a program named by the environment answered, not /usr/bin/security.
       const said = Number.isFinite(got.bytes) ? (got.bytes > 0 ? 'the item is there (' + got.bytes + ' bytes, not shown)' : 'nothing found') : ((got.error) || 'no reading');
       unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. KOSMOS_PRINT_ROOTS_SECURITY_BIN is set, so ' + got.standIn + ' was asked in place of /usr/bin/security, with the agents\' HOME, ' + agentsHome + ', and answered: ' + said + '. That is not the Keychain\'s answer: unset it and run again' });
@@ -732,7 +739,9 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     } else if (nothing && controlFound) {
       notes.push('Claude sign-in: no Keychain sign-in for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, while the same read with the account\'s own HOME finds the item from this session (the control). So a default-account agent here does not get the real account\'s Keychain sign-in, and has none of its own there. This says nothing of a sign-in in the environment or in a file under that HOME, and an agent on its own account has its own.');
     } else if (nothing) {
-      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', finds nothing, but ' + (ownHome ? 'that HOME is the account\'s own, so there is no second read to compare it with' : 'the same read with the account\'s own HOME finds nothing either (' + ((control && control.error) || 'nothing found') + ')') + ': either this account has no Keychain sign-in, or this session cannot reach the login keychain (over ssh, or while it is locked), and an agent started in the person\'s own session may still find it' });
+      unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', finds nothing, but ' + (ownHome ? 'that HOME is the account\'s own, so there is no second read to compare it with'
+        : control && control.bytes === 0 && !control.standIn ? 'the same read with the account\'s own HOME finds nothing either'
+          : 'the same read with the account\'s own HOME, the control, gave no answer (' + ((control && control.error) || 'no reading') + '), so there is nothing to compare it with') + ': either this account has no Keychain sign-in, or this session cannot reach the login keychain (over ssh, or while it is locked), and an agent started in the person\'s own session may still find it' });
     } else {
       unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', gave no answer (' + ((got && got.error) || 'no reading') + ')' });
     }

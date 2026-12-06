@@ -49,15 +49,15 @@ function sandboxEnv(dir) {
 }
 /* The same sandbox with no socket folder of its own: its tmux server is decided by AGENT_WORKFORCE_TMUX_BIN alone. */
 /* What every full sandbox shares by design, and says so: on Windows the account's Claude folder (tasks run under the
-   account), on a Mac the Keychain sign-in (named by CLAUDE_CONFIG_DIR alone, which a default-account agent lacks). */
+   account). (On a Mac the Keychain sign-in was listed here until kosmos#10210: see UNDECIDED below.) */
 const MAC = process.platform === 'darwin';
 /* A PATH of the places the engine looks for the real tmux, and whether one is installed here (CI's Linux has one). */
 const REAL_PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/usr/bin', '/bin'].join(':');
 const REAL_TMUX_HERE = roots.REAL_TMUX_PLACES.some((f) => fs.existsSync(f));
-const SHARED = (WIN ? ['claude', 'credman'] : []).concat('account');
+const SHARED = (WIN ? ['claude', 'credman'] : []).concat('account');   // the Linux account row, wherever a Linux report is judged
 /* kosmos#10210: the Mac Keychain sign-in is no longer called shared from its name. Run plainly (no process started) a
    sandbox with a HOME of its own reads CANNOT TELL for it, on every Mac, by design: --read-keychain decides it. */
-const UNDECIDED = MAC ? ['login'] : [];   // the Linux account row, wherever a Linux report is judged
+const UNDECIDED = MAC ? ['login'] : [];
 /* What the tool found, less the rows every sandbox under the person's account shares by design (SHARED): 'shared',
    'undecided' (something could not be told) or 'nothing found'. Never a pass: the tool exits 2 for both of the last two. */
 const found = (r) => { const f = r.flagged.filter((x) => !SHARED.includes(x.key)); return !r.sandboxed || f.length ? 'shared' : r.unknown && r.unknown.filter((x) => !UNDECIDED.includes(x.key)).length ? 'undecided' : 'nothing found'; };'use strict';
@@ -1209,13 +1209,14 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   assert.ok(none.notes.some((n) => NONE.test(n) && n.includes(sb.AGENT_WORKFORCE_HOME) && /\(the control\)/.test(n)), JSON.stringify(none.notes));
   assert.deepEqual(calls, [[sb.AGENT_WORKFORCE_HOME, 'Claude Code-credentials'], [roots.accountProfile(), 'Claude Code-credentials']], 'the read with the HOME the agents get, then the control with the account\'s own');
   // review 2: found nothing and the control finds nothing either (a session that cannot reach the Keychain): undecided, never "none"
-  for (const own of [{ bytes: 0 }, { error: 'security ended with 36' }, null, { bytes: 701, standIn: '/x/fake' }]) {
+  for (const [own, says] of [[{ bytes: 0 }, /finds nothing either/], [{ error: 'security ended with 36' }, /the control, gave no answer \(security ended with 36\)/], [null, /gave no answer \(no reading\)/], [{ bytes: 701, standIn: '/x/fake' }, /gave no answer/]]) {
     const r = rep({ bytes: 0 }, sb, own);
-    assert.ok(r.unknown.some((x) => x.key === 'login' && /finds nothing either/.test(x.source)) && !r.notes.some((n) => NONE.test(n)) && !r.flagged.some((x) => x.key === 'login'), JSON.stringify(own));
+    assert.ok(r.unknown.some((x) => x.key === 'login' && says.test(x.source)) && !r.notes.some((n) => NONE.test(n)) && !r.flagged.some((x) => x.key === 'login'), JSON.stringify([own, r.unknown.filter((x) => x.key === 'login')]));
   }
+  // ... and a control that did not answer is never worded as "finds nothing either" (review 3)
+  assert.ok(!rep({ bytes: 0 }, sb, { error: 'no answer in 5 seconds' }).unknown.some((x) => /finds nothing either/.test(x.source)));
   // review 2: a reader that throws is no reading, and the report still comes
   assert.ok(roots.report(sb, 'darwin', { readKeychain: true, keychainRead: () => { throw new Error('boom'); } }).unknown.some((x) => x.key === 'login' && /the read threw/.test(x.source)));
-  calls.length = 2;
   // CONTROL: found: flagged, with the count and never the item
   const there = rep({ bytes: 701 });
   const row = there.flagged.find((x) => x.key === 'login');
@@ -1245,8 +1246,13 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   assert.ok(rep({ bytes: 9 }, kept).flagged.some((x) => x.key === 'login'));
   { const r = rep({ bytes: 0 }, kept); assert.ok(r.unknown.some((x) => x.key === 'login' && /no second read to compare/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => NONE.test(n)), JSON.stringify([r.flagged, r.notes])); }
   // CONTROL: Linux and the product's own environment have no such row at all
-  assert.ok(!roots.report(sb, 'linux', { uid: 1000, readKeychain: true, keychainRead: () => { throw new Error('read on Linux'); } }).unknown.some((x) => x.key === 'login'));
-  assert.ok(!roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { throw new Error('read for the product'); } }).flagged.some((x) => x.key === 'login'));
+  { let asked = 0; const pr = roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 701 }; } });
+    assert.ok(asked === 0 && !pr.flagged.concat(pr.unknown).some((x) => x.key === 'login'), 'the product\'s own environment has no such row, and no read is made for it'); }
+  { let asked = 0; const lr = roots.report(sb, 'linux', { uid: 1000, readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 701 }; } });
+    assert.ok(asked === 0 && !lr.flagged.concat(lr.unknown).some((x) => x.key === 'login'), 'Linux has no such row, and no read is made for it'); }
+  // review 3: a HOME that is not a full path is never read with (it means another folder to an agent), and is undecided
+  { let asked = 0; const rr = roots.report({ ...sb, AGENT_WORKFORCE_HOME: '../..' }, 'darwin', { readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 0 }; } });
+    assert.ok(asked === 0 && rr.unknown.some((x) => x.key === 'login' && /not a full path/.test(x.source)) && !rr.notes.some((n) => NONE.test(n)), JSON.stringify(rr.unknown.map((x) => x.key))); }
 });
 
 test('kosmos#10210: the read itself: what each answer of the program means, and the item is never kept', () => {
