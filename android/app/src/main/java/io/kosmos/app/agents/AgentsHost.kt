@@ -12,6 +12,7 @@ import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -109,7 +110,7 @@ fun AgentsHost(
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
     // Kept here, outside the branch below, so the list keeps its scroll place while a chat is open over it.
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberLazyListState()
     val chat = Agents.chatShown(state)
     if (Agents.listShown(agentsTab, state) && chat != null) {
         // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its

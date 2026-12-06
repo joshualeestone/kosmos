@@ -489,6 +489,7 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  */
 @Composable
 private fun KeyboardLeftToTheChat() {
+    // Edge to edge from Android 15 for targetSdk 35 and later; the app sets no windowOptOutEdgeToEdgeEnforcement.
     if (android.os.Build.VERSION.SDK_INT < 35) return
     val window = LocalContext.current.findActivity()?.window ?: return
     DisposableEffect(window) {
