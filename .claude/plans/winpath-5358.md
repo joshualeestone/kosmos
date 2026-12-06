@@ -45,3 +45,7 @@ with a control that the runner's real user Path is unchanged, and new-terminal c
   Revisit if a person asks to keep Kosmos without the command on their Path.
 - (iteration 5) During a move the record names the old entry and the new one until the Path is written, so a move
   stopped by a crash or a sign-out is finished by the next launch, and an uninstall in between takes both off.
+- (iteration 7) Accepted limit: if something deletes the Apps entry (a registry cleaner, a hand edit), the record of
+  Kosmos's Path entry goes with it, the next launch reads the entry as the person's, and an uninstall then leaves it.
+  Kosmos cannot tell the two apart without a record. A Path entry that could not be added is reported only under
+  --console, as the shortcut and the Apps entry already are; the PR body says so.
