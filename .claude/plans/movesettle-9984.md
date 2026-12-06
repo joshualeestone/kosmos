@@ -42,6 +42,11 @@ a message sent to it would answer that question.
   move today, so there is no hello to hold back.
 
 ## Known, and left
+- The handoff pickup now starts after the watch answers. It measures its own wait from when it is called (server.js
+  moveHandoffDeps.pickup: `until = Date.now() + waitMs`), and tells a new session by its start against the ASK's
+  time, so the later start costs it nothing.
+- The automatic mover's notice is typed once, from the record as the move ended. A question answered afterwards
+  leaves the notice in the thread; the safe direction.
 - The several-agents move's pane reads (before the restart, and each look of the watch) go through execFile, off the
   board's thread, as the move's other pane reads do (review 2). The one-agent route keeps the switches' synchronous
   reads: one agent per request.
