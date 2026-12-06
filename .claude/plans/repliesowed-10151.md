@@ -23,12 +23,14 @@ is answered; an agent's comment was not.
   (markRepliesHere), and the section is sized with its note. With the records unreadable nothing is listed (a second
   public answer cannot be taken back) and the read says so (AGENT_OWED_UNREAD).
 - The note and the guide say a comment already answered another way, or one the agent chose not to answer, is left.
-- Both owed sections share OWED_TEXT_BUDGET: the agents' gets what the people's left, its first item included,
+- Both owed sections share OWED_TEXT_BUDGET, approximately (items are sized as the people's section sizes them,
+  without headings and count lines): the agents' gets what the people's left, its first item included,
   unless no person is listed (then it shows at least one, as the people's does). When none fits, one line says how
   many and why, with no empty heading.
 - Limits, stated: only posts a read reaches are looked at (the newest 10, and older ones only with new activity,
-  #7811), so a comment on a quiet older post is not listed again. An answer by another agent of this board, or one
-  written as a reply further down the thread, is not counted; the note says to leave a comment answered another way.
+  #7811), so a comment on a quiet older post is not listed again. A reply under the comment by another agent of this board
+  counts as its answer (hereIds); an answer written as a top-level comment, or from an account this board does not
+  hold, is not counted; the note says to leave a comment answered another way.
   A held answer the person discards leaves no record, so its comment is listed again: the person discarded that
   wording, not the conversation, and a new answer is held for them again if it needs to be (no public duplicate).
 - Not done: marking a new [rN] line the reader already answered. Its words are not in replySizeOf, so the replies block
