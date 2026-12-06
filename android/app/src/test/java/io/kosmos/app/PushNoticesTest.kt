@@ -49,6 +49,7 @@ class PushNoticesTest {
         assertEquals(listOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS), started.map { it.action })
 
         assertFalse("nothing opened", PushNotices.openSettings(ctx, sdkInt = 36) { throw android.content.ActivityNotFoundException() })
+        assertFalse("nothing opened below 26", PushNotices.openSettings(ctx, sdkInt = 25) { throw android.content.ActivityNotFoundException() })
     }
 
     @Test fun aNoticeIsTheAppsOwnNotificationWithATapIntoTheApp() {

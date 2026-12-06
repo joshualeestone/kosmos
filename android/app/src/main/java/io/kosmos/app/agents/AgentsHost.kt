@@ -143,7 +143,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
     // The settings path does not mark the ask asked, so a quick second tap would open a second settings page;
     // PushLogic.repeatTap drops a tap that follows the last one too closely.
-    var lastTapAt by remember { mutableLongStateOf(0L) }
+    var lastTapAt by rememberSaveable { mutableLongStateOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = notificationsGranted(context)
         val after = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
@@ -170,13 +170,13 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             if (asked) return@allow
             // Read again: a switch turned on in a settings window beside the app (split screen) brings no ON_START.
             granted = notificationsGranted(context)
-            if (granted) return@allow
             val now = SystemClock.elapsedRealtime()
             if (PushLogic.repeatTap(now, lastTapAt)) return@allow
             lastTapAt = now
             PushLogic.tapAllow(
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
+                noticesOn = granted,
                 openSettings = { openSettings(context) },
                 markAsked = {
                     store.markAsked()

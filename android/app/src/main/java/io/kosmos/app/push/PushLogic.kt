@@ -108,7 +108,7 @@ object PushLogic {
      * Whether notices may show: the app's own notification switch is on ([appSwitchOn], Android's
      * areNotificationsEnabled) and, from API 33, the permission is allowed. Below 33 the permission is there from
      * install, but the person can still turn the app's notifications off in settings, and only the switch says so
-     * (Raiden's review of #10129).
+     * (kosmos#10105).
      */
     fun granted(sdkInt: Int, permissionGranted: Boolean, appSwitchOn: Boolean): Boolean =
         appSwitchOn && (!asksAtRunTime(sdkInt) || permissionGranted)
@@ -125,17 +125,20 @@ object PushLogic {
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
 
     /**
-     * What a tap on Turn on notifications does (kosmos#10105). With no box ([allow] OPEN_SETTINGS) the settings open and
-     * the ask is not marked asked: it stays until notices are on or the person says Not now. With a box the ask is
-     * marked asked first, so it is offered once (Android's box cannot be shown again after two refusals), then shown.
+     * What a tap on Turn on notifications does (kosmos#10105). Nothing when notices are already on ([noticesOn]). With
+     * no box ([allow] OPEN_SETTINGS) the settings open and the ask is not marked asked: it stays until notices are on or
+     * the person says Not now. With a box the ask is marked asked first, so it is offered once (Android's box cannot be
+     * shown again after two refusals), then shown.
      */
     fun tapAllow(
         sdkInt: Int,
         permissionGranted: Boolean,
+        noticesOn: Boolean,
         openSettings: () -> Unit,
         markAsked: () -> Unit,
         showBox: () -> Unit,
     ) {
+        if (noticesOn) return
         if (allow(sdkInt, permissionGranted) == Allow.OPEN_SETTINGS) {
             openSettings()
             return

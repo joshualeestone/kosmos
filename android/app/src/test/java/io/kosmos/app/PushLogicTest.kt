@@ -153,10 +153,10 @@ class PushLogicTest {
 
     /** A tap's steps, in order: with no box only the settings open (the card stays); with a box, marked asked first. */
     @Test fun aTapOnTurnOnNotificationsMarksAskedOnlyBeforeAndroidsBox() {
-        fun tap(sdk: Int, permission: Boolean): List<String> {
+        fun tap(sdk: Int, permission: Boolean, noticesOn: Boolean = false): List<String> {
             val steps = mutableListOf<String>()
             PushLogic.tapAllow(
-                sdk, permission,
+                sdk, permission, noticesOn,
                 openSettings = { steps += "settings" },
                 markAsked = { steps += "asked" },
                 showBox = { steps += "box" },
@@ -168,6 +168,8 @@ class PushLogicTest {
         assertEquals("allowed, switch off", listOf("settings"), tap(33, permission = true))
         assertEquals("the box: asked first, then shown", listOf("asked", "box"), tap(33, permission = false))
         assertEquals(listOf("asked", "box"), tap(36, permission = false))
+        assertEquals("notices already on: nothing", emptyList<String>(), tap(32, permission = false, noticesOn = true))
+        assertEquals(emptyList<String>(), tap(36, permission = true, noticesOn = true))
     }
 
     /** The app's notification page exists from API 26; minSdk 24 and 25 get the app's details page. */

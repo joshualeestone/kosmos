@@ -17,8 +17,9 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   ACTION_APP_NOTIFICATION_SETTINGS and EXTRA_APP_PACKAGE are API 26).
 - `PushLogic.afterAsk(..., noticesOn)` (required, so no caller can forget it): allowed in the box while the app's
   switch is still off also opens the settings.
-- `PushLogic.tapAllow(...)`: the order of a tap's steps (with no box only the settings open, nothing is marked; with a
-  box, marked asked, then the box), unit-tested with recording lambdas, so the host only supplies the Android calls.
+- `PushLogic.tapAllow(...)`: nothing when notices are already on (noticesOn); otherwise the order of a tap's steps
+  (with no box only the settings open, nothing is marked; with a box, marked asked, then the box), unit-tested with
+  recording lambdas, so the host only supplies the Android calls.
 - `PushNotices.openSettings(context, sdkInt, start)`: the page choice and the fallback, Robolectric-tested through an
   injected start (PushNoticesTest), at the cached API 36 runtime with sdkInt passed in.
 - `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat (again at each tap, since a
