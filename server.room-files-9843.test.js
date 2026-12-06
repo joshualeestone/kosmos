@@ -332,10 +332,13 @@ test('review 3: the look at the file is taken before the hook is answered, and t
   const SRC = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const at = SRC.indexOf("const seenBefore = require('./engine/filewriters').lookBefore(body.path);");
   // kosmos#9950 moved the copy into `kept`, answered a few lines down (as JSON, or as the hook's text); the look still comes first.
-  const answer = SRC.indexOf('const kept = undo.keep(body.path,', at);
+  // kosmos#7535 (on main since): `kept` is now a choice (no copy for a record sent after the write), so the pin is the copy's own call.
+  const answer = SRC.indexOf('undo.keep(body.path,', at);
   const later = SRC.indexOf('setImmediate(() => {', answer);
   const used = SRC.indexOf('seenBefore ? { statOf: () => seenBefore } : {}', later);
   assert.ok(at > 0 && answer > at && later > answer && used > later && used - later < 600, 'the look is not taken before the answer, or the record does not use it: ' + [at, answer, later, used].join(' '));
+  // Merged with kosmos#7535: one record call carries both that card's `after` and this card's look.
+  assert.ok(SRC.includes("noteWrite(body.path, writerOnce, { ...(body.after === true ? { after: true } : {}), ...(seenBefore ? { statOf: () => seenBefore } : {}) });"), 'the record call lost `after` or the look');
   // What the look gives: a file that is not there yet, and one that is.
   const gone = path.join(folder, 'not-there-yet.md');
   assert.deepEqual(filewriters.lookBefore(gone), { exists: false, birth: null });
