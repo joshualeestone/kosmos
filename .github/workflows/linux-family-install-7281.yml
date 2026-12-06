@@ -104,18 +104,19 @@ jobs:
 
       - name: A new shell finds the kosmos command (kosmos#5358)
         # A person's next terminal, from a bare environment so this step's own PATH cannot answer for it.
-        # 1. The installer's own PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc, ~/.profile, ~/.bash_profile
-        #    or ~/.bash_login: a hard check,
-        #    because stock Ubuntu's ~/.profile already adds ~/.local/bin when it exists, so a login shell finds kosmos
-        #    whether or not the installer wrote anything.
-        # 2. A login shell (reads ~/.profile) and an interactive one (reads ~/.bashrc) must each find kosmos and run it.
-        #    Both are hard checks, with one measured exception (kosmos#10234). A login bash reads only the first of
-        #    ~/.bash_profile, ~/.bash_login and ~/.profile, and the ubuntu-24.04 runner image has its own ~/.bash_profile
-        #    (an nvm loader, seen 12-06 in image 20261129.29, run 47682824539) that reads neither ~/.profile nor ~/.bashrc,
-        #    so a login shell there cannot reach the installer's line, whatever the build. When the first such file holds
-        #    no installer line and does not mention .profile or .bashrc, the login shell's answer is printed and NOT
-        #    checked, with a warning in the run's summary: the installer does not yet wire that shape (kosmos#10237). Once
-        #    a build writes its line into that file, the check is hard again with no change here.
+        # 1. The installer's own PATH line (install/setup.sh PATH_MARKER) must be in a file bash reads: ~/.bashrc,
+        #    ~/.profile, or the login file bash reads first (~/.bash_profile, else ~/.bash_login) when there is one. A hard
+        #    check, because stock Ubuntu's ~/.profile already adds ~/.local/bin when it exists, so a login shell finds
+        #    kosmos whether or not the installer wrote anything.
+        # 2. A login shell (reads the first of ~/.bash_profile, ~/.bash_login, ~/.profile) and an interactive one (reads
+        #    ~/.bashrc) must each find kosmos and run it. Both are hard checks.
+        #    kosmos#10234: the ubuntu-24.04 runner image has its own ~/.bash_profile (an nvm loader, seen 12-06 in image
+        #    20261129.29, run 47682824539) that sources neither ~/.profile nor ~/.bashrc, so a login shell there would
+        #    reach no line of the installer's, whatever the build. When the login file holds no installer line and has no
+        #    line sourcing .profile or .bashrc, it is set aside for the login shell's probe only and put back after, so
+        #    that probe sees stock Ubuntu's shape (~/.profile), and the log and the run's summary say so. A person with
+        #    such a file of their own is not wired by the installer yet (kosmos#10237); once a build writes its line into
+        #    that file, nothing is set aside and the login shell is checked as it stands.
         #    The shell that reads the file holding the marker tests the installer's line (today ~/.bashrc, so bash -ic).
         #    A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would not find kosmos.
         #    Both shells' answers (and kosmos's own words, "command not found" included) print before the per-shell checks.
@@ -128,9 +129,21 @@ jobs:
         run: |
           test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
-          held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bash_login" 2>/dev/null || true)"
-          echo "the installer's PATH line is in: ${held:-<none of ~/.bashrc, ~/.profile, ~/.bash_profile, ~/.bash_login>}"
-          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to ~/.bashrc, ~/.profile, ~/.bash_profile or ~/.bash_login" >&2; exit 1; }
+          # The login file bash reads first, if any (kosmos#10234).
+          login_first=""
+          for f in .bash_profile .bash_login; do [ -f "$HOME/$f" ] && { login_first="$HOME/$f"; break; }; done
+          held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" ${login_first:+"$login_first"} 2>/dev/null || true)"
+          echo "the installer's PATH line is in: ${held:-<none of ~/.bashrc, ~/.profile${login_first:+, $login_first}>}"
+          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to a file bash reads" >&2; exit 1; }
+          # kosmos#10234: a login file of the runner image's own that hides ~/.profile is set aside for the login probe only.
+          aside=""
+          if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first" \
+            && ! grep -qE '^[[:space:]]*(\.|source)[[:space:]].*\.(profile|bashrc)' "$login_first"; then
+            aside="$login_first.aside-10234"
+            mv "$login_first" "$aside"
+            note="bash -lc ran in stock Ubuntu's shape: $login_first (no installer PATH line, sources neither ~/.profile nor ~/.bashrc) was set aside for that probe only, so the login shell read ~/.profile. Such a file of a person's own is kosmos#10237."
+            echo "$note"; echo "::notice::$note"; echo "- $note" >> "$GITHUB_STEP_SUMMARY"
+          fi
           # Every answer from both shells first, then the checks, so a red step shows both shells.
           for how in -lc -ic; do
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
@@ -140,17 +153,10 @@ jobs:
             echo "bash $how: ${got:-<not found>}"
             echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
             printf -v "GOT${how#-}" '%s' "$got"; printf -v "SAID${how#-}" '%s' "$said"
+            # The login file goes back as soon as the login shell has answered, before the interactive one runs.
+            if [ "$how" = -lc ] && [ -n "$aside" ]; then mv "$aside" "$login_first"; aside=""; fi
           done
-          # kosmos#10234: whether a login shell can reach the installer's line on this runner at all (see the comment above).
-          login_first=""
-          for f in .bash_profile .bash_login; do [ -f "$HOME/$f" ] && { login_first="$HOME/$f"; break; }; done
-          checked="-lc -ic"
-          if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first" && ! grep -qE '\.(profile|bashrc)([^A-Za-z_]|$)' "$login_first"; then
-            note="bash -lc NOT CHECKED: a login shell here reads $login_first, which holds no installer PATH line and does not read ~/.profile or ~/.bashrc (kosmos#10237); its answer is printed above. bash -ic is still checked."
-            echo "$note"; echo "::warning::$note"; echo "- $note" >> "$GITHUB_STEP_SUMMARY"
-            checked="-ic"
-          fi
-          for how in $checked; do
+          for how in -lc -ic; do
             v="GOT${how#-}"; got="${!v}"; v="SAID${how#-}"; said="${!v}"
             test -n "$got" || { echo "FAIL: a new shell (bash $how) does not find kosmos" >&2; exit 1; }
             test "$(printf '%s\n' "$said" | tail -n 1)" = 'kosmos-rc=0' || { echo "FAIL: kosmos --version did not exit 0 in bash $how" >&2; exit 1; }
