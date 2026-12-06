@@ -80,7 +80,9 @@ test('#10190: removeSandboxTask ends and deletes the exact path; a task already 
 
 test('#10190: removeSandboxTask never reaches a task outside KosmosSandbox\\, and a sandbox removes none', () => {
   const calls = stub();
-  for (const at of ['Kosmos\\agent-ava', 'Kosmos\\board', 'KosmosSandboxOther\\x', 'KosmosSandbox\\a" /TN Kosmos\\agent-ava', '']) {
+  for (const at of ['Kosmos\\agent-ava', 'Kosmos\\board', 'KosmosSandboxOther\\x', 'KosmosSandbox\\a" /TN Kosmos\\agent-ava', '',
+    'KosmosSandbox\\', 'KosmosSandbox\\agent-', 'KosmosSandbox\\other', 'KosmosSandbox\\agent-x\\y',
+    'KosmosSandbox\\agent-..\\..\\Kosmos\\agent-ava', 'KosmosSandbox\\agent-x/../y', 'KosmosSandbox\\agent-..']) {
     assert.equal(job.removeSandboxTask(at).ok, false, at);
   }
   assert.deepEqual(calls, [], 'a refused path still reached Task Scheduler');

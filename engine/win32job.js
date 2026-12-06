@@ -1195,8 +1195,10 @@ function kosmosFolderTasks(ask) {
 function removeSandboxTask(taskPath) {
   const at = String(taskPath || '');
   if (guardBoot() !== null) return { ok: false, refused: 'sandbox', because: 'a sandbox does not remove another board\'s test agents' };
-  if (!at.toLowerCase().startsWith(folderOf(SANDBOX_TASK_PREFIX).toLowerCase()) || at.includes('"')) {
-    return { ok: false, because: 'it is not a task in the KosmosSandbox folder' };
+  /* Only the one shape #10188 writes, KosmosSandbox\agent-<key>: no subfolder, no '..', no bare folder (review 2). */
+  const leaf = at.toLowerCase().startsWith(SANDBOX_TASK_PREFIX.toLowerCase()) ? at.slice(SANDBOX_TASK_PREFIX.length) : '';
+  if (!leaf || /[\\/"]|\.\./.test(leaf)) {
+    return { ok: false, because: 'it is not a test agent\'s task in the KosmosSandbox folder' };
   }
   run(['/End', '/TN', at]);   // a task not running answers an error here; the delete below decides
   const r = run(['/Delete', '/F', '/TN', at]);
