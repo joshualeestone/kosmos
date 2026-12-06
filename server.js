@@ -10212,6 +10212,16 @@ const server = http.createServer(async (req, res) => {
       /* #4025: null when the person switched the icon count off in Settings; the apps clear the badge on null. */
       let badgeSettings;
       try { badgeSettings = store.readSettings(); } catch { badgeSettings = {}; }
+      /* kosmos#10146: repeating tasks in Needs Your Decision for a missed run (the Tasks route's rule), on the icon too,
+         less those whose holder the needs-you count already carries (review 1): the same `asking` as heldForYou below. */
+      try {
+        const asking = new Map(rows.filter((r) => r && r.sessionName && needsPerson(r)).map((r) => [r.sessionName, r.state === STATE.NEEDS_YOU ? r.stateProject : '*']));
+        const at = Date.now();
+        let downsAt = [];
+        try { downsAt = require('./engine/boardup').downs(at); } catch { downsAt = []; }
+        // Review 7: only when the icon shows a count; off, counts.waiting is null and nothing reads it.
+        counts.missedForYou = waitingBadgeOn(badgeSettings) ? require('./engine/missedtell').missedForPersonCount(projectList, at, downsAt, asking) : 0;
+      } catch { counts.missedForYou = 0; }
       // kosmos#7788 review 5: tasks an agent held for the person are in Needs Your Decision with no agent asking.
       // Review 6: less those whose holder the needs-you count already carries (the same needsPerson rule).
       try {
@@ -26417,6 +26427,10 @@ const server = http.createServer(async (req, res) => {
       if (!x || !x.id) continue;
       membersOf.set(x.id, [...new Set([...(membersOf.get(x.id) || []), ...(x.agents || [])])]);
     }
+    // kosmos#10146: one time and one read of when Kosmos was not running, for every row's missed-run wait below.
+    const readAt = Date.now();
+    let downsNow = [];
+    try { downsNow = require('./engine/boardup').downs(readAt); } catch { downsNow = []; }
     const landedBudget = { left: 10 };   // kosmos#7508: new checks this read may start (each at most four 3 s git calls, run in parallel and off the event loop)
     const rows = scoped.filter((t) => !t.projectArchived || t.projectId === withArchived).map((t) => {
       let claim = claims.get(t.projectId + '\u0000' + t.number) || null;
@@ -26429,7 +26443,9 @@ const server = http.createServer(async (req, res) => {
       /* #3949: Needs Your Decision, from the same roster read (the engine's rule, tasks.waitingOnPerson). */
       /* #5034: with the project's members, so a holder taken off the project does not keep its card red. */
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
-      const runMissed = missedtell.personReviewMissed(t);   // read once: both lines below must agree
+      // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
+      const missedDown = missedtell.unreviewedMissedDown(t, readAt, downsNow);   // never a person-reviewed task (its own rule)
+      const runMissed = missedDown || missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
       /* kosmos#9945: the transcript of every open row that carries a built mark is read once here, for its last activity
@@ -26452,6 +26468,9 @@ const server = http.createServer(async (req, res) => {
            same cards. Empty when it is not waiting; a missed run the person reviews names no agent itself (its repeat line says it). */
         waitingOn: !waitingOnPerson ? [] : tasks.waitingOnOf(t, roster, membersOf.get(t.projectId)),
         state,
+        /* kosmos#10146 review 5: on the person because a run was due while Kosmos was not running (no reviewer named), so
+           the page says why; the same missed words with no flag are the owner's to answer. */
+        ...(missedDown && state === 'decision' ? { repeatMissedDown: true } : {}),
         lastActivityAt: tasks.lastActivityOf(t.projectId, t, builtEvents),
         /* kosmos#9945: when new input last arrived since the built mark; the field is left out when there is none. */
         ...(builtInputAt ? { builtInputAt } : {}),

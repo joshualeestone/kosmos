@@ -401,3 +401,61 @@ test('#5752 slice 3 review 2: every refused task write logs its own row (a fresh
     assert.deepEqual([r[0].doing, r[0].addable], [doing, true], who);
   }
 });
+
+test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not running waits on the person (Tasks and the app icon), until it runs', async () => {
+  const boardup = require('./engine/boardup');
+  const n = newTask('Morning summary');
+  const mona = sendertoken.mint('mona');
+  /* Its daily time is three hours ago, local, so the latest missed run is always inside the down time below (which ends
+     two hours ago), whatever the hour the suite runs at. A fixed 9am failed between about 9:15 and 11am. */
+  const three = new Date(Date.now() - 3 * 3600000);
+  const at = String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0');
+  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at }, { 'x-kosmos-agent-token': mona.token });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const ago = new Date(Date.now() - 2 * 86400000).toISOString();
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago } : t)) }));
+  const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
+  const iconCount = async () => (await (await fetch(base + '/api/status', { headers: screen })).json()).counts.missedForYou;
+  // CONTROL: missed, but Kosmos was running the whole time (no down time kept): left to the owner's nudge, as before.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
+  boardup.atStart(Date.now());
+  let row = await rowOf();
+  assert.ok(row.repeatMissed >= 1, 'precondition: a run is missed');
+  assert.notEqual(row.state, 'decision', 'a miss while Kosmos ran was put on the person');
+  assert.equal('repeatMissedDown' in row, false);
+  assert.equal(await iconCount(), 0);
+  // Kosmos was not running for three days, back two hours ago (the computer asleep): the same miss now waits on the person.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
+    downs: [{ from: new Date(Date.now() - 3 * 86400000).toISOString(), to: new Date(Date.now() - 2 * 3600000).toISOString() }] }));
+  boardup.atStart(Date.now());
+  row = await rowOf();
+  assert.equal(row.waitingOnPerson, true);
+  assert.equal(row.state, 'decision', 'a run missed while asleep is not in Needs Your Decision');
+  assert.match(row.repeatMissedLine, /Kosmos was not running/);
+  assert.equal(row.repeatMissedDown, true, 'the page is not told why it is on the person');
+  assert.equal(await iconCount(), 1, 'the app icon does not count it (one item however many runs were missed)');
+  // Nobody on it: the page reads it scheduled, never decision, so the row carries no reason and the icon no count.
+  const { parts, who } = stored(n);
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parts: [], who: undefined } : t)) }));
+  row = await rowOf();
+  assert.notEqual(row.state, 'decision');
+  assert.equal('repeatMissedDown' in row, false, 'the reason is sent on a row that is not in Needs Your Decision');
+  assert.equal(await iconCount(), 0);
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parts, who } : t)) }));
+  assert.equal((await rowOf()).repeatMissedDown, true, 'CONTROL: someone on it again');
+  // A named agent reviewer is told by missedtell instead: not on the person.
+  r = await post(`/api/project/${projectId}/task/${n}/repeat`, { reviewer: 'fixture' }, screen);
+  assert.equal(r.status, 200);
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago, repeatReviewerSetAt: ago } : t)) }));
+  assert.notEqual((await rowOf()).state, 'decision', 'an agent reviewer’s miss was put on the person');
+  assert.equal(await iconCount(), 0);
+  // No reviewer again, and on hold: nothing.
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatReviewer: undefined, onHold: true } : t)) }));
+  assert.equal(await iconCount(), 0, 'a held task was counted');
+  // Off hold, then a run: it leaves Needs Your Decision.
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, onHold: undefined } : t)) }));
+  assert.equal(await iconCount(), 1, 'CONTROL: off hold it is counted again');
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, lastRunAt: new Date().toISOString() } : t)) }));
+  assert.notEqual((await rowOf()).state, 'decision', 'a task that has run since still waits on the person');
+  assert.equal(await iconCount(), 0);
+});

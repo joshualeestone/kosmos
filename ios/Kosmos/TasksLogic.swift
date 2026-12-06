@@ -43,6 +43,7 @@ extension Board {
         var repeatMissed = 0
         var repeatMissedMore = false
         var repeatMissedWords: String? = nil
+        var repeatMissedDown = false   // kosmos#10146: on the person because the run was due while Kosmos was not running
         var repeatNextWords: String? = nil
         var lastRunAt: String? = nil
         var lastRunBy: String? = nil
@@ -97,6 +98,7 @@ extension Board {
         t.repeatMissed = int(row, "repeatMissed")
         t.repeatMissedMore = (row["repeatMissedMore"] as? Bool) == true
         t.repeatMissedWords = str("repeatMissedWords")
+        t.repeatMissedDown = (row["repeatMissedDown"] as? Bool) == true
         t.repeatNextWords = str("repeatNextWords")
         t.lastRunAt = str("lastRunAt")
         t.lastRunBy = str("lastRunBy")
@@ -586,7 +588,10 @@ enum Tasks {
     static func repeatSentence(_ t: Board.TaskRow, now: Date, name: (String) -> String) -> String {
         let words = t.repeatWords ?? "on a schedule"
         let missed = repeatMissed(t)
-        var s = missed + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
+        // kosmos#10146: as the page: why it is on the person, and the choice (Mona Lisa's wording).
+        let down = !missed.isEmpty && t.repeatMissedDown && t.state == "decision"
+            ? " Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run." : ""
+        var s = missed + down + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
         if t.lastRunAt != nil {
             let a = ago(t.lastRunAt, now: now)
             let who = t.lastRunByPerson ? "you" : t.lastRunBy.map(name) ?? ""

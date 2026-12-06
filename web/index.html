@@ -76307,7 +76307,11 @@ function tskRepeatSentence(t, now) {
   /* kosmos#4787 slice 2: a missed run leads the line, in the board's own words (taskrepeat.missedRuns), so the person
      sees it before the rhythm. The latest missed slot is the one named; more than one is counted. */
   const missed = tskRepeatMissed(t);
-  let s = missed + (missed ? ' ' : '') + 'Repeats ' + words + '.';
+  /* kosmos#10146: a run due while Kosmos was not running, with nobody named to review it, waits on the person; say why
+     and what clears it, since the missed words alone are the same as a miss the owner will answer. */
+  const down = missed && t.repeatMissedDown === true && t.state === 'decision'
+    ? ' Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run.' : '';
+  let s = missed + down + (missed ? ' ' : '') + 'Repeats ' + words + '.';
   if (t.lastRunAt) {
     const ago = agoWords(now - Date.parse(t.lastRunAt));
     const who = t.lastRunByPerson === true ? 'you' : t.lastRunBy ? tskAgentName(t.lastRunBy) : '';   // review 5: a flag, never the name 'operator'

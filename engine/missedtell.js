@@ -88,6 +88,74 @@ function personReviewMissed(t, now = Date.now()) {
   return !(Number.isFinite(named) && missed.lastAt < named);
 }
 
+const LONG_DOWN_MS = 60 * 60 * 1000;   // kosmos#10146 review 2: the shortest down time that puts a missed run on the person
+const WAKE_WINDOW_MS = 60 * 60 * 1000;   // kosmos#10146 review 3: the owner's time to run it after Kosmos came back
+
+/* kosmos#10146 review 4: down times a brief wake split (a dark wake, a timed wake) joined back into one, so a long sleep
+   is measured whole: two are one stop when the board was up between them for no more than a gap plus one beat, the
+   most boardup lets pass without keeping a new down time. */
+function joinedDowns(downs) {
+  const { GAP_MS, BEAT_MS } = require('./boardup');
+  const list = (Array.isArray(downs) ? downs : []).filter((d) => d && Number.isFinite(d.from) && Number.isFinite(d.to) && d.to > d.from)
+    .map((d) => ({ from: d.from, to: d.to })).sort((a, b) => a.from - b.from);
+  const out = [];
+  for (const d of list) {
+    const last = out[out.length - 1];
+    if (last && d.from - last.to <= GAP_MS + BEAT_MS) last.to = Math.max(last.to, d.to);
+    else out.push(d);
+  }
+  return out;
+}
+
+/* kosmos#10146: a repeating task with NO reviewer named (neither an agent nor the person) whose run was missed while
+   Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
+   cover that run while it was due; the owner is told when Kosmos comes back (repeatdue), and if it has still not run an
+   hour after that (review 3: WAKE_WINDOW_MS, so a night asleep does not flash every morning's tasks red), it waits on the person, in Needs Your Decision, until it
+   runs again: one item per task however many runs a long sleep missed. A miss while Kosmos was running is left to the
+   owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
+   never a task that repeats every few minutes: a short sleep (boardup keeps any gap over three minutes) misses one of
+   its runs, which the owner's nudge has run again within minutes, so the person would only see a flash of red. */
+function unreviewedMissedDown(t, now = Date.now(), downs = []) {
+  if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
+  /* Review 2: only a down time of an hour or more. boardup keeps any gap over three minutes, so a short nap would put
+     an hourly task (or two daily runs close together) on the person for a run its owner's nudge restarts within minutes;
+     a night asleep or a computer off for the afternoon still counts, measured whole across a brief wake (joinedDowns). */
+  const long = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to >= WAKE_WINDOW_MS);
+  // Review 1 (cost): no such down time answers at once; a slot inside one is checked before the full missed-run walk.
+  if (long.length === 0) return false;
+  /* Review 7: the LATEST missed run decides, the one the row's words name ("the latest due today at 9am. Kosmos was not
+     running then"). An earlier run missed in a sleep with later ones missed while Kosmos ran is the owner's to answer,
+     as any miss while Kosmos ran is; and the reason never outlives the sleep that caused it. A closed task is left to
+     the callers, which both skip it first. */
+  const missed = taskrepeat.missedRuns(t, now);
+  const last = missed && missed.lastAt;
+  return Number.isFinite(last) && long.some((d) => last >= d.from && last <= d.to);
+}
+
+/* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
+   for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
+   reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here.
+   Review 1: only a task someone is on, as tasks.taskState reads `decision` only then (a task nobody is on is
+   `scheduled` and never runs, so it would stay on the icon with no row to find); and, as heldForPersonCount, not a task
+   whose open holder the needs-you count already carries (`asking`: session name -> the project its question is about,
+   or '*'). */
+function missedForPersonCount(projectList, now = Date.now(), downs = [], asking = new Map()) {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const counted = asking instanceof Map ? asking : new Map();
+  let n = 0;
+  for (const p of Array.isArray(projectList) ? projectList : []) {
+    if (!p || p.archived === true || projects.isPaused(p)) continue;
+    for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
+      if (!t || !t.repeat || tasks.progressOf(t).closed || tasks.whoOf(t).length === 0) continue;
+      if (tasks.partsOf(t).some((x) => x && x.who && !x.closedAt && (counted.get(x.who) === '*' || counted.get(x.who) === p.id))) continue;
+      if (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs)) n += 1;
+    }
+  }
+  return n;
+}
+
 /* kosmos#8586: a reviewer who cannot be reached (off the project, or switched off in it) is recorded once per stall,
    not once per missed slot. The task keeps which reviewer and why, and when; while that holds (no run since, neither
    the rule nor the reviewer changed), a later miss is not recorded again. markTold recording any other outcome clears
@@ -210,4 +278,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, joinedDowns, markTold, sweep, MAX_TRIES };
