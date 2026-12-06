@@ -32,7 +32,7 @@
  * no record of what a session inherited; only the process's own environment holds it.
  */
 
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const MARK = '@@kosmos-6095@@';
 const BATCH = 40;
@@ -50,6 +50,20 @@ function runTmux(args, opts) {
     const status = e && typeof e.status === 'number' ? e.status : null;
     return { ran: status !== null, status, out: (e && e.stdout && e.stdout.toString()) || '' };
   }
+}
+
+/* kosmos#9486 slice 13: the same call off the board's thread, with the same outcome shape. */
+function runTmuxAsync(args, opts) {
+  const o = opts || {};
+  return new Promise((resolve) => {
+    try {
+      execFile(o.bin || tmuxBin(), [...(o.prefixArgs || []), ...args], { encoding: 'utf8', timeout: o.timeoutMs || 5000, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
+        if (!e) { resolve({ ran: true, status: 0, out: String(stdout || '') }); return; }
+        const status = typeof e.code === 'number' ? e.code : null;   // execFile puts the exit status in code; a string code never ran
+        resolve({ ran: status !== null, status, out: String(stdout || '') });
+      });
+    } catch { resolve({ ran: false, status: null, out: '' }); }
+  });
 }
 
 /* Review 2: values are read QUOTED (show-environment -s) and parsed as a stream, never split into lines. tmux prints
@@ -114,12 +128,12 @@ function parseQuoted(text, order) {
 
 /* One batch: the global block first, then one block per session, each opened by its marker exactly once and in
    order. Anything else answers null for the whole batch: no session is ever credited with another's value. */
-function readBatch(run, ask) {
+function* readBatch(ask) {
   const args = ['display-message', '-p', '-t', '=' + ask[0], MARK + 'g', ';', 'show-environment', '-s', '-g'];
   ask.forEach((n, i) => args.push(';', 'display-message', '-p', '-t', '=' + n, MARK + i, ';', 'show-environment', '-s', '-t', '=' + n));
-  let got = run(args);
+  let got = yield args;
   // A session that went away between the listing and this read stops the sequence; try once more before giving up.
-  if (!got || !got.ran || got.status !== 0) got = run(args);
+  if (!got || !got.ran || got.status !== 0) got = yield args;
   if (!got || !got.ran || got.status !== 0 || typeof got.out !== 'string') return null;
   const blocks = parseQuoted(got.out, ['g', ...ask.map((_, i) => String(i))]);
   return blocks ? { global: blocks[0], sessions: blocks.slice(1) } : null;
@@ -130,18 +144,14 @@ function readBatch(run, ask) {
    anything outside this set is answered unknown without asking. */
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/**
- * names: session names to ask about. opts: { run } to replace the tmux call (tests), { bin, prefixArgs } to aim it
- * (a private socket in a test), { batch } for the batch size. Returns a Map name -> string | '' | null.
- */
-function sessionClaudeDirs(names, opts) {
-  const o = opts || {};
-  const run = o.run || ((args) => runTmux(args, o));
+/* kosmos#9486 slice 13: the reading as steps, each tmux call yielded, so one body serves the synchronous reader and the
+   one off the board's thread (status.js's tmuxPanesSteps shape). */
+function* dirsSteps(names, o) {
   const wanted = [...new Set((Array.isArray(names) ? names : []).filter((n) => typeof n === 'string' && n !== ''))];
   const out = new Map(wanted.map((n) => [n, null]));
   if (!wanted.length) return out;
 
-  const listed = run(['list-sessions', '-F', '#{session_name}']);
+  const listed = yield ['list-sessions', '-F', '#{session_name}'];
   if (!listed || !listed.ran || listed.status !== 0 || typeof listed.out !== 'string') return out;
   const live = new Set(listed.out.split('\n').filter(Boolean));
   const ask = wanted.filter((n) => live.has(n) && SAFE_NAME.test(n));
@@ -149,7 +159,7 @@ function sessionClaudeDirs(names, opts) {
   const size = Number.isInteger(o.batch) && o.batch > 0 ? o.batch : BATCH;
   for (let at = 0; at < ask.length; at += size) {
     const part = ask.slice(at, at + size);
-    const read = readBatch(run, part);
+    const read = yield* readBatch(part);
     if (!read) continue;
     const globalSet = 'set' in read.global;
     part.forEach((n, i) => {
@@ -164,6 +174,34 @@ function sessionClaudeDirs(names, opts) {
     });
   }
   return out;
+}
+
+/**
+ * names: session names to ask about. opts: { run } to replace the tmux call (tests), { bin, prefixArgs } to aim it
+ * (a private socket in a test), { batch } for the batch size. Returns a Map name -> string | '' | null.
+ */
+function sessionClaudeDirs(names, opts) {
+  const o = opts || {};
+  const run = o.run || ((args) => runTmux(args, o));
+  const gen = dirsSteps(names, o);
+  let r = gen.next();
+  while (!r.done) r = gen.next(run(r.value));
+  return r.value;
+}
+
+/* kosmos#9486 slice 13: the same answer, every tmux call off the board's thread. opts as above, with { runAsync } (a
+   function answering a promise of the run shape) to replace the call in tests. Never rejects. */
+async function sessionClaudeDirsAsync(names, opts) {
+  const o = opts || {};
+  const run = o.runAsync || ((args) => runTmuxAsync(args, o));
+  const gen = dirsSteps(names, o);
+  let r = gen.next();
+  while (!r.done) {
+    let got;
+    try { got = await run(r.value); } catch { got = { ran: false, status: null, out: '' }; }
+    r = gen.next(got);
+  }
+  return r.value;
 }
 
 /* kosmos#9082: the tmux SERVER's global CLAUDE_CONFIG_DIR, asked exactly as bin/agent-supervisor.sh's EFFECTIVE_CCD block
@@ -182,4 +220,4 @@ function globalClaudeDir(opts) {
   return got.status === 1 ? '' : null;   // 1: the variable is not in the global environment; anything else: unknown
 }
 
-module.exports = { sessionClaudeDirs, globalClaudeDir, parseQuoted, MARK, BATCH };
+module.exports = { sessionClaudeDirs, sessionClaudeDirsAsync, globalClaudeDir, parseQuoted, MARK, BATCH };

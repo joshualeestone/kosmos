@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
-const { sessionClaudeDirs, parseQuoted, MARK } = require('./sessionccd');
+const { sessionClaudeDirs, sessionClaudeDirsAsync, parseQuoted, MARK } = require('./sessionccd');
 
 /* `show-environment -s` the way tmux prints it (measured, tmux 3.6a): a set value double-quoted with " $ \ and
    backtick escaped and newlines left raw; a removed one as `unset NAME;`. env: [[name, value | null], ...]. */
@@ -177,4 +177,51 @@ test('#6095: against real tmux on a private socket', { skip: TMUX ? false : 'no 
   // review 3: a NAME holding a newline forges a removal line (names print unquoted). With a global value set, unknown.
   tm(['set-environment', '-r', '-t', '=inherits', 'Y;\nunset CLAUDE_CONFIG_DIR']);
   assert.equal(sessionClaudeDirs(['inherits'], opts).get('inherits'), null, 'a forged removal is not trusted while the server has a value');
+});
+
+/* kosmos#9486 slice 13: the same reading off the board's thread. One body (dirsSteps) serves both, so every shape the
+   synchronous reader is tested on answers the same through the async driver. */
+test('kosmos#9486 slice 13: the async reader answers exactly what the synchronous one does, shape by shape', async () => {
+  const sessions = { a: [['CLAUDE_CONFIG_DIR', '/x']], b: [], c: [['CLAUDE_CONFIG_DIR', null]] };
+  const cases = [
+    [sessions, {}],
+    [sessions, { global: [['CLAUDE_CONFIG_DIR', '/leak']] }],
+    [sessions, { failList: true }],
+    [sessions, { failSeq: 1 }],
+    [sessions, { failSeq: 2 }],
+    [sessions, { failFor: 'b' }],
+  ];
+  const names = ['a', 'b', 'c', 'gone', 'a', '', 'bad;name'];
+  for (const [s, o] of cases) {
+    const sync = sessionClaudeDirs(names, { run: fakeRun(s, o).run, batch: 2 });
+    const f = fakeRun(s, o);
+    const asyncGot = await sessionClaudeDirsAsync(names, { runAsync: async (args) => f.run(args), batch: 2 });
+    assert.deepEqual([...asyncGot], [...sync], 'async and sync differ for ' + JSON.stringify(o));
+    assert.ok(f.calls.length > 0 || !names.length, 'CONTROL: the async reader asked tmux');
+  }
+  // CONTROL: the cases are not all one answer, so the comparison above can tell them apart.
+  const answers = new Set(cases.map(([s, o]) => JSON.stringify([...sessionClaudeDirs(names, { run: fakeRun(s, o).run, batch: 2 })])));
+  assert.ok(answers.size >= 3, 'the cases do not exercise different answers: ' + answers.size);
+});
+
+test('kosmos#9486 slice 13: a runner that throws or rejects answers unknown, never rejects', async () => {
+  const got = await sessionClaudeDirsAsync(['a'], { runAsync: async () => { throw new Error('tmux gone'); } });
+  assert.deepEqual([...got], [['a', null]]);
+  const got2 = await sessionClaudeDirsAsync(['a'], { runAsync: () => { throw new Error('sync throw'); } });
+  assert.deepEqual([...got2], [['a', null]]);
+});
+
+test('kosmos#9486 slice 13: against real tmux, the async reader matches the synchronous one', { skip: TMUX ? false : 'no tmux on this machine' }, async (t) => {
+  const sock = 'kosmos-9486ccd-' + process.pid;
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  const tm = (args) => execFileSync(TMUX, ['-L', sock, '-f', '/dev/null', ...args], { encoding: 'utf8', env });
+  t.after(() => { try { tm(['kill-server']); } catch { /* already gone */ } });
+  tm(['new-session', '-d', '-s', 'clean', 'sleep 60']);
+  tm(['new-session', '-d', '-s', 'pinned', '-e', 'CLAUDE_CONFIG_DIR=/tmp/kosmos 9486 "x"$y', 'sleep 60']);
+  const opts = { bin: TMUX, prefixArgs: ['-L', sock] };
+  const names = ['clean', 'pinned', 'absent'];
+  const got = await sessionClaudeDirsAsync(names, opts);
+  assert.equal(got.get('pinned'), '/tmp/kosmos 9486 "x"$y', 'the async reader did not read the pin from real tmux');
+  assert.deepEqual([...got], [...sessionClaudeDirs(names, opts)]);
 });
