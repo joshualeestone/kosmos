@@ -53,7 +53,15 @@ const SANDBOX_TASK_PREFIX = 'KosmosSandbox\\agent-';
 /* The prefix this process names its agents' tasks with: the sandbox folder wherever the sandbox guard is on (guardBoot
    not null, '' included: a sandbox that cannot name its anchor is still a sandbox), else the product's. */
 function taskPrefix() {
-  return guardBoot() !== null ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+  return prefixFor(guardBoot());
+}
+/* The one rule, from a guardBoot answer already read, so the roster (folderRowsNow) and the names cannot disagree. */
+function prefixFor(boot) {
+  return boot !== null ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
+}
+/* The Task Scheduler folder a prefix names, as a query names it (`Kosmos\`, `KosmosSandbox\`). */
+function folderOf(prefix) {
+  return prefix.split('\\')[0] + '\\';
 }
 
 /* 🔑 KEYED BY WORLD (#1704 / #2828). A task name is machine-wide, but an agent
@@ -1121,7 +1129,7 @@ function verboseCsvFields(line) {
 }
 
 /* The Task Scheduler folder every Kosmos task lives in, as a query names it. */
-const TASK_FOLDER = TASK_PREFIX.split('\\')[0] + '\\';
+const TASK_FOLDER = folderOf(TASK_PREFIX);
 
 /**
  * Every task path on this machine, from its whole task list (`/Query /FO CSV /NH`, no task name).
@@ -1162,6 +1170,8 @@ function machineTaskPaths(ask) {
  * list (machineTaskPaths), filtered to the folder. engine/win32uninstall.js reads it before
  * removing anything and again afterwards, to see that nothing is left.
  */
+/* kosmos#10188: the person's folder only. A sandbox's agents (KosmosSandbox\) are not the person's, so uninstall neither
+   removes them nor counts them as left behind. */
 function kosmosFolderTasks(ask) {
   const all = machineTaskPaths(ask);
   if (!all.known) return { known: false, paths: [], because: all.because };
@@ -1198,8 +1208,8 @@ function folderRowsNow() {
   const boot = guardBoot();
   const verbose = boot !== null;   // a sandbox only; /V is slower than the plain listing, which the product keeps
   /* kosmos#10188: a sandbox lists its own folder (SANDBOX_TASK_PREFIX); the product's query is unchanged. */
-  const prefix = verbose ? SANDBOX_TASK_PREFIX : TASK_PREFIX;
-  const r = run(['/Query', '/TN', prefix.split('\\')[0] + '\\', '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
+  const prefix = prefixFor(boot);
+  const r = run(['/Query', '/TN', folderOf(prefix), '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
     return { known: false, rows: [] };
