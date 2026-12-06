@@ -37,7 +37,13 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
   person line can still be typed: the line-time check covers only the regular line. While held, the agent's person
   record is not updated, as under the quota hold, which skips the same point: that record ages by timestamps (a tell
   every PERSON_RETELL_MS, an entry dropped after PERSONS_KEPT_MS, 14 days, unseen), not by passes, and no tell is
-  counted while held, so a hold of at most an hour drops nothing and marks nothing unanswered early.
+  counted while held, so a hold of at most an hour drops nothing and marks nothing unanswered early. With a cap of 0
+  the hold has no end and the record is not updated for that agent at all, which matches an agent that cannot write.
+- "No work that cannot be sent" is best effort for the person line: it is held at the count only, so the last write
+  going between the count and the line can still let one through (it then meets slice 1's refusal, which says when).
+- The once-per-hold log flag is cleared at the count only, when a write is allowed; an agent that skips the count
+  for another reason (busy, just idle, stood down, quota) through a whole free spell keeps it, so the next hold is
+  not logged again. Only the log is affected, never what is typed.
 - The allowance is read once per agent at the line, not reserved: another write in the seconds between the line and
   the agent's answer can still meet the refusal, which slice 1 makes say when to try again.
 
