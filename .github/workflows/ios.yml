@@ -21,6 +21,10 @@
 # certify running on a simulator or device, a signed build or export, or APNs
 # delivery.
 #
+# ON MAIN A GREEN RUN CAN BE A SKIP (kosmos#9889): when it has a job whose name
+# starts "NOT TESTED IN THIS RUN", nothing above ran here; a green pull request
+# run tested this exact ios tree, and the route job's notice names that run.
+#
 # The asset catalog (icon, launch colour) only compiles on a Mac with an iOS
 # simulator runtime installed. The runner has one, so this workflow is where the
 # icon and launch screen are proven (#4089).
@@ -76,8 +80,15 @@ jobs:
     name: route
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read        # kosmos#9889: on main, the tested step reads the record a green pull_request run left
+      actions: read         # kosmos#9889: and asks whether the run that record names is still finished and green
+      pull-requests: read   # kosmos#9889: on main, the tested step finds the pull request a merged commit came from
     outputs:
       build_runner: ${{ steps.decide.outputs.build_runner }}
+      skip: ${{ steps.tested.outputs.skip }}
+      key: ${{ steps.tested.outputs.key }}
     steps:
       - id: decide
         name: where the logic build runs (KOSMOS_CI_IOS_JOBS)
@@ -105,10 +116,96 @@ jobs:
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
           echo "logic build runs on: $build"
 
+      # kosmos#9889 (lever 4, C): a push to main after a merge repeats the pull request's run when nothing under ios/
+      # changed in between. One iPhone run holds hosted Macs for about 229 minutes, and main's runs were 13% of all
+      # iPhone Mac minutes (55 runs, 12-02 to 12-04). So: a green pull_request run records what it tested (the `tested`
+      # job at the end: status ios-tested-tree on the pull request's head, the key in its description, the run in its
+      # target). The key is the tree of ios/ and the blob of this file in the merge that run checked out. When main's
+      # commit came from a merged pull request whose record holds exactly main's key, every Mac job of this run is
+      # skipped, and this step says so with the run it relied on. A SKIPPED JOB HERE MEANS NOT TESTED IN THIS RUN.
+      # Anything else tests, as before: no pull request, no record, another key (a second iPhone change merged in
+      # between), a later attempt of this run, a lookup that fails or answers oddly. The same guard as the relay's
+      # (kosmos#8827), narrowed to what this workflow's own path filter says it depends on. A skipped run still ends
+      # green, so the `nottested` job below carries the words into the commit's list of checks.
+      # What is given up, said plainly. The logic suites also read files outside ios/: web/index.html, engine/*.js,
+      # server.js, test-support/mdtable-cases.json; and their runners source tools/ios-logic-build-cache.sh. None is in
+      # the key, exactly as none is in the path filter above: a change to one of them starts no ios run at all. Main's
+      # run after an iPhone merge used to meet such a change by chance; now ios.board-parity-7084.test.js is the net
+      # for it, in the board's node suite on every Mac validation (widened with this change to the top-level suite
+      # and to server.js and test-support reads). The runner image is not a file either: a new Xcode on the hosted
+      # Macs is met by the next run that tests. Guarded by tools/test-ci-ios-treeskip-9889.sh.
+      - id: tested
+        name: has a green pull request run already tested this ios tree (kosmos#9889)
+        shell: bash
+        # These lookups are the only network calls in route. One that hangs or dies must not hold the Mac
+        # jobs for route's whole limit or fail route: the step gives up, skip and key stay empty, and the run tests.
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          skip=false; key=''
+          hex() { case "$1" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#1}" = 40 ]; }
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] && [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]; then
+            # "Re-run all jobs" decides again. A run that tested and went red must not come back green by skipping,
+            # because a record arrived after it (a pull request merged while its own run was still going).
+            echo "main: attempt $GITHUB_RUN_ATTEMPT of this run, so it tests; only a first attempt may skip (kosmos#9889)"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            ios=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '[.tree[] | select(.path == "ios" and .type == "tree") | .sha][0] // ""' 2>/dev/null) || ios=''
+            wf=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ios.yml?ref=$GITHUB_SHA" --jq '.sha // ""' 2>/dev/null) || wf=''
+            if hex "$ios" && hex "$wf"; then
+              key="$ios.$wf"
+              heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha' 2>/dev/null) || heads=''
+              hit=''; run=''
+              for h in $heads; do
+                hex "$h" || continue
+                # The combined status lists up to 30 contexts a page; a record past them reads as none, and main tests.
+                rec=$(gh api "repos/$GITHUB_REPOSITORY/commits/$h/status" \
+                        --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | (.description + " " + (.target_url // ""))][0] // ""' 2>/dev/null) || continue
+                [ "${rec%% *}" = "$key" ] || continue
+                # The record names its run. It counts only while that run is finished and green NOW: a
+                # "Re-run all jobs" still going, or one that went red and could not write its failure, makes main
+                # test. It must be a run of THIS workflow: another workflow's green run of that head tested no iPhone code. The address is taken only in this repo's own shape, so nothing else in a status is printed.
+                case "$rec" in *" "*) url=${rec#* } ;; *) url='' ;; esac
+                id=${url##*/}
+                case "$id" in ''|*[!0-9]*) continue ;; esac
+                [ "$url" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" ] || continue
+                now=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.status, .conclusion, .event, .head_sha, .path] | map(. // "") | join(" ")' 2>/dev/null) || continue
+                if [ "$now" = "completed success pull_request $h .github/workflows/ios.yml" ]; then hit=$h; run=$url; break; fi
+                echo "main: the record on $h holds this key, but its run is not finished and green now ($now), so it does not count (kosmos#9889)"
+              done
+              if [ -n "$hit" ]; then
+                skip=true
+                said="SKIPPED, NOT TESTED IN THIS RUN: a green pull request run already tested this exact ios tree ($key; record on $hit; that run, finished and green as of now: $run). kosmos#9889"
+                echo "::notice::$said"
+                [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$said" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "main: no merged pull request recorded a green run of this ios tree ($key), so this run tests it (kosmos#9889)"
+              fi
+            else
+              echo "::warning::main's ios tree or workflow file could not be read (ios '$ios', workflow '$wf'); testing (kosmos#9889)"
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The key of the merge this run tests, read NOW for the `tested` job at the end: hours later,
+            # after main or the head has moved, GitHub may no longer serve this merge commit. No key, no record.
+            ios=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '[.tree[] | select(.path == "ios" and .type == "tree") | .sha][0] // ""' 2>/dev/null) || ios=''
+            wf=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ios.yml?ref=$GITHUB_SHA" --jq '.sha // ""' 2>/dev/null) || wf=''
+            if hex "$ios" && hex "$wf"; then key="$ios.$wf"; echo "pull request: this run tests ios tree $key (kosmos#9889)"
+            else echo "::warning::this merge's ios tree or workflow file could not be read (ios '$ios', workflow '$wf'), so main will test it again (kosmos#9889)"; fi
+          else
+            echo "not a push to $DEFAULT_BRANCH: this run tests (kosmos#9889)"
+          fi
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || key=''
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   build:
     name: logic tests + simulator build
     needs: route
-    if: ${{ !cancelled() }}
+    # kosmos#9889: not when route found this ios tree already tested green (see route's tested step). If route failed,
+    # its outputs are empty and this still runs, as before.
+    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
     runs-on: ${{ fromJSON(needs.route.outputs.build_runner || '"macos-latest"') }}
     # kosmos#9213: hosted macOS runners come in two speeds. On a slow one this job finished in 31-39 min or was
     # cancelled at the old 40, so its full length there was never seen. The logic tests now compile without the
@@ -461,6 +558,12 @@ jobs:
   # whether a run's own start-to-verdict time gets shorter is measured after merge (kosmos#8993), not assumed.
   uibuild:
     name: ui build (sample board)
+    # kosmos#9889: waits for route only to learn whether this ios tree was already tested green; route runs for seconds
+    # on ubuntu (plus whatever that queue costs). Skipped then, and the UI jobs with it. Runs if route failed, as build
+    # does; the UI jobs say for themselves that they follow THIS job's result, not route's (without that, a
+    # failed route would have skipped them through GitHub's default condition, which looks at every job upstream).
+    needs: route
+    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -514,6 +617,7 @@ jobs:
   ui:
     name: ui tests (sample board) ${{ matrix.shard }}
     needs: uibuild
+    if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
     runs-on: macos-latest
     # kosmos#9075: a passing run takes about 45 minutes on a hosted runner, so 50 cancelled passing runs.
     timeout-minutes: 75
@@ -579,6 +683,7 @@ jobs:
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
     needs: uibuild
+    if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 75
     strategy:
@@ -621,3 +726,64 @@ jobs:
           name: uikit-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/uikit-result*
           retention-days: 7
+
+  # kosmos#9889 (lever 4, C): a skipped run ends green, and a green ios run on main reads as "tested" in every list of
+  # runs. This job exists only to put the words where those lists show them: it runs when route skipped the Mac jobs,
+  # and its name is the message. The run it relied on is in route's notice and in the run's summary.
+  nottested:
+    name: NOT TESTED IN THIS RUN (this ios tree was tested green on its pull request)
+    needs: route
+    if: ${{ needs.route.outputs.skip == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "The Mac jobs of this run were skipped. See the route job's notice for the pull request run that tested this ios tree (kosmos#9889)."
+
+  # kosmos#9889 (lever 4, C): the record main's run looks for (route's tested step). Written at the end of every
+  # pull_request run of this repo's own code, whatever its result: success with the key when build, uibuild, ui and
+  # uikit all passed, failure otherwise. GitHub keeps the latest status per context, so a later red on the same head
+  # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests. A green reached by
+  # "Re-run failed jobs" IS recorded: the merge is decided on that same green, and main's run is not a second sample
+  # of a flaky test. A fork's run is not this repo's own code and Dependabot's token cannot write a status, so neither
+  # records and their merges are tested on main. The key is the one route read from GitHub at the start, for the merge
+  # commit this run checked out: never from a checkout the pull request's own code ran in, and not read again here,
+  # hours later, when GitHub may no longer serve that commit. When nothing can be recorded the step
+  # warns and ends green (a red job here would read as a failed check on a pull request whose tests all
+  # passed); main then tests that merge, as it did before.
+  tested:
+    name: record the tested ios tree
+    needs: [route, build, uibuild, ui, uikit]
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: record what this pull_request run found for its ios tree (kosmos#9889)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          KEY: ${{ needs.route.outputs.key }}
+          RESULTS: ${{ needs.build.result }} ${{ needs.uibuild.result }} ${{ needs.ui.result }} ${{ needs.uikit.result }}
+        run: |
+          hex() { case "$1" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#1}" = 40 ]; }
+          hex "$HEAD_SHA" || { echo "::warning::no pull request head to record on, so main will test this merge again (kosmos#9889)"; exit 0; }
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$RESULTS" != "success success success success" ]; then
+            # Not all green (a failure, a cancel, a skipped job): say so over any earlier green on this head.
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
+              -f description="not recorded as tested: not all green in this run (kosmos#9889)" -f target_url="$url" --jq .state \
+              || { echo "::warning::an earlier green record on this head could not be replaced; main asks the run that record names, which may be an earlier run than this one (kosmos#9889)"; exit 0; }
+            echo "recorded: not all green ($RESULTS), so main tests this merge (kosmos#9889)"; exit 0
+          fi
+          if ! hex "${KEY%%.*}" || ! hex "${KEY#*.}" || [ "${#KEY}" != 81 ]; then
+            # All green but route read no key: an earlier green on this head may hold another merge's key, which main
+            # compares for itself, so nothing is written over it.
+            echo "::warning::route read no key for this merge ('$KEY'), so nothing is recorded and main will test it again (kosmos#9889)"; exit 0
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=success -f context=ios-tested-tree \
+            -f description="$KEY" -f target_url="$url" --jq .description \
+            || { echo "::warning::the tested ios tree was not recorded, so main will test this merge again (kosmos#9889)"; exit 0; }

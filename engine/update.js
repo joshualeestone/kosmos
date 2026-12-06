@@ -1180,6 +1180,17 @@ function ownerRefusal(owner) {
   return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE;
 }
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
+/* kosmos#10026: the automatic-updates switch on a board that does not own its install. Such a board never installs on its
+   own (autoInstallWouldStart), whatever the switch says, so GET and PUT /api/autoupdate carry this sentence as heldHere
+   and the switch's caption shows it in place of "New versions install themselves". Null on the install's own board.
+   Null too where the board never installs on its own (canSelfInstall, the same gate autoGatesBesidesOwner reads): on a
+   Kosmos Cloud computer the switch is the nightly update's off switch (engine/cloudnightly.js), which asks no owner, so
+   "no effect here" would be false there whatever board.pid says. */
+const AUTO_HELD_HERE = 'This board does not update its install, so this setting has no effect here.';
+function autoHeldHere(platform = updatePlatform()) {
+  if (!platformGate.canSelfInstall(platform)) return null;
+  return installOwner(platform) === 'this' ? null : AUTO_HELD_HERE;
+}
 /* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
    once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
 function updateOwnerRefusal(platform = updatePlatform()) {
@@ -1458,6 +1469,32 @@ function windowsStatusRecord() {
   if (!status || typeof status !== 'object' || typeof status.at !== 'string') return null;
   if (status.outcome === 'updated') return null;
   return { startedAt: status.at, endedAt: status.at, code: 1, because: status.sentence || status.because || 'the update did not take', log: null };
+}
+/**
+ * kosmos#9980: is `version` (the one running) where a ROLLBACK landed? On Windows the helper's update-status.json says
+ * how the last swap ended: an 'updated' outcome whose `to` is OLDER than its `from` is a rollback (a forward update never
+ * goes down; the helper's own `rollback` flag, when a newer helper writes one, says the same). The What's New window
+ * reads this so a person who chose to go back is not told they were "updated to" that version. Read-only; false when
+ * there is no record, it does not parse, or it names another version. Mac and Linux keep no such record: false.
+ */
+function rolledBackTo(version) {
+  if (updatePlatform() !== 'win32' || typeof version !== 'string') return false;
+  const anchor = windowsAnchorDir();
+  if (!anchor) return false;
+  /* Review 1: the journal first. The page can ask before the helper writes update-status.json (it writes it after it has
+     proved the new board, and the page reloads the moment the version changes), and the journal is written before the
+     swap and kept after it: the newest attempt's. One that names this version as its `to` decides. */
+  try {
+    const apply = require('./win32apply');
+    const read = apply.readJournal(apply.journalPathFor(anchor));
+    const j = read && read.journal;
+    if (j && j.to && sameVersion(j.to.version, version)) return j.rollback === true;
+  } catch { /* the record below */ }
+  let status = null;
+  try { status = JSON.parse(fs.readFileSync(require('./win32apply').statusPathFor(anchor), 'utf8')); } catch { return false; }
+  if (!status || typeof status !== 'object' || status.outcome !== 'updated') return false;
+  if (!sameVersion(status.to, version)) return false;
+  return status.rollback === true || (typeof status.from === 'string' && newer(status.from, status.to) === true);
 }
 function lastAttemptView() {
   if (!lastAttempt) seedFromDisk();
@@ -2090,6 +2127,7 @@ async function pauseRefusalNow({ fetchImpl } = {}) {
 module.exports = {
   canPressUpdate, boardUnitInCgroup, setLinuxPress, setLinuxPressReaders, // kosmos#8786 slice 1: the Linux press
   noteAutoUpdateAtBoot, setAutoLog, // kosmos#8421: the board log says an automatic update started, and how it ended
+  rolledBackTo, // kosmos#9980: What's New does not announce a rollback as an update
   paused, pauseRefusalNow, // kosmos#6620
   PAUSED_SENTENCE: manifestVerify.PAUSED_SENTENCE, // kosmos#6620
 
@@ -2108,7 +2146,9 @@ module.exports = {
   installStartedFile, // #1728: the durable in-flight marker path (tests + direct readers)
   installStatusFile,  // kosmos#8423: for its absolute-root test
   selfInstallRefusal, // #570: null where self-update works, else the sentence to show
-  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
+  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE,
+  autoHeldHere, AUTO_HELD_HERE, // kosmos#10026
+  setAutoPref, setAutoDefer,
   resetCache, RUNNING, TTL, lastLook, checkNow,
   prodPublishesRunning, // #2934: has prod published the build we are running? true/false/null(unknown)
   readSourceChannelAt, setRecordedChannel, installPointer, // #2969: the install stamp the Mac channel falls back to, its test seam, and the pointer the installer reads

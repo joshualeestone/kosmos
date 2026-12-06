@@ -395,6 +395,9 @@
 .tkcard-built { display: block; font-size: .75rem; color: var(--k-ink-2); margin-top: 2px; }
 /* .tsk-from sits in a Tasks row's meta line and takes that line's span style on purpose. */
 /* .tsk-paused (#5864) sits in the same meta line and takes the same span style on purpose. */
+/* .tsk-revised (kosmos#9945, "new input since built") sits in the same meta line and takes the same span style on purpose. */
+/* kosmos#9945: the "New input" sentence on the built line takes the title's ink and weight, not that line's grey, so a row with new input does not read like an idle one. No new colour. */
+.tsk-newinput { color: var(--k-ink); font-weight: 600; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* kosmos#9468: the preview takes the saved scale back out of its rem and puts its own --tsz in, so it draws the size being
@@ -11887,13 +11890,15 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents { position: fixed; left: 0; top: var(--myagents-top, 72px); bottom: 0; width: 268px; z-index: 5; display: flex; flex-direction: column;
   background: var(--k-bg); border-right: 1px solid var(--k-rule); }
 .myagents[hidden] { display: none; }
-.myagents-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; flex: none; }
+.myagents-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 8px; flex: none; }   /* lines up with the flat rows' 16px (review 7) */
 .myagents-head .fold { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--k-rule); border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; font: inherit; line-height: 1; }
 .myagents-head .fold:hover { color: var(--k-ink); background: var(--attn-bg); }
 .myagents-head .railname { flex: 1 1 auto; min-width: 0; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--k-ink-2); }
-.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
-.myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px; border: 0; border-radius: 12px; cursor: pointer; min-height: 0; }
+.myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 0 12px; }   /* overflow-x: the working pulse reaches 1px past a row (review 7) */   /* kosmos#10115: rows run edge to edge (Josh 12-05 12:55, "not supposed to be this bubble thing") */
+.myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 16px; border: 0; border-radius: 0; cursor: pointer; min-height: 0; }
 .myagents-list .lrow:hover { background: var(--attn-bg); }
+.myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }
+:root .myagents-list .lrow + .lrow:is(:hover, .attn, .working, .current) { border-top: 1px solid var(--k-rule); }   /* review 7: the shared dark .lrow:hover and .attn colours, and the consolidated layout's .lrow.attn { border: 0 }, must not change one edge only */   /* kosmos#10115: flat rows, not all touching (Josh 12:55): a hairline between them */
 .myagents-list .lrow.current { background: var(--attn-bg); box-shadow: inset 0 0 0 1px var(--k-ink-2); }
 .myagents-list .lrow:has(:focus-visible) { outline: 2px solid var(--k-ink); outline-offset: -2px; }
 .myagents-list .lrow > .lav { grid-row: 1 / span 2; position: relative; overflow: visible; }
@@ -11905,24 +11910,56 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow > .lname .namego { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .myagents-list .lrow > .lname b > :not(.namego) { flex: none; }   /* the stale triangle stays beside a name that truncates */
 .myagents-list .lrow > .lname b { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; }
-.myagents-list .lrow > .lname:has(.astar) { padding-right: 70px; }
-.myagents-list .lrow > .lname .astar { right: 26px; width: 26px; height: 20px; }   /* clear of the unread count, as the rail's (render-star-6719) */
+/* kosmos#10115 (Josh 12-05 12:48): star, name, working dots, then the unread bubble at the far right. The star sits in
+   the flow left of the name (no gap kept for the bubble), the dots follow the name, and only the NAME shortens: the
+   star and dots never shrink, and a row with an unread bubble keeps the bubble's room on the right. */
+.myagents-list .lrow > .lname { padding-right: 0; }
+.myagents-list .lrow:has(> .dmbadge) > .lname { padding-right: 40px; }   /* room for a "99+" bubble (review 2) */
+.myagents-list .lrow > .lname .astar { position: relative; top: auto; right: auto; order: -1; flex: none; transform: none; width: 26px; height: 20px; margin-inline: -6px -2px; }
+/* the star's touch area reaches past its box, as in the rail (::before is the #8705 burst, so ::after) */
+.myagents-list .lrow > .lname .astar::after { content: ''; position: absolute; inset: -4px -4px 0; }   /* not down into the role line or up into the row above (reviews 2, 3) */
+.myagents-list .lrow > .lname .lwork { display: inline-flex; flex: none; order: 1; align-self: center; height: 10px; }
+/* kosmos#10115 done-when 8 (Josh 12:50: the unfilled stars "almost look like a bright silver outline star"): an unfilled
+   star is dimmed toward the ground so it reads as unselected, kept at 3:1 or more against the row (measured in the
+   design shots); hover and keyboard focus bring it back to full ink. The gold star is unchanged. */
+/* Measured in the shots against the deepest green of a working row: light 74% is 3.4:1 (66% was 2.7),
+   4.0:1 on a row not working; dark 66% is 3.1:1 and 3.4:1. The browser check holds every row at 3:1 or more. */
+.myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 74%, var(--k-bg)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); } }
+:root[data-theme="dark"] .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
+.myagents-list .lrow > .lname .astar:not(.on) { color: var(--star-off); }
+.myagents-list .lrow > .lname .astar:not(.on):is(:hover, :focus-visible) { color: var(--k-ink); opacity: 1; }
+/* #10115 review 4: on a stopped row the name is drawn at half strength (#6719), and an unfilled star drawn brighter than
+   its own name is the "bright silver" Josh named. So it is drawn exactly like that name: the same ink at the same 50%.
+   That still holds 3:1 against the row (measured: 3.14:1 at the lowest, a stopped row in the new look, light), as #6719 wanted. */
+.myagents-list .lrow.off > .lname .astar:not(.on) { color: var(--k-ink); opacity: .5; }
+.myagents-list .lrow.off > .lname .astar:not(.on):is(:hover, :focus-visible) { opacity: 1; }
+/* People who asked for more contrast get the plain muted ink, not the dimmed mix, and a stopped row's star at full ink
+   (not faded with its name): there, being easy to see wins over matching the name. */
+@media (prefers-contrast: more) { .myagents-list { --star-off: var(--k-ink-2) !important; } .myagents-list .lrow.off > .lname .astar:not(.on) { opacity: 1; } }
+/* The working dots: today's green is under 3:1 on a dark working row (2.92:1 classic, 2.34:1 new at the pulse peak);
+   dark takes the new look's measured dot green (#30d158, as --nl-dot does for the grid cards). */
+.myagents-list { --ma-dot: #2f7d5a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .myagents-list { --ma-dot: #30d158; } }
+:root[data-theme="dark"] .myagents-list { --ma-dot: #30d158; }
+.myagents-list .lrow > .lname .lwork i { background: var(--ma-dot); }
 .myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow > .lname .lwork { display: none; }   /* kosmos#10115: the dots show only in the My Agents column */
 .myagents-list .lrow > :not(.lav):not(.lname):not(.ltitle):not(.dmbadge):not(.lstate) { display: none; }
 .myagents-list .lrow > .lstate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* out of sight, but a screen reader still gets each agent's state */
-.myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 4px; }
+.myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 8px; }
 /* The notices above the page move over with it, or the column would cover them. */
 body.has-myagents #panel-detail, body.has-myagents > #askcard, body.has-myagents > #conn { margin-left: calc(268px + 16px - var(--space-8)); }   /* the column, a gap, less the body's own padding */
 body.has-myagents.myagents-folded #panel-detail, body.has-myagents.myagents-folded > #askcard, body.has-myagents.myagents-folded > #conn { margin-left: calc(60px + 12px - var(--space-8)); }
 .myagents-folded .myagents { width: 60px; }
 .myagents-folded .myagents-head { justify-content: center; }
-.myagents-folded .myagents-list { padding: 0 6px 12px; overflow-x: hidden; scrollbar-width: none; }   /* a scrollbar in 60px would clip the avatars */
+.myagents-folded .myagents-list { padding: 0 0 12px; overflow-x: hidden; scrollbar-width: none; }   /* a scrollbar in 60px would clip the avatars */
 @media (pointer: coarse) { .myagents-head .fold { width: 44px; height: 44px; } }
 .myagents-folded .myagents-head .railname, .myagents-folded .myagents-head .plus { display: none; }
 .myagents-folded .myagents-list .lrow { grid-template-columns: 40px; padding: 8px 2px; justify-content: center; }
 /* Folded, the name stays for the keyboard and screen readers, out of sight. */
 .myagents-folded .myagents-list .lrow > .lname { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.myagents-folded .myagents-list .lrow > .lname .astar, .myagents-folded .myagents-list .lrow > .ltitle { display: none; }
+.myagents-folded .myagents-list .lrow > .lname .astar, .myagents-folded .myagents-list .lrow > .lname .lwork, .myagents-folded .myagents-list .lrow > .ltitle { display: none; }
 /* The list replaces the link back to All agents. An agent opened from a project keeps the link that names it. */
 /* Hidden, keeping its row: the page's layout (and every section's top, and where tips fit) stays what it was. */
 body.has-myagents #panel-detail[data-to-all] > #detail-back { visibility: hidden; }
@@ -12391,6 +12428,10 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
     --nl-dot: #30d158;   /* today's #2f7d5a is 2.79:1 on the dark card and 2.13 on the warm one; this is 6.89 and 5.26 */
     --nl-raise: #3a3a3c;
   }
+
+:root[data-theme="dark"] .myagents-list { --star-off: color-mix(in srgb, var(--k-ink-2) 66%, var(--k-bg)); }
+
+:root[data-theme="dark"] .myagents-list { --ma-dot: #30d158; }
 
 :root[data-theme="dark"] .s7-dock {background:rgba(60,60,64,.5);border-color:rgba(120,118,112,.4)}
 :root[data-theme="dark"] .s7-app {background:linear-gradient(160deg,#4a4a4e,#333336)}
@@ -15600,6 +15641,7 @@ window.kosmosMeasureScrollbarWidth();
         <div class="frow" id="acct-gemini-sub-open-row" hidden style="margin-top:8px;">
           <a class="btn" id="acct-gemini-sub-open" href="#" target="_blank" rel="noopener">About Antigravity</a>
         </div>
+        <p class="dhint" id="acct-gemini-sub-spin" hidden style="margin:8px 0 0;"><span class="spin spin-sweep" style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
         <p class="dhint" id="acct-gemini-sub-code" role="status" aria-live="polite" hidden style="margin:8px 0 0;"></p>
         <!-- #3998: the code Google's page shows is pasted HERE, not into a terminal; Kosmos passes it to
              Antigravity, which it runs out of sight. -->
@@ -15937,6 +15979,8 @@ window.kosmosMeasureScrollbarWidth();
            chrome restored otherwise. -->
       <div class="acct-connbox" id="acct-success-box" hidden></div>
       <div class="rm-acts" style="margin-top: var(--space-6);">
+        <!-- #9796: a next step on success (Gemini: Make a Gemini agent), shown only when acctShowSuccess is given one. -->
+        <button class="btn uprime" id="acct-success-make" type="button" hidden></button>
         <button class="btn" id="acct-success-close" type="button">Close</button>
       </div>
     </div>
@@ -16821,6 +16865,7 @@ window.kosmosMeasureScrollbarWidth();
                   <div class="frow" id="fr-gemini-sub-open-row" hidden style="margin-top:8px;">
                     <a class="btn" id="fr-gemini-sub-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a>
                   </div>
+                  <p class="dhint" id="fr-gemini-sub-spin" hidden style="margin:8px 0 0;"><span class="spin spin-sweep" style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
                   <p class="dhint" id="fr-gemini-sub-code" role="status" aria-live="polite" hidden style="margin:8px 0 0;"></p>
                   <!-- #3998: the code Google's page shows is pasted HERE, not into a terminal; Kosmos passes it to
                        Antigravity, which it runs out of sight. -->
@@ -16993,7 +17038,10 @@ window.kosmosMeasureScrollbarWidth();
            icon that left a gold halo). Keeps the featured-icon presence, no tint. */
         .s7-app.s7-k{background:transparent;
           box-shadow:0 3px 10px rgba(0,0,0,.28);display:grid;place-items:center;position:relative;z-index:2}
-        .s7-app.s7-k .fc-k{width:40px;height:40px;flex:0 0 40px;border-radius:10px;display:block}
+        /* kosmos#10040: #firstrun in the selector, or `#firstrun .fc-k` (the header icon, 42px) outranks this rule and
+           the icon spills out of its 40px tile (an id beats classes). The Windows taskbar tile's rule below has the
+           same defect; kosmos#10010 fixes it. */
+        #firstrun .s7-app.s7-k .fc-k{width:40px;height:40px;flex:0 0 40px;border-radius:10px;display:block}
         .s7-arrow{position:absolute;top:0;left:14%;right:10%;height:34px;pointer-events:none}
         /* install-flow-9screen: only the system (prefers-color-scheme) dark rules
            live here; the forced :root[data-theme="dark"] twins are GENERATED by
@@ -20798,7 +20846,9 @@ window.kosmosMeasureScrollbarWidth();
            newest version once a night (engine/cloudnightly.js) unless this switch is off, so there it is the off switch. -->
       <div class="setrow" id="auto-row" style="margin-top:12px;" data-win-hide data-linux-hide-unless-cloud>
         <div><b>Update Kosmos automatically</b>
-          <p class="dhint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default. New versions install themselves, which takes a few seconds and reloads this board. Agents keep running throughout.</p></div>
+          <p class="dhint" id="auto-hint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default. New versions install themselves, which takes a few seconds and reloads this board. Agents keep running throughout.</p>
+          <!-- kosmos#10026: on a board that does not update its install, the sentence above is false, so this one takes its place. -->
+          <p class="dhint" id="auto-held" style="margin:2px 0 0;" hidden></p></div>
         <button class="toggle" id="auto-toggle" role="switch" aria-label="Update Kosmos automatically" hidden><i></i></button>
       </div>
       <p class="dhint" id="auto-msg" role="status" style="margin:8px 0 0;" data-win-hide data-linux-hide-unless-cloud></p>
@@ -22040,6 +22090,70 @@ window.addEventListener('unhandledrejection', (e) => {
       return res;
     });
   };
+})();
+/* kosmos#9672 slice 2: through Kosmos+ every request is a tunnel round trip, and on a cold load the 22 rail pictures
+   queued in waves behind the start-up reads (rail full at 5.2 s, 300 ms latency). So the page asks for every picture in
+   ONE answer (/api/avatars, engine/avatarbundle.js), here, before the start-up reads go out, and draws each picture from
+   it as a blob: address. Only for an agent status says has a picture (hasAvatar) at the version the bundle holds: any
+   other version, a picture the bundle left out, or no bundle at all draws from the board route exactly as before. The
+   answer is revalidated (etag), so a reload that changed nothing costs one 304 and no picture bytes. */
+const AVATAR_BUNDLE = new Map();   // file key (store.safeKey) -> { v, url }
+function avatarFileKey(name) { return String(name || '').toLowerCase().replace(/[^a-z0-9_-]/g, ''); }
+/** An agent's picture address: the bundle's when it holds this same version, else the board route (as before). */
+function avatarSrc(name, ver) {
+  const b = AVATAR_BUNDLE.get(avatarFileKey(name));
+  if (b && Number(ver) > 0 && b.v === Number(ver)) return b.url;
+  return '/api/agent/' + encodeURIComponent(name) + '/avatar?v=' + (ver || 0);
+}
+/* Pictures drawn from the route before the bundle landed are pointed at it, which also drops their queued requests. */
+function avatarSwapToBundle(root) {
+  const re = /^\/api\/agent\/([^/?#]+)\/avatar\?v=(\d+)$/;
+  for (const el of root.querySelectorAll('img[src^="/api/agent/"], image[href^="/api/agent/"]')) {
+    const attr = el.tagName.toLowerCase() === 'img' ? 'src' : 'href';
+    const m = re.exec(el.getAttribute(attr) || '');
+    if (!m) continue;
+    let name;
+    try { name = decodeURIComponent(m[1]); } catch { continue; }
+    const next = avatarSrc(name, m[2]);
+    if (next !== el.getAttribute(attr)) el.setAttribute(attr, next);
+  }
+}
+const AVATAR_BUNDLE_READY = (() => {   // kosmos#9672 slice 3: settled once the bundle is drawn or given up on
+  if (typeof fetch !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+  return fetch('/api/avatars').then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const pics = j && j.pictures && typeof j.pictures === 'object' ? j.pictures : null;
+    if (!pics) return null;
+    /* Decoded by the browser (a data: read), not by a byte loop on the main thread while the start-up reads land. */
+    return Promise.all(Object.entries(pics).map(([key, p]) => {
+      if (!p || !Number.isFinite(p.v) || p.v <= 0 || typeof p.data !== 'string' || !/^image\/(png|jpeg|gif|webp)$/.test(String(p.type))) return null;
+      return fetch('data:' + p.type + ';base64,' + p.data).then((d) => d.blob())
+        .then((blob) => { AVATAR_BUNDLE.set(key, { v: p.v, url: URL.createObjectURL(blob) }); })
+        .catch(() => { /* that one draws from the route */ });
+    })).then(() => { if (AVATAR_BUNDLE.size) avatarSwapToBundle(document); });
+  }).catch(() => { /* every picture draws from the route, as before */ });
+})();
+/* kosmos#9672 slice 3: the first status poll goes out HERE, before the start-up reads, and the first tick() takes its
+   answer instead of asking again. Through Kosmos+ the rail waited on that one answer, which queued behind about forty
+   start-up reads (2.8 s at 300 ms latency). Only the first tick uses it; every later poll is tick()'s own, as before.
+   The first tick's own time limit (STATUS_POLL_TIMEOUT_MS) covers it: when that limit ends the poll, this one is
+   aborted too. */
+const AVATAR_BUNDLE_WAIT_MS = 1500;
+let EARLY_STATUS = null;
+(() => {
+  try {
+    if (typeof fetch !== 'function') return;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const asked = fetch('/api/status', ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' });
+    /* Handed to the first tick only once the bundle has settled (at most AVATAR_BUNDLE_WAIT_MS more), so the first paint
+       draws pictures from it: with status this early, the two answer together, and a status answer that won would
+       draw every picture from the route, spending the round trips the bundle saves. */
+    const ready = AVATAR_BUNDLE_READY
+      ? Promise.race([AVATAR_BUNDLE_READY.catch(() => {}), new Promise((r) => setTimeout(r, AVATAR_BUNDLE_WAIT_MS))])
+      : null;
+    const p = ready ? Promise.all([asked, ready]).then(([res]) => res) : asked;
+    p.catch(() => { /* the first tick reads the failure */ });
+    EARLY_STATUS = { p, ac, at: Date.now() };
+  } catch { EARLY_STATUS = null; }
 })();
 /* kosmos#8790: on a browser that sends no Sec-Fetch-Site, the board's pictures load through the service worker
    (web/sw.js isImageRequest), which asks again with X-Kosmos-Board-Page when one is refused. A page the worker (this
@@ -25273,7 +25387,7 @@ function face(a) {
   const clip = 'clip-' + a.sessionName.replace(/[^A-Za-z0-9_-]/g, '_');
   return a.hasAvatar
     ? `<defs><clipPath id="${clip}"><circle cx="36" cy="36" r="23"/></clipPath></defs>
-       <image href="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}"
+       <image href="${avatarSrc(a.sessionName, a.avatarVer)}"
               x="13" y="13" width="46" height="46" preserveAspectRatio="xMidYMid slice"
               clip-path="url(#${clip})"/>`
     /* style="", not a fill attribute: an SVG presentation attribute sits
@@ -25541,6 +25655,10 @@ function card(a) {
    stopped agent, and reading a field the route does not emit is the defect
    the roster fixture exists to throw on. */
 const LROW_WARN = '<svg class="lwarn" viewBox="0 0 22 20" role="img" aria-label="Issue"><path d="M11 1.5 20.5 18h-19z" fill="#b3261e" stroke="var(--k-bg)" stroke-width="1.5" stroke-linejoin="round"/><rect x="10" y="6.5" width="2" height="6" rx="1" fill="#fff"/><circle cx="11" cy="15" r="1.2" fill="#fff"/></svg>';
+/* kosmos#10115 (Josh 12-05 12:48): the working dots beside the name in My Agents. The board's one working glyph (.act),
+   so it fades instead of moving under reduced motion (#4591). Shown only in the My Agents column (its CSS); the board's
+   own list keeps its state cell. aria-hidden: the row's .lstate already says the state to a screen reader. */
+const LROW_WORK = '<span class="lwork act" aria-hidden="true"><i></i><i></i><i></i></span>';
 /* #3212 (Josh, 6.72 follow-up, 2026-09-17): when a message cannot reach an agent, mark that
    agent's avatar with a question mark instead of any delivery status TEXT ("if it can't reach
    someone it puts a question mark icon over their avatar, then we stick with not having to print
@@ -25655,7 +25773,7 @@ function lrow(a) {
        the card and the detail panel, which have the room the row does not. */
     if (a.needsTrust === true) {
       const tav = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-        ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+        ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
         : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
       return `<div class="lrow attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span></div>${dmBadge(a)}
@@ -25668,7 +25786,7 @@ function lrow(a) {
     </div>`;
     }
     const off = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-      ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+      ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
       : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
     return `<div class="lrow off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span></div>${dmBadge(a)}
@@ -25685,7 +25803,7 @@ function lrow(a) {
   const pct = pctOf(a.context);
   const band = memBand(pct);
   const av = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
-    ? `<img src="/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}" alt="">`
+    ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
     : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
   /* ⚠️ NEVER AN EMPTY SLOT. This once rendered a dashed track beside a BLANK percent, which reads as "0% used,
      room to spare", the inverse of the truth. The list is half the board (the layout is user-selectable), so the
@@ -25702,7 +25820,7 @@ function lrow(a) {
     : `<span class="bar"><i class="${band}" style="width:${pct}%"></i></span><span class="pct">${memPrint(a.context, pct)}</span>`;
   return `<div class="lrow ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
     <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span></div>${dmBadge(a)}
-    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
+    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
     <div class="ltitle">${twinNote(a) ? twinNote(a) + ' ' : ''}${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <!-- #569: the said line stacks INSIDE the state cell -- the seven-slot
          rule above forbids an eighth child, and .lstate already stacks a
@@ -29087,7 +29205,14 @@ async function tick() {
        fetch); where neither exists the poll goes out with no limit, as before. */
     const statusAbort = typeof AbortController === 'function' ? new AbortController() : null;
     if (statusAbort) statusCut = setTimeout(() => { statusTimedOut = true; statusAbort.abort(); }, statusLimit);
-    const res = await fetch('/api/status', statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
+    /* kosmos#9672 slice 3: the first poll takes the answer the page asked for before its start-up reads (EARLY_STATUS),
+       once; typeof-guarded, as tests lift tick() alone. This poll's limit aborts that request too. */
+    const early = pollSeq === 1 && typeof EARLY_STATUS === 'object' && EARLY_STATUS && EARLY_STATUS.p ? EARLY_STATUS : null;
+    if (early) {
+      EARLY_STATUS = null;
+      if (statusAbort && early.ac) statusAbort.signal.addEventListener('abort', () => early.ac.abort());
+    }
+    const res = early ? await early.p : await fetch('/api/status', statusAbort ? { cache: 'no-store', signal: statusAbort.signal } : { cache: 'no-store' });
     /* 🛑 THE SERVER'S SENTENCE WAS NEVER READ. This threw `status 500` and the
        box showed exactly that, while the response body carried a sentence and,
        since #281, tmux's own words for what went wrong. Josh spent a morning on
@@ -32069,7 +32194,7 @@ let acctAgyFollowUntil = 0;   // when following a pending Antigravity reading st
 /* Never rebuild the list under the person's hands (review round 2): a Check now in flight (its button disabled) or a
    half-pressed Disconnect or Delete. Focus alone is not busy (round 4: a button keeps focus after its answer, and the
    row then kept saying "checking" long after its check had ended). */
-function acctListBusy(box) { return !!(box && box.querySelector('.acct-check:disabled, .armed')); }
+function acctListBusy(box) { return !!(box && box.querySelector('.acct-check:disabled, [data-agy-check]:disabled, .armed')); }   // #9796: the Gemini row's Check now too
 /* The next follow-up read, `n` of at most ACCT_FOLLOWUP.max. One that finds the list busy waits a turn, still counted,
    and none reads if the list has been painted again meanwhile. */
 function acctFollowUp(n, busy) {
@@ -32322,10 +32447,10 @@ function acctCodexUsageHtml(a) {
 function acctGrokUsageHtml(a) {
   return acctLimitsUsageHtml(a, 'Grok', 'No current usage reading for this sign-in. Grok reports it now and then while it runs.');
 }
-const ACCT_AGY_STOPPED = 'Antigravity could not report usage. Sign in again to ask it again.';
+const ACCT_AGY_STOPPED = 'Antigravity could not report usage. Press Check now, or Sign in again, to ask it again.';   // #9796 review 5: a Check now that answers restarts the reading too, and costs far less than a sign-in
 function acctAgyUsageHtml(a) {
   /* Three states with no reading, each said as it is (review 4): asking now, stopped after a failed run (it waits for
-     the sign-in to be confirmed, which Sign in again does), or simply none yet. */
+     the sign-in to be confirmed, which Check now or Sign in again does), or simply none yet. */
   const stopped = !!(a && a.usageStopped);
   const none = stopped ? ACCT_AGY_STOPPED
     : a && a.connection && a.connection.liveCheckPending ? 'Asking Antigravity for its usage.'
@@ -33045,17 +33170,35 @@ async function paintAccounts(opts) {
        sign-in, so the row has no folder and none of a key row's actions: Sign in again (the hidden
        sign-in) and Remove (Kosmos stops listing it; Antigravity stays signed in on this computer). */
     if (a && a.authMode === 'antigravity') {
-      /* A remembered answer, not a live one (a live check costs a prompt on the subscription): the
-         muted "Signed in" of signed_in_unverified, as Grok's subscription row shows. */
-      const when = a.connection && a.connection.checkedAt ? ' Kosmos last confirmed it ' + new Date(a.connection.checkedAt).toLocaleString() + '.' : '';
-      // True of this row (round 10): nothing rechecks it by itself; Sign in again does.
-      const why = 'Antigravity was signed in to Google the last time Kosmos checked.' + when + ' Kosmos does not recheck it by itself; Sign in again checks it.';
+      /* #9796 (Josh, 12-03: the sign-in worked and the row read a grey "Signed in", so he signed in again, twice):
+         green while Antigravity's last answer to Kosmos (the sign-in's own check, or Check now) is recent; otherwise
+         the muted "Signed in", with when it last answered. The board decides which (engine/agystatus.js
+         connectionFor). Never "not confirmed since": nothing but a check renews it, so that would nag. */
+      const c = a.connection || {};
+      const ago = agoWords(c.observedAgeMs);
+      let agyPill;
+      if (c.badge === 'working') {
+        const why = 'Antigravity answered Kosmos on this sign-in' + (ago ? ' ' + ago : ' recently') + ', so it was working then. Kosmos does not check it again by itself; Check now does.';
+        agyPill = '<span class="acct-connected" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in' + (ago ? ' · confirmed ' + esc(ago) : '') + '<span class="vh"> (' + esc(why) + ')</span></span>';
+      } else {
+        const when = c.checkedAt ? ' Kosmos last confirmed it ' + new Date(c.checkedAt).toLocaleString() + '.' : '';
+        /* Review 3: after a check that could not confirm it, say THAT first; "signed in the last time Kosmos
+           checked" would be false of the last check. */
+        const why = (c.lastCheckUnconfirmedAt
+          ? 'The last check, ' + new Date(c.lastCheckUnconfirmedAt).toLocaleString() + ', could not confirm this sign-in.' + when
+          : 'Antigravity was signed in to Google the last time Kosmos checked.' + when)
+          + ' Press Check now to ask it again; it uses one short request on your Google subscription.';
+        agyPill = '<span class="acct-unknown" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in<span class="vh"> (' + esc(why) + ')</span></span>';
+      }
       return '<div class="acct-box" data-agy-row="1"><div class="acct-box-top"><div class="acct-who"><b>' + esc(a.email || 'Google subscription') + '</b>'
         /* With no email the title already says "Google subscription", so the tag does not repeat it (0.7.03 walk). */
         + '<span class="acct-tag"> ' + (a.email ? 'Google subscription, through Antigravity on this computer' : 'Through Antigravity on this computer') + '</span></div>'
         // The why is also in the text a screen reader reads (round 14): a title alone is mouse-only.
-        + '<span class="acct-unknown" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in<span class="vh"> (' + esc(why) + ')</span></span></div>'
+        + agyPill + '</div>'
         + '<div class="acct-actions">'
+        /* #9796: Check now, so a row that is not green has a way to become green other than signing in again. */
+        + '<button class="acct-reauth" type="button" data-agy-check="1" aria-label="Check now (the Google subscription)" '
+        + 'title="' + esc('Asks Antigravity one short question on your Google subscription to confirm the sign-in still works. It can take up to a minute.') + '">Check now</button>'
         + '<button class="acct-reauth" type="button" data-agy-reauth="1" aria-label="Sign in again to the Google subscription" '
         + 'title="' + esc('Signs in to Google again through Antigravity, the same way as adding it.') + '">Sign in again</button>'
         + '<button class="acct-reauth acct-remove" type="button" data-agy-forget="1" aria-label="Remove the Google subscription from Kosmos" '
@@ -33786,6 +33929,65 @@ async function paintAccounts(opts) {
     // A throw is said where the person is looking, not lost (round 1, as Gemini's round 19).
     btn.addEventListener('click', (ev) => { acctMuseSignInAgain(ev).catch(() => acctAddPickSay('Kosmos could not open Meta\'s sign-in just now. Try again.')); });
   }
+  /* #9796: Check now on the Gemini subscription row. One request to Antigravity (POST /api/antigravity/check; the
+     board remembers a yes, a "not on this computer", and that a check could not confirm). Every answer repaints
+     (review 2: a check that cannot confirm takes the row's green away on the board, so the old row must not stay
+     green beside "Could not confirm", as the Claude Check now learned in #3997). The repaint is the in-place one
+     (review 4): no "Checking..." placeholder over the whole list, the status line left alone, and a failed read
+     keeps the list on screen. The result is said on the row's button as it is AFTER the repaint (the pressed one
+     is usually replaced) and in the panel's status line; focus the disabled or replaced button dropped goes to
+     the new one. The name a screen reader hears follows the words shown. */
+  for (const btn of box.querySelectorAll('[data-agy-check]')) {
+    const REST = 'Check now';
+    const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text + ' (the Google subscription)'); };   // the name always holds the words shown (review 5)
+    const say = (text) => { const m = document.getElementById('set-accounts-msg'); if (m) { acctCancelSay(); m.textContent = text; } };
+    /* Review 6: the check in flight is the PAGE's, not this button's: another repaint (Settings opened again, a
+       refresh after a share) rebuilds the button while the check is out, and the new one must show it and refuse
+       a press, not start a second check whose handler then talks over the first. */
+    if (ACCT_AGY_CHECKING === true) { btn.disabled = true; show(btn, 'Checking… up to a minute'); }
+    btn.addEventListener('click', async () => {
+      if (ACCT_AGY_CHECKING || btn.disabled) return;
+      ACCT_AGY_CHECKING = true;
+      btn.disabled = true; show(btn, 'Checking… up to a minute');
+      say('Checking the Google subscription with Antigravity. This can take up to a minute.');   // review 8: said in the status line too, which a screen reader announces
+      let r = null;
+      /* Review 7: the board answers within about 45 s, but a relay that holds the request would leave the page-wide
+         flag set for good (the button dead, the list's background reads waiting). So the wait has an end. */
+      try { r = await (await fetch('/api/antigravity/check', { method: 'POST', signal: AbortSignal.timeout(75000) })).json(); } catch { r = null; }
+      /* Enabled again BEFORE the repaint: an in-place repaint waits while the list is busy, and this disabled
+         button is what made it busy. ACCT_AGY_CHECKING still refuses a second press until the result is shown. */
+      ACCT_AGY_CHECKING = 'painting';   // still refuses a press; a button built from here on is drawn at rest
+      btn.disabled = false;
+      const cur = box.querySelector('[data-agy-check]'); if (cur && cur !== btn) cur.disabled = false;   // a rebuilt one, disabled above
+      /* Review 8: the repaint's own read has no limit, so its wait has one here (a held read must not leave the
+         flag on 'painting', every Check now dead until a reload). The read itself carries on and paints when it lands. */
+      const limit = new Promise((done) => { AbortSignal.timeout(15000).addEventListener('abort', done); });
+      try { await Promise.race([paintAccounts({ followUp: 1 }), limit]); } catch { /* the list stays as it was; what was learned is still said below */ }
+      ACCT_AGY_CHECKING = false;
+      const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
+      const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };
+      /* Review 5: this page's own "the sign-in ran here" note does not outlive a check that did not say yes, or
+         the New agent hint and first run would go on calling a doubted or removed sign-in ready. */
+      if (r && r.signedIn !== true) FR_AGY_READY = false;   // an answer, not a request that never reached the board
+      if (r && typeof r.signedIn === 'boolean') {
+        say(r.signedIn ? 'Antigravity answered just now: the Google subscription is signed in.'
+          : r.offered === false ? 'Kosmos did not check' + (r.because ? ': ' + r.because : '') + '.'   // switched off, or not available here: nothing was removed
+          : 'Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription. To set it up again, choose Add a provider, then Google Gemini.');
+        if (live && live.textContent !== REST) show(live, REST);   // the repaint did not replace it (it waited, or the read failed)
+        refocus(live || document.getElementById('acct-add-open'));
+        return;
+      }
+      /* No answer either way (agy slow or offline, or signed out: it never says a plain no). With no row on
+         screen to write on (another repaint is under way), the status line alone says it. */
+      const why = (r && r.because ? frCap(r.because) + '. ' : '') + 'Try again, or press Sign in again.';
+      say('Kosmos could not confirm the Google subscription just now. ' + why);
+      if (!live) return;
+      const restTitle = live.title;
+      show(live, 'Could not confirm'); live.title = why;
+      refocus(live);
+      setTimeout(() => { if (live.isConnected && live.textContent === 'Could not confirm') { show(live, REST); live.title = restTitle; } }, 6000);
+    });
+  }
   for (const btn of box.querySelectorAll('[data-agy-forget]')) {
     /* Two presses, like Disconnect: the first arms (danger style, and the name a screen reader
        hears says the same as the button, WCAG 2.5.3), the second removes; leaving the button disarms. */
@@ -33801,6 +34003,7 @@ async function paintAccounts(opts) {
       if (btn.dataset.armed !== '1') { arm(true); return; }
       btn.disabled = true;
       try { await fetch('/api/antigravity/forget', { method: 'POST' }); } catch { /* the repaint shows where it stands */ }
+      FR_AGY_READY = false;   // #9796 review 7: this page's "the sign-in ran here" note does not outlive a removal
       paintAccounts();
     });
   }
@@ -37638,7 +37841,7 @@ async function worldHideSubmit() {
    row) and shows the reused green check + the account it connected to + a way out.
    closeAcctAdd puts the modal back to its form state on the way out, so the next open
    is clean. */
-function acctShowSuccess(accountLabel, goldBox) {
+function acctShowSuccess(accountLabel, goldBox, make) {
   /* kosmos#1656: only paint success while the modal is actually open. The Claude path
      is poll-driven (acctFlowWatch), so a sign-in that completes AFTER the person has
      dismissed the modal must not mutate a hidden modal's state, which would strand a
@@ -37674,7 +37877,37 @@ function acctShowSuccess(accountLabel, goldBox) {
   /* Name the dialog by its "Success!" heading, not the form title we just hid, so a
      screen reader entering the dialog on success does not hear "Add a provider". */
   document.getElementById('acct-add-dialog').setAttribute('aria-labelledby', 'acct-success-t');
-  document.getElementById('acct-success-close').focus();
+  /* #9796 (Josh, 12-03: the connected card's only button was Close, which read as a dead end): a success that has a
+     next step offers it as the primary button, and the other button then reads Done. make: { label, go }. */
+  const makeBtn = document.getElementById('acct-success-make');
+  const closeBtn = document.getElementById('acct-success-close');
+  const go = make && typeof make.go === 'function' && make.label ? make.go : null;
+  /* Set on every success, so one provider's next step never stays on the button for the next provider. */
+  makeBtn.hidden = !go; makeBtn.textContent = go ? make.label : ''; makeBtn.onclick = go;
+  closeBtn.textContent = go ? 'Done' : 'Close';
+  (go ? makeBtn : closeBtn).focus();
+}
+/* #9796: from a provider's success card straight to a new agent on it. The create form opens on the provider last
+   chosen (readCreatePrefs), so that choice is recorded first; the form still checks it can be used before applying it. */
+function acctMakeAgentOn(provider) {
+  try { localStorage.setItem(CREATE_PREF_KEYS.provider, provider); } catch { /* blocked storage: the form opens on its default */ }
+  closeAcctAdd();
+  /* Review 1: createEnter, not openCreate. A person sent here by the New agent form's "sign in first" hint has a
+     form waiting (kosmos#8040), and it comes back as they left it, focus on its name. Otherwise a new form opens,
+     and focus goes to its first choice: closeAcctAdd sent it to a button in Settings, which this hides. */
+  const kept = !!CREATE_KEPT && Date.now() - CREATE_KEPT < CREATE_KEPT_MS;
+  if (kept) {
+    /* Review 2: the kept form comes back on the provider they just connected, whatever it was left on (createEnter
+       puts back the form's own provider). Only when the menu offers it; a pick made here counts as theirs. */
+    const prov = document.getElementById('create-provider');
+    /* Review 7: Antigravity installed in this same visit leaves its menu entry as it was painted (off); bring it
+       up to date first, or the form would come back on the other provider under a button that said Gemini. */
+    if (prov && provider === 'antigravity') paintAgyOption(prov, '');
+    const opt = prov && Array.prototype.find.call(prov.options, (o) => o.value === provider && !o.disabled);
+    if (opt && prov.value !== provider) { prov.value = provider; applyCreateProviderUI(); CREATE_PROVIDER_TOUCHED = true; }
+  }
+  createEnter();
+  if (!kept) { const first = document.querySelector('#cstep-kind .nak-btn'); if (first) first.focus(); }
 }
 let ACCT_ADD_RETURN_FOCUS = null;
 /* #3939 slice 3c-2 (review round 1): each open and close of Add a provider is a new visit, so an answer
@@ -39397,12 +39630,32 @@ const FR_KEYED = { google: { pre: 'gemini' }, xai: { pre: 'grok' } };
    step is: check agy (installed? signed in?), and either say it is ready, show Google's installer, or
    open agy once in Terminal for the sign-in and offer Check again. Nothing is typed into agy. */
 let FR_AGY_READY = false;   // Gemini on a Google subscription confirmed signed in on this computer
+let ACCT_AGY_CHECKING = false;   // #9796: a Check now on the Google subscription row is out (true), or its repaint is ('painting')
+/* #9796 (Josh, on the mini, after signing in through Kosmos+): FR_AGY_READY is set only by the page that ran the
+   sign-in, so every other page, and the same one after a reload, told him to go and sign in. The board's own account
+   list says it too (its Gemini subscription row), and that is true on every page. */
+function agySignedInNow(list, confirmedOnly) {   // `list`: an account list the caller just read (first run's), asked as well
+  if (FR_AGY_READY) return true;
+  const lists = [list, typeof CREATE_ACCOUNTS !== 'undefined' ? CREATE_ACCOUNTS : null, typeof ACCOUNTS !== 'undefined' ? ACCOUNTS : null];
+  /* Review 4: a row whose last check could not confirm it is not "signed in" to anyone. And first run, which
+     answers with a gold "is ready" box, asks for a row Kosmos has seen answer (`confirmedOnly`: the green one);
+     the New agent form's hint only needs a sign-in on record. */
+  const ok = (x) => x && x.authMode === 'antigravity' && x.connection && x.connection.state === 'connected'
+    && !x.connection.lastCheckUnconfirmedAt && (!confirmedOnly || x.connection.badge === 'working');
+  return lists.some((l) => Array.isArray(l) && l.some(ok));
+}
 /* #3568: Windows signs in without a Terminal (the driver's win* steps). */
 const agyOnWindows = () => typeof onWindows === 'function' && onWindows();
 const frCap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 /* #3874: one driver, two places. `pre` is the id prefix of the step it paints (first run's Gemini
    row, or Settings' Add a provider); `onReady` is what that place does once agy is signed in. Each
    call makes its own state, so a check in one never writes into the other. */
+/* #9796 (Josh, 12-03: "Checking Antigravity on this computer..." sat with only Stop and Close): what the check is, how
+   long it can take (agystatus allows agy 30 s, then 40 s), and that nothing is needed from the person meanwhile. */
+const AGY_CONFIRMING_WORDS = 'Confirming the sign-in: Kosmos is asking Antigravity one short question. This can take up to a minute, and there is nothing to do until it answers.';
+/* Review 1: the FIRST check runs before any sign-in (it is how Kosmos learns whether one is needed), so it does not
+   claim to confirm one. */
+const AGY_FIRST_CHECK_WORDS = 'Checking whether Antigravity is installed and signed in on this computer. This can take up to a minute, and there is nothing to do until it answers.';
 function agySubDriver(pre, onReady) { return {
   busy: false,
   gen: 0,          // bumped when the row closes: an answer for a closed row writes nothing (review round 1)
@@ -39423,6 +39676,7 @@ function agySubDriver(pre, onReady) { return {
   },
   leave() {
     this.gen += 1; this.busy = false; this.next = 'check';
+    { const spin = this.el('spin'); if (spin) spin.hidden = true; }   // #9796: a step that was left shows no progress
     /* A sign-in nobody is watching any more ends, rather than waiting out its half hour. Not one whose
        window the person has open (round 26): closing this dialog must not cut off the Terminal they are
        finishing it in (the engine ends it after half an hour with no change there). */
@@ -39508,8 +39762,8 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'checking' || state === 'setup') {
         this.rows(false, false);
         // "checking" is also Kosmos asking Antigravity whether it is signed in (round 9): the code only after one was sent.
-        this.say(state === 'checking' ? (st.step === 'code-sent' ? 'Checking the code with Google…' : 'Checking with Antigravity…')
-          : "Finishing Antigravity's setup…", '', false);
+        this.say(state === 'checking' ? (st.step === 'code-sent' ? 'Checking the code with Google…' : AGY_CONFIRMING_WORDS)
+          : "Finishing Antigravity's setup…", '', false, false, true);
       } else if (state === 'stuck' && st.shown && st.showFailed) {
         // The window did not open: say so and offer it again (round 10).
         this.rows(false, true);
@@ -39552,7 +39806,7 @@ function agySubDriver(pre, onReady) { return {
       r = await (await fetch('/api/antigravity/signin/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: v, id: this.signinId }) })).json();
     } catch { r = null; }
     this.sendingCode = false;
-    if (r && r.ok) { this.codeError = ''; if (i) i.value = ''; this.rows(false, false); this.say('Checking the code with Google…', '', false); return; }
+    if (r && r.ok) { this.codeError = ''; if (i) i.value = ''; this.rows(false, false); this.say('Checking the code with Google…', '', false, false, true); return; }
     this.codeError = frCap((r && r.error) || 'Kosmos could not pass the code on just now') + '.';
     this.say(this.codeError, '', false);
   },
@@ -39565,7 +39819,7 @@ function agySubDriver(pre, onReady) { return {
     const r = await this.post('/api/antigravity/signin/agree', { id, dataUse: !!(box && box.checked) });
     this.sendingTerms = false;
     if (mine !== this.gen || id !== this.signinId) return;   // the step was left, or another sign-in began (round 2)
-    if (r && r.ok) { this.answeredFor = id; this.rows(false, false); this.say("Finishing Antigravity's setup…", '', false); return; }
+    if (r && r.ok) { this.answeredFor = id; this.rows(false, false); this.say("Finishing Antigravity's setup…", '', false, false, true); return; }
     this.say(frCap((r && r.error) || 'Kosmos could not pass your answer on just now') + '.', '', false);
   },
   async showWindow() {
@@ -39632,7 +39886,7 @@ function agySubDriver(pre, onReady) { return {
       if (first) this.say("Google's sign-in page is open in your browser. Sign in there, then copy the code the page shows and paste it here. Google allows about a minute.", '', false);
     } else if (state === 'checking') {
       const go = this.el('paste-go'); if (go) go.disabled = true;
-      this.say('Checking with Google…', '', false);
+      this.say('Checking with Google…', '', false, false, true);   // #9796: Kosmos is working, so the progress mark shows
     } else if (state === 'signed-in') {
       this.winId = null;
       this.winShowPaste(false);
@@ -39664,10 +39918,12 @@ function agySubDriver(pre, onReady) { return {
     this.say(frCap((r && r.error) || 'We could not pass that code just now') + '.', '', false);
   },
   el(part) { return document.getElementById(pre + part); },
-  say(text, button, about, done) {
+  say(text, button, about, done, busy) {
     /* Only when the words change: this runs every second while a sign-in is followed, and the line is
        a live region, so rewriting the same words made a screen reader read them again each second. */
     const code = this.el('code'); if (code) { if (code.textContent !== text) code.textContent = text; code.hidden = !text; }
+    /* #9796: a step Kosmos is working through (nothing for the person to press) shows it is moving. */
+    const spin = this.el('spin'); if (spin) spin.hidden = !busy;
     // Stop is there for the whole step, like Grok's, except once it is ready (review round 2).
     const stop = this.el('cancel-row'); if (stop) stop.hidden = !!done;
     const go = this.el('go');
@@ -39720,7 +39976,7 @@ function agySubDriver(pre, onReady) { return {
         return;
       }
       if (this.next === 'install') {
-        this.say('Installing Antigravity from Google…', '', false);
+        this.say('Installing Antigravity from Google…', '', false, false, true);
         const got = await this.post('/api/antigravity/install');
         if (!live()) return;
         if (!got) {
@@ -39745,7 +40001,7 @@ function agySubDriver(pre, onReady) { return {
         this.say('Antigravity is installed. Now sign in with your Google account.', 'Sign in with Google', false);
         return;
       }
-      this.say('Checking Antigravity on this computer…', '', false);
+      this.say(AGY_FIRST_CHECK_WORDS, '', false, false, true);
       const r = await this.post('/api/antigravity/check');
       if (!live()) return;
       if (r && typeof r.installed === 'boolean') {
@@ -39827,7 +40083,8 @@ const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async () => {
   /* #3998 (Josh, 11:34: "This success message is different than the way we're displaying all of our
      other success messages"): the same gold connected box GPT and Grok end on. */
   acctShowSuccess('your Google subscription', frCheckRow({ state: 'ok', title: 'Gemini is connected',
-    detail: 'Signed in with your Google subscription, through Antigravity on this computer.' }));
+    detail: 'Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.' }),
+    { label: 'Make a Gemini agent', go: () => acctMakeAgentOn('antigravity') });
 }).wire();
 const KEYED_SUB_START = { google: () => FR_AGY_SUB.start(), xai: () => FR_GROK_SUB.start() };
 /* #3568 (Windows): the code box's Continue and Enter are wired once, in the driver's wire() (sendCode hands a
@@ -40028,7 +40285,7 @@ async function frPaintKeyed(known) {
     const connected = mine.some((x) => x.connection && x.connection.state === 'connected');
     /* A key saved but not yet confirmed (the provider did not answer) is not "Connected",
        and must not offer Connect again either: a second paste would make a second account. */
-    const agyReady = provider === 'google' && FR_AGY_READY;   // #3568: Gemini on a Google subscription
+    const agyReady = provider === 'google' && agySignedInNow(list, true);   // #3568: Gemini on a Google subscription; #9796: from the board's list too, so a reload still knows
     const saved = !connected && !agyReady && mine.some((x) => x.connection && x.connection.state === 'unknown');
     const name = provider === 'google' ? 'Gemini' : 'Grok';
     const on = connected || agyReady;
@@ -40065,7 +40322,7 @@ async function frPaintKeyed(known) {
   /* #3731: and GPT's Continue (#2134): a connected Gemini or Grok is a usable model provider, so
      the step offers Next rather than leaving "Skip connecting a model" as the only way on, unless
      Claude has already offered its own. */
-  const anyKeyed = FR_AGY_READY || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
+  const anyKeyed = agySignedInNow(list, true) || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
   const claudeConnected = FR && FR.subscription && FR.subscription.state === 'connected';
   if (anyKeyed && !claudeConnected && FR_STEP === 5) frActions({ label: 'Next', go: () => frGo(frStepAfter(5)) }, null);
 }
@@ -40660,6 +40917,13 @@ function autoPaint(r) {
   // Same three states as the switch above it, and the same reason (#229).
   const unread = !r;
   paintSwitch('auto-toggle', unread ? null : r.on === true);
+  /* kosmos#10026: a board that does not update its install says so (heldHere, the board's own sentence) in place of
+     "New versions install themselves". The switch stays, shown as saved. An unread setting says nothing about the
+     hold either way, so the caption stays as the last answer left it (review 2: a failed read on a held board must not
+     put the false caption back). */
+  const heldHere = !unread && typeof r.heldHere === 'string' && r.heldHere ? r.heldHere : '';
+  const autoHint = document.getElementById('auto-hint'), autoHeld = document.getElementById('auto-held');
+  if (!unread && autoHint && autoHeld) { autoHeld.textContent = heldHere; autoHeld.hidden = !heldHere; autoHint.hidden = !!heldHere; }
   document.getElementById('auto-msg').textContent = unread
     ? 'We could not read this setting just now.'
     : (r.ok === false
@@ -43658,7 +43922,7 @@ function paintOrg() {
          so the org chart keeps the OLD picture. The grid and the list follow the
          same rule since kosmos#8990, which made them skip identical markup too. A changed address is always fetched, so a recreated
          <img> refetches the current image; this only has to make the markup differ. */
-      ? '<img src="/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt="" draggable="false">'
+      ? '<img src="' + avatarSrc(a.sessionName, a.avatarVer) + '" alt="" draggable="false">'
       /* ⚠️ WRAPPED, so the rule above has an element to reach. Bare text in the
          disc cannot be dimmed without dimming the disc itself, which is the
          transparency Josh asked us to remove. */
@@ -45258,7 +45522,7 @@ function renderAvatar(a) {
     /* kosmos#9672: the picture's version (?v=, as every other avatar on the page), not a fresh ?t= per open, so the
        browser keeps it (the server marks a current-version answer cacheable) and a new picture still gets a new address.
        Left alone when unchanged: a remote board pays a round trip through the tunnel for every fetch. */
-    const src = '/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0);
+    const src = avatarSrc(a.sessionName, a.avatarVer);
     if (img.getAttribute('src') !== src) img.src = src;
     img.hidden = false;
     ini.hidden = true;
@@ -45592,8 +45856,8 @@ const WORKING_VERB = 'working';
 function busyRow(fresh, name, opts) {
   const who = name || (fresh && fresh.name) || 'This agent';
   const face = (fresh && fresh.hasAvatar)
-    ? '<div class="msg-av" aria-hidden="true"><img src="/api/agent/'
-      + encodeURIComponent(fresh.sessionName) + '/avatar?v=' + (fresh.avatarVer || 0) + '" alt=""></div>'
+    ? '<div class="msg-av" aria-hidden="true"><img src="'
+      + avatarSrc(fresh.sessionName, fresh.avatarVer) + '" alt=""></div>'
     : '<div class="msg-av" aria-hidden="true" style="background:' + discTint(who)
       + ';color:' + discInk(who) + '">' + esc(initials(who)) + '</div>';
   /**
@@ -46673,7 +46937,7 @@ function dmRow(m, name, replyAdjacent) {
        so opening the agent from here would re-open the current view. The name/avatar are
        therefore not click targets, and the DM-scoped cursor rule below keeps them plain. */
     const av = (card && card.hasAvatar)
-      ? '<div class="msg-av" aria-hidden="true"><img src="/api/agent/' + encodeURIComponent(m.from) + '/avatar?v=' + pjAvatarVer(m.from) + '" alt=""></div>'
+      ? '<div class="msg-av" aria-hidden="true"><img src="' + avatarSrc(m.from, pjAvatarVer(m.from)) + '" alt=""></div>'
       /* #4421: the disc is the NAME's (shownFrom, the label's own), not the id's: a renamed agent's rows read its
          new name, and a letter and tint derived from the id would disagree with the label and the working line. */
       : '<div class="msg-av" aria-hidden="true" style="background:' + discTint(shownFrom) + ';color:' + discInk(shownFrom) + '">' + esc(initials(shownFrom)) + '</div>';
@@ -48434,6 +48698,35 @@ function dmNotSentWhere(unsure, files) {
     + (TALK_QUERY.trim() ? ' Clear the search to see it.' : '')
     + (files ? ' The files are still attached, so you can send them again.' : '');
 }
+/* kosmos#9923: a file's address on a phone, sent as words. A paste on an iPhone can put the address of a file in the
+   box and drop the file (measured on an iOS 27 simulator; the reported address was under /var/mobile/Library/SMS), and
+   the agent cannot open it. The iPhone app holds such a message on the first Send (kosmos#9923 piece 1, its
+   holdsPhoneFileAddress, shipping in iPhone build 85, kosmos#9952); this page does the same for the board page opened in a phone's browser. The scheme in any
+   case, the path as iOS writes it. A second press on the same words, in the same box for the same agent, project or
+   task, sends them, for words that only quote such an address (a crash report); any edit, or a send, re-arms it.
+   Held in every box that sends words to an agent: the chat (sendTalk), a room (pjPostSend), a project's thread
+   (pjSend, keyed by the picked agent), the Terminal tab (sendTerm), a task's messages (tkSayPost) and the setup
+   assistant's bar (asbSend, when it goes to the guide agent; the hosted assistant is no agent). Not Retry on a sent
+   bubble (dmRetrySend): those words already went once. Not the New task dialog or an agent's instructions: those are
+   forms written on purpose, not a message pasted into a box. */
+const PHONE_FILE_LINE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button instead; from Messages, save it to Files first. Or send again to send these words as they are.";
+// For the boxes with no + button (a project's thread, the Terminal tab, a task's messages, the setup assistant).
+const PHONE_FILE_LINE_ELSEWHERE = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with the + button in your chat with that agent, or in a project's room; from Messages, save it to Files first. Or send again to send these words as they are.";
+const PHONE_FILE_WARNED = {};   // box and its agent, project or task -> { words the line was last shown for, when }
+const PHONE_FILE_ARM_MS = 120000;   // a second press counts as "send these words" for two minutes, then asks again
+/* No lookbehind: the page must still parse on iOS 16.0 to 16.3 (the app's floor), whose WebKit has none, and one
+   regex it cannot read stops the whole script. web.pastefile-9923.test.js keeps the page free of them. */
+function holdsPhoneFileAddress(s) {
+  return /(^|[^A-Za-z0-9+.-])[Ff][Ii][Ll][Ee]:\/\/(\/private)?\/var\/(mobile|containers)\//.test(String(s || ''));
+}
+function phoneFileHold(key, text, el, line) {
+  const t = String(text || '');
+  const w = PHONE_FILE_WARNED[key];
+  if (!holdsPhoneFileAddress(t) || (w && w.t === t && Date.now() - w.at < PHONE_FILE_ARM_MS)) { PHONE_FILE_WARNED[key] = null; return false; }
+  PHONE_FILE_WARNED[key] = { t, at: Date.now() };
+  if (el) el.textContent = line || PHONE_FILE_LINE;
+  return true;
+}
 /**
  * Send one message to this agent, and say what became of it.
  *
@@ -48480,6 +48773,7 @@ async function sendTalk(text, attachment) {
   /* #5406: one thing in the air per agent. A typed send arriving while a choice's key is settling could close the menu
      or land on whatever the screen is then. */
   if (dmChoiceBlocksSend(CURRENT.sessionName)) return;
+  if (phoneFileHold('talk:' + CURRENT.sessionName, text, document.getElementById('d-say-msg'))) return;   // kosmos#9923
   // The agent this send TOOK OFF from. Everything afterwards is about this
   // name, never about whichever agent happens to be open when the verdict
   // lands.
@@ -52428,6 +52722,9 @@ async function whatsNewCheck() {
     }).then((r) => r.text()).catch(() => { /* tried again next load */ });
     if (!carried && !got.seen) { record(); return; }          // a fresh install: installed, not updated
     if (!carried && got.seen === got.current) return;
+    /* kosmos#9980: the board says this version is where a rollback landed: recorded quietly, never "updated to" it,
+       however old the seen record is (on the Windows box it was 0.8.40, below the 0.8.46 rolled back to). */
+    if (!carried && got.rolledBack === true) { record(); return; }
     /* Only a move UP is an update (review round 1): a rollback or a channel switch to an older
        version is recorded quietly, never announced as new with the old version's highlights. */
     if (!carried && wnNewer(got.current, got.seen) !== true) { record(); return; }
@@ -66653,6 +66950,7 @@ async function changeProviderNow(say, how) {
         account: (sentAccount = (acctSel && !acctSel.hidden) ? acctSel.value : null),
         picked: !!(acctSel && !acctSel.hidden && SWITCH_ACCT_TOUCHED),
         ...(pickedModel ? { model: pickedModel.key } : {}),   // #5429: one restart, not two
+        watch: true,   // kosmos#9948: this page waits for the watch's answer
       }),
     });
     const out = await res.json().catch(() => null);
@@ -66718,10 +67016,15 @@ async function changeProviderNow(say, how) {
     // restart and start flows do; the helper resolves it to the finished line, or to switchManual if
     // the hello does not land.
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';
-    tell(restarted ? switchWaiting : (out.because || 'Switched.'), restarted, restarted);
+    const greet = restarted && (out.reached === undefined || out.reached === 'prompt');   // kosmos#9948: as changeModelNow
+    /* kosmos#9948: with no hello there is no pickup either (a pickup typed into a startup dialog would answer
+       it; the board refuses it there anyway), so the line says the handoff still has to be read. */
+    const handoffLeft = (!greet && restarted && how && how.viaAlt)
+      ? ' Its handoff is written: once it is at its prompt, ask it to read its newest handoff before anything else.' : '';
+    tell(greet ? switchWaiting : (out.because || 'Switched.') + handoffLeft, greet, greet);
     // #7410: after "Write handoff, then switch" the new session is pointed at the handoff it just wrote, not greeted.
     const pickupDeliver = (how && how.viaAlt) ? () => deliverPickup(forAgent) : undefined;
-    if (restarted && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, provName, 'Switched to ' + provName, pickupDeliver);
+    if (greet && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, provName, 'Switched to ' + provName, pickupDeliver);
     /* #4008 (round 3): Runs on names the provider it moved to now, in modelLine's own words for a runner
        with no transcript yet (the same line the next open would draw once the runner is recorded). */
     const runsOnWord = { openai: 'OpenAI Codex', google: 'Gemini', xai: 'Grok', antigravity: 'Gemini (Google subscription)', anthropic: 'Claude', alibaba: 'Qwen', deepseek: 'DeepSeek', glm: 'Z.ai GLM', minimax: 'MiniMax', kimi: 'Kimi' }[want];   // #5977, #7206
@@ -67563,7 +67866,7 @@ function applyCreateProviderUI() {
     if (modelRow) modelRow.hidden = true;
     if (why) {
       why.textContent = (pv === 'alibaba' ? 'The Qwen account names the model.' : pv === 'deepseek' ? 'The DeepSeek account names the model.' : pv === 'glm' ? 'The Z.ai GLM account names the model.' : pv === 'minimax' ? 'The MiniMax account names the model.' : pv === 'kimi' ? 'The Kimi account names the model.' : switchKeyedWord(pv) + ' picks its own model.')   // #5977
-        + (pv === 'antigravity' && !FR_AGY_READY
+        + (pv === 'antigravity' && !agySignedInNow()
           ? ' If Antigravity is not signed in yet, sign in first: in Settings, AI Models, choose Add a provider, then Google Gemini.' : '');
       why.hidden = false;
     }
@@ -67669,7 +67972,7 @@ async function changeModelNow(say) {
     const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/model', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: want }),
+      body: JSON.stringify({ model: want, watch: true }),   // kosmos#9948: this page waits for the watch's answer
     });
     const out = await res.json().catch(() => null);
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;
@@ -67705,8 +68008,11 @@ async function changeModelNow(say) {
     const onWhat = wantLabel || provName;
     const switchManual = switchShown + ' is on ' + onWhat + '. Send them a message to wake them.';
     const switchWaiting = 'Restarted on ' + provName + '. Waking them…';   // see changeProviderNow
-    if (say) say(restarted ? switchWaiting : (out.because || 'Changed.'), restarted, restarted);
-    if (restarted && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, onWhat, 'Changed to ' + onWhat);
+    /* kosmos#9948: it restarted but stopped at a question on its screen before its prompt, or Kosmos did not see it reach
+       its prompt. The engine's sentence says which and is shown at once, and no wake hello is sent. */
+    const greet = restarted && (out.reached === undefined || out.reached === 'prompt');
+    if (say) say(greet ? switchWaiting : (out.because || 'Changed.'), greet, greet);
+    if (greet && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, onWhat, 'Changed to ' + onWhat);
     /* #4008: Runs on read "Right now: <the old model>" behind the dialog: the live reading comes from the
        newest transcript, and until the restarted session writes one that is the OLD session's. The
        engine has just said the agent started again on the new model, so the page says so until the
@@ -68030,7 +68336,7 @@ function tcPaintModel(pv, ac) {
   if (vendorPicksModel(pv)) {
     row.hidden = true;
     show('<option value="" selected></option>', true, (pv === 'alibaba' ? 'The Qwen account names the model.' : pv === 'deepseek' ? 'The DeepSeek account names the model.' : pv === 'glm' ? 'The Z.ai GLM account names the model.' : pv === 'minimax' ? 'The MiniMax account names the model.' : pv === 'kimi' ? 'The Kimi account names the model.' : switchKeyedWord(pv) + ' picks its own model.')   // #5977
-      + (pv === 'antigravity' && !FR_AGY_READY   // the single create's own hint, word for word
+      + (pv === 'antigravity' && !agySignedInNow()   // the single create's own hint, word for word
         ? ' If Antigravity is not signed in yet, sign in first: in Settings, AI Models, choose Add a provider, then Google Gemini.' : ''), false);
     return;
   }
@@ -70690,7 +70996,7 @@ function swarmCircles(a, { ox = 0, oy = 0, size = 100, px = size, picUrl = '', c
   let hsh = 5381;
   for (let i = 0; i < rawId.length; i += 1) hsh = ((hsh * 33) ^ rawId.charCodeAt(i)) >>> 0;
   const id = 'swc-' + ctx + '-' + rawId.replace(/[^A-Za-z0-9_-]/g, '_') + '-' + hsh.toString(36);
-  const href = picUrl || (a && a.hasAvatar && a.sessionName ? `/api/agent/${encodeURIComponent(a.sessionName)}/avatar?v=${a.avatarVer || 0}` : '');
+  const href = picUrl || (a && a.hasAvatar && a.sessionName ? `${avatarSrc(a.sessionName, a.avatarVer)}` : '');
   /* Initials only where a circle is big enough to read them (about 9px across a letter). */
   const ini = !href && (L.r * px) >= 9 ? esc(initials(a && a.name)) : '';
   let h = '<defs>';
@@ -74302,8 +74608,8 @@ function pjMember(m, suppressTold, withMinus, hideState) {
        TK_LIST_HTML and ORG_HTML. So a bare URL here is stale for the same reason
        and by the same mechanism. `m` is the member row from projects.describe,
        which carries avatarVer. */
-    ? '<span class="lav pj-face' + dotCls + '" aria-hidden="true"><img src="/api/agent/'
-      + encodeURIComponent(m.sessionName) + '/avatar?v=' + (m.avatarVer || 0) + '" alt="">' + memRing + warn + reachMark + '</span>'
+    ? '<span class="lav pj-face' + dotCls + '" aria-hidden="true"><img src="'
+      + avatarSrc(m.sessionName, m.avatarVer) + '" alt="">' + memRing + warn + reachMark + '</span>'
     : '<span class="lav pj-face' + dotCls + '" aria-hidden="true" style="background:' + discTint(m.name)
       + ';color:' + discInk(m.name) + '">' + esc(initials(m.name)) + memRing + warn + reachMark + '</span>';
   /* #2019: a restarting member is NOT "unseen" -- .unseen draws the dashed
@@ -75344,7 +75650,7 @@ function projectCard(p, unreadable, depth, childCount, lastKid) {
      `setIfChanged(list, pjTreeRows(active))`, so a bare URL is stale by the same
      identical-HTML skip. */
   const faces = (p.agents || []).slice(0, 5).map((a) => a.hasAvatar
-    ? '<span class="lav" title="' + esc(a.name) + '"><img src="/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt=""></span>'
+    ? '<span class="lav" title="' + esc(a.name) + '"><img src="' + avatarSrc(a.sessionName, a.avatarVer) + '" alt=""></span>'
     : '<span class="lav" title="' + esc(a.name) + '" style="background:' + discTint(a.name) + ';color:' + discInk(a.name) + '">' + esc(initials(a.name)) + '</span>').join('');
   const count = s.total ? '<span class="pjcount">' + Number(s.total) + (s.total === 1 ? ' agent' : ' agents') + '</span>' : '';
   const facesRow = (faces || count)
@@ -75840,7 +76146,7 @@ function tkFace(p, sessionName) {
        recreated, and the face stays stale while grid and list (which rebuild their
        imgs every poll) update. A changed address is always fetched, so a recreated <img>
        refetches; this only has to make the HTML differ. */
-    ? '<span class="lav" aria-hidden="true"><img src="/api/agent/' + encodeURIComponent(sessionName) + '/avatar?v=' + (m.avatarVer || 0) + '" alt=""></span>'
+    ? '<span class="lav" aria-hidden="true"><img src="' + avatarSrc(sessionName, m.avatarVer) + '" alt=""></span>'
     : '<span class="lav" aria-hidden="true" style="background:' + discTint(shown)
       + ';color:' + discInk(shown) + '">' + esc(initials(shown)) + '</span>';
 }
@@ -76716,14 +77022,27 @@ function tskRow(t, at) {
   const TSK_BUILT_NOTE_KEEP = 240;
   const builtNoteChars = Array.from(String(t.builtNote || ''));   // by code point: never half an emoji
   const builtNoteRow = builtNoteChars.length > TSK_BUILT_NOTE_KEEP + 40 ? builtNoteChars.slice(0, TSK_BUILT_NOTE_KEEP).join('').trimEnd() + '... (the rest is on its page)' : t.builtNote;
+  /* kosmos#9945: how long ago new input arrived since the mark: null when the board sent none (or a time that is no
+     date), '' for a time ahead of this device's clock, as the mark's own ago is. */
+  const builtInputMs = typeof t.builtInputAt === 'string' && t.builtInputAt ? Date.parse(t.builtInputAt) : NaN;
+  const builtInputAgo = !Number.isFinite(builtInputMs) || !t.builtAt || t.state === 'closed' ? null : (agoWords(Date.now() - builtInputMs) || '');
   const builtLine = !t.builtAt || t.state === 'closed' ? ''
     : '<div class="why">Marked built' + (t.builtByPerson ? ' by you' : t.builtBy ? ' by ' + esc(tskAgentName(t.builtBy)) : '')
       /* An empty ago (a time ahead of this device's clock) leaves no stray space before the colon (review round 11). */
       + (t.builtAt && agoWords(Date.now() - Date.parse(t.builtAt)) ? ' ' + esc(agoWords(Date.now() - Date.parse(t.builtAt))) : '')
       + (typeof tskBuiltWaitsWords === 'function' ? tskBuiltWaitsWords(t) : '')   // kosmos#8934: what it waits on; typeof: tests lift this function alone
       + (t.builtNote ? ': ' + esc(builtNoteRow) : '')
-      /* Review round 1: the person can take a mistaken mark off without closing the task. */
-      + ' <button type="button" class="tsk-unbuild' + (t.builtNote ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
+      /* kosmos#9945: new input since the task was last marked built (a message or a change that is not that marker's
+         own; the board works it out, and any later mark that restamps the built time clears it, whoever makes it),
+         said before Undo so the line still ends with the button. Only the fact: what it means for the work is
+         the reader's to judge (review 2). An empty ago leaves no stray space. No full stop is added after a note that
+         already ends its sentence (a stop, with or without a closing quote or bracket after it, or an ellipsis) or
+         ends in a colon. */
+      + (builtInputAgo !== null ? (t.builtNote && /(?:[.!?\u2026]["'\u201d\u2019)\]]*|:)$/.test(String(builtNoteRow)) ? '' : '.') + ' <span class="tsk-newinput">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + '.</span>' : '')
+      /* Review round 1: the person can take a mistaken mark off without closing the task. kosmos#9945 review 5: after the
+         "New input" sentence, which is in Undo's own ink and weight, Undo starts its own line as it does after a note
+         (kosmos#8158), or it reads as that sentence's last word. */
+      + ' <button type="button" class="tsk-unbuild' + (t.builtNote || builtInputAgo !== null ? ' tsk-unbuild-own' : '') + '" data-unbuild="' + esc(tskKey(t)) + '" aria-label="Undo marking task ' + Number(t.number) + ' of ' + esc(pjChainSpoken(rowChain)) + ' built">Undo</button></div>';
   /* #8464 item 2: how many of the task's checks its agents have reported met (kosmos task check). Their word, not a
      verification, so it says "reported". Only once something is reported, and not on a closed row. */
   const checkCount = t.state === 'closed' || typeof tkCheckCount !== 'function' ? null : tkCheckCount(t);   // typeof: tests lift this function alone
@@ -76780,6 +77099,7 @@ function tskRow(t, at) {
     /* #5864: a BUILT task in a paused project sits in Built but waiting, so its row says the project is paused (the CLI
        prints [project paused]); a held row needs no note, its group already says it. */
     + (t.projectPaused === true && t.state === 'built' ? '<span class="tsk-paused">project paused</span>' : '')
+    + (builtInputAgo !== null ? '<span class="tsk-revised">' + esc('new input since built') + '</span>' : '')   /* kosmos#9945: the same quiet way */
     + (added ? '<span>added ' + esc(added) + '</span>' : '')
     /* #1307: inline for the same reason as the task card's tkcard-from line. */
     + (t.addedVia === 'webhook' ? '<span class="tsk-from">' + (t.addedBy ? 'From ' + esc(t.addedBy) + ' (a webhook)' : 'From a webhook') + '</span>' : '')
@@ -79330,6 +79650,7 @@ async function tkSayPost() {
   const text = (input && input.value || '').trim();
   if (msg) msg.textContent = '';
   if (!text) return;
+  if (phoneFileHold('task:' + PJ_CURRENT + '#' + TK_OPEN, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923
   /* Capture the task this send is FOR. TK_OPEN is a live global, so if the person
      opens a different task while the POST is in flight, clearing the input or
      writing the message band against the current TK_OPEN would wipe the NEW task's
@@ -87026,7 +87347,7 @@ function pjRoomRow(m, p, hideHeader) {
       ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
       : '<div class="msg-av mine" aria-hidden="true"></div>')
     : (card && card.hasAvatar
-      ? '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '"><img src="/api/agent/' + encodeURIComponent(m.from) + '/avatar?v=' + pjAvatarVer(m.from) + '" alt=""></div>'
+      ? '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '"><img src="' + avatarSrc(m.from, pjAvatarVer(m.from)) + '" alt=""></div>'
       /* #4421: the disc from the member's NAME (`name`, the label's own pjNameOf), not the id. */
       : '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '" style="background:' + discTint(name) + ';color:' + discInk(name) + '">' + esc(initials(name)) + '</div>');
   /* #2806 (Josh, 2026-09-11): the message BODY wears a colored box in the room --
@@ -87894,6 +88215,7 @@ async function pjPostSend(attachment) {
      capture (the room reads its text after the names are substituted in). */
   if (pendingIds.length) pjGrowComposer(input);
   if (!text.trim() || (onlyMention && !pendingIds.length)) { msg.textContent = 'Say something first.'; pjRoomAnnounce('Say something first.'); return; }
+  if (phoneFileHold('room:' + PJ_CURRENT, text, msg)) { pjRoomAnnounce(PHONE_FILE_LINE); return; }   // kosmos#9923
   /* The flight can outlive the page state (a fan-out is seconds of tmux
      per recipient), so the sibling composer's discipline applies whole:
      the TAKEOFF project is captured, verdicts land only if the person is
@@ -89750,6 +90072,7 @@ async function pjSend() {
   }
   if (!text) { msg.textContent = 'Say something first.'; pjAnnounce(msg.textContent); return; }
 
+  if (phoneFileHold('thread:' + PJ_CURRENT + ':' + who, text, msg, PHONE_FILE_LINE_ELSEWHERE)) { pjAnnounce(PHONE_FILE_LINE_ELSEWHERE); return; }   // kosmos#9923
   PJ_SENDING = true;
   /* ⚠️ THE FLIGHT REMEMBERS WHERE IT TOOK OFF (round 37). Back is not
      disabled during a send, and a flight can honestly run ~15s -- so its
@@ -90078,6 +90401,7 @@ async function sendTerm() {
   const text = (say.value || '').trim();
   if (!text) return;
   if (TERM_SENDING) { if (msg) msg.textContent = 'Still sending your last message. Try again in a moment.'; return; }
+  if (phoneFileHold('term:' + CURRENT.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923
   TERM_SENDING = true;
   const sentName = CURRENT.sessionName;
   const name = CURRENT.name || sentName;
@@ -90559,8 +90883,8 @@ function addAgentsHtml(agents = PJ_ADD_AGENTS, unpickAttr = 'data-unpick') {
          `setLive(box, addAgentsHtml())`, so it carries the identical-HTML skip
          too. `a` here is a BOARD CARD out of LAST (not a project member row), and
          cards have carried avatarVer since #2698. */
-      ? '<span class="lav pj-face" aria-hidden="true"><img src="/api/agent/'
-        + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt=""></span>'
+      ? '<span class="lav pj-face" aria-hidden="true"><img src="'
+        + avatarSrc(a.sessionName, a.avatarVer) + '" alt=""></span>'
       : '<span class="lav pj-face" aria-hidden="true" style="background:' + discTint(a.name)
         + ';color:' + discInk(a.name) + '">' + esc(initials(a.name)) + '</span>';
     return '<div class="pj-picked" data-agent="' + esc(a.sessionName) + '">'
@@ -99475,7 +99799,7 @@ function asbAvatar(row) {
       + face(who) + '</g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  return '/api/agent/' + encodeURIComponent(row.sessionName) + '/avatar?v=' + (row.avatarVer || 0);
+  return avatarSrc(row.sessionName, row.avatarVer);
 }
 
 /* The screen, in pagecontext's closed vocabulary, from the same state syncUrl writes. */
@@ -99977,6 +100301,7 @@ async function asbSend() {
   }
   const row = asbGuideRow();
   if (!text || ASB.sending || !row) return;
+  if (phoneFileHold('asb:' + row.sessionName, text, msg, PHONE_FILE_LINE_ELSEWHERE)) return;   // kosmos#9923: the setup assistant is an agent too
   ASB.sending = true;
   document.getElementById('asp-send').disabled = true;
   msg.textContent = backNow ? ASB_FALLBACK_BACK : '';

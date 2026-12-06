@@ -104,7 +104,7 @@ final class RoomKeyboardUITests: XCTestCase {
     // goes when the finger lifts below its top. From the middle of the posts to well inside the keyboard, as
     // LongPressKeyboardUITests takes a chat's keyboard down. The posts are still drawn afterwards (the list did not blank).
     func testADragOnThePostsTakesTheKeyboardDown() throws {
-        let app = Self.launch(["KOSMOS_SAMPLE_TRACE": "1"])
+        let app = Self.launch(["KOSMOS_SAMPLE_TRACE": "1", "KOSMOS_SAMPLE_ROOM_84": "looks,drag"])   // off in a person's build since build 85 (RoomView.build84)
         let box = Self.box(app)
         let rows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' of 220.'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15), "no sample posts")

@@ -623,6 +623,7 @@ let allowedInTrace: Set<String> = ["rowsNow.count", "rowsAll", "Self.jumpLine(a,
     "pending.last?.text.count ?? 0", "pending.count",   // kosmos#8038: a send's length and how many are pending, both numbers, never its words
     "keepNewestOnKeyboard", "visible", "holdAtEnd", "searchMode",   // kosmos#7645: the room's keyboard will-show, yes/no only
     "applies", "redrawn", "Int(spent * 1000)",   // kosmos#8221: the UIKit list's updates and cells drawn again (counts), and ms spent in them
+    "passes", "settled",   // kosmos#9644 step 2: how many times a go-to moved the list (a count, 0 to 4) and whether its last measure agreed (a flag)
     "atEnd", "self.atEnd", "atTop", "moving()", "busy", "byPerson", "wasAtEnd", "how", "what", "up", "fromAX", "fromResponder", "fromKeyboard", "fromFocus", "fromSwiftUI",   // kosmos#8221 slice 4: the UIKit list's yes/no flags and a fixed word (tracking, dragging, decelerating, still)
     "geometry(sv)", "geometry(list)", "self.geometry(list)"]   // kosmos#8221 slice 4: the UIKit list's offset, end, sizes and inset, in points
 // kosmos#8221 slice 4: the UIKit list's geometry is admitted by name, so its body is pinned: five Int(...) point values and fixed words.
@@ -844,6 +845,18 @@ check(chatSource.contains("    #endif\n    // kosmos#7420: KOSMOS_SAMPLE_NOREBUI
       "kosmos#7420: sampleNoRebuild has a Release value outside the DEBUG-only block")
 check(chatSource.contains("Button { infoOpen = true } label: { title"), "kosmos#7424: the DM header's name and status open the info page, as the (i) button does")
 let roomSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+// kosmos#8081: the room's shrinkable frame comes right before its keyboard rule (only comment lines between), so the room always
+// fits the space offered and the rule stretches it under the keyboard while the tray is open. Without it the box rose 38.7 pt
+// on an iPhone 17e as the keyboard came back over the tray, which the UI check's readings usually miss. Measured on iOS 26.5:
+// the pin holds the text, not the layout, so a new iOS is a reason to record the swap's frames again.
+do {
+    // The last line of code above the keyboard rule, read backwards from the rule past comment lines.
+    let ruleLine = "        .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])\n"
+    let above = roomSource.range(of: ruleLine).map { roomSource[..<$0.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).dropLast() }
+    let lastCode = above?.last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+    check(roomSource.components(separatedBy: ruleLine).count == 2 && lastCode == "        .frame(minHeight: 0, maxHeight: .infinity)",
+          "kosmos#8081: the room can shrink to fit right before its keyboard rule (only comment lines may sit between, no blank lines), so the box holds as the keyboard comes back over the tray")
+}
 check(roomSource.contains("let low = reduceMotion ? 0.35 : 0.45, half = (reduceMotion ? 1.6 : 1.1) / 2") && roomSource.contains(".delay(Double(i) * 0.16), value: up)") && roomSource.contains(".offset(y: up && !reduceMotion ? -4 : 0)"), "kosmos#7427: WaveDots, build 15's chat dots and now the Debug control (KOSMOS_SAMPLE_SWIFTDOTS), are the board's wave")
 // kosmos#7427 build 16: the chat's dots are drawn by layers, each a fixed phase 0.16 s behind the one before, on the board's
 // numbers (1.1 s, a 4 pt rise, .45 to 1; Reduce Motion 1.6 s, .35 to 1, no rise).
@@ -2656,8 +2669,19 @@ do {
           "kosmos#9644: the look does nothing for a newer list, a room with a post drawn, a send filling the screen, a search, a scroll or a room off screen")
     // kosmos#9964: the room's list of posts, like the chat's (ChatView), lets a drag take the keyboard down. The one other
     // scroll view in the file that names the rule is the mention list, which never does.
-    check(room.contains("            .scrollDismissesKeyboard(.interactively)\n"), "kosmos#9964: a drag on a room's posts takes the keyboard down")
-    check(room.components(separatedBy: ".scrollDismissesKeyboard(.interactively)").count == 2, "kosmos#9964: on the posts' list only")
+    // Off in every build a person gets since build 85 (RoomView.build84, Josh's dead message box on build 84): only a sample run asks for it.
+    check(room.contains("            .scrollDismissesKeyboard(RoomView.build84(\"drag\") ? .interactively : .automatic)"), "kosmos#9964: a drag on a room's posts takes the keyboard down only where a sample run asks")
+    check(room.components(separatedBy: ".scrollDismissesKeyboard(").count == 3 && room.components(separatedBy: ".interactively").count == 2, "kosmos#9964: on the posts' list only")
+    // kosmos#9644, build 85: each of build 84's three room changes is behind RoomView.build84, which is false outside a Debug sample run.
+    check(room.contains("    static func build84(_ part: String) -> Bool {\n        #if DEBUG\n        if RoomStore.sample, let on = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_84\"] { return on.split(separator: \",\").contains { $0.trimmingCharacters(in: .whitespaces) == part } }\n        #endif\n        return false\n    }"), "kosmos#9644: build 84's room changes are off outside a Debug sample run")
+    check(room.contains("    private var sampleNoLook: Bool {\n        if !RoomView.build84(\"looks\") { return true }"), "kosmos#9644: the added looks are off")
+    check(room.contains(".onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in\n                guard !sampleNoLook else { return }"), "kosmos#9644: the keyboard going down asks for no look")
+    check(room.contains("        guard RoomView.build84(\"pull\") else { return false }"), "kosmos#9644: no pull to the newest after an own post")
+    check(room.contains("                .background(SideScrollLock(off: RoomView.sampleNoSideLock || !RoomView.idAnchor))"), "kosmos#9644: the room's list puts a sideways offset back under its id anchor, as the chat's (kosmos#7420)")
+    check(room.contains("            if !RoomView.build84(\"report\") { roomDiagDone = true }\n            if !roomDiagDone {"), "kosmos#9644: a rebuild offers no report outside a sample run that asks")
+    check(room.contains("                    if ChatView.followsScrollPhase, RoomView.build84(\"pull\") {"), "kosmos#9644: an own post is not remembered or timed")
+    // The older checks above and below that say a room looks, pulls or reports pin code that is kept behind
+    // RoomView.build84: since build 85 their words hold only for a sample run that asks for that part.
     // kosmos#9644, the stopgap after the person's own post (Board.ownSendPullsToEnd, checked in the main suite): the send
     // is remembered with the scroll count, two later looks and a new newest post go back to the newest while it is fresh.
     check(room.contains("ownSend = (Date(), personScrolls)"), "kosmos#9644: a send remembers when, and the person's scrolls so far")

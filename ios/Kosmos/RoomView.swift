@@ -26,6 +26,7 @@ struct RoomView: View {
     @State private var lastSent: (text: String, at: Date)?
     // kosmos#7346 review: the reason a Send could not post, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
+    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
     @State private var replying: Board.RoomRow?
     // The @name the last Reply put at the front of the box, so the next Reply swaps it and Post refuses it alone.
     @State private var replyMention: String?
@@ -228,6 +229,12 @@ struct RoomView: View {
                 .accessibilityElement(children: .contain)
             }
         }
+        // kosmos#8081: lets the room take exactly the space offered, so its edge touches the keyboard's and the rule below
+        // enlarges what it is offered while the tray is open. Without it (sample room, iPhone 17e, iOS 26.5, measured 12-05) the keyboard coming back over the
+        // tray offered 408 pt, the box, tray and lines needed 446.7, and the room overflowed, was centred, never reached the
+        // keyboard's edge and was not stretched: the box rose 38.7 pt for a moment. Centred (the default), so with the tray closed
+        // a room that genuinely cannot fit (landscape, a panel open) gives way as before.
+        .frame(minHeight: 0, maxHeight: .infinity)
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
@@ -968,6 +975,9 @@ struct RoomView: View {
             // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
             // Review 1: never over a report still Sending, whose answer would then match nothing.
             // Review 2: the showing counts as reported even then, so a later rebuild in it never replaces the sent report.
+            // Off since build 85 (see build84): the line and its Send button were on screen at each of Josh's dead boxes, and
+            // nothing shows them harmless. A rebuild that is left (the keyboard hold's, Try again) then says nothing, as in build 83.
+            if !RoomView.build84("report") { roomDiagDone = true }
             if !roomDiagDone {
                 roomDiagDone = true
                 if roomDiagSendState != .sending {
@@ -992,16 +1002,45 @@ struct RoomView: View {
 
     // kosmos#9644 review 1, KOSMOS_SAMPLE_ROOM_NOLOOK=1 (a Debug build, sample rows only): the two looks asked when posts
     // arrive do nothing, so one build can run a staged order with and without them (RoomSlowArrivalUITests' probe).
+    // kosmos#9644 (Josh on build 84, 12-05): the looks this card added are off (RoomView.build84), so this is true everywhere
+    // but a sample run that asks for them.
     private var sampleNoLook: Bool {
+        if !RoomView.build84("looks") { return true }
         #if DEBUG
         if RoomStore.sample, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_NOLOOK"] == "1" { return true }
         #endif
         return false
     }
 
+    // kosmos#9644, Josh on build 84 (12-05, his first long test of a project room, iOS 26.7): the room's box stopped taking
+    // taps ("tapped about 25 times ... had to go out and come back in"), again and again. His phone's three reports each end
+    // "no post drawn after the keyboard went down, list rebuilt", seconds before he found the box dead. Build 84 added three
+    // things to how a room scrolls and repairs itself: looks for a blank when posts arrive and when the keyboard goes down
+    // ("looks"), a drag on the posts taking the keyboard down (kosmos#9964, "drag"), and the pull back to the newest after
+    // the person's own post ("pull"); and a line saying the room was rebuilt, with a Send button ("report").
+    // Which of them kills the box is NOT established (it was not reproduced before this went in), so all four are off in
+    // every build a person gets: a room scrolls, rebuilds and treats its keyboard as it did in build 83. Other build 84
+    // work is untouched (the count a room sends when it is left, the text size setting). The code stays, each part behind
+    // its name: KOSMOS_SAMPLE_ROOM_84=looks,drag,pull,report (a Debug build, sample rows only) turns the named parts on.
+    // KOSMOS_SAMPLE_NOLOCK=1 (a Debug build): the room's list without its sideways lock, the control, as the chat's.
+    static let sampleNoSideLock: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOLOCK"] == "1"
+        #else
+        return false
+        #endif
+    }()
+    static func build84(_ part: String) -> Bool {
+        #if DEBUG
+        if RoomStore.sample, let on = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_84"] { return on.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == part } }
+        #endif
+        return false
+    }
+
     // kosmos#9644, a bounded stopgap (cause not established): the person posted a moment ago and has not scrolled since.
     private var ownSendFresh: Bool {
-        Board.ownSendPullsToEnd(sinceSend: ownSend.map { Date().timeIntervalSince($0.at) }, scrolledSince: ownSend.map { $0.scrolls != personScrolls } ?? false,
+        guard RoomView.build84("pull") else { return false }   // off since build 85 (see build84)
+        return Board.ownSendPullsToEnd(sinceSend: ownSend.map { Date().timeIntervalSince($0.at) }, scrolledSince: ownSend.map { $0.scrolls != personScrolls } ?? false,
                                 visible: visible, searching: searchMode, archive: archiveShown != nil)
     }
 
@@ -1085,6 +1124,12 @@ struct RoomView: View {
                         }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
+                // kosmos#9644 (Josh on build 84, 12-05: an agent's post "popped up and over to the left where we lost the margin
+                // and your avatar touched the side"): the chat's fault of kosmos#7420, every row moved left by the side margin,
+                // on the one list that never got its lock. The list only scrolls up and down, so a sideways offset is put back.
+                // Only under the room's id anchor (iOS 26 and later, his phone's): the lock writes the offset at once, which
+                // below iOS 26 could stop one of the room's animated scrolls partway. Below it the room is as it was.
+                .background(SideScrollLock(off: RoomView.sampleNoSideLock || !RoomView.idAnchor))
                 // kosmos#7654 part 2: the DM's keyboard hold (kosmos#7609/#7645): with the anchor holding the bottom edge, a reader
                 // higher up lost their row off the top when the keyboard came up. Put back, then the anchor lets go of a row id.
                 .background(KeyboardHold(hold: visible && !holdAtEnd && !searchMode, above: store.older[project.id]?.count ?? 0, moves: "\(endJumps)|\(appMoves)|\(searchMode)", rows: rowTops) {
@@ -1102,7 +1147,7 @@ struct RoomView: View {
             .id(roomListEpoch)   // kosmos#7957: a new epoch is a new list (roomBlankLook)
             // kosmos#9964: a drag on the posts takes the keyboard down, as in a chat with one agent. The drag is the person's
             // own scroll, so it can leave them off the newest; new posts follow again once they are back at the end, as after any scroll.
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(RoomView.build84("drag") ? .interactively : .automatic)   // off since build 85 (see build84): as build 83, which set nothing here
             #if DEBUG
             // kosmos#7690: which row the id anchor holds, so a jump can be read against it. Sample rows only.
             .onChange(of: roomPosition) { now in if RoomStore.sample { ChatView.trace("room anchor \(now ?? "none")") } }
@@ -1230,7 +1275,7 @@ struct RoomView: View {
                     // a leaving after that is the person's, by a finger or not. After the second look it stays armed only for
                     // a new newest post, up to Board.ownSendWindow. What remains: a status-bar tap or an assistive scroll in the
                     // first moments after posting, before the room has reached the newest, is still pulled back once.
-                    if ChatView.followsScrollPhase {
+                    if ChatView.followsScrollPhase, RoomView.build84("pull") {   // off since build 85 (see build84): nothing is remembered or timed
                         ownSend = (Date(), personScrolls)
                         for look in [0.6, 1.5] {
                             DispatchQueue.main.asyncAfter(deadline: .now() + look) {
@@ -1283,8 +1328,9 @@ struct RoomView: View {
             }
             // kosmos#9644 review 2 (kosmos#7420: a chat's list blanked as its keyboard went down, its bottom inset falling by the
             // keyboard's height, and the chat looks at its list then): the room's keyboard now leaves on a drag (kosmos#9964),
-            // so the same look here. It does nothing for a room with a post drawn, or under a finger.
+            // so the same look here. It does nothing for a room with a post drawn, or under a finger. (A sample run only since build 85.)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                guard !sampleNoLook else { return }   // off since build 85 (see build84): every report from Josh's phone ended with this look's rebuild
                 if visible { roomBlankLook(proxy, why: "the keyboard went down") }
             }
             // The magnifier opened the row over a reader at the newest post: back there once the row is in.
@@ -1609,7 +1655,8 @@ struct RoomView: View {
     private var postBlocked: String? {
         Board.roomPostBlocked(words: postWords, mentionOnly: Board.isOnlyMention(postWords, mention: replyMention),
                               read: store.rows[project.id] != nil, files: attachedHere.count, uploading: uploadingHere,
-                              dictating: dictation.busy, finishing: dictation.finishing)
+                              dictating: dictation.busy, finishing: dictation.finishing,
+                              warned: Board.phoneFileWarned(warnedText: phoneWarned, text: postWords))
     }
 
     // MARK: Adding files (kosmos#7093: the board's + on the room's composer, through the chat's upload, #7071)
@@ -1866,6 +1913,7 @@ struct RoomView: View {
         .onDisappear { dictation.reset(); emojiOpen = false }
         .onDisappear { trayOpen = false }
         .onChange(of: draft) { [was = draft] now in
+            phoneWarned = nil
             // The person changed what Send was refused for: the reason no longer applies to it.
             if let b = blocked, now != b.text {
                 if client.attachLine[attachKey] == b.note { client.attachLine[attachKey] = nil }
@@ -1977,13 +2025,17 @@ struct RoomView: View {
     // the box changes.
     private func postOrSayWhy() {
         if canPost { send(); return }
-        if let why = postBlocked { client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why) }
+        if let why = postBlocked {
+            client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why)
+            if why == Board.phoneFileLine { phoneWarned = postWords }
+        }
     }
 
     // The box clears at once, so the person can keep typing. A refused or not-confirmed post's words come back through
     // the store (RoomStore.returned), which keeps them if the person has left the room or typed something since.
     private func send() {
         guard canPost else { return }
+        phoneWarned = nil
         if trayOpen { PhotoTrayMotion.change(overKeyboard: false) { trayOpen = false } }   // kosmos#8045: posted, back to reading
         dictation.stop()   // kosmos#7268 review 1: before the box is cleared, so no late result brings the words back
         let text = postWords

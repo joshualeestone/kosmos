@@ -690,7 +690,7 @@ test('MAC UNCHANGED: every static Mac string this branch keyed or hid still read
     />Turning on accessibility lets Kosmos agents work in your other applications on this computer\.<\/p>/,
     />Open Accessibility settings<\/button>/,
     /<h3 class="dlab">If you see a box asking about &ldquo;tmux&rdquo;<\/h3>/,
-    /<b>Update Kosmos automatically<\/b>\s*<p class="dhint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default\. New versions install themselves, which takes a few seconds and reloads this board\. Agents keep running throughout\.<\/p>/,
+    /<b>Update Kosmos automatically<\/b>\s*<p class="dhint" id="auto-hint" style="margin:2px 0 0;" data-cloud-copy="autoHint">On by default\. New versions install themselves, which takes a few seconds and reloads this board\. Agents keep running throughout\.<\/p>/,
     />Advanced<\/button>/,  // #2916 renamed the nav pill Mac label Terminal -> Advanced
     />This agent&rsquo;s Terminal<\/h3>/,
     />Open Terminal<\/button>/,

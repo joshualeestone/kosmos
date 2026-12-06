@@ -183,4 +183,23 @@ function seenBy(onThisComputer, userAgent) {
   return app ? 'the Kosmos app window on this computer' : 'a browser or other program on this computer';
 }
 
-module.exports = { FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };
+/**
+ * kosmos#9980 review 2: the seen record a rollback to `to` should leave, or null to leave it as it is. After a rollback the
+ * board and page that run are the OLDER build's, which may not know rolledBack (update.rolledBackTo), and their page
+ * announces any version newer than the one last seen: on the Windows box seen was 0.8.40, so 0.8.46 came up as
+ * "Kosmos has been updated to 0.8.46". Recording `to` as seen before the rollback starts makes every page, old or new,
+ * return quietly (its seen === current check). Only ever raised to `to`: a record at or above it is left alone, so a
+ * rollback that does not take (Kosmos stays on the newer version) loses nothing a person had not already seen. Pure.
+ * `rec` is the parsed seen-version.json (or null); `newer(a, b)` is update.js's version compare.
+ */
+function seenAfterRollback(rec, to, newer) {
+  if (typeof to !== 'string' || !VERSION_RE.test(to)) return null;
+  const seen = rec && typeof rec.version === 'string' ? rec.version : null;
+  /* Review 3: no record at all is left alone. A page with none records its version quietly as a fresh install, and a
+     record written here for a rollback that then did not start would turn that into "updated to" the newer version. */
+  if (!seen || !newer(to, seen)) return null;
+  const highlightsFor = (rec && typeof rec.highlightsFor === 'string') ? rec.highlightsFor : null;
+  return highlightsFor ? { version: to, highlightsFor } : { version: to };
+}
+
+module.exports = { seenAfterRollback, FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };

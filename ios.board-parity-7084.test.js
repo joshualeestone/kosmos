@@ -21,11 +21,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const LOGIC = path.join(__dirname, 'ios', 'LogicTests');
-const READS_BOARD = /(?:repoText|appendingPathComponent)\(\s*"(?:web|engine)\//;
+// kosmos#9889: server.js and test-support/ are board files too (six suites read server.js, room reads a shared case
+// file). They were found only because each such suite also reads web/ or engine/; now they count on their own.
+const READS_BOARD = /(?:repoText|appendingPathComponent)\(\s*"(?:(?:web|engine|test-support)\/|server\.js")/;
+// kosmos#9889: the top-level suite (ios/LogicTests/main.swift, run by run.sh) is not in a folder, so the folder scan
+// never saw it, and it reads web/index.html. Main's ios run no longer meets a web change by chance after an iPhone
+// merge (ios.yml's tested step), so this file is the net for it and must hold every suite that reads the board.
+const TOP = '(top level)';
+const runnerOf = (name) => path.join(LOGIC, name === TOP ? 'run.sh' : 'run-' + name + '.sh');
 
 /* The suites whose main.swift reads the board, with their runners. */
 function boardSuites() {
-  return fs.readdirSync(LOGIC, { withFileTypes: true })
+  const found = fs.readdirSync(LOGIC, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .filter((name) => {
@@ -33,6 +40,9 @@ function boardSuites() {
       return fs.existsSync(main) && READS_BOARD.test(fs.readFileSync(main, 'utf8'));
     })
     .sort();
+  const top = path.join(LOGIC, 'main.swift');
+  if (fs.existsSync(top) && READS_BOARD.test(fs.readFileSync(top, 'utf8'))) found.push(TOP);
+  return found;
 }
 
 const swiftc = spawnSync('xcrun', ['--find', 'swiftc'], { encoding: 'utf8' });
@@ -42,8 +52,10 @@ test('the suites that read the board are found, each with its runner', () => {
   const found = boardSuites();
   // room, settings and tasks read web/index.html today (the card's three; newtask joins with #7078).
   for (const name of ['room', 'settings', 'tasks']) assert.ok(found.includes(name), name + ' reads the board and was found: ' + found.join(', '));
-  for (const name of found) assert.ok(fs.existsSync(path.join(LOGIC, 'run-' + name + '.sh')), name + ' has its runner run-' + name + '.sh');
-  // A suite that only names the board in a comment is not one: the top-level suite and actions read no board file.
+  for (const name of found) assert.ok(fs.existsSync(runnerOf(name)), name + ' has its runner ' + path.basename(runnerOf(name)));
+  // kosmos#9889: the top-level suite reads web/index.html (the bands, the eight orders, the presence table).
+  assert.ok(found.includes(TOP), 'the top-level suite reads the board and was found: ' + found.join(', '));
+  // A suite that only names the board in a comment is not one: actions reads no board file.
   assert.equal(found.includes('actions'), false, 'actions reads only iOS files, which ios.yml already covers');
 });
 
@@ -68,11 +80,14 @@ test('the discovery reads the call, not a mention', () => {
   assert.ok(READS_BOARD.test('.appendingPathComponent("engine/tasks.js")'));
   assert.equal(READS_BOARD.test('// the same words as engine/cardlabel.js'), false);
   assert.equal(READS_BOARD.test('repoText("ios/Kosmos/BoardLogic.swift")'), false);
+  assert.ok(READS_BOARD.test('let server = repoText("server.js")'));
+  assert.ok(READS_BOARD.test('repo.appendingPathComponent("test-support/mdtable-cases.json")'));
+  assert.equal(READS_BOARD.test('repoText("server.json")'), false);
 });
 
 for (const name of boardSuites()) {
   test('the ' + name + ' suite agrees with the board it reads', { skip: HAVE_SWIFT ? false : 'no swiftc on this machine (Linux CI, or a Mac without Xcode): NOT checked here; a full validation on a Mac with Xcode runs it' }, () => {
-    const r = spawnSync('bash', [path.join(LOGIC, 'run-' + name + '.sh')], { encoding: 'utf8', timeout: 10 * 60 * 1000 });
+    const r = spawnSync('bash', [runnerOf(name)], { encoding: 'utf8', timeout: 10 * 60 * 1000 });
     const out = (r.stdout || '') + (r.stderr || '');
     const verdict = (out.match(/^VERDICT: .*$/m) || [''])[0];
     assert.equal(r.status, 0, name + ' exited ' + r.status + (r.signal ? ' (' + r.signal + ')' : '') + '. ' + verdict + '\n' + out.split('\n').filter((l) => /FAIL/.test(l)).slice(0, 10).join('\n'));

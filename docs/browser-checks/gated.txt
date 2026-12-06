@@ -39,6 +39,7 @@ render-autobalance-7152
 render-autohello-2686
 render-autohello-switch-2716
 render-avatar-4038
+render-avatar-bundle-9672
 render-avatar-crop-6722
 render-avatar-steady-8990
 render-barelinks-7239
@@ -111,6 +112,7 @@ render-dm-sendjump-4639
 render-dm-sideways-3969
 render-dm-tapreact-718
 render-dmchoices-5406
+render-dockicon-10040
 render-docs-seg-4937
 render-docs-subfolders-2245
 render-dsec-gap-4961

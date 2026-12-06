@@ -22,6 +22,10 @@
  *   403 ARM      /api/autoupdate + /api/engmode + /api/limits forced to 403 via
  *                page.route (an enforcing board's gate, without needing one): each
  *                switch HIDDEN, no aria-checked, and a "could not read" message.
+ *   HELD ARM     kosmos#10026: /api/autoupdate answers 200 with heldHere, as a board that does not
+ *                update its install does (#9560). The caption "New versions install themselves" is
+ *                replaced by the board's sentence, and the switch stays, shown as saved. The 200
+ *                control reads the same two caption elements the other way round.
  *
  * Runs HEADLESS-safe (DOM-state assertions only). Needs a board it can reach; a plain
  * sandboxed board is fine (this check never writes -- it reads the settings and, in the
@@ -67,6 +71,15 @@ function readSwitch(pg, id, msgId) {
   }, [id, msgId]);
 }
 
+// kosmos#10026: the automatic-updates caption and the line that replaces it on a board that does not update its install.
+const HELD = 'This board does not update its install, so this setting has no effect here.';
+function readCaption(pg) {
+  return pg.evaluate(() => {
+    const hint = document.getElementById('auto-hint'), held = document.getElementById('auto-held');
+    return { hintHidden: hint ? hint.hidden : 'no-element', hint: (hint && hint.textContent) || '', heldHidden: held ? held.hidden : 'no-element', held: held ? held.textContent : 'no-element' };
+  });
+}
+
 async function run() {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   try {
@@ -81,6 +94,8 @@ async function run() {
       // position" is a change from a definite state, not a switch that never paints.
       check(sw.id + ' [200 control]: carries a definite position', s.checked === 'true' || s.checked === 'false', String(s.checked));
     }
+    const cap1 = await readCaption(p1);
+    check('auto caption [200 control]: the usual caption shows and the held line does not', cap1.hintHidden === false && cap1.heldHidden === true && cap1.held === '' && cap1.hint.length > 20, JSON.stringify(cap1));
     await p1.close();
 
     // ── 403 ARM: a gated read draws COULD-NOT-READ, never a false Off ──────────────
@@ -98,6 +113,18 @@ async function run() {
       check(sw.id + ' [403 arm]: says it could not read the setting', /could not/i.test(s.msg), JSON.stringify(s.msg));
     }
     await p2.close();
+
+    // ── HELD ARM (kosmos#10026): a board that does not update its install says so in the caption ──
+    const p3 = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+    await p3.route('**/api/autoupdate', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, on: true, heldHere: HELD }) }));
+    await p3.goto(BASE, { waitUntil: 'networkidle' });
+    await openSettingsTab(p3, 'updates');
+    const cap3 = await readCaption(p3);
+    const s3 = await readSwitch(p3, 'auto-toggle', 'auto-msg');
+    check('auto caption [held arm]: the board\'s sentence shows', cap3.heldHidden === false && cap3.held === HELD, JSON.stringify(cap3));
+    check('auto caption [held arm]: "install themselves" is not shown beside it', cap3.hintHidden === true, JSON.stringify(cap3));
+    check('auto-toggle [held arm]: the switch stays, shown as saved', s3.hidden === false && s3.checked === 'true', JSON.stringify(s3));
+    await p3.close();
   } finally {
     await browser.close();
   }

@@ -193,8 +193,11 @@ sha256>`). If it was only put up and never signed, send nothing extra.
 
    ```
    node tools/win-staging-verify.js
-   node tools/win-staging-verify.js --yes --for-sha <sha> --attest install=pass ...   # as it prints
+   node tools/win-staging-verify.js --yes --for-sha <sha> --for-setup-sha <sha|none> --attest install=pass ...   # as it prints
    ```
+
+   Its checklist's `installer` step (kosmos#7890) runs `gh workflow run win-setup-staged.yml ...` from any computer
+   with `gh` access to joshualeestone/kosmos, never on this PC; the workflow must be on main to be started.
 
 4. **Ask Josh** for a go on that exact version and sha256.
 
@@ -202,7 +205,8 @@ sha256>`). If it was only put up and never signed, send nothing extra.
    - the staging pointer names exactly this version and sha, in the canonical shape below, and the
      staged zip and its sidecar hold exactly those bytes (all read from the bucket, case-sensitive),
    - his message reference is well formed, and it is logged before any write,
-   - this PC holds a passing verification record for that sha.
+   - this PC holds a passing verification record for that sha,
+   - (kosmos#7890) that record's `setup_sha256` is the staged installer's sha, or `none` when none is staged.
 
    It then copies the staged zip to the alias `kosmos-win-x64.zip` inside R2, pinned to the exact
    object it just checked, rewrites the alias sidecar, and reads both back from the bucket. Only

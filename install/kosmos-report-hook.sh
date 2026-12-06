@@ -890,7 +890,13 @@ case "$EVENT" in
       Edit|Write|MultiEdit|NotebookEdit)
         KC_FILE=$(json_field '.tool_input.file_path // .tool_input.notebook_path' 'file_path')
         if [ -n "$KC_FILE" ] && [ -n "$KOSMOS" ]; then
-          "$KOSMOS" keep-copy "$KC_FILE" "$(json_field '.cwd' 'cwd')" "$(json_field '.session_id' 'session_id')" </dev/null >/dev/null 2>&1 || true
+          # kosmos#9950: the same call answers, when another agent wrote this project file in the last few minutes, with
+          # the PreToolUse JSON that hands the agent a line saying so (additionalContext; the edit is not stopped). Only a
+          # line that is that JSON is printed: an older CLI prints nothing here, and so does every failure.
+          KC_OUT=$("$KOSMOS" keep-copy "$KC_FILE" "$(json_field '.cwd' 'cwd')" "$(json_field '.session_id' 'session_id')" --hook </dev/null 2>/dev/null) || KC_OUT=""
+          case "$KC_OUT" in
+            '{"hookSpecificOutput":{"hookEventName":"PreToolUse"'*) printf '%s\n' "$KC_OUT" ;;
+          esac
         fi ;;
     esac
     if heartbeat_due; then

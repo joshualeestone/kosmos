@@ -21,8 +21,11 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  _pasteForTest: 'test seam (kosmos#9486 slice 15): engine/chat.js pastes a line into a pane through pasteWire, pasteWireAsync and their steps; engine/chat.asyncpaste-9486.test.js drives them with a recording tmux to show the async paste keeps the same steps and order as the sync one. Production calls them inside the send path, never through this object.',
   setReadForTests: 'test seam (kosmos#9450): engine/commitments.js reads a record through an lstat and a read retried on win32; engine/commitments-winread-9450.test.js stands in a platform, a refusing lstat or read, and a recording pause, to show a sharing refusal at a rename is ridden out on every platform. Production leaves the real calls in place.',
   typedForTests: 'test seam (kosmos#9947): engine/chat.js records a hash of each long line it pastes (rememberTyped) and matches a box against it (typedWhole); engine/chat.stuckinput-6717.test.js calls both to pin the length floor, the caps and expiry without a tmux pane',
+  setClientUpdateSeamsForTests: 'test seam (kosmos#9977 slice 3): engine/status.js reads each pane\'s Claude Code versions with ps and lsof, for the pid the login read holds; engine/status.clientupdate-9977.test.js and server.agentlist-clientupdate-9977.test.js stand in the pid and the reading, to show a restart clears the line and only our own agents carry it. Production leaves the real ones in place.',
+  paneCcdWarmForTests: 'test seam (kosmos#9977 slice 3): the login read\'s warm pid map, seeded by engine/status.clientupdate-9977.test.js to drive warmPaneLeaderPid, the pid the update reader uses in production.',
   setRunningModelReaderForTests: 'test seam (kosmos#9916): engine/create.js setAccount reads the model a moving agent last ran from its transcripts; engine/create.test.js and create.switch-claude-5091.test.js stand a fixed reading in for it (or one that throws), to show which readings are carried. Production leaves the real reader in place.',
   overWordsForTests: 'test seam (kosmos#9836): engine/replyfile.js builds an over-the-day refusal from a day it is handed; server.attachallow-9836.test.js gives it sizes that round alike, which a real send would need tens of MB on disk to reach. Production calls overWords inside attach.',
   spendRetriesForTests: 'test seam (kosmos#9773): engine/phonenotify.js counts a number again at most BADGE_RETRIES times in a row; engine.phonenotify-badge-9773.test.js spends that run so an arm can show a seen number is counted again without it. Production never calls it.',
@@ -388,6 +391,9 @@ const SEAMS_5548 = {
   // the reset of each agent's first-seen unsent text. Production captures with tmux and never clears the record.
   setAnsiCapture: 'engine/status.js',
   resetUnsentForTests: 'engine/status.js',
+  // kosmos#9948: the pane-pid read a switch's watch takes before and after its restart (server.switch-model-5429.test.js
+  // answers it, with the colour capture above, to drive the route end to end). Production reads the pid with tmux.
+  setPanePidRead: 'engine/status.js',
   // #5805 slice 2a: whether a kept message is being typed this moment, or was typed and its removal failed, so
   // engine/limitmsg-5805.test.js can see the claim and the done record; the sweep and Send now anyway read the sets
   // themselves (claimedNow / done), never these.

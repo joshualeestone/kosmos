@@ -149,20 +149,25 @@ function runsArm(block, uikit) {
 // What would stop an arm running on CI, as a list of complaints (empty when it runs). Review 1: the printed lists are
 // what CI runs only while ios.yml calls each arm with each half. Review 3: no job-level if: or matrix exclude:.
 // Review 4/5: no if: or continue-on-error on the run step (other steps, such as the upload on failure, may have one),
-// also as the step's first key. Review 6: no job-level continue-on-error either; the arm needs only uibuild, and
-// uibuild has no if:, since a skipped uibuild skips both arms.
+// also as the step's first key. Review 6: no job-level continue-on-error either; the arm needs only uibuild.
+// kosmos#9889 C: main skips its iPhone run on an ios tree a green pull request run already tested, so uibuild has
+// route's skip and each arm follows uibuild's result. A listed class still ran on CI, on that pull request. Those two
+// conditions, exactly as written, are the only ones allowed: any other if: is a way for a class to run nowhere.
+const ARM_IF = "if: ${{ !cancelled() && needs.uibuild.result == 'success' }}";
+const UIBUILD_IF = "if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}";
+const otherIf = (block, allowed) => (block.match(/^    if:.*$/gm) || []).some((l) => l.trim() !== allowed);
 function armProblems(y, name, uikit) {
   const b = job(y, name);
   if (!b) return ['the ' + name + ' job was not found'];
   const out = [];
   if (!/^\s+shard: \["1\/2", "2\/2"\]\s*$/m.test(b)) out.push('the ' + name + ' job does not run both halves');
   if (!runsArm(b, uikit)) out.push('the ' + name + ' job does not run its arm by shard');
-  if (/^    (?:if|continue-on-error):/m.test(b) || /^\s+exclude:/m.test(b)) {
-    out.push('the ' + name + ' job has an if:, a continue-on-error: or a matrix exclude:');
+  if (otherIf(b, ARM_IF) || /^    continue-on-error:/m.test(b) || /^\s+exclude:/m.test(b)) {
+    out.push('the ' + name + ' job has an if: of its own, a continue-on-error: or a matrix exclude:');
   }
   const needs = (b.match(/^    needs:\s*(.*)$/m) || [])[1];
   if (needs !== undefined && needs.trim() !== 'uibuild') out.push('the ' + name + ' job needs more than uibuild');
-  if (/^    if:/m.test(job(y, 'uibuild'))) out.push('uibuild has an if:');
+  if (otherIf(job(y, 'uibuild'), UIBUILD_IF)) out.push('uibuild has an if: other than the skip on a tree already tested');
   const step = stepOf(b, 'ui-sample.sh');
   if (!step.includes('--shard')) out.push('the ' + name + ' job\'s run step was not found');
   else if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(step)) {
@@ -188,10 +193,17 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
   const swap = (i, line) => L.map((l, k) => (k === i ? line : l)).join('\n');
   const one = (yy) => armProblems(yy, 'uikit', true);
   assert.deepEqual(one(edit(at('uikit'), '    if: false')),
-     ['the uikit job has an if:, a continue-on-error: or a matrix exclude:']);
+     ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
   assert.deepEqual(one(edit(at('uikit'), '    continue-on-error: true')),
-    ['the uikit job has an if:, a continue-on-error: or a matrix exclude:']);
-  assert.deepEqual(one(edit(at('uibuild'), '    if: false')), ['uibuild has an if:']);
+    ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
+  assert.deepEqual(one(edit(at('uibuild'), '    if: false')), ['uibuild has an if: other than the skip on a tree already tested']);
+  // kosmos#9889 C: the allowed conditions, each swapped for another, turn red (and as written they are green, above).
+  const ifOf = (key) => L.findIndex((l, k) => k > at(key) && /^    if:/.test(l));
+  assert.ok(ifOf('uikit') > at('uikit') && ifOf('uibuild') > at('uibuild'), 'CONTROL: the if: lines were not found');
+  assert.deepEqual(one(swap(ifOf('uikit'), "    if: ${{ github.event_name == 'pull_request' }}")),
+    ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
+  assert.deepEqual(one(swap(ifOf('uibuild'), "    if: ${{ github.event_name == 'pull_request' }}")),
+    ['uibuild has an if: other than the skip on a tree already tested']);
   const needsLine = L.findIndex((l, k) => k > at('uikit') && /^    needs:/.test(l));
   assert.deepEqual(one(swap(needsLine, '    needs: [uibuild, route]')), ['the uikit job needs more than uibuild']);
   assert.deepEqual(one(edit(stepLine, pad(2) + 'if: false')),
@@ -212,7 +224,7 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
   assert.ok(uiRun > at('ui') && uiRun < at('uikit'), 'CONTROL: the ui job\'s run line was not found');
   assert.deepEqual(armProblems(swap(uiRun, L[uiRun] + ' # was --uikit'), 'ui', false), []);
   assert.deepEqual(armProblems(edit(at('ui'), '    if: false'), 'ui', false),
-    ['the ui job has an if:, a continue-on-error: or a matrix exclude:']);
+    ['the ui job has an if: of its own, a continue-on-error: or a matrix exclude:']);
 });
 
 test('kosmos#9815: CONTROL, declarations are found in subfolders, after attributes, past a "/*" in a string', () => {

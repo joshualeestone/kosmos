@@ -753,7 +753,7 @@ if [ "$FAMILY" = mac ]; then
         echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) and --force was given - promoting on the strength of a HAND verification. NOTE: agent spawn was NOT automatically verified." >&2
         echo "promote-channel: the hand check named for this --force: $HAND_CHECK" >&2
       else
-        echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board, a provider not signed in, or an agent that did not answer in time (the gate says which above). HOLDING. Fix what it names and run again, or pass $FORCE_WORDS after verifying by hand." >&2
+        echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board, a provider not signed in, a first-run question on a Claude account the gate fell back to, or an agent that did not answer in time (the gate says which above). HOLDING. Fix what it names and run again, or pass $FORCE_WORDS after verifying by hand." >&2
         exit 2
       fi ;;
     3)
@@ -819,6 +819,23 @@ if [ "$FAMILY" = mac ]; then
   echo "promote-channel: running the board-renders gate: $RENDER_GATE_CMD"
   RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
   [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
+  # #9929 (Splinter 12-05 09:36): no record (2) means nobody ran board-render-auto.sh for this build, as on 0.8.48,
+  # so the promote runs it ONCE here on the same snapshot (no seed, no mailbox; it downloads the pointer's tarball and
+  # checks its sha256), then asks the gate again. A run that records nothing leaves the answer at 2: the warning below
+  # stands. KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run; KOSMOS_PROMOTE_RENDER_AUTO_CMD is the seam tests substitute.
+  if [ "$RENDER_RC" = 2 ] && [ "${KOSMOS_PROMOTE_RENDER_AUTO:-1}" != 0 ]; then
+    RENDER_AUTO_CMD="${KOSMOS_PROMOTE_RENDER_AUTO_CMD:-bash $(cd "$(dirname "$0")" && pwd)/board-render-auto.sh --pointer}"
+    echo "promote-channel: no board-renders record for $V; running it now: $RENDER_AUTO_CMD <snapshot> --tarball $SITE/dist/$ARTIFACT"
+    # board-render-auto.sh traps INT and exits 2, which reads as "recorded nothing" and would let the promote go on
+    # after an operator's Ctrl-C. This trap notes the interrupt, and an interrupted run stops the promote.
+    RENDER_AUTO_INT=""; trap 'RENDER_AUTO_INT=1' INT
+    $RENDER_AUTO_CMD "$SNAP" --tarball "$SITE/dist/$ARTIFACT"; RENDER_AUTO_RC=$?
+    trap - INT
+    [ -z "$RENDER_AUTO_INT" ] || { echo "promote-channel: interrupted during board-render-auto; NOT promoting $V" >&2; exit 130; }
+    echo "promote-channel: board-render-auto exit $RENDER_AUTO_RC; asking the board-renders gate again"
+    RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
+    [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
+  fi
   RENDER_UNVERIFIED=0; RENDER_REASON=
   case "$RENDER_RC" in
     0) echo "promote-channel: board-renders gate PASSED for $V." ;;

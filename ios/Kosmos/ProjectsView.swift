@@ -143,7 +143,7 @@ final class RoomStore: ObservableObject {
         #if DEBUG
         // kosmos#7945 follow-up: KOSMOS_SAMPLE_REACHING=1 holds the first wait, as on the Agents tab, to measure it.
         if Self.sample && ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REACHING"] == "1" { return false }
-        if Self.sample { list = Board.parseProjects(Data(Self.sampleProjects.utf8)); listState = .shown; return true }
+        if Self.sample { list = Board.parseProjects(Data(Board.sampleHeld(Self.sampleProjects, .projects).utf8)); listState = .shown; return true }
         #endif
         // Not connected yet (a cold start, or the Mac asking for Allow): still reaching. Signed out, no Mac, or
         // unreachable is a failed read; the tab then shows the connection screen (kosmos#8054).
@@ -231,6 +231,8 @@ final class RoomStore: ObservableObject {
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
             rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
+            let kept = sampleKeptRows(project)   // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND stay across reads
+            if !kept.isEmpty { rows[project]?.append(contentsOf: kept) }
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
                 held[project] = .some(Self.sampleHeldUntil)
@@ -415,6 +417,24 @@ final class RoomStore: ObservableObject {
     // press or the next post can never carry them again (review 1: the board refuses a second send while one is in the
     // air, PJ_POSTING). Refused or not confirmed, they come back to the chips with the words; a not-confirmed post a
     // read then shows kept takes them off again (settle).
+    #if DEBUG
+    private func sampleKeptRows(_ project: String) -> [Board.RoomRow] {
+        guard let kept = Self.sampleKept[project], !kept.isEmpty else { return [] }
+        let body: [String: Any] = ["ok": true, "olderCount": 0, "olderCursor": NSNull(), "rows": kept]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return [] }
+        return Board.parseRoom(data, names: names)?.rows ?? []
+    }
+    // One more kept row, in the room in the same update that takes its pending bubble away.
+    private func sampleKeep(_ fields: [String: Any], in project: String, replacing pendingId: String?) {
+        var row = fields
+        let stamp = ISO8601DateFormatter(); stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        row["kind"] = "post"; row["id"] = "k\((Self.sampleKept[project]?.count ?? 0) + 1)"; row["at"] = stamp.string(from: Date()); row["mentioned"] = [String]()
+        Self.sampleKept[project, default: []].append(row)
+        let now = sampleKeptRows(project)
+        if let pendingId { pending[project]?.removeAll { $0.id == pendingId } }
+        if let last = now.last { rows[project, default: []].append(last) }
+    }
+    #endif
     func post(_ text: String, to project: String, replyTo: Board.RoomRow?, files: [Board.Attached] = []) async {
         let mine = Set((rows[project] ?? []).filter { $0.byPerson }.map { $0.id })
         let newest = (rows[project] ?? []).compactMap { $0.at }.max()
@@ -425,7 +445,20 @@ final class RoomStore: ObservableObject {
         notes[project] = nil   // the last post's line goes at the next press, as on the board
         pending[project, default: []].append(item)
         #if DEBUG
-        if Self.sample { pending[project]?.removeAll { $0.id == item.id }; return }
+        if Self.sample {
+            // kosmos#9644 (Josh on build 84: "the messages are jumping up and down a bit as I send"), KOSMOS_SAMPLE_ROOM_SEND=<seconds>:
+            // a sample post is kept as a real one is. It stays in the air that long, then its row is in the room in the same
+            // update that takes the pending bubble away (a read showing it kept). Without the switch the post vanishes, as before.
+            // KOSMOS_SAMPLE_ROOM_ANSWER=<seconds>: Dana answers each kept post that long after it, a few lines long.
+            guard let wait = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_SEND") else { pending[project]?.removeAll { $0.id == item.id }; return }
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            sampleKeep(["from": "operator", "operator": true, "text": item.text], in: project, replacing: item.id)
+            if let answer = Self.sampleRoomSeconds("KOSMOS_SAMPLE_ROOM_ANSWER") {
+                try? await Task.sleep(nanoseconds: UInt64(answer * 1_000_000_000))
+                sampleKeep(["from": "dana", "text": "Answer to \"\(item.text)\". This one runs to a few lines, as an agent's answer in a room does, so the room has to make space for it under the post it answers and bring it into view."], in: project, replacing: nil)
+            }
+            return
+        }
         #endif
         let epoch = client.chatEpoch
         let result: Board.RoomPostResult
@@ -704,6 +737,11 @@ final class RoomStore: ObservableObject {
     // The sample hold: one lift time for the launch, and gone for good once reopened (review 3: re-reads brought it back).
     static let sampleHeldUntil = Date().addingTimeInterval(40 * 60)
     static var sampleReopened: Set<String> = []
+    // kosmos#9644: the sample rows kept by KOSMOS_SAMPLE_ROOM_SEND and KOSMOS_SAMPLE_ROOM_ANSWER, by project, as the board's JSON.
+    static var sampleKept: [String: [[String: Any]]] = [:]
+    static func sampleRoomSeconds(_ name: String) -> Double? {
+        ProcessInfo.processInfo.environment[name].flatMap(Double.init).flatMap { $0 >= 0 && $0 <= 3600 ? $0 : nil }
+    }
     // kosmos#9644: when each sample room's first read lands under KOSMOS_SAMPLE_ROOM_SLOW (loadRoom).
     static var sampleSlowDue: [String: Date] = [:]
     static let sampleRefusal = #"{"kind":"refused","from":"farah","because":"farah is not on this project","addable":true,"key":"2026-10-23T15:11:00.000Z|r","at":"2026-10-23T15:11:00.000Z"}"#
@@ -1151,3 +1189,29 @@ struct ArchivedRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+#if DEBUG
+// kosmos#7918: KOSMOS_SAMPLE_HELD_QUESTION=1 (a Debug build only; KOSMOS_SAMPLE_HELD=1 is #7072's held room) is the sample board with Cleo's one question held until the person
+// is back (kosmos report needs_you --held): the Spring catalogue's only need is that question, held, so its pill reads
+// Question held, and the cover-photo task Cleo waits on reads Held until you are back. Eli's trust need is left out, as
+// any other need would make the pill Issue. Through the real parsers, as a board sends it.
+extension Board {
+    enum SampleHeldPart { case projects, tasks }
+    static func sampleHeld(_ json: String, _ part: SampleHeldPart) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD_QUESTION"] == "1" else { return json }
+        let swaps: [(String, String)] = part == .projects ? [
+            // Cleo's own entry, which the project's needs notice reads (review 1).
+            (#""because":"Which cover photo should we use?"}"#, #""because":"Which cover photo should we use?","stateHeld":true}"#),
+            (#""summary":{"needsYou":2,"needsYouQuestions":1,"working":1}"#, #""summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":1,"working":1}"#),
+            (#"{"sessionName":"eli","name":"Eli","needsYouHere":"trust","needsYouKey":"trust"}"#, #"{"sessionName":"eli","name":"Eli"}"#),
+        ] : [
+            (#""waitingOn":[{"who":"cleo","reason":"question"}]"#, #""waitingOn":[{"who":"cleo","reason":"question","held":true}]"#),
+        ]
+        // Each must find its text: one that matched nothing would quietly leave the plain board (review 1).
+        return swaps.reduce(json) { out, swap in
+            assert(out.contains(swap.0), "sampleHeld: the sample no longer has \(swap.0)")
+            return out.replacingOccurrences(of: swap.0, with: swap.1)
+        }
+    }
+}
+#endif

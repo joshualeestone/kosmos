@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "io.kosmos.app",
       "sha256_cert_fingerprints": [
-        "21:4A:61:04:67:09:08:20:B0:05:DC:40:D9:EC:EE:09:65:84:44:2E:40:AB:0F:DC:0F:EF:32:E6:EC:43:78:E8"
+        "21:4A:61:04:67:09:08:20:B0:05:DC:40:D9:EC:EE:09:65:84:44:2E:40:AB:0F:DC:0F:EF:32:E6:EC:43:78:E8",
+        "80:F5:EA:EB:4E:0A:DF:DA:8E:03:95:4D:C5:FD:68:A9:37:78:79:A1:7B:2E:8E:DE:21:74:9D:8F:8F:DA:68:D8"
       ]
     }
   }

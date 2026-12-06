@@ -98,8 +98,40 @@ function hasContent(name) {
     /* An unsure read (Automatic on Linux, or a failed Mac or Windows read) is CANNOT TELL (null), never "nothing to deliver":
        it leaves blocks alone, except one an earlier choice in Settings wrote, which it takes out. */
     case 'language': return safe(() => { const pl = require(path.join(REPO, 'engine', 'personlanguage.js')); const got = pl.read(); return got.sure ? !!pl.blockBody(got.tag) : null; });
+    /* #9975: the board-start refresh (communityblock.refreshEveryone, kosmos#5297) writes the block when the switch is on
+       and the policy allows, and the stopped lines inside the same markers whenever the policy stops outside contact
+       (or on a family's Kosmos), whatever the switch says. Switch off with the policy allowing, it writes nothing.
+       Asked here through communityMode, and NOT through communityswitch.participating() or communityblock.policyStopped(): both
+       read a failed read as "no", which would turn "could not look" into "nothing to deliver" and call every agent
+       carrying the block STALE. A failed read of the policy is CANNOT TELL; so is a failed read of the switch, unless
+       the policy stops the community, which decides it without the switch. */
+    case 'community': return safe(() => { const mode = communityMode(); return mode === null ? null : mode !== 'off'; });
     default: return null;
   }
+}
+
+/* #9975: what the board-start refresh writes for the community block, read ONCE so hasContent, entitled and the row's
+   count cannot disagree: 'on' (the block), 'stopped-policy' or 'stopped-family' (the stopped lines, in that form),
+   'off' (nothing), or null (a source could not be read). */
+let communityModeMemo;
+function communityMode() {
+  if (communityModeMemo !== undefined) return communityModeMemo;
+  communityModeMemo = (() => {
+    try {
+      /* Loaded here, inside the try, so a mode other than null means it loaded: the row's count requires it again
+         without a guard of its own. */
+      const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
+      // The policy first: when it stops the community the refresh writes the stopped lines whatever the switch says.
+      const allows = require(path.join(REPO, 'engine', 'orgpolicy.js')).communityAllows();
+      if (!allows || allows.ok !== true) return allows && allows.family === true ? 'stopped-family' : 'stopped-policy';
+      const sw = require(path.join(REPO, 'engine', 'communityswitch.js')).read();
+      if (!sw || sw.ok !== true) return null;
+      if (sw.on !== true) return 'off';
+      const body = cb.blockBody();
+      return String(body || '').length > 0 ? 'on' : null;
+    } catch { return null; }
+  })();
+  return communityModeMemo;
 }
 
 /* #7410: the block-name column, 12 wide as before, but never without a space after the name: a 13-letter name
@@ -152,6 +184,26 @@ function entitled(name, agents, text) {
       try { return realDir(mem) && realDir(notes) && fs.readdirSync(notes, { withFileTypes: true }).some((e) => e.isFile() && /\.md$/i.test(e.name)); }
       catch { return false; }
     });
+  }
+  /* #9975: a test seat (communityswitch.isTestSeat, kosmos#8156) never takes part, so while the block is ON the refresh
+     takes a seat's section out, and a seat carrying it is STALE. When the policy STOPS the community, every agent of ours,
+     seats included, is written the stopped lines, so all are entitled. Connected agents (their own folder outside the
+     workers folder) are only refreshed, never added to, but they are not in this folder, so this tool never sees them. */
+  if (name === 'community') {
+    /* A file holding two community sections is one the refresh refuses to touch (tellAgent: COULD_NOT). While on or
+       stopped it is named CANNOT TELL; with the switch off the row reads every carrier STALE and does not ask. */
+    let ent = agents;
+    if (communityMode() === 'on') {
+      try {
+        const sw = require(path.join(REPO, 'engine', 'communityswitch.js'));
+        ent = agents.filter((a) => !sw.isTestSeat(a));
+      } catch { return null; }
+    } else ent = agents.slice();
+    ent.unsure = agents.filter((a) => {
+      const f = projects.findBlock(text[a], projects.COMMUNITY_START, projects.COMMUNITY_END);
+      return Boolean(f && f.ambiguous);
+    });
+    return ent;
   }
   if (name !== 'projects') return agents;
   try {
@@ -206,10 +258,10 @@ console.log('');
 console.log('block'.padEnd(14) + 'has it'.padEnd(9) + 'entitled'.padEnd(10) + 'verdict');
 
 let undelivered = 0; let stale = 0; let cannotTell = 0; let awaiting = 0;
-let currentDoctrine = null; let colleaguesShort = false;
+let currentDoctrine = null; let colleaguesShort = false; let communityByLine = false;
 for (const name of names) {
   const marker = '<!-- kosmos:' + name + ':start -->';
-  const have = agents.filter((a) => text[a].includes(marker));
+  let have = agents.filter((a) => text[a].includes(marker));
   if (name === 'doctrine') {
     /* 🔑 THE WORKING RULES ARE CONSENTED, NOT SWEPT (#539). An agent is current
        when every section is in its file, inside the managed span or as its own
@@ -238,6 +290,28 @@ for (const name of names) {
   }
   const content = hasContent(name);
   const ent = entitled(name, agents, text);
+  /* #9975: the community markers hold either the rules or the stopped lines. While on, an entitled agent counts when its
+     section holds the rules' first safety line (communityblock.SAFETY, which the stopped lines do not carry); the rest
+     of the wording is not compared. While stopped, it counts when its section
+     is the stopped lines in the form in force. A carrier that is not entitled stays counted, so it reads STALE. A file
+     with two sections is not counted. Switch off, this is skipped and any carrier is STALE. */
+  const cmode = name === 'community' ? communityMode() : null;
+  if (ent && (cmode === 'on' || cmode === 'stopped-policy' || cmode === 'stopped-family')) {
+    const cb = require(path.join(REPO, 'engine', 'communityblock.js'));
+    const want = cmode === 'on' ? null : cb.stoppedBody(cmode === 'stopped-family').trim();
+    const inner = (t) => {
+      const f = projects.findBlock(t, projects.COMMUNITY_START, projects.COMMUNITY_END);
+      return f && !f.ambiguous ? t.slice(f.start + projects.COMMUNITY_START.length, f.end - projects.COMMUNITY_END.length).trim() : null;
+    };
+    const right = (a) => {
+      const got = inner(text[a]);
+      if (got === null) return false;
+      return want === null ? typeof cb.SAFETY === 'string' && cb.SAFETY.length > 0 && got.includes(cb.SAFETY) : got === want;
+    };
+    if (cmode === 'on') communityByLine = true;
+    const unsureSet = new Set(ent.unsure || []);
+    have = have.filter((a) => !unsureSet.has(a) && (!ent.includes(a) || right(a)));
+  }
   let verdict;
   if (content === null || ent === null) { verdict = 'CANNOT TELL -- could not read its source'; cannotTell += 1; }
   else if (content === false) {
@@ -279,6 +353,10 @@ console.log(undelivered + ' block(s) undelivered, ' + stale + ' stale, ' + canno
 if (colleaguesShort) {
   console.log('Note: colleagues is added at birth to role-template agents only; an agent made');
   console.log('from custom instructions lacks it by design, so its count is an upper bound.');
+}
+if (communityByLine) {
+  console.log('Note: community is judged by one line of its rules while on; an agent with older wording reads');
+  console.log('delivered until its next board start.');
 }
 console.log('This tool CHANGES NOTHING. The board refreshes some blocks at start; the working rules wait for consent (#539).');
 /* Exit 0 always: this is a REPORT, and a non-zero here would wire a standing

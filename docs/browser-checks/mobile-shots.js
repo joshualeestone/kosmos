@@ -458,6 +458,34 @@ const newLook = async (page) => {
   if (await page.$('#firstrun:not([hidden])')) await page.keyboard.press('Escape');   // as the render check does after a reload
   await page.waitForTimeout(900);
 };
+/* kosmos#10115: the My Agents rows screen, in either look. The rows are flat since Josh's 12-05 12:55 ruling. */
+async function myAgentsRow10115(page, data, look) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
+    await page.route('**/api/status*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET') return await r.fallback();
+        let resp;
+        try { resp = await fetchBoard(r); } catch { return await r.fallback(); }
+        const j = await resp.json().catch(() => null);
+        if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
+        const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
+        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
+        if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
+        if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
+        if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
+        return await r.fulfill({ response: resp, json: j });
+      } catch { await r.abort().catch(() => {}); }
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('kosmos.fold.myagents', '0'); } catch { /* storage refused */ } });
+    if (look === 'new') await newLook(page);
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(600);
+}
+async function myAgentsRow10115After(page, data) {
+    { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
+}
 /* kosmos#8628: the My Agents rings screens (see their entries in SCREENS). */
 async function myAgentsRings(page, data, folded) {
   // My Agents is drawn only from 1160px (web/index.html MY_AGENTS_MIN_WIDTH); a narrower size says so here.
@@ -881,6 +909,24 @@ async function permCardGo(page, data, press) {
     await page.waitForFunction((w) => ((document.querySelector('#d-dmthread .dmperm-main .dmchoices-msg') || {}).textContent || '') === w,
       press === 'Allow' ? 'Allowed.' : 'Denied.', { timeout: 5000 });
   }
+}
+
+/* kosmos#9398 slice 4: a first message a just-started agent never picked up, with Kosmos's line under it. The thread is
+   stubbed in this screen's context in the route's shape; the line itself is made by the engine (chat.withFirstLineRow)
+   from the person's message five minutes old, so the shot shows the engine's own words and row, not a copy of them. */
+async function firstLineGo(page, data) {
+  const chatEng = require(path.join(REPO, 'engine', 'chat'));
+  const mine = { at: new Date(Date.now() - 5 * 60 * 1000).toISOString(), text: 'Hi! Please draft a short welcome note for the new starters.', from: null,
+    delivery: { state: 'placed', because: null, paneState: null, paneNote: null } };
+  const messages = chatEng.withFirstLineRow([mine], data.chatAgent, { neverTurned: true, launchedMs: Date.now() - 6 * 60 * 1000 });
+  if (messages.length !== 2) throw new Error('the engine made no first-message line for the staged conversation');
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: false, question: null, questionBecause: null, codexHooks: null, answerNote: null, messages };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-dmthread .dm-kosmos', { state: 'visible', timeout: 8000 });
 }
 
 /* kosmos#8039: an agent stopped at Claude Code's "Allow external CLAUDE.md file imports?", with the "Continue without
@@ -1840,6 +1886,7 @@ const SCREENS = [
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
   { name: 'agent-perm-card-denied', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Deny') },
+  { name: 'agent-first-line-9398', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => firstLineGo(page, data) },
   // #5481: the Mac app's refused mic, which becomes [X   Turn on in Settings] in the mic's place. A stand-in bridge
   // (the app's message handler) answers the press with the refusal the app sends; nothing reaches System Settings.
   { name: 'agent-chat-mic-settings', owner: 'Renet Tilley', go: async (page, data) => {
@@ -3356,6 +3403,90 @@ const SCREENS = [
     }
     if (failed.length) throw new Error('tasks-built-8158: could not take the mark off task ' + failed.join(', '));
   } },
+  /* kosmos#9945: two built rows side by side in Built but waiting, both marked by the chat agent (with its own token, so
+     the row names it): the first has a message the person wrote on the task after the mark, from the page (the screen
+     path, so it is recorded as the person's), the second has none. The board decides which row carries builtInputAt;
+     the route below only moves the times it sent further back (the mark 2 hours, the input 10 minutes), so the row
+     reads as it would on a working day and not "just now" twice. It never adds the field. Both tasks are closed and
+     the token retired after the shot. */
+  { name: 'tasks-builtinput-9945', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    const sendertoken = require(path.join(REPO, 'engine', 'sendertoken'));
+    const minted = sendertoken.mint(data.chatAgent);
+    if (!minted.ok) throw new Error('tasks-builtinput-9945: no token for the agent (' + minted.because + ')');
+    data.builtInput9945 = { instance: minted.instance, pair: [] };
+    const origin = new URL(page.url()).origin;
+    const pbase = '/api/project/' + encodeURIComponent(data.projectId);
+    const post = async (p, body, headers) => {
+      const r = await fetch(origin + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(headers || {}) }, body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json().catch(() => ({})) };
+    };
+    const add = async (sentence) => {
+      const made = await post(pbase + '/tasks', { sentence, who: data.chatAgent });
+      const n = made.status === 200 ? ((made.json.task && made.json.task.number) || made.json.number) : null;
+      if (typeof n !== 'number') throw new Error('tasks-builtinput-9945: could not add the task (' + made.status + ')');
+      data.builtInput9945.pair.push(n);
+      return n;
+    };
+    const first = await add('Price list for the spring catalogue');
+    const second = await add('Order form for the back page');
+    for (const [n, note] of [[first, 'the list is in the project folder'], [second, 'the form is in the project folder']]) {
+      const b = await post(pbase + '/task/' + n + '/built', { note }, { 'x-kosmos-agent-token': minted.token });
+      if (b.status !== 200) throw new Error('tasks-builtinput-9945: marking task ' + n + ' built answered ' + b.status);
+    }
+    await page.waitForTimeout(50);   // so the mark and the message never share a millisecond
+    const said = await page.evaluate(([p, text]) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then((r) => r.status),
+      [pbase + '/task/' + first + '/message', 'Two prices changed this morning. The new sheet is in the folder.']);
+    if (said !== 200) throw new Error('tasks-builtinput-9945: the person’s message answered ' + said);
+    const pair = data.builtInput9945.pair.slice();
+    const pid = data.projectId;
+    data.builtInput9945.route = /\/api\/tasks(\?[^#]*)?$/;   // kept, so `after` takes this very route off again
+    await page.route(data.builtInput9945.route, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object' || !Array.isArray(body.tasks)) { await r.fulfill({ response: res }); return; }
+        const back = (iso, ms) => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? new Date(Date.parse(iso) - ms).toISOString() : iso);
+        for (const t of body.tasks) {
+          if (!t || t.projectId !== pid || !pair.includes(t.number) || !t.builtAt) continue;
+          const input = typeof t.builtInputAt === 'string' && t.builtInputAt;
+          t.createdAt = back(t.createdAt, 3 * 3600e3);
+          t.builtAt = back(t.builtAt, 2 * 3600e3);
+          if (input) t.builtInputAt = back(t.builtInputAt, 600e3);
+          if (t.lastActivityAt) t.lastActivityAt = back(t.lastActivityAt, input ? 600e3 : 2 * 3600e3);
+        }
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await at(page, '?tab=tasks');
+    await page.waitForSelector('#panel-tasks', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#tsk-groups .tsk-revised', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => document.querySelector('#tsk-groups .tsk-revised').closest('.tsk-grp').scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(300);
+  }, verify: async (page) => {
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#tsk-groups .tsk-row')].filter((r) => r.querySelector('.tsk-unbuild'))
+      .map((r) => ({ all: r.textContent, why: (r.querySelector('.tsk-unbuild').closest('.why') || {}).textContent || '', meta: (r.querySelector('.meta') || {}).textContent || '' })));
+    const withInput = rows.filter((r) => /Price list for the spring catalogue/.test(r.all));
+    const idle = rows.filter((r) => /Order form for the back page/.test(r.all));
+    // Only this screen's own two tasks, by the titles it added: another built row on the board is not this screen's to count.
+    if (withInput.length !== 1 || idle.length !== 1) throw new Error('tasks-builtinput-9945: not the two rows meant: ' + JSON.stringify(rows.map((r) => r.why)));
+    const a = withInput[0], b = idle[0];
+    if (!/ New input 10 minutes ago\. Undo$/.test(a.why) || !/new input since built/.test(a.meta)) throw new Error('tasks-builtinput-9945: the row with new input says ' + JSON.stringify([a.why, a.meta]));
+    if (/New input/i.test(b.why) || /new input/i.test(b.meta) || !b.why.endsWith(' Undo')) throw new Error('tasks-builtinput-9945: the idle row says ' + JSON.stringify([b.why, b.meta]));
+  }, after: async (page, data) => {
+    const made = data.builtInput9945;
+    if (!made) return;
+    data.builtInput9945 = null;
+    if (made.route) { try { await page.unroute(made.route); } catch { /* the page closed at teardown (#6022) */ } }
+    const failed = [];
+    for (const n of made.pair) {
+      const st = await page.evaluate(([id, num]) => fetch('/api/project/' + encodeURIComponent(id) + '/task/' + num + '/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status), [data.projectId, n]);
+      if (st !== 200) failed.push(n + ' (' + st + ')');
+    }
+    try { require(path.join(REPO, 'engine', 'sendertoken')).retire(data.chatAgent, made.instance); } catch { /* the board is thrown away with the run */ }
+    if (failed.length) throw new Error('tasks-builtinput-9945: could not close task ' + failed.join(', '));
+  } },
   /* #6480: a sub-project's page, where the trail above the heading ("Parent / Launch") still shows; the control for
      project-head, where a top-level project's lone crumb is hidden in today's look. */
   { name: 'subproject-head', owner: 'PigeonPete', go: async (page, data) => {
@@ -3663,6 +3794,13 @@ const SCREENS = [
   } },
   /* kosmos#8628 (Josh, 11-17): the memory rings in My Agents (#8303), open and folded, with the readings stubbed by
      myAgentsRings so a ring in each band is on screen. */
+  /* kosmos#10115 (Josh 12-05): My Agents rows are picture, star, name, the working dots, then the unread bubble at the far
+     right; an unfilled star is dimmed. The status read is stubbed for this screen only: three agents working (a short
+     name, a name long enough to shorten, and one with 3 unread), the rest left as they are (a row that is not working,
+     the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
+     star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
+  { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new'), after: myAgentsRow10115After },
+  { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic'), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);
   } },

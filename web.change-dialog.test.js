@@ -97,6 +97,29 @@ test('a successful change is said in the dialog with Done; a saved-but-not-resta
   assert.equal(got.msg, 'that agent has no startup file'); assert.equal(got.keep.textContent, 'Close');
 });
 
+test('kosmos#9948: no wake hello unless the engine saw the prompt (or did not watch); its sentence shows instead', async () => {
+  const reached = (r, because) => async () => ({ ok: true, json: async () => ({ outcome: 'changed', because, ...(r ? { reached: r } : {}) }) });
+  for (const [r, greets] of [['dialog', false], ['unsure', false], ['prompt', true], [null, true]]) {
+    const because = 'Claude Fable 5 it is. ' + (r || 'unwatched');
+    const w = world(CURRENT_PAGE, reached(r, because));
+    let hellos = 0;
+    w.ctx.autoHelloOnSwitchRestart = () => { hellos += 1; };
+    const got = await change(w);
+    assert.equal(hellos, greets ? 1 : 0, `reached ${r}: the wake hello was ${greets ? 'not ' : ''}sent`);
+    assert.equal(got.msg, greets ? 'Restarted on Claude. Waking them…' : because, `reached ${r}: the dialog line`);
+    // Stopped at a question (or unseen): Close, shown at once, because the person still has something to do; no gold Done.
+    if (!greets) { assert.equal(got.keep.textContent, 'Close', `reached ${r}: the button`); assert.equal(got.keep.hidden, false); }
+  }
+});
+
+test('kosmos#9948: a "write handoff, then switch" that stops at a dialog says the handoff is still to be read', async () => {
+  const script = page.scriptOf(CURRENT_PAGE);
+  const fn = lift(script, 'async function changeProviderNow(');
+  assert.match(fn, /const handoffLeft = \(!greet && restarted && how && how\.viaAlt\)/, 'the handoff line is not decided by greet and viaAlt');
+  assert.match(fn, /tell\(greet \? switchWaiting : \(out\.because \|\| 'Switched\.'\) \+ handoffLeft/, 'the handoff line is not said');
+  assert.match(fn, /if \(greet && say\) autoHelloOnSwitchRestart\([^)]*pickupDeliver\)/, 'the pickup no longer rides the greet');
+});
+
 test('control: the page before this change left the dialog on Working… after a successful change, its button hidden', async () => {
   let before;
   try { before = execFileSync('git', ['show', 'origin/main:web/index.html'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
@@ -143,14 +166,14 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
      cannot catch a regression that deletes or misorders the wiring at either call site.
      This pins it from source: both changeModelNow and changeProviderNow must call
      autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting) inside their
-     `if (restarted && say)` branch. `lift` captures each full body (verified: it reaches the call).
+     `if (greet && say)` branch (greet: a real restart seen at its prompt, or not watched, kosmos#9948). `lift` captures each full body (verified: it reaches the call).
      A deleted or argument-swapped call reds here. The runtime guard/race behaviour of the
      helper itself is covered by docs/browser-checks/render-autohello-switch-2716.js. */
   for (const fn of ['changeModelNow', 'changeProviderNow']) {
     const body = lift(page.scriptOf(CURRENT_PAGE), 'async function ' + fn + '(');
     // Both require `say`: with no dialog there is no line to confirm.
     // #4008: two more arguments, what the agent is on now and the finished dialog's title.
-    assert.match(body, /if \(restarted && say\) autoHelloOnSwitchRestart\(forAgent, switchShown, provName, switchManual, switchWaiting, [^,]+, '(?:Changed|Switched) to ' \+ [^)]+\);/,
+    assert.match(body, /if \(greet && say\) autoHelloOnSwitchRestart\(forAgent, switchShown, provName, switchManual, switchWaiting, [^,]+, '(?:Changed|Switched) to ' \+ [^)]+\);/,
       fn + ' no longer wires autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, onWhat, doneTitle) on a real restart');
     /* And the waiting line the helper's content check compares against is the SAME string
        passed to say/tell -- built once as switchWaiting and handed to both -- so a reword
@@ -160,7 +183,9 @@ test('#2716: both switch dialogs wire autoHelloOnSwitchRestart on a real restart
       fn + ' no longer builds the manual line once as switchManual for the helper');
     assert.match(body, /const switchWaiting = 'Restarted on ' \+ provName \+ '\. Waking them…';/,
       fn + ' no longer builds the waiting line once as switchWaiting to share with say/tell and the helper');
-    assert.match(body, /(?:tell|say)\(restarted \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\), restarted, restarted\);/,
+    /* kosmos#9948: the greeting waits on a real restart that did NOT stop at a question on its screen. */
+    assert.match(body, /const greet = restarted && \(out\.reached === undefined \|\| out\.reached === 'prompt'\);/, fn + ' greets an agent the engine did not see reach its prompt');
+    assert.match(body, /(?:tell|say)\(greet \? switchWaiting : \(out\.because \|\| '[A-Za-z]+\.'\)(?: \+ handoffLeft)?, greet, greet\);/,
       fn + ' no longer paints switchWaiting, with the #4008 waking loader, on a real restart');
   }
 });

@@ -50,8 +50,19 @@ export AGENT_RC_WANT=0
 PLUS_STUB="$T/stub-plus-gate.sh"; printf '#!/usr/bin/env bash\nprintf "plus-gate-arg1:%%s\\n" "${1:-}"\n[ -f "${1:-}" ] && printf "plus-gate-version:%%s\\n" "$(sed -n "s/.*\\"version\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" "$1" | head -1)"\nexit "${PLUS_RC_WANT:-0}"\n' > "$PLUS_STUB"; chmod +x "$PLUS_STUB"
 export KOSMOS_PROMOTE_PLUS_GATE_CMD="bash $PLUS_STUB"
 # #9929: the board-renders record gate. Stubbed too, defaulting to PASS; it prints the snapshot's version.
-RENDER_STUB="$T/stub-render-gate.sh"; printf '#!/usr/bin/env bash\n[ -f "${1:-}" ] && printf "render-gate-version:%%s\\n" "$(sed -n "s/.*\\"version\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" "$1" | head -1)"\nexit "${RENDER_RC_WANT:-0}"\n' > "$RENDER_STUB"; chmod +x "$RENDER_STUB"
+RENDER_STUB="$T/stub-render-gate.sh"; printf '#!/usr/bin/env bash\n[ -f "${1:-}" ] && printf "render-gate-version:%%s\\n" "$(sed -n "s/.*\\"version\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" "$1" | head -1)"\n[ -n \"${RENDER_MARK:-}\" ] && [ -f \"$RENDER_MARK\" ] && exit 0\nexit "${RENDER_RC_WANT:-0}"\n' > "$RENDER_STUB"; chmod +x "$RENDER_STUB"
 export KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $RENDER_STUB"
+# #9929 (12-05): the run the promote makes when no record exists. Stubbed: it records its arguments, and with
+# RENDER_AUTO_RECORDS=1 leaves the mark that makes the gate stub answer pass (a record now exists).
+RENDER_AUTO_STUB="$T/stub-render-auto.sh"
+cat > "$RENDER_AUTO_STUB" <<'AUTOSTUB'
+#!/usr/bin/env bash
+[ -n "${RENDER_AUTO_LOG:-}" ] && printf '%s\n' "$*" >> "$RENDER_AUTO_LOG"
+[ "${RENDER_AUTO_RECORDS:-0}" = 1 ] && [ -n "${RENDER_MARK:-}" ] && : > "$RENDER_MARK"
+exit "${RENDER_AUTO_RC_WANT:-2}"
+AUTOSTUB
+chmod +x "$RENDER_AUTO_STUB"
+export KOSMOS_PROMOTE_RENDER_AUTO_CMD="bash $RENDER_AUTO_STUB"
 export RENDER_RC_WANT=0
 # #4270: a FOURTH gate, the tunnel handshake with the staged connector. Stubbed too, defaulting to
 # PASS; it prints what it was handed so a case can check it is the staged tarball.
@@ -524,6 +535,42 @@ SHA_B="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$Sb2/dist/latest-staging.js
   && grep -q 'reason=render-gate-version:9.9.9' "$RLOG" && has "$out" "NOTE no real browser was shown to run 9.9.9" \
   && [ ! -f "$LOGD_B/promote-plus-unverified.log" ] \
   && pass "promote: render gate 2 (no record) -> WARN, promote, one log line of its own" || bad "promote render-gate-2 (rc=$rc, log=$(cat "$RLOG" 2>/dev/null), out=$out)"
+# #9929 (12-05): no record -> the promote runs board-render-auto on the SNAPSHOT once, then asks the gate again.
+Sba="$(make_site)"; bash "$PUBLISH" "$Sba" >/dev/null 2>&1
+ALOG="$T/render-auto.log"; MARK="$T/render-mark"; rm -f "$ALOG" "$MARK"
+out="$(RENDER_AUTO_LOG="$ALOG" RENDER_MARK="$MARK" RENDER_AUTO_RECORDS=1 RENDER_AUTO_RC_WANT=0 KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sba" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(wc -l < "$ALOG" 2>/dev/null | tr -d ' ')" = 1 ] && grep -q "promote-channel-staging.* --tarball $Sba/dist/" "$ALOG" \
+  && has "$out" "running it now" && has "$out" "board-renders gate PASSED" && ! has "$out" "WARNING board-renders gate could not confirm" \
+  && [ -f "$Sba/dist/latest.json" ] && pass "promote: no record -> runs board-render-auto once on the snapshot, then the gate passes" \
+  || bad "promote render-auto runs (rc=$rc, log=$(cat "$ALOG" 2>/dev/null), out=$out)"
+# The run records nothing (exit 2): the gate still says 2, so the promote warns as before, and the run happened once.
+Sbb="$(make_site)"; bash "$PUBLISH" "$Sbb" >/dev/null 2>&1; rm -f "$ALOG" "$MARK"
+out="$(RENDER_AUTO_LOG="$ALOG" RENDER_MARK="$MARK" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbb" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(wc -l < "$ALOG" 2>/dev/null | tr -d ' ')" = 1 ] && has "$out" "board-render-auto exit 2" && has "$out" "WARNING board-renders gate could not confirm" \
+  && pass "promote: a run that records nothing leaves the warning" || bad "promote render-auto nothing (rc=$rc, out=$out)"
+# The run's record says FAIL: the gate refuses, never forceable.
+Sbc="$(make_site)"; bash "$PUBLISH" "$Sbc" >/dev/null 2>&1; rm -f "$ALOG"
+FAILSTUB="$T/stub-render-gate-after.sh"; printf '#!/usr/bin/env bash\n[ -f "%s" ] && exit 1\nexit 2\n' "$ALOG" > "$FAILSTUB"
+out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $FAILSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sbc" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ -f "$ALOG" ] && has "$out" "board-renders gate FAILED" && [ ! -f "$Sbc/dist/latest.json" ] && pass "promote: the run's FAIL record refuses" || bad "promote render-auto fail (rc=$rc, out=$out)"
+# An interrupt during the run stops the promote (board-render-auto exits 2 on INT, which must not read as "nothing").
+# bash cannot trap a signal ignored at start: if this arm ever fails with rc=0, check the runner did not start the
+# suite with SIGINT ignored (a background perl wrapper passes that on).
+Sbi="$(make_site)"; bash "$PUBLISH" "$Sbi" >/dev/null 2>&1; rm -f "$ALOG"
+INTSTUB="$T/stub-render-auto-int.sh"; printf '#!/usr/bin/env bash\nkill -INT "$PPID"\nsleep 1\nexit 2\n' > "$INTSTUB"
+out="$(KOSMOS_PROMOTE_RENDER_AUTO_CMD="bash $INTSTUB" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbi" 2>&1)"; rc=$?
+[ "$rc" = 130 ] && has "$out" "interrupted during board-render-auto" && [ ! -f "$Sbi/dist/latest.json" ] && pass "promote: an interrupt during the run stops the promote" || bad "promote render-auto INT (rc=$rc, out=$out)"
+# A gate FAIL on the first ask starts no run.
+Sbf="$(make_site)"; bash "$PUBLISH" "$Sbf" >/dev/null 2>&1; rm -f "$ALOG"
+out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=1 bash "$PROMOTE" "$Sbf" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ ! -f "$ALOG" ] && pass "promote: a FAIL record starts no run" || bad "promote render-auto after fail (rc=$rc)"
+# KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run; a record already there (gate 0) never starts one.
+Sbd="$(make_site)"; bash "$PUBLISH" "$Sbd" >/dev/null 2>&1; rm -f "$ALOG"
+out="$(KOSMOS_PROMOTE_RENDER_AUTO=0 RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sbd" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ ! -f "$ALOG" ] && has "$out" "WARNING board-renders gate could not confirm" && pass "promote: KOSMOS_PROMOTE_RENDER_AUTO=0 skips the run" || bad "promote render-auto off (rc=$rc, out=$out)"
+Sbe="$(make_site)"; bash "$PUBLISH" "$Sbe" >/dev/null 2>&1; rm -f "$ALOG"
+out="$(RENDER_AUTO_LOG="$ALOG" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=0 bash "$PROMOTE" "$Sbe" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ ! -f "$ALOG" ] && pass "promote: an existing record starts no run" || bad "promote render-auto with record (rc=$rc, out=$out)"
 # an unexpected code -> refuse.
 Sb9="$(make_site)"; bash "$PUBLISH" "$Sb9" >/dev/null 2>&1
 out="$(KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=127 bash "$PROMOTE" "$Sb9" 2>&1)"; rc=$?

@@ -641,32 +641,46 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
 });
 /* kosmos#9527: compared with the same length of letters, not with a limit in ms a slow machine can cross. Linear work costs
    about the same for both (measured: 0.7 times, in either); one quadratic trim put in made it 11 times for the text and 48
-   for the file, so the line is four. CPU time of this process, the least of five goes each, so
+   for the file (#9527's measure; with this one, text about 9, file about 58), so the line is four. CPU time of this process, the least of five goes each, so
    waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
-   CPU time in steps of about that. */
+   CPU time in steps of about that.
+   kosmos#5727: the file arm went red on a Windows runner at 78 ms against the 16 ms floor, with the five letters goes all
+   run before the five whitespace goes. Two readings fit it: a slow stretch over the second half, or a real Windows
+   cost of 30000 short lines. For the first, the goes now ALTERNATE (which side goes first swaps each pair; the cold
+   first go is a letters go, and the least of five drops it), the file arm runs 6 cycles a go like the text arm, and
+   each go is read once, so it is a few Windows steps long (at least about 7 ms a cycle on a Mac) with one rounding. For the
+   second, a red prints every go in order: whitespace high in all five says a real cost, scattered says noise. */
 function asCheapAsLetters(what, cycles, setUp) {
-  const least = (ch) => {
-    let min = Infinity;
-    for (let i = 0; i < 5; i += 1) {
-      let ms = 0;
-      for (let k = 0; k < cycles; k += 1) {
-        const text = setUp(ch);   // not counted
-        const a = process.cpuUsage();
-        assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
-        assert.equal(adds.apply('sally').ok, true);
-        assert.equal(adds.undo('sally').ok, true);
-        const b = process.cpuUsage(a);
-        ms += (b.user + b.system) / 1000;
-      }
-      min = Math.min(min, ms);
+  // One reading a go, not one a cycle: Windows rounds each reading to a step, so six short readings add six roundings.
+  // setUp is inside the reading so a go is rounded once; it costs under 1 ms of a go on either side.
+  const go = (ch) => {
+    const a = process.cpuUsage();
+    for (let k = 0; k < cycles; k += 1) {
+      const text = setUp(ch);
+      assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
+      assert.equal(adds.apply('sally').ok, true);
+      assert.equal(adds.undo('sally').ok, true);
     }
-    return min;
+    const b = process.cpuUsage(a);
+    return (b.user + b.system) / 1000;
   };
-  const letters = Math.max(16, least('y')), run = least(what === 'file' ? '\n' : ' ');
-  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+  const ws = what === 'file' ? '\n' : ' ';
+  const lettersGoes = [], wsGoes = [], order = [];
+  for (let i = 0; i < 5; i += 1) {
+    const [first, second] = i % 2 ? [[wsGoes, ws, 'W'], [lettersGoes, 'y', 'L']] : [[lettersGoes, 'y', 'L'], [wsGoes, ws, 'W']];
+    for (const [into, ch, tag] of [first, second]) {
+      const ms = go(ch);
+      into.push(ms);
+      order.push(tag + ' ' + ms.toFixed(1));
+    }
+  }
+  const FLOOR = 16;   // rarely binds now that a go is 6 cycles; kept for a very fast machine
+  const letters = Math.max(FLOOR, Math.min(...lettersGoes)), run = Math.min(...wsGoes);
+  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters '
+    + letters.toFixed(1) + ' ms (floor ' + FLOOR + '; every go in run order (W whitespace, L letters), ms: ' + order.join(', ') + ')');
 }
 test('review 12: a long run of whitespace in the file is handled in linear time', () => {
-  asCheapAsLetters('file', 2, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
+  asCheapAsLetters('file', 6, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
 });
 test('review 12: a long run of whitespace in the text is handled in linear time', () => {
   asCheapAsLetters('text', 6, (ch) => { makeAgent('sally'); return ch.repeat(15600) + 'x' + ch.repeat(100); });

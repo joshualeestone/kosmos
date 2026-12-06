@@ -309,7 +309,15 @@ test('#3998: /api/accounts lists the Gemini subscription from the last confident
     assert.equal(r[0].providerName, 'Gemini');
     assert.equal(r[0].dir, null, 'the row must not point at a key folder');
     assert.equal(r[0].connection.state, 'connected');
-    assert.equal(r[0].connection.badge, 'signed_in_unverified', 'a remembered answer was shown as a live green Signed in');
+    /* kosmos#9796: the record is only ever written by a check that asked Antigravity itself, so a fresh one IS a
+       confirmation and reads green, with when; one a later check could not confirm reads grey again. */
+    assert.equal(r[0].connection.badge, 'working', 'a sign-in Antigravity just confirmed read as unconfirmed (#9796)');
+    assert.equal(r[0].connection.checkedLive, true);
+    assert.ok(Number.isFinite(Date.parse(r[0].connection.checkedAt)), 'the row does not say when it was confirmed');
+    agystatus.remember({ installed: true, signedIn: null });
+    const doubted = await rows();
+    assert.equal(doubted[0].connection.badge, 'signed_in_unverified', 'a check that could not confirm it left the row green');
+    assert.ok(doubted[0].connection.lastCheckUnconfirmedAt, 'the row cannot say its last check failed');
     const f = await req('/api/antigravity/forget', { method: 'POST' });
     assert.equal(f.status, 200);
     assert.deepEqual(await rows(), [], 'forget left the row');

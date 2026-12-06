@@ -41,6 +41,12 @@ function fnSource(name) {
 /* Build tkSayPost reading TK_OPEN as a free global (not a bound parameter), so a
    test can move the open task mid-flight. `onResolve` runs when the held fetch is
    released, so a test can flip globalThis.TK_OPEN right before the body resolves. */
+/* kosmos#9923: the page's own phone file hold (its constants and two functions), so every send here passes through it. */
+function phoneHold() {
+  const line = (sig) => { const at = SCRIPT.indexOf(sig); assert.notEqual(at, -1, sig); return SCRIPT.slice(at, SCRIPT.indexOf('\n', at)) + '\n'; };
+  return line('const PHONE_FILE_LINE = ') + line('const PHONE_FILE_LINE_ELSEWHERE = ') + line('const PHONE_FILE_WARNED = ')
+    + line('const PHONE_FILE_ARM_MS = ') + fnSource('holdsPhoneFileAddress') + '\n' + fnSource('phoneFileHold') + '\n';
+}
 function harness({ inputValue = 'a note', openNum = 7 } = {}) {
   const input = { value: inputValue };
   const msg = { textContent: '' };
@@ -60,7 +66,7 @@ function harness({ inputValue = 'a note', openNum = 7 } = {}) {
   const src = fnSource('tkSayPost');
   const tkSayPost = new Function(
     'document', 'pjById', 'PJ_CURRENT', 'fetch', 'paintTaskActivity', 'encodeURIComponent',
-    src + '\n; return tkSayPost;',
+    phoneHold() + src + '\n; return tkSayPost;',
   )(doc, () => project, project.id, fetchStub, () => {}, encodeURIComponent);
   return { tkSayPost, input, msg, go, fetchCalls: () => fetchCalls, release: () => release && release() };
 }
@@ -136,4 +142,22 @@ test('a send that stays on the same task DOES clear the input (guard control)', 
     await p;
     assert.equal(h.input.value, '', 'a normal same-task send should clear the input');
   } finally { delete globalThis.TK_OPEN; }
+});
+
+test('kosmos#9923: a phone file address is held on the first press (no POST, words and Send kept, the line shown) and sent on the second', async () => {
+  const words = 'file:///var/mobile/Library/SMS/Attachments/a.pdf';
+  const h = harness({ inputValue: words });
+  await h.tkSayPost();
+  assert.equal(h.fetchCalls(), 0, 'the first press sends nothing');
+  assert.equal(h.input.value, words, 'the words stay');
+  assert.equal(h.go.disabled, false, 'Send stays usable');
+  assert.match(h.msg.textContent, /not the file/);
+  assert.match(h.msg.textContent, /in your chat with that agent/, 'a task has no + button, so the line says where');
+  const second = h.tkSayPost();
+  assert.equal(h.fetchCalls(), 1, 'the second press sends them');
+  h.release(); await second;
+  const plain = harness({ inputValue: 'hello' });
+  const p = plain.tkSayPost();
+  assert.equal(plain.fetchCalls(), 1, 'CONTROL: ordinary words go on the first press');
+  plain.release(); await p;
 });

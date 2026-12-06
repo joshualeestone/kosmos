@@ -65,7 +65,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const store = require('./store');
 const status = require('./status');
@@ -496,6 +496,38 @@ function tmux(args) {
       err: (e && e.stderr && e.stderr.toString()) || '',
     };
   }
+}
+
+/* kosmos#9486 slice 15: tmux() off the board's thread, the same outcome shape. execFile reports an exit status as a
+   numeric e.code (execFileSync's e.status); a timeout or a signal leaves it non-numeric with e.killed or e.signal set,
+   which spawnFailure reads as "ran, did not answer" exactly as it does for the synchronous call; ENOENT is a string
+   code with neither, so spawnFailed. Never rejects. */
+function tmuxAsync(args) {
+  if (runner || DRY_RUN) return Promise.resolve(tmux(args));
+  return tmuxExecAsync(args);
+}
+/* The real call alone (exported for a test that runs it against a fake tmux binary: the dry-run guard above keeps every
+   test away from it otherwise). */
+function tmuxExecAsync(args) {
+  return new Promise((resolve) => {
+    /* Review 1: execFile throws synchronously on some arguments (a NUL byte, a non-string); tmux() catches the same
+       throw as "never started", so this does too, rather than rejecting. */
+    try {
+    execFile(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }, (e, stdout, stderr) => {
+      if (!e) { resolve({ ran: true, spawnFailed: false, status: 0, out: stdout || '', err: '' }); return; }
+      const code = typeof e.code === 'number' ? e.code : null;
+      resolve({
+        ran: code !== null,
+        spawnFailed: code === null && spawnFailure(e),
+        status: code,
+        out: (stdout && String(stdout)) || '',
+        err: (stderr && String(stderr)) || '',
+      });
+    });
+    } catch (e) {
+      resolve({ ran: false, spawnFailed: spawnFailure(e), status: null, out: '', err: String((e && e.message) || '') });
+    }
+  });
 }
 
 /**
@@ -953,7 +985,21 @@ function chunkUtf8(str, maxBytes) {
  * raw `wire` is pasted with no escaping (the old send-keys path's trailing-`;`
  * escape, and its measured tmux table, were removed in #5582: git history).
  */
+/* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
+   pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
 function pasteWire(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(tmux(step.value));
+  return step.value;
+}
+async function pasteWireAsync(target, wire) {
+  const steps = pasteWireSteps(target, wire);
+  let step = steps.next();
+  while (!step.done) step = steps.next(await tmuxAsync(step.value));
+  return step.value;
+}
+function* pasteWireSteps(target, wire) {
   const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
@@ -981,17 +1027,17 @@ function pasteWire(target, wire) {
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
     // "unknown buffer"). After `--`, the chunk is literal data of any bytes.
-    const set = tmux(['set-buffer', '-b', buf, '--', chunks[idx]]);
+    const set = yield ['set-buffer', '-b', buf, '--', chunks[idx]];
     if (!set.ran || set.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]); // best-effort; the buffer may not exist
+      yield ['delete-buffer', '-b', buf]; // best-effort; the buffer may not exist
       return { ...set, pastedAny };
     }
     // `-d` deletes the buffer after a successful paste, so no buffer leaks per
     // chunk. On a paste FAILURE the buffer set above still exists (‑d did not
     // run), so clean it up explicitly.
-    const pasted = tmux(['paste-buffer', '-b', buf, '-d', '-t', target]);
+    const pasted = yield ['paste-buffer', '-b', buf, '-d', '-t', target];
     if (!pasted.ran || pasted.status !== 0) {
-      tmux(['delete-buffer', '-b', buf]);
+      yield ['delete-buffer', '-b', buf];
       return { ...pasted, pastedAny };
     }
     pastedAny = true;
@@ -2645,6 +2691,10 @@ function pageDrawsButtons(card, sessionName) {
 const CLAUDE_IMPORTS_SENTENCE = 'it is asking whether its instructions may import files from outside its folder, and a message typed now would answer No, so we did not type anything; ';
 const importsSentence = (card, sessionName) => CLAUDE_IMPORTS_SENTENCE
   + (pageDrawsButtons(card, sessionName) && boardCanAnswerImports(sessionName) ? 'answer it with Continue without them on its page in Kosmos, or in its terminal' : 'answer it in its terminal on the computer it runs on');
+/* kosmos#9948: any other dialog of the startup family (a provider's first-run notice, such as the auto-compact question)
+   standing where the input box should be. Its Enter takes the highlighted option, so a typed line would answer it. */
+const startupDialogSentence = (dialog) => `${dialog.because}; a message typed now would answer it, so we did not type `
+  + 'anything; answer it in its terminal on the computer it runs on';
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
@@ -2654,7 +2704,12 @@ function claudeMenuRefusal(card, sessionName, roster) {
      card can still read idle with it up. An idle card that has never taken a turn pays one read, for this question only. */
   if (card.state === status.STATE.IDLE && card.neverTurned === true) {
     const fresh = viewport(sessionName, roster);
-    return fresh && typeof fresh.text === 'string' && status.importsDialogIn(fresh.text) ? importsSentence(card, sessionName) : null;
+    if (!(fresh && typeof fresh.text === 'string')) return null;
+    if (status.importsDialogIn(fresh.text)) return importsSentence(card, sessionName);
+    /* kosmos#9948: and any other startup dialog, read in the same capture: a switched or restarted agent stopped at a
+       provider's first-run notice reads idle and never-turned exactly like this. */
+    const dialog = status.startupMenuIn(fresh.text);   // a numbered startup menu too, read as the switch's watch reads it
+    return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still
      reads working. An idle agent cannot be showing one, so it pays no read. */
@@ -2682,7 +2737,11 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
   const kind = status.claudePermissionPromptKind(view.text);   // #5754
   if (kind === 'wording') return permissionAnswerable(view.text) && labelsPressable(status.claudePermissionPrompt(view.text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
-  return kind === 'shape' ? CLAUDE_WAITING_SENTENCE : null;   // other wording, or one of Claude Code's own pickers
+  if (kind === 'shape') return CLAUDE_WAITING_SENTENCE;   // other wording, or one of Claude Code's own pickers
+  /* kosmos#9948: a startup dialog the card reads as needs_you. The consent family only, not startupMenuIn's numbered
+     fallback: a numbered menu on a card that has worked is one of Claude Code's own menus, read above in this branch. */
+  const dialog = status.startupDialogIn(view.text);
+  return dialog ? startupDialogSentence(dialog) : null;
 }
 
 /* kosmos#6436: the gates a line passes before anything is typed into an agent's pane, in their order: who it is, a
@@ -2998,7 +3057,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // is silently shredded into a busy pane (kosmos#3419); `pasteWire` delivers it
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
-  const typed = pasteWire(target, wire);
+  /* kosmos#9486 slice 15: everything from the paste on is `afterPaste`, so deliverAsync's line can paste off the
+     board's thread (pasteWireAsync) and go on from there (the end of this function). Not re-indented, to keep the
+     diff to the split. */
+  const afterPaste = (typed) => {
   // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
   // match). A record that cannot be saved is swallowed in saveTyped.
   if (typed.ran && typed.status === 0) rememberTyped(target, wire);
@@ -3276,6 +3338,12 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   }
   submitGap(gapMs);
   return confirmSync(finishSubmitSync());
+  };
+  /* kosmos#9486 slice 15: deliverAsync's line (its pane already marked busy in deliveryQueues, so deliver() refuses it
+     and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
+     condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
+  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire).then(afterPaste);
+  return afterPaste(pasteWire(target, wire));
 }
 
 /* #5400: the failover's "your part was moved" notice rides on WHATEVER Kosmos next types into an owed agent. A person
@@ -4762,6 +4830,104 @@ function withAccountRow(messages, agentName, problem) {
   }]);
 }
 
+/**
+ * kosmos#9398 slice 4: Kosmos's own line under a first message that a just-started agent never picked up. Measured on
+ * one computer: about one first message in nine to a Claude agent a few seconds old is recorded placed and never taken
+ * (slices 1 to 3 log it and press Enter again only when the box shows exactly that line; 11-30 and 12-02 each left one
+ * lost). Until this, the person's bubble read as delivered and nothing told them.
+ *
+ * Like withAccountRow it is NOT stored and changes no delivery: it is derived on every read from facts the board
+ * already holds, so it clears itself the moment one stops being true:
+ *   - `neverTurned` (firstLineNeverTaken below decides it): the agent's card says it launched and has never taken a
+ *     turn, it can be typed to, and nothing else on its card needs the person first;
+ *   - the LAST thing in the conversation is a message the person typed, recorded placed, and it WENT
+ *     FIRST_LINE_WAIT_MS or more ago (longer than the watch of slice 2 runs, so a line that watch recovers never
+ *     shows this in practice: the watch's last look is 90 s after the delivery settled, a second or two after the
+ *     row's time). When it went is the latest of its `at`, a Try again (`delivery.retriedAt`) and a held row's
+ *     release (`delivery.releasedAt`, stamped when the row is rewritten, which can be a sweep later than the typing:
+ *     the line then comes later, never sooner): a row can be typed into the agent long after the person wrote it;
+ *   - it went AFTER the agent's latest launch (`launchedMs`, selfreport.launchedAtOf): the line is about a message
+ *     to this launch. An older message under a card that reads never turned (a record that lost its turns, a name
+ *     used before, a launch row that came late) gets no line. No launch time is doubt: no line. A message may be
+ *     up to FIRST_LINE_LAUNCH_SLACK_MS before the launch row: the pane can be typed to a second or two before the
+ *     start report is recorded (measured here: 1.2 to 2.3 s), and that message is this launch's too.
+ * It says what the board's record shows (no turn since the launch, so not picked up; the card says "Not started yet"
+ * of the same agent) and a remedy that fits it. A second send goes; or, while the box still holds the first, it is
+ * refused or kept to send later, each with its own sentence (and a row that is not placed takes this line away).
+ * The record can be wrong one way, as it can for the card: a turn whose reports never reached the board (it was
+ * restarting, say) leaves no row, so the line could stand under a message that was taken, until the agent answers
+ * here. A second send then reaches the agent twice. The same if a start takes more than the wait before the agent
+ * reads its first prompt (none seen): the first is still waiting in it, and the second arrives as well.
+ *
+ * What it does NOT cover, on purpose (each is a miss, never a false line):
+ *   - an agent restarted, or removed and made again under a name that has worked before: its record already holds a
+ *     turn, so it never reads as never turned;
+ *   - Kosmos's own wake "hello" (`automatic`): the person did not type it, so "your message" would be untrue;
+ *   - a message that is a command or a shell line (starts with "/" or "!"): whether the agent's prompt report fires
+ *     for one is not measured, so nothing is said about it;
+ *   - a button answer (`wire`) as the last row: a dialog was answered there, and what followed is not known.
+ * `now` is a time in ms, for tests. Never throws.
+ */
+const FIRST_LINE_ROW_ID_PREFIX = 'kosmos-firstline:';
+const FIRST_LINE_WAIT_MS = 120 * 1000;
+const FIRST_LINE_LAUNCH_SLACK_MS = 5 * 1000;
+const FIRST_LINE_NOT_TAKEN = 'Your message has not been picked up. This agent has not started working yet, and a first message sometimes does not get through. Send it again.';
+/* Whether the caller may pass `neverTurned: true`, from the agent's card and what the conversation route already knows:
+   - `card.neverTurned` (engine/status.js neverTurnedOf): an IDLE card of ours whose record holds a launch and no turn,
+     and NOT one whose reports are known to be missing (kosmos#9422: an agent seen working whose reports do not arrive
+     reads false there). Idle also rules out a stopped agent, one at a question, and one stopped by its account;
+   - a Claude agent only: the loss was measured there, and its prompt report is the one this reads;
+   - `presence` 'on': it can be typed to, so "send it again" can be done;
+   - not `asking` (a question on its screen, read or not) and no account problem: said again here although an idle card
+     has neither, so that a change to what idle means cannot put two remedies on one screen.
+   Any doubt is false. */
+function firstLineNeverTaken(card, asking, accountProblem, presence) {
+  return !!card && card.neverTurned === true && composerReadable(card)
+    && presence === 'on' && !asking && !accountProblem;
+}
+function withFirstLineRow(messages, agentName, opts) {
+  const list = Array.isArray(messages) ? messages : [];
+  try {
+    const o = opts || {};
+    if (o.neverTurned !== true) return list;
+    let last = null;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const m = list[i];
+      if (!m || m.kind === 'kosmos') continue;   // Kosmos's other derived lines (a kept draft) are not part of the talk
+      last = m;
+      break;
+    }
+    /* A message the person typed: no sender (absent means the person; a reader may stamp kind 'operator'), not
+       Kosmos's own wake hello, words and not a button answer or a bare command, and a placed delivery. A question
+       row, or an agent's own row, last means the agent is there and talking: nothing to say. */
+    if (!last || last.from || (last.kind && last.kind !== 'operator')) return list;
+    if (last.automatic === true || (typeof last.wire === 'string' && last.wire)) return list;
+    if (typeof last.text !== 'string' || !last.text.trim() || /^[/!]/.test(last.text.trim())) return list;
+    if (!last.delivery || last.delivery.state !== DELIVERY.PLACED) return list;
+    const wroteMs = Date.parse(last.at);
+    if (!Number.isFinite(wroteMs)) return list;
+    /* When it went: a time that is there and cannot be read is doubt, so no line. */
+    let wentMs = wroteMs;
+    for (const later of [last.delivery.retriedAt, last.delivery.releasedAt]) {
+      if (later === undefined || later === null) continue;
+      const t = Date.parse(later);
+      if (!Number.isFinite(t)) return list;
+      if (t > wentMs) wentMs = t;
+    }
+    if (!Number.isFinite(o.launchedMs) || wentMs < o.launchedMs - FIRST_LINE_LAUNCH_SLACK_MS) return list;
+    const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
+    if (nowMs - wentMs < FIRST_LINE_WAIT_MS) return list;
+    return list.concat([{
+      id: FIRST_LINE_ROW_ID_PREFIX + String(agentName),
+      at: null,
+      text: FIRST_LINE_NOT_TAKEN,
+      from: null,
+      delivery: null,
+      kind: 'kosmos',
+    }]);
+  } catch { return list; }
+}
+
 function appendMessage(projectId, agent, entry, bornAt) {
   // ⚠️ EVERYTHING from the read to the rename happens inside the lock. Holding
   // it for the write alone would not help: the loss is in the gap between the
@@ -5757,7 +5923,10 @@ function updateDmDelivery(agent, at, delivery) {
           return { ...m, delivery: { ...m.delivery, stuck: { because: stuck, at: new Date().toISOString() } } };
         }
         wrote = true;
-        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null } };
+        /* kosmos#9398 slice 4: when a held row is typed at last, the time it went (`releasedAt`): its `at` is when the
+           person wrote it, which can be long before, and withFirstLineRow counts its wait from when it went. */
+        return { ...m, delivery: { state: delivery.state, because: delivery.because || null, paneState: delivery.paneState || null, paneNote: delivery.paneNote || null,
+          ...(delivery.state === DELIVERY.PLACED ? { releasedAt: new Date().toISOString() } : {}) } };
       });
       if (wrote) store.saveFlushed(file, JSON.stringify({ ...thread, messages }, null, 2));
       return true;
@@ -5947,10 +6116,11 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
+  withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 

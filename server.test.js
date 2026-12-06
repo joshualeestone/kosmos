@@ -713,6 +713,8 @@ test('#1938: /api/scan-agents caches the disk walk, and a mutating route invalid
  * why it is cheap enough to run every time.
  */
 const UNREAD_ON_PURPOSE = {
+  clientUpdates: 'kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart; '
+    + '`kosmos agent list` reads it through /api/agents/list. The page and the phone are later slices of the card',
   heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '
     + 'CLI), and the page stopped showing it when the heavy-job box became one line in Settings',
   cloudMachine: '#8959 D1c1: whether this is a cloud computer, for the iPhone app\'s Updates screen (its switch and '
@@ -4196,7 +4198,11 @@ test('the board renderers hold the pack grammar: thresholds, states, parity, esc
        reads the CURRENT global -- declared far below this slice and so not
        captured. Inject CURRENT (null: no agent open in this isolated render) so
        a future card fixture with dmUnread > 0 does not throw ReferenceError. */
-    const api = new Function('CURRENT', script.slice(from, end) + '\n; return { card, lrow };')(null);
+    /* kosmos#9672: face() draws through avatarSrc, declared near the top of the page and so outside this slice. The
+       page's own avatarSrc goes in with an empty bundle, which draws the per-agent route exactly as before the bundle. */
+    const pg = require('./test-support/page');
+    const pics = pg.liftAll(script, ['avatarFileKey', 'avatarSrc']);
+    const api = new Function('CURRENT', 'AVATAR_BUNDLE', pics + '\n' + script.slice(from, end) + '\n; return { card, lrow };')(null, new Map());
     /**
      * A copy of a row with something changed, still strict.
      *

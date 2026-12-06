@@ -433,7 +433,7 @@ test('#7470 route: a window that would not close is still running, and the saved
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.because, /We saved the switch to /, r.body.because);
-  assert.match(r.body.because, /still running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
+  assert.match(r.body.because, /(?:is still|may still be) running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /Nothing was changed/, 'the switch WAS saved: ' + r.body.because);
   assert.equal(store.readProfile(name).provider, 'openai', 'CONTROL: the switch was saved');
   // CONTROL: the restart's own words are unchanged for a restart with nothing saved before it.
@@ -456,7 +456,7 @@ test('#7470 route: the model switch, its window still open, says to start or res
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.because, /We saved .*, but could not start it again: /, r.body.because);
-  assert.match(r.body.because, /still running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
+  assert.match(r.body.because, /(?:is still|may still be) running the older instructions/, 'the fixture did not reach the window that would not close: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /Nothing was changed/, 'the model WAS saved: ' + r.body.because);
   assert.doesNotMatch(r.body.because, /still running the old one until it restarts/, r.body.because);
   assert.match(r.body.because, /Start or restart it from its card to put the new model into effect\./, r.body.because);

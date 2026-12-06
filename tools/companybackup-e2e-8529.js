@@ -13,6 +13,7 @@
  *        FEDPROOF_BIN_DIR=<dir>/debug FEDPROOF_BUCKET=<kosmos-relay>/tools/dev-backup-bucket.mjs \
  *          node tools/companybackup-e2e-8529.js
  *      FEDPROOF_KEEP=1 keeps the sandbox and prints its path.
+ *      FEDPROOF_ROTATE=1 adds the lost-key steps R1 to R3 (kosmos#5744); without it the run is as before.
  *
  * WHAT IT PROVES
  *   0    the fake bucket (kosmos-relay tools/dev-backup-bucket.mjs) comes up on loopback.
@@ -31,6 +32,12 @@
  *   B3   its objects are in the local bucket, each sent with the Object Lock a real bucket would be given.
  *   B4   the coordinator recorded the run's manifest for this company and member, and the bucket holds those exact
  *        bytes (same SHA-256).
+ *   With FEDPROOF_ROTATE=1 (kosmos#5744) it goes on: K loses its backup key and gets a new one with no person.
+ *   R1   K's key file is deleted; the coordinator holds the one key of epoch 1 (control).
+ *   R2   the backup right after does not go up: the coordinator takes a new key at most once a day. Nothing is stored.
+ *   R3   a day later (made, not waited: see the step) the first run goes up under epoch 2 with a new key; epoch 1's
+ *        key, wrap and signature are unchanged and no object of the first backup was written again.
+ *   Not proven by R1 to R3: that the company can still OPEN the first backup (that is a restore, kosmos#5536).
  * Nothing here is production: every service and board runs under one mktemp sandbox on free high ports.
  */
 const fs = require('node:fs');
@@ -66,7 +73,8 @@ const KEEP = process.env.FEDPROOF_KEEP === '1';
 // The bounded waits, worst case: coordinator 60 + relay 30 + 2 boards x 60 + 4 codes x 20 + P's waiting list 60
 // + the console's Allow 45 + K's join 30 + the two audit polls 2 x 20 + K's first report (at worst the next 5-minute tick
 // after the join, plus 90) 390 + a retried first sign-in 90 = 945 s, before HTTP timeouts (90 s each). 19 min leaves
-// room for two.
+// room for two. FEDPROOF_ROTATE=1 adds two backup runs (180 s each at worst) and one 30 s child, 390 s more, which
+// at the very worst is past the 19 min; a run that slow goes red on the watchdog, never green.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 19 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 // Round 11: a synchronous child (the preflight, dev-cert, org-create) blocks the watchdog's timer, so each has its own.
@@ -88,6 +96,9 @@ const COMPANY_CONSENT_HASH = '870a64bad85379a8434c3563b171b4f6ced01aab1eb3203d1c
 // from it, so adding a check means changing one number here.
 const STEP_CHECKS = { 'step 0': 1, 'step 1': 1, 'step 2': 1, 'step 4': 4, 'step 4b': 4, 'step 5': 1, 'step 6': 1, 'step 7': 3,
   'step 9': 3, 'step B1': 2, 'step B2': 3, 'step B3': 3, 'step B4': 2 };
+// kosmos#5744: with FEDPROOF_ROTATE=1 the run goes on after B4: K loses its backup key and gets a new one (R1 to R3).
+const ROTATE = process.env.FEDPROOF_ROTATE === '1';
+if (ROTATE) Object.assign(STEP_CHECKS, { 'step R1': 2, 'step R2': 4, 'step R3': 6 });
 const EXPECTED_CHECKS = Object.values(STEP_CHECKS).reduce((a, b) => a + b, 0);
 const T0 = Date.now();
 
@@ -745,10 +756,120 @@ async function main() {
     }
   }
 
+  // kosmos#5744 (FEDPROOF_ROTATE=1): K LOSES its backup key (the key folder is gone; its backup state and device key stay) and backs up again.
+  // The coordinator keeps one member key per epoch and lets a member start the next epoch once a day, so:
+  //   R1  the key file is gone from K; the coordinator holds the one key of epoch 1 (control).
+  //   R2  the next backup does NOT go up: K asks for epoch 2 and is told to wait (the day rule). Nothing new is stored.
+  //   R3  a day later the backup goes up under epoch 2, with a new key and no person: epoch 1's row is untouched and
+  //       every object of the first backup is still in the bucket.
+  // "A day later" is made, not waited: the coordinator's row for epoch 1 is aged 25 hours in its own database (what
+  // its tests' backdate_member_key_for_tests does), and K's own wait (an hour's backoff after the refusal) is set to
+  // the past through engine/backupstate.js. Both are this throwaway sandbox's files; nothing else is changed.
+  if (ROTATE && run && run.ok && orgId) {
+    const { DatabaseSync } = require('node:sqlite');
+    const dbFile = fs.readdirSync(coordData).map((f) => path.join(coordData, f)).find((f) => /\.(db|sqlite3?)$/.test(f));
+    const keyRows = () => {
+      const db = new DatabaseSync(dbFile, { readOnly: true });
+      try { db.exec('PRAGMA busy_timeout = 5000'); return db.prepare('SELECT account_id, epoch, hex(member_public) AS pub, hex(wrap_org) AS wrap, hex(member_key_sig) AS sig FROM org_member_backup_keys WHERE org_id = ? ORDER BY epoch').all(orgId); } finally { db.close(); }
+    };
+    const manifests = () => {
+      const db = new DatabaseSync(dbFile, { readOnly: true });
+      try { db.exec('PRAGMA busy_timeout = 5000'); return db.prepare('SELECT object_key, sha256, size FROM backup_manifests WHERE org_id = ? ORDER BY rowid').all(orgId); } finally { db.close(); }
+    };
+    const bucketIndex = async () => { const i = await http(BUCKET.base, 'GET', '/_index'); return Array.isArray(i.json) ? i.json : []; };
+    const runOnce = () => {
+      let out = '';
+      try {
+        out = execFileSync(process.execPath, [path.join(REPO, 'tools', 'companybackup-run-once-8529.js')],
+          { cwd: REPO, env: boardEnv(K), encoding: 'utf8', timeout: 180000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (e) { out = String(e.stdout || ''); info('run-once: ' + String(e.stderr || e.message || e).slice(0, 600)); }
+      let j = null;
+      try { j = JSON.parse(out.trim().split('\n').pop()); } catch { j = null; }
+      info('run-once said: ' + (j ? JSON.stringify(j).slice(0, 700) : out.slice(-400)));
+      return j;
+    };
+    const keyDir = path.join(run.storeRoot, 'backupkeys');
+    const before = { keys: keyRows(), objs: await bucketIndex(), manifests: manifests() };
+    const member = before.keys.length ? before.keys[0].account_id : '';
+
+    // R1. the loss.
+    // Review 1: the folder's path comes from run-once's own answer, so it is deleted only when it is inside this
+    // run's sandbox. Anywhere else it could be a real computer's backup keys, which nothing else holds a copy of.
+    // Review 2: by the folder's REAL path (links followed), against the sandbox's real path.
+    const realKeyDir = fs.existsSync(keyDir) ? fs.realpathSync(keyDir) : path.resolve(keyDir);
+    const inSandbox = realKeyDir.startsWith(fs.realpathSync(SANDBOX) + path.sep);
+    const hadKey = inSandbox && fs.existsSync(keyDir) && fs.readdirSync(keyDir).length > 0;
+    if (inSandbox) fs.rmSync(keyDir, { recursive: true, force: true });
+    else info('NOT deleted: ' + keyDir + ' is not inside the sandbox ' + SANDBOX);
+    chk(hadKey && !fs.existsSync(keyDir), 'step R1: K held a backup key file, and it is now gone (the loss)', keyDir);
+    chk(before.keys.length === 1 && before.keys[0].epoch === 1, 'step R1 control: the coordinator holds one member key, epoch 1', JSON.stringify(before.keys.map((k) => ({ epoch: k.epoch, pub: k.pub.slice(0, 12) }))));
+
+    // R2. the same day: refused, and nothing stored.
+    fs.writeFileSync(path.join(agentDir, 'notes-after-loss.md'), 'written after the key was lost ' + RUN + '\n');
+    const r2 = runOnce();
+    chk(!!r2 && r2.mayBackUp === true && r2.ok !== true, 'step R2: the backup right after the loss does not go up', r2 ? String(r2.because || '').slice(0, 200) : '-');
+    const k2 = keyRows();
+    chk(k2.length === 1 && k2[0].pub === before.keys[0].pub, 'step R2: the coordinator still holds only epoch 1, the same key (the day rule refused epoch 2)', JSON.stringify(k2.map((k) => k.epoch)));
+    const o2 = await bucketIndex();
+    chk(o2.length === before.objs.length, 'step R2: nothing new is in the bucket', before.objs.length + ' before, ' + o2.length + ' now');
+    // Review 1: by the run's own flags, not by its sentence (several other refusals also say "next time" or "later"):
+    // the key step answered `waiting` with epoch 2 pending, which only the coordinator's rotation wait produces
+    // (engine/backupmemberkey.js: a 429 member_key_rotation_wait keeps the new key and answers waiting).
+    const res2 = r2 && r2.result && typeof r2.result === 'object' ? r2.result : {};
+    chk(res2.waiting === true && res2.pendingEpoch === 2, 'step R2: the refusal is the rotation wait for epoch 2, not another failure', 'waiting ' + res2.waiting + ', pendingEpoch ' + res2.pendingEpoch + '; ' + String(res2.because || '').slice(0, 160));
+
+    // R3. a day later.
+    let aged = 0;
+    {
+      const db = new DatabaseSync(dbFile);
+      try { db.exec('PRAGMA busy_timeout = 5000'); aged = Number(db.prepare('UPDATE org_member_backup_keys SET created_at = created_at - ? WHERE org_id = ? AND account_id = ?').run(25 * 3600, orgId, member).changes); } finally { db.close(); }
+    }
+    let unwaited = '';
+    try {
+      unwaited = execFileSync(process.execPath, ['-e', `
+        const bs = require(${JSON.stringify(path.join(REPO, 'engine', 'backupstate.js'))});
+        const [org, member] = process.argv.slice(1);
+        const r = bs.readState(org, member);
+        const st = r && r.state ? r.state : null;
+        if (!st) { console.log('no state: ' + JSON.stringify(r).slice(0, 200)); process.exit(0); }
+        const had = st.job && st.job.waitUntilMs;
+        if (had) { bs.writeState(org, member, Object.assign({}, st, { job: Object.assign({}, st.job, { waitUntilMs: 1 }) })); }
+        // Control B (12-05): "now past" is said from the state read back, not from having asked for the write, so
+        // a write that did not happen (or did not land) cannot pass the check below.
+        const after = bs.readState(org, member);
+        const now = after && after.state && after.state.job ? after.state.job.waitUntilMs : undefined;
+        console.log(!had ? 'no wait kept' : 'wait was until ' + new Date(had).toISOString() + (now === 1 ? ', now past' : ', NOT moved (reads ' + now + ')'));
+      `, orgId, member], { cwd: REPO, env: boardEnv(K), encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    } catch (e) { unwaited = 'failed: ' + String(e.stderr || e.message || e).slice(0, 300); }
+    info('a day later: coordinator rows aged ' + aged + '; K: ' + unwaited);
+    // Review 1: only when K really kept a wait and it was moved ("now past"): "no state" or "no wait kept" would mean
+    // R2's refusal left nothing behind, or that the state was read for another member, and neither is a day passing.
+    chk(aged === 1 && /, now past$/.test(unwaited), 'step R3: a day is made to pass (the coordinator\'s row aged 25 h; the wait K kept after R2 set to the past)', aged + ' row; ' + unwaited);
+    // ONE run (review 1): the first backup after the day must be the one that goes up.
+    const r3 = runOnce();
+    chk(!!r3 && r3.ok === true, 'step R3: the first backup after the day goes up, with no person', (r3 ? String(r3.because || 'ok') : '-').slice(0, 200));
+    const k3 = keyRows();
+    const e1 = before.keys[0];
+    chk(k3.length === 2 && k3[0].epoch === 1 && k3[0].pub === e1.pub && k3[0].wrap === e1.wrap && k3[0].sig === e1.sig && k3[1].epoch === 2 && k3[1].pub !== k3[0].pub && k3[1].account_id === member,
+      'step R3: the coordinator holds epoch 1\'s key, wrap and signature unchanged, and a NEW key at epoch 2 for the same member', JSON.stringify(k3.map((k) => ({ epoch: k.epoch, pub: k.pub.slice(0, 12) }))));
+    const o3 = await bucketIndex();
+    const byKey = new Map(o3.map((o) => [o.key, o]));
+    // `at` is when the bucket stored the object: unchanged means it was not written again.
+    const keptAll = before.objs.length > 0 && before.objs.every((o) => byKey.has(o.key) && byKey.get(o.key).size === o.size && byKey.get(o.key).at === o.at);
+    chk(keptAll, 'step R3: every object of the first backup is still in the bucket, same size, not written again', before.objs.length + ' first-backup objects; ' + o3.length + ' now');
+    const m3 = manifests();
+    const added = m3.filter((m) => !before.manifests.some((b) => b.object_key === m.object_key));
+    const epochOf = (key) => String(key).split('/')[2];
+    chk(added.length >= 1 && added.every((m) => epochOf(m.object_key) === '2') && before.manifests.every((b) => epochOf(b.object_key) === '1'),
+      'step R3: the new manifest is recorded under epoch 2; the first stays under epoch 1', JSON.stringify(m3.map((m) => m.object_key.split('/').slice(2, 4).join('/'))));
+    const newObjs = o3.filter((o) => !before.objs.some((b) => b.key === o.key));
+    chk(newObjs.length > 0 && newObjs.every((o) => o.key.split('/')[3] === '2'), 'step R3: every new object in the bucket is under epoch 2', newObjs.length + ' new; ' + [...new Set(newObjs.map((o) => o.key.split('/')[3]))].join(','));
+  }
+
   // Review 1: a guarded step that did not run would leave the verdict on fewer checks; every one must have run.
   const ran = results.length;
   // Round 10: name the steps that never ran, so a gap explains itself.
-  const stepOf = (label) => ((label || '').match(/^step (\d+b?|B\d+)/) || [''])[0];
+  const stepOf = (label) => ((label || '').match(/^step (\d+b?|[BR]\d+)/) || [''])[0];
   const stepsSeen = new Set(results.map((x) => stepOf(x.label)));
   const never = Object.keys(STEP_CHECKS).filter((x) => !stepsSeen.has(x));
   // A step whose own count is off names itself too (a check added without updating STEP_CHECKS).

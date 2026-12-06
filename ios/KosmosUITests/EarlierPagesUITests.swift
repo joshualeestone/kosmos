@@ -17,13 +17,14 @@ import XCTest
 final class EarlierPagesUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private static func launch(delay: String = "12") -> XCUIApplication {
+    private static func launch(delay: String = "12", byHand: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["KOSMOS_SAMPLE_AGENTS"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_OPEN"] = "dana"
         app.launchEnvironment["KOSMOS_SAMPLE_LONG"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_OLDER_DELAY"] = delay
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"   // the list's atTop and scroll ends, to read what a run did
+        if !byHand { EarlierStart.set(app) }   // kosmos#9889: near the top to begin with; byHand keeps the whole climb
         UIKitListArm.set(app)
         app.launch()
         return app
@@ -42,7 +43,7 @@ final class EarlierPagesUITests: XCTestCase {
 
     func testReachingTheTopLoadsEarlierMessagesAndKeepsThePlace() throws {
         if !UIKitListArm.on { throw XCTSkip("the lazy list loads the page before its top shows (kosmos#8221 slice 7); this reads the UIKit list's top") }
-        let app = Self.launch()
+        let app = Self.launch(byHand: true)   // kosmos#9889: the one check that climbs the whole chat by hand
         XCTAssertTrue(Self.label(app, "Message 260 of 260").waitForExistence(timeout: 20), "the long chat did not open at its newest message")
         let first = Self.label(app, "Message 41 of 260")
         let oldest = Self.label(app, "Checking the venue list, item 1.")
@@ -83,10 +84,11 @@ final class EarlierPagesUITests: XCTestCase {
     func testAPageLandingUnderTheFingerKeepsThePlace() throws {
         if !UIKitListArm.on { throw XCTSkip("the lazy list loads the page before its top shows (kosmos#8221 slice 7); this reads the UIKit list's top") }
         let app = Self.launch(delay: "1")
-        XCTAssertTrue(Self.label(app, "Message 260 of 260").waitForExistence(timeout: 20), "the long chat did not open at its newest message")
+        XCTAssertTrue(EarlierStart.opened(app), "the long chat did not open")
         let first = Self.label(app, "Message 41 of 260")
         let oldest = Self.label(app, "Checking the venue list, item 1.")
         let near = Self.label(app, "Message 6")
+        EarlierStart.arrived(app)   // kosmos#9889: the start place, asserted; the swipes below then have nothing to do
         var swipes = 0
         while !near.exists && swipes < 60 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(near.exists, "never came near the top (\(swipes) swipes)")

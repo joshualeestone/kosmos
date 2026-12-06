@@ -59,7 +59,7 @@ async function send(delivered, { ok = true, project = { id: 'p1', agents: [] } }
   const body = ok ? { ok: true, delivered, summary: 'for agents' } : { error: 'refused' };
   const tkSayPost = new Function(
     'document', 'pjById', 'PJ_CURRENT', 'fetch', 'paintTaskActivity', 'encodeURIComponent',
-    fnSource('tkMemberName') + '\n' + fnSource('quotaResetWords') + '\n' + fnSource('tkSayPost') + '\n; return tkSayPost;',
+    'const PHONE_FILE_LINE_ELSEWHERE = "";\nfunction phoneFileHold() { return false; }   // the kosmos#9923 hold is pinned in web.pastefile-9923.test.js\n' + fnSource('tkMemberName') + '\n' + fnSource('quotaResetWords') + '\n' + fnSource('tkSayPost') + '\n; return tkSayPost;',
   )({ getElementById: (id) => els[id] || null }, () => project, project.id,
     async () => ({ ok, json: async () => body }), () => { painted += 1; }, encodeURIComponent);
   await tkSayPost();

@@ -103,8 +103,14 @@ let runOverride = null;
 /* review 21: a SANDBOXED board (AGENT_WORKFORCE_LAUNCH, no deliberate AGENT_WORKFORCE_SYSTEMD_DIR) keeps its units where
    systemd never reads them, and systemctl names units in the person's REAL user manager. It never acts on a unit by
    name from a sandbox: that could re-enable a real removed agent of the same name. */
+/* kosmos#9942: the same rule over any environment, for tools/print-roots.js, so the tool and the board cannot disagree
+   about whether systemctl --user would act on the person's real user manager. The test seam (setSystemdDirForTests) is
+   this process's own and is not part of an environment, so only the board's own call reads it. */
+function sandboxedWithoutSystemdFor(env) {
+  return Boolean(env && env.AGENT_WORKFORCE_LAUNCH) && !(env && env.AGENT_WORKFORCE_SYSTEMD_DIR);
+}
 function sandboxedWithoutSystemd() {
-  return Boolean(process.env.AGENT_WORKFORCE_LAUNCH) && !process.env.AGENT_WORKFORCE_SYSTEMD_DIR && !systemdDirOverridden;
+  return sandboxedWithoutSystemdFor(process.env) && !systemdDirOverridden;
 }
 /* The one refusal a sandboxed board returns for a systemctl --user op (it manages no real systemd units, so it never
    acts on one by name). Defined once: the step generators share this frozen object by reference, and runner() hands a
@@ -637,6 +643,7 @@ module.exports = {
   escapeUnitNamePart,
   refuseRealUnitDirInTests,
   systemdDirIsOverridden: () => systemdDirOverridden,
+  sandboxedWithoutSystemdFor,
   runner,
   runWith,
   setRunnerForTests,

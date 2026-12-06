@@ -527,7 +527,8 @@ test('#2698: the org avatar URL carries the avatar version so a changed picture 
   // swarmCircles); the single picture below it is the one this test pins.
   const face = paint.slice(paint.indexOf('const face = isSwarm'), paint.indexOf('const tint'));
   assert.ok(face.includes('const face = isSwarm ? swarmCluster(') && face.includes(': a.hasAvatar'), 'the org face construction moved');
-  assert.match(face, /\/avatar\?v='\s*\+\s*\(a\.avatarVer \|\| 0\)/,
+  // kosmos#9672 slice 2: or through avatarSrc(name, version), which versions every route address it returns.
+  assert.match(face, /\/avatar\?v='\s*\+\s*\(a\.avatarVer \|\| 0\)|avatarSrc\(a\.sessionName,\s*a\.avatarVer\)/,
     'the org avatar img must carry ?v=<avatarVer>; a bare URL never changes so paintOrg skips the repaint and the node keeps the old picture');
   assert.doesNotMatch(face, /\/avatar" alt=""/,
     'the bare unversioned org avatar URL crept back, which silently re-breaks #2698');
