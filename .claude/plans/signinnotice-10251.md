@@ -32,9 +32,17 @@ iPhone that asks, the notice's words name the date.
 - Recording an unsent notice: phone notices off would then lose the one notice for good if turned on inside the window.
 
 ## Tests
-engine/signinnotice-10251.test.js (9): told once naming agent and date, fresh account not; the 3-day edge; a new
+engine/signinnotice-10251.test.js: told once naming agent and date, fresh account not; the 3-day edge; a new
 sign-in told again; not recorded until handed on; ended / unread / no agent send nothing; a week-old date dropped;
-phone words and a broken date; own phone window and no flag in the payload; status keeps advisories for two TTLs.
+phone words and a broken date; own phone window and no flag in the payload; status keeps advisories for two TTLs and
+drops them after a sign-in; an unwritable book tells once per run; the board tick's order, brake, gate and remember.
+
+## Review rounds
+- 1 (opus): an unwritable book repeated the notice every 5 minutes (now also kept in memory); the kept advisories
+  ignored a sign-in since the read (now null); the server wiring was untested (moved into signinnotice.tick, tested);
+  a doc sentence gave the stuck row's once-a-day rule to the sign-in row. Fixed, each new test perturbed red.
+- 2 (sonnet): no defects; one warning it did not ask to change (a held notice is retried each minute, and only
+  another sign-in notice for the same agent can hold it). Converged.
 Perturbed red: the book check removed, the own window removed, the 5-day window, recording an unsent notice.
 
 ## Not covered
