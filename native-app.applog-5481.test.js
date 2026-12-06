@@ -90,6 +90,12 @@ test('#5481: only the fixed-word lines go to the unified log (voice, tls-pin, fa
   assert.ok(squash(SRC).includes(squash('let said = "voice: ended, " + logSafeDomain(error.domain) + " " + String(error.code) + (under.map { ", under " + logSafeDomain($0.domain) + " " + String($0.code) } ?? "") + " -> " + (reason.isEmpty ? "(our own stop)" : reason)')), 'the voice-ended line is built from something besides filtered domains, codes and the reason');
   assert.match(SRC, /func logSafeDomain\(_ d: String\) -> String \{ d\.filter \{ \$0\.isASCII && \(\$0\.isLetter \|\| \$0\.isNumber \|\| \$0 == "\."\) \} \}/, 'logSafeDomain no longer keeps only ASCII letters, digits and dots');
   assert.equal((SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').match(/NSLog\(/g) || []).length, 0, 'an NSLog call is left in main.swift; its argument reaches the unified log as <private>');
+  /* review 5: logToSystem is the ONE writer of the unified log, so its caller pin covers every line there: no os_log or
+     Logger anywhere else (comments aside). */
+  const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  assert.equal((code.match(/\bos_log\(/g) || []).length, 1, 'os_log is called outside logToSystem; that line skips the caller pin');
+  assert.equal((code.match(/\bLogger\(/g) || []).length, 0, 'a Logger writes the unified log outside logToSystem');
+  assert.match(bodyOf('logToSystem'), /\bos_log\(/, 'the one os_log call is not inside logToSystem');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
   assert.ok(calls.some((c) => c.startsWith('logToSystem(mismatch ? "tls-pin: refused a computer: ')), 'the tls-pin refusal line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("tls-pin: the board did not answer (status ')), 'the tls-pin unanswered-ask line is not one of them');

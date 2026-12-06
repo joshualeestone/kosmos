@@ -15,7 +15,7 @@ A line written through `logToSystem` on a real Mac reads in `log show` as its te
   only the error ends.
 - The back-from-Settings line names the pane from a fixed pair (mic, speech) rather than the string the page sent.
 - native-app.applog-5481.test.js: asserts the public os_log form, no NSLog in main.swift, 10 callers, and the fixed pane
-  pair; each assertion was perturbed and goes red.
+  pair; each assertion was perturbed and goes red (the runs are named in the commit messages).
 
 ## Why public is safe
 logToSystem takes only fixed words, states, times and versions (#5481). The test already pins its callers (10, each
