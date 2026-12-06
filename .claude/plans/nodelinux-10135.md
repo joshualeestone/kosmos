@@ -29,6 +29,14 @@ With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs e
 - tools/release.sh refuses KOSMOS_NODE_PLATFORM before the bump, as it does the sibling variables.
 - linux.yml now runs in a cut's home, the arm the split runs.
 
+## Review round 5 (decisions) and the measurement in the split's own arm
+- Round 5 found nothing new. Not changed: sibling tests of run-tests.sh do not clear KOSMOS_NODE_PLATFORM from a
+  developer's shell; they do not clear KOSMOS_NODE_SHARD either, and CI unsets both before any test runs.
+- Run 47584938902 (ubuntu, a cut's home, the 71-file list's tree): 18 files failed, all listed; no unlisted file
+  failed. Against the run with the home unset, one file's counts differed: server.inbox-clocktime-9601 skipped one
+  test, which it does within 40 minutes of midnight on the runner's clock. The log has no "unbound variable" line
+  (the sweep kosmos#10139 asked for, by running, not by reading 644 local declarations).
+
 ## Review round 4 (decisions)
 - tools/test-ci-runner-route-5488.sh pinned the suite's runs-on line and read the matrix as a list: updated, with the
   split's runner cases evaluated. Every shell test that reads test.yml was run after it.
