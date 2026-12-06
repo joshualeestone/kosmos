@@ -4024,6 +4024,13 @@ function accountMoveDeps() {
        and freshness test), and the fresh session is pointed at it. AGENT_WORKFORCE_MOVE_HANDOFF_OFF=1 turns this off
        (the old behaviour, and the card's control). */
     ...(process.env.AGENT_WORKFORCE_MOVE_HANDOFF_OFF === '1' ? {} : { handoffFirst: moveHandoffDeps() }),
+    /* kosmos#9984: each restarted agent's new session is watched (#9948's watch, as a model switch uses it) before the
+       move says how it went, so one that stopped at a Claude Code startup question is not called ready. The move's
+       record is read by polling (Settings, both CLIs, the automatic mover), so every caller can wait for it. */
+    settle: {
+      before: (n) => moveWatchBefore(n),
+      after: (watch, back) => moveSettled(watch, back),
+    },
   };
 }
 /* kosmos#9010: the move's handoff steps, from #3492's pieces (handoffFileSnap, handoffRestart's prompts and freshness
@@ -8975,10 +8982,59 @@ function switchWatchBefore(name) {
   } catch { return null; }
 }
 /* kosmos#9948: where the restarted agent got to (switchsettle.settle), or null with no watch. Never rejects. */
-async function switchSettled(watch, back) {
+async function switchSettled(watch, back, opts) {
   /* A dry-run restart did nothing, so the pane is the old session: never watched. */
   if (!watch || !back || back.outcome !== removal.OUTCOME.RESTARTED || back.dryRun === true) return null;
-  try { return await switchsettle.settle(watch.target, watch.pid); } catch { return null; }
+  try { return await switchsettle.settle(watch.target, watch.pid, opts); } catch { return null; }
+}
+/* kosmos#9984: the same two steps for the several-agents account move, which watches one new session after another:
+   every read here goes through execFile, so a move of many agents never holds the board's thread on tmux (as its
+   other pane reads do not; Liu Kang m5607). The roster is the one built without holding the board. */
+/* Review 6: null means NOTHING TO WATCH, and only that: no pane on Windows, no job, another runner, a card with no
+   window of ours. A read that FAILS (the job, the roster) throws instead, which the move reads as a watch that was
+   tried and failed ("could not watch"), never as ready. */
+async function moveWatchBefore(name) {
+  if (process.platform === 'win32') return null;   // no tmux pane to read, so no roster is built for it either
+  const job = create.readJob(name);   // a throw is a failed read
+  if (!job || (job.runner && job.runner !== 'claude')) return null;
+  const roster = await safeRosterUnheld();
+  if (!Array.isArray(roster)) throw new Error('the agents could not be read');
+  const card = chat.resolveCard(roster, name);
+  if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+  const target = chat.paneTarget(card);
+  /* Review 7: with no pid the watch would count ANY pid as new, the old session's last frame at its prompt included
+     (switchsettle: "'' if unread: then any readable pid counts"). So an unread pid is a failed read, not a watch. */
+  const pid = await require('./engine/status').panePidAsync(target);
+  if (!pid) throw new Error('its pane could not be read');
+  return { target, pid };
+}
+function moveSettled(watch, back) {
+  const st = require('./engine/status');
+  return switchSettled(watch, back, { read: (t) => st.captureAnsiAsync(t), pid: (t) => st.panePidAsync(t) });
+}
+/* kosmos#9984, the one-agent route (its restart is synchronous, so its one read before it is too). The same three
+   answers as moveWatchBefore above, by the same rules (review 8): null is NOTHING TO WATCH and only that (Windows, no
+   job, another runner, no window of ours); { failed: true } is a read that FAILED (the job, the agents, the pane's pid:
+   with no pid the watch would take the old session's last frame for the new one); else the pane and its pid. */
+function moveOneWatchBefore(name) {
+  if (process.platform === 'win32') return null;
+  try {
+    const job = create.readJob(name);
+    if (!job || (job.runner && job.runner !== 'claude')) return null;
+    const roster = safeRoster();
+    if (!Array.isArray(roster)) return { failed: true };
+    const card = chat.resolveCard(roster, name);
+    if (!card || card.isNamedOurs !== true || card.reachedByChannel === true || !card.target) return null;
+    const target = chat.paneTarget(card);
+    const pid = panePid(target);
+    return pid ? { target, pid } : { failed: true };
+  } catch { return { failed: true }; }
+}
+/* Where the new session got to, or null. A failed read before a restart that happened is said as not watched, never
+   as ready; a dry-run restart did nothing, so there is nothing to be unsure about. */
+async function moveOneSettled(watch, back) {
+  if (watch && watch.failed === true) return back && back.outcome === removal.OUTCOME.RESTARTED && back.dryRun !== true ? { at: 'unsure', unwatched: true } : null;
+  return switchSettled(watch, back);
 }
 /* kosmos#9948: the watch holds the switch's answer for up to 25 s, so only a caller that asks for it (`watch: true`) gets
    it: the board page and the kosmos CLI, which wait minutes. Any other client answers as before, at once: the iPhone app
@@ -19357,7 +19413,7 @@ const server = http.createServer(async (req, res) => {
     /* #6173: one move at a time. While a move's restarts run, this one is refused plainly rather than run beside it. */
     if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
     readBody(req)
-      .then((raw) => {
+      .then(async (raw) => {
         let body = null;
         try { body = JSON.parse(raw || 'null'); } catch { body = null; }
         if (accountmove.busy()) { sendJson(res, 409, { outcome: 'refused', because: accountmove.busyBecause() }); return; }
@@ -19374,10 +19430,13 @@ const server = http.createServer(async (req, res) => {
         }
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
+        const watch = switchWatchWanted(body) ? moveOneWatchBefore(name) : null;   // kosmos#9984: the pane this restart replaces, only for a caller that asks
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
+        const settled = await moveOneSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */
-        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED);
-        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps });
+        const said = accountmove.sentence(name, wrote, back, removal.OUTCOME.RESTARTED, null, settled);
+        sendJson(res, 200, { outcome: said.outcome, account: wrote.account, because: said.because, steps: said.steps,
+          ...(settled ? { reached: settled.at } : {}) });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400,
         { error: String((err && err.message) || 'we could not read that request') }));

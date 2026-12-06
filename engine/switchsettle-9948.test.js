@@ -319,7 +319,7 @@ test('no watch at all (another runner, a Windows agent) keeps the old words', ()
 
 /* The routes, from source, beside server.switch-model-5429's end-to-end drive of both: each reads the pane BEFORE its
    restart, settles AFTER it, words the start with startWords, and sends `reached` for the page. */
-test('the callers that wait (the page, both CLIs) ask for the watch; the routes watch only when asked', () => {
+test('the callers that wait (the page, both CLIs) ask for the watch; a route that holds its answer watches only when asked', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const page = read('web/index.html');
   assert.match(page, /body: JSON\.stringify\(\{ model: want, watch: true \}\)/, 'the page\'s model switch does not ask for the watch');
@@ -327,7 +327,13 @@ test('the callers that wait (the page, both CLIs) ask for the watch; the routes 
   assert.match(read('install/kosmos'), /JSON\.stringify\(\{model:process\.env\.KOSMOS_MD_WANT,watch:true\}\)/, 'kosmos agent model does not ask for the watch');
   assert.match(read('tools/windows/kosmos-cli.js'), /'\/model', \{ model: want, watch: true \}/, 'the Windows CLI does not ask for the watch');
   const src = read('server.js');
+  /* kosmos#9984: three routes hold their answer for the watch, each only when asked: the model switch, the provider
+     switch, and one agent's account move (through its own read, moveOneWatchBefore). (The several-agents move holds no request: its record is read by polling,
+     so it always watches; engine/accountmove-settle-9984.test.js and server.movesettle-9984.test.js cover it.) */
+  assert.match(page, /body: JSON\.stringify\(\{ dir: want, watch: true \}\)/, 'the page\'s one-agent account move does not ask for the watch');
   assert.equal((src.match(/switchWatchWanted\(body\) && runsClaudeCode\(name\)/g) || []).length, 2, 'a route watches without being asked');
+  assert.match(src, /const watch = switchWatchWanted\(body\) \? moveOneWatchBefore\(name\) : null;/, 'the one-agent account move watches without being asked');
+  assert.equal((src.match(/moveOneWatchBefore\(name\)/g) || []).length, 2, 'CONTROL: its definition and that one call, no unasked caller');
 });
 
 test('both switch routes watch the new session and say where it got to', () => {

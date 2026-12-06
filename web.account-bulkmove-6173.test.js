@@ -126,3 +126,28 @@ test('#9010: a moved agent with no handoff written in time, and one not asked, a
   assert.equal(note, 'Moved 3 agents. They restart on the new account. No handoff written in time (Al): it starts without one. '
     + 'Not asked for a handoff (Bo): it was out of usage, so it could not write one.');
 });
+
+// kosmos#9984: where each moved agent's new session got to (the record's `reached`), said on the page.
+test('#9984: a moved agent that stopped at a startup question, or was not seen at its prompt, is named', async () => {
+  const at = (name, reached) => ({ name, outcome: 'changed', because: 'moved', ...(reached ? { reached } : {}) });
+  let { fn } = moveWith([{ status: 202, body: { id: 'q1', done: true, agents: [at('al', 'dialog'), at('bo', 'unsure'), at('cy', 'prompt')] } }]);
+  assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo', 'cy'], () => {}, new Set()),
+    'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al): answer it in its terminal before you send it anything. '
+    + 'Not seen at its prompt (Bo): look at it before you send it anything.');
+  ({ fn } = moveWith([{ status: 202, body: { id: 'q2', done: true, agents: [at('al', 'dialog'), at('bo', 'dialog'), at('cy', 'unsure')] } }]));
+  assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo', 'cy'], () => {}, new Set()),
+    'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al, Bo): answer it in their terminals before you send them anything. '
+    + 'Not seen at its prompt (Cy): look at it before you send it anything.');
+  // CONTROL: at its prompt, or a board that sends no `reached` (an older one), says the old words and nothing more.
+  ({ fn } = moveWith([{ status: 202, body: { id: 'q3', done: true, agents: [at('al', 'prompt'), at('bo')] } }]));
+  assert.equal(await fn('/acct/busy', '/acct/spare', ['al', 'bo'], () => {}, new Set()), 'Moved 2 agents. They restart on the new account.');
+  // An agent that was not restarted is never said as stopped at a question, whatever the record carries.
+  ({ fn } = moveWith([{ status: 202, body: { id: 'q4', done: true, agents: [{ name: 'al', outcome: 'partial', because: 'We saved spare, but could not start it again: its window did not close.', reached: 'dialog' }] } }]));
+  assert.doesNotMatch(await fn('/acct/busy', '/acct/spare', ['al'], () => {}, new Set()), /startup question/);
+});
+
+test('#9984: the agent page\'s own Move asks the board to watch the new session, and shows the board\'s sentence', () => {
+  const one = page.lift(SCRIPT, 'moveAccountNow');
+  assert.match(one, /body: JSON\.stringify\(\{ dir: want, watch: true \}\)/, 'the one-agent move no longer asks for the watch');
+  assert.match(one, /msg\.textContent = out\.because \|\| 'Moved\.'/, 'the engine\'s sentence is no longer shown verbatim');
+});

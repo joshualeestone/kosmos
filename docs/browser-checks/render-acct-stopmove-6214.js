@@ -12,6 +12,8 @@
  *  - pressing it sends one POST to /api/agents/account-moves/stop and the button reads "Stopping…" until the move ends;
  *  - the row's final sentence says the restarted agent moved and the unreached ones were not moved and stay on their
  *    old account, in the board's words; and the stop button is gone once the move has ended;
+ *  - kosmos#9984: a finished move whose record says an agent's new session stopped at a startup question (or was not
+ *    seen at its prompt) names that agent in the row's sentence; with every agent at its prompt it says the old words;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-acct-stopmove-6214.js
@@ -145,6 +147,71 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     say(/Moved 1 agent\./.test(r.said) && /Not moved \(Bo, Cy\): you stopped the move before their turn\. They stay on busy@example\.com\./.test(r.said),
       tag + ' the final sentence says who moved and who stays', JSON.stringify(r.said));
     say(errs.length === 0, tag + ' no page error', errs.join(' | '));
+
+    /* kosmos#9984: a move that ran to its end. The board's record now says where each new session got to (`reached`),
+       and the row's sentence names an agent that stopped at a Claude Code startup question, or was not seen at its
+       prompt in time, so "Moved" is not read as ready. CONTROL: with every agent at its prompt, the sentence is the
+       old one and nothing more. The stub answers as engine/accountmove.js's record does once the move is done. */
+    for (const [what, reached, want] of [
+      ['a question and a slow start', { 's-al': 'dialog', 's-bo': 'unsure', 's-cy': 'prompt' },
+        'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al): answer it in its terminal before you send it anything. '
+        + 'Not seen at its prompt (Bo): look at it before you send it anything.'],
+      ['two at a question', { 's-al': 'dialog', 's-bo': 'dialog', 's-cy': 'prompt' },
+        'Moved 3 agents. They restart on the new account. Stopped at a startup question (Al, Bo): answer it in their terminals before you send them anything.'],
+      ['CONTROL every agent at its prompt', { 's-al': 'prompt', 's-bo': 'prompt', 's-cy': 'prompt' }, 'Moved 3 agents. They restart on the new account.'],
+      ['CONTROL a board that sends no reached', {}, 'Moved 3 agents. They restart on the new account.'],
+    ]) {
+      const qp = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+      const qerrs = []; qp.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) qerrs.push(e.message); });
+      await qp.goto('file://' + PAGE);
+      const q = await qp.evaluate(async ({ accounts, agents, reached }) => {
+        let move = null;
+        const reply = (status, body) => new Promise((res) => setTimeout(() => res({ ok: status >= 200 && status < 300, status, json: async () => body }), 20));
+        const realFetch = window.fetch;
+        window.fetch = (u, opts) => {
+          const url = String(u);
+          if (url.indexOf('/api/accounts') !== -1) return Promise.resolve({ ok: true, json: async () => ({ accounts }) });
+          if (url === '/api/agents/account' && opts && opts.method === 'POST') {
+            const { names } = JSON.parse(opts.body);
+            move = { id: 'mv9984', done: false, agents: names.map((name) => ({ name, outcome: 'pending' })) };
+            return reply(202, move);
+          }
+          if (/\/api\/agents\/account-moves\/[^/]+$/.test(url)) {
+            if (!move) return reply(404, {});
+            move = { id: move.id, done: true, agents: move.agents.map((a) => ({ name: a.name, outcome: 'changed', because: 'moved', ...(reached[a.name] ? { reached: reached[a.name] } : {}) })) };
+            return reply(200, move);
+          }
+          return realFetch(u, opts);
+        };
+        if (typeof paintAccounts !== 'function') return { error: 'paintAccounts is not a function' };
+        LAST = agents;
+        await paintAccounts();
+        const list0 = document.getElementById('set-accounts');
+        for (let el = list0; el && el !== document.body; el = el.parentElement) {
+          if (el.hidden) el.hidden = false;
+          if (getComputedStyle(el).display === 'none') el.style.display = 'block';
+        }
+        const box = document.querySelector('#set-accounts .acct-box[data-acct-dir="/home/.claude-busy"]');
+        const sel = box.querySelector('[data-acct-move-to]'), btn = box.querySelector('[data-acct-move]');
+        sel.value = '/home/.claude-spare'; sel.dispatchEvent(new Event('change'));
+        btn.click();
+        const note = () => {
+          const m = document.querySelector('[data-acct-move-msg="/home/.claude-busy"]');
+          const ps = document.getElementById('set-accounts-msg');
+          return { row: (m && m.textContent.trim()) || '', panel: (ps && ps.textContent.trim()) || '', shown: !!m && m.getBoundingClientRect().height > 0 };
+        };
+        const until = Date.now() + 8000;
+        while (Date.now() < until && !/^Moved /.test(note().row || note().panel)) await new Promise((x) => setTimeout(x, 50));
+        await new Promise((x) => setTimeout(x, 300));   // the panel's status line says it 150 ms after the row
+        return note();
+      }, { accounts: ACCOUNTS, agents: AGENTS, reached });
+      const qtag = tag + ' #9984 ' + what + ':';
+      if (q.error) { say(false, qtag + ' ' + q.error); await qp.close(); continue; }
+      say((q.row || q.panel) === want, qtag + ' the sentence says who is not ready, and no more', JSON.stringify(q));
+      say(!q.row || q.shown, qtag + ' the row\'s sentence is drawn', JSON.stringify(q));
+      say(qerrs.length === 0, qtag + ' no page error', qerrs.join(' | '));
+      await qp.close();
+    }
 
     /* Restart Kosmos refused because a move holds the board (round 6): at phone width the toast hides its small line,
        so the refusal and the stop's answer must be readable in what IS shown. The toast is the one the page paints

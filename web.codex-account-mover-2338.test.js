@@ -159,7 +159,8 @@ test('the account route tells a codex move the truth: files/projects travel, Cod
      several-agents one word it from one place. The route must still use it. */
   const i = SERVER.indexOf("const acctRoute = pathname.match(/^\\/api\\/agent\\/([^/]+)\\/account$/);");
   assert.ok(i > -1, 'the account route moved; re-anchor this test');
-  assert.match(SERVER.slice(i, i + 3200), /accountmove\.sentence\(name, wrote, back, removal\.OUTCOME\.RESTARTED\)/,
+  // kosmos#9984: the route also hands the sentence where the new session got to (no handoff on this route: null).
+  assert.match(SERVER.slice(i, i + 3200), /accountmove\.sentence\(name, wrote, back, removal\.OUTCOME\.RESTARTED, null, settled\)/,
     'the account route no longer words its answer through the shared sentence');
   const MOVE = fs.readFileSync('engine/accountmove.js', 'utf8');
   const j = MOVE.indexOf('function sentence(');

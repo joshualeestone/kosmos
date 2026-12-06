@@ -1921,6 +1921,20 @@ function panePid(target) {
   const pid = String(got == null ? '' : got).trim();
   return /^\d+$/.test(pid) ? pid : '';
 }
+/* kosmos#9984: the same two reads without holding the board's thread (execFile, as the move's other pane reads are),
+   for the several-agents account move, which watches one new session after another. Same seams as the reads above. */
+async function captureAnsiAsync(target) {
+  if (ansiCapture) return ansiCapture(target);
+  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  return got && got.ran && got.status === 0 ? got.out : null;
+}
+async function panePidAsync(target) {
+  let got;
+  if (panePidRead) got = panePidRead(target);
+  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
+  const pid = String(got == null ? '' : got).trim();
+  return /^\d+$/.test(pid) ? pid : '';
+}
 /* What the plain capture shows after the live ❯ (the box), or '' for nothing, the placeholder or the queued hint:
    those are dim, and dim cannot be seen without colours, so only something else is read again with them. */
 const BOX_DIM_ALONE = /^(Try ".*"|Press up to edit queued messages)$/;
@@ -11607,7 +11621,7 @@ module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */
   CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,
