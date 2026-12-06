@@ -18,6 +18,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-win-handoff-data-'));
 const WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-win-handoff-workers-'));
 process.on('exit', () => { for (const d of [DATA, WORKERS]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } } });
 process.env.AGENT_WORKFORCE_DATA = DATA;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = WORKERS;
 
 const test = require('node:test');

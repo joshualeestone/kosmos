@@ -11,6 +11,7 @@ const os = require('node:os');
 const nodePath = require('node:path');
 const SANDBOX = nodePath.join(os.tmpdir(), 'kosmos-signedoutaccts-5948-' + process.pid);
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
 /* kosmos#8378: a fixture folder under /h, absolute on this platform. The module resolves a job's folder, and on
    Windows a bare /h/... resolves onto the current drive (D:\h\...); on POSIX this is exactly /h/<rel>. */

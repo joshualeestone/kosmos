@@ -18,6 +18,7 @@ const nodePath = require('node:path');
 /* Sandboxed before the fleet loads (the exclusion test below needs real cards
    with a sessionName): install() writes worker folders and reads a data root. */
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-dmt-'));
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-dmt-w-'));
 const fleet = require('./test-support/fleet');
 

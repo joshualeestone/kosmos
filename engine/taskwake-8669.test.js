@@ -16,6 +16,7 @@ const nodePath = require('node:path');
 
 process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-taskwake-'));
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-taskwake-data-'));
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const FILES = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-taskwake-files-'));
 const IN_HOME = { home: FILES };   // the file wakes' home folder, for prepare (taskwake watches files only under home)
 process.on('exit', () => {

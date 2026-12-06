@@ -16,6 +16,7 @@ const os = require('node:os');
 /* Sandbox every root before any require (CLAUDE.md rule 2): fleet and agentnudge reach store-using modules. */
 const SANDBOX = fs.mkdtempSync(require('node:path').join(os.tmpdir(), 'aw-runnerrestart-8598-'));
 process.env.AGENT_WORKFORCE_DATA = require('node:path').join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_RUNNERS_DIR = require('node:path').join(SANDBOX, 'runners');
 const test = require('node:test');
 test.after(() => { require('../test-support/remove-tree').removeTree(SANDBOX); });

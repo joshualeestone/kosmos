@@ -24,6 +24,7 @@ const SCRIPT = scriptOf(PAGE);
 // Sandbox before the fixture is required: it writes a real worker instruction file.
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-term967-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 const fleet = require('./test-support/fleet');

@@ -27,6 +27,7 @@ const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf
 /* #4544: the click test takes its LAST from test-support/fleet (a real card), so the data roots are sandboxed. */
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(nodePath.join(require('node:os').tmpdir(), 'prompter-nudges-')));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 /* Brace-matched slice of a top-level page function, returned as SOURCE so one
