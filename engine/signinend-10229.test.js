@@ -313,6 +313,23 @@ test('#10229 a dead pane\'s group number, since led by an unrelated group, is le
   } finally { gate.resetForTests(); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 });
 
+test('#10229 a record kept because its process could not be checked is never overwritten by the next sign-in', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(DATA, 'keep-'));
+  const record = path.join(dir, tmuxsignin.RECORD);
+  const kept = JSON.stringify({ pid: 424242, started: 'Thu Dec  3 14:26:13 2026' });
+  fs.writeFileSync(record, kept);
+  const tmux = (args) => (args[0] === 'list-panes' ? String(process.ppid) + '\n' : '');
+  gate.allowLiveExecution();
+  try {
+    tmuxsignin.recordPane('signinend-test', tmux, 'x', dir);
+    assert.equal(fs.readFileSync(record, 'utf8'), kept, 'the kept record was overwritten: its leftover is unfindable');
+    // Control, same instrument: with no record, the pane is recorded.
+    fs.rmSync(record);
+    tmuxsignin.recordPane('signinend-test', tmux, 'x', dir);
+    assert.equal(JSON.parse(fs.readFileSync(record, 'utf8')).pid, process.ppid);
+  } finally { gate.resetForTests(); }
+});
+
 const skipMuse = skip || (process.platform !== 'darwin' && 'the Muse sign-in is Mac only (musestatus.enabled)');
 test('#10229 Muse: a Stop ends muse login and the shell around it, not only the session', { skip: skipMuse }, async () => {
   process.env.AGENT_WORKFORCE_TMUX_BIN = TMUX;

@@ -31,6 +31,8 @@ a test that stands tmux in never reaches a real process):
   AND start time), then removes the record. A record whose board is still running is that board's live sign-in
   (several boards can share one data folder): only a new Sign in (`replacing`) ends it; the start-up sweep and an
   `end()` leave it (reviews 1 and 6).
+  A record kept because its process could not be checked is never overwritten by the next sign-in's `recordPane`,
+  and every kept record or failed `ps` writes one line to the board's log (review 7).
   When `ps` cannot run (a timeout, the gate closed), the record is KEPT for the next start or start-up (review 2):
   "ps failed" is not "the process is gone", and dropping the record there would make the leftover unfindable.
   A tree is the pane process's descendants plus its process group (review 3): tmux starts each pane in a new session,
@@ -58,6 +60,7 @@ sign-ins do not run there.
   program IS a descendant. Known risk, kept: a child the program starts on purpose to outlive the sign-in (a browser
   on Linux started through xdg-open, a shared daemon) is ended too. On a Mac `open` hands a browser to launchd, so it
   is not a descendant; agy 91214 had no children at all when read.
+  This applies on success too: a done sign-in ends its tree, so such a browser would close right after the sign-in.
 - **Overlapping boards, a residual kept** (review 3): a board that boots while the previous board is still shutting
   down leaves that board's live sign-in alone, and nothing ends a sign-in when a board exits. Its program is then ended
   at the next Sign in or the next start-up, not at once. Ending another board's live sign-in is the worse error.

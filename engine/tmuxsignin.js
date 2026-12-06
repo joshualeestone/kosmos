@@ -69,21 +69,30 @@ function shq(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 const RECORD = 'signin-process.json';
 const KILL_AFTER_MS = 2000;   // TERM first (it ended the real agy within a second); KILL for one that ignores TERM
 let killAfterMs = KILL_AFTER_MS;
-const GROUP_WINDOW_MS = 10000;   // see snapshot(): a dead pane's group counts only what started this soon after it
+const GROUP_WINDOW_MS = 10000;
+/* Start times this close are the same process's: lstart is per second, and on Linux procps derives it from a boot
+   time that can move by a second between two reads (review 6). Used for every start-time comparison (review 7). */
+const START_SLACK_MS = 2000;
+/* One line in the board's log, so a process left running can be explained from the log alone (review 7). */
+function note(owner, what) { try { console.error(owner + ': ' + what); } catch { /* nothing to log to */ } }   // see snapshot(): a dead pane's group counts only what started this soon after it
 
 /* ps in one fixed time zone and locale (review 1): a start time is compared across board restarts, and a board
    started by launchd and one started from a shell must print the same words for the same process. */
 const PS_ENV = Object.freeze({ PATH: '/usr/bin:/bin', TZ: 'UTC', LC_ALL: 'C' });
 function ps(owner, args) {
   if (!live(owner, '/bin/ps', args)) throw new Error('live execution is off');
-  return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: TMUX_CALL_MS, stdio: ['ignore', 'pipe', 'pipe'], env: PS_ENV });
+  return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: TMUX_CALL_MS, stdio: ['ignore', 'pipe', 'pipe'], env: PS_ENV,
+    maxBuffer: 16 * 1024 * 1024 });   // a large host's process table must not read as "ps failed" (review 7)
 }
 /* Every process's parent and start time, in ONE ps (review 1: one call per process ran on the board's event loop).
    null when ps could not run (review 2): "ps failed" is not "the process is gone", and only the second may drop a record. */
 function table(owner) {
   const rows = new Map();
   let out;
-  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'lstart=']); } catch { return null; }
+  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'lstart=']); } catch (e) {
+    note(owner, 'could not read the process table (' + ((e && (e.code || e.message)) || 'unknown') + ')');
+    return null;
+  }
   for (const line of out.split('\n')) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*?)\s*$/);
     if (m) rows.set(Number(m[1]), { ppid: Number(m[2]), pgid: Number(m[3]), started: m[4] });
@@ -96,7 +105,7 @@ function table(owner) {
 function sameStart(a, b) {
   if (a === b) return true;
   const d = Math.abs(utc(a) - utc(b));
-  return Number.isFinite(d) && d <= 2000;
+  return Number.isFinite(d) && d <= START_SLACK_MS;
 }
 /* ps prints UTC (PS_ENV); read it as UTC, never in the board's zone (a DST gap would move it). NaN fails closed. */
 function utc(text) { return text ? Date.parse(text + ' UTC') : NaN; }
@@ -122,7 +131,7 @@ function snapshot(owner, pid, knownStart, given) {
   const until = root ? Infinity : since + GROUP_WINDOW_MS;
   for (const [p, row] of rows) {
     const t = utc(row.started);
-    if (row.pgid === pid && p !== pid && t >= since && t <= until) queue.push(p);
+    if (row.pgid === pid && p !== pid && t >= since - START_SLACK_MS && t <= until) queue.push(p);
   }
   const out = [];
   while (queue.length) {
@@ -170,6 +179,9 @@ function forgetRecord(folder) { try { fs.rmSync(recordFile(folder), { force: tru
 
 /** After new-session: keep the pane's pid and start time, and the board's own, in the sign-in's folder. */
 function recordPane(owner, tmux, session, folder) {
+  /* A record still here was kept because its process could not be checked: never overwrite it, or that leftover
+     becomes unfindable (review 7). This sign-in is still ended through its pane. */
+  if (readRecord(folder)) { note(owner, 'an earlier sign-in\'s record is kept; this one is not recorded'); return; }
   const pid = panePid(tmux, session);
   if (!pid) return;
   const rows = table(owner);
@@ -190,7 +202,7 @@ function endLeftover(owner, folder, opts) {
   const rows = o.rows || table(owner);
   /* ps could not run: keep the record for the next start or start-up (review 2: dropping it here made the leftover
      unfindable, the three-day orphan again). */
-  if (!rows) return;
+  if (!rows) { note(owner, 'kept the sign-in record: its process could not be checked'); return; }
   /* Another board still running owns this sign-in, and only a new Sign in replaces it (review 6): the start-up
      sweep and an end() leave it. A board whose start time was not read counts as running while its pid does.
      (A record this board wrote names process.pid, which isPid() excludes, so it is never spared.) */
@@ -212,9 +224,9 @@ function endSession(owner, tmux, session, folder, opts) {
   const members = pid ? snapshot(owner, pid, null, rows) : [];
   try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
   endTree(owner, members);
-  /* `except` only when the pane's tree was read and ended: after a failed ps the record must still end it (review 3). */
+  /* `except` only when the pane's tree was found and ended: otherwise the record must still end it (reviews 3, 7). */
   const replacing = !!(opts && opts.replacing);
-  if (folder) endLeftover(owner, folder, rows ? { except: pid, rows, replacing } : { replacing });
+  if (folder) endLeftover(owner, folder, members.length ? { except: pid, rows, replacing } : rows ? { rows, replacing } : { replacing });
 }
 
 function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
