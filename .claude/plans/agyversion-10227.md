@@ -1,12 +1,12 @@
 # agyversion-10227: record when agy replaces its own binary (kosmos#10227)
 
-**Finished looks like:** whenever the agy binary Kosmos launches is replaced (by agy's own updater, a person, or an install), the board records the change (when it noticed, old and new size/date/file id) in <data>/agy-account/binary-changes.log the next time it looks at agy (the accounts list, the Antigravity status and install routes, sign-in), and right after, and again 90 s after, its own sign-in check or usage reading runs agy (agy updates from a background process that can outlive the run); without ever running agy to find out. Nothing looks on a timer, so noticedAt can be long after the change; to.mtimeMs is when the file was written.
+**Finished looks like:** whenever the agy binary Kosmos launches is replaced after Kosmos first looked at it (by agy's own updater, a person, or an install), the board records the change (when it noticed, old and new size/date/file id) in <data>/agy-account/binary-changes.log the next time it looks at agy (the accounts list, the Antigravity status and install routes, sign-in), and right after, and again 90 s after, its own sign-in check or usage reading runs agy (agy updates from a background process that can outlive the run); without ever running agy to find out. Nothing looks on a timer, so noticedAt can be long after the change; to.mtimeMs is when the file was written.
 
 ## Call (also on the card)
 Record, do not pin. Rejected: pinning (no updater switch in agy, the binary is the person's install, a pinned copy holds back Google's sign-in fixes); `agy --version` (itself a start of agy, not measured update-free).
 
 ## Built
-- engine/agyversion.js: notice(bin) reads size, mtime, inode of the real file (links followed), at most once a minute unless forced; first reading is a baseline; a difference appends one JSON line (last 50 kept, written with store.saveFlushed) and logs one board line.
+- engine/agyversion.js: notice(bin) reads size, mtime, inode of the real file (links followed), at most once a minute unless forced; first reading is a baseline (a record that cannot be read is logged as a change from null, not taken as a baseline); a difference appends one JSON line (last 50 kept, written with store.saveFlushed) and logs one board line.
 - afterRun(bin): a forced look now, and one more AFTER_RUN_MS (90 s) later on an unref'd timer, one pending at a time.
 - engine/agystatus.js: installed() calls notice; checkOnce calls afterRun after its own agy run.
 - engine/agyusage.js: refresh calls afterRun after its own agy run.

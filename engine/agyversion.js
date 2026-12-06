@@ -50,8 +50,11 @@ function reading(bin) {
 }
 function same(a, b) { return !!a && !!b && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ino === b.ino && a.real === b.real; }
 
+/* undefined: no record yet. null: a record that cannot be read (cut short, hand-edited). */
 function readRecord(d) {
-  try { const r = JSON.parse(fs.readFileSync(path.join(d, 'binary.json'), 'utf8')); return r && typeof r.size === 'number' ? r : null; } catch { return null; }
+  let text;
+  try { text = fs.readFileSync(path.join(d, 'binary.json'), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? undefined : null; }
+  try { const r = JSON.parse(text); return r && typeof r.size === 'number' ? r : null; } catch { return null; }
 }
 function writeRecord(d, rec) {
   try {
@@ -67,7 +70,7 @@ function appendChange(d, change) {
     try { keep = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch { /* first one */ }
     let prev = null;
     try { prev = keep.length ? JSON.parse(keep[keep.length - 1]) : null; } catch { /* not ours */ }
-    if (prev && same(prev.to, change.to) && same(prev.from, change.from)) return 'already';
+    if (prev && same(prev.to, change.to) && (same(prev.from, change.from) || (prev.from === null && change.from === null))) return 'already';
     keep.push(JSON.stringify(change));
     require('./store').saveFlushed(file, keep.slice(-KEEP_LINES).join('\n') + '\n');
     return true;
@@ -91,13 +94,14 @@ function notice(bin, { force = false } = {}) {
     const was = readRecord(d);
     if (same(was, cur)) return null;
     const noticedAt = new Date(t).toISOString();
-    if (!was) { writeRecord(d, { ...cur, noticedAt }); return null; }   // the first reading is a baseline, not a change
-    const change = { noticedAt, from: { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real }, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
+    if (was === undefined) { writeRecord(d, { ...cur, noticedAt }); return null; }   // the first reading is a baseline, not a change
+    const from = was ? { size: was.size, mtimeMs: was.mtimeMs, ino: was.ino, real: was.real } : null;   // null: the old reading was unreadable
+    const change = { noticedAt, from, to: { size: cur.size, mtimeMs: cur.mtimeMs, ino: cur.ino, real: cur.real } };
     const logged = appendChange(d, change);
     if (!logged) return null;   // the record keeps the old reading
     writeRecord(d, { ...cur, noticedAt });
     if (logged === 'already') return null;
-    const how = was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
+    const how = !was ? 'its last reading could not be read' : was.size === cur.size ? 'replaced, same size' : was.size + ' to ' + cur.size + ' bytes';
     console.log('agy: the Antigravity program changed (' + how + '); recorded in agy-account/binary-changes.log (kosmos#10227)');
     return change;
   } catch { return null; }
