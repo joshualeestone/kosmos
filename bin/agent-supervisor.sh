@@ -187,6 +187,7 @@ abs_path_only() {
 # used), so the pane gets this job's PATH, which is its plist's, and Kosmos writes no ~/.bun/bin there. Claude Code
 # starts plugins by bare name, and the Discord channel plugin is "bun": without it the plugin never starts, silently.
 # Added at the END, only when the folder exists and is not already there, so the person's own folders still win.
+# The token-only guard scans it with the rest of its PATH; a pane without the guard gets it like any other entry.
 # KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
 with_tool_dirs() {
   local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+${HOME%/}/.bun/bin}}"
