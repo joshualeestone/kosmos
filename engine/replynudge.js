@@ -336,7 +336,8 @@ function writeNudged(root, sessionName, set) {
 /*
  * One pass. o = { roster, projects, fresh(session) -> Promise<freshReplies answer>, deliver(session, text, roster),
  * DELIVERY, book (Map), sent (the board-wide hour log, shared with agentnudge), limit ({ on, perHour }), now,
- * readNudged(session) -> Set, writeNudged(session, Set), log }. Agents are looked at one at a time. Never throws.
+ * readNudged(session) -> Set, writeNudged(session, Set), allowance(session) -> { cap, left, frees, wait } | null
+ * (kosmos#10151), log }. Agents are looked at one at a time. Never throws.
  */
 async function sweepOnce(o) {
   const results = [];

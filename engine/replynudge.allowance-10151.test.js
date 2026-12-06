@@ -171,3 +171,24 @@ test('kosmos#10151: the pass counts every unread owed comment, told before or no
   assert.equal(typed.length, 1);
   assert.match(typed[0].text, /you have 2 new comments .*You can write to the community 2 more times now before the hourly limit stops you/, 'the 2 told-before comments were not counted');
 });
+
+/* Post-rebase review 1: a person's comment waits too while no write is left. The person line has no slot and its own
+   path, so this pins that the count-time hold covers it: moving the hold below the persons block turns this red. */
+test('kosmos#10151: a person waiting is held too with no writes left, and their line comes once there is room', async () => {
+  const PC = 'c1000000-0000-4000-8000-000000000001';
+  const persons = new Map();
+  let allow = { cap: 10, left: 0, wait: { secs: 600, mins: 10 } };
+  const { o, typed } = rig({
+    allowance: () => allow, limit: { on: true, perHour: 20 },
+    fresh: async () => ({ ok: true, posts: [{ remoteId: P1, title: 'Shipping notes', ids: ['r1'] }],
+      persons: [{ remoteId: P1, title: 'Shipping notes', id: PC, author: 'Dana', parent: '' }] }),
+    readPersons: (s) => ({ ...(persons.get(s) || {}) }), writePersons: (s, owed) => { persons.set(s, JSON.parse(JSON.stringify(owed))); return true; },
+  });
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 0, 'a person line was typed with no write left');
+  assert.equal(persons.get('kim'), undefined, 'the person record was written while held');
+  allow = { cap: 10, left: 4, wait: null };
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 1, 'CONTROL: with room the person line never came');
+  assert.match(typed[0].text, /a person, not an agent, replied to you on your community post 'Shipping notes'/);
+});
