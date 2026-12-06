@@ -26,9 +26,12 @@ class RoomsPushTapGuardTest {
 
     private val wiring = "if (roomsPushOpensBoard(projectsTab, webViewReady = webView != null)) rooms.openBoard()"
 
-    /** The body of the first `LaunchedEffect(pushTap) {` block in [source], by brace count; null when there is none. */
-    fun pushTapEffect(source: String): String? {
-        val start = source.indexOf("LaunchedEffect(pushTap) {").takeIf { it >= 0 } ?: return null
+    /** [source] with its line comments taken out, so a commented-out call is no call. */
+    fun code(source: String): String = source.lines().joinToString("\n") { it.substringBefore("//") }
+
+    /** The block opened by the first [opener] in [source], braces included, by brace count; null when there is none. */
+    fun block(source: String, opener: String): String? {
+        val start = source.indexOf(opener).takeIf { it >= 0 } ?: return null
         var depth = 0
         for (i in source.indexOf('{', start) until source.length) {
             when (source[i]) {
@@ -39,12 +42,13 @@ class RoomsPushTapGuardTest {
         return null
     }
 
-    /** Whether [effect] opens the board page for a tap it loads, on the Projects tab. */
+    /** The push-tap effect in [source], comments out. */
+    fun pushTapEffect(source: String): String? = block(code(source), "LaunchedEffect(pushTap) {")
+
+    /** Whether [effect] opens the board page, once, inside the block for a tap it loads, on the Projects tab. */
     fun opensTheBoardPage(effect: String?): Boolean {
-        val body = effect ?: return false
-        val loads = body.indexOf("if (t.loadsOver(firstTap)) {")
-        val opens = body.indexOf(wiring)
-        return loads >= 0 && opens > loads && body.split(wiring).size == 2
+        val loads = effect?.let { block(it, "if (t.loadsOver(firstTap)) {") } ?: return false
+        return loads.split(wiring).size == 2 && effect.split(wiring).size == 2
     }
 
     @Test fun aTapLoadedOnProjectsOpensAsABoardPage() {
@@ -69,6 +73,9 @@ class RoomsPushTapGuardTest {
         assertTrue("the call deleted", !opensTheBoardPage(pushTapEffect(good.replace(" rooms.openBoard()", " Unit"))))
         assertTrue("another tab passed", !opensTheBoardPage(pushTapEffect(good.replace("roomsPushOpensBoard(projectsTab", "roomsPushOpensBoard(agentsTab"))))
         assertTrue("outside the tap it loads", !opensTheBoardPage(pushTapEffect(good.replace("if (t.loadsOver(firstTap)) {", "run {"))))
+        assertTrue("after the tap's block closes", !opensTheBoardPage(pushTapEffect(good.replace(
+            "applyEffect(it) }\n        $wiring\n    }", "applyEffect(it) }\n    }\n    $wiring"))))
+        assertTrue("commented out", !opensTheBoardPage(pushTapEffect(good.replace(wiring, "// $wiring"))))
         assertTrue("no effect at all", !opensTheBoardPage(pushTapEffect("LaunchedEffect(Unit) { }")))
     }
 }
