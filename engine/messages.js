@@ -391,6 +391,8 @@ function spillLine(text, file, opts = {}) {
    fine at fleet scale and says so here so nobody discovers it as a
    surprise. */
 const MAX_BODY = 64 * 1024;
+/* kosmos#10148: the document refusal says the limit and how long the text was, counted as its check counts. */
+const documentLength = (text) => ` (the limit is ${MAX_BODY} characters; this one was ${chat.cleanMessage(text).length})`;
 
 /* The valve budgets live in engine/limits.js now -- ONE dial the person
    owns (2026-08-18): each pair gets perHour exchanges an hour, each room
@@ -1815,7 +1817,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      MAX_BODY this is a document, and documents have a home that is not a
      message log which every send re-reads whole. Refused in words. */
   if (chat.cleanMessage(text).length > MAX_BODY) {
-    return refuse(toName, 'that is a document, not a message; put it in the project folder and send your colleague the path');
+    return refuse(toName, 'that is a document, not a message; put it in the project folder and send your colleague the path' + documentLength(text));   // kosmos#10148
   }
   /* ⚠️ THE MARKER IS OURS. A body carrying the envelope's own prefix would
      read, on the recipient's screen, as a second message attributing words
@@ -3017,7 +3019,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const bodyProblem = chat.messageProblem(chat.cleanMessage(text).slice(0, chat.MAX_TEXT));
   if (bodyProblem) return refuse(bodyProblem);
   if (chat.cleanMessage(text).length > MAX_BODY) {
-    return refuse('that is a document, not a message; put it in the project folder and post your colleagues the path');
+    return refuse('that is a document, not a message; put it in the project folder and post your colleagues the path' + documentLength(text));   // kosmos#10148
   }
   /* #3679: the stored form keeps indentation and blank lines, so it is bounded on its own
      (chat.storedWithin), as a direct message is. */
@@ -5449,7 +5451,7 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
   return { ok: true, code: 200, told };
 }
 
-module.exports = {
+module.exports = { MAX_BODY /* kosmos#10148 */,
   tellHeldStill,   // kosmos#7936
   namedIn,   // #4926: server.js asks it who a room post asked by name
   claimAskedMembers,   // kosmos#8734: the room read's --unanswered reads who a person's named post asked the same way

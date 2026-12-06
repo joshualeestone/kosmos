@@ -858,6 +858,8 @@ test('past the document ceiling a body is refused with somewhere better to put i
     assert.equal(sent.state, chat.DELIVERY.COULD_NOT);
     assert.match(sent.because, /document, not a message/,
       'the refusal does not name what to do instead');
+    // kosmos#10148: and the limit, and how long it was, counted as the check counts.
+    assert.match(sent.because, new RegExp(`\\(the limit is ${messages.MAX_BODY} characters; this one was ${65 * 1024}\\)$`));
     assert.equal(tmux.sends().length, 0);
     // CONTROL: just under the ceiling spills and delivers.
     const brief = 'y'.repeat(63 * 1024);
