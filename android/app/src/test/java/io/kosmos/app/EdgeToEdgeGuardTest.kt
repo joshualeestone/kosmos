@@ -25,24 +25,43 @@ class EdgeToEdgeGuardTest {
 
     /** In a theme or the manifest: the opt-out on 15, or drawing behind the bars below it. */
     private val optOut = Regex("""windowOptOutEdgeToEdgeEnforcement|windowTranslucentStatus|windowTranslucentNavigation""")
-    /** In code: the calls and flags that draw the window behind the bars. */
+    /** In code: the calls and flags that can draw the window behind the bars (any setDecorFitsSystemWindows call
+     *  counts, true included: a loud false alarm rather than a guess at its argument). */
     private val optIn = Regex(
         """\b(enableEdgeToEdge|setDecorFitsSystemWindows)\s*\(|SYSTEM_UI_FLAG_LAYOUT_(HIDE_NAVIGATION|FULLSCREEN|STABLE)\b"""
     )
 
-    /** Files that change edge to edge: an opt-out in resources or the manifest, or an opt-in call in code. */
+    /**
+     * Files that change edge to edge: an opt-out in resources or a manifest, or an opt-in call in code. Code is read
+     * twice and either read counts: with strings and comments taken out ([withoutComments], which only guesses where a
+     * string ends), and line by line, a hit on any line that is not a comment line and has no `//` before it. A wrong
+     * guess in either read can only add a hit, never hide one the other sees.
+     */
     fun changers(resources: Map<String, String>, code: Map<String, String>): List<String> {
         val res = resources.filterValues { optOut.containsMatchIn(it) }.keys
-        val src = code.filterValues { optIn.containsMatchIn(withoutComments(it)) }.keys
+        val src = code.filterValues { optIn.containsMatchIn(withoutComments(it)) || codeLineHit(it) }.keys
         return (res + src).sorted()
+    }
+
+    private fun codeLineHit(code: String): Boolean = code.lines().any { line ->
+        val hit = optIn.find(line) ?: return@any false
+        val start = line.trimStart()
+        !(start.startsWith("//") || start.startsWith("*") || start.startsWith("/*")) &&
+            !line.substring(0, hit.range.first).contains("//")
     }
 
     @Test fun nothingChangesEdgeToEdge() {
         val app = appDir()
-        val resources = (File(app, "src/main/res").walkTopDown().filter { it.extension == "xml" } +
-            sequenceOf(File(app, "src/main/AndroidManifest.xml"))).associate { it.path to it.readText() }
-        val code = File(app, "src/main/java").walkTopDown().filter { it.extension == "kt" || it.extension == "java" }
-            .associate { it.path to it.readText() }
+        // main and debug: the keyboard readings in the evidence are taken through the debug ChatFixtureActivity.
+        val sets = listOf("main", "debug").map { File(app, "src/$it") }.filter { it.isDirectory }
+        val resources = sets.flatMap { set ->
+            File(set, "res").walkTopDown().filter { it.extension == "xml" }.toList() +
+                listOf(File(set, "AndroidManifest.xml")).filter { it.isFile }
+        }.associate { it.path to it.readText() }
+        val code = sets.flatMap { set ->
+            listOf("java", "kotlin").map { File(set, it) }.filter { it.isDirectory }
+                .flatMap { dir -> dir.walkTopDown().filter { it.extension == "kt" || it.extension == "java" }.toList() }
+        }.associate { it.path to it.readText() }
         assertTrue("found the resources", resources.size > 3)
         assertTrue("found the sources", code.size > 10)
         assertEquals(
@@ -95,6 +114,8 @@ class EdgeToEdgeGuardTest {
         assertEquals(listOf("A.kt"), changers(emptyMap(), mapOf("A.kt" to "/* note */ enableEdgeToEdge()")))
         assertEquals("a string holding /* is not a comment", listOf("S.kt"), changers(emptyMap(),
             mapOf("S.kt" to "val t = \"image/*\"; enableEdgeToEdge(); val u = \"a*/b\"")))
+        assertEquals("a raw string the string guess misreads still leaves the call seen", listOf("R.kt"),
+            changers(emptyMap(), mapOf("R.kt" to "val s = \"\"\"\n  /* not a comment\n\"\"\"\nenableEdgeToEdge()\nval t = 1 // */")))
         assertEquals("a URL is not a comment", listOf("U.kt"),
             changers(emptyMap(), mapOf("U.kt" to "load(\"https://x\"); enableEdgeToEdge()")))
         assertEquals(listOf("F.kt"), changers(emptyMap(), mapOf("F.kt" to "flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION")))
