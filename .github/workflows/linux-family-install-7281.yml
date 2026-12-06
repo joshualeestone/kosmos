@@ -138,11 +138,13 @@ jobs:
           # kosmos#10234: a login file of the runner image's own that hides ~/.profile is set aside for the login probe only.
           aside=""
           if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first" \
-            && ! grep -qE '^[[:space:]]*(\.|source)[[:space:]].*\.(profile|bashrc)' "$login_first"; then
-            aside="$login_first.aside-10234"
-            mv "$login_first" "$aside"
-            note="bash -lc ran in stock Ubuntu's shape: $login_first (no installer PATH line, sources neither ~/.profile nor ~/.bashrc) was set aside for that probe only, so the login shell read ~/.profile. Such a file of a person's own is kosmos#10237."
+            && ! grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$login_first"; then
+            note="bash -lc runs in stock Ubuntu's shape: $login_first (no installer PATH line, sources neither ~/.profile nor ~/.bashrc) is set aside for that probe only, so the login shell reads ~/.profile if present. This does not test the installer's wiring for such a file (kosmos#10237)."
             echo "$note"; echo "::notice::$note"; echo "- $note" >> "$GITHUB_STEP_SUMMARY"
+            aside="$login_first.aside-10234"
+            test ! -e "$aside" || { echo "FAIL: $aside already exists" >&2; exit 1; }
+            trap '[ -z "$aside" ] || mv "$aside" "$login_first"' EXIT
+            mv "$login_first" "$aside"
           fi
           # Every answer from both shells first, then the checks, so a red step shows both shells.
           for how in -lc -ic; do
