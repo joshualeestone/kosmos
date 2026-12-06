@@ -11,7 +11,7 @@
  *                                             whether it finds the item; the item is counted, never shown. When
  *                                             it finds nothing it makes the same read with the account's own
  *                                             HOME, as the control. If macOS asks to allow the read, answer Deny
- *                                             (never Always Allow: that changes the real item for good); the
+ *                                             (never Always Allow: that changes the real item for good); each
  *                                             read is given up after 5 seconds and the row reads CANNOT TELL)
  *   node tools/print-roots.js --probe-tmux   (also runs the configured tmux, and the real one, with list-sessions to compare them;
  *                                             the only mode that runs anything, and it hands the configured program this environment)
@@ -737,7 +737,7 @@ function report(env = process.env, platform = process.platform, opts = {}) {
     } else if (got && Number.isFinite(got.bytes) && got.bytes > 0) {
       flagged.push({ key: 'login', label, value: 'the real one', source: named + '. ' + how + ': the item is there (' + got.bytes + ' bytes, not shown)' });
     } else if (nothing && controlFound) {
-      notes.push('Claude sign-in: no Keychain sign-in for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, while the same read with the account\'s own HOME finds the item from this session (the control). So a default-account agent here does not get the real account\'s Keychain sign-in, and has none of its own there. This says nothing of a sign-in in the environment or in a file under that HOME, and an agent on its own account has its own.');
+      notes.push('Claude sign-in: no Keychain sign-in for default-account agents. The Keychain item ' + item + ' is named the same for every board, but ' + how + ', finds nothing, while the same read with the account\'s own HOME finds the item from this session (the control). So a default-account agent started with that HOME does not get the real account\'s Keychain sign-in, and has none of its own there. This says nothing of a sign-in in the environment or in a file under that HOME, and an agent on its own account has its own.');
     } else if (nothing) {
       unknown.push({ key: 'login', label, value: 'cannot tell', source: named + '. ' + how + ', finds nothing, but ' + (ownHome ? 'that HOME is the account\'s own, so there is no second read to compare it with'
         : control && control.bytes === 0 && !control.standIn ? 'the same read with the account\'s own HOME finds nothing either'

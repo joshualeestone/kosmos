@@ -87,3 +87,11 @@ docs for print-roots).
 - The usage header warns against Always Allow, and says the read is given up after 5 seconds.
 - Left: where a read under another HOME finds an item, the row calls it "the real one". If that HOME had a
   keychain of its own the item could be the sandbox's. Over-reporting, the safe direction; not shown possible.
+
+## Review round 4: nits only (no blocker, no warning)
+
+- The note now says "started with that HOME"; the header says each read has its own 5 seconds.
+- Asked: does the real read write under a HOME that has no Library folder? Measured: both sandbox homes the
+  real read ran against are still empty.
+- Left: a stand-in control answer is a case the code cannot reach (kept as a guard on the rule); the test
+  helper hides the Mac row for every caller of it.
