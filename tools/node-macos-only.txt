@@ -179,11 +179,11 @@ supervisor.macrestart-8988.test.js
 tools.pkg-checksum-home-6507.test.js
 # 9, 7
 tools.print-roots-9942.test.js
-# 1, 0 (kosmos#10142: its failure on ubuntu is fixed, hosted run 47590747353; one test still skips there)
-tools.site-deploy-kick-6266.test.js
 # 1, 0
 tools.sbom-kosmosse-7116.test.js
 # 2, 0
 tools.sbom-o05.test.js
+# 1, 0
+tools.site-deploy-kick-6266.test.js
 # #10229 (PR #10238): the Muse sign-in test runs only on a Mac (musestatus.enabled); the other twelve run anywhere.
 engine/signinend-10229.test.js
