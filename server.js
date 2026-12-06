@@ -19291,10 +19291,9 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { outcome: 'refused', because: wrote.because });
           return;
         }
-        /* kosmos#9984: the pane the restart replaces, read before it, only for a caller that asks (`watch: true`). */
-        const watch = switchWatchWanted(body) ? moveOneWatchBefore(name) : null;
         try { observed.forgetAgent(name); } catch { /* #5959: a move keeps the name, not its sighting */ }
         automove.personMoved(AUTOBALANCE_RECORD, [name], body && body.dir);   // kosmos#7548 rule 7: a person's move wins for a day
+        const watch = switchWatchWanted(body) ? moveOneWatchBefore(name) : null;   // kosmos#9984: the pane this restart replaces, only for a caller that asks
         const back = restartForMove(name, fromDir);   // #6174: also notes an agent left running on its old account
         const settled = await moveOneSettled(watch, back);   // kosmos#9984: where the new session got to, or null
         /* #6173: the sentence lives in accountmove, so this route and the several-agents one cannot word it apart. */
