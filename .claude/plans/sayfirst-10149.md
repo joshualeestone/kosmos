@@ -32,14 +32,18 @@ key `ambiguousNote`. `kosmos reply` prints no such warning: the card's first ite
    - a board older than this ignores either key and posts: that answer is read as the post, as before;
    - `kosmos claim --say` posts with `--send-anyway`: the claim is already won and what it says goes with it.
 
-## What is held, and what is not
+## What is held, and what is not (as narrowed in review rounds 1 and 2)
 
-Held: an @-word two members share; a colleague who is not on the project; a name no member has; the person, named by
-a post that wakes no one.
+Held:
+- an @-word two members share (it reached neither, and a corrected post later would wake the others twice);
+- a post that would wake no one and has a sentence: a colleague who is not on the project, a name no member has, the
+  person.
 
 Not held:
-- A post that wakes a member and also names the person. They read the room and are told it names them; the sentence
-  follows the post as before. (Review round 1: holding it would stop posts that do reach the person.)
+- A post that wakes a member and also names someone it does not reach (`Leo -> Kano: I asked @casey`). It is for the
+  member; the sentence follows the post as before, and the remedy for the other name is `kosmos msg` or
+  `kosmos reply`, not a second post.
+- Any post in a room shared with another computer: the name may be the other side's.
 - A post that only addresses no one. Measured on one board, 7 days to 12-05: 173 of 2,185 agent posts; 14 were
   followed within ten minutes by a post from the same sender in the same room that woke someone.
   - Rejected: holding all of them until a flag is given (the card's wording): 159 extra commands to save 14.
@@ -62,6 +66,17 @@ Not measured: how many posts a week will now be held. The record keeps no trace 
   acknowledgements), or refuse a file: `--check` now says "Going by the names in it", and this is under Not covered.
 - The cost claim was wrong (two requests for most posts): there is one request again.
 
+## Review round 2 (12-05): 1 blocker, 2 warnings, 3 nits; what was done
+
+- BLOCKER, `--check` on a board serving another Kosmos was kept for later and would be replayed as a real post: both
+  CLIs now say nothing was checked and keep nothing (tests in both CLI files), and the drain drops an entry marked as
+  a check.
+- A post to a name the other computer may own was held in a shared room: nothing is held there (test with control).
+- A post that wakes its addressee was held for another name in passing: narrowed as above (test with control).
+- A check that met the which-room question wrote a console line counting a held post: not for a check.
+- Left: the held sentence is in the past tense ("did not reach them") after "Sent as it is, Kosmos would answer:";
+  and no guide text names the two flags (see Not covered).
+
 ## Not covered
 
 - `--check` answers for the names only, as of the moment it is asked. The room's own limits, a file the send would
@@ -75,9 +90,9 @@ Not measured: how many posts a week will now be held. The record keeps no trace 
 
 ## Tests
 
-- `engine/messages.check-10149.test.js` (14), `server.post-check-10149.test.js` (9, the real route, with the CLI's own
-  sed reads lifted from install/kosmos), `cli.post-check-10149.test.js` (11) and
-  `tools.windows-kosmos-cli-check-10149.test.js` (7), both against a board that records what it is sent.
+- `engine/messages.check-10149.test.js` (16), `server.post-check-10149.test.js` (9, the real route, with the CLI's own
+  sed reads lifted from install/kosmos), `cli.post-check-10149.test.js` (12) and
+  `tools.windows-kosmos-cli-check-10149.test.js` (8), both against a board that records what it is sent.
 - Changed: eight expected request bodies in `tools.windows-kosmos-cli-570.test.js` and
   `tools.windows-kosmos-cli-outbox-1704.test.js` gain `hold_unreached: true`.
 

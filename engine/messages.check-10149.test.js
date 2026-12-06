@@ -201,3 +201,15 @@ test('holdUnreached does not start a pause, and must be exactly true', () => {
   } finally { roomloop.setCapForTests(null); }
   for (const v of ['true', 1, {}]) assert.equal(post({ text: 'Leo -> Josh: v ' + JSON.stringify(v), holdUnreached: v }).state, chat.DELIVERY.PLACED, JSON.stringify(v));
 });
+
+/* ---- review round 2 ---- */
+test('a post that wakes its addressee is sent though it names someone else it does not reach', () => {
+  const sent = hold('Leo -> Kano: I already asked @Josh about the lease');
+  assert.equal(sent.state, chat.DELIVERY.PLACED, JSON.stringify(sent));
+  assert.equal(hold('@Josh about the lease').state, 'checked', 'CONTROL: the same name in a post that wakes no one is held');
+});
+
+test('nothing is held in a room shared with another computer: the name may be the other side\'s', () => {
+  assert.equal(hold('Leo -> Josh: done', { federated: true }).state, chat.DELIVERY.PLACED);
+  assert.equal(hold('Leo -> Josh: done again').state, 'checked', 'CONTROL: held when the room is this computer\'s alone');
+});
