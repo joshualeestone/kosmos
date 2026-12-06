@@ -54,8 +54,8 @@ test('#9880: a failed last turn stands in for the report Codex could not send, i
   assert.equal(r.on, require('../bin/grok-report-bridge.js').FAILED_TURN_ON, 'the same kind the Grok bridge files');
 });
 
-test('#9880: the card of a Codex agent whose last turn failed reads blocked, whatever its screen shows', () => {
-  for (const s of [STATE.IDLE, STATE.UNKNOWN]) {
+test('#9880: the card of a Codex agent whose last turn failed reads blocked over an idle, unread or working screen', () => {
+  for (const s of [STATE.IDLE, STATE.UNKNOWN, STATE.WORKING]) {
     const c = card(status.codexFailedTurnReport({ found: false }, failedSess()), s);
     assert.equal(c.state, STATE.BLOCKED, s);
     assert.equal(c.because, 'Its last turn failed, so it is not answering: 401 other');
@@ -94,7 +94,7 @@ test('#9880: only a short code reaches the card', () => {
 
 test('#9880: the sweep reconciles the card from the stand-in report, and keeps the record itself for the rest', () => {
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
-  const at = src.indexOf('const reportForCard = codexFailedTurnReport(reportNow, codexSess);');
+  const at = src.indexOf('const reportForCard = codexFailedTurnOf(pane, reportNow, codexSess, now);');
   assert.notEqual(at, -1, 'the sweep builds the stand-in from the record and the Codex session');
   const READ = 'const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;';
   const sessAt = src.indexOf(READ);
@@ -102,4 +102,45 @@ test('#9880: the sweep reconciles the card from the stand-in report, and keeps t
   assert.equal(src.split('readCodexSession(pane.name)').length - 1, 1, 'and read once a tick, not twice');
   assert.match(src.slice(at, at + 400), /reconcileReport\(reportForCard, scrape,/);
   assert.match(src, /waitCleared: waitClearedOf\(reportNow, now\)/);
+});
+
+test('#9880 review 1: a failure from before the agent was restarted, or before its job was rewritten, says nothing', () => {
+  const failedMs = Date.parse(FAILED_AT);
+  const none = { found: false };
+  // The run that failed is still the one running: the block stands.
+  assert.equal(status.codexFailedTurnReport(none, failedSess(), { runStartedMs: failedMs - 60000 }).state, 'blocked');
+  assert.equal(status.codexFailedTurnReport(none, failedSess(), { runStartedMs: failedMs }).state, 'blocked', 'started in the same instant is not after');
+  // Restarted since (Codex writes no session file until its first turn, so the old file is still the newest).
+  assert.equal(status.codexFailedTurnReport(none, failedSess(), { runStartedMs: failedMs + 1 }), none);
+  // The job was rewritten after the session file (an account reconnect or move).
+  assert.equal(status.codexFailedTurnReport(none, failedSess(), { runStartedMs: failedMs - 60000, jobIsNewer: true }), none);
+  // A start that could not be read is not a restart: the block stands (no tmux on Windows).
+  for (const unread of [null, undefined, NaN, 'soon']) {
+    assert.equal(status.codexFailedTurnReport(none, failedSess(), { runStartedMs: unread }).state, 'blocked', String(unread));
+  }
+  assert.equal(status.codexFailedTurnReport(none, failedSess(), { jobIsNewer: 'yes' }).state, 'blocked', 'only a plain true');
+});
+
+test('#9880 review 1: the sweep reads the run start from the session list and the job time from the job file', (t) => {
+  const failedMs = Date.parse(FAILED_AT);
+  t.after(() => status.setSessionSource(null));
+  const pane = { name: 'codex-agent-9880' };
+  const sess = failedSess({ file: path.join(SB, 'no-such-rollout.jsonl') });   // no job and no file: the job is never "newer"
+  const startAt = (ms) => status.setSessionSource(() => 'someone-else\t1\n' + pane.name + '\t' + Math.floor(ms / 1000) + '\n');
+  startAt(failedMs - 3600 * 1000);
+  assert.equal(status.codexFailedTurnOf(pane, { found: false }, sess, NOW).state, 'blocked');
+  startAt(failedMs + 5000);
+  assert.deepEqual(status.codexFailedTurnOf(pane, { found: false }, sess, NOW), { found: false });
+  // The agent's session is not in the list, or the list cannot be read: not a restart.
+  status.setSessionSource(() => 'someone-else\t' + Math.floor((failedMs + 5000) / 1000) + '\n');
+  assert.equal(status.codexFailedTurnOf(pane, { found: false }, sess, NOW).state, 'blocked');
+  status.setSessionSource(() => { throw new Error('tmux is gone'); });
+  assert.equal(status.codexFailedTurnOf(pane, { found: false }, sess, NOW).state, 'blocked');
+  // No failure: nothing is asked of tmux at all.
+  let asked = 0;
+  status.setSessionSource(() => { asked += 1; return ''; });
+  const idle = { found: true, state: 'idle', at: FAILED_AT };
+  assert.equal(status.codexFailedTurnOf(pane, idle, failedSess({ turnFailedAt: null }), NOW), idle);
+  assert.equal(status.codexFailedTurnOf(pane, idle, null, NOW), idle);
+  assert.equal(asked, 0);
 });
