@@ -1139,8 +1139,25 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
   if git -C "$REPO" push -q origin HEAD 2>/dev/null; then
     echo "   pushed it, so the stamp resolves somewhere other than this machine"
   else
-    echo "   ⚠️  COULD NOT PUSH THE BUMP. The release continues, and the version"
-    echo "      stamp resolves to a commit only this machine has until you do."
+    # kosmos#10232: a cut from a pin behind main can NEVER push its bump to main (main has moved on), so for
+    # that cut the warning below was certain and the stamp stayed on one disk until somebody pushed a tag by
+    # hand (0.7.20, 0.8.50). The bump is offered to the remote under the name those hand pushes already used,
+    # refs/tags/archive/<version>-app-commit. Never forced: a tag of that name on another commit is somebody's
+    # record of an earlier cut of this version, and it is said, not replaced. Read back from the remote, so
+    # "kept" is what the remote answers and not what the push printed. Main is left alone either way.
+    _BUMP_SHA="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || true)"
+    _BUMP_TAG="refs/tags/archive/$V-app-commit"
+    git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
+    _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" 2>/dev/null | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
+    if [ -n "$_BUMP_SHA" ] && [ "$_BUMP_THERE" = "$_BUMP_SHA" ]; then
+      echo "   ⚠️  COULD NOT PUSH THE BUMP TO MAIN (a cut from a commit behind main never can)."
+      echo "      It is kept on the remote as the tag archive/$V-app-commit ($_BUMP_SHA),"
+      echo "      so the stamp resolves there. Main does NOT hold this release's commit."
+    else
+      echo "   ⚠️  COULD NOT PUSH THE BUMP. The release continues, and the version"
+      echo "      stamp resolves to a commit only this machine has until you do."
+      [ -z "$_BUMP_THERE" ] || echo "      The remote's tag archive/$V-app-commit names another commit ($_BUMP_THERE); it was left as it is."
+    fi
   fi
 fi
 [ -z "$(git -C "$REPO" status --porcelain)" ] || {
