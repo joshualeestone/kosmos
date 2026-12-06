@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: ownerexe-1765
-diff_hash: c3bb375225883d4642c78b252433cdd0138fcaefbc5290e03a92a9fa0118edf2
+diff_hash: ba9a3f6e584720d70b9d5cdc2fd029d1f012d196a8c46ee813df7029622be851
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by every engine/win32channel*.test.js file, the Windows build test and the policy files on the Windows box: 111 pass, 0 fail; verify-launcher -Owner OK)
 subdir_audit: passed
 timestamp: 2026-12-06T07:50:07Z
