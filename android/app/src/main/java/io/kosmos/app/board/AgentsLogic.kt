@@ -696,22 +696,30 @@ object Agents {
         agentsTab && (!state.boardOver || state.handBack) && chatShown(state) == null && foreground && target(state) != null
 
     /**
-     * kosmos#8046: a tapped row's native chat, over the list, for the list's Mac only, and only for an agent's session
-     * (as [chatUrl] allows); anything else changes nothing. The chat stays open across a tab change, as on the iPhone,
-     * where it is pushed onto the Agents tab's own stack.
-     */
-    /**
      * A row tapped: an agent's session opens the native chat ([chatOpened]); any other session the list carries opens
      * the board as before ([openChat]: the Mac's home), so no row is a dead tap.
      */
     fun rowTapped(state: TabState, session: String, coordinatorHost: String): Step =
         if (isAgentSession(session)) Step(chatOpened(state, session)) else openChat(state, session, coordinatorHost)
 
+    /**
+     * kosmos#8046: a tapped row's native chat, over the list, for the list's Mac only, and only for an agent's session
+     * (as [chatUrl] allows); anything else changes nothing. The tab bar is hidden while it shows ([tabBarShown]), so
+     * no tab change happens under it.
+     */
     fun chatOpened(state: TabState, session: String): TabState {
         val mac = state.listMac ?: return state
         if (!isAgentSession(session)) return state
         return state.copy(chat = OpenChat(mac, session))
     }
+
+    /**
+     * The tab bar shows unless the native chat is drawn: the chat takes the whole screen, as a conversation does on
+     * Android, so it alone answers the keyboard (measured on an emulator: inside the tabs, the window still slid up over
+     * the chat's header with the keyboard open; full screen, the box sits on the keyboard). Leaving the chat brings the
+     * tabs back.
+     */
+    fun tabBarShown(agentsTab: Boolean, state: TabState): Boolean = !(listShown(agentsTab, state) && chatShown(state) != null)
 
     /** The chat left (Back, Close, or handed to the board): the list again, and the loop reads again. */
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)
@@ -732,7 +740,8 @@ object Agents {
      * closed onto the list, which is all that is left to show.
      */
     fun chatHandedBack(state: TabState, session: String, coordinatorHost: String): Step =
-        openChat(chatClosed(state), session, coordinatorHost)
+        // Once only: the session ending and Open on the board in the same frame load the page once.
+        if (state.chat == null) Step(state) else openChat(chatClosed(state), session, coordinatorHost)
 
     /** A new run (the tab back on screen, the app back in front, Try again); see [Feed.start]. */
     fun startRun(state: TabState, now: Long): TabState = state.copy(feed = state.feed.start(now))
@@ -825,8 +834,9 @@ object Agents {
             ))
         }
         if (state.listMac == null) return Step(state.copy(feed = read.feed))
-        // The session ended: any chat kept for this Mac goes too (the iPhone closes it on sign-out, chatEpoch), so the
-        // list coming back never brings back a chat the person had lost.
+        // The session ended: any chat kept goes too (the iPhone closes it on sign-out, chatEpoch). Defensive: a chat that
+        // is kept but not drawn while the loop reads needs a chat for another Mac than the list's, which no step builds
+        // today; the real path for an ended session under a chat is the chat's own reads (ChatHost's hand-back).
         return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null)), Effect.LoadBoard(mac))
     }
 

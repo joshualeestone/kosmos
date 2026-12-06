@@ -1,5 +1,7 @@
 package io.kosmos.app.chat
 
+import android.view.WindowManager
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -139,6 +142,7 @@ fun ChatScreen(
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
 
+    ResizeForKeyboard()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         TopBar(name, p, onBack)
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
@@ -472,4 +476,27 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
             }
         }
     }
+}
+
+/**
+ * While the chat is on screen, the window leaves the keyboard to it: without this Android slides the whole window up
+ * (its default, pan), which pushes the header off screen and, with the chat's own imePadding, counts the keyboard twice.
+ * Set only while the chat is composed and put back on leaving, so the board's WebView keeps the behaviour it has.
+ */
+@Composable
+private fun ResizeForKeyboard() {
+    val window = (LocalContext.current.findActivity())?.window ?: return
+    DisposableEffect(window) {
+        val before = window.attributes.softInputMode
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode((before and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { window.setSoftInputMode(before) }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

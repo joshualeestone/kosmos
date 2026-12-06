@@ -25,10 +25,17 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   `listShown`, `closeBoard`, `afterRead`) see it and stay tested in one place. Rejected: a separate `remember` in
   AgentsHost, which the list's reads could not see. `Agents.openChat` stays as the web-chat path (the hand-back, and a
   row whose session is not an agent's, which opens the board home as before, so no row is a dead tap).
-- The chat stays open across a tab change, as on the iPhone, where it is pushed on the Agents tab's own stack; it is
-  drawn only on the Agents tab (`listShown`). So MainActivity gains no tab-press change. Its one hunk is the
-  account-change clear in BoardApp's onSignedIn (sent to Scorpion first, m8197; clear of rooms-8046 apart from the
-  imports, m8199).
+- The tab bar is hidden while the native chat shows (`Agents.tabBarShown`), so the chat has the whole screen and the
+  keyboard to itself. Measured on the emulator through ChatFixtureActivity: drawn inside the Scaffold above the tab bar,
+  the window slid the chat's header off screen with the keyboard open, whether or not the Scaffold's padding was
+  consumed, while the window's keyboard mode read resize (16); drawn full screen, the header stays and the box sits on
+  the keyboard. Rejected: keeping the tabs and finding why, which is open-ended with no device to try fixes on. Weakest
+  part: the cause inside the tabs is not understood, only avoided. What would change it: a device study that finds it,
+  or a ruling that the chat must keep the tabs (the iPhone keeps them). MainActivity's hunks: the account-change clear
+  (m8197, m8199), this bottom-bar condition, and `consumeWindowInsets` on the Scaffold content (kept: correct for any
+  screen inside that pads for bars itself). Sent to Scorpion before the PR.
+- While the chat is composed, ChatScreen sets the window to resize for the keyboard and puts the old mode back on
+  leaving; without it Android pans the whole window and the chat's own imePadding counts the keyboard twice.
 - A board page over the tab (a tapped notification) hides the chat; closing that page shows the chat again.
 - The hand-back: ChatHost's `onOpenBoard` (signed out, or Open on the board) opens the agent's web chat as a board
   page, as a tap did before, so the board's own sign-in takes over. It is a page the person is in, so unlike the list's
@@ -45,6 +52,10 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - A rotation closes the chat: the Agents tab's state is not saved across a recreation (the board page reloads too),
   which predates this branch. The draft survives (kept per process). What would change it: saving TabState, which is a
   change to the whole tab, not to the chat.
+- The account-change clear runs on a native sign-in only. A web sign-in (the native screen's web step) or signing in
+  again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another account
+  sees them only on the same Mac. What would change it: a native sign-out path, or the board telling the app the account
+  changed.
 - Open on the board, on the chat's failure screen, closes the native chat (Agents.chatHandedBack), so closing the web
   page lands on the list; the iPhone keeps the chat under it.
 
@@ -57,3 +68,5 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 - #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
   ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
   #10129 lands, rather than riding in the chat wiring.
+- After the iteration 3 fixes: Gradle exit 0, 396 tests, 0 failures, 0 errors, 0 skipped; the keyboard shots and the
+  logged keyboard mode in android/evidence/chatwire-8046/.

@@ -139,6 +139,10 @@ class AgentsTabTest {
         assertNull(Agents.chatShown(closed))
         assertTrue(Agents.polls(true, closed, true))
         assertSame("closing nothing changes nothing", s, Agents.chatClosed(s))
+        assertFalse("the chat has the whole screen: no tab bar", Agents.tabBarShown(true, open))
+        assertTrue(Agents.tabBarShown(true, closed))
+        assertTrue("the list alone keeps the tab bar", Agents.tabBarShown(true, s))
+        assertTrue("a board page over the chat brings the tabs back", Agents.tabBarShown(true, Agents.pushOpened(open, agentsTab = true)))
     }
 
     @Test fun aChatOpensOnlyForTheListsMacAndAnAgentsSession() {

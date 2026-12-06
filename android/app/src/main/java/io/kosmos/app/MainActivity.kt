@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -201,7 +202,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
 
     Scaffold(
         bottomBar = {
-            BoardTabBar(selected = selected, tasksTab = false) { tab ->
+            // Hidden under the native chat (Agents.tabBarShown), which then has the whole screen and the keyboard to
+            // itself; Back or its own back arrow brings the tabs back.
+            if (Agents.tabBarShown(agentsTab, tabState)) BoardTabBar(selected = selected, tasksTab = false) { tab ->
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
@@ -213,7 +216,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
             }
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        // Consumed as well as padded, so a screen inside that pads for the bars or the keyboard itself (the native chat,
+        // kosmos#8046) does not count the status bar, the tab bar and the navigation bar a second time.
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
             if (tabState.boardOver && agentsTab) {
                 // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
