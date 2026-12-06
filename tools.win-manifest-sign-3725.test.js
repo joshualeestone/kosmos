@@ -829,12 +829,19 @@ test('a checkout with a grafts file is refused on both arms, and a GIT_DIR namin
   try { assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone }), null, 'GIT_DIR naming another repository is not followed'); }
   finally { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; }
 });
-test('a pinned release: a carriage return added to the version line is a second change', () => {
+test('a pinned release: a carriage return added anywhere on the version line is a second change', () => {
   const r = pinnedRepo();
-  gitIn(r.clone, 'checkout', '-q', '--detach', r.pin);
-  const text = fs.readFileSync(path.join(r.clone, 'package.json'), 'utf8').replace('"version": "9.9.8",', '"version": "' + VERSION + '",\r');
-  fs.writeFileSync(path.join(r.clone, 'package.json'), text); gitIn(r.clone, '-c', 'core.autocrlf=false', 'add', '-A'); gitIn(r.clone, 'commit', '-q', '-m', 'c');
-  assert.match(commitRefusal(gitIn(r.clone, 'rev-parse', 'HEAD'), VERSION, { root: r.clone }), /not the one line/);
+  const was = '  "version": "9.9.8",';
+  const rows = { 'at the end': '  "version": "' + VERSION + '",\r', 'at the start': '\r  "version": "' + VERSION + '",', 'after the colon': '  "version":\r"' + VERSION + '",' };
+  for (const [where, line] of Object.entries(rows)) {
+    gitIn(r.clone, 'checkout', '-q', '--detach', r.pin);
+    const before = fs.readFileSync(path.join(r.clone, 'package.json'), 'utf8');
+    assert.ok(before.includes(was + '\n'), 'the fixture has the version line this test rewrites');
+    fs.writeFileSync(path.join(r.clone, 'package.json'), before.replace(was, line)); gitIn(r.clone, '-c', 'core.autocrlf=false', 'add', '-A'); gitIn(r.clone, 'commit', '-q', '-m', 'c');
+    const c = gitIn(r.clone, 'rev-parse', 'HEAD');
+    assert.equal(JSON.parse(gitIn(r.clone, 'show', c + ':package.json')).version, VERSION, where + ': the file is still JSON at the version, so only the line rule can refuse it');
+    assert.match(commitRefusal(c, VERSION, { root: r.clone }), /not the one line/, where);
+  }
 });
 test('a pinned release: with colour and an external diff set, the answers are the same (a guard against going back to a parsed diff; it cannot fail today)', () => {
   const r = pinnedRepo();

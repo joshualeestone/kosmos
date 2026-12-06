@@ -407,7 +407,7 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null 
     if (was.status !== 0 || now.status !== 0) return notOneLine;
     const a = was.stdout.split('\n'), b = now.stdout.split('\n');
     const differ = a.length === b.length ? a.map((l, i) => i).filter((i) => a[i] !== b[i]) : [];
-    const isVersionLine = (l) => /^\s*"version":\s*"[^"\\]*",?$/.test(l);   // no carriage return: this repository's package.json has none, and one added here would be a second change
+    const isVersionLine = (l) => /^[ \t]*"version":[ \t]*"[^"\\]*",?$/.test(l);   // spaces and tabs only, so no carriage return anywhere on the line: this repository's package.json has none, and one added here would be a second change
     if (differ.length !== 1 || !isVersionLine(a[differ[0]]) || !isVersionLine(b[differ[0]])) return notOneLine;
     let before = null, after = null;
     try {
