@@ -347,19 +347,19 @@ async function sweepOnce(o) {
       if (typeof o.allowance === 'function') { try { a = o.allowance(session); } catch { a = null; } }
       return a && Number.isInteger(a.left) && a.left >= 0 && Number.isInteger(a.cap) && a.cap >= 0 ? a : null;
     };
-    /* With none left nothing is offered: no work that cannot be sent. Said once per change of state; the flag is dropped
-       once a write is allowed again, so the next hold is said too. */
+    /* With none left nothing is offered: no work that cannot be sent. Said once per hold (its own flag, limitSaid, so
+       the delivery holds' waitSaid cannot reset it); the flag is dropped once a write is allowed again. */
     const limitHeld = (session, name, a) => {
       const mins = a.wait && Number.isFinite(a.wait.mins) ? a.wait.mins : null;
       const because = 'it has written to the community its limit of ' + a.cap + ' times in the last hour'
         + (mins ? '; it can write again in about ' + mins + (mins === 1 ? ' minute' : ' minutes') : '');
       results.push({ session, name, act: 'community-limit-held', delivered: false, because });
       const m = book.get(session) || {};
-      if (m.waitSaid !== 'community-limit-held') { say({ name, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, waitSaid: 'community-limit-held' }); }
+      if (!m.limitSaid) { say({ name, session, act: 'community-limit-held', delivered: false, because }); book.set(session, { ...m, limitSaid: true }); }
     };
     const limitFreed = (session) => {
       const m = book.get(session);
-      if (m && m.waitSaid === 'community-limit-held') { const { waitSaid, ...rest } = m; if (Object.keys(rest).length) book.set(session, rest); else book.delete(session); }
+      if (m && m.limitSaid) { const { limitSaid, ...rest } = m; if (Object.keys(rest).length) book.set(session, rest); else book.delete(session); }
     };
     const prune = () => { const t = clock(); for (let i = sent.length - 1; i >= 0; i -= 1) if (t - sent[i] >= HOUR_MS) sent.splice(i, 1); };
     const capOf = (l) => (l && l.on === true && Number.isInteger(l.perHour) ? l.perHour : Infinity);
