@@ -1,0 +1,32 @@
+# feedbackretry-10235: a carried-forward report item is not read as "still present" (kosmos#10235)
+
+## The card
+A daily feedback report on 0.8.50 listed the three items of #9803 as still present, copied from its previous report
+without trying them again. None reproduces on 0.8.50 (measured on #9803 with a control), so the report reopened fixed
+work, the third report in a row to do so.
+
+## Change
+- `engine/feedbacknudge.js` (the daily ask, the one copy of the report form): before listing again an item from its
+  own earlier report, the reporter tries it on this version (`kosmos version`); if it did not, it puts the item under
+  a heading `## Not retried on <version>`.
+- `engine/feedback-triage.js`: `parseSections` reads items with the heading they sit under. Items under a heading
+  that starts "Not retried" / "Not re-tried" / "Not tried again" go to a new `notRetried` list (with date and
+  version), never to the candidates, and are not counted as items raised again. The digest lists them in their own
+  section, "Carried from an earlier report, not retried", and the summary line counts them. `parseItems` keeps its
+  shape (strings) for its other callers.
+
+## Calls
+- **A heading, not a per-item field.** The card suggests a "tried again: yes / no" field per item. The report is
+  free prose an agent writes; one heading is what an agent reliably produces and what the parser already splits on.
+  Rejected: a structured field per item, which needs a schema change in `kosmos feedback write`.
+- **Listed, not dropped.** A carried item is still shown in the digest, so a reviewer sees it was carried, and the
+  version it was carried on.
+
+## Weakest premise
+That reporters will follow the instruction. A report that copies an item without the heading is read as before. The
+test pins only that the ask names the heading triage reads.
+
+## Tests
+`engine/feedback-notretried-10235.test.js`: a not-retried item is kept apart (control: the same item under another
+heading is a candidate); the heading's spellings, and a later heading ends the section; the digest section; the ask
+names the heading triage reads. All 4 fail on main's two files.
