@@ -34,5 +34,5 @@ wiring branch, chatwire-8046). Android 13 and earlier take the same resize call 
 With the keyboard up the newest rows stay in view: a reader at the end stays there when the list shrinks (Android 14
 with the window resizing, 15 with imePadding). Both shots are from the first version of that follow (Android 15
 at 3c18303e74, 14 at 4ee201d20a); later review rounds refined it (a scroll taken over, every frame of 15's animated
-shrink, a row arriving in the same frame), which is reasoned and unit-built, not yet re-shot: the 0.8.49 cut holds
-the machine, and the retake follows it.
+shrink, a row arriving in the same frame); those are reasoned and not yet re-shot, and the last of them not yet
+built: the 0.8.49 cut holds the machine, and the build and retake follow it.
