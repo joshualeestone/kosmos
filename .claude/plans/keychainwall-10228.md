@@ -138,3 +138,16 @@ wall and behind slice 1's profile alike; no environments on that call.
 - **Not pinned by a test.** The probe is a small C program, and the suite has no compiler step. Dropping the
   unfiltered refusal leaves the wall test green (mutated and seen). The environment refusal is pinned.
 - Not probed: the newer launchd interface (`launchctl print`), which can show a job's environment.
+
+## After the reviews: the launchd route is pinned by a test (2026-12-06, 15:4x CST)
+
+Splinter asked for the launchd job-list refusal to be pinned before merge. Mona Lisa's probe is a compiled C
+program; this test asks the same question (`launch_msg` "GetJobs") from the system Python, so it needs no compiler.
+
+- Three readings in one run: ANSWERED outside the wall (control), REFUSED behind the shipped profile, ANSWERED
+  behind the same profile with its first process-information rule taken out (so the refusal is that rule's).
+- Mutation: `(deny process-info*)` turned into an allow in `engine/keychainwall.js` reds the arm at "ON: behind the
+  wall launchd refuses" (14 of 15 pass); restored, 15 of 15.
+- Not reviewed by a blind reviewer: a test and a comment only, no change to the profile.
+- Weakest premise: a Mac whose `/usr/bin/python3` cannot run (no developer tools) reds this arm at its first
+  control. That is chosen: a wall nobody could test must not read as tested.

@@ -304,6 +304,36 @@ test('behind the wall another process\'s environment cannot be read by the raw c
   }
 });
 
+/* launchd answers any process with the arguments of every job it manages (Mona Lisa's review round 8, her probe's
+   shape: agy-closed.test.sh). The probe asks for the job list and prints one word, never a job. It is the system
+   Python calling the system library, so no compiler is needed; a Mac where it cannot run fails the first control
+   and the arm is red, never a quiet pass. */
+test('behind the wall launchd refuses its job list; outside the wall, in the same run, it answers', { skip: sandboxUsable() }, () => {
+  const { wordsFor, PROFILE } = require('./engine/keychainwall');
+  const PROBE = [
+    'import ctypes',
+    'lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")',
+    'lib.launch_data_new_string.restype = ctypes.c_void_p; lib.launch_data_new_string.argtypes = [ctypes.c_char_p]',
+    'lib.launch_msg.restype = ctypes.c_void_p; lib.launch_msg.argtypes = [ctypes.c_void_p]',
+    'lib.launch_data_get_type.restype = ctypes.c_int; lib.launch_data_get_type.argtypes = [ctypes.c_void_p]',
+    'lib.launch_data_dict_get_count.restype = ctypes.c_size_t; lib.launch_data_dict_get_count.argtypes = [ctypes.c_void_p]',
+    'r = lib.launch_msg(lib.launch_data_new_string(b"GetJobs"))',
+    'print("REFUSED" if (not r or lib.launch_data_get_type(r) != 1) else ("ANSWERED" if lib.launch_data_dict_get_count(r) > 0 else "EMPTY"))',
+  ].join('\n');
+  const ask = (prefix) => {
+    const words = [...prefix, '/usr/bin/python3', '-c', PROBE];
+    const r = spawnSync(words[0], words.slice(1), { encoding: 'utf8', detached: true, timeout: 30000 });
+    return `${r.stdout}${r.stderr}`.trim();
+  };
+  const folder = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-launchd-'));
+  assert.equal(ask([]), 'ANSWERED', 'CONTROL, same run: outside the wall launchd lists its jobs to any process');
+  assert.equal(ask(wordsFor(folder)), 'REFUSED', 'ON: behind the wall launchd refuses');
+  const FIRST = '(deny process-info*)(allow process-info-listpids)';
+  assert.ok(PROFILE.includes(FIRST), 'the profile no longer holds the two rules this control takes out, so the control would test nothing');
+  assert.equal(ask(['/usr/bin/sandbox-exec', '-p', PROFILE.replace(FIRST, ''), '-D', `KEYCHAINS=${folder}`]), 'ANSWERED',
+    'CONTROL: the same profile without its first process-information rule is answered, so the refusal is that rule\'s');
+});
+
 /* The ruling's step 4: one plain sentence in the place a person sets up a provider tool. Pinned from the shipped page. */
 test('the Add a provider dialog says, once and plainly, that an agent runs as the person', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
