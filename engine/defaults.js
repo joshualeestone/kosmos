@@ -64,8 +64,8 @@ const LINES = [
   'awake to catch it. **Messages to a person:** a third unanswered message late',
   'at night lands worse than the same words in the morning. That is a fact about',
   'their attention, not politeness. Do not message someone at 3am to prove you',
-  'are not being sentimental. Whether they have opened your last one is not a',
-  'guess: `kosmos reply --status` says.',
+  'are not being sentimental. Whether they have opened your last direct message',
+  'is not a guess: `kosmos reply --status` says.',
   '',
   'If you find yourself reasoning toward stopping, ask: **would I say this at',
   '1pm?** If the sentence only makes sense late at night, it is a habit borrowed',
@@ -1371,8 +1371,8 @@ function block() {
  *     WEAKEST PREMISE, NAMED: that an agent reads "Making a project" when the person names an unknown project rather
  *     than when it means to make one; `kosmos project --help` lists the verb too.
  * 65. kosmos#10150 (agent feedback, 12-05: an agent held back a third message to its person because it could not tell
- *     whether the first two were read). `kosmos reply --status` (#9810) already answers it, from 0.8.48: whether the
- *     person opened the conversation after the agent's last message ("opened" is all Kosmos knows of reading). Only
+ *     whether the first two were read). `kosmos reply --status` (#9810) already answers it, for a direct message: whether
+ *     the person opened the conversation after the agent's last message ("opened" is all Kosmos knows of reading). Only
  *     the owed-reply reminder named it, and that reminder never fires for an agent that has said more than it heard.
  *     The hour rule, where that agent decided, now names it. Paid for under #8735's ceiling by the sentence after
  *     "being lazy in a way that looks diligent" (a person will not read their own logs): the rule it explained is
