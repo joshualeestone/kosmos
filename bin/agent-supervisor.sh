@@ -182,6 +182,19 @@ abs_path_only() {
   [ -n "$_noglob" ] || set +f; IFS="$_old_ifs"
   printf '%s' "${_out:-/usr/bin:/bin:/usr/sbin:/sbin}"
 }
+# kosmos#10231: a folder a claude pane needs on its PATH that this job's PATH may not hold. tmux 3.6a gives a new
+# session the PATH of the CLIENT that makes it (measured 12-06 on a private socket: the server's global PATH is not
+# used), so the pane gets this job's PATH, which is its plist's, and Kosmos writes no ~/.bun/bin there. Claude Code
+# starts plugins by bare name, and the Discord channel plugin is "bun": without it the plugin never starts, silently.
+# Added at the END, only when the folder exists and is not already there, so the person's own folders still win.
+# KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
+with_tool_dirs() {
+  local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+$HOME/.bun/bin}}"
+  if [ -n "$_d" ] && [ -d "$_d" ]; then
+    case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
+  fi
+  printf '%s' "$_p"
+}
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
 # branch (2026-08-16). Empty means claude's own default. Existing plists
@@ -197,6 +210,8 @@ MODEL="${6:-}"
 # to the runner binary" -- for a codex agent, create.js writes the codex
 # path there, so this script needs no second binary argument.
 RUNNER="${7:-claude}"
+# kosmos#10231: a claude pane inherits this PATH (see with_tool_dirs), so it gets the tool folder here.
+if [ "$RUNNER" = claude ]; then PATH="$(with_tool_dirs "$PATH")"; export PATH; fi
 # #4417: the launch-time idle's inputs start empty on EVERY path (adopt included), so only this run's own agy launch
 # arm can set them; a value inherited from the environment can never satisfy the gate after the session claim.
 _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
@@ -793,7 +808,8 @@ if [ -z "$adopt" ]; then
           # the pane AND to the guard, so the guard covers exactly the folders the pane uses.
           _guard_path="$("$TMUX_BIN" show-environment -g PATH 2>/dev/null || true)"
           case "$_guard_path" in PATH=?*) _guard_path="${_guard_path#PATH=}" ;; *) _guard_path="$PATH" ;; esac
-          _guard_path="$(abs_path_only "$_guard_path" "$WORKDIR")"
+          # kosmos#10231: the tool folder too, before the cleaner, so the guard covers it exactly as the pane gets it.
+          _guard_path="$(abs_path_only "$(with_tool_dirs "$_guard_path")" "$WORKDIR")"
           # Review 5: only for claude, the one runner the guard covers; the others keep their own PATH line (one key).
           [ "$RUNNER" = claude ] && PANE_ENV+=(-e "PATH=$_guard_path")
           # Review 20: the launch-secrets base, only when there is one (never a bare /launch-secrets).
