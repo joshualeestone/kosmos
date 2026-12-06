@@ -91,3 +91,5 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   still drawn, and still drawn after a relaunch; FATAL=0.
 - 1430755cda: 548 tests, 0 failures, 0 errors, 0 skipped (13:17 CST); a KDoc line and this plan since the
   device checks at 645d4802d7.
+- ddd2991ffb: 548 tests, 0 failures, 0 errors, 0 skipped (13:22 CST); API 35 Allow (granted=true, card gone) and
+  refused-for-good (settings opened with the new extras, card still drawn after Back and after a relaunch); FATAL=0.
