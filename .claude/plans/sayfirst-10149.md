@@ -77,6 +77,22 @@ Not measured: how many posts a week will now be held. The record keeps no trace 
 - Left: the held sentence is in the past tense ("did not reach them") after "Sent as it is, Kosmos would answer:";
   and no guide text names the two flags (see Not covered).
 
+## Review round 3 (12-05): no blocker, 3 warnings, 5 nits; what was done
+
+- `Leo -> team:` and `Leo -> room:` are now held (a word no member has, and no one woken). Kept, and pinned by a
+  test: such a post woke no one before either, and the sentence names the members and `@all`. Measured on one board,
+  7 days to 12-05: of 2,175 agent posts, 171 woke no one, and 54 of those carried a header or an @ (43 and 11). That
+  is the most that would have been held that week, about 8 a day across the fleet; the real number is lower, since a
+  named member can also be quiet for a pause or a reply.
+- No test combined a reply with a hold: added, with a control (an answer to a colleague's question is sent whatever
+  else it names; a bystander's reply naming a colleague off the project is held).
+- A shared @-word in an answer to a post that asked the sender was held: no hold now applies to such an answer.
+- A `--check` that got no answer printed a post's wording ("still delivering", "may have been delivered"): both CLIs
+  now say nothing was checked.
+- The test's cap reset left the cap unset: fixed.
+- Left, each a nit: an unreadable shared-project record reads as not shared, so a hold can happen there; an older
+  board that refuses rather than posts is not told apart; a refused check leaves no trace for the person.
+
 ## Not covered
 
 - `--check` answers for the names only, as of the moment it is asked. The room's own limits, a file the send would
@@ -90,9 +106,9 @@ Not measured: how many posts a week will now be held. The record keeps no trace 
 
 ## Tests
 
-- `engine/messages.check-10149.test.js` (16), `server.post-check-10149.test.js` (9, the real route, with the CLI's own
-  sed reads lifted from install/kosmos), `cli.post-check-10149.test.js` (12) and
-  `tools.windows-kosmos-cli-check-10149.test.js` (8), both against a board that records what it is sent.
+- `engine/messages.check-10149.test.js` (20), `server.post-check-10149.test.js` (11, the real route and the outbox
+  drain, with the CLI's own sed reads lifted from install/kosmos), `cli.post-check-10149.test.js` (13) and
+  `tools.windows-kosmos-cli-check-10149.test.js` (9), both against a board that records what it is sent.
 - Changed: eight expected request bodies in `tools.windows-kosmos-cli-570.test.js` and
   `tools.windows-kosmos-cli-outbox-1704.test.js` gain `hold_unreached: true`.
 
@@ -101,5 +117,6 @@ Not measured: how many posts a week will now be held. The record keeps no trace 
 The files above, the 72 related post test files one by one, then the full suite through the queue before the pull
 request.
 
-Mutations: the first set (18 tried, 17 red) was run on the design before the rework; they are run again on this one
-before the pull request, and the count goes here.
+Mutations (12-05, on this design, each applied, run and put back): 31 tried, 31 red. The first run left four green
+(the shared-room exemption, the woken-member exemption, the shared @-word with a member woken, the drain's guard);
+each got a test and was run again.

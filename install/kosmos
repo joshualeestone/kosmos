@@ -3920,6 +3920,11 @@ cmd_post() {
       # As in msg: a retry that proves nothing keeps the first attempt's "maybe".
       case "$rc" in 0|18|28|52|56) ;; *) rc=52 ;; esac ;;
   esac
+  # kosmos#10149 review 3: a check that got no answer is not a post that may have gone.
+  if [ "$check_only" = 1 ] && [ "$rc" -ne 0 ]; then
+    say "Nothing was posted, and nothing was checked: Kosmos did not answer. Ask again in a moment."
+    exit 1
+  fi
   if [ "$rc" -eq 28 ]; then
     say "Kosmos is still delivering that post and we stopped waiting. Do not re-post; the room screen shows who got it."
     exit 3

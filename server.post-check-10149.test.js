@@ -27,7 +27,8 @@ process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
-const { start, server } = require('./server');
+const { start, server, drainOutboxNow } = require('./server');
+const outbox = require('./engine/outbox');
 const fleet = require('./test-support/fleet');
 const sendertoken = require('./engine/sendertoken');
 const messagesEngine = require('./engine/messages');
@@ -160,4 +161,25 @@ test('a refused check through the route leaves no row for the person to see', as
   const real = await post({});
   assert.equal(real.delivery.state, 'could_not');
   assert.equal(rows(), before + 1, 'CONTROL: the real refusal is recorded');
+});
+
+test('an @-word two members share holds the post even when a member is woken', async () => {
+  const before = roomRows().length;
+  const d = JSON.parse((await call('Leo -> frost: and @Sub-Zero please look', { hold_unreached: true })).raw).delivery;
+  assert.equal(d.state, 'checked', JSON.stringify(d));
+  assert.equal(d.held, true);
+  assert.equal(roomRows().length, before);
+});
+
+test('a check that reached the outbox is dropped by the drain, never posted; CONTROL: a kept post is posted', async () => {
+  await call('Leo -> frost: make the room', {});
+  for (const e of outbox.list()) outbox.finish ? outbox.finish(e.id, null) : null;
+  const before = roomRows().length;
+  outbox.keep({ verb: 'post', body: { project: PID, text: 'Leo -> frost: a kept check', from_pane: '', check: true }, from: 'leo' });
+  drainOutboxNow();
+  assert.equal(roomRows().length, before, 'the check was not posted');
+  assert.equal(outbox.list().length, 0, 'and it does not wait to be tried again');
+  outbox.keep({ verb: 'post', body: { project: PID, text: 'Leo -> frost: a kept post', from_pane: '' }, from: 'leo' });
+  drainOutboxNow();
+  assert.equal(roomRows().length, before + 1, 'CONTROL: the same entry without the mark is posted');
 });
