@@ -403,10 +403,13 @@ function fromHomeInstructions(screenText, opts) {
 }
 
 module.exports = {
-  listedImports, importTokens, homeImportTargets, fromHomeInstructions,
-  /* For this module's own tests only: the read counters, and the clock the kept reading ages by. */
-  _test: {
+  listedImports, importTokens, fromHomeInstructions,
+  /* For this module's own tests only: the read counters, the clock the kept reading ages by, and the set of
+     files the home instructions import (the page asks only fromHomeInstructions). Named so engine.reachable's
+     excuse is for this one seam (kosmos#10240). */
+  importsFromForTests: {
     counts,
+    homeImportTargets,
     setClock: (fn) => { clock = typeof fn === 'function' ? fn : () => Date.now(); },
     /* The time budget of one call, and forgetting who was refused, so a test can make a call run out on purpose. */
     setBudget: (ms, keepHeld) => { budgetMs = typeof ms === 'number' ? ms : 150; if (!keepHeld) held.clear(); },
