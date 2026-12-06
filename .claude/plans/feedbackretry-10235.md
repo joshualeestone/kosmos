@@ -27,6 +27,9 @@ work, the third report in a row to do so.
   carried bullet wrapped onto an UNINDENTED second line shows that line as an ordinary item and ends the section, so
   the carried bullets after it are read as ordinary items again (the behaviour before this change). A plain
   line after a sub-point of a carried item ends the section the same way (review 6).
+- Kept on purpose (review 7): a sub-point under a carried item is an ordinary item, so detail a reporter adds under an
+  old item ("still happens on 0.8.49") is ranked as a candidate. Listing it with its carried parent instead would let
+  a new problem hide inside a carried item, the worse error.
 - Not matched, deliberately: a heading worded otherwise ("Items not retried", "Carried over, not retried"). Its items
   stay candidates, as before this change, which is the safe direction.
 - The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
