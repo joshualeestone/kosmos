@@ -2782,27 +2782,31 @@ class KosmosLauncher
             {
                 if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing, so the Path was left alone";
                 string remembered = entry.GetValue(PathEntryValueName) as string;
-                string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true);
+                bool added;
+                string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true, out added);
                 if (problem != null) return problem;
-                if (!SamePathEntry(remembered, add)) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String);
+                // Remembered only when THIS call put it there: an entry the person typed in themselves stays theirs.
+                if (added) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String);
+                else if (!SamePathEntry(remembered, add)) entry.DeleteValue(PathEntryValueName, false);
             }
             return null;
         }
         catch (Exception e) { return e.Message; }
     }
 
-    // Uninstall: takes off the entry Kosmos remembers adding, and this folder's bin\ (for an install from before the
-    // entry was remembered). Every other entry stays. Null when done, or what was left behind.
+    // Uninstall: takes off the entry Kosmos remembers adding. Null when done, or what was left behind.
     internal static string RemoveBinFromUserPath(string root)
     {
         string remembered = RememberedPathEntry();
-        string mine = Path.Combine(root, "bin");
-        string problem = WriteUserPath(null, remembered == null ? new[] { mine } : new[] { remembered, mine }, false);
+        if (remembered == null) return null;
+        bool added;
+        string problem = WriteUserPath(null, new[] { remembered }, false, out added);
         return problem == null ? null : "the kosmos command's folder in your Path, which could not be taken off (" + problem + ")";
     }
 
-    static string WriteUserPath(string add, string[] remove, bool checkLength)
+    static string WriteUserPath(string add, string[] remove, bool checkLength, out bool added)
     {
+        added = false;
         try
         {
             using (RegistryKey env = Registry.CurrentUser.CreateSubKey(userEnvironmentKey))
@@ -2810,16 +2814,20 @@ class KosmosLauncher
                 if (env == null) return "Windows would not open HKCU\\" + userEnvironmentKey;
                 object raw = env.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 string current = raw as string;
-                if (raw != null && current == null) return "your Path is not text, so Kosmos leaves it alone";
+                // Not text: Kosmos never added to it, so there is nothing of Kosmos's to take off either.
+                if (raw != null && current == null) return add == null ? null : "your Path is not text, so Kosmos leaves it alone";
                 RegistryValueKind kind = raw == null ? RegistryValueKind.ExpandString : env.GetValueKind("Path");
                 if (kind != RegistryValueKind.String && kind != RegistryValueKind.ExpandString) kind = RegistryValueKind.ExpandString;
                 string after = EditedPath(current, add, remove);
                 if (after == null) return null;
+                bool hadAdd = false;
+                if (add != null) foreach (string part in (current ?? "").Split(';')) { if (SamePathEntry(part, add)) { hadAdd = true; break; } }
                 if (checkLength && machinePath().Length + 1 + Environment.ExpandEnvironmentVariables(after).Length > MaxPathLength)
                     return "your Path is nearly full, so Kosmos did not add " + add + " to it";
                 // Empty is the same Path as none, and none is what a person who had no Path of their own started with.
                 if (after.Length == 0) env.DeleteValue("Path", false);
                 else env.SetValue("Path", after, kind);
+                added = add != null && !hadAdd;
             }
         }
         catch (Exception e) { return e.Message; }
@@ -3040,8 +3048,7 @@ class KosmosLauncher
         // way to try again.
         if (leftBehind.Count == 0)
         {
-            // #5358: first, so a Path that cannot be edited leaves the shortcut and the Apps entry (which remembers
-            // which Path entry is Kosmos's) for another try, as the note below says.
+            // #5358: before the shortcut and the Apps entry, which remembers which Path entry is Kosmos's.
             string pathProblem = RemoveBinFromUserPath(here);
             if (pathProblem != null) leftBehind.Add(pathProblem);
         }
