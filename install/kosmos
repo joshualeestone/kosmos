@@ -953,8 +953,17 @@ AGENT_RESTART_COOLDOWN_S=300
 _busy_wait() {
   case "${KOSMOS_BUSY_WAIT:-}" in ''|*[!0-9]*) printf '%s' "$BUSY_WAIT_DEFAULT_S" ;; *) printf '%s' "$KOSMOS_BUSY_WAIT" ;; esac
 }
+# #10275: an update restarts the board, and for those seconds nothing listens, so the probe reads "down". These are the
+# two marks an update leaves while it runs: its start stamp (under 30 minutes old, the same rule `kosmos update` uses)
+# and a live installer's pause on the board. Read-only.
+_update_in_flight() {
+  [ -n "$(find "$LOG_DIR/install.started" -mmin -30 2>/dev/null)" ] && return 0
+  kosmos_live_pause >/dev/null 2>&1
+}
+HEALTH_UPDATING=""   # #10275: set by healthy() when its last "down" came while an update was in flight; say_not_up reads it
 healthy() {
   _HEALTH_OWNER=""
+  HEALTH_UPDATING=""
   if [ "${1:-}" = --once ]; then
     _health_probe 2
     if [ "$HEALTH_STATE" = up ]; then return 0; fi
@@ -967,15 +976,22 @@ healthy() {
     _ps="$SECONDS"
     _health_probe "$_t"
     if [ "$HEALTH_STATE" = up ]; then return 0; fi
-    if [ "$HEALTH_STATE" != busy ]; then return 1; fi
+    # #10275: "down" during an update is a restart under way, not a stopped board: wait for it as for a busy one.
+    # HEALTH_STATE stays "down", so every other reader of it (start, restart, the supervisor checks) is unchanged.
+    if [ "$HEALTH_STATE" = down ] && _update_in_flight; then HEALTH_UPDATING=1; else HEALTH_UPDATING=""; fi
+    if [ "$HEALTH_STATE" != busy ] && [ -z "$HEALTH_UPDATING" ]; then return 1; fi
     _left=$(( _limit - (SECONDS - _start) ))
     if [ "$_left" -le 0 ]; then return 1; fi
     # #6682: said only from the SECOND busy reading on. One slow answer that the next probe catches is an ordinary
     # moment, and saying "busy" for it on most commands read as steady contention; two in a row (two timeouts is about
     # 6 s with no answer; two fast refusals, about 2 s) is a board that really is busy, and the line says so. A budget
     # too short for a second reading (the --auto report's 6 s) never says it; its give-up message says busy itself.
+    if [ -n "$HEALTH_UPDATING" ]; then
+      if [ -z "$_said" ]; then printf '%sKosmos is updating itself, waiting...\n' "${KOSMOS_SAY_INDENT:-  }" >&2; _said=1; fi
+    else
     _busy=$(( _busy + 1 ))
     if [ -z "$_said" ] && [ "$_busy" -ge 2 ]; then printf '%sKosmos is busy, retrying...\n' "${KOSMOS_SAY_INDENT:-  }" >&2; _said=1; fi
+    fi
     # A busy reading can come back FAST (a reset or empty reply, an older board's 5xx page): wait out the
     # rest of this probe's budget before the next one, so a board already too loaded to answer is not hit
     # in a tight loop for the whole busy window.
@@ -1082,6 +1098,8 @@ _unreachable_lead() {   # the start of the sentence, up to "but"
 say_not_up() {   # <what could not happen, e.g. "nothing can be posted">
   if [ "$HEALTH_STATE" = unreachable ]; then
     say "$(_unreachable_lead) $(_unreachable_why), so $1. Run this from a shell that can reach it; do not restart Kosmos for this."
+  elif [ "$HEALTH_STATE" = down ] && [ -n "${HEALTH_UPDATING:-}" ]; then
+    say "Kosmos is updating itself, so $1. Try again in a minute; do not restart it."
   elif [ "$HEALTH_STATE" = busy ]; then
     say "Kosmos is running but too busy to answer (no reply in $(_busy_wait) s), so $1. Wait a minute and try again; it does not need a restart."
   else
