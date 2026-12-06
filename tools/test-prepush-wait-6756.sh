@@ -36,8 +36,6 @@ grep -q 'if \[ "${KOSMOS_CUT_IGNORE_PREPUSH:-0}" != 1 \] && command -v kosmos_re
 # The two functions, as the scripts define them, run below against this test's own marker dir and lock.
 RELFN="$(awk '/^  _rel_prepush\(\) \{/{f=1} f{print} f&&/^  \}$/{exit}' "$rel")"
 QHFN="$(awk '/^_qh_clear\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$qhs")"
-# kosmos#10196: _qh_clear asks this first; it is another script's function, so it is stood in here (never an orphan).
-_qh_leave_if_orphan() { return 0; }
 [ -n "$RELFN" ] && pass "9 release.sh defines _rel_prepush" || fail "9 release.sh has no _rel_prepush to run"
 [ -n "$QHFN" ] && pass "9 queued-heavy.sh defines _qh_clear" || fail "9 queued-heavy.sh has no _qh_clear to run"
 eval "$RELFN"; eval "$QHFN"

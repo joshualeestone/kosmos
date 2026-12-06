@@ -43,6 +43,17 @@ quoted on the card stops at "deploy shell". So the likelier fault is a near-miss
   `QH_TEST_CALLER_BLIND`); a reused caller pid (test seam `QH_TEST_CALLER_START`). `test-prepush-wait-6756.sh` stands
   in the new function it lifts `_qh_clear` without.
 
+## After review round 2 (this replaces how the orphan leaves, above)
+- The orphan leaves by a plain `exit 129` from the script's own shell. The per-poll look rides the wait's SLEEP
+  (`KOSMOS_WAIT_SLEEP`, which the library runs in the calling shell), not its check (run in a command substitution).
+  No signal to itself, no kept descriptor, no change to `_qh_clear`. The wait's own sleep is put back before the
+  command starts. Rejected: the self-TERM of round 1, which a TERM ignored by the starter defeats.
+- It watches the direct parent only; said in the script. The relay's `deploy/ci-queued.sh` execs the script from the
+  step's shell, the case this is for. A CI step that starts it through a wrapper that ends at once must set
+  `QUEUED_HEAVY_NEEDS_CALLER=0`.
+- `QH_TEST_CALLER_BLIND` is a list of looks (poll, take, after); any other value blinds nothing. The take arm blinds
+  the other two looks, so it fails if the take's look is gone. New arm: an orphan that ignores TERM.
+
 ## Reaching the machines
 The copy agents and relay CI run is `~/.cache/claude-handoffs/queued-heavy.sh` on each Mac, installed by hand
 (write beside, then mv; never edit in place). Mortals' copy (Nov 27) is already older than main's. This change does
