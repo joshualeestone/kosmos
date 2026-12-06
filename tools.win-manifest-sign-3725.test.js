@@ -658,7 +658,7 @@ test('the command: an app commit of another version, or one this checkout does n
 function pinnedRepo() {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'p-'));
   const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
-  const pkg = (version, name = 'kosmos', priv = true) => JSON.stringify({ name, version, private: priv }, null, 2) + '\n';
+  const pkg = (version, name = 'kosmos', priv = true) => JSON.stringify({ name, version, description: 'between, so a change to the last line is its own hunk', private: priv }, null, 2) + '\n';
   fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
   fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
   const commitOn = (base, files, extraParent = null) => {
@@ -696,7 +696,7 @@ test('a pinned release: the version commit of a main commit is accepted though i
 const PINNED_REFUSALS = [
   ['the version line plus another file', 'plusFile', /changes more than package\.json/],
   ['the version line plus another line of package.json', 'plusLine', /not the one line that sets the version to 9\.9\.9/],
-  ['the version line plus a line below it (the first two changed lines alone would pass)', 'plusLater', /not the one line that sets the version to 9\.9\.9/],
+  ['the version line plus a line further down, in its own hunk (the first two changed lines alone would pass)', 'plusLater', /not the one line that sets the version to 9\.9\.9/],
   ['one line, the version key, but another version', 'otherVersion', /not the one line that sets the version to 9\.9\.9/],
   ['a version commit whose parent is not on main', 'onOffMain', /neither is its parent/],
   ['a merge commit', 'merge', /it has 2 parents/],
