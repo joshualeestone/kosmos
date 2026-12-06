@@ -159,7 +159,7 @@ function keep(send) {
   const json = JSON.stringify({ verb, body, from, at: keptAt });
   const size = Buffer.byteLength(json);
   if (size > MAX_ENTRY_BYTES) {
-    return { ok: false, because: 'That is too long to keep for later, so it was not kept. Put it in a file and send the path once your Kosmos is open.' };
+    return { ok: false, because: `That is too long to keep for later, so it was not kept: kept for later it would take ${size} bytes, and the most is ${MAX_ENTRY_BYTES} (a letter outside plain English takes two to four bytes). Put it in a file and send the path once your Kosmos is open.` };   // kosmos#10148
   }
   let held;
   try { held = heldNow(); } catch (e) {

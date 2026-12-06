@@ -3507,7 +3507,7 @@ cmd_reply() {
   fi
   # #4582: refuse a body over the board's read limit with the real reason (the board would drop the
   # connection, which reads as unreachable), and send it to curl on stdin, not argv, so a long piped
-  # reply meets the board's own 2000-character refusal instead of an argument-length failure.
+  # reply meets the board's own 10000-character refusal instead of an argument-length failure.
   if [ "$(printf '%s' "$_data" | LC_ALL=C wc -c | LC_ALL=C tr -d ' ')" -gt "$POST_BODY_MAX_BYTES" ]; then
     say "Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it."
     _keep_piped

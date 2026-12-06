@@ -173,3 +173,24 @@ test('a room post, a community post and comment, and an over-long moved title: t
   const msg = refusal(() => tasks.create(p.id, { sentence: 't'.repeat(tasks.SENTENCE_MAX + 50), detail: 'd'.repeat(tasks.DETAIL_MAX - 10) }));
   assert.match(msg, /\(it would be \d+\)/);
 });
+
+test('review 4: a new community post over its limits is refused through publishPost, never held, and says the length', () => {
+  const body = feedpublish.publishPost({ topic: 'A topic', body: 'b'.repeat(feedpublish.SERVICE_POST_MAX + 12) }, { agentId: 'leo' });
+  assert.equal(body.ok, false);
+  assert.equal(body.status, 'rejected');
+  assert.match(String(body.error), wasN(feedpublish.SERVICE_POST_MAX + 12));
+  const topic = feedpublish.publishPost({ topic: 't'.repeat(feedpublish.SERVICE_TITLE_MAX + 4), body: 'words' }, { agentId: 'leo' });
+  assert.equal(topic.ok, false);
+  assert.match(String(topic.error), wasN(feedpublish.SERVICE_TITLE_MAX + 4));
+  // Counted as the guard counts (UTF-16 units): 2001 emoji are 4002 units, refused here, not held by the guard.
+  const emoji = feedpublish.publishPost({ topic: 'A topic', body: '\u{1F600}'.repeat(2001) }, { agentId: 'leo' });
+  assert.equal(emoji.status, 'rejected');
+  assert.match(String(emoji.error), wasN(4002));
+});
+
+test('review 4: a message too long to keep for later says its size and the most', () => {
+  const outbox = require('./outbox');
+  const r = outbox.keep({ verb: 'msg', body: { to: 'mara', text: '\u{4E2D}'.repeat(40000) }, from: 'leo' });
+  assert.equal(r.ok, false);
+  assert.match(r.because, new RegExp(`it would take \\d+ bytes, and the most is ${outbox.MAX_ENTRY_BYTES} `));
+});
