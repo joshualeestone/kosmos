@@ -59,10 +59,10 @@ function setList(value) {
 }
 
 let n = 0;
-function launch(name, runner) {
+function launch(name, runner, modelArg) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   const bin = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
-  const model = runner === 'codex' ? 'gpt-5.2' : 'grok-4.6';
+  const model = modelArg !== undefined ? modelArg : (runner === 'codex' ? 'gpt-5.2' : 'grok-4.6');
   const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
   // The launch-secrets file gets a fresh random name at every launch; it is the one word that differs run to run.
   const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
@@ -70,6 +70,11 @@ function launch(name, runner) {
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), words };
 }
 const wallWords = (words) => words.filter((w) => w === '/usr/bin/sandbox-exec' || w.startsWith('KEYCHAINS=') || w.startsWith('(version 1)'));
+
+/* On the Mac the engine tries the wall on a harmless program before using it, so the ON arms need a sandbox that
+   can start in this run; inside another sandbox they are skipped with the reason shown. Off the Mac they run. */
+function onArmSkip() { return SKIP_POSIX_SUPERVISOR || (MAC ? sandboxUsable() : false); }
+function accountKeychains() { return fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')); }
 
 test('the list lives in the store root the supervisor uses', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   assert.ok(LIST.startsWith(DATA + nodePath.sep) && LIST.endsWith('agent-keychain-wall.json'), LIST);
@@ -90,7 +95,7 @@ for (const runner of ['codex', 'grok']) {
     setList(null);
   });
 
-  test(`${runner}, setting ON: the tool is started behind the wall, and nothing else in the launch changes`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  test(`${runner}, setting ON: the tool is started behind the wall, and nothing else in the launch changes`, { skip: onArmSkip() }, () => {
     const name = `wall-on-${runner}`;
     setList(null);
     const off = launch(name, runner);
@@ -107,7 +112,7 @@ for (const runner of ['codex', 'grok']) {
     const wall = on.words.slice(at, at + 5);
     const { PROFILE } = require('./engine/keychainwall');
     assert.deepEqual(wall.slice(0, 4), ['/usr/bin/sandbox-exec', '-p', PROFILE, '-D']);
-    assert.equal(wall[4], 'KEYCHAINS=' + fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
+    assert.equal(wall[4], 'KEYCHAINS=' + accountKeychains(), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
     const without = on.words.slice(0, at).concat(on.words.slice(at + 5));
     assert.deepEqual(without, off.words, 'take the five wall words out and the launch is today\'s, word for word');
     const tool = runner === 'codex' ? FAKE_CODEX : FAKE_GROK;
@@ -116,21 +121,46 @@ for (const runner of ['codex', 'grok']) {
   });
 }
 
-test('the wall covers Codex and Grok only: a listed Gemini agent starts as before', { skip: SKIP_POSIX_SUPERVISOR }, () => {
-  const { launchPrefix } = require('./engine/keychainwall');
-  const saved = process.env.AGENT_WORKFORCE_DATA;
-  // launchPrefix reads the same list file; ask it directly for the runners the supervisor never asks about.
-  const r = spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' });
-  setList(['listed']);
-  const listed = JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' }).stdout);
+test('Codex with no model: the third Codex launch line carries the wall too', { skip: onArmSkip() }, () => {
+  const name = 'wall-nomodel';
   setList(null);
-  assert.equal(saved, process.env.AGENT_WORKFORCE_DATA);
-  assert.deepEqual(JSON.parse(r.stdout).map((x) => x.words.length + x.why.length), [0, 0, 0, 0], 'not listed: nothing, and nothing to say');
+  const off = launch(name, 'codex', '');
+  setList([name]);
+  const on = launch(name, 'codex', '');
+  setList(null);
+  assert.ok(off.words.includes('new-session') && !off.words.includes('-m'), `a launch with no model: ${off.words.join(' | ')}`);
+  if (!MAC) { assert.deepEqual(on.words, off.words); return; }
+  const at = on.words.indexOf('/usr/bin/sandbox-exec');
+  assert.ok(at > 0, on.out);
+  assert.deepEqual(on.words.slice(0, at).concat(on.words.slice(at + 5)), off.words);
+});
+
+test('the name is the roster\'s: a session ending in -discord is listed without that ending', { skip: onArmSkip() }, () => {
+  setList(['wall-roster']);
+  const on = launch('wall-roster-discord', 'grok');
+  setList(['wall-roster-discord']);
+  const notTheRosterName = launch('wall-roster-discord', 'grok');
+  setList(['Wall-Roster']);
+  const otherCase = launch('wall-roster-discord', 'grok');
+  setList(null);
+  assert.deepEqual(wallWords(notTheRosterName.words), [], 'the session\'s own name is not the roster name');
+  assert.deepEqual(wallWords(otherCase.words), [], 'the match is exact, case included');
+  assert.equal(wallWords(on.words).length, MAC ? 3 : 0, on.out);
+});
+
+test('the engine refuses every runner but Codex and Grok, and says so for a listed agent', () => {
+  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["gemini","antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: ENV, encoding: 'utf8' }).stdout);
+  setList(null);
+  const unlisted = ask();
+  setList(['listed']);
+  const listed = ask();
+  setList(null);
+  assert.deepEqual(unlisted, [0, 1, 2, 3].map(() => ({ words: [], why: '' })), 'not listed: nothing, and nothing to say');
+  assert.equal(listed.length, 4);
   for (const x of listed) {
     assert.deepEqual(x.words, []);
     assert.match(x.why, /covers Codex and Grok only/);
   }
-  assert.equal(typeof launchPrefix, 'function');
 });
 
 test('a listed agent whose wall cannot be built starts without it and says why', () => {
@@ -145,7 +175,10 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       linux: k.launchPrefix('a', 'codex', { platform: 'linux' }),
       noTool: k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => false }),
       noFolder: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => { throw new Error('gone'); } }),
-      built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p }),
+      built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => true }),
+      nested: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => false }),
+      lineBreak: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => '/Users/a\\nb/Library/Keychains', starts: () => true }),
+      tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => true, realpath: () => '/k', starts: (w) => { seen.push(w); return true; } }); return seen; })(),
       unlisted: k.launchPrefix('b', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => p }),
     };
     process.stdout.write(JSON.stringify(out));`;
@@ -153,7 +186,12 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.linux.words, []); assert.match(out.linux.why, /Mac only/);
   assert.deepEqual(out.noTool.words, []); assert.match(out.noTool.why, /sandbox-exec/);
   assert.deepEqual(out.noFolder.words, []); assert.match(out.noFolder.why, /could not find/);
-  assert.equal(out.built.words.length, 5); assert.match(out.built.words[4], /^KEYCHAINS=\/real.*Library\/Keychains$/);
+  assert.equal(out.built.words.length, 5);
+  // path.join is the platform's own, so the expectation is built the same way (this test runs on Windows too).
+  assert.ok(out.built.words[4].startsWith('KEYCHAINS=/real') && out.built.words[4].endsWith(nodePath.join('Library', 'Keychains')), out.built.words[4]);
+  assert.deepEqual(out.nested.words, [], 'a wall that does not start is not used'); assert.match(out.nested.why, /could not be started here/);
+  assert.deepEqual(out.lineBreak.words, [], 'a path with a line break would be cut short by the supervisor\'s reader'); assert.match(out.lineBreak.why, /line break/);
+  assert.deepEqual(out.tried, [out.built.words.slice(0, 4).concat('KEYCHAINS=/k')], 'the words that are tried are the words that are used');
   assert.deepEqual(out.unlisted, { words: [], why: '' });
 });
 

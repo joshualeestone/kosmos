@@ -1376,7 +1376,8 @@ if [ -z "$adopt" ]; then
   # (engine/keychainwall.js says what it is, what it costs and what it does not stop). Off for
   # everyone else: _KC_WALL stays empty and the launch lines below are exactly what they were.
   # The engine answers one launch word per line (W) and its reason (Y); no node, no engine or any
-  # failure leaves the wall off and never fails the launch.
+  # failure leaves the wall off and never fails the launch. With no node or no engine there is
+  # nobody to ask whether this agent is listed, so that case is silent in the log.
   _KC_WALL=()
   case "$RUNNER" in codex|grok)
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
@@ -1392,7 +1393,7 @@ if [ -z "$adopt" ]; then
             const out = r.words.map((w) => "W " + w);
             if (r.why) out.push("Y " + r.why);
             if (out.length) process.stdout.write(out.join("\n") + "\n");
-          } catch (e) { /* off */ }
+          } catch (e) { process.stdout.write("Y the keychain wall could not be read (" + String(e && e.message || e).split("\n")[0] + "); this agent starts without it\n"); }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" "$RUNNER" 2>/dev/null || true)
       [ -n "$_kc_why" ] && say "$_kc_why"
       unset _kc_why _kc_line
