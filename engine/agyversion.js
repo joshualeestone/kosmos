@@ -122,7 +122,7 @@ function arm(ms) {
   pending = later(() => {
     pending = null;
     const left = runAt + AFTER_RUN_MS - now();
-    if (left > 0) { arm(left); return; }   // a run ended since this was set
+    if (left > 0) { arm(Math.min(left, AFTER_RUN_MS)); return; }   // a run ended since this was set
     notice(runBin, { force: true });
   }, ms);
 }
