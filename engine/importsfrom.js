@@ -44,10 +44,15 @@
  * 64 files of 256 KB each was 16 MB, more than a second, every ten seconds).
  *
  * Only files whose REAL path is under the home folder are opened: the home file's imports, and the account's own
- * CLAUDE.md (the home file itself is opened wherever its own link leads). No path longer than 256 characters is
- * resolved through links at all (review round 5). That keeps a link to another
- * disk from being followed. It does not make a hang impossible: resolving a path that crosses a dead mount under
- * the home folder can itself wait, and nothing here can bound that.
+ * CLAUDE.md (the home file itself is opened wherever its own link leads).
+ *
+ * WHAT BOUNDS THE DISK WORK (review round 6; rounds 2 to 5 each capped one more input and each left another). One
+ * call has a time budget. Every disk operation here (resolving a path through links, a stat, a read) first checks
+ * it, and once it is spent the answer is no, and stays no for that agent for ten seconds without touching the disk
+ * again. A cap on a path's length cannot do this: a short path can lead through a long chain of links. So a call
+ * costs at most the budget plus ONE operation. That one operation is not bounded: a path that crosses a dead mount
+ * can wait as long as the system lets it, here as anywhere else in the server that opens a file. "Could not be
+ * resolved in time" and "too long to ask" are both a no, never "there is no such link".
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -186,11 +191,20 @@ function resolveToken(token, fromDir, home) {
   return path.resolve(fromDir, token);
 }
 
-/* The one place a path is resolved through links. A path longer than any ordinary one is not resolved: the lookup
-   costs by the number of folders in it, and the caps here allow hundreds of lookups in one call (review round 5:
-   paths 460 folders deep made one call 1.8 seconds). Such a path simply has no real path here, which is a no. */
-const MAX_PATH = 256;
-const real = (p) => { if (typeof p !== 'string' || p.length > MAX_PATH) return null; try { return fs.realpathSync.native(p); } catch { return null; } };
+/* The time budget of one call, and the answer "no" thrown from wherever it runs out (see the top of the file). */
+let budgetMs = 150;
+let deadline = Infinity;
+class No extends Error {}
+const tick = () => { if (Date.now() > deadline) throw new No('out of time'); };
+/* A path resolved through links, or null when there is nothing there. A path too long to be a real one is a NO for
+   the whole call, not a null (review round 6: read as "no such link", it switched four refusals off). */
+const MAX_PATH = 1024;
+const real = (p) => {
+  if (typeof p !== 'string') return null;
+  if (p.length > MAX_PATH) throw new No('too long');
+  tick();
+  try { return fs.realpathSync.native(p); } catch { return null; }
+};
 /* Mac and Windows disks usually ignore letter case, and a real path keeps the case it was asked in on some of them. */
 const sameFolder = (a, b) => {
   const fold = (p) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
@@ -200,6 +214,7 @@ const sameFolder = (a, b) => {
 const under = (p, dir) => { const rel = path.relative(dir, p); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
 
 function readCapped(file) {
+  tick();
   try {
     const st = fs.statSync(file);
     if (!st.isFile() || st.size > MAX_BYTES) return null;
@@ -219,7 +234,7 @@ const counts = { walks: 0, reads: 0 };   // for the tests: how often the home fi
 /* The size and time of every file the last reading opened, and of the home file itself when it was not there. A
    change to any of them is seen at once (review round 2: an imported file that dropped an import was believed for
    ten more seconds). */
-const stamp = (files) => files.map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return 'absent'; } }).join('|');
+const stamp = (files) => files.map((f) => { tick(); try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}:${st.ctimeMs}`; } catch { return 'absent'; } }).join('|');
 function keptTargets(base) {
   const top = path.join(base, '.claude', 'CLAUDE.md');
   const had = kept.get(base);
@@ -286,7 +301,9 @@ const keptAccounts = new Map();   // real path of an account's CLAUDE.md -> { ke
 function accountImports(file, realHome) {
   if (!under(file, realHome)) return true;   // elsewhere: not opened, and not vouched for
   let key;
-  try { const st = fs.statSync(file); key = `${st.size}:${st.mtimeMs}`; } catch { return true; }
+  tick();
+  // The file's own number and its change time too: a file swapped for another of the same size and date is seen.
+  try { const st = fs.statSync(file); key = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`; } catch { return true; }
   const had = keptAccounts.get(file);
   if (had && had.key === key) return had.has;
   const text = readCapped(file);
@@ -296,12 +313,22 @@ function accountImports(file, realHome) {
   while (keptAccounts.size > MAX_KEPT) keptAccounts.delete(keptAccounts.keys().next().value);
   return has;
 }
+const refused = new Map();   // home, account folder and agent folder -> until when the answer stays no
 function fromHomeInstructions(screenText, opts) {
+  let who = null;
   try {
     const home = (opts && opts.home) || homeDir();
     const configDir = opts && opts.configDir;
     // A folder that is not a whole path ("~/.claude" unexpanded, a relative one) cannot be told from the home one.
     if (!configDir || typeof configDir !== 'string' || !path.isAbsolute(configDir)) return false;
+    // The screen first: it costs no disk, and most calls end here (review round 6).
+    const listed = listedImports(screenText);
+    if (!listed.length) return false;
+    // On a Mac or Linux a row is a path only when it starts at the root ("\\foo" is a Windows spelling).
+    if (process.platform !== 'win32' && !listed.every((p) => p.startsWith('/'))) return false;
+    who = [home, configDir, opts && opts.agentDir].join('\n');
+    if ((refused.get(who) || 0) > Date.now()) return false;
+    deadline = Date.now() + budgetMs;
     if (sameFolder(configDir, path.join(home, '.claude'))) return false;
     // Review round 3: an account whose own CLAUDE.md IS the home one (a link). Claude Code does not ask because of
     // the home file there, so a question on that account comes from somewhere else.
@@ -325,8 +352,6 @@ function fromHomeInstructions(screenText, opts) {
       // Round 5: an agent folder inside the home .claude has the home file as its own project file. Not measured.
       if (realDir === homeClaude || under(realDir, homeClaude)) return false;
     }
-    const listed = listedImports(screenText);
-    if (!listed.length) return false;
     const targets = keptTargets(home);
     // A listed path is resolved through links only when it is under the home folder: these rows come off the
     // agent's screen, and a path on a slow or dead disk would hold the server.
@@ -336,11 +361,24 @@ function fromHomeInstructions(screenText, opts) {
       const r = real(p);
       return r !== null && targets.has(r);
     });
-  } catch { return false; }
+  } catch (e) {
+    // Out of time, or a path too long to ask about: no, and no more disk work for this agent for ten seconds.
+    if (e instanceof No && who !== null) {
+      refused.delete(who);
+      refused.set(who, Date.now() + KEEP_MS);
+      while (refused.size > MAX_KEPT) refused.delete(refused.keys().next().value);
+    }
+    return false;
+  } finally { deadline = Infinity; }
 }
 
 module.exports = {
   listedImports, importTokens, homeImportTargets, fromHomeInstructions,
   /* For this module's own tests only: the read counters, and the clock the kept reading ages by. */
-  _test: { counts, setClock: (fn) => { clock = typeof fn === 'function' ? fn : () => Date.now(); } },
+  _test: {
+    counts,
+    setClock: (fn) => { clock = typeof fn === 'function' ? fn : () => Date.now(); },
+    /* The time budget of one call, and forgetting who was refused, so a test can make a call run out on purpose. */
+    setBudget: (ms) => { budgetMs = typeof ms === 'number' ? ms : 150; refused.clear(); },
+  },
 };

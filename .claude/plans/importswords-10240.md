@@ -263,3 +263,35 @@ Mutations for this round: seven, all red (the length limit, the account refusal,
 the home `.claude`, an account file outside the home folder vouched for; the last was green until a test for it
 was added). The real captures read again under these rules: yes for an account with no CLAUDE.md of its own, no
 for the four controls and for the importing account (`realarm-10240/probe-r5.js`).
+
+## Review round 6 (blind, read only, at 889c752251): 1 BLOCKER, 2 MAJOR, 3 MINOR, 2 NIT. The design changed.
+
+Round 5's "one choke point" did not close the cost class, and it opened wrong yeses. This is the fifth round with a
+cost defect next to the last fix. Each round I capped one more INPUT (a file's size, a word count, a row's length,
+a path's length); the cost was never a property of one input. So this round changes what is bounded: the call.
+
+1. **BLOCKER, fixed by a time budget.** A 66-character path that leads through a chain of 28 links cost 170 ms per
+   lookup, and the caps allowed hundreds: 8.6 to 11.5 seconds a call, measured. Now one call has a budget of 150 ms.
+   Every disk operation in the module (a path resolved through links, a stat, a read) checks it first; once spent,
+   the answer is no, and it stays no for that agent for ten seconds with no disk work at all. So a call costs at
+   most the budget plus one operation, then nothing. **Measured with the reviewer's own probe** (their fixture, the
+   new module): cold calls 204, 179 and 252 ms where they were 8,637 to 11,460; the next calls 0 ms.
+2. **MAJOR, fixed.** Over the length limit, `real()` answered "no real path", which four refusals read as "not a
+   link" (a wrong yes for a long account or agent folder). Too long is now a no for the whole call, and the limit is
+   1,024 characters, which is as long as a path can be on a Mac, so it is a belt and cannot be reached there.
+3. **MAJOR, fixed.** Up to five lookups ran before the screen was read. The screen is read first now; a call with
+   no whole list on screen touches no disk (the reviewer's probe: 0.01 ms).
+4. MINOR, fixed. The header claimed `real()` was the only place a link is followed. It now says what bounds the
+   work and what does not: ONE operation can still wait on a dead mount, as any file read in the server can.
+5. MINOR, said. A listed row or `@` word spelled under the home folder that leads to a dead share is still
+   touched once; then the budget is spent and the agent is refused for ten seconds. Not kept longer than that.
+6. MINOR, fixed. The kept account reading keys on the file's number and change time too.
+7. NITs. On a Mac or Linux a row that does not start at the root is a no (unpinned: no test builds the file it
+   would need). The screen's size is the capture's to cap.
+
+**Weakest premise now:** that 150 ms is the right budget. On a loaded computer an honest home folder could run out
+and get the old sentence for ten seconds (a wrong no, then right again). The tests run with a minute for that
+reason and set the product's budget only where the budget is the subject.
+
+Mutations for this round: the budget never started, a refusal not remembered, a remembered refusal ignored, and
+`real()` not asking the budget: all red.

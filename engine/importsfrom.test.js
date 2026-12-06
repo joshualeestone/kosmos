@@ -15,6 +15,9 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-importsfrom-10240-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const importsfrom = require('./importsfrom');
+// One call's time budget is 150 ms in the product. A loaded test machine can pause longer than that, so the tests
+// run with a minute, and the tests about the budget set their own.
+importsfrom._test.setBudget(60 * 1000);
 
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
@@ -205,7 +208,9 @@ test('the files of one walk are capped together at about a megabyte (review roun
   assert.ok(t.size >= 20, 'every import the home file names is still listed, opened or not');
 });
 
-test('paths hundreds of folders deep cost nothing: none is resolved through links (review round 5: 1.8 seconds)', { skip: process.platform === 'win32' ? 'paths this long need a prefix on Windows' : false }, () => {
+test('paths hundreds of folders deep cannot hold a call: the time budget ends it (review rounds 5 and 6: 1.8 seconds, then 10)', { skip: process.platform === 'win32' ? 'paths this long need a prefix on Windows' : false }, (t) => {
+  t.after(() => importsfrom._test.setBudget(60 * 1000));
+  importsfrom._test.setBudget(150);   // the product's own budget
   const home = homeWith('', {});
   let deep = path.join(home, 'd');
   while (deep.length < 900) deep = path.join(deep, 'a');
@@ -219,8 +224,40 @@ test('paths hundreds of folders deep cost nothing: none is resolved through link
   const t0 = process.hrtime.bigint();
   const answer = importsfrom.fromHomeInstructions(dialog(listed), { home, configDir: second });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  // The budget plus one operation, with room for a loaded machine. Without the budget this call took 738 ms here.
   assert.ok(ms < 400, `took ${ms.toFixed(0)} ms`);
-  assert.equal(answer, true, 'a long path still counts as written; it is only never resolved through links');
+  assert.equal(typeof answer, 'boolean');
+  // And the next poll costs nothing: the agent was refused, or the reading was kept.
+  const t1 = process.hrtime.bigint();
+  importsfrom.fromHomeInstructions(dialog(listed), { home, configDir: second });
+  assert.ok(Number(process.hrtime.bigint() - t1) / 1e6 < 100, 'the next poll is cheap');
+});
+
+test('one call has a time budget: once it is spent the answer is no, and the disk is left alone for ten seconds (review round 6)', (t) => {
+  t.after(() => importsfrom._test.setBudget(60 * 1000));
+  const home = homeWith('@DOMAIN.md\n', { '.claude/DOMAIN.md': 'd\n' });
+  const second = path.join(home, '.claude-second');
+  fs.mkdirSync(second);
+  const screen = dialog([path.join(home, '.claude', 'DOMAIN.md')]);
+  const ask = () => importsfrom.fromHomeInstructions(screen, { home, configDir: second });
+  assert.equal(ask(), true, 'CONTROL: with time to spare it is yes');
+  importsfrom._test.setBudget(-1);   // already spent when the first disk operation asks
+  const walks = importsfrom._test.counts.walks;
+  const reads = importsfrom._test.counts.reads;
+  const realpath = fs.realpathSync.native;
+  let lookups = 0;
+  fs.realpathSync.native = (...a) => { lookups += 1; return realpath(...a); };
+  t.after(() => { fs.realpathSync.native = realpath; });
+  assert.equal(ask(), false, 'out of time is no');
+  assert.equal(importsfrom._test.counts.walks, walks, 'and nothing was walked');
+  assert.equal(lookups, 0, 'and no path was resolved: the very first disk operation asks the budget');
+  // This agent was refused: no for ten seconds, with no disk work at all.
+  const keep = importsfrom._test;
+  assert.equal(ask(), false, 'still no on the next poll');
+  assert.equal(lookups, 0, 'and that poll resolved no path');
+  assert.equal(importsfrom._test.counts.reads, reads, 'and read no file');
+  keep.setBudget(60 * 1000);
+  assert.equal(ask(), true, 'CONTROL: once the refusal is forgotten and there is time, yes again');
 });
 
 test('the home instructions imports are followed, relative to the file that names them', () => {
