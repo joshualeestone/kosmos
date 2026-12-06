@@ -124,6 +124,26 @@ object PushLogic {
     fun allow(sdkInt: Int, permissionGranted: Boolean): Allow =
         if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
 
+    /**
+     * What a tap on Turn on notifications does (kosmos#10105). With no box ([allow] OPEN_SETTINGS) the settings open,
+     * and the ask is marked asked only if a page opened, so a failed open leaves the card. With a box the ask is marked
+     * asked first, so it is offered once, and then the box shows.
+     */
+    fun tapAllow(
+        sdkInt: Int,
+        permissionGranted: Boolean,
+        openSettings: () -> Boolean,
+        markAsked: () -> Unit,
+        showBox: () -> Unit,
+    ) {
+        if (allow(sdkInt, permissionGranted) == Allow.OPEN_SETTINGS) {
+            if (openSettings()) markAsked()
+            return
+        }
+        markAsked()
+        showBox()
+    }
+
     /** Which settings page shows the app's notification switch. */
     enum class SettingsPage { APP_NOTIFICATIONS, APP_DETAILS }
 

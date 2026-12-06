@@ -15,6 +15,8 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   otherwise OPEN_SETTINGS (below 33 there is no box; allowed with the switch off, a request changes nothing).
 - `PushLogic.settingsPage(sdkInt)`: the app's notification page from API 26, its app-details page below (minSdk 24;
   ACTION_APP_NOTIFICATION_SETTINGS and EXTRA_APP_PACKAGE are API 26).
+- `PushLogic.tapAllow(...)`: the order of a tap's steps (open settings and mark asked only if a page opened; or mark
+  asked, then the box), unit-tested with recording lambdas, so the host only supplies the Android calls.
 - `AgentsHost.rememberNotifyAsk`: reads the switch through NotificationManagerCompat. When `allow` says
   OPEN_SETTINGS, Turn on notifications opens the settings page (falling back to app details if the first cannot
   open) and marks asked only if a page opened, so a failed open leaves the card. The box path is unchanged.

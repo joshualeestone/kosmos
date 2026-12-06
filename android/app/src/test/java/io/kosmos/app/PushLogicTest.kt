@@ -141,6 +141,25 @@ class PushLogicTest {
             PushLogic.allow(sdkInt = 33, permissionGranted = true))
     }
 
+    /** A tap's steps, in order: no box opens the settings and is marked asked only if a page opened; a box is marked first. */
+    @Test fun aTapOnTurnOnNotificationsMarksAskedOnlyWhenSomethingShowed() {
+        fun tap(sdk: Int, permission: Boolean, opens: Boolean): List<String> {
+            val steps = mutableListOf<String>()
+            PushLogic.tapAllow(
+                sdk, permission,
+                openSettings = { steps += "settings"; opens },
+                markAsked = { steps += "asked" },
+                showBox = { steps += "box" },
+            )
+            return steps
+        }
+        assertEquals(listOf("settings", "asked"), tap(32, permission = false, opens = true))
+        assertEquals("a failed open leaves the card", listOf("settings"), tap(32, permission = false, opens = false))
+        assertEquals(listOf("settings"), tap(33, permission = true, opens = false))
+        assertEquals("the box: asked first, then shown", listOf("asked", "box"), tap(33, permission = false, opens = true))
+        assertEquals(listOf("asked", "box"), tap(36, permission = false, opens = false))
+    }
+
     /** The app's notification page exists from API 26; minSdk 24 and 25 get the app's details page. */
     @Test fun theNotificationSettingsPageNeedsAndroid8() {
         assertEquals(PushLogic.SettingsPage.APP_DETAILS, PushLogic.settingsPage(24))
