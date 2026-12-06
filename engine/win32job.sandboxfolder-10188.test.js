@@ -42,10 +42,11 @@ test('#10188: a sandboxed board names its agents in KosmosSandbox\\, the product
   assert.equal(job.taskName('zz9087a'), 'KosmosSandbox\\agent-zz9087a');
   notSandboxed();
   assert.equal(job.taskName('zz9087a'), 'Kosmos\\agent-zz9087a', 'CONTROL: the product name changed');
-  // A sandbox that cannot name its own anchor (HOME moved, no data root) is still a sandbox.
+  // review 4: the fail-closed sandbox (HOME moved, no data root) keeps the person's folder: it registers, lists and acts
+  // on nothing there (#9557), and a product misjudged as one still finds the person's agents by name.
   process.env.AGENT_WORKFORCE_HOME = sandboxDir;
   assert.equal(job.sandboxBootPath(), '', 'control: this is the fail-closed sandbox');
-  assert.equal(job.taskName('zz9087a'), 'KosmosSandbox\\agent-zz9087a');
+  assert.equal(job.taskName('zz9087a'), 'Kosmos\\agent-zz9087a');
 });
 
 test("#10188 review 2: the product with HOME set to the account's own home keeps the person's folder", () => {
@@ -61,7 +62,7 @@ test("#10188 review 2: the product with HOME set to the account's own home keeps
     assert.equal(job.sandboxBootPath(), null, 'control: this is the product, as the guard reads it');
     assert.equal(job.taskName('homer'), 'Kosmos\\agent-homer', "the person's agent would be looked up in the sandbox folder");
     process.env.AGENT_WORKFORCE_HOME = sandboxDir;
-    assert.equal(job.taskName('homer'), 'KosmosSandbox\\agent-homer', 'CONTROL: another HOME is a sandbox');
+    assert.equal(job.sandboxBootPath(), '', 'CONTROL: another HOME is a (fail-closed) sandbox');
   } finally {
     if (savedHome === undefined) delete process.env.HOME; else process.env.HOME = savedHome;
     if (savedProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = savedProfile;
