@@ -179,6 +179,8 @@ const DAY_USAGE = 'Usage: kosmos feedback day [--date YYYY-MM-DD], or kosmos fee
 const NOTE_MAX = 300;
 const NOTES_PER_DAY = 20;
 const NOTE_USAGE = 'Usage: kosmos feedback day note "<what you did>"';
+// kosmos#10225: the line under the rooms counts, and the export the test reads.
+const OUTSIDE_CHANNELS = 'This counts only what went through Kosmos. Messages on other channels (a terminal message script, an outside chat) are not seen here; note them with kosmos feedback day note "<what you did>"';
 function notesFile(date) { return path.join(require('./store').ROOT, 'day-notes', String(date) + '.jsonl'); }
 /* The rows of `date`, oldest first. A missing file is no notes; an unreadable one throws (the digest says so). Lines that
    are not a note are skipped. */
@@ -352,6 +354,9 @@ function digest(o) {
     lines.push('  Room posts: ' + (total === 0 ? 'none' : total + ' (' + rooms.posts.map((p) => p.project + ' ' + p.count).join(', ') + ')'));
     lines.push('  Messages with other agents: ' + rooms.sent + ' sent, ' + rooms.received + ' received');
   }
+  /* kosmos#10225: these counts see only what went through Kosmos, so a 0 must not read as a quiet day when the agent
+     talked on another channel (a terminal message script, its person's outside chat). Said whenever the log was read. */
+  if (rooms != null) lines.push('  ' + OUTSIDE_CHANNELS);
   /* kosmos#9552: work the agent noted itself, outside Kosmos. */
   lines.push('');
   let noted;
@@ -407,4 +412,4 @@ function hadDay(o) {
   return rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0;
 }
 
-module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
+module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
