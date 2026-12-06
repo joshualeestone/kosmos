@@ -296,8 +296,9 @@ private fun Conversation(
         }
         else if (!onlyOlder) unseen = true
     }
-    // The keyboard coming up shrinks the list from below: a reader who was at the end stays there, as the iPhone's
-    // keyboard hold keeps the newest row in view. "At the end" is the reading from before the shrink.
+    // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
+    // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink counts (a banner,
+    // a rotation), and a reader inside a last bubble taller than the screen lands at its end, next to the box.
     var viewportWas by remember { mutableStateOf(0) }
     var atEndWas by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
@@ -498,7 +499,7 @@ private fun Composer(name: String, draft: String, p: ChatPalette, note: String?,
  *   the header leaves the screen. The version stands in for "drawn edge to edge": if the app ever opts in earlier
  *   (enableEdgeToEdge below 15), resize would count the keyboard twice there, so revisit this then.
  * - Android 14 and earlier: the window fits the system bars, imePadding reads nothing, and Android panned the window,
- *   header off the top, full screen too; the window resizes instead (measured on 14, 13 and earlier not).
+ *   header off the top, full screen too; the window resizes instead (measured on 14; 13 and earlier not measured).
  * The window's own mode is put back when the last chat leaves, unspecified included, which Android resolves again on
  * the next view visibility change.
  */
