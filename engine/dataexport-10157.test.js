@@ -118,7 +118,7 @@ test('#10157: every credential name rule still applies in Files (a secrets folde
 });
 
 test('#10157: only what a Files page shows: depth, scratch names and skipped folders as the pages judge them', () => {
-  const on = (rel) => dataexport.onAFilesPage(rel, undefined, new Set(['garden']));
+  const on = (rel) => dataexport.onAFilesPage(rel, undefined, { projects: new Set(['garden']), agents: new Set(['ada']) });
   assert.strictEqual(on('projects/garden/a/b/c/x.zip'), true, 'three folders under a project is listed');
   assert.strictEqual(on('projects/garden/a/b/c/d/x.zip'), false, 'four is past LIST_MAX_DEPTH');
   assert.strictEqual(on('workers/ada/Files/1/2/3/4/5/6/7/8/x.zip'), true, 'eight under Files is browsed');
@@ -132,8 +132,10 @@ test('#10157: only what a Files page shows: depth, scratch names and skipped fol
   assert.strictEqual(on('workers/ada/x.zip'), false, 'an agent folder is not its Files');
   assert.strictEqual(on('workers/ada/Files'), false);
   assert.strictEqual(on('workers/Files/x.zip'), false, 'Files must be one level under the agent');
+  assert.strictEqual(on('workers/stray/Files/x.zip'), false, 'a folder Kosmos records no agent in');
   assert.strictEqual(on('elsewhere/shed/x.zip'), true);
   assert.strictEqual(on('workers/.x/Files/a.zip'), false, 'a dot-named agent folder is not listed either');
+  assert.strictEqual(dataexport.onAFilesPage('workers/ada/Files/x.zip'), false, 'with no recorded list, nothing under workers/ counts');
   assert.strictEqual(on('sessions/ada/x.zip'), false, 'transcripts are not a Files page');
 });
 
@@ -205,5 +207,14 @@ test('#10157: a kept name that is not ASCII still makes a zip whose sizes and of
     assert.deepStrictEqual(files.get('Kosmos/workers/ada/Files/caf\u00e9 \u00fcber.zip'), ZIP);
     assert.strictEqual(files.get('Kosmos/workers/ada/Files/after.md').toString(), 'after\n');
     assert.ok(left.includes('caf\u00e9 \u00fcber.zip'), 'named in LEFT-OUT.txt, which is read back whole');
+  } finally { w.done(); }
+});
+
+test('#10157: a Files folder under workers that is no recorded agent\'s keeps the scan (end to end)', async () => {
+  const w = world({ 'workers/stray/Files/a.zip': ZIP, 'workers/ada/Files/a.zip': ZIP });
+  try {
+    const { files } = await zipOf(w.input);
+    assert.ok(files.has('Kosmos/workers/ada/Files/a.zip'), 'CONTROL: the recorded agent keeps it');
+    assert.ok(!files.has('Kosmos/workers/stray/Files/a.zip'), 'a folder no agent is recorded in does not');
   } finally { w.done(); }
 });

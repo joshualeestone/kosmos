@@ -27,6 +27,7 @@
  * it while streaming (masking lengthens text) stops with an error rather than writing a zip that is wrong.
  */
 const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 const zipwrite = require('./zipwrite');
 
@@ -117,17 +118,19 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
    backslash or U+FFFD. The plan names where shape and page can differ. Anywhere else, and for any name the backup's
    credential rules refuse, a compressed file stays out as before. */
 const FILES_BROWSE_DEPTH = 8;   // server.js AGENT_BROWSE_DEPTH (pinned by dataexport-10157.test.js)
-// recorded: the names of the projects folder's children that Kosmos records as projects (recordedProjects).
+// recorded: { projects, agents }, the recorded folders directly inside the projects and workers folders (recordedOf).
 function onAFilesPage(rel, deps, recorded) {
   if (typeof rel !== 'string') return false;
   const segs = rel.split('/');
   let base, depth;
   // workers/<agent>/Files/..., agents/<id>/Files/...: the agent root `agents/<id>` is the agent's own folder.
-  if ((segs[0] === 'workers' || segs[0] === 'agents') && segs.length >= 4 && segs[2] === 'Files') { base = 3; depth = FILES_BROWSE_DEPTH; }
+  // workers/<x> counts only where Kosmos records an agent there; agents/<id> roots are built from recorded agents.
+  if (segs[0] === 'workers' && segs.length >= 4 && segs[2] === 'Files' && recorded && recorded.agents instanceof Set && recorded.agents.has(segs[1])) { base = 3; depth = FILES_BROWSE_DEPTH; }
+  else if (segs[0] === 'agents' && segs.length >= 4 && segs[2] === 'Files') { base = 3; depth = FILES_BROWSE_DEPTH; }
   // projects/<project>/..., elsewhere/<project>/...: the project's folder, as its page lists it.
   // A folder in the projects folder counts only when Kosmos records a project there; elsewhere/<id> roots are built
   // from recorded projects already (backuptick.rootsFor).
-  else if (segs[0] === 'projects' && segs.length >= 3 && recorded instanceof Set && recorded.has(segs[1])) { base = 2; depth = null; }
+  else if (segs[0] === 'projects' && segs.length >= 3 && recorded && recorded.projects instanceof Set && recorded.projects.has(segs[1])) { base = 2; depth = null; }
   else if (segs[0] === 'elsewhere' && segs.length >= 3) { base = 2; depth = null; }
   else return false;
   let pr;
@@ -170,22 +173,28 @@ function parts(deps) {
   };
 }
 
+/* The names, directly inside `dir`, of the folders `list` records (by real path): the projects folder's recorded
+   projects, or the workers folder's recorded agents. */
+function recordedIn(dir, list, key) {
+  const out = new Set();
+  const real = (x) => { try { return fs.realpathSync.native(x); } catch { return null; } };
+  const d = typeof dir === 'string' ? real(dir) : null;
+  if (!d) return out;
+  for (const r of list || []) {
+    const f = r && typeof r[key] === 'string' ? real(r[key]) : null;
+    if (f && path.dirname(f) === d) out.add(path.basename(f));
+  }
+  return out;
+}
+function recordedOf(input) {
+  return { projects: recordedIn(input && input.projectsDir, input && input.projects, 'folder'),
+    agents: recordedIn(input && input.workersDir, input && input.agents, 'dir') };
+}
+
 /* Every file that may go in, through the snapshot's own lister (listRoots: roots nested by folder identity refused,
    each file judged again with its root's parent folders in front, the file limit across all roots). Returns
    { ok, files, left, skipped, over } or { ok: false, because }. files: listRoots' own records ({ path: '<root>/<rel>',
    rel, rootReal, near, dev, ino, size }), which readListed takes as they are. left: folders rootsFor left out. */
-/* The projects folder's children that Kosmos records as projects, compared by real path. */
-function recordedProjects(input) {
-  const out = new Set();
-  const real = (x) => { try { return fs.realpathSync.native(x); } catch { return null; } };
-  const dir = input && typeof input.projectsDir === 'string' ? real(input.projectsDir) : null;
-  if (!dir) return out;
-  for (const pr of (input && input.projects) || []) {
-    const f = pr && typeof pr.folder === 'string' ? real(pr.folder) : null;
-    if (f && require('node:path').dirname(f) === dir) out.add(require('node:path').basename(f));
-  }
-  return out;
-}
 
 async function collect(input, deps) {
   const p = parts(deps);
@@ -198,7 +207,7 @@ async function collect(input, deps) {
   if (typeof checked === 'string') return { ok: false, because: `nothing could be exported: ${checked}` };
   let listed;
   // kosmos#10157: the lister waives the compressed-NAME rule on a Files page; writeExport keeps only compressed BYTES.
-  const recorded = recordedProjects(input);
+  const recorded = recordedOf(input);
   try { listed = await p.snap.listRoots(checked, p.fs, null, { compressedOk: (stored) => onAFilesPage(stored, deps, recorded) }); } catch { listed = 'could not be listed'; }
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
