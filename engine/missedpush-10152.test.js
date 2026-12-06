@@ -184,8 +184,18 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   assert.match(body, /missedtell\.missedPushSweep\(\{/);
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
-  assert.match(body, /const downs = require\('\.\/engine\/boardup'\)\.downs\(at\);/, 'unreadable down times skip the sweep');
-  assert.match(body, /seed/);
+  assert.match(body, /if \(boardup\.read\(\)\) \{\s*const downs = boardup\.downs\(at\);[\s\S]*missedtell\.missedPushSweep\(/, 'the sweep runs only on a down-time record that reads');
+  assert.match(body, /writeFileSync\(seedMark[\s\S]*missedtell\.missedPushSweep\(/, 'the seed mark is written before the sweep');
   const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));
   assert.match(del.slice(0, 3000), /missedtell\.sentPushIds\([\s\S]*projects\.remove\(id\);\s*for \(const pid of missedPushes\) \{ try \{ phonenotify\.acked\(pid\)/);
+});
+
+test('#10152: why the sweep checks the record: a damaged down-time file reads as no down times; no file is a record', () => {
+  const boardup = require('./boardup');
+  assert.ok(boardup.read(), 'no file yet: an empty record, so a new board is not skipped');
+  fs.mkdirSync(path.dirname(boardup.file()), { recursive: true });
+  fs.writeFileSync(boardup.file(), '{ not json');
+  assert.equal(boardup.read(), null, 'damaged: null, which the board skips on');
+  assert.deepEqual(boardup.downs(NOW + 7 * D), [], 'while downs() reads it as none');
+  assert.deepEqual(run(store([daily()]), NOW, []).sent, [], 'and a sleep-missed task then looks dealt with');
 });

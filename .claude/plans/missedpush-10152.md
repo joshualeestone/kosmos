@@ -29,7 +29,14 @@ timer runs it.
   swallows nor is swallowed by the agent's own needs_you buzz.
 - **No burst on update:** the board's first sweep after this ships records what already waits without sending
   (a `missedpush-seeded` mark in the store).
-- **Down times that cannot be read skip the sweep**, rather than reading as none and acking every sleep-missed push.
+- **Down times that cannot be read skip the sweep** (boardup.read() null), rather than reading as none and acking every
+  sleep-missed push.
+- **The seed mark is written before the sweep**, so a store that cannot take it skips the sweep rather than recording
+  every stall unsent.
+- **The cooldown drops more than a missing phone:** two tasks with the same holder that start waiting in the same
+  5 minutes buzz once; the second is recorded and not sent.
+- **A holder already asking the person is not skipped** (missedForPersonCount skips it for the count): the question is
+  about other work, and the push keeps its own cooldown.
 - **Cost accepted:** the coordinator emails at most one needs_you per agent a day, so a missed-run email uses that
   agent's email for the day; a real question from the same agent later that day is pushed but not emailed.
 - **Agent named:** the task's first open holder (tasks.claimWho), else the first named.
