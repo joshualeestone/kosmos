@@ -531,7 +531,9 @@ test('#10184 source: the Path names bin\\terminal, the build ships kosmos.exe al
   const terminalLines = build.split('\n').filter((l) => /\$STAGE\/bin\/terminal\b/.test(l));
   assert.deepEqual(terminalLines, ['mkdir -p "$STAGE/bin/terminal"', 'cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"'], 'something besides kosmos.exe goes in bin\\terminal, and PowerShell may pick it');
   const cli = fs.readFileSync(path.join(REPO, 'tools', 'windows', 'cli', 'KosmosCli.cs'), 'utf8').replace(/\/\/[^\n]*/g, '');
-  assert.match(cli, /if \(!File\.Exists\(Path\.Combine\(bin, "kosmos-cli\.js"\)\)\) bin = Path\.GetFullPath\(Path\.Combine\(bin, "\.\."\)\);/, 'kosmos.exe does not look one folder up for kosmos-cli.js');
+  assert.match(cli, /if \(!File\.Exists\(Path\.Combine\(bin, "kosmos-cli\.js"\)\) && File\.Exists\(Path\.Combine\(above, "kosmos-cli\.js"\)\)\) bin = above;/,
+    'kosmos.exe does not look one folder up for kosmos-cli.js, or goes up even when the folder above lacks it (then a damaged bin\\ blames the runtime)');
+  assert.match(build, /\*" bin\/terminal\/kosmos\.exe"\$'\\n'\*\) ;;/, 'the build does not check that its zip holds bin/terminal/kosmos.exe');
 });
 
 /* A zip-shaped folder for a NEW terminal: bin\ with the shipped kosmos.exe and kosmos.ps1 and a stub kosmos-cli.js that
@@ -556,7 +558,7 @@ function stageCliZip(base) {
   return root;
 }
 
-test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everything else; a move swaps it; uninstall takes it off; a full Path is left alone; and a NEW terminal then finds kosmos', WINDOWS_ONLY, (t) => {
+test('#5358 probe: install adds bin\\terminal to the user\'s Path once and keeps everything else; a move swaps it; uninstall takes it off; a full Path is left alone; and a NEW terminal then finds kosmos', WINDOWS_ONLY, (t) => {
   const run = probe(t);
   if (!run) return;
   const reg = (...args) => spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
@@ -611,7 +613,7 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.doesNotMatch(String(cmd().stdout), STUB, 'CONTROL: a new cmd found kosmos before Kosmos added it to the Path');
 
     assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
-    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'bin\\ is not added once before the trailing ";", or the person\'s entries or the value\'s kind changed');
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin', 'terminal') + ';', 'bin\\terminal is not added once before the trailing ";", or the person\'s entries or the value\'s kind changed');
     assert.equal(remembered(), path.join(first, 'bin', 'terminal'), 'the Apps entry does not remember which Path entry is Kosmos\'s');
 
     // The point of the card: a NEW terminal finds it. cmd runs kosmos.exe.
