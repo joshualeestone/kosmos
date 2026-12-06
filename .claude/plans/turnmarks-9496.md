@@ -39,6 +39,8 @@ words-first rule does not depend on the file for a turn with words.
   with a made-up key an interactive grok 1.0.77 went to its browser sign-in screen and took no prompt.
 - A refused or interrupted turn leaves a start with no end, so the next words are off by one turn ("has not finished"
   for a turn that is over), in the check and in `kosmos msg --status` ("is still in it"). No exit code is wrong by it.
+- After a Grok failed turn (a block), the next good turn's start is refused by the record, so a check sent while the
+  block stood reads "cannot tell" (exit 1) though the agent answered. The same as before this change, and as Claude.
 - A Gemini turn that was refused leaves no block (Grok's and Claude's do). If ANOTHER message then starts and ends a
   turn before the check is read, the check's own refused message reads "answered". The agent did finish a turn by
   then; it did not answer that message.
@@ -77,3 +79,9 @@ a missing mark's wording (5); a stale test title. Left, written above under "Kno
 A third blind reviewer, the whole branch. No blocker, no major. Taken: a reply row that calls a tool is not a turn's
 end; an empty person's row is no prompt; a test for a session file longer than what is read. Left, written above: a
 refused Gemini turn followed by a good one, and the words of a row after an interrupted turn.
+
+#### Iteration 4
+
+A fourth blind reviewer, the whole branch, nothing marked settled. No blocker, no major, no change to the code's
+behaviour asked for. Taken: two comments, one plan sentence, a test path moved inside the test's own folder.
+Converged.

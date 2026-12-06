@@ -206,7 +206,9 @@ function cameBack(event, seams) {
       if (!(Number.isFinite(at) && at <= now + CLOCK_SKEW_MS && now - at <= RECENT_REPLY_MS)) return false;
       /* A reply that calls a tool is not the turn's last word: its result comes back and the model is asked again.
          If that next call never went out (the context is full, the turn limit, a loop caught), this row is still
-         the last one, and the turn did not finish. */
+         the last one, and the turn did not finish. (The real files write such a reply twice under one id, first
+         without its calls: 33 pairs in the 20 files. This reads the second; the first as a file's LAST row would
+         pass, and gemini-cli fires no AfterAgent while calls are pending, read in its code, not measured.) */
       if (Array.isArray(row.toolCalls) && row.toolCalls.length) return false;
       replied = true;
       continue;
