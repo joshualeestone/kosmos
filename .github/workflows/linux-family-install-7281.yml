@@ -103,8 +103,10 @@ jobs:
         #    because stock Ubuntu's ~/.profile already adds ~/.local/bin when it exists, so a login shell finds kosmos
         #    whether or not the installer wrote anything.
         # 2. A login shell (reads ~/.profile) and an interactive one (reads ~/.bashrc) must each find kosmos and run it.
-        #    The shell that reads the file holding the marker is the one that tests the installer's line (today ~/.bashrc,
-        #    so bash -ic); the other shows what a person gets either way.
+        #    Both are hard checks. The shell that reads the file holding the marker tests the installer's line (today
+        #    ~/.bashrc, so bash -ic). A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would
+        #    not find kosmos. A ~/.bash_profile on the runner would stop bash -lc reading ~/.profile and turn it red.
+        #    Both answers (and kosmos's own words, "command not found" included) print before any check stops the step.
         # bash -i with no terminal prints "no job control" lines; those two are filtered, anything else is shown.
         # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
         # without it, which is what makes check 1 meaningful here. MARK is a copy of the checkout's PATH_MARKER, and this
@@ -118,11 +120,11 @@ jobs:
           test -n "$held"
           for how in -lc -ic; do
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
-            echo "bash $how: ${got:-<not found>}"
-            case "$got" in */kosmos) ;; *) false ;; esac   # a path to kosmos, not any line a dotfile printed
             said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 \
               | grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' || true)"
+            echo "bash $how: ${got:-<not found>}"
             echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
+            case "$got" in */kosmos) ;; *) false ;; esac   # a path to kosmos, not any line a dotfile printed
             printf '%s\n' "$said" | grep -qx 'kosmos-rc=0'
             printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)"
           done

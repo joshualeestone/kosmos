@@ -41,3 +41,8 @@ the installer's line, though the marker check does not depend on it.
 ## Review 4 (sonnet): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
 - `command -v` must name a path ending /kosmos, not any last line (a dotfile's stray echo read as found).
 - Weakest premise names ~/.bash_profile and ~/.bash_login.
+
+## Review 5 (opus): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
+- Both answers (and kosmos's own "command not found") print before any check stops the step.
+- Comment: both shells are hard checks; a line in ~/.profile alone fails bash -ic on purpose; a ~/.bash_profile turns -lc red.
+- The branch was 346 commits behind main: rebased (the workflow and PATH_MARKER are the same on main, per the reviewer).
