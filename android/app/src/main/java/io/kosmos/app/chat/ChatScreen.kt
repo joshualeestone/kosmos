@@ -292,19 +292,20 @@ private fun Conversation(
         pendingCount = state.pending.size
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
-            // From the lines, not the measured count: the layout may not have them yet. A drag in that moment cancels
-            // the scroll; then the capsule offers the new rows instead.
+            // From the lines, not the measured count: the layout may not have them yet. Another scroll can take this
+            // one over (the person's drag, or the keyboard follow below): then the capsule shows only if the list is
+            // not at the end, and clears when it gets there.
             val there = list.toTheEnd(lines.size - 1)
-            opened = true; unseen = !there
+            opened = true; unseen = !there && !atEnd
         }
         else if (!onlyOlder) unseen = true
     }
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink counts (a banner,
     // a rotation), and a reader inside a last bubble taller than the screen lands at its end, next to the box.
-    var viewportWas by remember { mutableStateOf(0) }
-    var atEndWas by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
+        var viewportWas = 0
+        var atEndWas = true
         snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
             val shrank = viewport < viewportWas
             val endBefore = atEndWas
@@ -522,8 +523,8 @@ private fun KeyboardLeftToTheChat() {
         // manager (measured: dumpsys still read adjust=pan).
         val set = Runnable { if (held.held) window.setAdjust(hold) }
         window.decorView.post(set)
-        // Set again each time the app comes back to the front (and once at once: an observer added to a resumed
-        // lifecycle hears ON_RESUME straight away): Android may decide the mode afresh when its views are shown again.
+        // Set again each time the app comes back to the front, since Android may decide the mode afresh when its views
+        // are shown again. An observer added to a resumed lifecycle also hears ON_RESUME straight away.
         // Measured on Android 15: still nothing after Home and back.
         val again = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) { window.decorView.removeCallbacks(set); window.decorView.post(set) }
@@ -539,12 +540,14 @@ private fun KeyboardLeftToTheChat() {
             window.decorView.post {
                 val original = held.restoreDue()
                 if (original != null) {
-                    // Through the attributes: setSoftInputMode drops an unspecified mode on this side. For an unspecified
-                    // original this only clears the hold: Android keeps the hold's adjust (nothing from 15, resize
-                    // below, reasoned there) until the next view visibility change
-                    // (the board WebView's, between the list and a board page) decides afresh, as before the chat
-                    // (measured: nothing after Back onto the list, resize once a scroll container shows). A copy, so
-                    // the change does not rest on the window's own params object being compared with itself.
+                    // Through the attributes: setSoftInputMode drops an unspecified mode on this
+                    // side. For an unspecified original this only clears the hold: Android keeps
+                    // the hold's adjust (nothing from 15, resize below, reasoned there) until the
+                    // next view visibility change (the board WebView's, between the list and a
+                    // board page) decides afresh, as before the chat (measured with the wiring:
+                    // nothing after Back onto the list, resize once a scroll container shows). A
+                    // copy, so the change does not rest on the window's own params object being
+                    // compared with itself.
                     window.attributes = WindowManager.LayoutParams().apply {
                         copyFrom(window.attributes)
                         softInputMode = KeyboardHold.withAdjust(softInputMode, original)
@@ -560,11 +563,12 @@ private fun KeyboardLeftToTheChat() {
  * time, even when the attributes already read it: after Home and back Android decides the mode afresh on its own side,
  * which the attributes do not show (measured on Android 15: skipping a set that "matched" left the window on pan).
  */
-private fun android.view.Window.setAdjust(adjust: Int) = setSoftInputMode(KeyboardHold.withAdjust(attributes.softInputMode, adjust))
+private fun android.view.Window.setAdjust(adjust: Int) =
+    setSoftInputMode(KeyboardHold.withAdjust(attributes.softInputMode, adjust))
 
 /**
  * To the very end of item [last], measured, so a last bubble taller than the screen shows its end. False when the
- * person's own drag took the scroll over (the list refuses a lower-priority scroll then); a cancelled caller still ends.
+ * scroll was taken over by another (the person's drag, or another follow); a cancelled caller still ends.
  */
 private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd(last: Int): Boolean {
     if (last < 0) return true
