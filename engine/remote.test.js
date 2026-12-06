@@ -3194,6 +3194,12 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
       assert.ok(said.some((l) => /already removed from your Kosmos\+ account; cleared here/.test(l)), mode + ': ' + JSON.stringify(said));
       assert.ok(!said.some((l) => /until it is removed there/.test(l)), mode + ': told to remove it there: ' + JSON.stringify(said));
     }
+    // Review 1: lines that only look like the retired answer (a gateway's, a 403, another route) stay stranded, as in Forget.
+    for (const mode of ['retire-gateway-retired', 'retire-403-retired', 'retire-401-route']) {
+      await fresh();
+      const look = await halfThen(mode + ',register-409');
+      assert.match(look.because, /earlier sign-in on this computer/, mode + ': read as already removed: ' + look.because);
+    }
     await fresh();
     // Another account's name after a refused retire: not this computer's doing.
     const other = await halfThen('retire-401-other,register-taken');
@@ -3428,6 +3434,22 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     process.env.FAKE_TUNNEL_MODE = 'retire-401-other,setup-409-computer';
     const rNew = await remote.setupComplete('123456', 'hers');
     assert.match(rNew.because, /The name hers may be held by an earlier sign-in on this computer/, rNew.because);
+    // kosmos#6390 review 1: an earlier attempt already removed on the account page is cleared here too, and the
+    // coordinator's own sentence is kept.
+    process.env.FAKE_TUNNEL_MODE = '';
+    await remote.forget();
+    process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
+    await remote.signinStart('her@example.com');
+    await remote.signinVerify('her@example.com', '111111');
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
+    assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture (removed): the register died after writing the half identity');
+    assert.ok(halfHere(), HALF_MSG);
+    process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140
+    await remote.setupStart('her@example.com');
+    process.env.FAKE_TUNNEL_MODE = 'retire-already,setup-409';
+    const rGone = await remote.setupComplete('123456', 'hers');
+    assert.equal(rGone.ok, false, 'fixture (removed): the name is held');
+    assert.doesNotMatch(rGone.because, /earlier sign-in on this computer/, 'an attempt already removed was blamed: ' + rGone.because);
   } finally {
     process.stderr.write = orig;
     delete process.env.FAKE_TUNNEL_MODE;

@@ -13,3 +13,9 @@ use" is then blamed on it with "Remove it on your account page", which is alread
 ## Weakest premise
 That a name held by an attempt removed on the account page is released with it; if not, the "name in use" after it says
 the coordinator's sentence, not ours. Its live check is the card's other half (a real removal on a test account).
+
+## Review 1 (opus): 0 BLOCKER, 0 WARNING, 2 NIT, both fixed
+- The weakest premise holds on the coordinator (read, kosmos-relay main 6e7128150): the retired refusal comes only from a
+  retired row, and register treats a retired holder on the same account as free.
+- Tests: look-alike lines (gateway, 403, another route) stay stranded in the sign-in path too; the Settings setup has a
+  removed-already arm.
