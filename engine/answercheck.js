@@ -218,8 +218,9 @@ function lines(agents, waitS, stopped) {
    report of a failed turn; Grok's is a block), so such an agent reads "started its turn and has not finished it"
    though the turn is over, and its next good turn reads "finished the turn it was in". And this is decided by the
    runner, not by whether marks arrive: an agent whose hooks do not reach the board, or whose bridge copy was not
-   refreshed when the board started (create.installSupervisor; a failure there is not fatal), reads "no answer: it has
-   not started a turn", where it used to read "cannot tell". The bridges of the rest (Codex, Antigravity, Muse) mark none. */
+   refreshed when the board started (create.installSupervisor; a failure there is not fatal), is listed as a missing
+   answer (exit 1: "it has not started a turn", or "cannot tell" when not even its session's start is on record), where
+   it used to be set apart as "cannot tell" (exit 4). The bridges of the rest (Codex, Antigravity, Muse) mark none. */
 const MARKS_TURNS = Object.freeze(['gemini', 'grok']);
 function turnReportsOf(card, isNonClaudeRunner) {
   const runner = card && card.runner;

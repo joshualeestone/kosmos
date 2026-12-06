@@ -23,7 +23,7 @@ async function begun(names, send, now) {
 }
 const row = (id, st) => ac.view(id, 'writer', () => st).agents[0];
 
-test('every target is sent one message that says nothing need be done, and a refusal is that agent\'s outcome', async () => {
+test('every target is sent one message that asks for one word and nothing else, and a refusal is that agent\'s outcome', async () => {
   const sent = [];
   let busy = 0; let most = 0;
   const out = await begun(['a', 'b', 'c', 'd', 'e', 'f'], async (to, text) => {

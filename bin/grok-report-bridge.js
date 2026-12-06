@@ -228,7 +228,9 @@ function reportFor(event, env) {
      Not for a per-turn agent (Windows): its supervisor marks the turn's end itself, and that is left as it was. */
   if (env && env[PER_TURN_ENV] === '1') return { state, text };
   if (event.hook_event_name === 'UserPromptSubmit') return { state, text, turn: 'start' };
-  if (event.hook_event_name === 'Stop' && event.reason === 'end_turn') return { state, text, turn: 'end' };
+  /* Review 2: and only with words. Every measured end of a good turn carried its last words; what grok sends when
+     its "Empty response, retrying" runs out is not measured, and an end with nothing said is not taken as an answer. */
+  if (event.hook_event_name === 'Stop' && event.reason === 'end_turn' && text.trim()) return { state, text, turn: 'end' };
   return { state, text };
 }
 
