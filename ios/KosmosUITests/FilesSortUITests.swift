@@ -86,7 +86,7 @@ final class FilesSortUITests: XCTestCase {
             if all.waitForExistence(timeout: 3), all.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(all.exists, "the agent page has no View All under Files")
+        XCTAssertTrue(all.exists && all.isHittable, "the agent page has no View All under Files that can be tapped")
         all.tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 10), "the agent's Files did not open")
     }
