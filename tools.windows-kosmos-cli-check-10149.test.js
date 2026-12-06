@@ -109,3 +109,10 @@ test('review 2: --check on a board serving another Kosmos keeps nothing for late
   assert.deepEqual(kept, []);
   assert.match(err.join('\n'), /Nothing was posted, and nothing was checked/);
 });
+
+test('review 3: a --check that gets no answer says nothing was checked', async () => {
+  const r = await run(['post', '--check', 'proj', 'Leo -> Kano: done'], () => null);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join('\n'), /Nothing was posted, and nothing was checked: Kosmos did not answer/);
+  assert.doesNotMatch(r.out.concat(r.err).join('\n'), /may have|still delivering/);
+});

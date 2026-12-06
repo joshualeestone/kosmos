@@ -32,6 +32,7 @@ const FLEET = () => [
   fleet.agent('kano', { state: 'idle' }),
   fleet.agent('subzero', { state: 'idle', displayName: 'Sub-Zero' }),
   fleet.agent('mara', { state: 'idle' }),
+  fleet.agent('casey', { state: 'idle' }),   // on this computer, NOT on the project
 ];
 
 let typed = 0;   // every tmux call that is not the pane probe: a check must make none
@@ -43,10 +44,10 @@ function arm() {
   });
   chat.setDryRun(false);
 }
-function post(input) {
+function post(input, as = 'leo') {
   const board = fleet.install(FLEET());
   try {
-    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    messages.setRunner(() => ({ ok: true, session: as + '-discord' }));
     arm();
     return messages.sendPost({ fromPane: '%7', project: PROJECT, ...input }, board.agents, MEMBERS);
   } finally { board.restore(); }
@@ -148,7 +149,7 @@ test('a check never starts the room\'s pause: after one, a post still wakes the 
     const sent = post({ text: '@kano @mara three' });
     assert.equal(sent.outcomes.kano, 'quiet', 'the SEND is what starts the pause, as before');
     assert.notEqual(roomloop.freesAt(PROJECT, 0), 0, 'CONTROL: the instrument sees a pause once one exists');
-  } finally { roomloop.setCapForTests(null); }
+  } finally { roomloop.setCapForTests(roomloop.LOOP_CAP); }
 });
 
 test('a refused check leaves no row; the same refusal of a real post leaves one', () => {
@@ -198,7 +199,7 @@ test('holdUnreached does not start a pause, and must be exactly true', () => {
     assert.equal(post({ text: 'Leo -> Kano: one' }).state, chat.DELIVERY.PLACED);
     assert.equal(hold('Leo -> Josh: held').state, 'checked');
     assert.equal(roomloop.freesAt(PROJECT, 0), 0);
-  } finally { roomloop.setCapForTests(null); }
+  } finally { roomloop.setCapForTests(roomloop.LOOP_CAP); }
   for (const v of ['true', 1, {}]) assert.equal(post({ text: 'Leo -> Josh: v ' + JSON.stringify(v), holdUnreached: v }).state, chat.DELIVERY.PLACED, JSON.stringify(v));
 });
 
@@ -212,4 +213,36 @@ test('a post that wakes its addressee is sent though it names someone else it do
 test('nothing is held in a room shared with another computer: the name may be the other side\'s', () => {
   assert.equal(hold('Leo -> Josh: done', { federated: true }).state, chat.DELIVERY.PLACED);
   assert.equal(hold('Leo -> Josh: done again').state, 'checked', 'CONTROL: held when the room is this computer\'s alone');
+});
+
+/* ---- review round 3 ---- */
+test('an answer to a colleague\'s question is sent whatever else it names; a bystander\'s reply naming no member is held', () => {
+  const asked = post({ text: 'Kano -> Leo: is the lease signed?' }, 'kano');
+  assert.equal(asked.state, chat.DELIVERY.PLACED, asked.because || '');
+  const answer = hold('yes, and @casey has the copy', { replyTo: asked.id });
+  assert.equal(answer.state, chat.DELIVERY.PLACED, 'it reaches Kano, who asked: ' + JSON.stringify(answer));
+  assert.match(answer.ambiguousNote, /casey is not on this project/, 'the sentence follows the post');
+  const by = post({ text: 'and @casey has the copy too', replyTo: asked.id, holdUnreached: true }, 'mara');
+  assert.equal(by.state, 'checked', 'CONTROL: Mara was not asked, so her reply wakes no one, and it names someone off the project');
+  assert.equal(by.held, true);
+});
+
+test('a header to a word that is no member (team) wakes no one, so it is held; @all is sent', () => {
+  const h = hold('Leo -> team: all done');
+  assert.equal(h.state, 'checked');
+  assert.match(h.ambiguousNote, /Members you can address/);
+  assert.equal(hold('@all all done').state, chat.DELIVERY.PLACED);
+});
+
+/* ---- pinned after the mutation run ---- */
+test('a post that wakes its addressee and names a colleague off the project is sent, with the sentence after', () => {
+  const sent = hold('Leo -> Kano: I already asked @casey about the lease');
+  assert.equal(sent.state, chat.DELIVERY.PLACED, JSON.stringify(sent));
+  assert.match(sent.ambiguousNote, /casey is not on this project/);
+  assert.equal(hold('I already asked @casey about the lease').state, 'checked', 'CONTROL: with no one woken it is held');
+});
+
+test('a post to a colleague off the project is sent in a shared room, held in one that is not', () => {
+  assert.equal(hold('Leo -> Casey: are you there', { federated: true }).state, chat.DELIVERY.PLACED);
+  assert.equal(hold('Leo -> Casey: are you there?').state, 'checked', 'CONTROL');
 });

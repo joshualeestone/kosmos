@@ -179,3 +179,10 @@ test('review 2: --check on a board serving another Kosmos keeps nothing for late
   assert.doesNotMatch(p.out, /nothing was checked/);
   assert.match(p.out, /kept/, 'CONTROL: a real post goes to the keep-for-later path (here it has no agent to keep it for)');
 });
+
+test('review 3: a --check that gets no answer says nothing was checked, never that a post may have gone', { skip: SKIP_POSIX_SHELL }, async () => {
+  const r = await run(['post', '--check', 'proj', 'Leo -> Kano: done'], () => null);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /Nothing was posted, and nothing was checked: Kosmos did not answer/);
+  assert.doesNotMatch(r.out, /may have|still delivering|saved at/);
+});
