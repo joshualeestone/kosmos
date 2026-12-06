@@ -5,11 +5,12 @@
  *
  * Claude Code's PreToolUse hook sends the path of every Edit, Write, MultiEdit and NotebookEdit to the board (the
  * /api/undo/keep route) just before the edit, and so do the Codex, Gemini, Grok and Antigravity bridges for their
- * own edit tools (kosmos#8320 names those agents by the agent token they send). For a path inside a project's folder,
+ * own edit tools (kosmos#8320 names those agents by the agent token they send). Meta Muse's front sends it just AFTER
+ * the edit (kosmos#7535: Muse names the file only in its result; see `after` at noteWrite). For a path inside a project's folder,
  * noteWrite records which agent was about to write it, per project, under the file's project-relative name (the
  * name listFiles gives it). writerOf then names that agent only when the file's last change came within
- * WRITE_WINDOW_MS after the record (or SLACK_MS before it). The record is made before the edit, so it is a
- * heuristic: see the plan's weakest premise.
+ * WRITE_WINDOW_MS after the record (or SLACK_MS before it). The record is made before the edit (for Muse, just after it,
+ * dated by the file's own change), so it is a heuristic: see the plan's weakest premise.
  *
  * kosmos#7989: it also keeps each file's owner (the first agent seen about to change it) and, when another agent is
  * about to change it, writes a notice in the project's room for the agents (ownerNotice), throttled under NOTICES_KEY.
@@ -104,7 +105,17 @@ function rootsOf(projects) {
 
 /* Record that `who` is about to write `file`. `who` may be a function, called only for a file inside a project (the
    agent lookup is not paid for any other edit). Returns true when recorded. */
-function noteWrite(file, who, { now = Date.now(), projects } = {}) {
+/* kosmos#7535: `after: true` says the file has ALREADY been changed (Meta Muse names a file only once it wrote it, and
+   its report takes a new process, the board's proof and a send to get here: seconds, past SLACK_MS). The record is
+   then dated by the file's own change time, read here from the resolved file and never taken from the caller, when
+   that change is within AFTER_WRITE_MAX_MS. It is dated now, as any other record, when the file cannot be read, when
+   it changed longer ago, or when ANOTHER agent's record for it is within SLACK_MS of that change (review 2, W2: that
+   change may be theirs, and a late report must not take it; nobody is named then, as before this card). Only the record's own date
+   moves: the caches, the pruning and the notice throttles keep the real clock (review 2, W1: a date in the past read
+   a later notice stamp as not said yet, and the notice was said twice). The file's time says when it last changed,
+   not who changed it: a person's own save within those seconds is still credited to the agent that reports. */
+const AFTER_WRITE_MAX_MS = 10 * 1000;
+function noteWrite(file, who, { now = Date.now(), projects, after = false } = {}) {
   try {
     if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return false;
     /* kosmos#8464 review 3: resolved ONCE, and that one result both placed inside the project and passed to the notice; a
@@ -116,7 +127,22 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
     if (typeof who !== 'string' || !who) return false;
     const rec = readRecord(at.projectId);
     const prev = rec[at.name];
-    const since = prev ? now - Date.parse(prev.at) : NaN;
+    let stamp = now;
+    if (after === true) {
+      try {
+        const m = Math.floor(fs.statSync(abs).mtimeMs);
+        const prevAt = prev ? Date.parse(prev.at) : NaN;
+        /* Review 3 (N1): another agent's record is NEWER than the file's change, so that agent is about to write and
+           this report is about an older change: its record stands, untouched. */
+        if (prev && prev.agent !== who && Number.isFinite(m) && prevAt > m) return true;
+        const theirs = prev && prev.agent !== who && prevAt >= m - SLACK_MS;
+        /* Review 3 (W1): never dated behind this agent's OWN record. A first late report held at now by `theirs` was
+           undone by a second one for the same file: its previous record was then its own, and it was back-dated. */
+        const mine = prev && prev.agent === who && prevAt > m;
+        if (Number.isFinite(m) && now - m >= 0 && now - m <= AFTER_WRITE_MAX_MS && !theirs && !mine) stamp = m;
+      } catch { /* gone, or not readable: dated now */ }
+    }
+    const since = prev ? stamp - Date.parse(prev.at) : NaN;
     // The same agent again within REWRITE_MS (an edit in several steps): the record already says it.
     if (prev && prev.agent === who && since >= 0 && since < REWRITE_MS) return true;
     /* kosmos#7989: the file's owner is the first agent seen about to change it here (`first`): the agent recorded when the
@@ -124,7 +150,7 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
        and no notice is made for it. Once a record has been pruned (KEEP_MS or MAX_ENTRIES, by any later write to the
        project), its owner goes with it and the next writer becomes the owner; a record still on disk keeps its owner. */
     const first = prev ? (typeof prev.first === 'string' && prev.first ? prev.first : null) : who;
-    const entry = { agent: who, at: new Date(now).toISOString() };
+    const entry = { agent: who, at: new Date(stamp).toISOString() };
     if (first) entry.first = first;
     /* kosmos#7989: another agent about to change an owned file is said in the project's room, at most once per writer and
        owner per NOTICE_EVERY_MS (NOTICES_KEY keeps when each pair was last said, stamped before the note is written, so a
@@ -145,14 +171,14 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
           /* kosmos#8464: the path resolved once above, the one placed inside the project, never the raw one: the raw path
              can reach outside through a link and '..' (path.resolve drops '..' before the kernel follows a link). */
           notice = { projectId: at.projectId, name: at.name, owner: first, writer: who, file: abs };
-          book[pair] = entry.at;
+          book[pair] = new Date(now).toISOString();   // the real clock, also for a back-dated record (kosmos#7535)
         } else if (!held) {
           notice = { projectId: at.projectId, heldBack: true };
-          held = entry.at;
+          held = new Date(now).toISOString();
         }
       }
     }
-    if (Object.keys(book).length || held) rec[NOTICES_KEY] = { at: entry.at, by: book, ...(held ? { held } : {}) }; else delete rec[NOTICES_KEY];
+    if (Object.keys(book).length || held) rec[NOTICES_KEY] = { at: new Date(now).toISOString(), by: book, ...(held ? { held } : {}) }; else delete rec[NOTICES_KEY];
     rec[at.name] = entry;
     const kept = Object.entries(rec)
       .filter(([, v]) => v && typeof v === 'object' && now - Date.parse(v.at) <= KEEP_MS)
@@ -391,5 +417,5 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
+module.exports = { AFTER_WRITE_MAX_MS, about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
   recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */ };

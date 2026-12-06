@@ -13974,7 +13974,12 @@ const server = http.createServer(async (req, res) => {
         const only = agentTokenOnlyCaller(req);
         if (only === '') { sendJson(res, 403, { kept: false, because: 'that agent token names nobody' }); return; }
         const undo = require('./engine/undo');
-        const kept = undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
+        /* kosmos#7535: `after: true` says the file has ALREADY been written (Meta Muse names an edited file only in its
+           result, after the write). A copy taken now would hold the NEW text and be offered as the way back, so none
+           is kept; the writer is still recorded below, dated by the file's own recent change (filewriters noteWrite). */
+        const kept = body.after === true
+          ? { kept: false, because: 'the file was already changed' }
+          : undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null });
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
            looked up only for a file inside a project). The record is written after the answer, so the hook (which waits at
            most 3 s, before the edit) never waits on that write. kosmos#9950: with as=hook the answer itself first reads
@@ -14014,7 +14019,8 @@ const server = http.createServer(async (req, res) => {
         } else sendJson(res, 200, kept);
         setImmediate(() => {
           try {
-            require('./engine/filewriters').noteWrite(body.path, writerOnce);
+            // kosmos#7535: a record sent after the write is dated by the file's own change (filewriters noteWrite, `after`).
+            require('./engine/filewriters').noteWrite(body.path, writerOnce, body.after === true ? { after: true } : undefined);
           } catch { /* the record is best-effort */ }
         });
       })
