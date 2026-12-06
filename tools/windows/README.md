@@ -543,6 +543,26 @@ It lives in `cli\` because `kosmos.exe` and `Kosmos.exe` are the same name on a 
 
 It is not in win32update's `REQUIRED_ENTRIES`, because a build from before #8770 is still a whole build.
 
+## The native owner check (#1765)
+
+`bin\kosmos-pipe-owner.exe` is what each Windows message delivery runs, before it writes anything, to ask Windows who holds the agent's channel. It does exactly what the Windows PowerShell check in `engine/win32channel.js` (`OWNER_SCRIPT`) does, in about 45 ms against about 240 ms. Where it is missing, the PowerShell check runs as before.
+
+It is committed, signed and verified exactly like `kosmos.exe` (a console program, no icon). Rebuild from the repo root:
+
+```
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe ^
+  /nologo /target:exe /optimize+ /platform:anycpu ^
+  /out:tools\windows\owner\kosmos-pipe-owner.exe tools\windows\owner\KosmosPipeOwner.cs
+```
+
+Then sign it and check it:
+
+```
+powershell -File tools/windows/verify-launcher.ps1 -Owner
+```
+
+`tools/build-kosmos-windows.sh` checks the same four things as for `kosmos.exe`, against `KosmosPipeOwner.cs` and `bin/kosmos-pipe-owner.exe`.
+
 ## The port
 
 `DefaultPort` in the source is a **third copy** of the board's default port — the

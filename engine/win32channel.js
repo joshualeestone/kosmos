@@ -398,7 +398,12 @@ function ownerExePath(opts) {
      people on the PC can change it (UnsafeRunFolderReason), and no more writable than this file itself. Anywhere
      else (a source checkout) only the copy inside the checkout counts: guessing a bin folder beside the checkout
      could pick one another account made at the root of a drive. */
-  const shipped = path.basename(path.dirname(here)).toLowerCase() === 'app';
+  /* Review 2: the folder's NAME alone is not the shape (a checkout cloned to C:\app would pass it): the zip's root
+     also holds Kosmos.exe and its runtime, and is never a drive's root. */
+  const root = path.resolve(here, '..', '..');
+  const shipped = path.basename(path.dirname(here)).toLowerCase() === 'app'
+    && path.parse(root).root.toLowerCase() !== (root.toLowerCase().endsWith(path.sep) ? root.toLowerCase() : root.toLowerCase() + path.sep)
+    && exists(path.join(root, 'Kosmos.exe')) && exists(path.join(root, 'runtime', 'node.exe'));
   const p = shipped ? path.join(here, '..', '..', 'bin', OWNER_EXE) : path.join(here, '..', 'tools', 'windows', 'owner', OWNER_EXE);
   return exists(p) ? p : null;
 }
