@@ -291,7 +291,8 @@ const LINE_MAX = 64 * 1024;
 /* kosmos#7535: which file Muse just changed, read from the same stream. MEASURED on Muse Code 1.4.25, two real headless
    turns (the fixtures beside the tests): its own file tools (`edit_file`, `write_file`) answer with a `tool.result`
    whose payload carries `edit_facts: { tool_name, path, added, removed }`, the path relative to the workspace, about
-   50 ms after the write. NOTHING before the write names the file (`task.lifecycle.side_effect_intent` carries only
+   50 ms after the write; a file outside the workspace is named by its absolute path (a third turn, run with
+   `--approval-mode never` as the front runs it, and still not asked). NOTHING before the write names the file (`task.lifecycle.side_effect_intent` carries only
    `operation: "tool:edit_file"`), and no approval is asked for an edit in its own workspace. So this is an
    after-the-write record: good for "changed by", useless for an undo copy. A write made through the shell (`tool:bash`)
    has no edit_facts and is not seen, as with every other provider. Returns the path as Muse gave it, or null. */
@@ -305,15 +306,20 @@ function editOf(ev) {
   if (c && typeof c.outcome === 'string' && c.outcome !== 'success') return null;
   return f.path;
 }
+/* kosmos#7535 review 1 (W2): edit_file's result carries the whole diff on the same line, before edit_facts, so a large
+   rewrite was past LINE_MAX and named nobody (measured: 60,000 characters named, 70,000 not). With an edit callback a
+   line may be this long; the turn's whole output is bounded already (TURN_MAX_BUFFER). A longer one is still dropped. */
+const EDIT_LINE_MAX = 4 * 1024 * 1024;
 function modelWatcher(onModel, onEdit) {
+  const lineMax = typeof onEdit === 'function' ? EDIT_LINE_MAX : LINE_MAX;
   const dec = new StringDecoder('utf8');
   let pending = ''; let dropping = false;
   const line = (l) => {
     if (typeof onEdit === 'function' && l.indexOf('edit_facts') !== -1) {
       let e; try { e = JSON.parse(l); } catch { e = null; }
       const file = editOf(e);
-      if (file) { try { onEdit(file); } catch { /* the caller's trouble never ends the turn */ } }
-      return;
+      // Review 1 (N1): only a line that named an edit ends here; any other still names its model below.
+      if (file) { try { onEdit(file); } catch { /* the caller's trouble never ends the turn */ } return; }
     }
     if (l.indexOf('run.model.configured') === -1) return;
     let ev; try { ev = JSON.parse(l); } catch { return; }
@@ -326,8 +332,8 @@ function modelWatcher(onModel, onEdit) {
     try {
       const parts = (pending + dec.write(buf)).split('\n');
       pending = parts.pop();
-      for (const l of parts) { if (dropping) { dropping = false; continue; } if (l.length <= LINE_MAX) line(l); }
-      if (pending.length > LINE_MAX) { pending = ''; dropping = true; }
+      for (const l of parts) { if (dropping) { dropping = false; continue; } if (l.length <= lineMax) line(l); }
+      if (pending.length > lineMax) { pending = ''; dropping = true; }
     } catch { /* never throws */ }
   };
 }
@@ -484,4 +490,4 @@ function setForTests(o) {
 }
 function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; treeKill = REAL_TREE_KILL; }
 
-module.exports = { turnArgs, parseEvents, modelWatcher, editOf, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, sealedLine, sealedRefusal, SEALED_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
+module.exports = { turnArgs, parseEvents, modelWatcher, editOf, EDIT_LINE_MAX, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, sealedLine, sealedRefusal, SEALED_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };

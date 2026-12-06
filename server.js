@@ -14093,6 +14093,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/undo/keep' && req.method === 'POST') {
+    const AFTER_WRITE_MAX_MS = 10 * 1000;   // kosmos#7535: see where the record is written, below
     readBody(req)
       .then((buf) => {
         let body;
@@ -14149,7 +14150,19 @@ const server = http.createServer(async (req, res) => {
         } else sendJson(res, 200, kept);
         setImmediate(() => {
           try {
-            require('./engine/filewriters').noteWrite(body.path, writerOnce);
+            /* kosmos#7535 review 1 (W3): a record sent after the write is dated by the file's own change, when that
+               change is recent, not by when this call arrived: the bridge may take up to three seconds (a new
+               process, the board's proof, the send), past the two seconds writerOf allows. The time is read from
+               the file here, never taken from the caller; a file changed longer ago than AFTER_WRITE_MAX_MS, or one
+               that cannot be read, is dated now, as any other record. */
+            let opts;
+            if (body.after === true) {
+              try {
+                const m = require('node:fs').statSync(body.path).mtimeMs; const t = Date.now();
+                if (Number.isFinite(m) && t - m >= 0 && t - m <= AFTER_WRITE_MAX_MS) opts = { now: Math.floor(m) };
+              } catch { /* gone, or not readable: dated now */ }
+            }
+            require('./engine/filewriters').noteWrite(body.path, writerOnce, opts);
           } catch { /* the record is best-effort */ }
         });
       })
