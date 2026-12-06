@@ -2704,7 +2704,11 @@ function setParent(projectId, n, parent) {
    operation, unlike a lifecycle side-record).
    kosmos#9945: the row records who wrote it, as an `edited` row does (setText): `by`, an agent's session name, or
    `person` for the screen. A caller nobody could identify records neither, and reads as unknown. */
-function say(projectId, n, text, { by = null, person = false } = {}) {
+/* kosmos#10276: a send id rides the row when the sender's CLI made one (32 lowercase hex, as a direct message's,
+   kosmos#9637), so the same message sent again after an unanswered try can be found by saidWithId and kept once.
+   Anything else is not stored. */
+const SAID_SEND_ID_RE = /^[0-9a-f]{32}$/;
+function say(projectId, n, text, { by = null, person = false, sendId = null } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
   if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer` + wasLong(t.length));
@@ -2717,9 +2721,27 @@ function say(projectId, n, text, { by = null, person = false } = {}) {
   const task = byNumber(p, n);
   if (!task) throw new Error('there is no task by that number on this project');
   const who = person === true ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {};
-  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who });
+  const sid = typeof sendId === 'string' && SAID_SEND_ID_RE.test(sendId) ? { send_id: sendId } : {};
+  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who, ...sid });
   if (!ok) throw new Error('we could not record that message');
   return task;
+}
+
+/* kosmos#10276: the first message on this task that this sender wrote with this send id, or null. The sender is
+   compared as say() stores it: the person, an agent's name, or a caller nobody could identify (neither field). Read
+   from the task's own record, so it holds at any age and across a restart. A different task, a different sender or
+   no send id never matches. Never throws: a record that cannot be read answers null, and the message is recorded. */
+function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
+  if (typeof sendId !== 'string' || !SAID_SEND_ID_RE.test(sendId)) return null;
+  const num = Number(n);
+  const who = person === true ? null : doneWhenSetter(by);
+  let rows;
+  try { rows = taskchat.read(projectId, num); } catch { return null; }
+  for (const r of rows) {
+    if (!r || r.kind !== 'said' || r.send_id !== sendId) continue;
+    if (person === true ? r.person === true : (r.person !== true && (r.by || null) === who)) return r;
+  }
+  return null;
 }
 
 /**
@@ -3733,6 +3755,6 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
 
 module.exports = { HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
-  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
+  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
