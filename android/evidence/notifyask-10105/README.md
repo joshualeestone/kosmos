@@ -47,4 +47,5 @@ it was:
 - No `FATAL EXCEPTION` in the log.
 
 Not checked here: the ask over a live Mac's list (needs a sign-in, which waits for a separate test account), and
-Android 12 or older (below API 33 the ask is never offered, pinned by `PushLogicTest`).
+Android 12 or older. There the ask is offered only when the app's notifications are switched off in settings, and
+Turn on notifications opens those settings (a later change, notifyoff-10105; pinned by `PushLogicTest`, not run on a device).

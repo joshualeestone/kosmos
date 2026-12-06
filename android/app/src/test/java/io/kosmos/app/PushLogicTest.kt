@@ -114,12 +114,31 @@ class PushLogicTest {
     @Test fun notificationsNeedThePermissionOnlyFromAndroid13() {
         assertFalse(PushLogic.asksAtRunTime(32))
         assertTrue(PushLogic.asksAtRunTime(33))
-        assertTrue("below 33 there is nothing to ask", PushLogic.granted(sdkInt = 32, permissionGranted = false))
-        assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false))
-        assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true))
-        // So the ask is never offered below 33, and is offered from 33 until allowed.
-        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false), asked = false, agentsCurrent = true, dismissed = false))
-        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue("below 33 there is nothing to ask", PushLogic.granted(sdkInt = 32, permissionGranted = false, appSwitchOn = true))
+        assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false, appSwitchOn = true))
+        assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = true))
+        // So with the app's switch on the ask is never offered below 33, and is offered from 33 until allowed.
+        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false, true), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false, true), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** Raiden's review of #10129: the app's own switch off means no notices on any version, so the ask is offered. */
+    @Test fun theAppsNotificationSwitchOffIsNotGranted() {
+        assertFalse("below 33, switched off in settings", PushLogic.granted(sdkInt = 32, permissionGranted = false, appSwitchOn = false))
+        assertFalse(PushLogic.granted(sdkInt = 24, permissionGranted = false, appSwitchOn = false))
+        assertFalse("from 33, allowed but switched off", PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = false))
+        assertFalse(PushLogic.granted(sdkInt = 36, permissionGranted = false, appSwitchOn = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false))
+    }
+
+    /** Android's box only where it can grant something; otherwise Turn on notifications opens the app's settings. */
+    @Test fun turnOnNotificationsAsksOnlyWhereAndroidHasABox() {
+        assertEquals(PushLogic.Allow.ASK, PushLogic.allow(sdkInt = 33, permissionGranted = false))
+        assertEquals(PushLogic.Allow.ASK, PushLogic.allow(sdkInt = 36, permissionGranted = false))
+        assertEquals("below 33 there is no box", PushLogic.Allow.OPEN_SETTINGS, PushLogic.allow(sdkInt = 32, permissionGranted = false))
+        assertEquals(PushLogic.Allow.OPEN_SETTINGS, PushLogic.allow(sdkInt = 24, permissionGranted = false))
+        assertEquals("allowed, switch off: a request would change nothing", PushLogic.Allow.OPEN_SETTINGS,
+            PushLogic.allow(sdkInt = 33, permissionGranted = true))
     }
 
     /** kosmos#10105: an answer in Android's box ends the ask; no box at all (or none answered) opens the settings. */

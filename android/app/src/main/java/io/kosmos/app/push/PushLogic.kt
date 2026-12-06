@@ -104,8 +104,25 @@ object PushLogic {
      */
     fun asksAtRunTime(sdkInt: Int): Boolean = sdkInt >= 33
 
-    /** Whether notices may show, as far as the permission goes: always below API 33, else only once allowed. */
-    fun granted(sdkInt: Int, permissionGranted: Boolean): Boolean = !asksAtRunTime(sdkInt) || permissionGranted
+    /**
+     * Whether notices may show: the app's own notification switch is on ([appSwitchOn], Android's
+     * areNotificationsEnabled) and, from API 33, the permission is allowed. Below 33 the permission is there from
+     * install, but the person can still turn the app's notifications off in settings, and only the switch says so
+     * (Raiden's review of #10129). From 33 turning the switch off also takes the permission away.
+     */
+    fun granted(sdkInt: Int, permissionGranted: Boolean, appSwitchOn: Boolean): Boolean =
+        appSwitchOn && (!asksAtRunTime(sdkInt) || permissionGranted)
+
+    /** What Turn on notifications does. */
+    enum class Allow { ASK, OPEN_SETTINGS }
+
+    /**
+     * Android's box only when it can still grant something: from API 33 with the permission not yet allowed. Below 33
+     * there is no box, and with the permission allowed but the switch off a request would come back allowed and change
+     * nothing; in both the app's notification settings open, where the switch is.
+     */
+    fun allow(sdkInt: Int, permissionGranted: Boolean): Allow =
+        if (asksAtRunTime(sdkInt) && !permissionGranted) Allow.ASK else Allow.OPEN_SETTINGS
 
     /** What follows Android's answer to the ask's permission request. */
     enum class AfterAsk { DONE, OPEN_SETTINGS }

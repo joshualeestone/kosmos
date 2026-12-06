@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -124,7 +125,7 @@ fun AgentsHost(
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
  * permission is read from Android, never kept, and read again each time the app comes to the front, so a change made in
  * Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
- * own box. Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
  */
 @Composable
 fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
@@ -143,11 +144,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
         if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            runCatching {
-                context.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                )
-            }
+            openNotificationSettings(context)
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -169,6 +166,12 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // be closed without an answer, or not shown at all; PushLogic.afterAsk then opens the notification settings.
             store.markAsked()
             asked = true
+            // No box to show (below API 33, or the permission allowed with the app's switch off): straight to the
+            // switch. The card still leaves for good, as after Android's box.
+            if (PushLogic.allow(Build.VERSION.SDK_INT, permissionGranted(context)) == PushLogic.Allow.OPEN_SETTINGS) {
+                openNotificationSettings(context)
+                return@allow
+            }
             rationaleBefore = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: false
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         },
@@ -186,8 +189,22 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Whether notices may show, as far as the permission goes (PushLogic.granted). */
+/** Whether notices may show: the permission and the app's own notification switch (PushLogic.granted). */
 private fun notificationsGranted(context: Context): Boolean = PushLogic.granted(
     Build.VERSION.SDK_INT,
-    Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+    permissionGranted(context),
+    NotificationManagerCompat.from(context).areNotificationsEnabled(),
 )
+
+/** POST_NOTIFICATIONS as Android reads it; false below API 33, where it does not exist (PushLogic.granted skips it). */
+private fun permissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+/** The app's notification settings, where its switch is. */
+private fun openNotificationSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
+}

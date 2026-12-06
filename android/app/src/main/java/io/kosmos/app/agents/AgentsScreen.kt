@@ -334,7 +334,7 @@ internal fun firstLetter(name: String): String {
     return name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
 }
 
-/** kosmos#10105: the notification ask's two answers. [allow] shows Android's own box; [notNow] hides the ask for good. */
+/** kosmos#10105: the notification ask's two answers. [allow] shows Android's own box, or the app's notification settings when it has none; [notNow] hides the ask for good. */
 class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
 
 /**
