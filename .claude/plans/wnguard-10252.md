@@ -10,11 +10,12 @@
 - `tools/lib/whats-new-optout.sh`, sourced by release.sh and release-step8-rerun.sh.
 - release.sh refuses `KOSMOS_CUT_NO_WHATS_NEW=1` without `KOSMOS_CUT_NO_WHATS_NEW_WHY` (a reason of spaces is none),
   before it marks the cut or claims the machine.
-- The last line of a cut (and of a step 8 rerun) says whether what shipped shows the window, from the frozen tree's own
+- The last line of a cut (printed by its EXIT trap, after the wall-time lines, only when the cut finished) and of a
+  step 8 rerun says whether what shipped shows the window, from the frozen tree's own
   list and check: the plain "What's New: X shows ...", or in capitals "THIS RELEASE SHIPS WITH NO WHAT'S NEW WINDOW"
   with the reason, or in capitals that it is not known when the check could not run. It does not read the switch.
-- Every test that sets the opt-out gives a reason; docs/releasing.md says the rule.
-- `tools/test-whats-new-optout-10252.sh` (30 checks, real whats-new-check.js) and three arms in
+- Every test that runs release.sh with the opt-out gives a reason; docs/releasing.md says the rule.
+- `tools/test-whats-new-optout-10252.sh` (33 checks, real whats-new-check.js) and three arms in
   `tools/test-whats-new-early-7349.sh`.
 
 ## Rejected
