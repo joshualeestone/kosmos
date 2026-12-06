@@ -700,6 +700,11 @@ case "$LISTING" in
   *" bin/kosmos.exe"$'\n'*) ;;
   *) refuse "the zip is missing bin/kosmos.exe (the kosmos command for cmd and other launchers)" ;;
 esac
+# kosmos#10184: the copy a person's own Path names; without it their terminals find no kosmos.
+case "$LISTING" in
+  *" bin/terminal/kosmos.exe"$'\n'*) ;;
+  *) refuse "the zip is missing bin/terminal/kosmos.exe (the kosmos command on a person's own Path)" ;;
+esac
 # kosmos#4597: the Plus connector, without which Kosmos Plus cannot sign in on Windows.
 case "$LISTING" in
   *" app/bin/kosmos-tunnel.exe"$'\n'*) ;;
