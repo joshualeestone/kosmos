@@ -556,14 +556,12 @@ private fun KeyboardLeftToTheChat() {
 }
 
 /**
- * Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore; nothing when
- * it is already so (each return to the front sets it again).
+ * Changes only the adjust part of the window's mode, so the keyboard is never shown or hidden by a restore. Set every
+ * time, even when the attributes already read it: after Home and back Android decides the mode afresh on its own side,
+ * which the attributes do not show (measured on Android 15: skipping a set that "matched" left the window on pan).
  */
-private fun android.view.Window.setAdjust(adjust: Int) {
-    val mask = WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-    val mode = attributes.softInputMode
-    if (mode and mask != adjust) setSoftInputMode((mode and mask.inv()) or adjust)
-}
+private fun android.view.Window.setAdjust(adjust: Int) =
+    setSoftInputMode((attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjust)
 
 /** To the very end of the last item, measured, so a last bubble taller than the screen shows its end. */
 private suspend fun androidx.compose.foundation.lazy.LazyListState.toTheEnd() {
