@@ -400,14 +400,14 @@ repo_variable() {
   printf '<unset>'
 }
 
-# shards_check <value>: test.yml's scope job routes a shell shard only for the tokens 1/2 and 2/2 (split on commas and
-# whitespace), and only while the node part routes here too, so
+# shards_check <value>: test.yml's scope job routes a shell job here only for the tokens 1/2, 2/2 and mac (the macOS-only
+# job, kosmos#10214; split on commas and whitespace), and only while the node part routes here too, so
 # any other value, empty included, routes none. Refuse whenever a token could route (whatever KOSMOS_CI_RUNNER is).
 shards_check() {
   local v="$1" tok routed=""
   if [ "$v" = "<unset>" ]; then ok "KOSMOS_CI_SHELL_SHARDS unset"; return; fi
   set -f   # as test.yml's parse: a "*" stays literal
-  for tok in $(printf '%s' "$v" | tr ',' ' '); do case "$tok" in 1/2|2/2) routed="$routed $tok" ;; esac; done
+  for tok in $(printf '%s' "$v" | tr ',' ' '); do case "$tok" in 1/2|2/2|mac) routed="$routed $tok" ;; esac; done
   set +f
   if [ -n "$routed" ]; then problem "KOSMOS_CI_SHELL_SHARDS is '$v', which could route shell shard(s)$routed here: one runner cannot carry a shell shard (#4601); unset it first"
   else ok "KOSMOS_CI_SHELL_SHARDS is set to '$v', which names no shard (test.yml routes none)"; fi

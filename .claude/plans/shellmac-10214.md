@@ -56,6 +56,13 @@ red; deleting the runs-on alternative made the text pin red.
 - The suite comment that said the macOS-only commands never run on the self-hosted Mac now says when they can.
 - The "set but names no shard" log line says where each job stays.
 
+## Review 2 (fixed)
+
+- tools/ci-runner-setup.sh's shards_check (the runner-setup preflight) counted only 1/2 and 2/2, so it would have passed
+  `KOSMOS_CI_SHELL_SHARDS=mac` while test.yml routed the macOS job to the box. It now refuses `mac` too; its parity
+  test runs the real decide step on `mac`, `1/2,mac`, `mac,` (routed, refused) and `macOS` (neither).
+- The scope comment names `mac` among the tokens.
+
 ## Before setting `mac` (the #4601 conditions at the variable apply to it, and most to it)
 
 The token is one of the shard names #4601's comment covers: leave it unset until (1) a second kosmos-ci runner is on
