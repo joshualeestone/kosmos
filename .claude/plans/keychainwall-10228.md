@@ -124,3 +124,17 @@ not starting behind the wall read as "the process list is closed".
 - **Weakest premise:** nobody can say why the process group matters or why neither rule works alone. It is this macOS
   version's measured behaviour, and the test arm is what would show a change.
 - Not measured: `lsof` and `top` behind the new profile; a real Codex or Grok turn behind it.
+
+## A second route, the same afternoon: launchd's job list (2026-12-06, 14:55 CST)
+
+Mona Lisa's next review round found that launchd answers any process with the arguments of every job it manages,
+over the port every process is born with. Measured here with her probe: 637 jobs, 428 with arguments, outside the
+wall and behind slice 1's profile alike; no environments on that call.
+
+- What closes it: a process-information refusal with NO target. Her four rules, in her order, are in the profile.
+  Behind the new profile launchd refuses the probe.
+- Cost measured behind the four rules: none found. Node, Python, git, Codex, Grok and the Gemini CLI start; a
+  walled process reads its own child's environment and lists its own open files; `pgrep` still lists processes.
+- **Not pinned by a test.** The probe is a small C program, and the suite has no compiler step. Dropping the
+  unfiltered refusal leaves the wall test green (mutated and seen). The environment refusal is pinned.
+- Not probed: the newer launchd interface (`launchctl print`), which can show a job's environment.

@@ -35,6 +35,13 @@
  * group); the NAMES and ids of all processes (`pgrep` lists them); and the environment of an Apple system program
  * was never returned to anyone. A walled process can still signal the person's other processes.
  *
+ * LAUNCHD'S JOB LIST (Mona Lisa again, the same day). launchd answered any process with the arguments of every job
+ * it manages (637 jobs on the Mac this was measured on, 428 with arguments; no environments on that call). Behind
+ * the four process-information rules it refuses. Measured by hand with her probe, NOT pinned by a test here (the
+ * probe is a small C program). Measured cost of the four rules: none found. Node, Python, git, Codex, Grok and the
+ * Gemini CLI start; a walled process still reads its own child and lists its own open files. Not probed: the newer
+ * launchd interface that `launchctl print` uses, which can show a job's environment.
+ *
  * WHAT IT DOES NOT DO. It refuses the read to the tool and to every command the tool starts. It does not stop a
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
  * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
@@ -65,7 +72,14 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
      7): the PREFIX form with its trailing dot (the plain name does nothing), and the process-information rule aimed
      at others. Either one alone refuses nothing. */
   + '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))'
-  + '(deny process-info* (target others))';
+  /* Four process-information rules, in Mona Lisa's order (her review round 8). The first, with no target, is what
+     makes launchd refuse the walled tool the ARGUMENTS of every job it manages (an old call over the port every
+     process is born with; no other rule reaches it). The next three give back what a tool needs of itself: the list
+     of process ids, and everything about processes inside the same wall. */
+  + '(deny process-info*)'
+  + '(allow process-info-listpids)'
+  + '(deny process-info* (target others))'
+  + '(allow process-info* (target same-sandbox))';
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
