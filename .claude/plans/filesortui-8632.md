@@ -41,6 +41,9 @@ Measured before the rebase: CI run 47513710687 passed the lazy 2/2 job with this
 75-min limit. Main has since added classes to 2/2 (RoomQuickSendsUITests among them), so this PR's own CI run is the
 current figure; move the class to 1/2 (lazyfirst) if 2/2 comes near its limit. The file on top is read again until the
 one expected is on top (5 s), so rows a re-sort is still animating are not read mid-move.
+The failure-only reset at teardown (resetOrdersIfFailed) is a second guard, not the one the checks rely on: each check's
+first launch already forgets both orders (KOSMOS_SAMPLE_FILES_SORT_UNSET), and no other class reads these keys, so if
+XCTest has not marked the run failed when the teardown runs, nothing is left for a retry to trip on (post-rebase review 4).
 
 ## What is left after this
 The done-when's "on a phone against a real board" look, for a person, once build 85 or later is on TestFlight.
