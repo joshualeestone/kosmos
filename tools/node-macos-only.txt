@@ -70,6 +70,11 @@ tools.cleanup-fixture-tokens-5418.test.js
 # lints the plist with plutil.
 tools.gap-alarm.test.js
 
+# --- Listed by reading, not measured on ubuntu (arrived on main with #10112 after the measurement). Its last test
+# skips off macOS and Linux, written in the shape the guard reads as a Mac-only skip, and its other tests drive the
+# Mac arm through seams. Comes off once a linux.yml run shows its row equal to a Mac's.
+engine/status.clientupdate-9977.test.js
+
 # --- Listed until fixed. kosmos#10141: an agent name typed with other capitals is not matched against removed agents on Linux.
 server.agent-restart-name-9818.test.js
 server.agent-restart-removed-8071.test.js
