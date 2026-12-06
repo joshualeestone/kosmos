@@ -626,11 +626,22 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.match(full.result, /nearly full/, 'a full Path was written past its limit');
     assert.equal(full.broadcasts, '0');
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(second, 'bin') + ';', 'a refused add changed the Path');
+    assert.equal(remembered(), path.join(second, 'bin'), 'a refused add changed what Kosmos records');
+
+    // Review 5: a move stopped after the record was written and before the Path was (a crash, a sign-out). The record
+    // names both folders, so the next launch still finds the old entry and takes it off.
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '1' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + own + path.join(first, 'bin') + ';', 'a move interrupted before the Path write left the old entry');
+    assert.equal(remembered(), path.join(first, 'bin'));
 
     // Uninstall: exactly the person's own Path again, trailing semicolon included.
-    assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '1' });
+    // Uninstall in the middle of a move (both recorded): both come off.
+    assert.equal(reg('add', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/t', 'REG_SZ', '/d', path.join(second, 'bin') + ';' + path.join(first, 'bin'), '/f').status, 0);
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', own + path.join(second, 'bin') + ';' + path.join(first, 'bin') + ';', '/f').status, 0);
+    assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + own, 'the uninstall did not give back exactly the person\'s Path');
-    assert.deepEqual(fields(run('userpath', parent, 'remove', second, '0').out), { result: 'OK', broadcasts: '0' }, 'a second removal wrote or broadcast');
+    assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '0' }, 'a second removal wrote or broadcast');
     assert.doesNotMatch(String(cmd().stdout), STUB, 'a new cmd still finds kosmos after the uninstall');
 
     // A person with no Path of their own: Kosmos makes one, and the uninstall leaves none, not an empty one.
