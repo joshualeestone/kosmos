@@ -315,3 +315,13 @@ test('#10227: the Windows sign-in looks at the binary after its agy models check
     assert.equal(w.log().length, 1, 'the update made by the models check was not recorded');
   } finally { signin.resetForTests(); }
 });
+
+test('#10227: a clock set back after a run never makes the later look wait longer than AFTER_RUN_MS', () => {
+  const w = world();
+  av.notice(w.bin);
+  av.afterRun(w.bin);
+  w.tick(-40 * 24 * 3600 * 1000);   // set back 40 days: past what a timer can hold
+  w.timers[0].fn();
+  assert.equal(w.timers.length, 2, 'CONTROL: the look waited again');
+  assert.ok(w.timers[1].ms <= av.AFTER_RUN_MS, 'the look was set ' + w.timers[1].ms + ' ms out');
+});
