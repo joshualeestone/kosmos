@@ -1,5 +1,6 @@
 package io.kosmos.app.push
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -62,6 +63,7 @@ object PushNotices {
      * a parameter so the choice is unit-tested. False when no page opened. The default start sets no
      * FLAG_ACTIVITY_NEW_TASK, so [context] should be an Activity (AgentsHost passes the one it finds).
      */
+    @SuppressLint("InlinedApi") // ACTION_APP_NOTIFICATION_SETTINGS (API 26) is used only when settingsPage picks it
     fun openSettings(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
