@@ -2148,8 +2148,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
 
     /* kosmos#9827 slice 2 (Josh 12-05 12:39: his Mac's notices still opened iPhone Mirroring; Splinter's ruling 12:41): while
-       this Mac is IN USE and CAN SHOW Kosmos's own notice, the page tells its board, which then holds the phone's push for
-       a message this Mac shows, so macOS has no iPhone copy to mirror. In use: keyboard, mouse or trackpad touched within
+       the Mac is IN USE and CAN SHOW Kosmos's own notice, the page tells its board, which then holds the phone's push for
+       a message the Mac shows, so macOS has no iPhone copy to mirror. In use: keyboard, mouse or trackpad touched within
        macInUseIdleSeconds and the screen not locked. Can show: the switch on, macOS allowing Kosmos, and its alerts not set
        to None (a notice that only goes to Notification Center is not seen). Anything else says no, and the phone's push
        goes as before. (PURE, for --kosmos-app-notice-selftest.) */
@@ -2345,7 +2345,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let content = UNMutableNotificationContent()
         content.title = "Kosmos"
-        content.body = "Notifications from Kosmos show on this Mac. Clicking one brings Kosmos forward."
+        content.body = "Notifications from Kosmos show on this computer. Clicking one brings Kosmos forward."
         content.sound = .default
         let req = UNNotificationRequest(identifier: "kosmos-test-notice", content: content, trigger: nil)
         addMacNotification(req) { err in
