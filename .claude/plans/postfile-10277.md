@@ -53,3 +53,7 @@ time. If agents still do not attach after this ships, that is the next thing to 
 Review 1 (blind): 0 blocker, 1 major, 2 minor, 4 nit. Major: the line was written for adopted agents, who cannot
 attach (no agent token). The line now opens with the same condition as the reply's sentence. Minors: "directly in
 your Files folder" (a subfolder is refused), and the test now holds "one file" and the command text.
+
+Review 2 (blind, the whole branch): 0 blocker, 0 major, 0 minor, 2 nit. Converged. Both nits left as they are: the
+test does not pin the phrase "instead of only saying where it is" or the one-line guard on the id (the post line
+above has the same), and the line states the folder rule at the level the reply sentence does (each refusal says why).
