@@ -84,3 +84,5 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   gone, FATAL=0), and the refused-for-good path (`pm revoke` plus the USER_FIXED flag, fresh install): Turn on
   notifications opened Settings' AppNotificationSettingsActivity with no box; Back returned to the app with the card
   still drawn, and still drawn after a relaunch; FATAL=0.
+- 1430755cda: 548 tests, 0 failures, 0 errors, 0 skipped (13:17 CST); a KDoc line and this plan since the
+  device checks at 645d4802d7.
