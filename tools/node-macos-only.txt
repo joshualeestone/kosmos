@@ -11,8 +11,10 @@
 # A file belongs here when it FAILS on ubuntu, or when it passes there only by SKIPPING work it does on a Mac (a
 # skipped test is green and tests nothing). A file that fails on ubuntu because Kosmos or the test is wrong on Linux
 # does not belong here for good: it is listed with its card, and comes off with the fix. A test that RETURNS early off
-# a Mac is counted as passed, so the measurement cannot see it: such a file is listed by reading, and
-# tools.node-platform-10135.test.js fails on an unlisted file that has a test of that shape.
+# a Mac is counted as passed, and so is one that makes some of its checks only on a Mac, so the measurement cannot see
+# either: such a file is listed by reading. tools.node-platform-10135.test.js fails on an unlisted test file that asks
+# whether it is on a Mac (process.platform against 'darwin') until it is listed here or named there as read. A file
+# that learns its platform another way is seen by nobody but main's full Mac run.
 #
 # HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, runs 47579636789 and 47582252202,
 # KOSMOS_TEST_FILE_SUMMARY; those two ran with the home unset, and linux.yml now runs in a cut's home, as the split's jobs do), and every file that failed or skipped anything there run again on a Mac the same way.
@@ -49,6 +51,23 @@ supervisor.anthropiccompat-7206.test.js
 engine/agystatus.test.js
 # one test (the heavy-job wait reads a Mac's memory pressure). A skip there would say so in the counts.
 engine/heavyjobs-9217.test.js
+
+# --- Part of it runs only on a Mac: checks inside `if (process.platform === 'darwin')`, or a return some lines into
+# the other arm. Green on ubuntu with those parts unrun. Read, not measured.
+# the no-key half of one test is reached only on a Mac.
+engine/anthropiccompat-7206.test.js
+# the refusal of a name differing only by capitals is expected only on a Mac.
+engine/create.launch-refuse-3605.test.js
+# one block of checks is for a Mac.
+engine/create.win32-launch-570.test.js
+# one arm of the checks is for a Mac.
+engine/update.win32-570.test.js
+# two more escapes are tried only on a disk that ignores letter case.
+server.filebrowser-6724.test.js
+# two checks that a launchd job keeps its token.
+tools.cleanup-fixture-tokens-5418.test.js
+# lints the plist with plutil.
+tools.gap-alarm.test.js
 
 # --- Listed until fixed. kosmos#10141: an agent name typed with other capitals is not matched against removed agents on Linux.
 server.agent-restart-name-9818.test.js
