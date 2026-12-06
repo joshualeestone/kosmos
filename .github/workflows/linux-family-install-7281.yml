@@ -106,7 +106,7 @@ jobs:
         #    Both are hard checks. The shell that reads the file holding the marker tests the installer's line (today
         #    ~/.bashrc, so bash -ic). A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would
         #    not find kosmos. A ~/.bash_profile on the runner would stop bash -lc reading ~/.profile and turn it red.
-        #    Both answers (and kosmos's own words, "command not found" included) print before any check stops the step.
+        #    Both shells' answers (and kosmos's own words, "command not found" included) print before any check runs.
         # bash -i with no terminal prints "no job control" lines; those two are filtered, anything else is shown.
         # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
         # without it, which is what makes check 1 meaningful here. MARK is a copy of the checkout's PATH_MARKER, and this
@@ -114,20 +114,26 @@ jobs:
         # kosmos --version must exit 0 and its first word must be the version the pointer named (WANT_VERSION, from the
         # first step), so neither a stale kosmos nor one that prints and then fails passes.
         run: |
-          test -n "$WANT_VERSION"   # set by the first step; empty, the version check below would match a blank line
+          test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
           held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" 2>/dev/null || true)"
           echo "the installer's PATH line is in: ${held:-<neither ~/.bashrc nor ~/.profile>}"
-          test -n "$held"
+          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to ~/.bashrc or ~/.profile" >&2; exit 1; }
+          # Every answer from both shells first, then the checks, so a red step shows both shells.
           for how in -lc -ic; do
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+            case "$got" in */kosmos) ;; *) got='' ;; esac   # a path to kosmos, not any line a dotfile printed
             said="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 \
               | grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' || true)"
             echo "bash $how: ${got:-<not found>}"
             echo "bash $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
-            case "$got" in */kosmos) ;; *) false ;; esac   # a path to kosmos, not any line a dotfile printed
-            test "$(printf '%s\n' "$said" | tail -n 1)" = 'kosmos-rc=0'   # the step's own last line, not one a dotfile printed
-            printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)"
+            printf -v "GOT${how#-}" '%s' "$got"; printf -v "SAID${how#-}" '%s' "$said"
+          done
+          for how in -lc -ic; do
+            v="GOT${how#-}"; got="${!v}"; v="SAID${how#-}"; said="${!v}"
+            test -n "$got" || { echo "FAIL: a new shell (bash $how) does not find kosmos" >&2; exit 1; }
+            test "$(printf '%s\n' "$said" | tail -n 1)" = 'kosmos-rc=0' || { echo "FAIL: kosmos --version did not exit 0 in bash $how" >&2; exit 1; }
+            printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)" || { echo "FAIL: kosmos --version in bash $how does not say $WANT_VERSION" >&2; exit 1; }
           done
 
       - name: The board serves
