@@ -5,9 +5,9 @@
    first line, and the sha256 of exactly those characters. doctrine.planFor uses it to tell an unedited copy from one
    a person changed. `sections` holds the sha256 of every section of every one of them, for a span holding some. */
 const blocks = [
-  { version: 65, length: 27357, sha256: 'd3504d8c67a54768d151f33cb351b7d084ba2a90cc0db9ec89d5ffe97d81268f' },
-  { version: 65, length: 26357, sha256: '5fefd57c978295f787201e0de5db886f632f26dfd9ba790baa2540302869c494' },
-  { version: 65, length: 25870, sha256: 'eb3f5c6a4b8f69faab35b3e62537eadcd5e46c9ad2e612aadb38c41ea0fb0a92' },
+  { version: 65, length: 27375, sha256: '42b05ff55e5059268c87b15641c64de66d9f0bf23265631e71b07293da6317cd' },
+  { version: 65, length: 26375, sha256: '85dea54dee579701333f98753b44049aad57cfb5a80a3df153c2ca15cb101425' },
+  { version: 65, length: 25888, sha256: '22b00b252fc71edcad72d4561e41c6454c4b8b5256ffe6c5f61e7c5578da50bd' },
   { version: 64, length: 27396, sha256: 'fc684a2ba2519ba58160d4abcdfc7b12dad743807becdaf6c594a818e1c0a009' },
   { version: 64, length: 27379, sha256: '693ec156c08c544173e14f31d5407d909649a0f881770c7c50848a3495005e99' },
   { version: 64, length: 26396, sha256: '64a613c7098e7ea74b23b06f754a4bcb7fecbc1e6747e48088a703e0bb38485b' },
@@ -175,6 +175,7 @@ blocks.sections = [
   '100e05b3d75cfa7505137c6e4f8ada2f767c6dd518d10ede790b6d25acf4f194',
   '11005edea86d0de6fefd05af588c25b32421b5eaa86d598e2fe37649af7146f3',
   '11d9c83c40ef9e59a9fb30a4acb8321e526f16a4a73db428d418a82bc5924b50',
+  '127bca98090788c40c4ba4fc6f8925d6d8bb87961fc59a133e170e4be6fa4a8b',
   '12f5408b1996f81dbd00476641af5be67dcc6ec1082dd01006611da5fe1fbde0',
   '14368872cb898e5a6f7083ef3c1b446774de333a9ca5b5e6e15b3253e766797a',
   '149a14547cf3f526b1702805e79cb066da1014c9f380846b3603887b15f76126',
@@ -244,7 +245,6 @@ blocks.sections = [
   '850accd6f1a0f3c06bc7ef1e07bd94ffff0b6c31466e1e331e4a555d3ab15b1a',
   '85f60eca423529181e68f731723d5537b5dcb7fe1d920404eff86df9d8674c8c',
   '88e446b477b04c752f732f80adb334759b969fb425097a9bc1e1c42932cf7f7e',
-  '8a127503174ab70b8a9c78e76e76dc5c6b4fca6efddc874c0e64cbc1bf9f3892',
   '8ce2fa0d27021979ea956f9fd6ad227a3f223154a948e621592ca35fa43ca2c5',
   '8e6e47e997e308a92cc5057d481818e800250d192f01fe9c7b169da7a5cba25d',
   '8ffd33676f536175bbdb136564466e0a7ee692a989f177314783fbb20dc9925e',
