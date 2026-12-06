@@ -8,7 +8,8 @@ When a repeating task starts waiting on the person for a missed run (missedtell.
 unreviewedMissedDown: the rule the Tasks route and the app icon use), the board sends one phone notification for it,
 once per stall: nothing more is sent until the task stops waiting (it ran, Leave it, held, closed, paused). Then a push
 that went out is acked so its deferred email is called off; an ack that cannot be handed over is retried for 10 minutes.
-A removed project's outstanding pushes are acked at the removal. Tests pin each arm with controls, and the board's minute
+A removed project's outstanding pushes are acked once at the removal (not retried: an ack refused then, Kosmos+ off
+or no token, leaves the email). Tests pin each arm with controls, and the board's minute
 timer runs it.
 
 ## Decisions
@@ -30,8 +31,8 @@ timer runs it.
   one the cooldown drops, so it is not sent late.
 - **The minute step is missedtell.missedPushTick** (the down-time record check and the seed mark), so the tests run it
   rather than reading server.js.
-- **Each stall has its own id** (the missed slot, the minute the stall began, then the task, so a cut to the
-  coordinator's 120 characters takes the project id's tail and never the part that tells stalls apart): the coordinator drops an
+- **Each stall has its own id** (the missed slot, the minute the stall began, the task number, then the project
+  id, so a cut to the coordinator's 120 characters takes only the end of a long project id): the coordinator drops an
   id it has stored, so a stall that ends (pause, hold, a holder removed) and comes back for the same missed slot sends a
   new push, within the hourly limit, rather than one the coordinator would drop.
 - **Its own cooldown class** (`needs_you_missed`, a board-side flag as #7212's stall and #9705's stop), so it neither
