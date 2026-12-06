@@ -2701,10 +2701,146 @@ class KosmosLauncher
         try { version = AppVersionFromManifest(File.ReadAllText(Path.Combine(root, ManifestFileName), Encoding.UTF8)); }
         catch { /* no version is written rather than a wrong one */ }
         string entryProblem = RegisterUninstallEntry(exe, root, version, BuildSizeInKilobytes(root, exe));
+        // After the Apps entry, which is where the Path entry Kosmos added is remembered.
+        string pathProblem = AddBinToUserPath(root);
         if (showMessageBoxes) return;
         if (shortcutProblem != null) Console.Error.WriteLine("Kosmos could not update its Start menu shortcut: " + shortcutProblem);
         if (entryProblem != null) Console.Error.WriteLine("Kosmos could not update its entry in Settings > Apps: " + entryProblem);
+        if (pathProblem != null) Console.Error.WriteLine("Kosmos could not add its kosmos command to your Path: " + pathProblem);
     }
+
+    // ---- #5358: the person's own terminals find `kosmos` ----------------------
+    // An agent's shell already finds it (engine/win32launch.childEnv puts bin\ first on the agent's Path). A
+    // terminal the PERSON opens did not: nothing put bin\ on their Path. So every launch of a real build makes
+    // sure <this folder>\bin is on the user's Path (HKCU\Environment, so no admin prompt), and takes off the one
+    // it added for an earlier folder when Kosmos moved. Uninstall takes off exactly what it added.
+    // 🛑 NEVER setx: it cuts the value at 1024 characters. The value is read UNEXPANDED and written back as the
+    // kind it was (REG_EXPAND_SZ stays expandable, so %USERPROFILE%\... entries keep working), and every other
+    // entry is kept exactly as it was, empty ones included. Nothing is written when nothing changes.
+    // What bin\ holds decides what finds it: cmd.exe runs kosmos.exe; Git Bash the extensionless shim; PowerShell
+    // picks kosmos.ps1, which runs only where the person's execution policy allows scripts (a stock Windows
+    // PowerShell's Restricted policy refuses it, and Kosmos does not change that policy).
+
+    // HKCU\<this>: where Windows keeps a person's own environment. Not const only so the probe a test compiles
+    // beside this file can point it at HKCU\Software\KosmosTest\<guid>.
+    internal static string userEnvironmentKey = "Environment";
+    // In the Apps entry: the Path entry Kosmos added, so a move or an uninstall takes off that one and no other.
+    internal const string PathEntryValueName = "KosmosPathEntry";
+    // The most a variable may hold. Windows joins the machine's Path and the user's into one for each new
+    // process, so the two together must fit; past it the entry is not added, and --console says so.
+    const int MaxPathLength = 32766;
+    // A seam: the probe counts broadcasts rather than sending them.
+    internal static Action broadcastEnvironmentChange = BroadcastEnvironmentChange;
+    // A seam: the machine's Path, read only (Kosmos never writes it).
+    internal static Func<string> machinePath = () => Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
+
+    // The same folder, however it is spelled: case, and a trailing backslash.
+    internal static bool SamePathEntry(string a, string b)
+    {
+        if (a == null || b == null) return false;
+        return string.Equals(a.Trim().TrimEnd('\\'), b.Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The user's Path with `add` on it once (appended, never ahead of the person's own entries) and every entry
+    // equal to one of `remove` taken off. Null when nothing would change.
+    internal static string EditedPath(string current, string add, string[] remove)
+    {
+        string before = current ?? "";
+        List<string> kept = new List<string>();
+        bool hasAdd = false;
+        foreach (string part in before.Split(';'))
+        {
+            bool gone = false;
+            foreach (string r in remove) { if (SamePathEntry(part, r) && !SamePathEntry(part, add)) { gone = true; break; } }
+            if (gone) continue;
+            if (SamePathEntry(part, add)) hasAdd = true;
+            kept.Add(part);
+        }
+        string after = before.Length == 0 && kept.Count == 1 && kept[0].Length == 0 ? "" : string.Join(";", kept.ToArray());
+        if (add != null && !hasAdd) after = after.Length == 0 ? add : (after.EndsWith(";", StringComparison.Ordinal) ? after + add : after + ";" + add);
+        return after == before ? null : after;
+    }
+
+    // The entry the Apps entry remembers, or null.
+    static string RememberedPathEntry()
+    {
+        try
+        {
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName))
+            {
+                return entry == null ? null : entry.GetValue(PathEntryValueName) as string;
+            }
+        }
+        catch { return null; }
+    }
+
+    // Null when the Path holds `add` (now or already) and nothing else of Kosmos's, or what went wrong.
+    internal static string AddBinToUserPath(string root)
+    {
+        string add = Path.Combine(root, "bin");
+        string remembered = RememberedPathEntry();
+        string problem = WriteUserPath(add, remembered == null ? new string[0] : new[] { remembered }, true);
+        if (problem != null) return problem;
+        try
+        {
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(uninstallKeyParent + "\\" + UninstallKeyName, true))
+            {
+                if (entry == null) return "the Apps entry, where Kosmos remembers its Path entry, is missing";
+                if (!SamePathEntry(remembered, add)) entry.SetValue(PathEntryValueName, add, RegistryValueKind.String);
+            }
+            return null;
+        }
+        catch (Exception e) { return e.Message; }
+    }
+
+    // Uninstall: takes off the entry Kosmos remembers adding, and this folder's bin\ (for an install from before the
+    // entry was remembered). Every other entry stays. Null when done, or what was left behind.
+    internal static string RemoveBinFromUserPath(string root)
+    {
+        string remembered = RememberedPathEntry();
+        string mine = Path.Combine(root, "bin");
+        string problem = WriteUserPath(null, remembered == null ? new[] { mine } : new[] { remembered, mine }, false);
+        return problem == null ? null : "the kosmos command's folder in your Path, which could not be taken off (" + problem + ")";
+    }
+
+    static string WriteUserPath(string add, string[] remove, bool checkLength)
+    {
+        try
+        {
+            using (RegistryKey env = Registry.CurrentUser.CreateSubKey(userEnvironmentKey))
+            {
+                if (env == null) return "Windows would not open HKCU\\" + userEnvironmentKey;
+                object raw = env.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                string current = raw as string;
+                if (raw != null && current == null) return "your Path is not text, so Kosmos leaves it alone";
+                RegistryValueKind kind = raw == null ? RegistryValueKind.ExpandString : env.GetValueKind("Path");
+                if (kind != RegistryValueKind.String && kind != RegistryValueKind.ExpandString) kind = RegistryValueKind.ExpandString;
+                string after = EditedPath(current, add, remove);
+                if (after == null) return null;
+                if (checkLength && machinePath().Length + 1 + Environment.ExpandEnvironmentVariables(after).Length > MaxPathLength)
+                    return "your Path is nearly full, so Kosmos did not add " + add + " to it";
+                env.SetValue("Path", after, kind);
+            }
+        }
+        catch (Exception e) { return e.Message; }
+        broadcastEnvironmentChange();
+        return null;
+    }
+
+    // Tells Explorer the environment changed, so a terminal opened from now on reads the new Path. Best effort: a
+    // window that does not answer within 5 seconds is skipped (SMTO_ABORTIFHUNG), and a sign-out does it anyway.
+    static void BroadcastEnvironmentChange()
+    {
+        try
+        {
+            UIntPtr result;
+            SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 5000, out result);
+        }
+        catch { /* a terminal opened after the next sign-in still finds it */ }
+    }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeoutMs, out UIntPtr result);
 
     internal static string StartMenuShortcutPath()
     {
@@ -2908,6 +3044,9 @@ class KosmosLauncher
             if (shortcutProblem != null) leftBehind.Add(shortcutProblem);
             string memoryProblem = ForgetKeptPlaces();
             if (memoryProblem != null) leftBehind.Add(memoryProblem);
+            // #5358: before the Apps entry, which remembers which Path entry is Kosmos's.
+            string pathProblem = RemoveBinFromUserPath(here);
+            if (pathProblem != null) leftBehind.Add(pathProblem);
         }
         if (leftBehind.Count == 0)
         {
