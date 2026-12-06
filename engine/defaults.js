@@ -64,8 +64,8 @@ const LINES = [
   'awake to catch it. **Messages to a person:** a third unanswered message late',
   'at night lands worse than the same words in the morning. That is a fact about',
   'their attention, not politeness. Do not message someone at 3am to prove you',
-  'are not being sentimental. Whether they have opened your last direct message',
-  'is not a guess: `kosmos reply --status` says.',
+  'are not being sentimental. Whether they opened the conversation since your',
+  'last direct message is not a guess: `kosmos reply --status` says.',
   '',
   'If you find yourself reasoning toward stopping, ask: **would I say this at',
   '1pm?** If the sentence only makes sense late at night, it is a habit borrowed',
@@ -1377,6 +1377,8 @@ function block() {
  *     The hour rule, where that agent decided, now names it. Paid for under #8735's ceiling by the sentence after
  *     "being lazy in a way that looks diligent" (a person will not read their own logs): the rule it explained is
  *     stated just before it.
+ *     What the cut loses: the explicit "an answer you are waiting on is not coming" after asking for data; waiting in
+ *     general stays covered by "Never wait silently" and "When you are blocked".
  *     WEAKEST PREMISE, NAMED: that an agent about to send a third message reads the hour rule then; the reply verb's
  *     own usage lists --status too.
  */
