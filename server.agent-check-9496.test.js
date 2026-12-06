@@ -491,6 +491,9 @@ test('#9496 an Antigravity agent is read from its turn marks once one is on reco
       return read;
     };
     // No mark on record (an agy that sends none): a turn after the message says nothing, and he is "cannot tell".
+    // One unmarked turn is on record BEFORE the check, so his history has rows and none is a mark: a read that took
+    // "has a history" for "has marked a turn" would read him from marks here and list him as a missing answer.
+    await hooked('start', true); await hooked('end', true);
     let read = await check();
     await hooked('start', true); await hooked('end', true);
     let by = await read();
