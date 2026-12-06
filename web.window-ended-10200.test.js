@@ -54,7 +54,7 @@ test('an ended window never says signed out, and says nobody signed the person o
   assert.match(p.signedOutLead(), /, or sign in\.$/);
   // The sign-in box: no bold "Sign in again" above "Nobody signed you out".
   const html = p.deviceSignedOutHtml('agents');
-  assert.match(html, /<b>This window closed\.<\/b>/);
+  assert.match(html, /<b>Open this window again to see your agents\.<\/b>/);
   assert.match(html, /Nobody signed you out/);
   assert.doesNotMatch(html, /signed out of your Kosmos|Sign in again to see/);
   // Review 2: the latest answer wins. A later plain 401 (a real Sign out everywhere, an unpairing) brings back the
@@ -64,11 +64,35 @@ test('an ended window never says signed out, and says nobody signed the person o
   assert.match(p.deviceSignedOutHtml('agents'), /Sign in again to see your agents\./);
 });
 
-test('the model line and the member picker do not say signed out for a closed window (#10200 review 2)', () => {
-  const model = SCRIPT.match(/return \(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\) \? 'Window closed: open it again to see its model'/);
-  assert.ok(model, 'the model line no longer branches on WINDOW_ENDED');
-  const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window closed after a day unused'/);
+// The model lines, run: modelLine and tileModelLine with the page's flags declared (review 3).
+function runLines(agent, f) {
+  return new Function('a', 'f', `
+    const cardStOf = () => ({ pres: 'off' });
+    let BOARD_NEEDS_SIGNIN = f.needs === true;
+    let BOARD_SIGNED_OUT = f.relay === true;
+    let WINDOW_ENDED = f.ended === true;
+    ${page.liftAll(SCRIPT, ['modelLine', 'tileModelLine'])}
+    return [modelLine(a), tileModelLine(a)];
+  `)(agent, f);
+}
+
+test('the model line says a window closed only while the relay says so (#10200 review 3)', () => {
+  assert.equal(runLines({}, { relay: true, ended: true })[0], 'Window closed: open it again to see its model');
+  assert.equal(runLines({}, { relay: true })[0], 'Signed out: sign in to see its model', 'CONTROL: a plain sign-out');
+  // A stale flag with only "not signed in yet" (a 403 after the window ended) says the sign-in line, not a closed window.
+  assert.equal(runLines({}, { needs: true, ended: true })[0], 'Signed out: sign in to see its model');
+  // The tile names the earlier model under a closed window exactly as under a sign-out.
+  const earlier = { earlierModelName: 'Opus 5' };
+  assert.equal(runLines(earlier, { relay: true, ended: true })[1], 'Claude Opus 5');
+  assert.equal(runLines(earlier, { relay: true })[1], 'Claude Opus 5', 'CONTROL');
+});
+
+test('the member picker and the projects read do not say signed out for a closed window (#10200 review 2)', () => {
+  const picker = SCRIPT.match(/BOARD_SIGNED_OUT \? \(\(typeof WINDOW_ENDED !== 'undefined' && WINDOW_ENDED\)[^\n]*\n\s*\? 'this window has closed'/);
   assert.ok(picker, 'the member picker no longer branches on WINDOW_ENDED');
+  // The agent page's note is rewritten when the relay's answer changes between a sign-out and a closed window: its
+  // kind tells them apart (a text check: paintDetailSignedOut needs the DOM).
+  assert.match(page.lift(SCRIPT, 'paintDetailSignedOut'), /WINDOW_ENDED\) \? 'relay-ended' : 'relay'/);
   // A retired projects read must not set the flag: relaySignedOut comes after the generation check.
   const at = SCRIPT.indexOf("const res = await fetch('/api/projects');");
   const seg = SCRIPT.slice(at, at + 2000);
