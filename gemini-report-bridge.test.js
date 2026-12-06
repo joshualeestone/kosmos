@@ -344,8 +344,20 @@ test('#9496: an AfterAgent with no words is a turn\'s end only when the session 
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, set(-5)]) }), false);
   assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40), '{"id":"cut","timestamp":"2026', '']) }).turn, 'end', 'a line that does not parse is passed over');
   assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: dir }), false);
+  // Review 1: a named pipe at that path is never opened (opening one for reading waits for a writer, inside the agent's turn).
+  if (process.platform !== 'win32') {
+    const pipe = nodePath.join(dir, 'a-pipe.jsonl');
+    assert.equal(require('node:child_process').spawnSync('mkfifo', [pipe]).status, 0, 'the control: a pipe was made');
+    const t0 = Date.now();
+    assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: pipe }), false);
+    assert.ok(Date.now() - t0 < 1000, 'it did not wait on the pipe');
+  }
+  // The real shape of a silent reply after a tool's result (0.61.0): content is an array and there is no model field.
+  assert.equal(end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-500, { toolCalls: [{ id: 'c' }] }), { id: 't', timestamp: at(-300), type: 'user', content: [{ functionResponse: {} }] }, { id: 'g2', timestamp: at(-30), type: 'gemini', content: [], thoughts: [], tokens: { input: 9, output: 0, total: 9 } }]) }).turn, 'end');
+  // A reply row bigger than what is read: its line is cut, nothing before it is believed either way; no mark (the safe side).
+  assert.equal('turn' in end({ prompt_response: '[no response text]', transcript_path: file([head, user(-900), reply(-40, { content: 'x'.repeat(300 * 1024) })]) }), false);
   // A read that fails is "did not come back", and never reaches the caller.
-  const boom = { openSync: () => { throw new Error('no'); } };
+  const boom = { statSync: () => ({ isFile: () => true }), openSync: () => { throw new Error('no'); } };
   assert.deepEqual(reportFor({ hook_event_name: 'AfterAgent', prompt_response: '', transcript_path: silent }, {}, { fs: boom, now: NOW }), { state: 'idle', text: '' });
   fs.rmSync(dir, { recursive: true, force: true });
 });

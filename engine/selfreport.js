@@ -260,7 +260,9 @@ const MISSED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 /* kosmos#9496: a turn's start or end, as a hook that fires at exactly those two moments says it (the Gemini and Grok
    bridges: their working and idle carry the agent's own words or none, so the two sentences history() knows a Claude
    turn by are not there to read). Kept only on an automatic working ('start') or an automatic idle ('end'); anything
-   else is dropped, so an agent's own report can never carry one. */
+   else is dropped, so a report the agent chose to make (`kosmos report`) never carries one. Not a wall against an
+   agent that posts an automatic report itself: it could already post the Claude hook's two sentences that way, and a
+   mark gains it nothing more (its own "read" or "answered", which says nothing about anyone else). */
 function turnOf(state, turn, auto) {
   if (auto !== true) return undefined;
   if (state === 'working' && turn === 'start') return 'start';
