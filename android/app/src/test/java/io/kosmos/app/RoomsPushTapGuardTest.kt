@@ -90,6 +90,8 @@ class RoomsPushTapGuardTest {
      * reads the list again at once; a close the app makes (the session ended, the project gone from the list) is
      * close(), which does not. RoomsPollerTest pins the two on the poller; this pins which call site uses which, as
      * the poller cannot see its callers. Each entry is the line's own text, so a reformat turns this red, never green.
+     * It reads only MainActivity.kt and RoomsHost.kt, and only the receivers poller and rooms: a call from another file
+     * or through another name is not seen. A KDoc line naming one of these calls counts as a call (a false red only).
      */
     fun roomCloses(sources: Map<String, String>): List<String> = sources.flatMap { (name, text) ->
         code(text).lines().filter { Regex("""\b(poller|rooms)\.(back|close)\(\)""").containsMatchIn(it) }.map { "$name: " + it.trim() }

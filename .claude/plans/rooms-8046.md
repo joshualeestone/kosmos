@@ -181,7 +181,8 @@ Mac. The plan's device list below is what still needs a phone.
   unsure post whose wake is removed, a wake left from another room that is not dropped; open() no longer drops a stale
   wake, which runRoom already drops as it starts, so the test guards the one that remains.
 - Only the person's Back re-reads the list (review 37): back() for the Back button, the system Back and a Projects
-  press; close() for the app's own closes (session ended, project gone or archived), which follow a list read already.
+  press; close() for the app's own closes (session ended, project gone or archived), which follow a read of their own
+  (the room's, or the list's). A Projects press on the list itself, with no room open, reads nothing.
   RoomsPushTapGuardTest pins which call site uses which. A room page with no rows but an earlier page to read loads it
   at once (nothingDrawn), so it never sits blank.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).

@@ -528,6 +528,9 @@ class RoomsPollerTest {
         withTimeout(5_000) { while (asked.size < 1 || p.list.value.list == null) yield() }
         repeat(20) { yield() }
         assertEquals("premise: one read, then the wait", 1, asked.size)
+        p.back()   // a Projects press on the list itself: no room to come back from
+        repeat(20) { yield() }
+        assertEquals("no room open: no read", 1, asked.size)
         p.open("alpha", emptyMap())
         p.back()
         withTimeout(5_000) { while (asked.size < 2) yield() }   // without the wake this never ends
