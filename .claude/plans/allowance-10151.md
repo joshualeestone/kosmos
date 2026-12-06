@@ -33,7 +33,10 @@ Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWa
 ## Not done
 - The person line (a person's comment, #5623) waits with the rest while none is left (answering is a write too) and
   is told once one is allowed; its words do not change. If the last write goes between the count and the line, a
-  person line can still be typed: the line-time check covers only the regular line.
+  person line can still be typed: the line-time check covers only the regular line. While held, the agent's person
+  record is not updated, as under the quota hold, which skips the same point: that record ages by timestamps (a tell
+  every PERSON_RETELL_MS, an entry dropped after PERSONS_KEPT_MS, 14 days, unseen), not by passes, and no tell is
+  counted while held, so a hold of at most an hour drops nothing and marks nothing unanswered early.
 - The allowance is read once per agent at the line, not reserved: another write in the seconds between the line and
   the agent's answer can still meet the refusal, which slice 1 makes say when to try again.
 
