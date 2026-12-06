@@ -2248,6 +2248,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
     }
 
+    /// kosmos#9827: the ONE place Kosmos posts a notification (#4382 counts it): an agent's message, or the
+    /// Settings box's test notice. An update offer never comes here.
+    private func addMacNotification(_ req: UNNotificationRequest, done: @escaping (Error?) -> Void) {
+        UNUserNotificationCenter.current().add(req) { err in done(err) }
+    }
+
     private func postMacNotice(_ notice: MacNotice, from origin: String) {
         let content = UNMutableNotificationContent()
         content.title = notice.title
@@ -2260,7 +2266,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // One per agent name: a newer message from the same agent replaces the older notice rather than stacking. Two
         // computers with an agent of the same name share it (a known limit of this slice; the plan says so).
         let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(req) { err in
+        addMacNotification(req) { err in
             if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
             // kosmos#9827 slice 2: only a notice macOS took counts as shown; a failure leaves the phone's push to go.
             // Review 5: and only where it appears on screen (alerts on, a style other than None), the rule the hold uses.
@@ -2342,7 +2348,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         content.body = "Notifications from Kosmos show on this Mac. Clicking one brings Kosmos forward."
         content.sound = .default
         let req = UNNotificationRequest(identifier: "kosmos-test-notice", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(req) { err in
+        addMacNotification(req) { err in
             DispatchQueue.main.async {
                 logLine(err == nil ? "#9827: test notice posted" : "#9827: the test notice was not posted: \(err!.localizedDescription)")
                 self.tellPageNoticeSetting()

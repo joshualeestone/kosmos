@@ -57,7 +57,7 @@ const CANARIES = ['/api/accounts', '/api/federation/invite', '/api/federation/jo
 
 /* Measured 2026-09-26 on main. Growth reds; shrinking is fine (lower these when it happens). */
 const UNREAD_CEILING = 21; // -1 (#4720): tcPortrait reads /api/catalogue/portrait now (a literal), not a static path from the catalogue. +1 (#6173): moveAccountAgents' limited() helper fetches its url argument; both its callers pass literals (/api/agents/account and /api/agents/account-moves/${id}), which are read and checked as helper calls. +1 (#6254): toggleKind PUTs the shared API const (/api/phone-notify) for the per-kind phone-notify switches, a second non-literal fetch of the same endpoint the master toggle() already fetches; the route is read and checked via load()'s and toggle()'s own calls.
-const UNREADABLE_CEILING = 1;
+const UNREADABLE_CEILING = 2; // +1 (#9827 slice 2): the status poll adds ?macuse=1 and ?macnotice=<state> to '/api/status' while this Mac is in use; the route is read and checked through the page's literal fetch('/api/status') calls.
 
 /* A lexical mask over a source text: CODE, COMMENT (JS and HTML), STRING (inside a string literal),
    START (the opening quote of one) and REGEX (a regex literal). Templates are followed through their
