@@ -2734,11 +2734,16 @@ class KosmosLauncher
     // A seam: the machine's Path, read only (Kosmos never writes it).
     internal static Func<string> machinePath = () => Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
 
-    // The same folder, however it is spelled: case, surrounding quotes, and a trailing backslash.
+    // The same folder, however it is spelled: case, surrounding quotes, a trailing backslash, and %VARIABLES%.
     internal static bool SamePathEntry(string a, string b)
     {
         if (a == null || b == null) return false;
-        return string.Equals(a.Trim().Trim('"').TrimEnd('\\'), b.Trim().Trim('"').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(SpelledOut(a), SpelledOut(b), StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string SpelledOut(string entry)
+    {
+        return Environment.ExpandEnvironmentVariables(entry.Trim().Trim('"')).TrimEnd('\\');
     }
 
     // The user's Path with `add` on it once (appended, never ahead of the person's own entries) and every entry
