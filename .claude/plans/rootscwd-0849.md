@@ -21,7 +21,10 @@ product's temp folder and was flagged. Reproduced on this Mac from a copy of mai
 
 ## Safety reading
 Before: such a folder answered `shared` (exit 1) or `undecided` (exit 2) depending on where the tool ran. After: always
-`undecided`. Both refuse; neither is "nothing found".
+`undecided`. Neither is "nothing found" (exit 0). Exit 2 is the tool's "could not be decided", which it says is
+never permission. One case does read weaker than before: a relative folder that really lands in the real install,
+with the tool run from the folder that shows it, read `shared` (exit 1) and now reads `undecided` (exit 2) from
+everywhere. That is the price of an answer that does not depend on where the tool is run.
 
 ## Review round 1 (opus)
 - WARNING fixed: my first form dropped a relative value and relied on its row saying unresolved. Not every sandbox
@@ -46,3 +49,9 @@ and still resolves a relative HOME against the tool's folder; I left it, as a re
 
 ## Done when
 A release cut passes this file in its own tree. Until the re-cut does, this is mechanism built, not measured.
+
+## Review round 2 (sonnet): nothing above NIT
+- NIT fixed: the safety reading above said "both refuse"; it now says what exit 2 is and names the one weaker case.
+- NIT kept: a relative folder that has a row is listed twice in the cannot-tell list (its row and its own: entry),
+  so the count of undecided checks is one higher per such folder. The verdict and exit code do not change.
+- NIT kept: the test's sandbox folder is left behind, as the file's other tests leave theirs (the test scope clears it).
