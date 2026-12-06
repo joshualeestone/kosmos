@@ -443,8 +443,11 @@ object Rooms {
 
     /** The start of the live part with messages archived (the iPhone's Board.Archive.boundary, the board's own words). */
     const val archivedBoundary = "Older messages are archived."
-    /** Its button: the archive view is the board page's (not built here), so it opens the room there. */
-    const val archivedOnBoard = "View archive on the board"
+    /**
+     * Its button: the archive view is the board page's (not built here), so it opens the room there, where the same
+     * boundary carries the board's own View archive.
+     */
+    const val archivedOnBoard = "Open on the board"
 
     /**
      * The archive boundary shows at the start of the live part: nothing earlier left to read and messages archived (the

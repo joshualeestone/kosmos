@@ -271,8 +271,8 @@ class RoomsLogicTest {
     @Test fun anIdGivenTwiceIsOneRow() {
         val twice = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m2","text":"b","at":"2026-10-22T15:02:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""))!!
         assertEquals("one row per id, in place, with its last reading", listOf("m1" to "a2", "m2" to "b"), twice.rows.map { it.id to it.text })
-        // refresh does not dedupe (a first read is taken as parseRoom gave it), so the guard is on the path the loop
-        // takes: a room read through roomAfterRead never hands the list two rows with one key.
+        // The dedupe is parseRoom's alone (refresh takes a first read as given): this checks it on the path the room
+        // loop takes, so a read through roomAfterRead never hands the list two rows with one key.
         val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, io.kosmos.app.board.BoardReply(200,
             BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""),
             contentType = "application/json"), emptyMap(), 0L)

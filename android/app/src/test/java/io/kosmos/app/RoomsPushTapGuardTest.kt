@@ -59,7 +59,8 @@ class RoomsPushTapGuardTest {
         val main = File(srcMain(), "io/kosmos/app/MainActivity.kt").readText()
         val effect = pushTapEffect(main)
         assertTrue("found the push-tap effect", effect != null)
-        assertTrue("it opens the tapped page as a board page over Projects, once, inside the tap it loads:\n$effect", opensTheBoardPage(effect))
+        assertTrue("it opens the tapped page as a board page over Projects, once, inside the tap it loads. If MainActivity " +
+            "was only reformatted or renamed, update `wiring` and the openers here to match:\n$effect", opensTheBoardPage(effect))
     }
 
     @Test fun theGuardCanFail() {

@@ -56,9 +56,10 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - A held room says so in the iPhone's words (heldNotice), but without the Reopen button (Board, then Reopen there).
 - The archive moving under an open room (the iPhone's archiveMoved, kosmos#7365 slice 3c). The route's archivedCount
   is read (Johnny Cage's review of #10091): a room whose posts are all archived says "Older messages are archived."
-  with a button to the board page's archive, never "Nothing here yet", and the same boundary heads the live part once
-  its start is reached. What is not ported is the move itself: when the Mac archives rows while a room is open, those rows stay shown and the earlier-page count is off until the room
-  is opened again. It belongs with the archive view, which is not in this piece either.
+  with a button that opens the room on the board page (whose boundary has View archive), never "Nothing here yet", and
+  the same boundary heads the live part once its start is reached. What is not ported is the move itself: when the Mac
+  archives rows while a room is open, those rows stay shown and the earlier-page count is off until the room is opened
+  again. It belongs with the archive view, which is not in this piece either.
 - Day lines: a post's time is the clock time only, so a run from another day does not say which day.
 - The iPhone's one automatic retry of a failed earlier page: here the first failure shows Try again.
 - Surviving an Activity recreation (rotation, a dark-mode or locale switch): the poller is held by `remember`, as the
@@ -77,11 +78,11 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
   folder is missing or unreadable is listed like any other; the board page says what is wrong with it.
 - Deferred to a follow-up card (Johnny Cage's review of #10091, W4; Liu Kang's call to defer with a reason): the
   needs-you notice in the room (the iPhone's RoomView needs line), the working line (who is working on a reply), and
-  the pending bubble with Sending and Not posted. Here the box clears on Post and the post shows on the next read
-  (at once on a kept post, which wakes the room's read), the Post button says "Sending…" and the line under the room says what a post came to, and the
-  list row's status word says Question. Each is its own piece of state the room route carries and the iPhone draws
-  with its own rules; together they are more than an evening, and the pending list goes with #10064's per-room
-  list of not-confirmed posts.
+  the pending bubble with Sending and Not posted. Here the box clears on Post and the post shows on the next read (at
+  once on a kept post, which wakes the room's read), the Post button says "Sending…" and the line under the room says
+  what a post came to, and the list row's status word says Question. Each is its own piece of state the room route
+  carries and the iPhone draws with its own rules; together they are more than an evening, and the pending list goes
+  with #10064's per-room list of not-confirmed posts.
 - The board-page text size inside native rooms: post text is plain sp, as the Agents list's is; making both follow
   the board's text size is one follow-up, not this piece.
 - The archived date on an archived project's row (the iPhone's "Archived <date>"): the row says Archived only.
@@ -163,16 +164,16 @@ Mac. The plan's device list below is what still needs a phone.
   a Kosmos line with no key falls back to an id from its time, kind and words, not its place on the page (which
   shifts and draws the line twice); a newest page with no drawable rows never clears the rows shown (refresh's
   non-empty guard). The iPhone gaps are #10063. An archived project's row opens the board page (the iPhone's row is
-  not a button), as Android has no archive view; for the same reason the archive boundary's button says "View
-  archive on the board" (the iPhone's "View archive" opens its own view), and its words and button are stacked.
-- Review of #10091 (Johnny Cage, fixed): Back from a room reads the list at once (the iPhone reloads on close). Not
-  a guarantee the bubble goes at once (review 35): the room's seen call runs beside its loop, so a Back within a
-  moment of opening can read the list before the Mac has recorded seen (the bubble stays one more poll), and a Back
-  while that call is still fetching its cookie cancels it (the room is marked seen on the next visit). The iPhone's
-  reload has the same window; an empty room on a project with nobody on it says to put an agent on it;
-  a room whose posts are all archived is not "Nothing here yet"; the push-tap wiring has a source guard
-  (RoomsPushTapGuardTest, as ChromeClientGuardTest); three poller tests now fail when their wake is wrong: a refused
-  post that wakes a read, an unsure post whose wake is removed, a wake left from another room that is not dropped; open() no longer drops a stale
+  not a button), as Android has no archive view; for the same reason the archive boundary's button says "Open on
+  the board" (the iPhone's "View archive" opens its own view), and its words and button are stacked.
+- Review of #10091 (Johnny Cage, fixed): Back from a room reads the list at once (the iPhone reloads on close). Not a
+  guarantee the bubble goes at once (review 35): the room's seen call runs beside its loop, so a Back within a moment
+  of opening can read the list before the Mac has recorded seen (the bubble stays one more poll), and a Back while
+  that call is still fetching its cookie cancels it (the room is marked seen on the next visit). The iPhone's reload
+  has the same window; an empty room on a project with nobody on it says to put an agent on it; a room whose posts are
+  all archived is not "Nothing here yet"; the push-tap wiring has a source guard (RoomsPushTapGuardTest, as
+  ChromeClientGuardTest); three poller tests now fail when their wake is wrong: a refused post that wakes a read, an
+  unsure post whose wake is removed, a wake left from another room that is not dropped; open() no longer drops a stale
   wake, which runRoom already drops as it starts, so the test guards the one that remains.
 - TalkBack reading a post as one sentence (who, the words, the lines under it, the time).
 - Words given back after a refused post returning to the box (a one-shot hand-off the screen takes).
