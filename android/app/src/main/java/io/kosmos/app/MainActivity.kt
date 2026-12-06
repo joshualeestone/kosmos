@@ -40,6 +40,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsHost
 import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
+import io.kosmos.app.chat.ChatDrafts
+import io.kosmos.app.chat.ChatPollers
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
@@ -140,6 +142,9 @@ fun BoardApp(pushTap: PushTap? = null) {
         NativeSignInScreen(
             origin = coordinatorOrigin,
             onSignedIn = { t ->
+                // A sign-in may be another account: no chat or draft kept from the last one (kosmos#8046 chat).
+                ChatPollers.clear()
+                ChatDrafts.clear()
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
             },

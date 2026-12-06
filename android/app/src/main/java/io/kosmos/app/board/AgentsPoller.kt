@@ -49,6 +49,19 @@ class AgentsPoller(
 
     fun loadFinished() { _state.value = Agents.loadFinished(_state.value) }
 
+    /** kosmos#8046: a row tapped: its native chat over the list (Agents.chatOpened). */
+    fun showChat(session: String) { _state.value = Agents.chatOpened(_state.value, session) }
+
+    /** The native chat closed (Agents.chatClosed). */
+    fun closeChat() { _state.value = Agents.chatClosed(_state.value) }
+
+    /** The native chat's Mac session ended: the effect that opens its web chat instead (Agents.chatHandedBack). */
+    fun chatHandedBack(session: String): Agents.Effect? {
+        val step = Agents.chatHandedBack(_state.value, session, coordinatorHost)
+        _state.value = step.state
+        return step.effect
+    }
+
     /** A row tapped: the effect to apply to the WebView (its chat), or null. */
     fun openChat(session: String): Agents.Effect? {
         val step = Agents.openChat(_state.value, session, coordinatorHost)

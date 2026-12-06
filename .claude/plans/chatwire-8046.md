@@ -1,0 +1,44 @@
+# kosmos#8046: a tapped agent opens the native chat
+
+Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d) with origin/notifyask-10105 (#10129,
+1b7880709c) merged in, since both are still open into agents-8046. When they merge, this branch merges agents-8046.
+
+## Finished looks like
+
+- Tapping an agent on the Agents list opens ChatHost (the native chat), not the board's web chat. Back, Close, or the
+  Mac's session ending (the hand-back, to the agent's web chat) leave it; the list reads again once it is closed.
+- An account change (a native sign-in) drops every kept chat and draft (ChatPollers.clear, ChatDrafts.clear).
+- Unit tests for the new TabState steps; Gradle exit 0 with the expected count.
+- Not checkable yet: a tap on a real list opening the chat on a device needs a signed-in Mac, and emulator sign-ins
+  with the review account are stopped until a separate test account exists (Liu Kang m8113). The fixtures draw each
+  screen alone, so they cannot exercise the tap; that check waits for the test account.
+
+## Verified
+
+- Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
+  tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
+
+## Decisions
+
+- Where the open chat lives: `TabState.chat` (the session, or null), stepped by `Agents.openChat` / `Agents.closeChat`,
+  so the existing rules (`polls`, `listShown`, `closeBoard`) see it and stay tested in one place. Rejected: a separate
+  `remember` in AgentsHost, which the tab press in MainActivity could not reach.
+- The chat stays open across a tab change, as on the iPhone, where it is pushed on the Agents tab's own stack; it is
+  drawn only on the Agents tab (`listShown`). So MainActivity gains no tab-press change. Its one hunk is the
+  account-change clear in BoardApp's onSignedIn (sent to Scorpion first, m8197; clear of rooms-8046 apart from the
+  imports, m8199).
+- A board page over the tab (a tapped notification) hides the chat; closing that page shows the chat again.
+- The hand-back: ChatHost's `onOpenBoard` (signed out) opens the agent's web chat as a board page, as a tap did before,
+  so the board's own sign-in takes over.
+- `agentRunning` comes from the list's row for that session (`Agent.running`), so the chat shows the same not-running
+  state the row does.
+
+## Raiden's NITs
+
+- #10089 (comment 7439965756): the chat's Mac must be one of the person's Macs. Met by construction rather than by
+  `requireNotNull` in makeChatPoller: `Agents.OpenChat.mac` is only ever `TabState.listMac`, which is set only from a
+  `macOrigin` result (`Agents.target`), never a URL read from the WebView. Rejected: the check inside makeChatPoller,
+  which has no coordinator host to check against (ChatPollers is a process object with no Context).
+- #10129 (m8182): below API 33 a phone with notifications switched off never gets the ask. Not here: it changes the
+  ask's behaviour on old Android (the button would go straight to the settings), so it gets its own small PR once
+  #10129 lands, rather than riding in the chat wiring.

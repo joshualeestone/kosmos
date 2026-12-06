@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.chat.ChatHost
+import io.kosmos.app.chat.rememberChatPoller
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
 import kotlinx.coroutines.Dispatchers
@@ -106,13 +108,27 @@ fun AgentsHost(
     // Outside the list's `if`, so Android's answer still arrives (and the settings fallback still runs) when a board page or
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
-    if (Agents.listShown(agentsTab, state)) {
+    val chat = Agents.chatShown(state)
+    if (Agents.listShown(agentsTab, state) && chat != null) {
+        // kosmos#8046: a tapped agent's native chat, over the list (which does not read under it, Agents.polls). Its
+        // row gives the name and whether the agent runs, so the chat says what the row says; a session gone from the
+        // list keeps its name as the session's.
+        val agent = state.feed.agents.firstOrNull { it.session == chat.session }
+        ChatHost(
+            poller = rememberChatPoller(chat.mac, chat.session),
+            name = agent?.name ?: chat.session,
+            onOpenBoard = { poller.chatHandedBack(chat.session)?.let(onEffect) },
+            onClose = { poller.closeChat() },
+            agentRunning = agent?.running ?: true,
+            modifier = modifier,
+        )
+    } else if (Agents.listShown(agentsTab, state)) {
         AgentsScreen(
             feed = state.feed,
             images = state.feed.agents.mapNotNull { a ->
                 images[a.session]?.second?.takeIf { Agents.pictureShown(a, state.pictures[a.session]) != null }?.let { a.session to it }
             }.toMap(),
-            onOpen = { agent -> poller.openChat(agent.session)?.let(onEffect) },
+            onOpen = { agent -> poller.showChat(agent.session) },
             onRetry = { runs++ },
             modifier = modifier,
             notifyAsk = notifyAsk,

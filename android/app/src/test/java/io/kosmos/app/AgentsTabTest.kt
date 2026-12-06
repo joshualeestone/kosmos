@@ -126,6 +126,48 @@ class AgentsTabTest {
         assertFalse("not in the background", Agents.polls(true, s, foreground = false))
     }
 
+    // kosmos#8046: a tapped row opens the native chat over the list; the list does not read under it.
+    @Test fun aTappedRowOpensTheNativeChatAndClosingItReadsAgain() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val open = Agents.chatOpened(s, "dana")
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(open))
+        assertFalse("no board page: the WebView is not loaded", open.boardOver)
+        assertTrue("the list still covers the board page", Agents.listShown(true, open))
+        assertFalse("no reading under the chat", Agents.polls(true, open, true))
+        val closed = Agents.chatClosed(open)
+        assertNull(Agents.chatShown(closed))
+        assertTrue(Agents.polls(true, closed, true))
+        assertSame("closing nothing changes nothing", s, Agents.chatClosed(s))
+    }
+
+    @Test fun aChatOpensOnlyForTheListsMacAndAnAgentsSession() {
+        val none = TabState()
+        assertSame("no list yet: a tap does nothing", none, Agents.chatOpened(none, "dana"))
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        assertNull("not an agent's session", Agents.chatOpened(s, "../etc").chat)
+        val open = Agents.chatOpened(s, "dana")
+        // The list moves to another Mac: the chat opened on the first is not drawn over the second's list.
+        val other = open.copy(listMac = "https://other.kosmosplus.com/")
+        assertNull(Agents.chatShown(other))
+        // A board page over the tab (a tapped notification) hides the chat; closing it brings the chat back.
+        val board = Agents.pushOpened(open, agentsTab = true)
+        assertNull(Agents.chatShown(board))
+        assertEquals(Agents.OpenChat(mac, "dana"), Agents.chatShown(Agents.closeBoard(board, agentsTab = true)))
+    }
+
+    // kosmos#8046 slice 3's hand-back from the chat: the chat closes and the agent's web chat opens as a board page.
+    @Test fun theChatsHandBackOpensTheAgentsWebChat() {
+        var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
+        s = Agents.afterRead(s, mac, list("dana"), 1).state
+        val step = Agents.chatHandedBack(Agents.chatOpened(s, "dana"), "dana", host)
+        assertEquals(Effect.LoadBoard("https://studio.kosmosplus.com/?tab=detail&agent=dana"), step.effect)
+        assertNull(step.state.chat)
+        assertTrue(step.state.boardOver)
+        assertFalse(Agents.listShown(true, step.state))
+    }
+
     @Test fun picturesArePrunedAndTakenOnlyForTheListedAgent() {
         var s = Agents.startRun(Agents.pageSettled(TabState(), mac, false, host), 100_000)
         s = Agents.afterRead(s, mac, list("dana", "eli", avatar = true), 1).state
