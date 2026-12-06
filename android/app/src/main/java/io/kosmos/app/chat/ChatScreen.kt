@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.sweep.SweepDots
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -293,16 +295,21 @@ private fun Conversation(
         newestShown = newest
         if (!opened || wasAtEnd || ownSend) {
             // From the lines, not the measured count: the layout may not have them yet. Another scroll can take this
-            // one over (the person's drag, or the keyboard follow below): then the capsule shows only if the list is
-            // not at the end, and clears when it gets there.
+            // one over (the person's drag, or the keyboard follow below): then, once the new lines are laid out, the
+            // capsule shows unless the last of them is on screen, and clears when the reader gets to the end.
             val there = list.toTheEnd(lines.size - 1)
-            opened = true; unseen = !there && !atEnd
+            opened = true; unseen = false
+            if (!there) {
+                snapshotFlow { list.layoutInfo.totalItemsCount }.first { it >= lines.size }
+                unseen = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) < lines.size - 1
+            }
         }
         else if (!onlyOlder) unseen = true
     }
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
+    val lineCount by rememberUpdatedState(lines.size)
     LaunchedEffect(list) {
         var viewportWas = 0
         var atEndWas = true
@@ -313,7 +320,9 @@ private fun Conversation(
             // A drag cancelling this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
             // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
             // 15 shrinks the list over several frames, and each later frame is followed too.
-            if (shrank && endBefore && opened && list.toTheEnd(list.layoutInfo.totalItemsCount - 1)) atEndWas = true
+            // Aimed at the newest line, measured or not yet: a row arriving in the same frame is not left below.
+            val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
+            if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
         }
     }
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
