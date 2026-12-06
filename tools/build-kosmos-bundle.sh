@@ -340,8 +340,8 @@ hasHTTPResponse=true errorCode=-1004 -> alive'
 _wake_table_stderr="$(mktemp "${TMPDIR:-/tmp}/wake-table-stderr.XXXXXXXXXX")"
 _wake_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-wake-reclaim-selftest 2>"$_wake_table_stderr")" || { echo "the native app's --kosmos-app-wake-reclaim-selftest failed to run or hung (a drifted hatch flag falls through to app.run()); its stderr:" >&2; cat "$_wake_table_stderr" >&2; exit 1; }
 [ "$_wake_table_actual" = "$_wake_table_expected" ] || { printf '%s\n' "the native app's #4342 wake-recovery decision table drifted (alive on any HTTP answer, wedged only on a timeout, down on a refusal)." "EXPECTED:" "$_wake_table_expected" "ACTUAL:" "$_wake_table_actual" >&2; exit 1; }
-# kosmos#10144: when the app says a self-test ran from the board's own app/Kosmos.app (which macOS then marks, so the
-# next automatic update is refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
+# kosmos#10144: when the app says a self-test ran from the board's own app/Kosmos.app (a run like that from a shell
+# has left macOS's mark on the bundle, and an update was then refused, kosmos#10082), and that it stays quiet everywhere else. Every arm, diffed.
 _ownbundle_table_expected='own copy, a self-test -> warns, naming its bin/kosmos-app
 own copy, another self-test -> warns, naming its bin/kosmos-app
 own copy, a check the app starts itself -> quiet
@@ -349,13 +349,14 @@ own copy, spelled in other capitals -> warns, naming its bin/kosmos-app
 own copy, opened with no flag -> quiet
 own copy, a flag that is not Kosmos'"'"'s -> quiet
 the plain file -> quiet
-the Applications copy -> quiet
-a scratch copy outside an app folder -> quiet
+the Applications copy -> warns, naming the plain file by where Kosmos keeps it
+a scratch copy outside an app folder -> warns, naming the plain file by where Kosmos keeps it
+a bundle of another name -> quiet
 a copy inside any app folder (a build stage) -> warns, naming its bin/kosmos-app
 the flag only as the program name -> quiet'
 _ownbundle_table_stderr="$(mktemp "${TMPDIR:-/tmp}/ownbundle-table-stderr.XXXXXXXXXX")"
 _ownbundle_table_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-ownbundle-selftest 2>"$_ownbundle_table_stderr")" || { echo "the native app's --kosmos-app-ownbundle-selftest failed to run or hung; its stderr:" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
-grep -q "^kosmos-app: this ran from a Kosmos install" "$_ownbundle_table_stderr" && { echo "the native app warned about its own bundle when run as the plain file app/bin/kosmos-app (kosmos#10144):" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
+grep -q "^kosmos-app: this ran from a copy of the Kosmos app" "$_ownbundle_table_stderr" && { echo "the native app warned about its own bundle when run as the plain file app/bin/kosmos-app (kosmos#10144):" >&2; cat "$_ownbundle_table_stderr" >&2; rm -f "$_ownbundle_table_stderr"; exit 1; }
 rm -f "$_ownbundle_table_stderr"
 [ "$_ownbundle_table_actual" = "$_ownbundle_table_expected" ] || { printf '%s\n' "the native app's kosmos#10144 own-bundle self-test warning drifted." "EXPECTED:" "$_ownbundle_table_expected" "ACTUAL:" "$_ownbundle_table_actual" >&2; exit 1; }
 # The #2124 single-instance DEFER decision, diffed against its expected table, so BOTH
@@ -899,7 +900,7 @@ esac
 _sealed_stderr="$(mktemp "${TMPDIR:-/tmp}/sealed-selftest-stderr.XXXXXXXXXX")"
 perl -e 'alarm 15; exec @ARGV; exit 127' "$_sealed/Contents/MacOS/Kosmos" --kosmos-app-selftest >/dev/null 2>"$_sealed_stderr" \
   || { echo "the sealed Kosmos.app's executable does not run (--kosmos-app-selftest failed or hung); its stderr:" >&2; cat "$_sealed_stderr" >&2; rm -f "$_sealed_stderr"; exit 1; }
-grep -q "^kosmos-app: this ran from a Kosmos install's own copy of the app (.*/app/Kosmos\.app)\. " "$_sealed_stderr" && grep -q " through .*/app/bin/kosmos-app: " "$_sealed_stderr" \
+grep -q "^kosmos-app: this ran from a copy of the Kosmos app (.*/app/Kosmos\.app)\. " "$_sealed_stderr" && grep -q " through .*/app/bin/kosmos-app: " "$_sealed_stderr" \
   || { echo "the sealed Kosmos.app, run with a self-test flag from the stage's app/Kosmos.app, did not print the kosmos#10144 warning naming app/bin/kosmos-app; its stderr:" >&2; cat "$_sealed_stderr" >&2; rm -f "$_sealed_stderr"; exit 1; }
 rm -f "$_sealed_stderr"
 echo "==> sealed Kosmos.app: signed com.chaoskosmos.kosmos, verified --deep --strict"
