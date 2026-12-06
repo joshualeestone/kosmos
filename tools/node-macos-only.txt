@@ -17,7 +17,8 @@
 # that learns its platform another way is seen by nobody but main's full Mac run.
 #
 # HOW IT WAS MEASURED: the whole node suite on hosted ubuntu with the per-file summary (linux.yml, runs 47579636789 and 47582252202,
-# KOSMOS_TEST_FILE_SUMMARY; those two ran with the home unset, and linux.yml now runs in a cut's home, as the split's jobs do), and every file that failed or skipped anything there run again on a Mac the same way.
+# KOSMOS_TEST_FILE_SUMMARY, with the home unset; and run 47584938902 in a cut's home, as the split's jobs run: the same
+# 18 files failed, no unlisted file failed, and no file's counts differed but for one test that skips near midnight), and every file that failed or skipped anything there run again on a Mac the same way.
 # To check a file: start linux.yml by hand (or push a linux-ci-* branch), read its node-file-summary artifact, and
 # compare the file's row with a Mac run of it. One run each, so a file that skips or fails only sometimes can be missed;
 # main's full Mac run is what catches a file wrongly left off.
