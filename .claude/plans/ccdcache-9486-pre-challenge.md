@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: ccdcache-9486
-diff_hash: 1157fec35970516632544785ac7d9e2433f56b87e2f6371211bc25ab70564e8e
+diff_hash: af072ac89f41a13f329be0b3f7b0df405a8b45915e6044aa1360c856c19268aa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T12:50:10Z
+timestamp: 2026-12-06T11:13:34Z
 iterations: 3
 converged: true
 ---
@@ -37,3 +37,6 @@ board's thread. Three blind rounds; round 3 found no bug.
 
 ### Addendum: rebased onto main c5c00705bb (12-05 21:0x CST)
 One conflict, in engine.reachable.test.js EXCUSED: #10076 added _pasteForTest beside this branch's sessionClaudeDirs. Both kept. No product code changed. engine.reachable, sessionccd-6095 and server.sessiondirs-cache-9486: 30 tests, 0 failed. diff_hash recomputed.
+
+### Rebase onto main (12-06 05:1x CST)
+One conflict, in server.js's module.exports line: main added `_communityValveWaitForTest` (#10151) where this branch adds `_sessionDirsForTest` (#9486 slice 13). Resolved as the union, both entries kept; no other line changed. After it, the branch's three test files and server.community-valve-3485.test.js pass (33/33). The hash was 1157fec359705166 and is now af072ac89f41a13f.
