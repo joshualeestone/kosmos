@@ -150,7 +150,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
         // Defensive (a Compose tree in an Activity always finds one): with no activity to ask, treat the refusal as an
         // answer rather than open the settings on a guess.
         if (PushLogic.afterAsk(ok, rationaleBefore, after ?: true, noticesOn = granted) == PushLogic.AfterAsk.OPEN_SETTINGS) {
-            if (!PushNotices.openSettings(context.findActivity() ?: context)) Log.w(TAG, "no settings page opened")
+            openSettings(context)
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -168,15 +168,16 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
             // A second tap before the card leaves would launch a second request, which Android answers at once with a
             // refusal while the first box is still up, and that would read as no box and open the settings over it.
             if (asked) return@allow
+            // Read again: a switch turned on in a settings window beside the app (split screen) brings no ON_START.
+            granted = notificationsGranted(context)
+            if (granted) return@allow
             val now = SystemClock.elapsedRealtime()
             if (PushLogic.repeatTap(now, lastTapAt)) return@allow
             lastTapAt = now
             PushLogic.tapAllow(
                 Build.VERSION.SDK_INT,
                 permissionGranted(context),
-                openSettings = {
-                    if (!PushNotices.openSettings(context.findActivity() ?: context)) Log.w(TAG, "no settings page opened")
-                },
+                openSettings = { openSettings(context) },
                 markAsked = {
                     store.markAsked()
                     asked = true
@@ -198,6 +199,12 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
 }
 
 private const val TAG = "NotifyAsk"
+
+/** PushNotices.openSettings from the activity (its start sets no FLAG_ACTIVITY_NEW_TASK); logs when nothing opened. */
+private fun openSettings(context: Context) {
+    val activity = context.findActivity()
+    if (activity == null || !PushNotices.openSettings(activity)) Log.w(TAG, "no settings page opened")
+}
 
 /** The activity this context belongs to, through any wrappers; null if it has none. */
 private tailrec fun Context.findActivity(): Activity? = when (this) {
