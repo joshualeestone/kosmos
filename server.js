@@ -26578,7 +26578,7 @@ const server = http.createServer(async (req, res) => {
       }
       const note = typeof body.note === 'string' ? body.note.trim() : '';
       if (note.length > tasks.MESSAGE_MAX) {
-        sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer` });
+        sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${note.length}` });   // kosmos#10148
         return;
       }
       const results = [];
