@@ -122,7 +122,7 @@ test('the real build script of this checkout can be followed, and stages the fil
   put(dir, { 'engine/x.js': 'x', 'web/index.html': PAGE });
   for (const f of fs.readdirSync(path.join(__dirname, 'bin'))) put(dir, { ['bin/' + f]: 'b' });
   const want = [...expectedFromCommit(dir).keys()];
-  for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh', 'Kosmos.exe', 'bin/kosmos.exe']) assert.ok(want.includes(p), p);
+  for (const p of ['app/server.js', 'app/package.json', 'app/engine/x.js', 'app/web/index.html', 'open-board.js', 'bin/kosmos', 'bin/kosmos-cli.js', 'bin/kosmos.ps1', 'app/bin/agent-supervisor.sh', 'Kosmos.exe', 'bin/kosmos.exe', 'bin/terminal/kosmos.exe']) assert.ok(want.includes(p), p);
   const text = fs.readFileSync(path.join(__dirname, 'tools', 'build-kosmos-windows.sh'), 'utf8');
   for (const u of [...UNVERIFIED, ...Object.values(RUNTIME)]) assert.ok(text.includes('"$STAGE/' + u + '"'), 'the build script no longer stages ' + u);
   assert.equal(UNVERIFIED.length, 2);

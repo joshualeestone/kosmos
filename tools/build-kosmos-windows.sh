@@ -257,6 +257,12 @@ if [ "$_on_windows" = 1 ]; then
   }
 fi
 cp "$KOSMOS_CLI_EXE" "$STAGE/bin/kosmos.exe"
+# #10184: the same exe, ALONE in bin\terminal, is what Kosmos.exe puts on a person's own Path.
+# Beside kosmos.ps1, a person's PowerShell picks the script, and its default (Restricted)
+# execution policy refuses it; with only the exe in the folder, PowerShell runs the exe. It
+# finds kosmos-cli.js and the runtime from the bin folder above it. Agents keep <zip>\bin.
+mkdir -p "$STAGE/bin/terminal"
+cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"
 
 # 🔑 THE VERSION IS BAKED INTO THE PAGE, same as the Mac builder and for the same
 # reason (#269): a fact about the bundle must not require the bundle's API. The
@@ -693,6 +699,11 @@ esac
 case "$LISTING" in
   *" bin/kosmos.exe"$'\n'*) ;;
   *) refuse "the zip is missing bin/kosmos.exe (the kosmos command for cmd and other launchers)" ;;
+esac
+# kosmos#10184: the copy a person's own Path names; without it their terminals find no kosmos.
+case "$LISTING" in
+  *" bin/terminal/kosmos.exe"$'\n'*) ;;
+  *) refuse "the zip is missing bin/terminal/kosmos.exe (the kosmos command on a person's own Path)" ;;
 esac
 # kosmos#4597: the Plus connector, without which Kosmos Plus cannot sign in on Windows.
 case "$LISTING" in
