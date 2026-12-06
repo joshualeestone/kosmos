@@ -21,9 +21,11 @@ work, the third report in a row to do so.
   intro line) is an ordinary item and does not end the section (review 2).
 - The heading accepts the version shapes a reporter copies: "Kosmos 0.8.50", `kosmos version`'s output
   ("0.8.50 (build 1a2b3c4d5e)"), a platform in parentheses, or the unfilled `<version>`; the ask gives an example
-  with the number only. Only the section's own bullet lines are carried: a plain line or a sub-bullet under a carried
-  item is an ordinary item, and a plain line ends the section, so nothing new hides inside a carried item (review 3).
-  The cost: a carried bullet wrapped onto a second line without indentation shows its second half as a candidate.
+  with the number only (a `-dirty` build is read too). Only the section's own bullet items are carried, with their
+  wrapped lines indented past the bullet: a sub-bullet, or a plain line not indented past it, is an ordinary item, and
+  such a plain line ends the section, so nothing new hides inside a carried item (reviews 3 and 5). The cost: a
+  carried bullet wrapped onto an UNINDENTED second line shows that line as an ordinary item and ends the section, so
+  the carried bullets after it are read as ordinary items again (the behaviour before this change).
 - Not matched, deliberately: a heading worded otherwise ("Items not retried", "Carried over, not retried"). Its items
   stay candidates, as before this change, which is the safe direction.
 - The #admin post (`adminSummary`) and docs/feedback-triage.md name the new section.
