@@ -211,6 +211,7 @@ test('#10227: the usage reading records an update its own agy run made', async (
     assert.ok(p, 'CONTROL: the usage reading ran agy');
     await p;
     assert.equal(w.log().length, 1, 'the update made by the usage reading\'s own agy run was not recorded');
+    assert.equal(w.timers.length, 1, 'the usage reading set no later look');
   } finally {
     runners.resolveBin = realResolve;
     agystatus.setPlatformForTests(null);
