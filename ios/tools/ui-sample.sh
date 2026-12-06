@@ -203,7 +203,7 @@ classes="$classes RoomQuickSendsUITests:4"
 # kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
 #   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
 #   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no list, so no run had
-#   ever run it. Its own line, as above.
+#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter one.
 classes="$classes AgentActionsUITests:1"
 skip=""
 arm="lazy"
@@ -285,7 +285,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""

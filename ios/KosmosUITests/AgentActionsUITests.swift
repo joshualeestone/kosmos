@@ -58,10 +58,14 @@ final class AgentActionsUITests: XCTestCase {
         let remove = app.buttons["Remove this agent\u{2026}"]
         for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
         XCTAssertTrue(remove.exists && remove.isHittable, "AI Settings has no Remove this agent")
+        // The board row's footer is the section below Remove, and the list builds only the rows on screen: swipe on (the
+        // page's foot stops the scroll, so Remove stays in view) until it is drawn, rather than read it too soon.
+        let footer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Opens your computer\u{2019}s board, a web page.'")).firstMatch
+        for _ in 0..<3 where !footer.exists { app.swipeUp() }
+        XCTAssertTrue(remove.exists && remove.isHittable, "Remove this agent left the screen while the footer was sought")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'restart it, or remove it.'")).firstMatch.exists,
                        "the board row still promises restart and remove there")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Opens your computer\u{2019}s board, a web page.'")).firstMatch.exists,
-                      "the board row does not say it opens a web page")
+        XCTAssertTrue(footer.exists, "the board row does not say it opens a web page")
         shot(app, "agent-ai-remove")
         let question = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Are you sure you want to remove '")).firstMatch
         XCTAssertFalse(question.exists, "CONTROL: the removal question showed before Remove was pressed")
