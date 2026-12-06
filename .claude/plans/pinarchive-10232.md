@@ -5,7 +5,8 @@
   times, as it must: main had moved, so the push of the version commit is never a fast-forward. Each time the shipped
   commit was pushed later by hand as `refs/tags/archive/<version>-app-commit`.
 - On main at 2e82b570f5 nothing under tools/ creates or reads that tag name (grep of tools/*.sh, tools/*.js, tools/lib).
-  `tools/windows/RELEASING.md` (kosmos#10233) tells the Windows signer to fetch it.
+  The open pull request for kosmos#10233 (#10244) adds a line to `tools/windows/RELEASING.md` telling the Windows
+  signer to fetch it; main's copy does not name the tag yet.
 
 ## In this branch
 - `tools/release.sh`, step 2, the arm where the push to main failed: the version commit is offered to the remote as
@@ -13,8 +14,9 @@
   which happened: kept under the tag (and that main does NOT hold the release's commit), or the old warning, plus the
   commit a tag of that name already holds when it is another one.
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
-  repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable.
-  23 checks; registered in `test:shell`.
+  repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
+  HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit. 31 checks; registered in
+  `test:shell`.
 
 ## Not in this branch (later slices of #10232)
 - The promote reading its tools from the shipped commit.

@@ -1145,14 +1145,21 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
     # refs/tags/archive/<version>-app-commit. Never forced: a tag of that name on another commit is somebody's
     # record of an earlier cut of this version, and it is said, not replaced. Read back from the remote, so
     # "kept" is what the remote answers and not what the push printed. Main is left alone either way.
+    # With no commit id nothing is pushed at all: an empty source in a refspec DELETES the name on the remote.
+    # The read asks for the tag and for what it points at (the ^{} line, which sorts last and is there only for
+    # an annotated tag), so an annotated tag is compared by its commit.
     _BUMP_SHA="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || true)"
     _BUMP_TAG="refs/tags/archive/$V-app-commit"
-    git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
-    _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" 2>/dev/null | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
+    _BUMP_THERE=""
+    if [ -n "$_BUMP_SHA" ]; then
+      git -C "$REPO" push -q origin "$_BUMP_SHA:$_BUMP_TAG" 2>/dev/null || true
+      _BUMP_THERE="$(git -C "$REPO" ls-remote origin "$_BUMP_TAG" "$_BUMP_TAG^{}" 2>/dev/null | tail -n 1 | cut -f1 || true)"   # a failed read is an empty answer (pipefail), which is the old warning
+    fi
     if [ -n "$_BUMP_SHA" ] && [ "$_BUMP_THERE" = "$_BUMP_SHA" ]; then
-      echo "   ⚠️  COULD NOT PUSH THE BUMP TO MAIN (a cut from a commit behind main never can)."
-      echo "      It is kept on the remote as the tag archive/$V-app-commit ($_BUMP_SHA),"
-      echo "      so the stamp resolves there. Main does NOT hold this release's commit."
+      echo "   ⚠️  COULD NOT PUSH THE BUMP TO MAIN. It is kept on the remote as the tag"
+      echo "      archive/$V-app-commit ($_BUMP_SHA), so the stamp resolves there."
+      echo "      Main does NOT hold this release's commit. A cut from a commit behind main"
+      echo "      never can put it there; any other cut should still get it onto main."
     else
       echo "   ⚠️  COULD NOT PUSH THE BUMP. The release continues, and the version"
       echo "      stamp resolves to a commit only this machine has until you do."
