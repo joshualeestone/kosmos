@@ -2139,7 +2139,7 @@ async function taskClose(ctx, args) {
    number are why; reopen has no options, so any --word is refused, and past a bare -- everything is the reason. With
    the agent's own token, so the board names who put it back and reopens only in a project the agent is on. */
 async function taskReopen(ctx, args) {
-  const usage = 'Usage: kosmos task reopen <project-id> <task-number> ["why"]   (the number is shown by kosmos task list --state done)';
+  const usage = 'Usage: kosmos task reopen <project-id> <task-number> ["why"]   (the reason: up to 300 characters; the number is shown by kosmos task list --state done)';
   const [project, num] = args;
   if (!project || !num) { ctx.err(usage); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
@@ -2273,7 +2273,7 @@ async function taskActivity(ctx, args) {
    and close do since #4491): the route names the sender from it and leaves the
    sender off the notified list, which a Windows agent (no pane) could not
    otherwise get. */
-const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] "<what to say>"';
+const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] "<what to say>"   (up to 2000 characters)';
 /* kosmos#7408, as install/kosmos _take_to: `--to <agent>` (several, up to 10) before `--` names agents to tell besides
    the assignees; past `--` it is words. Returns { to, rest }, or null once it has said why. */
 function takeTo(ctx, args) {
@@ -2338,7 +2338,7 @@ function holdUntilWords(x) {
   return '';
 }
 
-const HOLD_USAGE = 'Usage: kosmos task hold <project-id> <task-number> [--because "<why>"] [--for-you [--suggest "<answer>"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]';
+const HOLD_USAGE = 'Usage: kosmos task hold <project-id> <task-number> [--because "<why>"] [--for-you [--suggest "<answer>"] | --not-for-you] [--until-task <task-number> | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]   (--because and --suggest: up to 200 characters each)';
 /* #4771, as install/kosmos cmd_task hold|unhold: put a task on hold, or take it off. A board write, like close. */
 function taskHoldAs(want) {
   return async function taskHold(ctx, args) {
@@ -2437,7 +2437,7 @@ function taskHoldAs(want) {
    off with --clear. Presents the agent token, as message does, so the board names who marked it. */
 async function taskBuilt(ctx, args) {
   const [project, num] = args;
-  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
+  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   /* kosmos#4889, as install/kosmos: --clear, (#6330) --file <path> and (#7508) --commit <ref> are built's options; any
      other --word is refused, and past a bare -- everything is the note. */
@@ -2460,7 +2460,7 @@ async function taskBuilt(ctx, args) {
     if (!past && a === '--check') { wantCheck = true; continue; }   // kosmos#9105
     if (!past && a === '--commit') { wantCommit = true; continue; }   // #7508
     if (!past && a === '--waiting') { wantWaiting = true; continue; }   // kosmos#8934
-    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
+    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note on how each check went, if it has checks, up to 1000 characters; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
     words.push(a);
   }
   if (wantFile) { ctx.err('--file needs the path of the delivered file.'); return 2; }
@@ -2822,7 +2822,7 @@ async function taskRepeat(ctx, args) {
   if (reviewer) body.reviewer = reviewer;
   return taskRepeatCall(ctx, project, num, 'repeat', body, clear, every ? '' : reviewer, every && reviewer && reviewer !== 'none' ? reviewer : '');
 }
-const RAN_USAGE = 'Usage: kosmos task ran <project-id> <task-number> ["what this run found"]   (or --note "...") [--unchanged] [--value "<reading>"]';
+const RAN_USAGE = 'Usage: kosmos task ran <project-id> <task-number> ["what this run found"]   (or --note "...") [--unchanged] [--value "<reading>"]   (a run note and a reading: up to 500 characters each)';
 async function taskRan(ctx, args) {
   const [project, num] = args;
   if (!project || !num) { ctx.err(RAN_USAGE); return 2; }
@@ -2848,7 +2848,7 @@ async function taskRan(ctx, args) {
   return taskRepeatCall(ctx, project, num, 'ran', { note: words.join(' '), unchanged, run_id: require('node:crypto').randomBytes(8).toString('hex'), ...(value !== undefined ? { value } : {}), from_pane: '' }, false);
 }
 /* kosmos#5836, as install/kosmos cmd_task told: what the person was just told (default: the task's last --value reading). */
-const TOLD_USAGE = 'Usage: kosmos task told <project-id> <task-number> ["<what you told the person>"]   (or --value "...")';
+const TOLD_USAGE = 'Usage: kosmos task told <project-id> <task-number> ["<what you told the person>"]   (or --value "...")   (up to 500 characters)';
 async function taskTold(ctx, args) {
   const [project, num] = args;
   if (!project || !num) { ctx.err(TOLD_USAGE); return 2; }
