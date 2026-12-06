@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: windowended-10200
-diff_hash: dc04e05fcb3ef0c877344648fde7e6a7e2843ca0c6d64e955a2238e057ae75f1
+diff_hash: 3456408d3817eadec0fd93fab55eae912196b0b274b6517ccc33ae05279a0df4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T07:53:22Z
+timestamp: 2026-12-06T09:24:15Z
 iterations: 8
 converged: false
 ---
@@ -79,8 +79,10 @@ converged: false
 - [NIT] the comment said "no cause" --> FIXED
 - [NIT] WINDOW_ENDED not cleared where BOARD_SIGNED_OUT goes false --> DOCUMENTED (every reader is gated; said in the comment)
 
+### After the loop
+- CI's browser-check gate (#1720) asked for an assertion. Added: Scenarios 4 and 4b in docs/browser-checks/render-device-signed-out-401-718.js (window_ended wording on the org note, the card and the projects list; then a real sign-out flips it back without a reload). Run alone through queued-heavy at 03:2x CST: 30/30 passed.
+
 ### Deferred (documented, not changed)
-- A window_ended arm in docs/browser-checks/render-device-signed-out-401-718.js (org note and card wording both ways in a real browser): follow-up.
 - Text pins for painters that need the DOM; they break on a reformat, on purpose.
 - WINDOW_ENDED is not cleared on recovery; every reader is gated on BOARD_SIGNED_OUT.
 - Overlapping tick polls answering out of order, as for BOARD_SIGNED_OUT since #718.
