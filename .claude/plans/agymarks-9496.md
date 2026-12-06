@@ -6,7 +6,9 @@ Stacked on `turnmarks-9496` (#10224, Gemini and Grok), which is stacked on `code
 
 `kosmos agent check` and `kosmos msg --status` read an Antigravity agent's turns from marks its bridge sends, the way
 they read Claude, Gemini and Grok: a healthy agent that took the check's message in and finished its turn reads
-"answered"; one that never started, or started and never finished, reads as a missing answer, not "cannot tell".
+"answered"; one that never started, or started and never finished, reads as a missing answer, not "cannot tell",
+once its record shows its tool marking turn ends (its newest finished turn was marked). Until then, and for an agy
+that marks none, it stays "cannot tell", as before this slice.
 
 ## What was measured (card comments 7459563911, 7459893751, 7459923261)
 
@@ -52,7 +54,20 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
   tool-using turn's Stop names another reason, that turn has no end and reads "has not finished its turn". Settling
   these needs a two-turn run of the real agy with a tool call, which is not run on this Mac (the hand-run launcher
   is not cleared); it is a request for a throwaway machine.
-- An Antigravity agent that hangs before its first marked turn reads "cannot tell", not a missing answer.
+- An Antigravity agent reads "cannot tell", not a missing answer, when it hangs in its first turn after a launch, or
+  in the turn after one whose end was not marked (a tool-using turn's Stop was not measured). The words printed are
+  "its turns are not reported to Kosmos" even when a start mark has just arrived (review 2, minor): the sentence is
+  shared with Codex and Muse rows and another test pins it, so it is left, and it errs to "cannot tell".
+- The read is made when the check starts and kept for that check (review 2, minor).
+- **A relaunch between the ping and the next turn is not seen (review 2, minor):** the Antigravity record holds no
+  session mark (agy has no session hooks; the launch report is a plain idle), so a check started while the agent's
+  last turn end was marked reads "answered" when a NEW session finishes some other turn. The agent is alive; the
+  message may have gone with the old session. Closing it needs the launch report to be read as a session mark by
+  the status reader, which changes `kosmos msg --status` for every Antigravity agent and is its own change.
+- A switch of provider whose launch report was lost keeps the old runner's last mark as the newest idle, so the
+  agent is read from marks until its first Antigravity turn end.
+- Two parts of the server's one line are held by no test (review 2, nit): reading the long tail, not the short
+  one, and reading by session name, not shown name. The test's agent has one name for both and a short record.
 
 - **Weakest premise:** that a Stop with `NO_TOOL_CALL` and an empty `error` is a reply. Measured once, on a good turn.
   A turn Google refuses is expected to set `error` (the bridge already words it); a refused turn that does not is
@@ -72,16 +87,20 @@ they read Claude, Gemini and Grok: a healthy agent that took the check's message
   `AGENT_WORKFORCE_CLAUDE_BIN=/nonexistent/claude`: 70 pass, 0 fail. `server.agent-check-9496.test.js`: 11 pass.
 - Mutations, each red: main() not passing the mark; a start key with a time; a missing error an end; a missing
   continuation flag an end; a failed Muse turn an end; the seen-mark read ignored (2 red); the null-payload guard
-  removed; a throwing read not caught; the server passing no read (2 red). **One mutation stays GREEN and is OPEN:**
-  the server's read answering true for any history (`.length >= 0`) passes all 11 server tests. The server test's
-  first phase ("cannot tell" before any mark) reads unsure either way, so it does not tell the two apart; the
-  engine-level test does (turnmarks: a record without a mark gives false). Fix next: find why the server row is
-  unsure for a reporting agent with no record, and give phase 1 a state that differs.
-- Still to run before a PR: the wider set (every file that loads the agy bridge or the check, the tree guards,
-  engine.reachable), then full validation through the queue.
+  removed; a throwing read not caught; the server passing no read (2 red).
 
 After review 1, one more mutation: the server's read of "has marked a turn" replaced by "has a history"
 (`.some((r) => Boolean(r.turn))` to `.length >= 0`). It passed all 11 server tests, because in the test's first
 phase kai had no history at all, so both reads threw on null and answered false. The test now records one unmarked
 turn for kai before the first check, so his history has rows and none is a mark. Mutant: 10 pass, 1 fail ("not
 listed as a missing answer"). Clean: 11 pass. Engine files: 70 pass.
+
+Review 2 (blind): 0 blocker, 2 major, 4 minor, 7 nit. Both majors were one fault in the "once seen" read: it took
+ANY mark on record as proof that this agent's tool marks its turn ends. So another runner's marks from before a
+switch of provider counted (a healthy agent on an agy that sends none was then listed as a missing answer), and so
+did a start alone (an agy that marks starts and no ends read "has not finished its turn" for ever). The read is now
+`answercheck.marksEndsNow`: the newest automatic idle row on record is an end mark. A launch writes an unmarked
+idle, so a switch or a relaunch falls back to "cannot tell" until the first marked end after it. Tests carry the
+reviewer's two states, each with its control. Mutant (any mark counts, the old rule): turnmarks 15 pass, 1 fail.
+Clean: engine files 70 pass, server file 11 pass. Minors: two answered in comments (the bridge's "sends no mark at
+all", the cost sentence), the rest stated under "Known and left".

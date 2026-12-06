@@ -345,8 +345,10 @@ function reportFor(eventName, payload, nowMs) {
      with one; it is no answer), not for one still running a continuation or not fully idle, and not for a field
      that is missing or a reason nobody has seen: a changed payload reads as "has not finished its turn", never
      as a false answer. Not measured: the Stop of a turn that used tools before its reply.
-   An agy whose payloads differ (an older one: 1.2.x was not seen to carry invocationNum) sends no mark at all, so
-   the check reads an Antigravity agent's turns only once one of its marks is on record (answercheck.turnReportsOf).
+   An agy whose payloads differ (an older one: 1.2.x was not seen to carry invocationNum) may send neither mark, or
+   a start and no end (the two are decided apart), so the check reads an Antigravity agent's turns only while its
+   newest turn end on record was marked (answercheck.marksEndsNow). The check's own ping asks for one word and no
+   tool, so the turn that answers it is the measured kind.
    This bridge runs for agy's own hooks on a Mac or Linux only (engine/agyrefresh.js); wired for a per-turn Windows
    agent it would have to stand down for KOSMOS_PER_TURN=1 as the Gemini and Grok bridges do.
    The Muse front (engine/musefront.js) sends its own PreInvocation and Stop through this bridge with neither field,
