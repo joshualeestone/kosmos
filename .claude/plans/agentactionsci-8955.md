@@ -1,0 +1,22 @@
+# agentactionsci-8955: run the agent restart/remove UI test in CI (kosmos#8955)
+
+## Finding
+#8955's done-when is a simulator check (KosmosUITests) with a screenshot per screen. PR #8969 wrote
+`ios/KosmosUITests/AgentActionsUITests.swift` (testRestartAndRemoveAskFirstOnThePhone). It is opt-in
+(TEST_RUNNER_KOSMOS_UI_PLUS=1), and CI's `ios/tools/ui-sample.sh` sets that variable but runs only the classes in its
+`classes=` lists, and AgentActionsUITests is in none. Measured: the logs of main's iOS run 47533002473 and #8969's own
+run 45341038927 never name it. So the done-when has never been checked by anything.
+
+## Change
+One line in ui-sample.sh, on its own line as the other single-class additions are:
+`classes="$classes AgentActionsUITests:1"`. It falls in the lazy arm's 2/2 half (not named in lazyfirst) and is also
+in the UIKit arm's list, as every class in `classes` is unless that arm takes it out.
+
+## Tests
+- The shard tests (8453, 9582) confirm the halves are still the whole list, each class once.
+- The real proof is this PR's iOS CI: the test runs on a simulator for the first time, and its screenshots are kept
+  (XCTAttachment, keepAlways) in the job's result bundle.
+
+## Weakest premise
+That the test still passes, three weeks after it was written, with nobody having run it. If it fails, that is a real
+finding for #8955, and the fix goes on this branch.
