@@ -37,8 +37,10 @@ The done-when's control, A to Z matching the agent list's order, is the comparat
 `ios/LogicTests/files/main.swift:190` checks A to Z is the server's byName, the order the board's lists use.
 The rows are read by polling until exactly one row on screen can be tapped (10 s), not in one read, so a push still
 settling on a slow runner (0 rows drawn, or 2 on screen) is waited out rather than failed (post-rebase review).
-Measured: this branch's earlier CI run (47513710687) passed the lazy 2/2 job with this class in it in 56 min, against
-its 75-min limit.
+Measured before the rebase: CI run 47513710687 passed the lazy 2/2 job with this class in it in 56 min, against its
+75-min limit. Main has since added classes to 2/2 (RoomQuickSendsUITests among them), so this PR's own CI run is the
+current figure; move the class to 1/2 (lazyfirst) if 2/2 comes near its limit. The file on top is read again until the
+one expected is on top (5 s), so rows a re-sort is still animating are not read mid-move.
 
 ## What is left after this
 The done-when's "on a phone against a real board" look, for a person, once build 85 or later is on TestFlight.
