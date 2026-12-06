@@ -29,6 +29,8 @@ const KILL_MS = 40000;    // our backstop if agy ignores its own timeout
 /** { installed, bin }: cheap, safe to call on every render. */
 function installed() {
   const r = runners.resolveBin('antigravity');
+  // kosmos#10227: agy replaces itself on any networked start; a change of the file is recorded (once a minute at most).
+  if (r && r.present && r.bin) require('./agyversion').notice(r.bin);
   return { installed: !!(r && r.present), bin: r ? r.bin : null, because: r && r.because ? r.because : null };
 }
 /* Offered at all? Only where agy can run and while the runner is switched on
@@ -95,6 +97,8 @@ function checkOnce() {
       because: 'Antigravity did not answer, so it may need signing in (or this computer is offline)' };
     const cap = setTimeout(() => { if (!done) { done = true; resolve(unknown); } }, KILL_MS + 5000);
     runAgy(inst.bin, (err, out, win) => {
+      // kosmos#10227: this check is itself a start of agy, which can update it: look at the file again now.
+      require('./agyversion').notice(inst.bin, { force: true });
       if (done) return;
       done = true; clearTimeout(cap);
       if (win) {   // Windows: agy models' own answer; false (signed out) stays "could not confirm" to the screen
