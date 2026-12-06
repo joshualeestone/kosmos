@@ -288,10 +288,33 @@ function parseEvents(jsonl) {
    agent that runs `kosmos whoami` in that turn could not name its model. Fed raw stdout chunks; calls onModel(id) for
    each `run.model.configured` line, whole lines only. A line still unfinished past LINE_MAX is dropped. */
 const LINE_MAX = 64 * 1024;
-function modelWatcher(onModel) {
+/* kosmos#7535: which file Muse just changed, read from the same stream. MEASURED on Muse Code 1.4.25, two real headless
+   turns (the fixtures beside the tests): its own file tools (`edit_file`, `write_file`) answer with a `tool.result`
+   whose payload carries `edit_facts: { tool_name, path, added, removed }`, the path relative to the workspace, about
+   50 ms after the write. NOTHING before the write names the file (`task.lifecycle.side_effect_intent` carries only
+   `operation: "tool:edit_file"`), and no approval is asked for an edit in its own workspace. So this is an
+   after-the-write record: good for "changed by", useless for an undo copy. A write made through the shell (`tool:bash`)
+   has no edit_facts and is not seen, as with every other provider. Returns the path as Muse gave it, or null. */
+function editOf(ev) {
+  const p = ev && ev.payload && typeof ev.payload === 'object' ? ev.payload : null;
+  if (!ev || ev.payload_type !== 'tool.result' || !p) return null;
+  const f = p.edit_facts && typeof p.edit_facts === 'object' ? p.edit_facts : null;
+  if (!f || typeof f.path !== 'string' || !f.path || /[\x00-\x1f\x7f]/.test(f.path)) return null;
+  // A tool that failed changed nothing. An outcome Muse did not state is taken as done (the facts are there).
+  const c = p.correlation_facts && typeof p.correlation_facts === 'object' ? p.correlation_facts : null;
+  if (c && typeof c.outcome === 'string' && c.outcome !== 'success') return null;
+  return f.path;
+}
+function modelWatcher(onModel, onEdit) {
   const dec = new StringDecoder('utf8');
   let pending = ''; let dropping = false;
   const line = (l) => {
+    if (typeof onEdit === 'function' && l.indexOf('edit_facts') !== -1) {
+      let e; try { e = JSON.parse(l); } catch { e = null; }
+      const file = editOf(e);
+      if (file) { try { onEdit(file); } catch { /* the caller's trouble never ends the turn */ } }
+      return;
+    }
     if (l.indexOf('run.model.configured') === -1) return;
     let ev; try { ev = JSON.parse(l); } catch { return; }
     const p = ev && ev.payload && typeof ev.payload === 'object' ? ev.payload : null;
@@ -381,6 +404,10 @@ function runTurn(input) {
       seenModel = m;
       if (input && typeof input.onModel === 'function') { try { input.onModel(m); } catch { /* never ends the turn */ } }
     };
+    /* kosmos#7535: each file Muse's own tools changed, as its result is read; a stopped turn's late output names none. */
+    const onEdit = input && typeof input.onEdit === 'function'
+      ? (file) => { if (settled) return; try { input.onEdit(file); } catch { /* never ends the turn */ } }
+      : null;
     let stop = null;
     const cap = setTimeout(() => { if (stop) { try { stop(); } catch { /* best effort */ } } fail(TIMED_OUT); }, hardCapMs);
     if (cap.unref) cap.unref();
@@ -405,7 +432,7 @@ function runTurn(input) {
       /* kosmos#5953: `env` is the Windows supervisor's turn environment (engine/win32muse.js); the Mac front passes none,
          and there the environment passes through untouched, as before. */
       const env = input && input.env && typeof input.env === 'object' ? input.env : undefined;
-      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, env, onOut: modelWatcher(onModel) }, (err, stdout, stderr) => {
+      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, env, onOut: modelWatcher(onModel, onEdit) }, (err, stdout, stderr) => {
         const parsed = parseEvents(stdout);
         const exitCode = err ? (typeof err.code === 'number' ? err.code : null) : 0;
         let because = null;
@@ -457,4 +484,4 @@ function setForTests(o) {
 }
 function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; treeKill = REAL_TREE_KILL; }
 
-module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, sealedLine, sealedRefusal, SEALED_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
+module.exports = { turnArgs, parseEvents, modelWatcher, editOf, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, sealedLine, sealedRefusal, SEALED_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
