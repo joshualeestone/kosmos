@@ -13,14 +13,17 @@ all still work, and so does everything over https (the Kosmos+ address and the o
 
 ## Built
 
-- One policy string, BOARD_PAGE_POLICY, in server.js and the same string in web/sw.js (a test holds them equal):
-  connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:
-  https:; frame-src 'self' data: blob: https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'
-  blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:
+- One policy string, BOARD_CONNECT_POLICY, in server.js and the same string in web/sw.js (a test holds them equal):
+  default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self'
+  data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self'
+  'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action
+  'self' https:
+- default-src covers every load type with no directive of its own (a prefetch, the manifest).
 - script-src and style-src keep 'unsafe-inline' and 'unsafe-eval': the page is one file of inline script and style,
   and this card is about where loads go, not about inline script.
 - Tests: the existing #8909 tests read the new string; a test that the server's and the worker's strings are equal;
-  a test that each directive above is present.
+  a test that each directive above is present and no directive allows anything else; a browser check
+  (docs/browser-checks/render-pageports-10049.js) on a real board in Chromium and WebKit.
 
 ## Audit (web/index.html, web/sw.js, origin/main)
 
@@ -39,6 +42,6 @@ and inline script and style. No iframe, no external script or font. Forms post t
 
 ## Weakest premise
 
-That no page the board serves on this computer loads something over plain http from elsewhere. The audit covered
-web/index.html and web/sw.js; other HTML the server writes inline (sign-in, error pages) is covered only by the
-existing browser-check suite.
+That a browser applies default-src to every load type it has no named directive for, in the versions people use.
+The browser check measures prefetch and manifest in Chromium; WebKit does not make those loads at all here. The
+other HTML the server sends (file previews, downloads) sends its own stricter policy, which wins.

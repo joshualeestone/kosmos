@@ -10,7 +10,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const test = require('node:test');
 const assert = require('node:assert/strict');
 /* kosmos#10049: the board's whole page policy (connect-src 'self' was its first directive, kosmos#8909). */
-const POLICY = "connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' data: blob: https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
+const POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 const fs = require('node:fs');
 const path = require('node:path');
 

@@ -65,7 +65,7 @@ async function isBoardShell(res) {
    on https: that is the Kosmos+ address, where the board sends none, and where the other-computers read reaches the
    account's other computers. */
 // kosmos#10049: the whole of the board's page policy, the same string server.js sends (a test holds them equal).
-const CONNECT_POLICY = "connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' data: blob: https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
+const CONNECT_POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 function withConnectPolicy(res) {
   if (!res || self.location.protocol !== 'http:') return res;
   /* Review 5: an opaque copy (status 0; only page script could have put one there) cannot be rebuilt with a header, and

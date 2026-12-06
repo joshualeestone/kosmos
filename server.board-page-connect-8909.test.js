@@ -12,7 +12,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const assert = require('node:assert');
 /* kosmos#10049: the board's whole page policy (connect-src 'self' was its first directive, kosmos#8909). */
-const POLICY = "connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' data: blob: https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
+const POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 const POLICY_RE = POLICY.replace(/[.*+?^${}()|[\]\\]/g, (c) => '\\' + c);
 
 const FAKE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-connect-8909-'));
@@ -177,12 +177,13 @@ test('#10049: every load type in the page policy allows only the board, data/blo
   assert.equal(sent, POLICY);
   const dirs = new Map(sent.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   const ALLOWED = new Set(["'self'", 'data:', 'blob:', 'https:', "'unsafe-inline'", "'unsafe-eval'", "'none'"]);
-  for (const k of ['connect-src', 'img-src', 'media-src', 'font-src', 'frame-src', 'object-src', 'script-src', 'style-src', 'form-action']) {
-    assert.ok(dirs.has(k), k + ' is missing, so that load type falls back to no limit at all');
+  for (const k of ['default-src', 'connect-src', 'img-src', 'media-src', 'font-src', 'frame-src', 'object-src', 'script-src', 'style-src', 'form-action']) {
+    assert.ok(dirs.has(k), k + ' is missing, so that load type falls back to default-src (or, for default-src itself, to no limit at all)');
     for (const v of dirs.get(k)) assert.ok(ALLOWED.has(v), k + ' allows ' + v);
   }
   assert.deepEqual(dirs.get('connect-src'), ["'self'"], 'connect-src is the #8909 rule and stays the board only');
   assert.deepEqual(dirs.get('object-src'), ["'none'"]);
+  for (const [k, v] of dirs) for (const x of v) assert.ok(ALLOWED.has(x), k + ' allows ' + x + ' (a directive not listed above is checked too)');
 });
 
 /* kosmos#10049: web/sw.js puts the same policy back on a page it serves from its cache, so the two strings must not

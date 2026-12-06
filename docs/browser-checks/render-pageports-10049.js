@@ -4,9 +4,11 @@
  * kosmos#10049, the plain-browser half: the board page opened on this computer cannot make the browser load anything
  * from ANOTHER port on this computer over plain http (such a load carries the board's cookie, which is per host, not
  * per port). On a REAL sandboxed board, with a second listener on another port that records every request it gets:
- *   P1  the page loads with no policy violation of its own (its icons, avatars and inline script and style still work);
+ *   P1  the page's own first load (one idle agent: the shell, its icons and inline script and style) breaks no part of
+ *       the policy;
  *   P2  an image, a stylesheet, a script, a frame, an audio element, an object and a form post, each aimed at the other
- *       port, never reach it, and the browser reports a violation for each;
+ *       port, never reach it, and the browser reports a violation for each; so do a prefetch and a manifest (governed by
+ *       default-src), wherever the engine makes them at all (P4 says which it does);
  *   P3  control: the board's own icon, loaded the same way, still loads;
  *   P4  control on the instrument: the same loads on a copy of the page served WITHOUT the policy DO reach the other
  *       port, so P2's silence is the policy and not a listener that hears nothing;
@@ -54,8 +56,13 @@ function aim({ other, tag }) {
   const sink = add(document.createElement('iframe')); sink.name = tag + '-sink';
   const f = add(document.createElement('form')); f.method = 'post'; f.action = at('form'); f.target = sink.name;
   try { f.submit(); } catch { /* a refused post may throw in some engines */ }
+  const pf = add(document.createElement('link')); pf.rel = 'prefetch'; pf.href = at('prefetch');
+  const mf = document.head.appendChild(document.createElement('link')); mf.rel = 'manifest'; mf.crossOrigin = 'use-credentials'; mf.href = at('manifest');
 }
 const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
+/* Loads only default-src governs. An engine may not make them at all (WebKit does not prefetch), so they are held to
+   P2 only where P4 shows the engine made them. */
+const FALLBACK_KINDS = ['prefetch', 'manifest'];
 
 (async () => {
   fleet.install([fleet.agent('ava', { state: 'idle', displayName: 'Ava', role: 'a writer' })]);
@@ -68,9 +75,10 @@ const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
   try {
     for (const engineName of ['chromium', 'webkit']) {
       const E = `[${engineName}]`;
-      /* Recent Chromium refuses a page on one local port loading from another unless the person allows it (Local Network
-         Access), and headless Chromium refuses that permission, so it alone would stop P2's loads and P4's control.
-         It is turned off here, so P2 measures the board's policy alone; a real Chrome asks the person on top of it. */
+      /* Measured (this check, 12-06): with these features on, headless Chromium refused six of the seven control loads in
+         P4 itself (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS, or "Permission was denied for this request to access the
+         loopback address space"), policy off, so P4 could not show the listener hearing. They are turned off so P2 measures
+         the board's policy alone. What a person's own Chrome does with that check is not measured here. */
       const args = engineName === 'chromium' ? ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] : [];
       const browser = await playwright[engineName].launch({ headless: process.env.HEADED === '0', args });
       try {
@@ -124,6 +132,8 @@ const KINDS = ['img', 'style', 'script', 'frame', 'audio', 'object', 'form'];
         await page2.evaluate(aim, { other: OTHER, tag: 'p4' });
         await page2.waitForTimeout(2000);
         const ctl = KINDS.filter((k) => heard.includes('p4-' + k));
+        const ctlExtra = FALLBACK_KINDS.filter((k) => heard.includes('p4-' + k));
+        if (engineName === 'chromium') chk(ctlExtra.length > 0, `${E} P4 control: without the policy the prefetch or manifest load reaches the other port`, JSON.stringify(ctlExtra));
         chk(ctl.length === KINDS.length, `${E} P4 control: without the policy the same loads DO reach the other port`, JSON.stringify(ctl) + ' ' + JSON.stringify(out2.filter((l) => /p4-|127\.0\.0\.1:/.test(l)).slice(0, 12)));
         await ctx2.close();
         chk(errs.length === 0, `${E} no page errors`, errs.join(' | '));
