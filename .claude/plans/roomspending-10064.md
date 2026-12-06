@@ -1,0 +1,59 @@
+# roomspending-10064: a room's posts in the air and not confirmed, as bubbles (kosmos#10064 piece 2 of 4)
+
+Card: kosmos#10064 (claimed:scorpion). Stacked on roomsnext-10064 (#10267, piece 1); rebased onto
+android-shell-8046 once that merges, and opened as its own PR only then (one PR at a time).
+
+## Finished looks like
+
+A post the person sends shows at once at the foot of the room as their own bubble, faded, with "Sending…" under it.
+When the room shows the post, the bubble goes and the row replaces it. A post the Mac refused stays as a bubble with
+the Mac's sentence under it and a Delete button; a post nobody could confirm stays with the not-confirmed line and
+Delete, and goes by itself if a later read finds it in the room. Each room keeps its own list, so several posts that
+did not go can stand at once, and leaving the room and coming back keeps them. Words still come back to the box as
+today. RoomsPollerTest and RoomsLogicTest pin each of these; Gradle green through the queue.
+
+## Parity source
+
+The iPhone's RoomStore (ios/Kosmos/ProjectsView.swift): Pending (id, text, line, before, after, kept), post(),
+discard(), settle(); the bubble in RoomView.pendingView (faded own bubble, "Sending…" or the line, Delete once it
+has a line). Files on a post are not ported: Android rooms have no attachments yet.
+
+## Design
+
+- RoomsLogic: `Pending(id, words, line: String?, before: Set<String>, after: Long?, kept: Boolean)`, and
+  `settledPosts(open, rows)`: which open posts a read shows, each matched to a different row, so two posts with the
+  same words need two rows (the iPhone's Board.settledPosts). The single-post `settled` is kept for it to call.
+- RoomsPoller: `pending: StateFlow<Map<String, List<Pending>>>` replaces the private `unsure` map and `Box.sending`.
+  - submit appends a Pending before the request leaves (before and after taken from the room as now).
+  - Posted: marked kept; the room's next read drops it whether or not it matched (a kept post is kept, the board's
+    #6168); a read that fails leaves it, so a kept post never vanishes while the room cannot be read.
+  - Refused: its line is the Mac's sentence; it never settles (it did not go). Words given back as today.
+  - Unsure: its line is the not-confirmed line; a read that shows it drops it, clears a box holding its words, and
+    takes its words off the hand-back (today's settle, per post).
+  - discard(project, id): Delete on a bubble.
+  - Still one post in the air per room (the board refuses a second while one is sending, PJ_POSTING): "sending" is
+    now "this room has a pending post with no line and not kept".
+  - A switch of computer or account clears the lists, as drafts are cleared today.
+- RoomsScreen: after the rows, the room's pending list as faded own bubbles with the line under each, and Delete on
+  those with a line; scroll to the end when one is added. The Post button reads "Sending…" from the list.
+
+## Rejected
+
+- Keeping the single unsure slot and only drawing it as a bubble: two failed posts in a row would lose the first.
+- Allowing several posts in the air at once: the board refuses it, and the iPhone does not either.
+
+Weakest part: whether a refused bubble should also keep the words in the box (today it does, and the iPhone both
+hands them back and keeps the bubble). Kept as the iPhone does. What would change my mind: a review finding the
+double showing confusing on a small screen.
+
+## Tests
+
+- RoomsLogicTest: settledPosts matches each post to its own row; same words twice need two rows; a row from before
+  the press never settles a post.
+- RoomsPollerTest: a post shows as pending at once; posted then a read drops it; refused keeps it with the sentence
+  and never settles; unsure settles when a read shows it, and clears the box; two failures stand together; discard
+  removes one; a second post while one is sending is given back; another computer clears the lists.
+
+## Not in this piece
+
+Needs-you and working lines (piece 3); tab bar and the mid-load Projects press (piece 4).
