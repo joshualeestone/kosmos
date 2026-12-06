@@ -747,6 +747,8 @@ if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     echo
     echo "Reconcile first, then cut. If the local commits are a stranded version bump:"
     echo "   git -C $REPO reset --hard origin/main && git -C $REPO cherry-pick <bump> && git -C $REPO push origin main"
+    echo "If that bump was cut from a commit behind main and is kept on the remote as the tag"
+    echo "archive/<its version>-app-commit (kosmos#10232), it does not belong on main: do the reset and stop there."
     exit 1
   fi
 fi
@@ -1148,6 +1150,8 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
     # With no commit id nothing is pushed at all: an empty source in a refspec DELETES the name on the remote.
     # The read asks for the tag and for what it points at (the ^{} line, which sorts last and is there only for
     # an annotated tag), so an annotated tag is compared by its commit.
+    # The tag is somewhere the commit can be fetched from. It is NOT a statement of what shipped: a cut that
+    # stopped after this step leaves the same tag, and only the release's signed manifest names the commit.
     _BUMP_SHA="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || true)"
     _BUMP_TAG="refs/tags/archive/$V-app-commit"
     _BUMP_THERE=""
@@ -1160,6 +1164,8 @@ if ! git -C "$REPO" diff --quiet -- package.json; then
       echo "      archive/$V-app-commit ($_BUMP_SHA), so the stamp resolves there."
       echo "      Main does NOT hold this release's commit. A cut from a commit behind main"
       echo "      never can put it there; any other cut should still get it onto main."
+      echo "      This machine's main still holds the commit, so the next cut here refuses"
+      echo "      (step 1, a diverged main) until main is put back on origin/main."
     else
       echo "   ⚠️  COULD NOT PUSH THE BUMP. The release continues, and the version"
       echo "      stamp resolves to a commit only this machine has until you do."

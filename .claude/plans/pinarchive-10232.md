@@ -15,7 +15,7 @@
   commit a tag of that name already holds when it is another one.
 - `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
   repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable,
-  HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit. 31 checks; registered in
+  HEAD unreadable (nothing pushed, so nothing deleted), an annotated tag on the same commit. 33 checks; registered in
   `test:shell`.
 
 ## Not in this branch (later slices of #10232)
@@ -28,6 +28,10 @@
 - Trusting the push's exit status: the tag is read back, so "kept" is the remote's answer.
 
 ## Weakest premise
+The tag says where a commit can be fetched, not what shipped. A cut that stops after step 2, or an ordinary cut whose
+push to main failed for a passing reason, leaves the same tag; a later cut of that version then finds the name taken
+and says so. Anything that reads the tag as "the release" would be wrong; the signed manifest is what names it.
+
 That one ls-remote right after the push is a fair reading of the remote. A tag deleted or moved a second later is not
 seen; nothing here watches it afterwards.
 

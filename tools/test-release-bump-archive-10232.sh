@@ -75,6 +75,8 @@ chk "pinned: the remote's main did not move" test "$(git -C "$ORIGIN" rev-parse 
 chk "pinned: it says main does not hold the commit" has "$OUT" "Main does NOT hold this release's commit"
 chk "pinned: it names the tag and the commit" has "$OUT" "archive/$V-app-commit ($BUMP)"
 chk "pinned: it does not say the commit is on this machine only" hasnt "$OUT" "only this machine has"
+chk "pinned: it says the next cut here refuses until main is put back" has "$OUT" "the next cut here refuses"
+chk "pinned: the cut machine's main does still hold the commit, as the line says" test "$(git -C "$R" rev-parse main)" = "$BUMP"
 
 # 2. CONTROL, the ordinary cut: the push to main works, and no tag is made.
 arm plain still; run
@@ -131,4 +133,4 @@ chk "annot: it says kept, naming the commit" has "$OUT" "archive/$V-app-commit (
 chk "annot: it does not say the tag names another commit" hasnt "$OUT" "names another commit"
 
 echo "test-release-bump-archive-10232: $PASS passed, $FAIL failed"
-[ "$FAIL" = 0 ] && [ "$PASS" = 31 ]
+[ "$FAIL" = 0 ] && [ "$PASS" = 33 ]
