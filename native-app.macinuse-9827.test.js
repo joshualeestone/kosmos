@@ -42,7 +42,7 @@ test('the app\'s answer counts as in use only when it says BOTH in use and can s
 });
 
 test('the status poll carries it, and asks the app again on every poll, in the Mac app only', () => {
-  assert.match(SCRIPT, /const res = await fetch\('\/api\/status' \+ \(typeof macNoticeUseQuery === 'function' \? macNoticeUseQuery\(\) : ''\),/);
+  assert.match(SCRIPT, /const res = early \? await early\.p : await fetch\('\/api\/status' \+ \(typeof macNoticeUseQuery === 'function' \? macNoticeUseQuery\(\) : ''\),/);
   assert.match(SCRIPT, /try \{ macNoticeAskPresence\(\); \} catch/);
   const asked = [];
   const run = (window) => new Function('window', page.lift(SCRIPT, 'macNoticeAskPresence') + '\nreturn macNoticeAskPresence;')(window)();
