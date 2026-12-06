@@ -54,10 +54,13 @@ final class PasteFileUITests: XCTestCase {
         let paste = pasteButton(panel)
         XCTAssertTrue(paste.waitForExistence(timeout: 5), "the tray offers no Paste with a PDF copied")
         shot(app, "tray-with-paste")
+        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove ' AND label ENDSWITH '.pdf'")).firstMatch
+        XCTAssertFalse(chip.exists, "CONTROL: a PDF was already waiting before Paste was tapped")
         paste.tap()
-        // iOS's PasteButton is the person's own paste: no "Allow Paste" question.
-        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"].waitForExistence(timeout: 2), "iOS asked to allow the paste")
-        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove Pasted ' AND label ENDSWITH '.pdf'")).firstMatch
+        // iOS's PasteButton is the person's own paste: no "Allow Paste" question. Looked for on SpringBoard only; the file
+        // waiting below is what shows the paste went through. The chip is matched by its .pdf, not by the name iOS gives
+        // the item (Pasted <date> when it gives none), so a named item still counts.
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"].waitForExistence(timeout: 2), "iOS showed Allow Paste on SpringBoard (it may draw it elsewhere: the chip below is the real evidence)")
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "the pasted PDF is not waiting to be sent")
         shot(app, "pasted-file-waiting")
     }
