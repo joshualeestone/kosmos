@@ -63,3 +63,34 @@ Kosmos. Weakest premise: a person downloading over a long remote session is aske
 - The up-front size counts each file's two headers; while writing, the bound is the format's own (HARD_BYTES, 4 GiB less
   128 MiB for the central directory), so LEFT-OUT.txt and masking spend the gap above MAX_BYTES and a Kosmos the look
   passed is never cut part way (review 8).
+
+## The button (branch exportbutton-10088, stacked on exportdata-10088)
+Settings > Advanced, "Your Kosmos", "Download your Kosmos" (Mona Lisa's design review, two rounds, yes).
+- Opening Advanced reads GET /api/export/summary: the size shows before the click, and a Kosmos the board already
+  knows it cannot zip (nothing in it, more than one zip holds) gets no button and a line that says why and what to do.
+  Each visit to Advanced walks the folders again: no summary is kept between requests, so an answer is never stale.
+- The click: the link starts the download; the look beside it (?check=1) says a refusal only the click can find (a
+  remote sign-in too old, a download older than this click already running). The wait reads "Making the zip" for at
+  most a minute (a navigated download gives the page no end signal); a second press meanwhile is ignored.
+- Safari before 16.4 (no Sec-Fetch-Site): the page's two reads carry x-kosmos-page: export; the download takes a
+  download key (DL_KEY_ROUTES and the page's DL_KEY_LINK_ROUTES list the route).
+- One ticket per click (?t=) rides the look and the download, so the board tells the click's own download from any
+  other without a clock (review 3). In the Mac app the app's save watch (dlWatch, #8120) holds the button instead of
+  the minute. No summary walk while a zip is being made.
+- Weakest premise: that the Kosmos+ tunnel passes x-kosmos-page through. If it does not, the look's 403 (code export_look_unrecognised) is
+  silent, so the page says nothing wrong under a working download; only the size line is lost.
+- Review 4 decision (written plainly in review 6): the download takes any signed-in request with no agent token (or a
+  download key); crossSiteRead and the SameSite=Strict sign-in refuse another website, because the Mac app's own download at this computer (WebKit's .download, #7952) sends no
+  Sec-Fetch-* and no key. Rejected: keeping isViaScreen and having the app mark its local downloads (needs an app
+  release, and isViaScreen is advisory anyway: any local process can send the header). Weakest premise: that an agent
+  cannot reach the board's sign-in without its own token; if it can, it could already send Sec-Fetch-Site. What would
+  change it: a hard boundary for sandboxed agents that rests on Sec-Fetch-Site, which nothing here relies on today.
+- Review 7, accepted and named: with no Sec-Fetch-Site the only cross-site guard is the Referer, so a sibling site on
+  the same registrable domain (or another local port) with a no-referrer policy could start an unrequested download
+  in a browser that sends no Sec-Fetch-Site. It cannot read the zip; a current browser sends same-site and is refused.
+  The fix that would close it is the Mac app marking its own downloads, at its next release.
+- The empty 204 for a refused download is only for the page's own (a ticket or the app's key on the address), so a
+  script with a sign-in still gets the sentence. The look walks the folders beside its own download's walk (two walks
+  per click on a large Kosmos): review 7 skipped it, review 8 showed that answered 204 before the download had passed
+  its own checks, so the skip was taken back. Over Kosmos+ in old Safari, dlKeyClick can hold the click up to 8 s for a key; the wait's minute
+  starts at the click, so it is short by that much, which nothing depends on.

@@ -26,7 +26,7 @@ const GATE_LOG = path.join(SANDBOX, 'gate.log');
 process.env.KOSMOS_INSTALL_GATE_LOG = GATE_LOG;
 
 require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
-const { start, server, boardAuthState, safeLogUrl } = require('./server');
+const { start, server, boardAuthState, safeLogUrl, _setExportInputsForTest } = require('./server');
 const boardauth = require('./engine/boardauth');
 
 const TOK = 'DLKEY8790_test_0123456789abcdefgh';
@@ -118,7 +118,7 @@ test('kosmos#8790: only a download route can be minted for', async () => {
     assert.equal(m.code, 400, p + ' ' + m.text);
     assert.equal(m.key, undefined);
   }
-  for (const p of [FILE, '/api/agent/max/files/download-folder?dir=', '/api/project/p1/file-download?name=x', '/api/agent/max/export', '/api/attachment/0123456789abcdef01234567', '/api/diagnostics']) {
+  for (const p of [FILE, '/api/agent/max/files/download-folder?dir=', '/api/project/p1/file-download?name=x', '/api/agent/max/export', '/api/attachment/0123456789abcdef01234567', '/api/diagnostics', '/api/export/download']) {
     assert.equal((await mint(p)).code, 200, p);
   }
 });
@@ -149,7 +149,7 @@ test('kosmos#8790: the page keys exactly the routes the board accepts a key on',
     return src.slice(at, src.indexOf('];', at)).split('\n').slice(1).map((l) => l.trim()).filter(Boolean);
   };
   const board = read('server.js', 'DL_KEY_ROUTES');
-  assert.equal(board.length, 5, 'CONTROL: the board lists five routes');
+  assert.equal(board.length, 6, 'CONTROL: the board lists six routes');
   assert.deepEqual(read(path.join('web', 'index.html'), 'DL_KEY_LINK_ROUTES'), board);
 });
 
@@ -226,4 +226,26 @@ test('kosmos#8790: a refused keyed download answers 204 with nothing to save; th
   const a = await mint(att);
   const r = await get(withKey(att, a.key));
   assert.equal(r.code, 204, 'an attachment that is gone, opened with a key: nothing to save either');
+});
+
+test('kosmos#10088: "Download my Kosmos" opens once with a key, as the other downloads do, and the spent key opens nothing', async () => {
+  // The backup's inputs would read this computer's real provider folders; the export is given a world of its own.
+  _setExportInputsForTest(() => ({ workersDir: path.join(SANDBOX, 'workers'), projectsDir: path.join(SANDBOX, 'projects'), agents: [{ id: 'max', dir: path.join(SANDBOX, 'workers', 'max') }], projects: [], sessions: () => [], protect: [path.join(SANDBOX, 'data')] }));
+  try {
+    assert.notEqual((await get('/api/export/download')).code, 200, 'CONTROL: with no key and no browser headers it is refused');
+    /* Button review 4: the Mac app's own download at this computer (WebKit's .download, #7952) carries the person's sign-in
+       and no Sec-Fetch-* and no key: it is the person's click, and it opens. An agent's token never does, and a
+       cross-site navigation is refused. */
+    const app = await get('/api/export/download?t=abc&kdl=kAPP', 'GET', { 'x-kosmos-board-token': TOK, referer: base + '/' });
+    assert.equal(app.code, 200, 'the Mac app\'s own download at this computer: ' + app.body.slice(0, 160));
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'x-kosmos-agent-token': 'any' })).code, 200, 'an agent with the board token');
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })).code, 200, 'another website\'s navigation');
+    assert.notEqual((await get('/api/export/download', 'GET', { 'x-kosmos-board-token': TOK, 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'navigate' })).code, 200, 'a sibling site\'s navigation');
+    const m = await mint('/api/export/download');
+    assert.equal(m.code, 200);
+    const one = await get(withKey('/api/export/download', m.key));
+    assert.equal(one.code, 200, 'the keyed download: ' + one.body.slice(0, 200));
+    assert.ok(one.body.includes('the file'), 'the zip holds the work');
+    assert.equal((await get(withKey('/api/export/download', m.key))).code, 204, 'single use, refused with nothing to save');
+  } finally { _setExportInputsForTest(null); }
 });

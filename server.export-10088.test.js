@@ -94,8 +94,15 @@ test('#10088: an agent token, a request with no browser headers, or another webs
     assert.notEqual(agent.status, 200, `${p} answered an agent token`);
     assert.ok(!agent.body.includes(Buffer.from('three beds')), `${p} gave an agent the work`);
     const bare = await get(p);
-    assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers`);
-    assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
+    if (p === '/api/export/summary') {
+      assert.notEqual(bare.status, 200, `${p} answered a request with no browser's headers`);
+      assert.ok(!bare.body.includes(Buffer.from('three beds')), `${p} gave a bare request the work`);
+    } else {
+      /* Button review 4: the Mac app's own download at this computer carries no Sec-Fetch-* (#7952), so the download takes
+         a signed-in request with no agent token and no Sec-Fetch-Site. isViaScreen was only ever advisory (a local
+         process can send the header); the agent token and the sign-in are what hold. */
+      assert.equal(bare.status, 200, `${p} refused the Mac app's own download (no Sec-Fetch-*)`);
+    }
     const cross = await get(p, { 'sec-fetch-site': 'cross-site' });
     assert.notEqual(cross.status, 200, `${p} answered another website`);
     assert.ok(!cross.body.includes(Buffer.from('three beds')), `${p} gave another website the work`);
@@ -185,7 +192,11 @@ test('#10088: through the board, a remote request for the download or its look m
   // the test above. This one proves the routes reach the gate, for the click and for the look, as GETs.
   const t = Math.floor(Date.now() / 1000);
   const remote = { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 3 * 86400), 'x-kosmos-session-second': '1' };
-  for (const p of ['/api/export/download', '/api/export/download?check=1']) {
+  // The download proper meets the gate as an empty 204 (nothing to save; button reviews 1 and 6); the look carries its sentence.
+  const dl = await get('/api/export/download', remote);
+  assert.equal(dl.status, 204, 'the download let a remote request through: ' + dl.status);
+  assert.equal(dl.body.length, 0);
+  for (const p of ['/api/export/download?check=1']) {
     const r = await get(p, remote);
     assert.ok(![200, 204].includes(r.status), p + ' let a remote request through: ' + r.status);
     assert.match(r.body.toString(), /"code":"remote_step_up/, p + ' was refused, but not by the remote sign-in gate: ' + r.body.toString());
@@ -215,5 +226,71 @@ test('#10088: the head is sent once the walk is done, before any file is read, s
     assert.equal(headed, 200, 'no head while the first file was still being read');
     release();
     await done;
+  } finally { release(); snap.yielder = real; }
+});
+
+test('#10088 button review 1: the page\'s marked reads (Safari before 16.4 sends no Sec-Fetch-Site) are answered; an agent token is not', async () => {
+  const marked = { 'x-kosmos-page': 'export' };
+  assert.equal((await get('/api/export/summary', marked)).status, 200, 'the summary');
+  assert.equal((await get('/api/export/download?check=1', marked)).status, 204, 'the look');
+  assert.notEqual((await get('/api/export/download', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark, on the download');
+  assert.notEqual((await get('/api/export/summary', { ...marked, 'x-kosmos-agent-token': 'any' })).status, 200, 'an agent with the mark');
+  const unmarked = await get('/api/export/download?check=1', {});
+  assert.equal(unmarked.status, 403, 'CONTROL: unmarked, with no browser headers, the look is refused');
+  assert.equal(JSON.parse(unmarked.body.toString()).code, 'export_look_unrecognised', 'the page cannot tell this refusal from the others');
+  assert.notEqual((await get('/api/export/summary', {})).status, 200, 'CONTROL: unmarked, with no browser headers, the summary is refused');
+});
+
+test('#10088 button review 1: a remote sign-in refusal reaching the download navigation is an empty 204, never a body to save', async () => {
+  const remote = { 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': '1', 'x-kosmos-session-second': '1' };
+  const nav = await get('/api/export/download', { ...remote, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' });
+  assert.equal(nav.status, 204);
+  assert.equal(nav.body.length, 0);
+  const look = await get('/api/export/download?check=1', { ...remote, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' });
+  assert.equal(look.status, 403, 'CONTROL: the look still gets the sentence');
+  // A test board has no Kosmos+ connector, so the gate's answer is "not known yet"; the age refusals need one (above).
+  assert.equal(JSON.parse(look.body.toString()).code, 'remote_step_up_unavailable');
+  // The keyed download (old Safari: no Sec-Fetch-Mode, a bdl key) gets the same empty 204 at the gate.
+  const keyed = await get('/api/export/download?bdl=' + 'ab'.repeat(32), remote);
+  assert.equal(keyed.status, 204, 'a keyed download got a body to save: ' + keyed.body.toString().slice(0, 120));
+  assert.equal(keyed.body.length, 0);
+  // The Mac app's download over Kosmos+ (marked same-origin, no Sec-Fetch-Mode, no key): empty too, so no app alert.
+  const app = await get('/api/export/download', { ...remote, 'sec-fetch-site': 'same-origin' });
+  assert.equal(app.status, 204, 'the app\u2019s download got a body: ' + app.body.toString().slice(0, 120));
+  assert.equal(app.body.length, 0);
+});
+
+test('#10088 button review 3: the look says busy only for a download that is not its own click\'s (one ticket, no clock)', async () => {
+  const snap = require('./engine/backupsnapshot');
+  const real = snap.yielder;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  snap.yielder = () => async () => { await gate; };   // the first download is held in its file loop
+  try {
+    const u = new URL(base + '/api/export/download');
+    const done = new Promise((resolve) => {
+      require('node:http').request({ host: u.hostname, port: u.port, path: u.pathname + '?t=mine', headers: { 'sec-fetch-site': 'same-origin' }, agent: false }, (res) => { res.resume(); res.on('end', resolve); }).end();
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const so = { 'sec-fetch-site': 'same-origin' };
+    assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a look beside its own click\u2019s download is not busy');
+    await new Promise((r) => setTimeout(r, 3300));
+    assert.equal((await get('/api/export/download?check=1&t=mine', so)).status, 204, 'a late look of its own click is still not busy');
+    const busy = await get('/api/export/download?check=1&t=theirs', so);
+    assert.equal(busy.status, 429, 'another click\u2019s look while this download runs: ' + busy.status);
+    assert.match(busy.body.toString(), /already under way/);
+    assert.equal((await get('/api/export/download?check=1', so)).status, 429, 'a look with no ticket while a download runs');
+    const appBusy = await get('/api/export/download?t=app');   // the Mac app's own download here: no Sec-Fetch-*
+    assert.equal(appBusy.status, 204, 'the app\u2019s busy download got a body for an alert');
+    assert.equal(appBusy.body.length, 0);
+    const script = await get('/api/export/download');   // signed in, no Sec-Fetch-*, not the page's: the sentence
+    assert.equal(script.status, 429, 'a script\u2019s refused download read as success');
+    for (const t of ['b', 'c']) await get('/api/export/download?t=' + t, so);   // two more refused clicks
+    assert.equal((await get('/api/export/download?t=late', so)).status, 429, 'a second click\u2019s download while this one runs');
+    release();
+    await done;
+    assert.equal((await get('/api/export/download?check=1&t=theirs', so)).status, 204, 'CONTROL: once it ends, not busy');
+    assert.equal((await get('/api/export/download?check=1&t=late', so)).status, 429, 'the refused click\u2019s late look, after the other download ended, said nothing');
+    assert.equal((await get('/api/export/download?check=1&t=app', so)).status, 429, 'an earlier refused ticket was forgotten once later ones were refused');
   } finally { release(); snap.yielder = real; }
 });

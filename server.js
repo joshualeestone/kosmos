@@ -1317,6 +1317,7 @@ const DL_KEY_ROUTES = [
   /^\/api\/agent\/[^/]+\/export$/,
   /^\/api\/attachment\/[0-9a-f]{24}$/,
   /^\/api\/diagnostics$/,
+  /^\/api\/export\/download$/,   // kosmos#10088
 ];
 const DL_KEY_PARAM = 'bdl';
 /* The address a key is minted for and checked against: the path as the board routes it, and the query without bdl,
@@ -1333,7 +1334,7 @@ function downloadKeyTarget(rawUrl) {
   return u.pathname + (q ? '?' + q : '');
 }
 /* The requests a key opened, at the gate. A key opens the gate and nothing after it: boardTokenOk still answers no for
-   such a request, so a handler that later asks it (none on the five routes does today) refuses, failing closed. Used
+   such a request, so a handler that later asks it (none on the six routes does today) refuses, failing closed. Used
    by downloadKeyOk (one redeem per request), refuseDownload and the attachment route (a refusal saves nothing). */
 const DL_KEY_REQS = new WeakSet();
 /* A GET that carries a literal bdl= for one of the download routes (not a ?check=1 look): the browser's own keyed
@@ -7579,6 +7580,8 @@ const ZIP_CHUNK = 1024 * 1024;
 /* kosmos#10088: one "Download my Kosmos" at a time (it reads every file of the person's work), and its inputs: the
    backup's own (backuptick.inputsHere), a seam for the route's test. */
 let EXPORT_IN_FLIGHT = false;
+let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
+const EXPORT_REFUSED_T = new Set();   // tickets refused as busy (the last 16), so a late look still says so (reviews 4, 7)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
@@ -9019,6 +9022,12 @@ const server = http.createServer(async (req, res) => {
   // reveals only which routes are gated, which the docs already say.
   const stepUp = remoteStepUpRefusal(req, pathname, Math.floor(Date.now() / 1000));
   if (stepUp) {
+    /* kosmos#10088 (button reviews 1 and 6): the export is the one GET download behind this gate. Every download of it
+       proper (a navigation, a keyed one, the Mac app's own) gets an empty 204, never a JSON body WebKit could save as
+       the file or an app alert over the row; the page's look beside the click carries the sentence and its sign-in. */
+    if (pathname === '/api/export/download' && req.method === 'GET' && !isDownloadCheck(req)) {
+      res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return;
+    }
     sendJson(res, 403, stepUp);
     return;
   }
@@ -9221,8 +9230,15 @@ const server = http.createServer(async (req, res) => {
      content-length (a masked file changes size; a cut zip has no central directory and does not open). Both are the
      person's (isViaScreen, as every person-only route: refused to an agent token and to a request with no browser's
      headers), and refused cross-site (crossSiteRead). One download at a time; summaries asked at once share one walk. */
+  /* kosmos#10088 review 1: the page's own reads of the export (the summary, and the look beside the click) are marked
+     with x-kosmos-page: export, because Safari before 16.4 sends neither Sec-Fetch-Site nor Origin on a same-origin
+     fetch and isViaScreen alone refused them there, so the page said "only you can download" under a download that
+     worked. A custom header cannot come from another website without a preflight the board never answers, and an
+     agent's token still refuses. Like Sec-Fetch-Site it is advisory against a local process, as isViaScreen is. So the
+     summary and the look take isViaScreen or this mark; the download itself takes isViaScreen or a download key. */
+  const exportPageAsk = () => isViaScreen(req) || (req.headers['x-kosmos-page'] === 'export' && !presentedAgentToken(req, {}));
   if (pathname === '/api/export/summary' && req.method === 'GET') {
-    if (!isViaScreen(req)) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
+    if (!exportPageAsk()) { sendJson(res, 403, { ok: false, because: 'only you can download your Kosmos, from the board' }); return; }
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
     let input;
@@ -9235,17 +9251,36 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/export/download' && (req.method === 'GET' || req.method === 'HEAD')) {
-    // Not a download-key route yet (DL_KEY_ROUTES): the page's button adds it, and with it a DL_KEY_REQS pass here, since a
-    // keyed navigation carries neither Sec-Fetch-Site nor Origin and isViaScreen alone refuses it.
-    if (!isViaScreen(req)) { refuseDownload(req, res, 'only you can download your Kosmos, from the board', 403); return; }
+    // A download-key route (DL_KEY_ROUTES): a keyed navigation (old Safari over Kosmos+) carries neither Sec-Fetch-Site nor
+    // Origin, so isViaScreen alone refuses it; the key, which only the page's own marked fetch can mint, stands for it.
+    /* Button review 4: the download itself refuses an agent, not a missing browser header. The Mac app's own download at
+       this computer (WebKit's .download, #7952) carries no Sec-Fetch-* and no key, so isViaScreen refused the person's
+       own click there. Another website is refused by crossSiteRead below (and the SameSite=Strict sign-in); an agent by
+       its token. Sec-Fetch-Site is advisory, so the gate does not pretend to rest on it. */
+    const exportDownloadAsk = () => DL_KEY_REQS.has(req) || !presentedAgentToken(req, {});   // with the sign-in and crossSiteRead, the whole gate (review 6)
+    /* A download with no Sec-Fetch-Site is the Mac app's own (#7952), whose app would show its own alert over the row's
+       sentence: it gets the empty 204, and the page's look says why (review 6). */
+    const exportRefuse = (said, status) => {
+      const q = new URL(req.url, 'http://board').searchParams;   // the page's own download carries its ticket (and the app's key)
+      if (!isDownloadCheck(req) && req.method === 'GET' && !req.headers['sec-fetch-site'] && (q.has('t') || q.has('kdl'))) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      refuseDownload(req, res, said, status);
+    };
+    // The look is a fetch, never keyed; its refusal carries a code, so the page can tell "not recognised" (said nothing)
+    // from every other refusal (said) (button review 5).
+    if (isDownloadCheck(req) && !exportPageAsk()) { sendJson(res, 403, { ok: false, code: 'export_look_unrecognised', because: 'only you can download your Kosmos, from the board' }); return; }
+    if (!isDownloadCheck(req) && !exportDownloadAsk()) { exportRefuse('only you can download your Kosmos, from the board', 403); return; }
     const refusedRead = crossSiteRead(req);
-    if (refusedRead) { refuseDownload(req, res, refusedRead, 403); return; }
+    if (refusedRead) { exportRefuse(refusedRead, 403); return; }
     const look = isDownloadCheck(req) || req.method === 'HEAD';
     // A second click while one runs is refused before this computer's folders are read for it (review 8).
-    if (!look && EXPORT_IN_FLIGHT) { refuseDownload(req, res, 'a download of this Kosmos is already under way; try again when it has finished', 429); return; }
+    if (!look && EXPORT_IN_FLIGHT) {
+      const refusedT = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
+      if (refusedT) { EXPORT_REFUSED_T.add(refusedT); if (EXPORT_REFUSED_T.size > 16) EXPORT_REFUSED_T.delete(EXPORT_REFUSED_T.values().next().value); }
+      exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
+    }
     let input;
     try { input = exportInputs(); } catch { input = null; }
-    if (!input) { refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500); return; }
+    if (!input) { exportRefuse('this computer\u2019s folders could not be read', 500); return; }
     const now = new Date();   // one date for the file's name and LEFT-OUT.txt
     const headers = {
       'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
@@ -9253,19 +9288,28 @@ const server = http.createServer(async (req, res) => {
       'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store',
     };
     /* The page's look beside the click (and a HEAD) says what the click will meet: nothing to export, or more than one zip holds
-       (the summary's walk, shared with any summary under way). It never says busy: that click's own download may
-       already hold the place. */
+       (the summary's walk, shared with any summary under way). It says busy for a download that is not its own click's
+       (button review 3): the page puts one ticket, ?t=, on the click's look and on its download, so another tab's
+       download or one that outlasted the page's wait reads busy, and the click's own never does, however late either
+       arrives. A look with no ticket cannot be told from another click, so any download under way is busy for it. */
+    /* Not handled, and small: another tab's download ending between this look's 429 and the click's own download makes
+       the look say busy under a download that then works (button review 5). The look and the download leave together. */
+    const ticket = String(new URL(req.url, 'http://board').searchParams.get('t') || '').slice(0, 64);
+    if (look && isDownloadCheck(req) && ((EXPORT_IN_FLIGHT && (!ticket || ticket !== EXPORT_IN_FLIGHT_T)) || (ticket && EXPORT_REFUSED_T.has(ticket)))) {
+      exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
+    }
     if (look) {
       if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
       EXPORT_SUMMARY.then((s) => {
-        if (!s.ok) { refuseDownload(req, res, s.because, 409); return; }
-        if (s.tooLarge) { refuseDownload(req, res, 'this Kosmos holds ' + s.tooLarge, 413); return; }
+        if (!s.ok) { exportRefuse(s.because, 409); return; }
+        if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
         res.writeHead(204, { 'cache-control': 'no-store' }); res.end();
-      }).catch(() => refuseDownload(req, res, 'this computer\u2019s folders could not be read', 500));
+      }).catch(() => exportRefuse('this computer\u2019s folders could not be read', 500));
       return;
     }
     EXPORT_IN_FLIGHT = true;
+    EXPORT_IN_FLIGHT_T = ticket;
     let started = false, gone = false;
     res.once('close', () => { gone = true; });
     // The head goes once the walk has found the zip can be made (writeExport's started), not at the first stored file.
@@ -9274,7 +9318,7 @@ const server = http.createServer(async (req, res) => {
     require('./engine/dataexport').writeExport(input, put, { aborted: () => gone, now: () => now, started: head })
       .then(() => { if (!res.writableEnded) res.end(); })
       .catch((err) => {
-        if (!started && !res.headersSent) { refuseDownload(req, res, (err && err.said) ? err.message : 'the download could not be made', 409); return; }   // only the engine's own sentences reach the page
+        if (!started && !res.headersSent) { exportRefuse((err && err.said) ? err.message : 'the download could not be made', 409); return; }   // only the engine's own sentences reach the page
         if (!res.destroyed) res.destroy();
       })
       .finally(() => { EXPORT_IN_FLIGHT = false; });
