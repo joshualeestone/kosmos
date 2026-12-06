@@ -549,6 +549,26 @@ The same `kosmos.exe` also ships alone in `bin\terminal\`, and that is the folde
 
 When the exe's own folder is named `terminal`, it uses the `bin\` folder above it for `kosmos-cli.js` and the runtime. That one source change is why `KosmosCli.cs` and `kosmos.exe` were rebuilt for #10184. Agents keep `bin\` first on their Path, unchanged. A person's own Git Bash now runs this exe too, not the extensionless shim, which stays in `bin\` for agents. If a person typed `bin\` into their own Path themselves, Kosmos leaves it there, and it comes first, so their PowerShell still picks `kosmos.ps1`.
 
+## The native owner check (#1765)
+
+`bin\kosmos-pipe-owner.exe` is what each Windows message delivery runs, before it writes anything, to ask Windows who holds the agent's channel. It does exactly what the Windows PowerShell check in `engine/win32channel.js` (`OWNER_SCRIPT`) does, in about 45 ms against about 240 ms. Where it is missing, the PowerShell check runs as before.
+
+It is committed, signed and verified exactly like `kosmos.exe` (a console program, no icon). Rebuild from the repo root:
+
+```
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe ^
+  /nologo /target:exe /optimize+ /platform:anycpu ^
+  /out:tools\windows\owner\kosmos-pipe-owner.exe tools\windows\owner\KosmosPipeOwner.cs
+```
+
+Then sign it and check it:
+
+```
+powershell -File tools/windows/verify-launcher.ps1 -Owner
+```
+
+`tools/build-kosmos-windows.sh` checks the same four things as for `kosmos.exe`, against `KosmosPipeOwner.cs` and `bin/kosmos-pipe-owner.exe`.
+
 ## The port
 
 `DefaultPort` in the source is a **third copy** of the board's default port — the
