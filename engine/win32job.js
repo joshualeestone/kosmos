@@ -1173,11 +1173,37 @@ function machineTaskPaths(ask) {
  * removing anything and again afterwards, to see that nothing is left.
  * kosmos#10188: the person's folder only. A sandbox's agents (KosmosSandbox\) are not the person's, so uninstall
  * neither removes them nor counts them as left behind.
+ * kosmos#10190: the same read also returns `sandboxPaths`, the tasks in KosmosSandbox\ (test agents a crashed
+ * throwaway board left behind), so uninstall can remove those separately without a second query.
  */
 function kosmosFolderTasks(ask) {
   const all = machineTaskPaths(ask);
-  if (!all.known) return { known: false, paths: [], because: all.because };
-  return { known: true, paths: all.paths.filter((at) => at.toLowerCase().startsWith(TASK_FOLDER.toLowerCase())) };
+  if (!all.known) return { known: false, paths: [], sandboxPaths: [], because: all.because };
+  const sandboxFolder = folderOf(SANDBOX_TASK_PREFIX).toLowerCase();
+  return {
+    known: true,
+    paths: all.paths.filter((at) => at.toLowerCase().startsWith(TASK_FOLDER.toLowerCase())),
+    sandboxPaths: all.paths.filter((at) => at.toLowerCase().startsWith(sandboxFolder)),
+  };
+}
+
+/**
+ * kosmos#10190: ends and removes one sandbox-folder task by its exact path. Only the product does this (a sandbox
+ * would reach another live sandbox's agents), and only for a path in KosmosSandbox\: the person's own tasks are
+ * never reached by path. A task already gone counts as removed.
+ */
+function removeSandboxTask(taskPath) {
+  const at = String(taskPath || '');
+  if (guardBoot() !== null) return { ok: false, refused: 'sandbox', because: 'a sandbox does not remove another board\'s test agents' };
+  if (!at.toLowerCase().startsWith(folderOf(SANDBOX_TASK_PREFIX).toLowerCase()) || at.includes('"')) {
+    return { ok: false, because: 'it is not a task in the KosmosSandbox folder' };
+  }
+  run(['/End', '/TN', at]);   // a task not running answers an error here; the delete below decides
+  const r = run(['/Delete', '/F', '/TN', at]);
+  if (!r.ok && !NO_SUCH_TASK.test(r.out || '')) {
+    return { ok: false, because: 'Task Scheduler would not remove it (' + (r.out || '').trim().split(/\r?\n/)[0] + ')' };
+  }
+  return { ok: true };
 }
 
 function list() {
@@ -1581,5 +1607,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask /* kosmos#10190 */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

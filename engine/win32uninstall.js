@@ -149,6 +149,24 @@ function removeAgentTasks(tasks, said) {
   }
 }
 
+/* kosmos#10190: removes every task in KosmosSandbox\, the folder throwaway (test) boards register their agents in
+   (kosmos#10188), as found by uninstall's first read (win32job.kosmosFolderTasks' sandboxPaths). Only the product does this; in a sandbox it is a no-op, as it would reach another live test's
+   agents. An unreadable list is a note, not something left: these are not the person's agents. */
+function removeSandboxLeftovers(found, done, left, notes) {
+  if (agentsLeftBySandbox()) return;
+  if (!found || !found.known) {
+    notes.push('Kosmos could not check Task Scheduler\'s KosmosSandbox folder for test agents a test left behind (' + found.because + '). '
+      + 'If that folder is there, delete it in Task Scheduler (Task Scheduler Library, then KosmosSandbox).');
+    return;
+  }
+  for (const at of found.sandboxPaths || []) {
+    const r = win32job.removeSandboxTask(at);
+    if (r.ok) done.push('removed a test agent\'s startup job a test left behind (' + at + ')');
+    else left.push('a test agent\'s startup job a test left behind (' + at + '), which was not removed because ' + r.because
+      + '. Delete it in Task Scheduler (Task Scheduler Library, then KosmosSandbox)');
+  }
+}
+
 function agentLabel(task) {
   const inWorld = launchidentity.isDefaultWorld(task.worldId) ? '' : ' in the Kosmos "' + task.worldId + '"';
   return 'the startup job for the agent "' + task.name + '"' + inWorld + ' (' + task.path + ')';
@@ -834,6 +852,10 @@ async function uninstall(opts) {
     }
   }
 
+  /* kosmos#10190: test agents a crashed throwaway board left in KosmosSandbox\ go too. They are not the person's
+     agents and need none of the person's folders, so a failure here is reported but keeps nothing back. */
+  removeSandboxLeftovers(before, done, left, notes);
+
   /* A board that started while the tasks went (or answers now for any reason) keeps every folder. */
   let boardGone = true;
   if (everyTaskGone && (await boardOnPort(port, o)).answering) {
@@ -1063,7 +1085,7 @@ async function cliMain(argv, deps) {
 
 module.exports = {
   _undoGeminiWrites: undoGeminiWrites, _geminiWroteRecords: geminiWroteRecords, _deleteAllExcept: deleteAllExcept,   // kosmos#8377, for its test
-  uninstall, cliMain, classifyTask, agentsLeftBySandbox, removeAgentTasks /* kosmos#10188 */, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
+  uninstall, cliMain, classifyTask, agentsLeftBySandbox, removeAgentTasks /* kosmos#10188 */, removeSandboxLeftovers /* kosmos#10190 */, folderRefusal, keptRoots, reportText, retirePc, defaultTunnelBin,
   FOLDER_DELETE_TRIES, FOLDER_DELETE_WAIT_MS, BOARD_GONE_WAIT_MS, BOARD_GONE_CLOCK_MS, MAX_NAMED_LEFTOVERS, REREGISTER_SETTLE_MS, RETIRE_TIMEOUT_MS, RETIRE_TIMEOUT_MAX_MS,
   DEFAULT_COORDINATOR, CONNECTOR_EXE,
   KOSMOS_STILL_OPEN, STARTUP_UNREADABLE, STARTUP_WOULD_NOT_SWITCH_OFF,
