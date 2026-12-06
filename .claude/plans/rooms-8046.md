@@ -86,6 +86,11 @@ Compose, over the board client in `io.kosmos.app.board`, in the way the Agents l
 - The board-page text size inside native rooms: post text is plain sp, as the Agents list's is; making both follow
   the board's text size is one follow-up, not this piece.
 - The archived date on an archived project's row (the iPhone's "Archived <date>"): the row says Archived only.
+- The no-members line keys on the list's agents array, as the iPhone's does: a Mac that sent none would show "Put an
+  agent on this project and the room opens." over a room that does take posts. Shared wording with the iPhone, kept as
+  it is. And under the archive-move deferral above: when the Mac archives rows while the room is open, archivedCount
+  updates but the rows shown stay, so the boundary can sit above rows that are now archived until the room is opened
+  again.
 - Fixtures with members: the copied iPhone fixtures carry `"agents": []`, so member names and the quiet bubble are
   tested with hand-built maps only.
 - **Report and block (to check before Play release, not assumed):** the iPhone added them for App Store guideline 1.2

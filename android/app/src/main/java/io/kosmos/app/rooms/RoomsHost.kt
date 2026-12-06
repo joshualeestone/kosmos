@@ -169,7 +169,7 @@ fun RoomsHost(
     val shown = roomsListShown(projectsTab, mac, list, boardOver)
     // Back closes the board page over the tab first, then the room; never a Back press swallowed with nothing to close.
     BackHandler(enabled = projectsTab && boardOver) { poller.closeBoard() }
-    BackHandler(enabled = shown && open != null) { poller.close() }
+    BackHandler(enabled = shown && open != null) { poller.back() }
 
     fun openBoard(project: String?) {
         val url = mac?.let { Rooms.boardPage(it, coordinatorHost, project) } ?: return
@@ -189,7 +189,7 @@ fun RoomsHost(
         RoomScreen(
             project = project,
             state = current,
-            onBack = { poller.close() },
+            onBack = { poller.back() },
             onLoadOlder = { scope.launch { poller.loadOlder(mac!!) } },
             draft = drafts[project.id].orEmpty(),
             returned = returned[project.id],

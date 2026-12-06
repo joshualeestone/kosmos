@@ -529,9 +529,13 @@ class RoomsPollerTest {
         repeat(20) { yield() }
         assertEquals("premise: one read, then the wait", 1, asked.size)
         p.open("alpha", emptyMap())
-        p.close()   // Back
+        p.back()
         withTimeout(5_000) { while (asked.size < 2) yield() }   // without the wake this never ends
+        p.open("alpha", emptyMap())
+        p.close()   // the room closed for it (its project gone from the list): no second read
+        repeat(20) { yield() }
         job.cancel()
+        assertEquals("Back reads again; a close the list caused does not", 2, asked.size)
         assertTrue(asked.all { it.url == mac + "api/projects" })
     }
 
@@ -539,7 +543,7 @@ class RoomsPollerTest {
         val (send, asked) = scripted(projects("alpha"))
         val p = RoomsPoller(send, { "tok" }, sleep = { awaitCancellation() })
         p.open("alpha", emptyMap())
-        p.close()   // the tab away: no list loop
+        p.back()   // the tab away: no list loop
         val job = launch { p.runList(mac) }
         withTimeout(5_000) { while (asked.size < 1) yield() }
         repeat(20) { yield() }

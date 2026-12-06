@@ -142,13 +142,18 @@ class RoomsPoller(
         // after every open; dropping it here too guarded nothing a test could tell apart (Johnny Cage's review of #10091).
     }
 
+    /** The room closes (its session ended, or its project went from the list). Back from it is [back]. */
+    fun close() { _room.value = null }
+
     /**
-     * Back from the room: the list is read again at once, as the iPhone's (ProjectsView reloads it when the room
-     * closes), so the room just read loses its unread bubble now rather than at the next poll. A Back with no list
-     * loop running (the tab away) leaves the wake for the next one, whose first read is at once anyway.
+     * Back from the room, by the person (the Back button, the system Back, a Projects press): the list is read again at
+     * once, as the iPhone's (ProjectsView reloads it when the room closes), so the room just read can lose its unread
+     * bubble before the next poll. A Back with no list loop running (the tab away) leaves the wake for the next one,
+     * which drops it, its first read being at once anyway. Not from [close]'s other callers: a project gone from the
+     * list was just read there, so a second read would learn nothing.
      */
-    fun close() {
-        _room.value = null
+    fun back() {
+        close()
         listWakeUp.trySend(Unit)
     }
 
