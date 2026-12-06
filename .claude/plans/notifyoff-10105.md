@@ -68,3 +68,5 @@ was never offered and pushes stayed silent (PushNotices.show already refuses whe
   granted=true after Allow, app back in front, card gone, FATAL=0.
 - 0310cef578: 546 tests, 0 failures, 0 errors, 0 skipped (12:47 CST); API 35 Allow check again: granted=true after
   Allow, app back in front, card gone, FATAL=0.
+- 3e1c7716cf: 546 tests, 0 failures, 0 errors, 0 skipped (13:05 CST); KDoc and a lint suppression only, so no
+  emulator run.
