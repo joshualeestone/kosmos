@@ -422,21 +422,25 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
     const native = (opts && 'ownerExe' in opts) ? opts.ownerExe : ownerExePath();
     const [file, args] = native ? [native, []] : [ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT]];
-    const child = cp.execFile(file, args, {
+    /* Review 1 and 3: Windows refusing to START the native check (an application control policy that blocks
+       programs under this profile, or a file that is not a program) is its own sentence. Node reports some of
+       these by throwing from execFile (UNKNOWN, EPERM) and others through the callback (EACCES), so both ways
+       come here. */
+    const refusedToStart = (code) => {
+      const e = new Error('Windows would not start Kosmos\'s owner check program on this computer');
+      e.detail = 'starting ' + OWNER_EXE + ' failed (' + code + ')';
+      return e;
+    };
+    let child;
+    try {
+      child = cp.execFile(file, args, {
       encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024, env,
     }, (err, stdout, stderr) => {
       if (err) {
         if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') { reject(new Error('Windows answered in a form Kosmos could not read')); return; }
         if (err.killed || err.signal || err.code === 'ETIMEDOUT') { reject(new Error('Windows did not say in time')); return; }
         if (err.code === 'ENOENT') { reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it')); return; }
-        /* Review 1: Windows refusing to START the native check (an application control policy that blocks
-           programs under this profile) is its own sentence, not "could not say". */
-        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) {
-          const e = new Error('Windows would not start Kosmos\'s owner check program on this computer');
-          e.detail = 'starting ' + OWNER_EXE + ' failed (' + err.code + ')';
-          reject(e);
-          return;
-        }
+        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) { reject(refusedToStart(err.code)); return; }
         reject(ownerCheckFailure(stderr, err.code, native ? OWNER_EXE : null));
         return;
       }
@@ -448,6 +452,12 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
       }
       resolve({ owner: j.owner, me: j.me });
     });
+    } catch (e) {
+      const code = (e && e.code) || 'unknown';
+      if (native) { reject(code === 'ENOENT' ? new Error('Kosmos could not find its owner check program') : refusedToStart(code)); return; }
+      reject(new Error(code === 'ENOENT' ? 'Windows PowerShell is not where Windows keeps it' : 'Windows PowerShell could not be started (' + code + ')'));
+      return;
+    }
     if (typeof onChild === 'function') { try { onChild(child); } catch { /* the check still runs */ } }
   });
 }

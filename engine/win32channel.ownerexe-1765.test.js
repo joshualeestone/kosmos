@@ -95,3 +95,28 @@ test('the native check words a failure as the PowerShell one did (a pipe nobody 
     // Review 1: the detail proves the sentence came from the program's own words, not from node killing a hang.
     (e) => /did not say in time|closed before Windows could say/.test(e.message) && /^(TimeoutException|IOException|FileNotFoundException):/.test(String(e.detail)));
 });
+
+test('Windows refusing to start the check (here: a file that is not a program) is said in its own words', WINDOWS_ONLY, async () => {
+  const bad = path.join(SANDBOX, 'bad-' + process.pid, channel.OWNER_EXE);
+  fs.mkdirSync(path.dirname(bad), { recursive: true });
+  fs.writeFileSync(bad, 'not a program');
+  const addr = await pipeOfMine();
+  const e = await channel.serverOwnerOf(addr, 3000, null, { ownerExe: bad }).then(() => null, (x) => x);
+  assert.ok(e, 'the check must not pass');
+  assert.match(e.message, /would not start Kosmos's owner check program/);
+  assert.match(String(e.detail), /^starting kosmos-pipe-owner\.exe failed \(/);
+  const r = await new Promise((resolve) => channel.clientMain('badexe', 'hello', { pipe: addr, timeoutMs: 2000, ownerExe: bad, onDone: resolve }));
+  assert.equal(r.ok, false);
+  assert.notEqual(r.unsure, true);
+  assert.match(r.because, /would not start Kosmos's owner check program/);
+  assert.ok(!/spawn|UNKNOWN|EPERM/.test(r.because), 'node\'s own words never reach the person: ' + r.because);
+});
+
+test('half the zip\'s shape is not the shape: Kosmos.exe alone, or the runtime alone, is a checkout', () => {
+  const zipDir = path.resolve(SANDBOX, 'Half', 'app', 'engine');
+  const root = path.resolve(zipDir, '..', '..');
+  const exe = path.resolve(root, 'bin', channel.OWNER_EXE);
+  for (const only of [path.join(root, 'Kosmos.exe'), path.join(root, 'runtime', 'node.exe')]) {
+    assert.equal(channel.ownerExePath({ dir: zipDir, exists: (p) => p === only || p === exe }), null, 'only ' + only);
+  }
+});
