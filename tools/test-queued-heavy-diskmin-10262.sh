@@ -48,5 +48,11 @@ ok "too many digits is refused as a usage error, not skipped (rc=$rc)" '[ "$rc" 
 run "" 08
 ok "08 is read as decimal 8, not an octal error that skips the check (rc=$rc, want 3 or 7, never 2)" '{ [ "$rc" = 3 ] || [ "$rc" = 7 ]; } && ! grep -qiE "value too great|invalid number|integer expression" "$S/out"'
 
+# 5. A df whose output cannot be read: the check says so on stderr and lets the run go on (to the lib load, exit 3).
+#    Decided (review 2): failing closed here would stop every agent's run over a measuring fault, which is worse.
+mkdir -p "$S/bin"; printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "fake - - - - /"\n' > "$S/bin/df"; chmod +x "$S/bin/df"
+OLDPATH="$PATH"; PATH="$S/bin:$PATH"; run "" 9999; PATH="$OLDPATH"
+ok "an unreadable df goes on with a warning, not a refusal (rc=$rc, want 3)" '[ "$rc" = 3 ] && grep -q "could not read free disk space" "$S/out"'
+
 echo "diskmin-10262: $oks ok, $bads bad"
-[ "$bads" -eq 0 ] && [ "$oks" -eq 13 ]
+[ "$bads" -eq 0 ] && [ "$oks" -eq 14 ]
