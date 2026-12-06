@@ -4818,7 +4818,7 @@ ok
 # if absent), marker-guarded so reruns never duplicate it; --uninstall
 # removes exactly the two lines this writes and nothing else. A profile we
 # cannot write degrades to the old honest note, never to silence.
-# wire_profile_file FILE WHAT: append the marker and the export to FILE once, saying WHAT it buys.
+# wire_profile_file FILE WHAT [FAILNOTE]: append the marker and the export to FILE once, saying WHAT it buys.
 # "Already wired" requires BOTH halves AND their adjacency: the export-shaped line directly after the marker,
 # anchored. A profile carrying the marker with the export hand-deleted or commented out must fall through and repair
 # the functional half, not report wired forever -- the silent class this step ends. (An unanchored grep matched
@@ -4841,7 +4841,7 @@ wire_profile_file() {
       info "note: run --uninstall with the same KOSMOS_PROFILE_FILE so the line comes off with it"
     fi
   else
-    info "note: typing 'kosmos' in Terminal will not work yet on this computer (could not write ${1##*/}); the app icon step below and the closing lines cover how to open Kosmos"
+    info "${3:-note: typing 'kosmos' in Terminal will not work yet on this computer (could not write ${1##*/}); the app icon step below and the closing lines cover how to open Kosmos}"
   fi
 }
 if [ "$(uname -s)" = "Linux" ]; then
@@ -4896,26 +4896,44 @@ case ":$PATH:" in
         *)
           # wire_profile_file (above the profile choice) says what "already wired" means.
           wire_profile_file "$PROFILE_FILE" "typing 'kosmos' works in NEW Terminal windows (windows already open keep their old PATH)"
-          # kosmos#10237: a login bash (ssh, a console login, bash -l) reads only the FIRST of ~/.bash_profile,
-          # ~/.bash_login and ~/.profile. A person's own ~/.bash_profile that sources neither ~/.profile nor ~/.bashrc
-          # (nvm and rvm write one; so does the GitHub ubuntu-24.04 image) hides the line above from every login
-          # shell, so the same two lines go there too. Linux only: on a Mac the line is in ~/.zprofile, which a
-          # login zsh reads. Not when KOSMOS_PROFILE_FILE names the file: that run asked for one file.
-          if [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ]; then
-            LOGIN_FILE=""
-            for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
-              [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
-            done
-            if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] \
-               && ! grep -qE '(^|[;&|]|then)[[:space:]]*(\.|source)[[:space:]]+[^#]*\.(profile|bashrc)([^A-Za-z0-9_.-]|$)' "$LOGIN_FILE" 2>/dev/null; then
-              wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too"
-            fi
-          fi
           ;;
       esac
     fi
     ;;
 esac
+
+# kosmos#10237: a login bash (ssh, a console login, bash -l) reads only the FIRST of ~/.bash_profile, ~/.bash_login
+# and ~/.profile. A person's own ~/.bash_profile that does not source the file holding the line above (nvm and rvm
+# write one; so does the GitHub ubuntu-24.04 image) hides the kosmos command from every login shell, so the same two
+# lines go there too.
+# - Whether or not ~/.local/bin is on THIS run's PATH: a desktop session's stock ~/.profile puts it there when the
+#   folder exists, and the ssh login shell that cannot find kosmos is a different shell from the terminal running this.
+# - "Sources the file" means a source line naming ~/.profile, or ~/.bashrc when that is where the line went (stock
+#   Ubuntu's ~/.profile sources ~/.bashrc), by ~ or $HOME, so /etc/bash.bashrc does not count. A file that reaches it
+#   some other way gets a second, identical PATH entry, which is harmless.
+# - Linux only: on a Mac the line is in ~/.zprofile, which a login zsh reads. Not when KOSMOS_PROFILE_FILE names the
+#   file (that run asked for one file), nor in a sandboxed run (PROFILE_FILE is then empty), and uninstall matches.
+if [ -n "$PROFILE_FILE" ] && [ "$(uname -s)" = "Linux" ] && [ -z "${KOSMOS_PROFILE_FILE:-}" ]; then
+  case "$BIN_DIR" in
+    *"
+"*|*'"'*|*'$'*|*'`'*|*'\'*|*':'*) ;;   # refused above, with its note
+    *)
+      LOGIN_FILE=""
+      for _lf in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+        [ -f "$_lf" ] && { LOGIN_FILE="$_lf"; break; }
+      done
+      case "${PROFILE_FILE##*/}" in
+        .bashrc) _reads='(profile|bashrc)' ;;
+        *) _reads='profile' ;;
+      esac
+      if [ -n "$LOGIN_FILE" ] && [ "$LOGIN_FILE" != "$PROFILE_FILE" ] \
+         && ! grep -qE "(^|[;&|]|then)[[:space:]]*(\\.|source)[[:space:]]+\"?(~|\\\$HOME|\\\$\\{HOME\\})/\\.$_reads([^A-Za-z0-9_.-]|\$)" "$LOGIN_FILE" 2>/dev/null; then
+        wire_profile_file "$LOGIN_FILE" "a login shell (ssh, a console login) finds kosmos too" \
+          "note: a login shell (ssh, a console login) will not find the kosmos command yet (could not write ${LOGIN_FILE##*/}); a new Terminal window still will"
+      fi
+      ;;
+  esac
+fi
 
 # ---- the front door -----------------------------------------------------------
 # ⚠️ AN ICON IS HOW A NON-TECHNICAL PERSON OWNS SOFTWARE, and without one this
