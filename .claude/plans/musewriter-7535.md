@@ -47,8 +47,9 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
   take several seconds (a new process, up to 1 s for its input, up to 3 s for the board's proof and the send),
   past the 2 s `writerOf` allows. Rejected: widening `SLACK_MS` for every provider. Only the record's date
   moves; the notice throttles and caches keep the real clock. It is not back-dated when another agent's record
-  for the file is as new as that change, so a late report never takes another agent's change (nobody is named
-  then). The file's time says when it changed, not who changed it: the person's own save in those seconds is
+  for the file is within 2 s of that change, and when that record is newer than the change it is left as it is
+  (that agent is about to write). So a late report does not take a change another agent recorded just before
+  (nobody is named then). A record from a minute earlier does not stop it. The file's time says when it changed, not who changed it: the person's own save in those seconds is
   credited to the agent that reports, and a caller can claim a change up to 10 s old where it was 2 s.
 - One bridge process per edit, bounded in the front: past 8 bridges running a report is dropped, and a bridge
   still running after 15 s is stopped. A repeat of the same file is sent (another agent may have written it in
@@ -92,7 +93,7 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 - W2 a result line over 64 KB named nobody: FIXED (4 MiB with an edit callback).
 - W3 the 2 s allowance is spent on more than the write: FIXED (dated by the file's change, 10 s bound).
 - W4 the end to end test could go red on a loaded machine: covered by W3's fix.
-- W5 one process per edit with no bound: FIXED (repeat and live caps).
+- W5 one process per edit with no bound: FIXED (a live cap; the repeat cap was removed in review 2).
 - Nits: a line that only mentions edit_facts still names its model (fixed, tested); the claim that the fixture
   test watches future Muse versions was false (reworded); an unreadable event is now tested. Left: three
   asserts that a caught throw cannot fail (they state intent only).
@@ -106,6 +107,13 @@ front runs every turn, and edited files in a folder OUTSIDE the workspace, which
 - W3 the repeat guard hid a real second edit after another agent wrote in between: FIXED, guard removed.
 - Nits fixed: a watchdog on a hung bridge; four seconds, not six, in the board test; the over-long line also fed
   in pieces; the stat is made only for a file inside a project; stale comments.
+
+## Review 3 (blind, no blocker, 1 warning; "I would merge it")
+
+- W1 a second late report for the same file undid review 2's guard (measured by the reviewer): FIXED, a record is
+  never dated behind the same agent's own; tested.
+- Nits fixed: another agent's newer record is left alone; the notice stamps are written from the real clock, as
+  the comment said; wording. Left: the reporter adds its listeners two lines after counting the child.
 
 ## Mutations
 
