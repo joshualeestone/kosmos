@@ -87,12 +87,12 @@ for (const runner of ['codex', 'grok']) {
     const none = launch(name, runner);
     assert.ok(none.words.includes('new-session'), none.out);
     assert.deepEqual(wallWords(none.words), [], 'no list: nothing of the wall is in the launch');
-    for (const [label, value] of [['an empty list', []], ['a list naming another agent', ['somebody-else', `${name}x`]], ['a list that is not JSON', '{"agents": ['], ['a list of the wrong shape', '{"agents":"' + name + '"}']]) {
+    for (const [label, value] of [['an empty list', []], ['a list naming another agent', ['somebody-else', `${name}x`]], ['a list that is not JSON', '{"agents": ['], ['a list of the wrong shape', '{"agents":"' + name + '"}'], ['a list that holds something other than names', '{"agents":[{"name":"' + name + '"}]}']]) {
       setList(value);
       const r = launch(name, runner);
       assert.deepEqual(r.words, none.words, `${label}: word for word the launch built with no list`);
       // A list that is there and cannot be read was meant for somebody: the log says nobody is behind the wall.
-      assert.equal(/list \(.*agent-keychain-wall\.json\) is there but cannot be read as a list/.test(r.out), label.startsWith('a list that is not') || label.startsWith('a list of the wrong'), `${label}: ${r.out}`);
+      assert.equal(/list \(.*agent-keychain-wall\.json\) could not be read as a list of names/.test(r.out), /not JSON|wrong shape|other than names/.test(label), `${label}: ${r.out}`);
     }
     setList(null);
   });
@@ -197,6 +197,22 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.unlisted, { words: [], why: '' });
 });
 
+test('a reason is one line, whatever the list\'s path holds', () => {
+  const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'line\nW break-'));
+  const code = `
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(dir)};
+    const k = require(${JSON.stringify(WALL)});
+    const fs = require('fs'), path = require('path');
+    fs.mkdirSync(path.dirname(k.wallFile()), { recursive: true });
+    fs.writeFileSync(k.wallFile(), '{"agents": [');
+    process.stdout.write(JSON.stringify({ file: k.wallFile(), r: k.launchPrefix('a', 'codex') }));`;
+  const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
+  assert.ok(/\n/.test(out.file), 'the list\'s path does hold a line break in this arm');
+  assert.deepEqual(out.r.words, []);
+  assert.match(out.r.why, /could not be read as a list of names/);
+  assert.equal(/[\r\n]/.test(out.r.why), false, out.r.why);
+});
+
 test('an engine that cannot answer leaves the launch as it was and says so once, without saying the agent was listed', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   // An install of its own: the shipped supervisor beside an engine-path that names an engine whose keychainwall.js
   // throws. Every other engine file is the real one.
@@ -265,4 +281,6 @@ test('the Add a provider dialog says, once and plainly, that an agent runs as th
   assert.equal(m[1], 'An agent runs as you on this computer: it can read the files and the saved passwords that you can.');
   assert.equal(page.split('id="acct-runs-as-you"').length - 1, 1, 'one such element on the page');
   assert.ok(dialog.indexOf('id="acct-add-in"') < dialog.indexOf('id="acct-runs-as-you"'), 'after the intro');
+  // It leaves with the form on Success and returns on close; nothing else (Sign in again included) hides it.
+  assert.equal(page.split("'acct-runs-as-you'").length - 1, 2, 'named by the Success hide list and the close restore list only');
 });

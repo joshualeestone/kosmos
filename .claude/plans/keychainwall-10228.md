@@ -14,7 +14,7 @@ sign-in in the keychain: Codex and Grok.
 
 ## What changes
 
-- `engine/keychainwall.js` (new): the list reader (`wallFor`, the token-only list's shape and failure rule), the
+- `engine/keychainwall.js` (new): the list reader (`readWall`, the token-only list's shape and failure rule), the
   sandbox profile, and `launchPrefix(name, runner)`, which returns the five words to put before the tool, or none
   and the reason.
 - `bin/agent-supervisor.sh`: one block before the Codex branch asks the engine and fills `_KC_WALL`; the three Codex
@@ -42,7 +42,12 @@ sign-in in the keychain: Codex and Grok.
 - **A list that is there and cannot be read is said in the log** of every Codex and Grok agent at its start: the
   person who wrote it meant somebody (review round 2).
 - **The sentence in the dialog belongs to the form.** It is hidden with the form when the dialog shows Success and
-  comes back when the dialog closes (review round 2).
+  comes back when the dialog closes (review round 2). It also shows when the same dialog is used to sign in again:
+  it is as true there, and that dialog is where a person next touches a provider tool. Rejected: hiding it on
+  Sign in again, which is a second rule for one sentence. The test pins that only the Success and close lists name
+  it (review round 3).
+- **A reason is one line.** The supervisor reads the engine's answer line by line, so the engine takes line breaks
+  out of the reason (the list's path is quoted in one of them) (review round 3).
 - **The folder is the account's real one** (`os.userInfo().homedir`), not `$HOME`: a test board's HOME is a
   scratch folder and the keychain that matters belongs to the account.
 - **The profile takes the folder as a parameter**, as `engine/pdfpages.js` does, never spliced into the text.
