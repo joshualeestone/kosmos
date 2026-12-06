@@ -1,0 +1,41 @@
+# sandboxleft-10190: the person's uninstall removes test agents left in KosmosSandbox\
+
+Card: kosmos#10190 (follow-up to #10188, PR #10192). Stacked on branch sandboxfolder-10188.
+
+## Finished looks like
+After the person removes Kosmos from a Windows PC, no task a crashed throwaway (test) board left in Task
+Scheduler's KosmosSandbox\ folder is still there to start at sign-in, and the removal's report names each one it
+removed or could not remove.
+
+## Decision
+- Uninstall's first whole-list read (win32job.kosmosFolderTasks) also returns `sandboxPaths`, the tasks in
+  KosmosSandbox\. No second query, so no existing call sequence changes.
+- win32uninstall.removeSandboxLeftovers ends and deletes each by its exact path (win32job.removeSandboxTask), and
+  reports each in `done`, or in `left` with the Task Scheduler steps when Windows keeps one.
+- These are not the person's agents and need none of the person's folders, so a failure here keeps nothing back
+  (folders still go) and an unreadable list is a note.
+- removeSandboxTask refuses any path outside KosmosSandbox\ (and any with a quote), and refuses in a sandboxed
+  process (guardBoot non-null), where it would reach another live test's agents.
+
+## Rejected
+- The test harness cleans up after itself: the leftover exists precisely because the test crashed before it could.
+- A notice on the person's board when KosmosSandbox\ holds tasks: adds UI for a test-only artifact, and the person
+  would still have to act by hand.
+- Removing them on every board start: a live test on the same machine would lose its agents mid-run.
+
+## Weakest premise
+That nothing a person relies on lives in KosmosSandbox\. Only #10188 writes there, and only for a board whose data
+root names its own anchor, so a person's own agents never do.
+
+## Accepted limits
+- A test running at the moment the person uninstalls loses its agents' tasks.
+- A sandbox task registered between uninstall's first read and its removal step is not removed.
+- Leftovers from builds before #10188 are in Kosmos\ and go with the person's agents as before.
+- Not run on Windows here; the full-uninstall arm runs in the Windows CI suite (skipped on the Mac).
+
+## Tests
+- engine/win32uninstall.sandboxleft-10190.test.js: the split read (with lookalike folders), exact-path removal,
+  already-gone, a failure's first line (CRLF), refusal of other folders and of a quote, a sandboxed process refused
+  with a product control, uninstall's report of removed and kept leftovers, the unreadable note, and a sandboxed
+  uninstall touching nothing.
+- engine/win32uninstall.test.js: a full uninstall with a leftover (Windows only), and the pinned read shape.
