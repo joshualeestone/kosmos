@@ -159,3 +159,5 @@ Older runs first; the latest, which covers the code, is under "Verified after th
   550 is the `@Test` count in app/src/test at that commit (`grep -rh '@Test' android/app/src/test | wc -l`).
 - 2026-12-06 13:19, at 1ef5d8eb00 (review round 3 nits: test code and comments): 550 tests, 0 failures, 550 = the
   `@Test` count in app/src/test.
+- 2026-12-06 13:23, at bcbf4cbce8 (review round 4: the guard empties strings first; a comment): 550 tests, 0 failures
+  (EdgeToEdgeGuardTest 4 of 4), 550 = the `@Test` count.
