@@ -20,6 +20,7 @@ const path = require('node:path');
 
 const SANDBOX = path.join(os.tmpdir(), 'kosmos-roomhold-agy-test-' + process.pid);
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // kosmos#10166: never this computer's real launch jobs (a fixture name can be a real agent's)
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 delete process.env.AGENT_WORKFORCE_ROOM_HOLD_OFF;
 
