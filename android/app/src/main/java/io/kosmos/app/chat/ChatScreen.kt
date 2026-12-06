@@ -84,6 +84,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -433,9 +434,12 @@ private fun SentRow(
             onLongClick = { menu = true },
         )) {
             Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true)
+            // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(Chat.copyAction) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
-                if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction) }, onClick = { onDelete(pending.id); menu = false })
+                AppTextSizeScope {
+                    DropdownMenuItem(text = { Text(Chat.copyAction) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); menu = false })
+                    if (pending.deletable) DropdownMenuItem(text = { Text(Chat.deleteAction) }, onClick = { onDelete(pending.id); menu = false })
+                }
             }
         }
         val small = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)
