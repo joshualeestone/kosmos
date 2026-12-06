@@ -786,7 +786,42 @@ test('a pinned release: the blobs are read as bytes, a version written with an e
   gitIn(clone, 'replace', evil, honest);
   assert.match(commitRefusal(evil, VERSION, { root: clone }), /not the one line/, 'a local replace ref must not make this commit read as the honest one');
 });
-test('a pinned release: the signer\'s own git settings (colour, an external diff) neither refuse the real commit nor let another through', () => {
+test('the command: a replace ref cannot make the files that are read differ from the commit that was checked, on either arm', () => {
+  // main arm: the commit on main is replaced by the stray one, whose engine/a.js differs. The package is main's own.
+  const r = repo();
+  gitIn(r.clone, 'replace', r.onMain, r.stray);
+  const q = runIn(staged(r), { signer: fakeSigner().fn });
+  assert.equal(q.rc, 0, 'main\'s own package is still signed, because main\'s own files were read: ' + q.errs.join('\n'));
+  // and a package made from the stray commit's files is refused: with the replace honoured it would have matched
+  const q2 = runIn(staged(r, (s) => { s.zip['app/engine/a.js'] = 'evil\n'; }), { signer: fakeSigner().fn });
+  assert.equal(q2.rc, 3); assert.match(q2.errs.join('\n'), /differs from the app commit: app\/engine\/a\.js/);
+  // pinned arm: the shipped commit is replaced by one that also adds a file
+  const p = pinnedRepo();
+  gitIn(p.clone, 'replace', p.shipped, p.plusFile);
+  const q3 = runIn(staged(p, p.asShipped, p.shipped), { signer: fakeSigner().fn });
+  assert.equal(q3.rc, 0, q3.errs.join('\n'));
+});
+test('a checkout with a grafts file is refused on both arms, and the variables that point git elsewhere are not passed on', () => {
+  const r = pinnedRepo();
+  const grafts = path.join(r.clone, '.git', 'info', 'grafts');
+  fs.mkdirSync(path.dirname(grafts), { recursive: true });
+  fs.writeFileSync(grafts, gitIn(r.clone, 'rev-parse', 'refs/remotes/origin/main') + ' ' + r.plusFile + '\n');
+  assert.match(commitRefusal(r.plusFile, VERSION, { root: r.clone }), /has a grafts file/);
+  assert.match(commitRefusal(r.shipped, VERSION, { root: r.clone }), /has a grafts file/);
+  fs.writeFileSync(grafts, '');
+  assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone }), null, 'control: an empty grafts file is no graft');
+  const saved = process.env.GIT_DIR; process.env.GIT_DIR = path.join(R.clone, '.git');
+  try { assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone }), null, 'GIT_DIR naming another repository is not followed'); }
+  finally { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; }
+});
+test('a pinned release: a carriage return added to the version line is a second change', () => {
+  const r = pinnedRepo();
+  gitIn(r.clone, 'checkout', '-q', '--detach', r.pin);
+  const text = fs.readFileSync(path.join(r.clone, 'package.json'), 'utf8').replace('"version": "9.9.8",', '"version": "' + VERSION + '",\r');
+  fs.writeFileSync(path.join(r.clone, 'package.json'), text); gitIn(r.clone, '-c', 'core.autocrlf=false', 'add', '-A'); gitIn(r.clone, 'commit', '-q', '-m', 'c');
+  assert.match(commitRefusal(gitIn(r.clone, 'rev-parse', 'HEAD'), VERSION, { root: r.clone }), /not the one line/);
+});
+test('a pinned release: with colour and an external diff set, the answers are the same (a guard against going back to a parsed diff; it cannot fail today)', () => {
   const r = pinnedRepo();
   gitIn(r.clone, 'config', 'color.ui', 'always'); gitIn(r.clone, 'config', 'diff.external', '/usr/bin/true');
   assert.equal(commitRefusal(r.shipped, VERSION, { root: r.clone }), null);

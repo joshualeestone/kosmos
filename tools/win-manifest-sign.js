@@ -332,6 +332,17 @@ function signedBefore(logFile, version) {
   return found.length ? found : null;
 }
 
+/* The environment of EVERY git call this command makes, the checks and the read of the commit's files alike, so what
+ * is checked is what is read. Replace refs are off (a local refs/replace entry would let one commit be read as
+ * another, and no fetch brings such refs, so nothing honest depends on them), and the variables that point git at
+ * another repository, object store, index or grafts file are not passed on. */
+const GIT_ENV_DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE', 'GIT_NAMESPACE', 'GIT_REPLACE_REF_BASE'];
+function gitEnv() {
+  const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' };
+  for (const k of GIT_ENV_DROPPED) delete env[k];
+  return env;
+}
+
 const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], { encoding: 'utf8' }).status;
 
 /* Check 2's second half, in the checkout at root. Returns the sentence to refuse with, or null. fetch:false is for
@@ -349,11 +360,16 @@ const realSigner = (...args) => spawnSync(process.execPath, [SIGNER, ...args], {
  * passes the first arm here. Only the caller's check before this one refuses it: the commit must BE the commit the
  * Mac release's signed manifest names. Keep that check first. */
 function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null } = {}) {
-  /* Replace refs are switched off for every question asked here: a local refs/replace entry would let one commit be
-   * read as another, and the fetch never brings such refs, so nothing honest depends on them. */
-  const gitEnv = { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' };
-  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: gitEnv });
+  const env = gitEnv();
+  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env });
   if (!isSha40(commit)) return 'the manifest names no app commit';
+  /* A grafts file gives a commit parents it does not have, and git still honours it: main's tip could be given any
+   * commit as a parent, and that commit would then read as on main. No honest checkout of this repository has one. */
+  const common = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+  if (common.status !== 0) return 'this is not a git checkout: ' + root;
+  let grafts = false;
+  try { grafts = fs.statSync(path.join(common.stdout.trim(), 'info', 'grafts')).size > 0; } catch { /* none */ }
+  if (grafts) return 'this checkout has a grafts file (' + path.join(common.stdout.trim(), 'info', 'grafts') + '), which can give a commit parents it does not have; sign from a checkout without one';
   if (fetch && git('fetch', '-q', 'origin', '+refs/heads/main:' + MAIN_REF).status !== 0) return 'could not fetch the remote\'s main to check the app commit against';
   if (git('cat-file', '-e', commit + '^{commit}').status !== 0) return 'the app commit ' + commit + ' is not in this checkout';
   if (git('rev-parse', '-q', '--verify', MAIN_REF + '^{commit}').status !== 0) return 'this checkout has no ' + MAIN_REF;
@@ -378,12 +394,12 @@ function commitRefusal(commit, version, { root = ROOT, fetch = true, how = null 
      * this version now. That is what makes it THE version key: with one line changed, a nested "version" line
      * changed alone leaves the top level as it was, and is refused. */
     const notOneLine = notMain + ', and its change to package.json is not the one line that sets the version to ' + version;
-    const blob = (id) => spawnSync('git', ['-C', root, 'cat-file', 'blob', id], { encoding: 'latin1', env: gitEnv, maxBuffer: 64 * 1024 * 1024 });
+    const blob = (id) => spawnSync('git', ['-C', root, 'cat-file', 'blob', id], { encoding: 'latin1', env, maxBuffer: 64 * 1024 * 1024 });
     const was = blob(rec[1]), now = blob(rec[2]);
     if (was.status !== 0 || now.status !== 0) return notOneLine;
     const a = was.stdout.split('\n'), b = now.stdout.split('\n');
     const differ = a.length === b.length ? a.map((l, i) => i).filter((i) => a[i] !== b[i]) : [];
-    const isVersionLine = (l) => /^\s*"version":\s*"[^"\\]*",?\r?$/.test(l);
+    const isVersionLine = (l) => /^\s*"version":\s*"[^"\\]*",?$/.test(l);   // no carriage return: this repository's package.json has none, and one added here would be a second change
     if (differ.length !== 1 || !isVersionLine(a[differ[0]]) || !isVersionLine(b[differ[0]])) return notOneLine;
     let before = null, after = null;
     try {
@@ -472,7 +488,7 @@ function main(argv, deps = {}) {
     fs.mkdirSync(treeDir);
     try { win32zip.extractZip(zipBytes, zipDir, ZIP_LIMITS); } catch (e) { return refuse('the installer\'s zip reader refuses the zip: ' + e.message); }
     // tar is given names relative to the scratch folder: a tar that reads "C:" as a host never sees a drive letter.
-    if (spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', path.join(scratch, 'commit.tar'), commit], { stdio: 'ignore' }).status !== 0 ||
+    if (spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', path.join(scratch, 'commit.tar'), commit], { stdio: 'ignore', env: gitEnv() }).status !== 0 ||
         spawnSync('tar', ['-x', '-f', 'commit.tar', '-C', 'commit'], { stdio: 'ignore', cwd: scratch }).status !== 0) return refuse('could not read the app commit ' + commit + ' from this checkout');
 
     const { problems, facts } = inspect({ version, wantManifest, wantZip, manifestBytes, zipBytes, zipDir, treeDir, runtime: runtime(treeDir, scratch), ...(notes ? { notes } : {}), ...(keys ? { keys } : {}) });
