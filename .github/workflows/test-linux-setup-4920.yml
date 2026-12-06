@@ -277,6 +277,22 @@ jobs:
           # #6149: the uninstall removes the whole Kosmos folder, the read-only app included.
           test ! -e "$HOME/.local/share/kosmos"
 
+      - name: The login file is wired even when ~/.local/bin is already on PATH (kosmos#10237)
+        # A desktop session's stock ~/.profile puts ~/.local/bin on PATH when the folder exists, so the installer
+        # writes nothing to ~/.bashrc; an ssh login shell that reads only ~/.bash_profile must still find kosmos.
+        run: |
+          MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
+          cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before"
+          mkdir -p "$HOME/.local/bin"
+          PATH="$HOME/.local/bin:$PATH" sh install/setup.sh
+          grep -qxF "$MARK" "$HOME/.bash_profile" || { echo "FAIL: no PATH line in ~/.bash_profile with ~/.local/bin on PATH" >&2; exit 1; }
+          got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash -lc 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+          echo "bash -lc: ${got:-<not found>}"
+          case "$got" in */kosmos) ;; *) echo "FAIL: a new login shell does not find kosmos" >&2; exit 1 ;; esac
+          sh install/setup.sh --uninstall
+          cmp "$HOME/.bash_profile" "$RUNNER_TEMP/bash_profile.before" || { echo "FAIL: ~/.bash_profile is not as it was" >&2; exit 1; }
+          cmp "$HOME/.bashrc" "$RUNNER_TEMP/bashrc.before" || { echo "FAIL: ~/.bashrc is not as it was" >&2; exit 1; }
+
       - name: An update keeps an old unit's other processes alive (KillMode fix, measured both ways)
         # 0.7.27's shell-written unit has no KillMode=, so stopping it kills its whole cgroup, which on an in-app update
         # holds setup.sh and the agents' tmux server. setup.sh's _kosmos_linux_unit_killmode adds KillMode=process and
