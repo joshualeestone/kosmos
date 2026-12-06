@@ -410,7 +410,9 @@ shards_check() {
   set -f   # as test.yml's parse: a "*" stays literal
   for tok in $(printf '%s' "$v" | tr ',' ' '); do case "$tok" in 1/2|2/2|mac) routed="$routed $tok" ;; esac; done
   set +f
-  if [ -n "$routed" ]; then problem "KOSMOS_CI_SHELL_SHARDS is '$v', which could route shell job(s)$routed here: one runner cannot carry a shell shard (#4601), and the macOS-only job touches launchd and sweeps processes (kosmos#10214); unset it first"
+  local why="one runner cannot carry a shell shard (#4601)"
+  case " $routed " in *" mac "*) why="$why, and the macOS-only job touches launchd and sweeps processes (kosmos#10214)" ;; esac
+  if [ -n "$routed" ]; then problem "KOSMOS_CI_SHELL_SHARDS is '$v', which could route shell job(s)$routed here: $why; unset it first"
   else ok "KOSMOS_CI_SHELL_SHARDS is set to '$v', which names no shard (test.yml routes none)"; fi
 }
 

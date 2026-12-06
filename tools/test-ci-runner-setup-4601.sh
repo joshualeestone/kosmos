@@ -315,6 +315,9 @@ refuse tmux35a "is 3.5a" "FX_TMUX_V=tmux 3.5a"
 refuse admin "kosmos-ci is an admin" FX_CI_EXISTS=1 "FX_GROUPS=staff admin"
 refuse shards "KOSMOS_CI_SHELL_SHARDS is '1/2'" FX_SHARDS=1/2
 refuse shards-pair "could route shell job(s) 1/2 2/2" FX_SHARDS=1/2,2/2
+# kosmos#10214: the token mac is refused with its own reason, and a value without it never gives that reason.
+refuse shards-mac "could route shell job(s) mac here: one runner cannot carry a shell shard (#4601), and the macOS-only job touches launchd" FX_SHARDS=mac
+! has pf-shards-pair "macOS-only job" && pass "a refusal for 1/2,2/2 alone does not name the macOS-only job" || fail "1/2,2/2 refusal names the macOS-only job"
 refuse gh "could not read the repo variables" FX_GH_FAIL=1
 refuse gh-not-404 "could not read the repo variables" FX_GH_500=1
 refuse gh-404-unseen "could not read the repo variables" FX_VARLIST_FAIL=1
