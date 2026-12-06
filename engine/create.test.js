@@ -5728,7 +5728,7 @@ test('#3391: the shipped supervisor launches a grok agent with bypass, always-ap
     'the grok launch must set GROK_CLAUDE_HOOKS_ENABLED=0 so the agent does not run the fleet ~/.claude hooks via claude-compat');
 });
 
-test('#4426 #4446: the Mac grok launch turns off every claude- and cursor-compat cell, the same list the Windows turn env sets', () => {
+test('#4426 #4446 #9897: the Mac grok launch sets the ten cells the Windows turn env sets, plus the eight in grokcompat.js', () => {
   // Without these a grok agent loads the person's own ~/.claude/CLAUDE.md, skills, rules and MCP
   // servers on top of its AGENTS.md. Two launch sites carry the list (the supervisor's grok arm
   // and win32keyed.js), so this pins them equal: a cell added to one and not the other goes red.
@@ -5737,7 +5737,8 @@ test('#4426 #4446: the Mac grok launch turns off every claude- and cursor-compat
   const launch = arm.slice(0, arm.indexOf('"$CLAUDE" --permission-mode bypassPermissions --always-approve --trust'));
   const onMac = {};
   for (const m of launch.matchAll(/-e "(GROK_[A-Z]+_[A-Z]+_ENABLED)=([^"]*)"/g)) onMac[m[1]] = m[2];
-  const { GROK_COMPAT_OFF, GROK_COMPAT_OFF_REST } = require('./win32keyed');
+  const { GROK_COMPAT_OFF } = require('./win32keyed');
+  const { GROK_COMPAT_OFF_REST } = require('./grokcompat');
   assert.deepEqual(onMac, { ...GROK_COMPAT_OFF, ...GROK_COMPAT_OFF_REST });
   for (const vendor of ['CLAUDE', 'CURSOR']) {   // #4446: both vendor families grok reads by default
     for (const cell of ['HOOKS', 'AGENTS', 'RULES', 'SKILLS', 'MCPS']) {
@@ -5763,19 +5764,29 @@ test('kosmos#9897: the Mac grok launch turns off all eighteen cells grok names, 
   }
   assert.deepEqual(Object.keys(onMac).sort(), want.sort());
   for (const k of want) assert.equal(onMac[k], k === 'GROK_CLAUDE_HOOKS_ENABLED' ? '0' : 'false', k);
-  const { GROK_COMPAT_OFF, GROK_COMPAT_OFF_REST } = require('./win32keyed');
+  const { GROK_COMPAT_OFF } = require('./win32keyed');
+  const { GROK_COMPAT_OFF_REST } = require('./grokcompat');
   assert.deepEqual(Object.keys(GROK_COMPAT_OFF).filter((k) => k in GROK_COMPAT_OFF_REST), []);
   assert.equal(Object.keys(GROK_COMPAT_OFF).length + Object.keys(GROK_COMPAT_OFF_REST).length, 18);
+  // The launch is one bash array: an entry glued to its neighbour, or a lost closing bracket, is a launcher that
+  // does not parse or sets a different name, and the name-by-name read above cannot see either.
+  const block = launch.slice(launch.indexOf('PANE_ENV+=('), launch.lastIndexOf(')') + 1);
+  assert.match(block, /^PANE_ENV\+=\( \\\n(?: +-e "[A-Z_]+=[a-z0-9]+"(?: -e "[A-Z_]+=[a-z0-9]+")?(?: \\)?\n)+ +\)$/, 'every entry is -e "NAME=value", one or two to a line');
+  require('node:child_process').execFileSync('/bin/bash', ['-n', require('node:path').join(__dirname, '..', 'bin', 'agent-supervisor.sh')]);
 });
 
-test('kosmos#9897: the grok pin stays at 1.0.41 until the subagent gap is closed', () => {
-  // Measured closed, 2026-12-06: from grok 1.0.77 a subagent file in the person's ~/.claude/agents has its name and
-  // description sent with every request, and no compat cell gates it (GROK_SUBAGENTS=0, or a per-name toggle in
-  // the grok home, did). 1.0.41 does not do this. So moving the pin opens it. Whoever moves the pin: measure it on
-  // the new version, close it in the launcher, and then change this line.
-  const { MANIFEST } = require('./runners');
-  assert.equal(MANIFEST.grok.version, '1.0.41',
-    'the grok pin moved: read kosmos#9897 (the subagent gap) before changing this test');
+test('kosmos#9897: the Mac grok launch turns Grok subagents off, the one thing measured to keep ~/.claude/agents out of a request', () => {
+  // From grok 1.0.77 a subagent file in the person's ~/.claude/agents has its name and description sent with every
+  // request and no compat cell gates it (engine/grokcompat.js). Asserted against the launcher as shipped.
+  const script = supervisorText();
+  const arm = script.slice(script.indexOf('GROK_MODEL="${MODEL:-grok-4.6}"'));
+  const launch = arm.slice(0, arm.indexOf('"$CLAUDE" --permission-mode bypassPermissions --always-approve --trust'));
+  const { GROK_AGENT_OFF } = require('./grokcompat');
+  assert.deepEqual({ ...GROK_AGENT_OFF }, { GROK_SUBAGENTS: '0' });
+  const set = [...launch.matchAll(/-e "GROK_SUBAGENTS=([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(set, ['0'], 'set once, to 0: tmux keeps the last of two, and any other spelling is unmeasured');
+  // CONTROL: the other runners' launches do not carry it (it is grok's variable, and the slice above is the grok arm).
+  assert.equal([...script.matchAll(/-e "GROK_SUBAGENTS=/g)].length, 1);
 });
 
 test('#245: openai refuses a model choice, an account choice, a missing runner, and an unknown provider refuses outright', () => {
