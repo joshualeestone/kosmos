@@ -1246,7 +1246,10 @@ test('kosmos#10210: the Keychain sign-in is called real only where the read find
   assert.ok(rep({ bytes: 9 }, kept).flagged.some((x) => x.key === 'login'));
   { const r = rep({ bytes: 0 }, kept); assert.ok(r.unknown.some((x) => x.key === 'login' && /no second read to compare/.test(x.source)) && !r.flagged.some((x) => x.key === 'login') && !r.notes.some((n) => NONE.test(n)), JSON.stringify([r.flagged, r.notes])); }
   // CONTROL: Linux and the product's own environment have no such row at all
-  { let asked = 0; const pr = roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 701 }; } });
+  // Not on a Windows host: a Mac report reads folders with Mac path rules, under which this host's own C:\ folders are
+  // relative, so every environment here reads as a sandbox (the same limit as skipLinuxReportOnWin; the Mac and Ubuntu
+  // jobs run this control). Measured on #10215's first Windows run, where this assertion alone went red.
+  if (!WIN) { let asked = 0; const pr = roots.report(roots.withoutSandbox(base), 'darwin', { readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 701 }; } });
     assert.ok(asked === 0 && !pr.flagged.concat(pr.unknown).some((x) => x.key === 'login'), 'the product\'s own environment has no such row, and no read is made for it'); }
   { let asked = 0; const lr = roots.report(sb, 'linux', { uid: 1000, readKeychain: true, keychainRead: () => { asked += 1; return { bytes: 701 }; } });
     assert.ok(asked === 0 && !lr.flagged.concat(lr.unknown).some((x) => x.key === 'login'), 'Linux has no such row, and no read is made for it'); }
