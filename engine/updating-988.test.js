@@ -521,9 +521,10 @@ function freshChild() {
   clearInstallMarker();
   update.setInstallRunner(() => ({ on(ev, fn) { handlers[ev] = fn; return this; } }));
   try { update.beginInstall({}); } catch { /* fake child shape is not under test */ }
-  assert.equal(typeof handlers.exit, 'function', 'the fixture wired no child: beginInstall refused or threw before the runner');
   update.setInstallRunner(null);
   update.setInstalledRoot(null);
+  // After the two resets, so a failure here leaves no fake runner or sandbox root for the tests that follow.
+  assert.equal(typeof handlers.exit, 'function', 'the fixture wired no child: beginInstall refused or threw before the runner');
   return handlers;
 }
 
