@@ -122,6 +122,9 @@ function nudgeText() {
     '4. How are tasks going? In your own words: what went well, what was bad or ugly, how tasks are being used, and',
     'anything that is stuck. Describe tasks, do not count them: no task tallies, and no task titles or what a task says.',
     'No usernames, agent names or project names, and never a key, token or password (redact any in an error you quote).',
+    // kosmos#10235: an item copied from an earlier report without a new try reopened fixed cards as "still present".
+    'Before you list again something from your own earlier report, try it again on this version (`kosmos version`);',
+    'if you did not, put it under a heading `## Not retried on <version>` instead, so nobody reads it as still broken.',
     'If `kosmos feedback show` prints your own report for today, leave it (to add something to it, run `kosmos feedback note` with the new line instead of writing it again); if it says there is none yet, or none of yours, write one, even when another agent here already wrote theirs.',   // kosmos#8896, kosmos#9495
     'If nothing has changed since your own last report (`kosmos feedback list --mine` lists the days that hold yours; another agent\'s',
     'report does not count, and `kosmos feedback show <date> --all` shows every agent\'s),',

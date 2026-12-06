@@ -1,0 +1,65 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10235: a daily report listed three fixed items as still present, copied from its previous report without
+ * trying them again, and that reopened a closed card. The daily ask now tells the reporter to put such items under
+ * "## Not retried on <version>", and triage keeps that section apart from the candidates.
+ *
+ *   node --test engine/feedback-notretried-10235.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const t = require('./feedback-triage');
+
+const FIXED = 'The export button crashes the board every time a project has more than a hundred files.';
+const NEW = 'Saving a task with an emoji in its title fails with an error every time.';
+const body = (heading) => [
+  '## What bugs did you hit today?',
+  '- ' + NEW,
+  '',
+  heading,
+  '- ' + FIXED,
+].join('\n');
+const report = (b) => ({ date: '2026-12-06', body: b, version: '0.8.50', platform: 'mac' });
+
+test('#10235 an item under "Not retried on <version>" is listed apart, never as a candidate', () => {
+  const r = t.triage([report(body('## Not retried on 0.8.50'))]);
+  assert.deepEqual(r.candidates.map((c) => c.text), [NEW]);
+  assert.deepEqual(r.notRetried.map((n) => n.text), [FIXED]);
+  assert.equal(r.notRetried[0].on, t.versionLabel(report('')), 'the version it was carried on is kept');
+  assert.equal(r.summary.notRetried, 1);
+  assert.equal(r.summary.items, 1, 'a carried item is not counted as raised again');
+  // Control, same items: under any other heading it is a candidate, so the heading is what moved it.
+  const plain = t.triage([report(body('## Is anything broken?'))]);
+  assert.deepEqual(plain.candidates.map((c) => c.text).sort(), [FIXED, NEW].sort());
+  assert.equal(plain.notRetried.length, 0);
+});
+
+test('#10235 the heading is matched in the spellings a reporter writes, and a later heading ends the section', () => {
+  for (const h of ['## Not retried on 0.8.50', '### not re-tried (0.8.50)', '## **Not tried again** on 0.8.51', '# Not retried']) {
+    assert.equal(t.triage([report(body(h))]).notRetried.length, 1, h);
+  }
+  for (const h of ['## Retried on 0.8.50: still broken', '## Notes', '## Not fixed yet']) {
+    assert.equal(t.triage([report(body(h))]).notRetried.length, 0, 'not the not-retried heading: ' + h);
+  }
+  const after = t.triage([report(body('## Not retried on 0.8.50') + '\n\n## Is anything broken?\n- ' + NEW.replace('emoji', 'accent'))]);
+  assert.equal(after.notRetried.length, 1);
+  assert.equal(after.summary.items, 2, 'the item under the next heading is an ordinary item again');
+});
+
+test('#10235 the digest names the carried items in their own section, and has none when there are none', () => {
+  const d = t.renderDigest(t.triage([report(body('## Not retried on 0.8.50'))]), {});
+  assert.match(d, /## Carried from an earlier report, not retried \(1\)\n- The export button crashes/);
+  assert.match(d, /, 1 not retried\./);
+  const none = t.renderDigest(t.triage([report(body('## Is anything broken?'))]), {});
+  assert.doesNotMatch(none, /not retried/i);
+});
+
+test('#10235 the daily ask names the heading triage reads, so the two cannot drift apart', () => {
+  const ask = require('./feedbacknudge').nudgeText();
+  const m = ask.match(/`(## Not retried on <version>)`/);
+  assert.ok(m, 'the daily ask no longer names the not-retried heading');
+  const written = m[1].replace('<version>', '0.8.50');
+  assert.equal(t.triage([report(body(written))]).notRetried.length, 1, 'triage does not read the heading the ask gives');
+  assert.match(ask, /try it again on this version/);
+});

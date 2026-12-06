@@ -226,15 +226,23 @@ function tokens(text) {
  * candidate. Headings are dropped (they label, they do not suggest). A list
  * item's wrapped continuation lines and sub-bullets fold into it.
  */
-function parseItems(body) {
+/* kosmos#10235: a heading the report form asks for over items carried from an earlier report and not tried again on
+   this version ("Not retried on 0.8.50"). Its items are kept apart: they say nothing about whether the thing is still
+   broken. */
+const NOT_RETRIED = /^\s*#{1,6}\s+(?:\*+\s*)?not\s+(?:re-?tried|tried\s+again)\b/i;
+function parseItems(body) { return parseSections(body).map((x) => x.text); }
+/* Items with the heading they sit under: { text, notRetried }. A heading ends an item; another heading ends the
+   not-retried section. */
+function parseSections(body) {
   const lines = String(body == null ? '' : body).split(/\r?\n/);
   const items = [];
   let current = null;
   let currentIndent = 0;
+  let notRetried = false;
   const push = () => {
     if (current != null) {
       const t = current.trim();
-      if (t) items.push(t);
+      if (t) items.push({ text: t, notRetried });
     }
     current = null;
   };
@@ -243,7 +251,7 @@ function parseItems(body) {
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '');
     if (line.trim() === '') { push(); continue; }
-    if (heading.test(line)) { push(); continue; }
+    if (heading.test(line)) { push(); notRetried = NOT_RETRIED.test(line); continue; }
     const m = line.match(bullet);
     if (m) {
       // A bullet more indented than the CURRENT item's bullet is a sub-point
@@ -477,7 +485,8 @@ function versionLabel(r) {
  *   duplicatesOfOpenCards: cleared-the-bar items that resemble an open card,
  *     each { text, dates, versions, matchesCard:{title,score} } -- flagged, not re-filed.
  *   noise: items below the bar, each { text, date, on, reasons } (on: its report's versionLabel).
- *   summary: { reports, items, candidates, duplicatesOfOpenCards, noise }.
+ *   notRetried: items under a "Not retried" heading, each { text, date, on } (kosmos#10235); never candidates.
+ *   summary: { reports, items, notRetried, candidates, duplicatesOfOpenCards, noise }.
  * No card is created; this is input to a human review step.
  */
 function triage(reports, opts) {
@@ -487,9 +496,11 @@ function triage(reports, opts) {
 
   // Flatten every report into dated entries.
   const entries = [];
+  const notRetried = [];   // kosmos#10235: carried from an earlier report, not tried again; never a candidate
   for (const r of reports || []) {
-    for (const text of parseItems(r && r.body)) {
-      entries.push({ text, date: (r && r.date) || null, on: versionLabel(r) });
+    for (const item of parseSections(r && r.body)) {
+      const e = { text: item.text, date: (r && r.date) || null, on: versionLabel(r) };
+      if (item.notRetried) notRetried.push(e); else entries.push(e);
     }
   }
 
@@ -534,9 +545,11 @@ function triage(reports, opts) {
     candidates,
     duplicatesOfOpenCards,
     noise,
+    notRetried,
     summary: {
       reports: (reports || []).length,
       items: entries.length,
+      notRetried: notRetried.length,
       candidates: candidates.length,
       duplicatesOfOpenCards: duplicatesOfOpenCards.length,
       noise: noise.length,
@@ -562,7 +575,8 @@ function renderDigest(result, meta) {
   const s = result.summary;
   out.push('Summary: ' + s.reports + ' report(s), ' + s.items + ' item(s) -> '
     + s.candidates + ' candidate(s), ' + s.duplicatesOfOpenCards
-    + ' likely already carded, ' + s.noise + ' below the bar.');
+    + ' likely already carded, ' + s.noise + ' below the bar'
+    + (s.notRetried ? ', ' + s.notRetried + ' not retried' : '') + '.');
   out.push('');
 
   out.push('## Candidates for review (' + result.candidates.length + ')');
@@ -583,6 +597,15 @@ function renderDigest(result, meta) {
     out.push('   - last written on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
+
+  // kosmos#10235: the reporter said it did not try these again on the version it names, so they are not evidence
+  // that anything is still broken: listed, never counted as raised again.
+  const carried = result.notRetried || [];
+  if (carried.length) {
+    out.push('## Carried from an earlier report, not retried (' + carried.length + ')');
+    carried.forEach((n) => out.push('- ' + n.text + ' (' + (n.date ? n.date + ', ' : '') + (n.on || 'version not recorded') + ')'));
+    out.push('');
+  }
 
   out.push('## Below the bar (' + result.noise.length + ')');
   if (!result.noise.length) out.push('_none_');
