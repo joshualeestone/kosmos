@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-forms-10128
-diff_hash: 81effd085295471f55a75ca051ce7e9659e4c02350dbd8e364a5d9518f73439b
+diff_hash: eead3364ccb62f0c428218568cf7ad9bd79525a0d4f533fc0e07789ba29d4233
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-05T21:56:47Z
 iterations: 4
@@ -67,3 +67,5 @@ converged: true
 - [NIT] The name check still reads links on the raw spelling on a Windows host; the answer is right because it maps
   what comes back. Accepted.
 - [NIT] The test comment over the refusal list was inexact. Fixed.
+
+Restamped 2026-12-05 22:42 CST after rebasing onto #10127's new head b33b2fcd4c (main with #10171): this branch's own change is the same (git patch-id --stable 8846136587 before and after), so no review round reruns. Release-tree reading (Baron, m10452), working directory inside a copy at <account temp>/kosmos-release.<x>: 64 tests, 57 pass, 0 fail, 7 skipped.
