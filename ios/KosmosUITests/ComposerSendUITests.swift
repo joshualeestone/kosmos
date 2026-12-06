@@ -27,6 +27,27 @@ final class ComposerSendUITests: XCTestCase {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
+    // kosmos#10143: one key at a time, waiting after each for the box to read everything typed so far. These tests check
+    // what Return does; typing at full speed is #10145's question. `before` is what the box already holds: an empty box
+    // can read its placeholder, so it is passed in rather than read. Trailing whitespace is left out of the comparison,
+    // and the next key's comparison includes it.
+    private func typeSteadily(_ field: XCUIElement, _ text: String, after before: String) {
+        var sofar = before
+        for ch in text {
+            field.typeText(String(ch))
+            sofar.append(ch)
+            let want = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                ((field.value as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == want
+            }, object: nil)
+            if XCTWaiter().wait(for: [settled], timeout: 5) != .completed {
+                let now = (field.value as? String) ?? ""
+                XCTFail("after typing \(String(ch).debugDescription), expected the box to read \(sofar.debugDescription); 5 s later it reads \(now.debugDescription)")
+                return
+            }
+        }
+    }
+
     private func returnAddsALineAndSendSends(dark: Bool) throws {
         let app = try launch(dark: dark)
         let field = box(app)
@@ -36,12 +57,11 @@ final class ComposerSendUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Dictate a message"].exists, "an empty box shows the microphone")
         XCTAssertFalse(app.buttons["composer-send"].exists, "an empty box shows no send button")
         shot(app, "empty box, \(mode)")
-        field.typeText("Line one")
+        typeSteadily(field, "Line one", after: "")
         let send = app.buttons["composer-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5), "words in the box did not bring the send button")
         XCTAssertFalse(app.buttons["Dictate a message"].exists, "the microphone stayed beside the send button")
-        field.typeText("\n")
-        field.typeText("Line two")
+        typeSteadily(field, "\nLine two", after: "Line one")
         let value = (field.value as? String) ?? ""
         XCTAssertTrue(value.contains("Line one\nLine two"), "Return did not add a new line (the box reads \(value.debugDescription))")
         shot(app, "two lines, send button, \(mode)")
@@ -68,11 +88,10 @@ final class ComposerSendUITests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         XCTAssertFalse(app.buttons["composer-send"].exists, "an empty room box shows no Post button")
-        field.typeText("Room one")
+        typeSteadily(field, "Room one", after: "")
         let post = app.buttons["composer-send"]
         XCTAssertTrue(post.waitForExistence(timeout: 5), "words in the room box did not bring the Post button")
-        field.typeText("\n")
-        field.typeText("Room two")
+        typeSteadily(field, "\nRoom two", after: "Room one")
         let value = (field.value as? String) ?? ""
         XCTAssertTrue(value.contains("Room one\nRoom two"), "Return did not add a new line in the room (the box reads \(value.debugDescription))")
         shot(app, "room, two lines, Post button")
