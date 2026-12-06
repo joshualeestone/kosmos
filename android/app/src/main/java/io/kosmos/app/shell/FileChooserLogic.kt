@@ -100,11 +100,15 @@ object FileChooserLogic {
         "video/mov" to "video/quicktime",
     )
 
-    /** The accept list split, trimmed, lower-cased, aliases mapped and de-duplicated, blanks dropped, in order given. */
+    /**
+     * The accept list split, parameters dropped (`text/plain;charset=utf-8` is `text/plain`: a filter keeping them
+     * would match no file; a quoted comma inside a parameter is not handled, and its stray piece opens the unfiltered
+     * picker), trimmed, lower-cased, aliases mapped and de-duplicated, blanks dropped, in order given.
+     */
     fun tokens(acceptTypes: List<String?>?): List<String> =
         (acceptTypes ?: emptyList())
             .flatMap { (it ?: "").split(',') }
-            .map { it.trim().lowercase() }
+            .map { it.substringBefore(';').trim().lowercase() }
             .filter { it.isNotEmpty() }
             .map { ALIASES[it] ?: it }
             .distinct()

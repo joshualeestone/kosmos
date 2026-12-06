@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,8 +45,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsHost
 import io.kosmos.app.agents.rememberAgentsPoller
 import io.kosmos.app.board.Agents
+import io.kosmos.app.board.Rooms
 import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.PushNotices
+import io.kosmos.app.rooms.RoomsHost
+import io.kosmos.app.rooms.rememberRoomsPoller
+import io.kosmos.app.rooms.roomsListShown
+import io.kosmos.app.rooms.roomsPressClosesRoom
+import io.kosmos.app.rooms.roomsPressReachesBoard
+import io.kosmos.app.rooms.roomsPressStillOwes
+import io.kosmos.app.rooms.roomsPushOpensBoard
+import io.kosmos.app.rooms.roomsReloadUnderList
+import io.kosmos.app.rooms.roomsShownOwesReload
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
@@ -146,7 +157,11 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
-    var signedOutThrough by rememberSaveable { mutableStateOf(0) } // kept across recreation, as the tap itself is
+    // Saved so it stays in the same numbering as the taps, which are also kept across recreation (KEY_TAPS). The tap
+    // itself is not restored (see onCreate: a recreation restores only the count), so after one there is no tap, this
+    // records nothing until a new one comes, and every new tap is numbered above anything this holds. Keeping it
+    // therefore changes no answer today; it matters only if a tap is ever restored again.
+    var signedOutThrough by rememberSaveable { mutableStateOf(0) }
     if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {
@@ -196,6 +211,37 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val tabState by poller.state.collectAsState()
     val agentsTab = selected == AppTabs.Tab.AGENTS
     val listShown = Agents.listShown(agentsTab, tabState)
+    // kosmos#8046 rooms: the native Projects list and room (rooms/RoomsHost), for the Mac the board is on.
+    val rooms = rememberRoomsPoller()
+    val projectsTab = selected == AppTabs.Tab.PROJECTS
+    val roomsList by rooms.list.collectAsState()
+    val roomsBoardOver by rooms.boardOver.collectAsState()
+    val roomsShown = roomsListShown(projectsTab, Agents.target(tabState), roomsList, roomsBoardOver)
+    val nativeShown = listShown || roomsShown
+    // The board page opened from Projects closed with a native list covering the WebView: it is moved off that page to
+    // the board's Projects page. A room's page left under the list could mark posts seen the person never saw (the
+    // board marks a visible room seen, and whether a hidden WebView reports hidden is not certain), and its load (a
+    // spinner, or a failure for that page) is not the tab's: the fresh load replaces both.
+    var roomsWasOver by remember { mutableStateOf(false) }
+    var roomsReloadOwed by remember { mutableStateOf(false) }
+    // A native list (Projects or Agents) first covering a room page the WebView is on owes it the same reload
+    // (roomsShownOwesReload): a room the person opened on the board before the Projects list showed, then left by the
+    // list coming up or by a press on Agents, which has no door script to move the board. webView.url, not the last
+    // loaded page, follows the board's address (it shows a room through history.replaceState).
+    var nativeWasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(nativeShown) {
+        if (roomsShownOwesReload(nativeWasShown, nativeShown, webView?.url)) roomsReloadOwed = true
+        nativeWasShown = nativeShown
+    }
+    // Keyed on roomsReloadOwed too: a tab press the board refused owes it again from its answer (roomsPressStillOwes).
+    LaunchedEffect(roomsBoardOver, nativeShown, roomsReloadOwed) {
+        if (roomsWasOver && !roomsBoardOver) roomsReloadOwed = true
+        roomsWasOver = roomsBoardOver
+        if (roomsReloadUnderList(roomsReloadOwed, roomsBoardOver, covered = nativeShown)) {
+            val url = Agents.target(tabState)?.let { Rooms.boardPage(it, coordinatorHost) }
+            webView?.let { w -> url?.let { poller.loadStarted(); w.loadUrl(it); roomsReloadOwed = false } }
+        }
+    }
 
     fun applyEffect(effect: Agents.Effect) {
         when (effect) {
@@ -209,31 +255,49 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
 
     // A notification tapped while the app is already open: load its page in the same WebView, in view and without the
     // error pane of an earlier page (Agents.pushTapped).
+    // On Projects the native rooms list may cover the WebView too: the page opens as a board page over that tab
+    // (roomsPushOpensBoard). The app opened on a tap needs no such step: it always launches on Agents.
     LaunchedEffect(pushTap) {
         val t = pushTap ?: return@LaunchedEffect
-        if (t.loadsOver(firstTap)) poller.pushTapped(t.url, agentsTab)?.let { applyEffect(it) }
+        if (t.loadsOver(firstTap)) {
+            poller.pushTapped(t.url, agentsTab)?.let { applyEffect(it) }
+            if (roomsPushOpensBoard(projectsTab, webViewReady = webView != null)) rooms.openBoard()
+        }
     }
 
     Scaffold(
         topBar = { if (selected == AppTabs.Tab.SETTINGS) TextSizePanel(Modifier.statusBarsPadding()) }, // kosmos#8046 text size
         bottomBar = {
             BoardTabBar(selected = selected, tasksTab = false) { tab ->
+                // Projects pressed while on it: back to the list, as the iPhone's tab press pops to its root.
+                // A board page over a room closes back to that room (as Close and Back do), not past it to the list.
+                if (roomsPressClosesRoom(tab, selected, roomsBoardOver)) rooms.back()
                 selected = tab
                 // A tab press closes a board page opened over the tabs (the iPhone's Close presses the tab underneath).
                 val reachesBoard = Agents.tabPressReachesBoard(tabState)
                 if (tabState.boardOver) poller.closeBoard(agentsTab = tab == AppTabs.Tab.AGENTS)
+                rooms.closeBoard()   // likewise the board page opened from the Projects list or a room
                 // Transitional: until the native per-tab screens land, a tab drives the board's section through
                 // the board's JS door (AppTabs.pressScript). Agents has no board section (boardName null), so it
                 // is a no-op here. The full native-screen + PressTracker lifecycle is a following increment.
-                if (reachesBoard) AppTabs.pressScript(tab)?.let { js -> webView?.evaluateJavascript(js, null) }
+                // Not into the gate's sign-in page the Projects hand-back put there (roomsPressReachesBoard).
+                if (reachesBoard && roomsPressReachesBoard(tab, roomsList)) AppTabs.pressScript(tab)?.let { js ->
+                    val w = webView ?: return@let
+                    val owed = roomsReloadOwed || roomsWasOver
+                    // The press moves the board off the page it closed, if the door opens; otherwise the reload is owed.
+                    w.evaluateJavascript(js) { r -> if (owed && roomsPressStillOwes(r)) roomsReloadOwed = true }
+                    roomsWasOver = false; roomsReloadOwed = false
+                }
             }
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            if (tabState.boardOver && agentsTab) {
-                // The board page over the Agents tab, with Close back to the list (ContentView.boardPage).
+        // consumeWindowInsets: the tab bar's inset is taken here, so a screen's imePadding (the room's box) lifts only by
+        // the keyboard's height above it, not the keyboard plus the bar again (edge-to-edge, targetSdk 35+).
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
+            if ((tabState.boardOver && agentsTab) || (roomsBoardOver && projectsTab)) {
+                // The board page over the Agents or Projects tab, with Close back to the list (ContentView.boardPage).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { if (projectsTab) rooms.closeBoard() else poller.closeBoard(agentsTab = true) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Close", modifier = Modifier.semantics { contentDescription = "Close this page" })
                     }
                 }
@@ -268,14 +332,14 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
-                    update = { it.visibility = if (listShown) View.INVISIBLE else View.VISIBLE },
+                    update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
                 )
 
-                if (!listShown && tabState.load.loading && tabState.load.failure == null) {
+                if (!nativeShown && tabState.load.loading && tabState.load.failure == null) {
                     AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
                 }
 
-                if (!listShown) tabState.load.failure?.let { f ->
+                if (!nativeShown) tabState.load.failure?.let { f ->
                     BoardErrorPane(
                         failure = f,
                         onRetry = {
@@ -286,6 +350,10 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                 }
 
                 AgentsHost(poller = poller, state = tabState, agentsTab = agentsTab, onEffect = { applyEffect(it) })
+                RoomsHost(
+                    poller = rooms, projectsTab = projectsTab, mac = Agents.target(tabState), coordinatorHost = coordinatorHost,
+                    onLoadBoard = { url -> webView?.let { poller.loadStarted(); it.loadUrl(url); true } ?: false },
+                )
             }
         }
     }

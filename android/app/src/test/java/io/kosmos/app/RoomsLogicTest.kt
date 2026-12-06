@@ -1,0 +1,356 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.Agents
+import io.kosmos.app.board.BoardJson
+import io.kosmos.app.board.Rooms
+import io.kosmos.app.board.Rooms.Kind
+import io.kosmos.app.board.Rooms.PostResult
+import io.kosmos.app.board.Rooms.Project
+import io.kosmos.app.board.Rooms.Row
+import io.kosmos.app.board.Rooms.Word
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * kosmos#8046 rooms: the Projects list's and the room's rules, with the iPhone's vectors (ios/LogicTests/room/main.swift
+ * "parsing the real route's page", "what is never drawn as something it is not", "merging a re-read newest page", "a
+ * re-read after more than a page arrived", "rows above the newest page stay current", "the Projects list", "the status
+ * word", "the four orders", "posting"), and the same captured answers (test resources rooms/, copied from
+ * ios/LogicTests/room). Bodies are read through BoardJson, the app's own parse (org.json, so Robolectric).
+ */
+@RunWith(RobolectricTestRunner::class)
+class RoomsLogicTest {
+
+    private fun fixture(name: String): Map<String, Any?> =
+        BoardJson.parse(javaClass.classLoader!!.getResource("rooms/$name")!!.readText())!!
+
+    private val names = mapOf("cleo" to "Cleo", "eli" to "Eli", "dana" to "Dana", "gus" to "Gus")
+    private val page = Rooms.parseRoom(fixture("room-page.json"), names)!!
+    private val rows = page.rows
+
+    private fun post(id: String, at: String?, from: String? = "eli", text: String = "x", byPerson: Boolean = false) =
+        Row(id, Agents.isoDate(at), Kind.POST, if (byPerson) null else from, byPerson, text)
+
+    // MARK: the room's page
+
+    @Test fun parsesTheRealRoutesPage() {
+        assertEquals("every kind, in order, each refusal its own row until drawn",
+            listOf(Kind.KOSMOS, Kind.POST, Kind.POST, Kind.POST, Kind.POST, Kind.EXTERNAL, Kind.KOSMOS, Kind.KOSMOS, Kind.KOSMOS, Kind.POST),
+            rows.map { it.kind })
+        assertTrue("the person's own post carries no sender", rows[1].byPerson && rows[1].from == null)
+        assertEquals(listOf("cleo", "cleo", "eli"), listOf(rows[2].from, rows[3].from, rows[4].from))
+        assertTrue("an outside agent's message", rows[5].externalAgent && rows[5].from == "Maple")
+        assertEquals(Rooms.Refusal("dana", "Dana", null, "it is not on this project", false), rows[6].refusal)
+        assertEquals("Dana tried to post here and Kosmos stopped it: It is not on this project.", rows[6].text)
+        assertEquals("a valve's own reason", "This went back and forth for a while, so Kosmos stopped it.", rows[8].text)
+        assertEquals(0, page.olderCount)
+        assertNull("the whole room fit: no older page", page.olderCursor)
+        assertEquals("a Kosmos line's identity is the Mac's key, not this page's index", "k|2026-10-22T15:00:00.000Z|0", rows[0].id)
+        assertFalse(page.held)
+    }
+
+    @Test fun foldsARunOfRefusalsForOneReason() {
+        val folded = Rooms.foldRefusals(rows)
+        assertEquals(rows.size - 1, folded.size)
+        assertEquals("Dana and Gus tried to post here and Kosmos stopped them: It is not on this project.", folded[6].text)
+        assertEquals("the line takes the run's last time", rows[7].at, folded[6].at)
+        fun with(i: Int, r: Rooms.Refusal) = rows.toMutableList().also { it[i] = it[i].copy(refusal = r) }
+        assertEquals("CONTROL: different reasons stay two lines", rows.size,
+            Rooms.foldRefusals(with(7, Rooms.Refusal("gus", "Gus", null, "quiet hours", false))).size)
+        assertEquals("a refusal that says what was tried keeps its own line", rows.size,
+            Rooms.foldRefusals(with(7, Rooms.Refusal("gus", "Gus", "react", "it is not on this project", false))).size)
+        assertEquals("an addable refusal keeps its own line", rows.size,
+            Rooms.foldRefusals(with(6, rows[6].refusal!!.copy(addable = true))).size)
+        assertEquals("one agent held twice is not a group", rows.size,
+            Rooms.foldRefusals(with(7, Rooms.Refusal("dana", "Dana", null, "it is not on this project", false))).size)
+        assertEquals("Dana tried to post here and Kosmos stopped it: No reason was recorded.", Rooms.refusedLine(listOf("Dana"), null, null))
+    }
+
+    @Test fun neverDrawsWhatItDoesNotKnow() {
+        val odd = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"reopen","at":"2026-10-22T15:00:00.000Z"},{"kind":"post","at":"2026-10-22T15:01:00.000Z"},{"kind":"note","text":"","at":"2026-10-22T15:02:00.000Z"}],"olderCount":3,"olderCursor":"2026-10-22T15:00:00.000Z|0"}"""))!!
+        assertTrue("an unknown kind, a post with no id or text, and an empty note are left out", odd.rows.isEmpty())
+        assertEquals(3, odd.olderCount)
+        assertEquals("the cursor is the Mac's, echoed as given", "2026-10-22T15:00:00.000Z|0", odd.olderCursor)
+        assertNull(Rooms.parseRoom(null))
+        assertNull(Rooms.parseRoom(BoardJson.parse("""{"error":"x"}""")))
+        val strict = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","operator":1,"from":"eli"}]}"""))!!
+        assertFalse("operator counts only as a real true, as the iPhone's isTrue", strict.rows[0].byPerson)
+    }
+
+    @Test fun mergesAReReadNewestPage() {
+        val before = rows.take(5)
+        val newer = rows.takeLast(7).map { if (it.id == "m4") it.copy(text = "edited") else it }
+        val merged = Rooms.merge(before, newer)
+        assertEquals("kept once, new ones added, in time order", rows.map { it.id }, merged.map { it.id })
+        assertEquals("a row seen again takes its newer reading", "edited", merged.first { it.id == "m4" }.text)
+        assertEquals("re-reading the same page adds nothing", rows.size, Rooms.merge(rows, rows).size)
+        val late = post("m9", "2026-10-22T15:02:30.000Z", from = "dana")
+        assertEquals("a post written late lands in its time place", 3, Rooms.merge(rows, listOf(late)).map { it.id }.indexOf("m9"))
+        val whole = post("m60", "2026-10-22T15:02:00Z")
+        val half = post("m61", "2026-10-22T15:02:00.500Z")
+        assertEquals("a time without milliseconds sorts by when it was", listOf("m60", "m61"), Rooms.merge(listOf(half), listOf(whole)).map { it.id })
+        val split = Rooms.foldRefusals(Rooms.merge(rows.takeLast(3), rows)).filter { it.refusal != null }.map { it.text }
+        assertEquals("a run split across pages is one line",
+            listOf("Dana and Gus tried to post here and Kosmos stopped them: It is not on this project."), split)
+    }
+
+    @Test fun aReReadAfterMoreThanAPageArrived() {
+        val away = Rooms.Page(listOf(post("m80", "2026-10-22T17:00:00.000Z")), 60, "2026-10-22T16:00:00.000Z|0", false, null)
+        val (gapRows, gapOlder) = Rooms.refresh(rows, Rooms.Older(0, null), away)
+        assertEquals("a page sharing no row replaces what is shown", listOf("m80"), gapRows.map { it.id })
+        assertEquals(Rooms.Older(60, "2026-10-22T16:00:00.000Z|0"), gapOlder)
+        val overlap = Rooms.Page(rows.takeLast(3), 7, "c-new", false, null)
+        val (keptRows, keptOlder) = Rooms.refresh(rows, Rooms.Older(2, "c-old"), overlap)
+        assertEquals("CONTROL: an overlapping page merges", rows.size, keptRows.size)
+        assertEquals("and the older cursor stays", "c-old", keptOlder.cursor)
+        assertEquals("a first read takes the page's cursor", "2026-10-22T16:00:00.000Z|0", Rooms.refresh(null, null, away).second.cursor)
+    }
+
+    @Test fun rowsAboveTheNewestPageStayCurrent() {
+        val silentPage = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m3","text":"x","at":"2026-10-22T15:03:00.000Z"},{"kind":"post","id":"m4","text":"y","at":"2026-10-22T15:04:00.000Z"}],"unanswered":{},"olderCount":2,"olderCursor":"c"}"""), names)!!
+        val waiting = post("m1", "2026-10-22T15:01:00.000Z", byPerson = true).copy(unanswered = listOf("Dana"))
+        val m3 = silentPage.rows[0]
+        assertEquals("loses its silence line once the room-wide map says Dana answered", emptyList<String>(),
+            Rooms.refresh(listOf(waiting, m3), Rooms.Older(2, "c"), silentPage).first.first { it.id == "m1" }.unanswered)
+        val noMap = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m3","text":"x","at":"2026-10-22T15:03:00.000Z"}],"olderCount":2,"olderCursor":"c"}"""))!!
+        assertNull("premise: no map sent", noMap.silent)
+        assertEquals("CONTROL: a Mac that sends no map leaves the line", listOf("Dana"),
+            Rooms.refresh(listOf(waiting, m3), Rooms.Older(2, "c"), noMap).first.first { it.id == "m1" }.unanswered)
+        val named = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m7","text":"@dana @eli?","operator":true,"at":"2026-10-22T15:03:00.000Z"}],"unanswered":{"m7":["dana","eli"]}}"""), names)!!
+        assertEquals("the silence names are shown names", listOf("Dana", "Eli"), named.rows[0].unanswered)
+        assertEquals("Dana has not answered here yet. Eli has not answered here yet.", Rooms.silenceLine(named.rows[0]))
+    }
+
+    @Test fun anEarlierPageGoesAbove() {
+        val earlier = Rooms.Page(listOf(post("m0", "2026-10-22T14:00:00.000Z")), 0, null, false, null)
+        val (all, older) = Rooms.addOlder(rows, earlier)
+        assertEquals("m0", all.first().id)
+        assertEquals(rows.size + 1, all.size)
+        assertEquals("the start of the room: no cursor left", Rooms.Older(0, null), older)
+    }
+
+    @Test fun runsAndSenders() {
+        assertTrue("Cleo's first post starts her run", Rooms.startsRun(rows, 2))
+        assertFalse("her second post continues it", Rooms.startsRun(rows, 3))
+        assertTrue("Eli right after Cleo is a run of his own", Rooms.startsRun(rows, 4))
+        assertEquals(listOf("Kosmos", "You", "Cleo", "Maple"), listOf(0, 1, 2, 5).map { Rooms.senderName(rows[it], names) })
+        assertTrue("every Kosmos line stands alone", Rooms.startsRun(listOf(rows[6], rows[7]), 1))
+    }
+
+    // MARK: the requests
+
+    @Test fun requestsCarryTheMacSessionAsTheAgentsListDoes() {
+        val mac = "https://studio.kosmosplus.com/"
+        val status = Agents.statusRequest(mac, "abc123")!!
+        val projects = Rooms.projectsRequest(mac, "abc123")!!
+        assertEquals("the same headers as the Agents list (kept together on purpose)", status.headers, projects.headers)
+        assertEquals("https://studio.kosmosplus.com/api/projects", projects.url)
+        assertEquals("https://studio.kosmosplus.com/api/project/spring-catalogue/room?n=50&archive=0",
+            Rooms.roomRequest(mac, "spring-catalogue", "abc123")!!.url)
+        assertEquals("the cursor echoed, encoded", "https://studio.kosmosplus.com/api/project/p/room?n=50&archive=0&cursor=2026-10-22T15%3A00%3A00.000Z%7C0",
+            Rooms.roomRequest(mac, "p", "abc123", "2026-10-22T15:00:00.000Z|0")!!.url)
+        assertNull("no session: nothing sent", Rooms.projectsRequest(mac, null))
+        assertNull("a cookie that is not a plain token: nothing sent", Rooms.projectsRequest(mac, "a;b"))
+        assertNull("not a project id: nothing sent", Rooms.roomRequest(mac, "../status", "abc123"))
+        assertNull(Rooms.roomRequest(mac, "Spring", "abc123"))
+    }
+
+    @Test fun postingRequestAndAnswer() {
+        val mac = "https://studio.kosmosplus.com"
+        val r = Rooms.postRequest(mac, "spring-catalogue", "  @dana how are pages 9 to 12?  ", "abc123")!!
+        assertEquals("POST", r.method)
+        assertEquals("https://studio.kosmosplus.com/api/project/spring-catalogue/room", r.url)
+        assertEquals(mapOf("text" to "@dana how are pages 9 to 12?"), r.body)
+        assertNull("nothing to post", Rooms.postRequest(mac, "p", "   ", "abc123"))
+        assertNull("over the board's limit", Rooms.postRequest(mac, "p", "a".repeat(10_001), "abc123"))
+        assertNotNull("at the limit", Rooms.postRequest(mac, "p", "a".repeat(10_000), "abc123"))
+        fun answer(status: Int, json: String?) = Rooms.postResult(status, json?.let { BoardJson.parse(it) })
+        assertEquals(PostResult.Posted(null), answer(200, """{"delivery":{"state":"placed","outcomes":{"dana":"placed"}}}"""))
+        assertEquals(PostResult.Posted("@da matched Dana and Dawn, so neither got it as a request."),
+            answer(200, """{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"@da matched Dana and Dawn, so neither got it as a request."}}"""))
+        assertEquals(PostResult.Refused("There is no project by that name, so there is no room to post into."),
+            answer(200, """{"delivery":{"state":"could_not","because":"there is no project by that name, so there is no room to post into"}}"""))
+        assertEquals(PostResult.Refused("That is not a name we can read."), answer(400, """{"error":"that is not a name we can read"}"""))
+        assertEquals(PostResult.Unsure, answer(502, null))
+        assertEquals("a 2xx with no delivery state may have been kept: unsure, never Not posted", PostResult.Unsure, answer(200, """{"ok":true}"""))
+        assertEquals(PostResult.Unsure, answer(0, null))
+        assertEquals("a server error WITH its own sentence is a refusal", PostResult.Refused("The board is restarting."),
+            answer(503, """{"error":"the board is restarting"}"""))
+        assertEquals("Not posted. It is quiet hours.", Rooms.postLine(PostResult.Refused("It is quiet hours.")))
+        assertEquals("Not confirmed. We could not tell whether it was posted.", Rooms.postLine(PostResult.Unsure))
+        assertNull(Rooms.postLine(PostResult.Posted(null)))
+    }
+
+    // MARK: the Projects list
+
+    @Test fun parsesTheRealProjectsList() {
+        val list = Rooms.parseProjects(fixture("projects.json"))!!
+        assertEquals(4, list.projects.size)
+        assertFalse(list.agentsUnreadable)
+        val shown = Rooms.shown(list)
+        assertEquals("open ones newest first", listOf("Website", "Cover shoot", "Spring catalogue"), shown.open.map { it.name })
+        assertEquals("the archived project apart", listOf("Old launch"), shown.archived.map { it.name })
+        assertEquals(Word.PAUSED, Rooms.word(list.projects.first { it.name == "Website" }, false))
+        assertNull("nothing running: no word at all", Rooms.word(list.projects.first { it.name == "Spring catalogue" }, false))
+        assertEquals("The print catalogue for March.", list.projects.first { it.name == "Spring catalogue" }.description)
+        assertNull(Rooms.parseProjects(BoardJson.parse("""{"error":"x"}""")))
+        val dropped = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"Bad Id","name":"A"},{"id":"ok","name":""},{"id":"fine","name":"Fine"}]}"""))!!
+        assertEquals("a row with a bad id or no name is dropped", listOf("fine"), dropped.projects.map { it.id })
+    }
+
+    private fun p(needs: Int = 0, q: Int = 0, working: Int = 0, restarting: Int = 0, paused: Boolean = false, archived: Boolean = false,
+                  held: Int = 0, heldQ: Int = 0, built: Int = 0, name: String = "P", created: String? = null) =
+        Project(id = name.lowercase(), name = name, archived = archived, paused = paused, createdAt = Agents.isoDate(created),
+            needsYou = needs, needsYouQuestions = q, heldForYou = held, needsYouHeld = heldQ, builtWaiting = built,
+            working = working, restarting = restarting)
+
+    @Test fun theStatusWordAsTheBoardRanksIt() {
+        assertEquals(Word.QUESTION, Rooms.word(p(2, q = 2, working = 1), false))
+        assertEquals(Word.ISSUE, Rooms.word(p(2, q = 1, working = 1), false))
+        assertEquals(Word.PAUSED, Rooms.word(p(working = 1, paused = true), false))
+        assertEquals("a hold for you: Question, above Paused", Word.QUESTION, Rooms.word(p(working = 1, paused = true, held = 1), false))
+        assertEquals("and with the agents unreadable", Word.QUESTION, Rooms.word(p(working = 1, held = 1), true))
+        assertEquals("a member's Issue outranks it", Word.ISSUE, Rooms.word(p(1, q = 0, working = 1, held = 1), false))
+        assertEquals(Word.QUESTION_HELD, Rooms.word(p(2, q = 2, working = 1, heldQ = 2), false))
+        assertEquals("one of two held is the plain Question", Word.QUESTION, Rooms.word(p(2, q = 2, working = 1, heldQ = 1), false))
+        assertEquals(Word.ISSUE, Rooms.word(p(2, q = 1, working = 1, heldQ = 2), false))
+        assertNull("agents unreadable: no word", Rooms.word(p(2, q = 2, working = 1, heldQ = 2), true))
+        assertEquals("a task held for you keeps the plain Question", Word.QUESTION, Rooms.word(p(2, q = 2, working = 1, heldQ = 2, held = 1), false))
+        assertEquals(Word.WORKING, Rooms.word(p(working = 1, restarting = 1), false))
+        assertEquals(Word.RESTARTING, Rooms.word(p(restarting = 1), false))
+        assertEquals(Word.BUILT_WAITING, Rooms.word(p(built = 2), false))
+        assertEquals("Built but waiting", Word.BUILT_WAITING.text)
+        assertEquals(Word.BUILT_WAITING, Rooms.word(p(built = 2), true))
+        assertEquals(Word.WORKING, Rooms.word(p(working = 1, built = 2), false))
+        assertEquals(Word.PAUSED, Rooms.word(p(working = 1, paused = true), true))
+        assertNull("an archived paused project says nothing", Rooms.word(p(paused = true, archived = true), false))
+        val held = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"h","name":"H","summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":1}},{"id":"o","name":"O","summary":{"needsYou":1,"needsYouQuestions":1}},{"id":"t","name":"T","summary":{"needsYou":1,"needsYouQuestions":1,"needsYouHeld":true}}]}"""))!!
+        assertEquals("a non-number reads as absent", listOf(Word.QUESTION_HELD, Word.QUESTION, Word.QUESTION), held.projects.map { Rooms.word(it, false) })
+        assertEquals(listOf(null, null, "7", "99+"), listOf(null, 0, 7, 150).map { Rooms.unreadBubble(it) })
+    }
+
+    @Test fun newestFirstWithUndatedLast() {
+        val a = p(name = "beta", created = "2026-10-01T00:00:00.000Z")
+        val b = p(name = "Alpha", created = "2026-10-03T00:00:00.000Z")
+        val c = p(name = "gamma")
+        val d = p(name = "delta")
+        assertEquals(listOf("Alpha", "beta", "gamma", "delta"), Rooms.newestFirst(listOf(a, c, b, d)).map { it.name })
+    }
+
+    @Test fun quietAndMembers() {
+        val list = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"a","name":"A","notify":"muted","agents":[{"sessionName":"eli","name":"Eli"},{"sessionName":"dana"},{"name":"no key"}]},{"id":"b","name":"B","notify":"all"}]}"""))!!
+        assertTrue(list.projects[0].quiet)
+        assertFalse(list.projects[1].quiet)
+        assertEquals("a member with no name is shown by its session", mapOf("eli" to "Eli", "dana" to "dana"), list.projects[0].members)
+    }
+
+    @Test fun sentenceAsTheIPhone() {
+        assertEquals("It is quiet hours.", Rooms.sentence("  it is quiet hours "))
+        assertEquals("Done!", Rooms.sentence("done!"))
+        assertEquals("", Rooms.sentence(null))
+        assertEquals("a leading emoji is never split in half", "🔥 done.", Rooms.sentence("🔥 done"))
+        assertEquals("Élan.", Rooms.sentence("élan"))
+    }
+
+    @Test fun theBoardPageForWhatThisScreenDoesNotDo() {
+        val mac = "https://studio.kosmosplus.com/"
+        val host = "login.kosmosplus.com"
+        assertEquals("the board's Projects page", "https://studio.kosmosplus.com/?tab=projects", Rooms.boardPage(mac, host))
+        assertEquals("one room on it, as the iPhone's openBoardPage", "https://studio.kosmosplus.com/?tab=projects&project=spring-catalogue",
+            Rooms.boardPage(mac, host, "spring-catalogue"))
+        assertNull("not a project id: nothing opened", Rooms.boardPage(mac, host, "a&tab=x"))
+        assertNull("not a Mac's address: nothing opened", Rooms.boardPage("https://example.com/", host))
+    }
+
+    @Test fun anIdGivenTwiceIsOneRow() {
+        val twice = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m2","text":"b","at":"2026-10-22T15:02:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""))!!
+        assertEquals("one row per id, in place, with its last reading", listOf("m1" to "a2", "m2" to "b"), twice.rows.map { it.id to it.text })
+        // The dedupe is parseRoom's alone (refresh takes a first read as given): this checks it on the path the room
+        // loop takes, so a read through roomAfterRead never hands the list two rows with one key.
+        val read = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, io.kosmos.app.board.BoardReply(200,
+            BoardJson.parse("""{"rows":[{"kind":"post","id":"m1","text":"a","at":"2026-10-22T15:01:00.000Z"},{"kind":"post","id":"m1","text":"a2","at":"2026-10-22T15:01:00.000Z"}]}"""),
+            contentType = "application/json"), emptyMap(), 0L)
+        assertEquals("one key per row, as the room's list needs", listOf("m1"), Rooms.drawn(read).map { it.id })
+        val projects = Rooms.parseProjects(BoardJson.parse("""{"projects":[{"id":"a","name":"A"},{"id":"a","name":"A again"}]}"""))!!
+        assertEquals(listOf("A again"), projects.projects.map { it.name })
+    }
+
+    @Test fun aPostReadAloudIsOneSentence() {
+        assertEquals("Cleo. Kick-off: the catalogue goes to print on the 3rd. 3:02 PM", Rooms.spoken(rows[2], "Cleo", "3:02 PM"))
+        assertEquals("Maple, external agent. Our side has the photos.", Rooms.spoken(rows[5], "Maple", null))
+        val waiting = rows[1].copy(unanswered = listOf("Dana"))
+        assertEquals("You. @cleo kick it off please. Dana has not answered here yet.", Rooms.spoken(waiting, "You", null))
+    }
+
+    @Test fun aBlankPostReadAloudNeverThrows() {
+        val blank = rows[1].copy(text = "", unanswered = emptyList())
+        assertEquals("no name, no words: it still says where to see it", Rooms.moreOnBoard, Rooms.spoken(blank, "", null))
+    }
+
+    @Test fun aPostWithNoWordsSaysWhereToSeeIt() {
+        val bare = rows[2].copy(text = "")
+        assertEquals(Rooms.moreOnBoard, Rooms.shownText(bare))
+        assertEquals("Cleo. " + Rooms.moreOnBoard, Rooms.spoken(bare, "Cleo", null))
+        assertEquals("words of its own are shown as they are", rows[2].text, Rooms.shownText(rows[2]))
+    }
+
+    @Test fun aKeylessKosmosLineKeepsItsIdAsNewPostsArrive() {
+        val note = """{"kind":"note","at":"2026-10-22T15:00:00.000Z","text":"Cleo joined."}"""
+        val post = """{"kind":"post","id":"m9","at":"2026-10-22T15:05:00.000Z","from":"cleo","text":"hi"}"""
+        val first = Rooms.parseRoom(BoardJson.parse("""{"rows":[$note]}"""))!!.rows.single()
+        val later = Rooms.parseRoom(BoardJson.parse("""{"rows":[$post,$note]}"""))!!.rows.first { it.kind == Kind.KOSMOS }
+        assertEquals("one note, one id, whatever its place on the page", first.id, later.id)
+        val other = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"note","at":"2026-10-22T15:00:00.000Z","text":"Eli joined."}]}"""))!!.rows.single()
+        assertFalse("control: another note at the same time is another row", first.id == other.id)
+    }
+
+    @Test fun aPostThatCouldNotBeToldIsFoundByItsOwnWordsOnly() {
+        val mine = Row("m7", 2_000L, Kind.POST, null, true, "  see   you\nthere ")
+        assertTrue("the same words, spaced otherwise", Rooms.settled("see you there", emptySet(), 1_000L, listOf(mine)))
+        assertFalse("a post of theirs from before", Rooms.settled("see you there", setOf("m7"), 1_000L, listOf(mine)))
+        assertFalse("older than the room was when it left", Rooms.settled("see you there", emptySet(), 3_000L, listOf(mine)))
+        assertFalse("an agent's post with the same words", Rooms.settled("see you there", emptySet(), 1_000L, listOf(mine.copy(byPerson = false, from = "eli"))))
+        assertFalse("other words", Rooms.settled("see you later", emptySet(), 1_000L, listOf(mine)))
+    }
+
+    @Test fun wordsGivenBackAreTakenOnceAndNeverOverTypedWords() {
+        assertEquals("into an empty box", "not posted", Rooms.takeReturnedInto("not posted", " "))
+        assertEquals("already there (the draft carried them): taken as is, never again", "not  posted", Rooms.takeReturnedInto("not posted", "not  posted"))
+        assertNull("other words typed: they wait", Rooms.takeReturnedInto("not posted", "something new"))
+    }
+
+    @Test fun aCountOutOfRangeIsNotRead() {
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[],"olderCount":9999999999,"olderCursor":"c"}"""))!!
+        assertEquals("never wrapped round into a wrong count", 0, page.olderCount)
+    }
+
+    @Test fun aRoomWhosePostsAreAllArchivedIsNotEmpty() {
+        fun read(body: String) = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1,
+            io.kosmos.app.board.BoardReply(200, BoardJson.parse(body), contentType = "application/json"), emptyMap(), 0L)
+        val archived = read("""{"rows":[],"olderCount":0,"olderCursor":null,"archivedCount":12}""")
+        assertEquals("the route's archivedCount is read", 12, archived.archivedCount)
+        assertFalse("every post archived: not \"Nothing here yet\"", Rooms.roomEmpty(archived, Rooms.drawn(archived)))
+        assertTrue("the boundary says older messages are archived", Rooms.archiveBoundaryShown(archived))
+        val empty = read("""{"rows":[],"olderCount":0,"olderCursor":null}""")
+        assertEquals("no archivedCount from an older Mac: none", 0, empty.archivedCount)
+        assertTrue("CONTROL: really empty", Rooms.roomEmpty(empty, Rooms.drawn(empty)))
+        assertFalse(Rooms.archiveBoundaryShown(empty))
+        val more = read("""{"rows":[],"olderCount":3,"olderCursor":"c1","archivedCount":12}""")
+        assertFalse("an earlier page still to read: the boundary waits for the start of the live part", Rooms.archiveBoundaryShown(more))
+        assertFalse("and it is not empty either", Rooms.roomEmpty(more, Rooms.drawn(more)))
+        assertFalse("nothing read yet: neither", Rooms.archiveBoundaryShown(Rooms.RoomState("spring", archivedCount = 3)))
+        assertEquals("a count out of range is none", 0, Rooms.parseRoom(BoardJson.parse("""{"rows":[],"archivedCount":-4}"""))!!.archivedCount)
+    }
+
+    @Test fun anEmptyRoomWithNobodyOnItSaysSo() {
+        assertEquals("Put an agent on this project and the room opens.", Rooms.emptyRoomLine(emptyMap()))
+        assertEquals(Rooms.emptyRoom, Rooms.emptyRoomLine(mapOf("eli" to "Eli")))
+        assertTrue("CONTROL: the two differ", Rooms.emptyRoom != Rooms.emptyRoomNoMembers)
+    }
+}

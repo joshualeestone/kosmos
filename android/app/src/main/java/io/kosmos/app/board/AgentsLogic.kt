@@ -678,6 +678,12 @@ object Agents {
     fun listShown(agentsTab: Boolean, state: TabState): Boolean = agentsTab && !state.boardOver && state.listMac != null
 
     /**
+     * kosmos#10105: a connected Mac's agents are on screen and current, the condition PushLogic.offersAsk calls
+     * agentsCurrent (the iPhone passes !stale over its list). A list marked not updating, or no list, is not.
+     */
+    fun agentsCurrent(feed: Feed): Boolean = feed.screen == Screen.LIST && !feed.stale
+
+    /**
      * The loop reads while the Agents tab is up with no board page over it, or only the hand-back's, and the app is in
      * front: for the list's Mac, or, before one has answered, for the Mac the board page is on (the board page stays
      * visible meanwhile). Under a chat the person opened it does not read.
@@ -696,11 +702,14 @@ object Agents {
     }
 
     /**
-     * A tapped notification's page is on screen (kosmos#8046 native push, merged from android-shell-8046). On the Agents
-     * tab, where the list would cover the WebView, it opens as a board page over the tab, as a tapped row's chat does
-     * (openChat): Close goes back to the list, and the loop does not read under it, so the list never covers it. On
-     * another tab the WebView is in view already, so nothing changes. Used for the page the app opens on ([pushOpened])
-     * and for a later tap ([pushTapped]).
+     * A tapped notification's page is on screen (kosmos#8046 native push). On the Agents tab, where the list would cover
+     * the WebView, it opens as a board page over the tab, as a tapped row's chat does (openChat): Close goes back to the
+     * list, and the loop does not read under it, so the list never covers it. On any other tab this returns [state]
+     * unchanged: it selects no tab and covers nothing, so the page is seen only where that tab shows the WebView (every
+     * other tab does today; a tab that puts a native screen over the WebView needs its own step).
+     * Called when the app opens on a tapped notification's page (AgentsPoller.pushOpened, from BoardHost in
+     * MainActivity.kt; the app always launches on Agents, so that call takes the Agents arm), and by [pushTapped] for a
+     * tap while the app is open, which can come on any tab.
      */
     fun pushOpened(state: TabState, agentsTab: Boolean): TabState =
         if (agentsTab) state.copy(boardOver = true, handBack = false) else state
@@ -733,6 +742,9 @@ object Agents {
 
     /** The list's key for the not-updating banner. */
     const val bannerKey = "banner:not-updating"
+
+    /** kosmos#10105: the notification ask's key, in its own space beside the rows' and the banner's. */
+    const val notifyAskKey = "ask:notifications"
 
     /**
      * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the

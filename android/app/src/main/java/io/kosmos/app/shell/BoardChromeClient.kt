@@ -62,6 +62,11 @@ open class BoardChromeClient(private val onProgress: (Int) -> Unit = {}) : WebCh
  *  - An input's `capture` (FileChooserParams.isCaptureEnabled) is not honoured: no camera in this piece (#8046 notes
  *    it as a follow-up). The board has no capture input today.
  *  - A folder or save chooser (MODE_OPEN_FOLDER, MODE_SAVE) opens the single-file picker. The board has none today.
+ *  - A notification tapped while a picker is open loads a new page. Either way the person picks again: most likely
+ *    the tap's CLEAR_TOP (PushNotices.tapIntent) closes a picker sitting in the app's task, which answers the old
+ *    page's chooser with nothing; if the picker survives the tap, its pick answers the old page's chooser and the
+ *    files go nowhere (if that callback refuses the answer, OneAnswer logs it). Reasoned from the code, not measured
+ *    on a device. The fix belongs after the agents slice of #8046 lands, since that changes how a tap loads the page.
  *
  * Page dialogs and location requests are answered as with no client ([BoardChromeClient], which this extends): agreed
  * with the text size slice, since the board calls no alert, confirm or prompt today. [onProgress] gets the page's load

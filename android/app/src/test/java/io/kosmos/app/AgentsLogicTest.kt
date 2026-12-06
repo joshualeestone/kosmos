@@ -405,4 +405,14 @@ class AgentsLogicTest {
         assertEquals("", io.kosmos.app.agents.firstLetter(""))
         assertEquals("CONTROL: take(1) would have split it", 1, "\uD83D\uDE80".take(1).length)
     }
+
+    /** kosmos#10105: the ask's agentsCurrent is a current list of a Mac's agents, never a stale list or no list. */
+    @Test fun theAskSeesAgentsAsCurrentOnlyOverAFreshList() {
+        val agents = listOf(Agent(session = "dana", name = "Dana", role = null, state = "working"))
+        assertTrue(Agents.agentsCurrent(Agents.Feed(agents = agents, fresh = true)))
+        assertFalse("before this run's first read", Agents.agentsCurrent(Agents.Feed(agents = agents, fresh = false)))
+        assertFalse("marked not updating", Agents.agentsCurrent(Agents.Feed(agents = agents, fresh = true, unreachable = true)))
+        assertFalse("no agents", Agents.agentsCurrent(Agents.Feed(agents = emptyList(), fresh = true)))
+        assertFalse("not answering, nothing to show", Agents.agentsCurrent(Agents.Feed(unreachable = true)))
+    }
 }
