@@ -33,6 +33,11 @@ on loopback, arm A) is unchanged: it must keep the policy and ask no other compu
 The stand-in now matches the header NAMES and shapes the tunnel sends, read from source, not from a live capture.
 The live read is on the fleet Mac's real Kosmos+ address after staging installs 0.8.50 (Ice Cream Kitty).
 
+A second one: in the forwarded contexts every board call now reads as a remote one, not only the page. If a route
+this page needs is later refused to remote sessions, this check goes red for that reason and not for the connect
+policy. That is what a person behind the tunnel would meet too, so the red would be a true one, but its cause would
+not be #8909.
+
 ## Not in this change
 - The service worker's cached page behind a real tunnel (this check blocks service workers).
 - Why #10048's CI ran no page-check job.
