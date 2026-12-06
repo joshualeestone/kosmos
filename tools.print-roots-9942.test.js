@@ -1201,6 +1201,13 @@ test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.loc
     const inside = roots.report({ ...sb, [name]: path.join(sb.HOME, 'own') }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
     assert.ok(!inside.includes('set:' + name), `CONTROL: ${name} inside the sandbox was flagged`);
   }
+  // Review 3: a ~/.cache link that leads nowhere yet is "cannot tell", never passed.
+  const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
+  const sb3 = sandboxEnv(dir3);
+  fs.mkdirSync(sb3.HOME, { recursive: true });
+  fs.symlinkSync(path.join(dir3, 'not-made-yet'), path.join(sb3.HOME, '.cache'));
+  const un = roots.report(sb3, process.platform, { uid: 1000, accountHasInstall: false }).unknown.map((x) => x.key);
+  assert.ok(un.includes('link:' + path.join(sb3.HOME, '.cache')), 'a ~/.cache link to nothing was not cannot tell: ' + JSON.stringify(un));
   // CONTROL: a ~/.cache link that stays inside the sandbox is not flagged.
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb2 = sandboxEnv(dir2);
