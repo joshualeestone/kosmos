@@ -23,8 +23,12 @@ class EdgeToEdgeGuardTest {
         error("no android/app above ${System.getProperty("user.dir")}")
     }
 
-    private val optOut = Regex("""windowOptOutEdgeToEdgeEnforcement""")
-    private val optIn = Regex("""\b(enableEdgeToEdge|setDecorFitsSystemWindows)\s*\(""")
+    /** In a theme or the manifest: the opt-out on 15, or drawing behind the bars below it. */
+    private val optOut = Regex("""windowOptOutEdgeToEdgeEnforcement|windowTranslucentStatus|windowTranslucentNavigation""")
+    /** In code: the calls and flags that draw the window behind the bars. */
+    private val optIn = Regex(
+        """\b(enableEdgeToEdge|setDecorFitsSystemWindows)\s*\(|SYSTEM_UI_FLAG_LAYOUT_(HIDE_NAVIGATION|FULLSCREEN|STABLE)\b"""
+    )
 
     /** Files that change edge to edge: an opt-out in resources or the manifest, or an opt-in call in code. */
     fun changers(resources: Map<String, String>, code: Map<String, String>): List<String> {
@@ -47,14 +51,14 @@ class EdgeToEdgeGuardTest {
         )
     }
 
-    /** Edge to edge is enforced from targetSdk 35 on Android 15; a lower target would undo the stand-in. */
-    /** Kotlin or Java source with its block and line comments taken out (a string holding // is rare here). */
+    /** Kotlin or Java source with its block and line comments taken out; a `//` after a colon is a URL, not a comment. */
     fun withoutComments(code: String): String =
-        code.replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""//[^\n]*"""), "")
+        code.replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""(?<!:)//[^\n]*"""), "")
 
     /** Groovy (`targetSdk 36`) or Kotlin DSL (`targetSdk = 36`). */
     fun targetSdk(gradle: String): Int? = Regex("""targetSdk\s*=?\s*(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
 
+    /** Edge to edge is enforced from targetSdk 35 on Android 15; a lower target would undo the stand-in. */
     @Test fun theTargetKeepsEdgeToEdgeOn15() {
         val target = targetSdk(File(appDir(), "build.gradle").readText())
         assertTrue("targetSdk $target", target != null && target >= 35)
@@ -84,6 +88,10 @@ class EdgeToEdgeGuardTest {
         assertEquals("a block comment is not a call", emptyList<String>(),
             changers(emptyMap(), mapOf("B.kt" to "/** enableEdgeToEdge()\n * below 15 */ val x = 1")))
         assertEquals(listOf("A.kt"), changers(emptyMap(), mapOf("A.kt" to "/* note */ enableEdgeToEdge()")))
+        assertEquals("a URL is not a comment", listOf("U.kt"),
+            changers(emptyMap(), mapOf("U.kt" to "load(\"https://x\"); enableEdgeToEdge()")))
+        assertEquals(listOf("F.kt"), changers(emptyMap(), mapOf("F.kt" to "flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION")))
+        assertEquals(listOf("t.xml"), changers(mapOf("t.xml" to """<item name="android:windowTranslucentNavigation">true</item>"""), emptyMap()))
         assertEquals(34, targetSdk("defaultConfig {\n        targetSdk 34\n}"))
         assertEquals(35, targetSdk("defaultConfig {\n        targetSdk = 35\n}"))
         assertEquals(null, mainActivityKeyboardMode("<activity android:name=\".MainActivity\" android:exported=\"true\">"))

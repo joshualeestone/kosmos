@@ -192,7 +192,8 @@ class AgentsTabTest {
     }
 
     // The chat has the whole screen, as on the iPhone (#7847): no tab bar. (Back is ChatHost's: its BackHandler is
-    // composed after AgentsHost's, which is only on with a board page over the tab.)
+    // composed after AgentsHost's, which is only on with a board page over the tab; RoomsHost's, composed later still,
+    // are only on with the Projects tab selected.)
     @Test fun theNativeChatHidesTheTabBar() {
         val open = openChat()
         assertFalse(Agents.tabBarShown(true, open))
