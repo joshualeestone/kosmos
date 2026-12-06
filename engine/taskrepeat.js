@@ -466,16 +466,17 @@ function missedLine(t, now = Date.now(), downs = [], opts = {}) {
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
+  /* kosmos#10153 reviews 5 and 7: runs the person left (dueSlot's floor) are not counted, so the count would read as if
+     they had run: say they were left. */
+  const left = Date.parse(t.repeatMissedLeftAt || '');
   if (!ranUnderRule) {
     // Review 7: beside the question, "no run is recorded yet", never "no run yet".
     const none = opts && opts.asked === true ? 'No run is recorded yet; ' : 'No run yet; ';
-    return single ? none + 'the run due ' + latest + ' ' + gone.one + offWords + '.'
-      : none + many + ' ' + gone.many + offWords + ', the latest due ' + latest + '.';
+    const leftNoRun = Number.isFinite(left) ? ' (earlier missed runs were left for the next run)' : '';
+    return single ? none + 'the run due ' + latest + ' ' + gone.one + offWords + leftNoRun + '.'
+      : none + many + ' ' + gone.many + offWords + leftNoRun + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  /* kosmos#10153 review 5: runs the person left (dueSlot's floor) are not counted, so "since then" would read as if
-     they had run: say they were left. */
-  const left = Date.parse(t.repeatMissedLeftAt || '');
   const leftWords = Number.isFinite(left) && left > lastRun ? ' (earlier missed runs were left for the next run)' : '';
   return single ? since + 'the run due ' + latest + ' ' + gone.one + offWords + leftWords + '.'
     : since + many + (leftWords ? '' : ' since then') + ' ' + gone.many + offWords + leftWords + '.';
@@ -662,6 +663,7 @@ function occurrences(t, rows, now = Date.now(), max = OCCURRENCES_MAX) {
     if (!Number.isFinite(from)) return [];
     const first = nextAfter(rule, from);
     const grace = missGraceFor(rule);
+    const leftMs = Date.parse(t.repeatMissedLeftAt || '');
     const flag = (v) => v === true || v === 'true';
     /* Review 4: a closed task stops at its close, as missedRuns does: no slot after it is missed. */
     const closedAt = Date.parse(t.closedAt || '');
@@ -714,7 +716,8 @@ function occurrences(t, rows, now = Date.now(), max = OCCURRENCES_MAX) {
       const review = rev ? { review: rev.review, ...(rev.who ? { who: rev.who } : {}) } : {};
       if (run) {
         // Review 3 NIT: late is computed from the slot (runIsLate's rule), so a record from before the late field reads right.
-        out.push({ kind: 'delivered', due: iso(slot), at: iso(run.at), late: run.at - slot >= grace,
+        // kosmos#10153 review 7: and, as runIsLate, a slot the person left is not one a run can be late for.
+        out.push({ kind: 'delivered', due: iso(slot), at: iso(run.at), late: !(Number.isFinite(leftMs) && slot <= leftMs) && run.at - slot >= grace,
           ...(run.person ? { person: true } : (run.by ? { by: run.by } : {})), ...review });
       } else if (!skewed && slot + grace <= end) {
         out.push({ kind: 'missed', due: iso(slot), ...review });
