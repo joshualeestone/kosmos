@@ -34,6 +34,12 @@ Then it is kept unscanned only when BOTH hold:
   vendored zips could hold anything; the card keeps the scan there).
 - Not on a worker thread: the check is a magic-byte test plus one `includes` on a PDF, cheap on the board thread.
 
+## Size (review 5)
+The kept compressed files count toward the export's size and entry limits. When they are what makes it too large,
+they are left out and named in LEFT-OUT.txt rather than the whole export being refused; an export too large without
+them is refused as before. `compressed()` also recognises gzip, zlib, lzma and an appended zip, so "compressed"
+here is whatever that function says, wider than zip, Office and PDF.
+
 ## Weakest premise
 That "the Files pages serve it" is these path shapes. The rule judges the export path, not the pages: `workers/<x>`
 and `projects/<x>` count only where Kosmos records an agent or a project in that folder (reviews 3 and 4), and
