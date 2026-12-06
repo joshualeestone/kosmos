@@ -207,4 +207,15 @@ test('kosmos#9872/#9874 review 10: names ending a post with a question or after 
   quiet('done, @Marla and @Quist.');   // commalist-9872.md: silent; a later opener rule had made it speak
   // and a real greeting ending the post still speaks.
   told('Thanks all, @Marla and @Quist.');
+  // Review 11 (measured): a one-line dash form speaks; a question, an exclamation, or a thanks about code does not; a
+  // dash before a prose word after annotations is still code.
+  told('@Marla @Quist - can you sign');
+  quiet('Is it @Transactional or @Cacheable?');
+  quiet('Why does it break with @Transactional and @Cacheable?');
+  quiet('It needs @Transactional and @Cacheable!');
+  quiet('Thanks for adding @Transactional and @Cacheable.');
+  quiet('thanks, added @Transactional and @Cacheable!');
+  quiet('Thank you, config uses @Transactional @Cacheable');
+  quiet('@Service @Transactional - will do\nclass A{}');
+  quiet('note\n@Transactional, @Cacheable - are used here');
 });
