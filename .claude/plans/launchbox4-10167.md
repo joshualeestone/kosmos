@@ -1,0 +1,46 @@
+# launchbox4-10167: no test reads this computer's real launch jobs
+
+Card: kosmos#10167 (from kosmos#10166, where a fixture agent shared a name with a real agent on the fleet Mac and a
+test went red on that computer only).
+
+## Finished looks like
+No test file reads the real launch folder, and one that starts to is refused at the read, by name, with the line to add.
+
+## Measured first
+The whole node suite on main with a recorder on every read under the real launch folder: 160 test files read it,
+133,474 reads. The four files the card named read it 0 times.
+
+## What was rejected, and why
+A default launch folder for every test, set in the shared scope (test-support/tmpscope.js). Tried and undone: the
+product reads "AGENT_WORKFORCE_LAUNCH is set" as "this is a sandboxed board" (the Linux job code keeps units under
+it and skips its own real-folder refusal; the board refuses to start half-sandboxed). Seven tests in five files
+failed, each green without it. A default changes the path of code under test in files that never asked for a sandbox.
+
+## What this does
+1. 132 files that already point their data folder at a sandbox in one top-level line: one line after it puts the
+   launch folder inside that sandbox. They had already declared a sandboxed board; the launch folder now agrees.
+2. 25 files that set no data folder: the launch folder goes in the file's own temp folder, right after the shared
+   scope loads.
+3. 3 files that use the variable in some tests (engine/machine.test.js, engine/machine.linux-8384.test.js,
+   engine/linuxwiring-4918.test.js): the same top line; linuxwiring puts it back where it used to unset it, and its one
+   test of the unsandboxed case unsets it for itself.
+4. The engine refuses, under test, to read the real folder (engine/create.js refuseRealLaunchReadUnderTest, beside
+   kosmos#3605's refusal to write there, with the same test of "real" and "under test"). Called at the job lookups
+   (jobPresence, plistArgs), the two machine checks and the board's self-restart check, outside their own try blocks,
+   which read any error as "no job". Outside a test it does nothing.
+
+## Measured after
+- Each of the 160 run alone with the recorder: green, 0 reads.
+- Whole node suite on the branch before the refusal: 34,837 tests, 0 fail (main: 1, the kosmos#10166 red), 37 reads,
+  all from the three files of step 3, then fixed.
+- The refusal's test records reads and never makes one; with the refusal switched off, 6 of its 7 tests fail.
+- Whole node suite with the refusal: see the review record below.
+
+## Weakest premise
+Green and 0 reads does not show that none of the 160 now takes a different path than before. The test and pass
+counts equal main's but for the one red.
+
+## Not covered
+A read by a program a test starts that does not go through these engine functions (the recorder follows node
+children only). A test that reads the folder with its own fs call is not refused; one did (engine/stallpush-7212)
+through a path the engine gave it, and reads the sandbox now.
