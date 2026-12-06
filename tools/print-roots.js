@@ -81,6 +81,8 @@ const SETTING_FOLDERS = [
   [['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'], 'the git settings and credential helper an agent\'s git uses', 'the programs the board starts'],
   [['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE'], 'the AWS sign-in files (Claude Code on Bedrock reads them)', 'the programs the board starts'],
   [['KUBECONFIG', 'DOCKER_CONFIG', 'NETRC', 'NPM_CONFIG_USERCONFIG', 'GNUPGHOME', 'CLOUDSDK_CONFIG'], 'a sign-in file or folder a tool an agent runs reads', 'the programs the board starts'],
+  // kosmos#10018 review 2: the variables that move the sign-in places this file walks (SIGNIN_PLACES) somewhere else
+  [['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE'], 'a folder or file that moves a sign-in place', 'the programs the board starts'],
   [['XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'], 'a per-user folder the programs it starts write to', 'engine/childenv.js passes it on'],
   [['AGENT_WORKFORCE_VERCEL_CONFIG_DIR'], 'the Vercel sign-in folder', 'engine/signedin.js, engine/vercel.js'],
   [['AGENT_WORKFORCE_TRASH'], 'where the board moves deleted agent folders', 'engine/delete-leftover.js'],

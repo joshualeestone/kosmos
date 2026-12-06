@@ -1194,6 +1194,13 @@ test('kosmos#10018 item 4: a link from each added sign-in place, and from ~/.loc
   fs.symlinkSync(realCache, path.join(sb.HOME, '.cache'));
   const host = roots.report(sb, process.platform, { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
   assert.ok(host.includes('link:' + path.join(sb.HOME, '.cache')), 'a sandbox whose ~/.cache links to the real one passed: ' + JSON.stringify(host));
+  // Review 2: a variable that moves a sign-in place, pointed at the real one, is judged as a setting.
+  for (const name of ['HF_HOME', 'HF_TOKEN_PATH', 'CARGO_HOME', 'GEM_HOME', 'AZURE_CONFIG_DIR', 'PASSWORD_STORE_DIR', 'PGPASSFILE']) {
+    const out = roots.report({ ...sb, [name]: realCache }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    assert.ok(out.includes('set:' + name), `${name} at a real folder passed: ` + JSON.stringify(out));
+    const inside = roots.report({ ...sb, [name]: path.join(sb.HOME, 'own') }, 'linux', { uid: 1000, accountHasInstall: false }).flagged.map((x) => x.key);
+    assert.ok(!inside.includes('set:' + name), `CONTROL: ${name} inside the sandbox was flagged`);
+  }
   // CONTROL: a ~/.cache link that stays inside the sandbox is not flagged.
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-9942-'));
   const sb2 = sandboxEnv(dir2);
