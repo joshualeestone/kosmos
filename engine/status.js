@@ -9199,7 +9199,13 @@ function codexFailedTurnOf(pane, reported, codexSess, now) {
   if (!codexSess || codexSess.found !== true || typeof codexSess.turnFailedAt !== 'string') return reported;
   let runStartedMs = null;
   let jobIsNewer = false;
-  try { runStartedMs = sessionStartedAtFromTmux(pane.name, now); } catch { runStartedMs = null; }
+  /* Review 2: by the SESSION's own name (pane.session), which is not the card's name for an agent whose session carries
+     a world key or a suffix (most of them): by the card's name the lookup found nothing and a restart never ended the
+     block. Never for a Windows agent: it has no tmux session, and asking would run tmux on the board's thread each
+     tick (oneStepOf returns early for the same reason). */
+  let win = false;
+  try { win = require('./win32roster').isWin32Pane(pane) === true; } catch { win = false; }
+  if (!win) { try { runStartedMs = sessionStartedAtFromTmux(pane.session || pane.name, now); } catch { runStartedMs = null; } }
   try { jobIsNewer = !!codexSess.file && writtenBeforeJob(codexSess.file, pane.name) === true; } catch { jobIsNewer = false; }
   return codexFailedTurnReport(reported, codexSess, { runStartedMs, jobIsNewer });
 }
