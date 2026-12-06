@@ -189,7 +189,7 @@ abs_path_only() {
 # Added at the END, only when the folder exists and is not already there, so the person's own folders still win.
 # KOSMOS_PANE_TOOL_DIR: harness only (empty turns it off). Tested by engine/supervisor-bunpath-10231.test.js.
 with_tool_dirs() {
-  local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+$HOME/.bun/bin}}"
+  local _p="$1" _d="${KOSMOS_PANE_TOOL_DIR-${HOME:+${HOME%/}/.bun/bin}}"
   if [ -n "$_d" ] && [ -d "$_d" ]; then
     case ":$_p:" in *":$_d:"*|*":$_d/:"*) ;; *) _p="${_p:+$_p:}$_d" ;; esac
   fi
@@ -1352,8 +1352,9 @@ if [ -z "$adopt" ]; then
   fi
   # #3953: the codex, gemini and grok report bridges are node scripts their runner starts by name
   # (codex through the bridge's `#!/usr/bin/env node`, gemini and grok through a `node "<bridge>"`
-  # hook), so they need node on the PANE's PATH. A pane inherits the tmux server's PATH, which has
-  # no node when launchd started the server or Kosmos is the only node on the Mac, and then those
+  # hook), so they need node on the PANE's PATH. Without the -e below a pane gets the PATH of the
+  # client that made it (this job's: measured on tmux 3.6a in #10231), and that PATH, like the server's
+  # read below, has no node when launchd started the server or Kosmos is the only node on the Mac, and then those
   # agents' self-reports fail silently. APPEND the directory of the node this script resolved (on an
   # install, Kosmos's runtime/bin, so its npm/npx come too) after the server's own PATH, so a
   # person's own node and npm still come first. This -e comes last, so it replaces any PATH the

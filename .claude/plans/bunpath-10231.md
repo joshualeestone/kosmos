@@ -13,7 +13,7 @@
 - The folder is appended at the end, so the person's own folders still win.
 
 ## Not changed
-- Other runners (codex, gemini, grok, antigravity, muse) keep their own PATH. Their plugins do not use bun.
+- Other runners (codex, gemini, grok, antigravity, muse) do not get it from this change in their own supervisor. One case is not under this change's control: when a claude agent's supervisor is the one that starts the tmux server (the first launch at boot), the server's global PATH carries the folder at its end. The codex/gemini/grok arm then builds its pane PATH from that, and those panes get it too. That is harmless, because it is appended last.
 - No plist rewrite: plists are never rewritten (#2955), so the fix has to be at start time.
 
 ## Test
@@ -26,4 +26,6 @@
 The fix restores bun for the plugin, but a session-level proof (a real Kosmos restart of an agent showing the plugin loaded) waits on a release carrying it.
 
 ## Follow-up
+- `engine/launchpath-5516.test.js` anchors on the guard line, so its anchor follows the new spelling.
+- The supervisor's own later bare lookups (`command -v tmux`, the PATH node fallback) also search the folder, last.
 - Add a line on #9535 saying this was a blocker for the move.
