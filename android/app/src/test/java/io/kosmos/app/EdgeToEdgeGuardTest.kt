@@ -51,9 +51,14 @@ class EdgeToEdgeGuardTest {
         )
     }
 
-    /** Kotlin or Java source with its block and line comments taken out; a `//` after a colon is a URL, not a comment. */
+    /**
+     * Kotlin or Java source with its string literals emptied, then its block and line comments taken out, so a MIME
+     * pattern with a slash and a star, or a URL's double slash, cannot start a comment. A Kotlin raw string is read as
+     * empty strings and kept.
+     */
     fun withoutComments(code: String): String =
-        code.replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""(?<!:)//[^\n]*"""), "")
+        code.replace(Regex(""""(?:\\.|[^"\\\n])*""""), "\"\"")
+            .replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""//[^\n]*"""), "")
 
     /** Groovy (`targetSdk 36`) or Kotlin DSL (`targetSdk = 36`). */
     fun targetSdk(gradle: String): Int? = Regex("""targetSdk\s*=?\s*(\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
@@ -88,6 +93,8 @@ class EdgeToEdgeGuardTest {
         assertEquals("a block comment is not a call", emptyList<String>(),
             changers(emptyMap(), mapOf("B.kt" to "/** enableEdgeToEdge()\n * below 15 */ val x = 1")))
         assertEquals(listOf("A.kt"), changers(emptyMap(), mapOf("A.kt" to "/* note */ enableEdgeToEdge()")))
+        assertEquals("a string holding /* is not a comment", listOf("S.kt"), changers(emptyMap(),
+            mapOf("S.kt" to "val t = \"image/*\"; enableEdgeToEdge(); val u = \"a*/b\"")))
         assertEquals("a URL is not a comment", listOf("U.kt"),
             changers(emptyMap(), mapOf("U.kt" to "load(\"https://x\"); enableEdgeToEdge()")))
         assertEquals(listOf("F.kt"), changers(emptyMap(), mapOf("F.kt" to "flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION")))
