@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedtell-10146
-diff_hash: f82ce94b9e3b3d583a9b1a22facbcdfedb9c4d50aee00bfce85a2f263bc1d1a4
+diff_hash: 528e8ccd88b24e90ec616ac2ce8d1521bde999d30bf166f729a035dec1870a63
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T23:47:08Z
@@ -85,3 +85,8 @@ route wiring, icon sum term, any-miss rule, no-owner skip, needs-you skip, minut
 
 ### Addendum after convergence (test only)
 The 10146 server test used a fixed 9am rule, so it failed when run between about 9:15 and 11am local time (today's run fell after the down time it set). Its rule's time is now three hours before the test runs, always inside that down time. No product code changed; diff_hash recomputed.
+
+### Addendum: browser check (CI gate #1720)
+CI refused the web/ change with no browser-check assertion. docs/browser-checks/render-tasks-view-3559.js now renders the
+row of a run missed while Kosmos was not running (Needs Your Decision, Mona Lisa's sentence), headless, light and dark,
+with the same miss and no down time kept as its control: All checks passed. No product code changed; diff_hash recomputed.
