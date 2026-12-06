@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: ccdcache-9486
-diff_hash: ebc6183d40cba8541ae0512f54508cf24f9b19e02c4ada39914b963c6d5f2f73
+diff_hash: 1157fec35970516632544785ac7d9e2433f56b87e2f6371211bc25ab70564e8e
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T12:50:10Z
@@ -34,3 +34,6 @@ board's thread. Three blind rounds; round 3 found no bug.
 - a fresh unknown dated like a folder (1)
 
 #### After CI (12-05): engine.reachable.test.js (#265) refused a test-only export on Windows shard 3; excused by name with its reason, the sibling pattern. The guard passes locally (8/8); the CI red was its control.
+
+### Addendum: rebased onto main c5c00705bb (12-05 21:0x CST)
+One conflict, in engine.reachable.test.js EXCUSED: #10076 added _pasteForTest beside this branch's sessionClaudeDirs. Both kept. No product code changed. engine.reachable, sessionccd-6095 and server.sessiondirs-cache-9486: 30 tests, 0 failed. diff_hash recomputed.
