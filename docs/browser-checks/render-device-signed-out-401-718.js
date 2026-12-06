@@ -11,6 +11,10 @@
  * 🔑 THE ROUTES ARE STUBBED IN THE PAGE with the relay's own body, the way
  * render-board-signin-403-2023 stubs the board's 403, so no relay is needed.
  *
+ * kosmos#10200: a window the computer switcher opened onto this computer whose time ran out gets the same
+ * 401 with window_ended; every signed-out surface then says its time ran out and nobody signed you out,
+ * and a real sign-out after it reads as a sign-out again (Scenario 4).
+ *
  * CONTROLS: a 401 WITHOUT signed_out keeps the generic card (the new state is keyed on the
  * relay's field, not on 401 alone); the board's own 403 keeps its #2023 copy; a 500 keeps
  * "cannot read"; a normal board draws its agents and none of this.
@@ -36,12 +40,16 @@ function check(name, pass, detail) {
 // The relay's body, verbatim from kosmos-relay main (proxy.rs gate_page).
 const RELAY_401 = { signed_out: true, error: 'this device is not signed in to this Mac' };
 const OTHER_401 = { error: 'unauthorized' };
+// kosmos#10200: the relay's window-ended body, verbatim from kosmos-relay branch peerrenew-10200 (words.rs).
+const ENDED_401 = { signed_out: true, window_ended: true, error: "this window's time ran out, so this Mac stopped serving it; nobody signed you out" };
 const BOARD_403 = { error: 'this board belongs to the account that started it; open it with `kosmos open`' };
 
 const SIGN_IN_AGAIN = /Sign in again to see your (agents|projects)/i;
 const SIGNED_OUT_NOTE = /signed out of your Kosmos/i;
 const CANNOT_READ = /We cannot read your (agents|projects) right now/i;
 const BOARD_NOT_SIGNED_IN = /This board is not signed in/i;
+const NOBODY = /Nobody signed you out/i;
+const TIME_RAN_OUT = /This window's time ran out/i;
 
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
@@ -171,6 +179,45 @@ const BOARD_NOT_SIGNED_IN = /This board is not signed in/i;
     } catch { unlatched = false; }
     const after = await page.evaluate(() => (document.getElementById('pj-list') || {}).textContent || '');
     check('anti-latch: an outage after the relay 401 un-latches #pj-list to cannot-read', unlatched && !SIGN_IN_AGAIN.test(after), after.slice(0, 120));
+    await ctx.close();
+  }
+
+  // ---- Scenario 4 (kosmos#10200): window_ended says its time ran out, then a real sign-out says signed out.
+  // The latest answer decides, so the same page must change wording both ways without a reload.
+  {
+    const { ctx, page } = await fresh();
+    let body = ENDED_401;
+    await page.route('**/api/**', (r) => r.fulfill({ status: 401, json: body }));
+    await page.goto(BASE + '/?tab=agents', { waitUntil: 'load' });
+    await page.waitForTimeout(900);
+    const read = () => page.evaluate(() => ({
+      org: (document.getElementById('orgnote') || {}).textContent || '',
+      board: ['grid', 'alist'].map((id) => (document.getElementById(id) || {}).textContent || '').join(' '),
+    }));
+    const a = await read();
+    check('window ended: the org note says nobody signed you out', NOBODY.test(a.org) && !SIGNED_OUT_NOTE.test(a.org), a.org.slice(0, 140));
+    check('window ended: the card says the window\'s time ran out', TIME_RAN_OUT.test(a.board) && !SIGN_IN_AGAIN.test(a.board), a.board.slice(0, 140));
+    check('window ended: the card still offers Sign in', (await page.locator('[data-device-signin]:visible').count()) >= 1);
+    body = RELAY_401;
+    let flipped = false;
+    try {
+      await page.waitForFunction(() => /signed out of your Kosmos/i.test((document.getElementById('orgnote') || {}).textContent || ''), { timeout: 9000 });
+      flipped = true;
+    } catch { flipped = false; }
+    const b = await read();
+    check('then a real sign-out: the org note says signed out, not nobody signed you out', flipped && !NOBODY.test(b.org), b.org.slice(0, 140));
+    check('then a real sign-out: the card says sign in again, not time ran out', SIGN_IN_AGAIN.test(b.board) && !TIME_RAN_OUT.test(b.board), b.board.slice(0, 140));
+    await ctx.close();
+  }
+
+  // ---- Scenario 4b: the projects list says it too.
+  {
+    const { ctx, page } = await fresh();
+    await page.route('**/api/**', (r) => r.fulfill({ status: 401, json: ENDED_401 }));
+    await page.goto(BASE + '/?tab=projects', { waitUntil: 'load' });
+    await page.waitForTimeout(900);
+    const pj = await page.evaluate(() => (document.getElementById('pj-list') || {}).textContent || '');
+    check('window ended: #pj-list says the window\'s time ran out', TIME_RAN_OUT.test(pj) && !SIGN_IN_AGAIN.test(pj), pj.slice(0, 140));
     await ctx.close();
   }
 
