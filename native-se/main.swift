@@ -19,7 +19,8 @@
 // Usage:
 //   kosmos-se create <keyfile> presence|none   make a key; refuses if <keyfile> exists. Prints the public key.
 //   kosmos-se pub <keyfile>                    print the public key
-//   kosmos-se sign <keyfile>                   read the message on stdin, print the DER signature
+//   kosmos-se sign <keyfile> [<key hex>]       read the message on stdin, print the DER signature; with <key hex>,
+//                                              refuse (exit 1, nothing printed) if the key file holds another key
 // Output is lowercase hex on one line; a public key is 65 bytes of uncompressed SEC1 (04 || x || y).
 //
 // sign refuses a message that does not start with one of SIGNABLE_TAGS, as a second fence behind engine/seadmin.js
@@ -132,9 +133,8 @@ case "pub":
     guard args.count == 3 else { fail(usage, 2) }
     print(hex(load(path).publicKey.x963Representation))
 case "sign":
-    // kosmos#7892 item 2: the board names the key it expects (65 bytes of uncompressed SEC1, as hex), and the key this
-    // run loaded is compared with it BEFORE the signature, so a key file swapped since the board last read it never
-    // raises a Touch ID or password prompt for a signature that would be thrown away. Asked first, before the message.
+    // kosmos#7892 item 2: the board names the key it expects (65 bytes of uncompressed SEC1, as hex); the key this run
+    // loaded is compared with it before the signature below.
     guard args.count == 3 || args.count == 4 else { fail(usage, 2) }
     let expected: String? = args.count == 4 ? args[3] : nil
     if let e = expected {
@@ -148,7 +148,6 @@ case "sign":
     let context = LAContext()
     context.localizedReason = reason
     let key = load(path, context)
-    // Loading binds the context and asks nothing; the comparison reads only the public half.
     if let e = expected, hex(key.publicKey.x963Representation) != e {
         fail("the key file holds a different key from the enrolled one")
     }
