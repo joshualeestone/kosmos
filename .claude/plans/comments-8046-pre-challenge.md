@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: comments-8046
-diff_hash: 5c727e7daa00ec9b9ff5a8bbefdaf90407fa8cb7d8768c9d4109284236262569
+diff_hash: 0d6124cef8c78158cd6d9113edf1ad2f504d535936f605d88917eac165ea2173
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T10:03:06Z
@@ -27,6 +27,8 @@ Final validation (6j):
 - `validation_log_run_or_skip` PASSED for stack=typescript hash=5c727e7daa00. Its pre-pr is SCOPED
   (65 test files, kosmos#9486): 497 tests, 496 pass, 0 fail, 1 skipped. CI is the full run.
 - `audit_subdir_claudemd_changed_paths` exit 0.
+- These ran at diff hash 5c727e7daa00, before `.claude/plans/comments-8046.md` was added (a plan file the PR gate
+  requires; docs only, no code). The diff_hash above includes it.
 
 ### Per-Iteration Breakdown
 
