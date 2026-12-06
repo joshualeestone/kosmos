@@ -85,3 +85,8 @@ two greps (rc 0); the plain file prints none (grep rc 1). The first cut's build 
 - The build's sealed-copy step not run for real: duplicate, DEFERRED ("Not shown").
 - NITs: duplicates of rounds 3 and 4 (the wiring test pins positions; the rule's heading), and one that reads the
   capitals row as intended.
+
+## Review round 6 (opus): 0 BLOCKER, 0 WARNING, 5 NIT. Converged.
+- CLAUDE.md said "by then the copy is marked" as certain, and had two parentheticals back to back: FIXED after the
+  round (words only).
+- The rest are duplicates of deferred points (no pull request check runs the rows; a flag with =value) or cosmetic.
