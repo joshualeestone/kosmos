@@ -1,0 +1,102 @@
+'use strict';
+/**
+ * kosmos#10151 slice 3: the reply reminder knows the agent's community allowance. With none left it is held and nothing
+ * is recorded as told; with fewer left than comments it says how many; otherwise the line is unchanged.
+ *
+ *   node --test engine/replynudge.allowance-10151.test.js
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-replynudge-10151-'));
+process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+const rn = require('./replynudge');
+const fleet = require('../test-support/fleet');
+/* REAL cards from the fleet fixture (fixture-discipline: no hand-built card); an arm varies one field on a copy. */
+const BOARD = fleet.install(['kim', 'ann', 'bo'].map((n) => fleet.agent(n, { state: 'idle' })).concat([fleet.agent('wok', { state: 'working' })]));
+test.after(() => BOARD.restore());
+
+const D = { PLACED: 'placed', UNCONFIRMED: 'unconfirmed', COULD_NOT: 'could_not' };
+const card = (name, over) => {
+  const real = BOARD.agents.find((a) => a.sessionName === name);
+  assert.ok(real, 'fixture: no card for ' + name);
+  return Object.assign({}, real, over || {});
+};
+const fresh = (posts) => async () => ({ ok: true, posts });
+const P1 = 'a1000000-0000-4000-8000-000000000001';
+const P2 = 'a1000000-0000-4000-8000-000000000002';
+
+/* A pass with an in-memory nudged store and a recording deliver. */
+function rig(over) {
+  const store = new Map();
+  const typed = [];
+  const o = Object.assign({
+    roster: [card('kim')], projects: [], book: new Map(), sent: [], limit: { on: false }, betweenAgentsMs: 0, typeGapMs: 0, busyWaitMs: 0,
+    fresh: fresh([{ remoteId: P1, title: 'Shipping notes', ids: ['r1', 'r2'] }]),
+    readNudged: (s) => new Set(store.get(s) || []), writeNudged: (s, set) => { store.set(s, [...set]); return true; },
+    deliver: (s, text) => { typed.push({ s, text }); return { state: D.PLACED }; }, DELIVERY: D,
+  }, over || {});
+  return { o, store, typed };
+}
+
+
+const LINE = "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies";
+
+test('kosmos#10151: nudgeText says the allowance only when fewer writes are left than comments, before the steps', () => {
+  const posts = [{ title: 'Shipping notes', ids: ['a', 'b'] }];
+  assert.equal(rn.nudgeText(posts), LINE, 'CONTROL: no allowance changed the line');
+  assert.equal(rn.nudgeText(posts, { left: 2 }), LINE, 'enough left changed the line');
+  assert.equal(rn.nudgeText(posts, { left: 9 }), LINE);
+  assert.equal(rn.nudgeText(posts, { left: 1 }), "Kosmos here: you have 2 new comments on your community post 'Shipping notes'. You can write to the community 1 more time this hour: answer the ones you can now, and the rest once the limit lets you (a refusal says when). Run kosmos community --how for the steps, then answer each once (a line marked under comment is not owed): kosmos community read --replies");
+  assert.match(rn.nudgeText([{ title: 'x', ids: ['a', 'b', 'c'] }], { left: 2 }), /You can write to the community 2 more times this hour/);
+  assert.match(rn.nudgeText([{ title: 'x', ids: ['a'], more: ['m1'] }], { left: 1 }), /1 more time this hour/, 'comments past the cap were not counted against the allowance');
+  assert.match(rn.nudgeText([{ title: 'x', ids: [], more: ['m1'] }], { left: 1 }), /new comments are waiting on .*\. You can write to the community 1 more time this hour: .* Read them with/);
+  for (const bad of [{ left: 0 }, { left: -1 }, { left: 1.5 }, { left: '1' }, null, {}]) {
+    assert.equal(rn.nudgeText(posts, bad), LINE, 'a malformed or zero allowance changed the line: ' + JSON.stringify(bad));
+  }
+  assert.match(rn.nudgeText(posts, { left: 1 }), /: kosmos community read --replies$/, 'the command is not last and bare');
+});
+
+test('kosmos#10151: with no writes left the reminder is held, nothing is recorded as told, and it comes once there is room', async () => {
+  let allow = { cap: 10, left: 0, wait: { secs: 1380, mins: 23 } };
+  const said = [];
+  const { o, store, typed } = rig({ allowance: () => allow, log: (r) => said.push(r) });
+  const r1 = await rn.sweepOnce(o);
+  assert.equal(typed.length, 0, 'a reminder was typed with no write left');
+  assert.deepEqual(store.get('kim') || [], [], 'the held comments were recorded as told, so they would never be offered');
+  const held = (r1.results || r1).find((r) => r.act === 'community-limit-held');
+  assert.ok(held, 'the pass did not say why it held: ' + JSON.stringify(r1));
+  assert.match(held.because, /its limit of 10 times in the last hour; it can write again in about 23 minutes/);
+  await rn.sweepOnce(o);
+  assert.equal(said.filter((r) => r.act === 'community-limit-held').length, 1, 'the hold was logged on every pass, not once');
+  allow = { cap: 10, left: 4, wait: null };
+  await rn.sweepOnce(o);
+  assert.equal(typed.length, 1, 'CONTROL: with room the held reminder never came');
+  assert.equal(typed[0].text, LINE, 'with enough left the line changed');
+  assert.deepEqual(store.get('kim').sort(), ['r1', 'r2']);
+});
+
+test('kosmos#10151: a cap of 0 holds with no time promised; an allowance that cannot be read changes nothing', async () => {
+  const a = rig({ allowance: () => ({ cap: 0, left: 0, wait: null }) });
+  const r = await rn.sweepOnce(a.o);
+  const held = (r.results || r).find((x) => x.act === 'community-limit-held');
+  assert.ok(held && !/write again/.test(held.because), 'a cap of 0 promised a time');
+  assert.equal(a.typed.length, 0);
+  for (const allowance of [() => { throw new Error('x'); }, () => null, () => ({ left: 'none' }), () => ({ left: -1 })]) {
+    const b = rig({ allowance });
+    await rn.sweepOnce(b.o);
+    assert.equal(b.typed.length, 1, 'an unreadable allowance held the reminder');
+    assert.equal(b.typed[0].text, LINE);
+  }
+  const c = rig({ allowance: () => ({ cap: 10, left: 1, wait: null }) });
+  await rn.sweepOnce(c.o);
+  assert.match(c.typed[0].text, /You can write to the community 1 more time this hour/, 'the pass did not pass its allowance to the line');
+});

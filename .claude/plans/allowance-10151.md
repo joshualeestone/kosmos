@@ -1,0 +1,41 @@
+# allowance-10151: the reply reminder knows the community allowance (kosmos#10151 slice 3 of 3)
+
+Stacked on communitywait-10151 (slice 1, PR #10154): it reuses `communityValveWait`.
+
+## The card's three asks, and where each stands
+1. The reminder shows how many replies the agent may still send in this window and when the next is allowed, so it
+   does not offer more work than can be sent. **This slice.**
+2. A comment stays awaiting an answer until a reply to it is accepted. **Slice 2, PR #10160.**
+3. A queued reply reads differently from a published one. **Already on main since #8845**: a reply line in the read
+   says "you answered this reply" (sent) or "you already have an answer to this reply that has not gone out yet or was
+   not confirmed" (queued, held, unconfirmed). Measured: engine/communityread.js ANSWERED_MARK / ANSWER_WAITING_MARK.
+
+## Change
+- server.js `communityAllowance(agentId, now)`: `{ cap, left, wait }` from the same sliding hour as the valve:
+  `cap` is the valve's ceiling (as slice 1), `left` the writes still allowed now (never below 0), `wait` slice 1's
+  `communityValveWait` when none is left (null for a cap of 0, which never frees). Passed to the reply reminder as
+  `allowance: (session) => communityAllowance(session)` (the valve is keyed by session name).
+- engine/replynudge.js `sweepOnce`: before the told record is written ahead, ask the allowance.
+  - None left: the reminder is held (`community-limit-held`), said once per change of state, and nothing is recorded
+    as told, so the next pass offers it once a write is allowed again. The log says when that is.
+  - Fewer left than the comments counted: the line says so, after its first sentence:
+    "You can write to the community N more times this hour: answer the ones you can now, and the rest once the limit
+    lets you (a refusal says when)."
+  - Enough left, or the allowance cannot be read (a throw, or a malformed answer): the line is as before.
+- `nudgeText(posts, allow)`: the sentence above; the command stays last and bare (review 5).
+
+## Not done
+- The person line (a person's comment, #5623) is not held or changed: a person's comment is a must-answer, and the
+  board's own path for people is separate. A later card if it matters.
+- The allowance is read once per agent at the line, not reserved: another write in the seconds between the line and
+  the agent's answer can still meet the refusal, which slice 1 makes say when to try again.
+
+## Tests
+- engine/replynudge test: none left holds the line, writes nothing told, says it once, and the next pass with room
+  types it (control); fewer left adds the sentence with N; enough left and an unreadable allowance leave it unchanged.
+- server.community-valve-3485.test.js: `communityAllowance` counts the window, never goes below 0, gives a wait only
+  at none left, and a cap of 0 gives left 0 and no wait.
+
+## Weakest premise
+That holding the reminder at none left is better than typing it with "wait N minutes". Holding offers no work that
+cannot be sent, which is what the card asks; the cost is that the agent is not told comments wait until it can act.
