@@ -285,7 +285,9 @@ class InstallerProbe {
         string seed = Environment.GetEnvironmentVariable("PROBE_SEED_PATH");
         string bin = Path.Combine(folder, "bin");
         if (!string.IsNullOrEmpty(seed)) {
-          using (Microsoft.Win32.RegistryKey e = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(a[5] + "\\\\Env")) {
+          /* "unwritable": the stand-in key's name is longer than the registry allows, so opening it throws. */
+          if (seed == "unwritable") KosmosLauncher.userEnvironmentKey = a[5] + "\\\\" + new string('x', 300);
+          else using (Microsoft.Win32.RegistryKey e = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(a[5] + "\\\\Env")) {
             if (seed == "binary") e.SetValue("Path", new byte[] { 1, 2 }, Microsoft.Win32.RegistryValueKind.Binary);
             else e.SetValue("Path", seed.Replace("BIN", bin), Microsoft.Win32.RegistryValueKind.ExpandString);
           }
@@ -638,6 +640,16 @@ test('#5358 probe: install adds bin\\ to the user\'s Path once and keeps everyth
     assert.equal(userPath(), 'REG_EXPAND_SZ ' + path.join(first, 'bin'), 'a new Path is not just the entry, expandable');
     assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '1' });
     assert.equal(userPath(), null, 'the uninstall left an empty Path value where the person had none');
+
+    // Review 3: bin\ the person typed in themselves is not Kosmos's: it is not remembered, so a move or an uninstall
+    // leaves it.
+    reg('delete', 'HKCU\\' + parent + '\\Kosmos', '/v', 'KosmosPathEntry', '/f');
+    const typed = 'C:\\Mine;' + path.join(first, 'bin');
+    assert.equal(reg('add', envKey, '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', typed, '/f').status, 0);
+    assert.deepEqual(fields(run('userpath', parent, 'add', first, '0').out), { result: 'OK', broadcasts: '0' });
+    assert.equal(remembered(), null, 'an entry the person typed was remembered as Kosmos\'s');
+    assert.deepEqual(fields(run('userpath', parent, 'remove', first, '0').out), { result: 'OK', broadcasts: '0' });
+    assert.equal(userPath(), 'REG_EXPAND_SZ ' + typed, 'the uninstall took off an entry the person typed');
   } finally {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     reg('delete', 'HKCU\\' + parent, '/f');
@@ -1057,17 +1069,22 @@ test('🛑 uninstall probe: a clean removal takes the shortcut, the Apps entry a
     assert.ok(partial.told.startsWith('ERROR Kosmos could not remove everything.'), partial.told);
     assert.ok(partial.told.includes('Kosmos\\agent-ava') && partial.told.includes('still in the Start menu and in Settings > Apps'), partial.told);
 
-    // #5358: a clean removal takes Kosmos's Path entry off and leaves the person's; a Path it cannot edit keeps the
-    // shortcut and the Apps entry (which remembers the entry), so the uninstall can be run again.
+    // #5358: a clean removal takes Kosmos's Path entry off and leaves the person's; a Path that is not text holds nothing
+    // of Kosmos's and does not hold the uninstall up; a Path it cannot open keeps the shortcut and the Apps entry
+    // (which remembers the entry), so the uninstall can be run again.
     const withPath = fields(run('uninstall', 'person', 'yes,no', 'DONE removed x', programs, parent, kept, exe,
       { env: { ...process.env, PROBE_SEED_PATH: '%USERPROFILE%\\tools;BIN;C:\\Other;' } }).out);
     assert.equal(withPath.code, '0', withPath.told);
     assert.equal(withPath.path, '%USERPROFILE%\\tools;C:\\Other;', 'the uninstall did not take exactly Kosmos\'s entry off the Path');
     assert.deepEqual([withPath.shortcut, withPath.key, withPath.kept], ['False', 'False', 'False']);
-    const stuckPath = fields(run('uninstall', 'person', 'yes,no', 'DONE removed x', programs, parent, kept, exe,
+    const binaryPath = fields(run('uninstall', 'person', 'yes,no', 'DONE removed x', programs, parent, kept, exe,
       { env: { ...process.env, PROBE_SEED_PATH: 'binary' } }).out);
+    assert.equal(binaryPath.code, '0', 'a Path that is not text (Kosmos never added to it) held the uninstall up: ' + binaryPath.told);
+    assert.equal(binaryPath.path, 'binary', 'a Path that is not text was rewritten');
+    assert.deepEqual([binaryPath.shortcut, binaryPath.key, binaryPath.kept], ['False', 'False', 'False']);
+    const stuckPath = fields(run('uninstall', 'person', 'yes,no', 'DONE removed x', programs, parent, kept, exe,
+      { env: { ...process.env, PROBE_SEED_PATH: 'unwritable' } }).out);
     assert.equal(stuckPath.code, '1');
-    assert.equal(stuckPath.path, 'binary', 'a Path that is not text was rewritten');
     assert.deepEqual([stuckPath.shortcut, stuckPath.key], ['True', 'True'],
       'a Path entry that could not be taken off still removed the Start menu entry or the Apps entry that remembers it');
     assert.ok(stuckPath.told.includes('in your Path') && stuckPath.told.includes('still in the Start menu and in Settings > Apps'), stuckPath.told);
