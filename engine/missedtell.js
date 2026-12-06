@@ -228,7 +228,7 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
       const missed = taskrepeat.missedRuns(t, now);
       if (!missed || !Number.isFinite(missed.lastAt)) continue;
       send.push({ quiet, projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number,
-        who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + Math.floor(now / 60000).toString(36) + ':' + p.id + '#' + t.number });
+        who: tasks.claimWho(t) || tasks.whoOf(t)[0], id: 'missedrun:' + new Date(missed.lastAt).toISOString() + ':' + Math.floor(now / 60000).toString(36) + ':' + t.number + ':' + p.id });
     }
   }
   return { send, ack };
@@ -269,7 +269,9 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
     if (sent) nSent += 1;
     const fields = { missedPushId: item.id, missedPushSent: sent ? true : undefined };
     if (sent) fields.missedPushSentAt = new Date(now).toISOString();   // kept after the stall ends, for the hourly limit
-    try { setOn(item, fields); } catch { /* sent again next sweep */ }
+    // A store that cannot be written: the stall is tried again next sweep under a new id, and a push that did go out is
+    // not acked, so its email is not called off.
+    try { setOn(item, fields); } catch { /* as above */ }
   }
   return { sent: nSent, acked: nAcked };
 }

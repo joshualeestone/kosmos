@@ -48,12 +48,15 @@ test('#10152: a task put on the person by a missed run sends one needs_you, name
   assert.equal(ev.project, 'Garden');
   assert.equal(ev.levelProjectId, 'garden');
   assert.equal(ev.missed, true, 'its own cooldown class (board-side flag)');
-  assert.match(ev.id, /^missedrun:\d{4}-\d\d-\d\dT[\d:.]+Z:[0-9a-z]+:garden#4$/);
-  // The part that tells two stalls apart comes before the project id, so a cut to the coordinator's 120 (a 68-character
-  // id, a long task number) takes the project's tail, never it.
+  assert.match(ev.id, /^missedrun:\d{4}-\d\d-\d\dT[\d:.]+Z:[0-9a-z]+:4:garden$/);
+  // The stall's minute and the task number come before the project id, so a cut to the coordinator's 120 takes only
+  // the end of a long project id.
   const two = [run(store([daily()]), NOW).sent[0].id, run(store([daily()]), NOW + 5 * 60 * 1000).sent[0].id]
-    .map((id) => id.slice(0, 120 - 68 - 8));
-  assert.notEqual(two[0], two[1], 'two stalls differ within the part no cut can reach');
+    .map((id) => id.slice(0, id.lastIndexOf(':garden')));   // everything before the project id
+  assert.ok(two.every((x) => x.length < 60), 'well inside 120, whatever the project id');
+  assert.notEqual(two[0], two[1], 'two stalls differ before the project id');
+  const other = run(store([daily({ number: 5 })]), NOW).sent[0].id;
+  assert.notEqual(other.slice(0, other.lastIndexOf(':garden')), two[0], 'and two tasks do too');
   assert.equal(r.task.missedPushId, ev.id);
   assert.equal(r.task.missedPushSent, true);
   assert.deepEqual(r.acks, []);
