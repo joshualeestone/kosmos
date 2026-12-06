@@ -56,6 +56,28 @@ test('no unlisted file has a test that is skipped off a Mac (green on ubuntu, an
   assert.deepEqual(suiteFiles().filter((f) => f !== 'tools.node-platform-10135.test.js' && !listed.has(f) && has(f)), [], 'list these in tools/node-macos-only.txt');
 });
 
+test('every unlisted file that asks whether it is on a Mac is named here, with why ubuntu runs all of it', () => {
+  // Neither guard above, nor the skip counts the list was measured by, can see an assertion inside
+  // `if (process.platform === 'darwin') { ... }` or a return some lines into such a block. So a test file that asks the
+  // question at all is either listed, or named here once somebody has read it.
+  const ASKS = /(?:process\.platform|os\.platform\(\))\s*[!=]==\s*'darwin'/;
+  const READ = {
+    'cli.open-linux-6361.test.js': 'picks how to start a terminal on each platform; the Linux arm is the one under test',
+    'engine/create.switchmem-7410.test.js': 'says which disks ignore letter case; both answers are asserted',
+    'engine/loginexpiry-file-9097.test.js': 'folds letter case in a comparison helper; nothing is left out',
+    'install.uninstall-gemini-8362.test.js': 'skips off macOS and Linux only',
+    'install.uninstall-geminihooks-8364.test.js': 'skips off macOS and Linux only',
+    'install.uninstall-unwire-5998.test.js': 'skips off macOS and Linux only',
+    'server.test.js': 'a helper reads the model from the job on Linux and from the plan on a Mac; every test runs on both',
+  };
+  const listed = new Set(ns.listedLines(fs.readFileSync(ns.MAC_ONLY_FILE, 'utf8')));
+  const code = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').filter((l) => !/^\s*(?:\/\/|\*)/.test(l)).join('\n');
+  const asks = suiteFiles().filter((f) => f !== 'tools.node-platform-10135.test.js' && ASKS.test(code(f)));
+  assert.ok(asks.filter((f) => listed.has(f)).length >= 10, 'CONTROL: listed files that ask are found');
+  assert.deepEqual(asks.filter((f) => !listed.has(f) && !READ[f]), [], 'read each: list it in tools/node-macos-only.txt if any part runs only on a Mac, else name it in READ with why');
+  assert.deepEqual(Object.keys(READ).filter((f) => listed.has(f) || !asks.includes(f)), [], 'named in READ, but listed or no longer asking: take it out');
+});
+
 test('the two shares are disjoint and together are every file, on the real list and through the shards CI runs', () => {
   const files = suiteFiles();
   const mac = ns.forPlatform(files, 'mac');
@@ -94,11 +116,18 @@ test('the command line: a platform narrows the shard, a stale entry exits 2 with
   assert.match(part.stderr, /names files the suite does not have/);
 });
 
-test('run-tests.sh: the platform is read once, unset, refused without a node shard, and handed to the shard step', () => {
+test('run-tests.sh: the platform is read once, unset, refused without a node shard, and handed to the shard step', (t) => {
   const src = fs.readFileSync(path.join(ROOT, 'tools', 'run-tests.sh'), 'utf8');
   assert.match(src, /\n_RT_NODE_PLATFORM="\$\{KOSMOS_NODE_PLATFORM:-\}"; unset KOSMOS_NODE_PLATFORM\n/, 'a test that starts run-tests.sh must not inherit the platform');
   assert.match(src, /node "\$REPO\/tools\/node-shard\.js" "\$\{_RT_NODE_SHARD%\/\*\}" "\$\{_RT_NODE_SHARD#\*\/\}" \$\{_RT_NODE_PLATFORM:\+"\$_RT_NODE_PLATFORM"\}\)"/);
-  const go = (env) => cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, KOSMOS_NO_WAIT: '1', KOSMOS_TEST_PART_LOCAL: '1', ...env } });
+  // A stub node and yarn that exit 97, first on the PATH (as tools.shell-shard-4317.test.js does): a missing refusal
+  // would fail at once with 97, never start a real shard of the suite from inside this test.
+  const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'platform-10135-stub-'));
+  t.after(() => fs.rmSync(stub, { recursive: true, force: true }));
+  const realNode = process.execPath.replace(/\\/g, '/');
+  fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\ncase "$1" in -e) exec "${realNode}" "$@" ;; esac\nexit 97\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(stub, 'yarn'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
+  const go = (env) => cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], { encoding: 'utf8', env: { PATH: stub + path.delimiter + process.env.PATH, HOME: process.env.HOME, KOSMOS_NO_WAIT: '1', KOSMOS_TEST_PART_LOCAL: '1', ...env } });
   for (const env of [{ KOSMOS_NODE_PLATFORM: 'linux' }, { KOSMOS_TEST_PART: 'node', KOSMOS_NODE_PLATFORM: 'mac' }, { KOSMOS_TEST_PART: 'node', KOSMOS_NODE_SHARD: '1/3', KOSMOS_NODE_PLATFORM: 'windows' }]) {
     const r = go(env);
     assert.equal(r.status, 2, JSON.stringify(env) + ' was not refused: ' + r.stderr.slice(0, 300));

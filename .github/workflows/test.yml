@@ -206,12 +206,14 @@ jobs:
           # the release cut runs the whole suite on a Mac itself. The variable is the kill switch: anything but `on`,
           # unset included, is the full Mac shape. That shape is never read from the generator: nothing is written, and
           # the suite job uses its own copy of it, so a wrong generator cannot make main's run a part of the suite. A
-          # split matrix that is not one line, or lacks a node row for ubuntu or for a Mac, is not written either.
+          # split matrix that is not one line, or has not exactly the split's seven rows, is not written either.
           split=off
           if [ "$EVENT_NAME" = pull_request ] && [ "$NODE_SPLIT" = on ]; then split=on; fi
           m=""
           if [ "$split" = on ]; then m="$(node tools/ci-suite-matrix.js on 2>/dev/null)" || m=""; fi
-          case "$m" in *'"node_platform":"linux"'*'"node_platform":"mac"'*) ;; *) m="" ;; esac
+          rows() { printf '%s' "$m" | grep -o "$1" | wc -l | tr -d ' '; }
+          # The split's rows, counted: three ubuntu node jobs, one Mac node job, three shell jobs, and nothing else.
+          if [ "$(rows '"node_platform":"linux"')" != 3 ] || [ "$(rows '"node_platform":"mac"')" != 1 ] || [ "$(rows '"part":"shell"')" != 3 ] || [ "$(rows '"part":')" != 7 ]; then m=""; fi
           # One line only: it is written to GITHUB_OUTPUT as name=value, where a second line would be an output of its own.
           [ "$(printf '%s\n' "$m" | wc -l)" -eq 1 ] || m=""
           case "$m" in

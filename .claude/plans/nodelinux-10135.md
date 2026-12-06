@@ -29,6 +29,17 @@ With the repo variable `KOSMOS_CI_NODE_SPLIT` set to `on`, a pull request runs e
 - tools/release.sh refuses KOSMOS_NODE_PLATFORM before the bump, as it does the sibling variables.
 - linux.yml now runs in a cut's home, the arm the split runs.
 
+## Review round 4 (decisions)
+- tools/test-ci-runner-route-5488.sh pinned the suite's runs-on line and read the matrix as a list: updated, with the
+  split's runner cases evaluated. Every shell test that reads test.yml was run after it.
+- Seven more files listed by reading: part of each runs only on a Mac. A third guard: an unlisted test file that asks
+  whether it is on a Mac fails until it is listed or named as read (seven are named, each with why).
+- The split's matrix is written only with exactly its seven rows.
+- The list now: 78 files. 69 measured (11 need a Mac by nature, 2 wait on kosmos#10141, 5 on kosmos#10142, 51 skip
+  more on ubuntu), and 9 read. The first run's 22 failing files are those 18 plus files fixed in this branch.
+- Not changed: KOSMOS_NODE_PLATFORM is not checked against the host; a Mac share run on Linux by hand is a local
+  mistake main's run does not depend on. startplugins' tempRoots override stays on both platforms.
+
 ## Review round 3 (decisions)
 - The full Mac shape is never read from the generator in CI: scope writes a matrix only for a split run, so main's
   matrix is the literal in test.yml whatever tools/ci-suite-matrix.js prints.
