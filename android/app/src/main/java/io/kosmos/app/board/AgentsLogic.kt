@@ -719,9 +719,11 @@ object Agents {
 
     /**
      * The tab bar shows unless the native chat is drawn: an open chat has no tab bar on a phone, as on the iPhone
-     * (TwoPanes.swift, #7847; an iPad's two panes keep it, and Android has no two-pane layout yet). So no tab change happens under a chat; a tapped notification closes it (pushOpened).
+     * (TwoPanes.swift, #7847; an iPad's two panes keep it, and Android has no two-pane layout yet). So no tab change
+     * happens under a chat; a tapped notification closes it (pushOpened).
      */
-    fun tabBarShown(agentsTab: Boolean, state: TabState): Boolean = !(listShown(agentsTab, state) && chatShown(state) != null)
+    fun tabBarShown(agentsTab: Boolean, state: TabState): Boolean =
+        !(listShown(agentsTab, state) && chatShown(state) != null)
 
     /** The chat left (Back, Close, or handed to the board): the list again, and the loop reads again. */
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)

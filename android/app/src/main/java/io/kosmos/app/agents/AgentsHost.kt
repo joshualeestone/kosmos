@@ -59,7 +59,7 @@ fun rememberAgentsPoller(coordinatorHost: String): AgentsPoller = remember(coord
 /**
  * kosmos#8046 slice 2: the Agents tab over the board WebView. Runs the read loop while [Agents.polls], lets Android
  * Back close a board page opened over the list, decodes the pictures off the main thread, and draws the list when
- * [Agents.listShown]. Always composed, list or not, because the
+ * [Agents.listShown], or the native chat in its place when [Agents.chatShown] (kosmos#8046 slice 3). Always composed, list or not, because the
  * loop reads before any list is shown. [onEffect] applies a step's effect to the WebView. Its decisions are Agents
  * steps (unit-tested); this is lifecycle wiring, verified on a device.
  */
@@ -110,9 +110,8 @@ fun AgentsHost(
     // Outside the list's `if`, so Android's answer still arrives (and the settings fallback still runs) when a board page or
     // another tab covers the list while its box is up.
     val notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(state.feed))
-    // Kept here, outside the branch below, so the list keeps its scroll place while a chat is open over it.
-    // Kept across a chat or a board page over the list; keyed on the list's Mac, so another Mac's list, or the same
-    // Mac's after a hand-back (listMac null, then back), starts at its top.
+    // Outside the branch below, so the list keeps its scroll place across a chat or a board page over it; keyed on the
+    // list's Mac, so another Mac's list, or the same Mac's after a hand-back (listMac null, then back), starts at its top.
     val listState = key(state.listMac) { rememberLazyListState() }
     val chat = Agents.chatShown(state)
     // Both: listShown says the Agents tab and its list are up; chatShown, that the chat is for that list's Mac.

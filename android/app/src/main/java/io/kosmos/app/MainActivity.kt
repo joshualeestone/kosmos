@@ -250,6 +250,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
+                    // After a native chat closes, the window keeps adjust-nothing until this WebView next shows
+                    // (ChatScreen.KeyboardLeftToTheChat): right for a native Compose screen with a text box (its own
+                    // imePadding lifts it), and the Agents list has none.
                     update = { it.visibility = if (listShown) View.INVISIBLE else View.VISIBLE },
                 )
 

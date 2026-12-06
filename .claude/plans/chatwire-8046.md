@@ -17,6 +17,8 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
 
 - Commit after the wiring (base 33def5a150): `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` through
   tools/queued-heavy.sh, exit 0; test XML 396 tests, 0 failures, 0 errors, 0 skipped (396 = `@Test` in app/src/test).
+- The keyboard-mode readings and shots are from the iteration 11 code; iterations 15 and 16 changed the hold (set
+  again on resume, the restore from a copy) and are rebuilt and re-read at the next validation, after the 0.8.49 cut.
 - After the iteration 11 fixes (the commit that adds this line): Gradle exit 0, 399 tests, 0 failures, 0 errors, 0
   skipped (399 = `@Test` in app/src/test); on the emulator the keyboard shots before and after, the shipped layout,
   and the window manager's readings in android/evidence/chatwire-8046/.
@@ -90,7 +92,9 @@ Part of #8046. Branch `chatwire-8046`, from origin/chat-8046 (#10089, 1fe66e363d
   the chat.
 - The account-change clear runs on a native sign-in only. A web sign-in (the native screen's web step) or signing in
   again on a Mac's gate page after the hand-back keeps chats and drafts; they are keyed by Mac host, so another
-  account sees them only on the same Mac, where signing in already gives the board's own chats with that agent. What
+  account sees them only on the same Mac, where signing in already gives the board's own chats with that agent. In
+  practice the native-sign-in clear has nothing to clear today: nothing in a running app returns to the native sign-in
+  (there is no sign-out), and a fresh start begins with both maps empty; it is there for when a sign-out lands. What
   would change it: a native sign-out path, or the board telling the app the account changed. In the other direction, a
   native sign-in after a session expired clears the same account's unsent drafts too: the app cannot tell the accounts
   apart there, and dropping a draft is the safe side.
