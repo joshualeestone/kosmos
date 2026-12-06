@@ -335,6 +335,8 @@ private fun Conversation(
             if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
         }
     }
+    // Either test reaching the end clears the capsule: the loose one as the follow-down always has, the strict one for
+    // a capsule it set after a taken-over follow (which the loose one may already read as at the end).
     LaunchedEffect(atEnd) { if (atEnd) unseen = false }
     LaunchedEffect(lastShown) { if (lastShown) unseen = false }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalConfiguration.current.fontScale > 1.3f) 0.85f else 0.78f).dp
