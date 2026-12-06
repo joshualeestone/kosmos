@@ -658,7 +658,7 @@ test('the command: an app commit of another version, or one this checkout does n
 function pinnedRepo() {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'p-'));
   const origin = path.join(dir, 'origin.git'), clone = path.join(dir, 'clone');
-  const pkg = (version, name = 'kosmos') => JSON.stringify({ name, version, private: true }, null, 2) + '\n';
+  const pkg = (version, name = 'kosmos', priv = true) => JSON.stringify({ name, version, private: priv }, null, 2) + '\n';
   fs.mkdirSync(origin); gitIn(origin, 'init', '-q', '--bare', '-b', 'main');
   fs.mkdirSync(clone); gitIn(clone, 'init', '-q', '-b', 'main'); gitIn(clone, 'remote', 'add', 'origin', origin);
   const commitOn = (base, files, extraParent = null) => {
@@ -675,6 +675,7 @@ function pinnedRepo() {
   const shipped = commitOn(pin, { 'package.json': pkg(VERSION) });
   const plusFile = commitOn(pin, { 'package.json': pkg(VERSION), 'engine/extra.js': 'x\n' });
   const plusLine = commitOn(pin, { 'package.json': pkg(VERSION, 'kosmosx') });
+  const plusLater = commitOn(pin, { 'package.json': pkg(VERSION, 'kosmos', false) });
   const otherVersion = commitOn(pin, { 'package.json': pkg('9.9.7') });
   const offMain = commitOn(pin, { 'engine/a.js': 'not reviewed\n' });
   const onOffMain = commitOn(offMain, { 'package.json': pkg(VERSION) });
@@ -682,7 +683,7 @@ function pinnedRepo() {
   const notPackage = commitOn(pin, { 'engine/a.js': 'a\n// "version": "' + VERSION + '",\n' });
   gitIn(clone, 'checkout', '-q', 'main');
   const asShipped = (s) => { s.zip['app/package.json'] = pkg(VERSION); s.zip['app/engine/a.js'] = 'a\n// the pin\n'; };   // the package the shipped commit's build makes
-  return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, otherVersion, onOffMain, merge, notPackage };
+  return { clone, origin, pin, shipped, asShipped, plusFile, plusLine, plusLater, otherVersion, onOffMain, merge, notPackage };
 }
 test('a pinned release: the version commit of a main commit is accepted though it is not on main, and the arm is named (#10233)', () => {
   const r = pinnedRepo(), how = {};
@@ -695,6 +696,7 @@ test('a pinned release: the version commit of a main commit is accepted though i
 const PINNED_REFUSALS = [
   ['the version line plus another file', 'plusFile', /changes more than package\.json/],
   ['the version line plus another line of package.json', 'plusLine', /not the one line that sets the version to 9\.9\.9/],
+  ['the version line plus a line below it (the first two changed lines alone would pass)', 'plusLater', /not the one line that sets the version to 9\.9\.9/],
   ['one line, the version key, but another version', 'otherVersion', /not the one line that sets the version to 9\.9\.9/],
   ['a version commit whose parent is not on main', 'onOffMain', /neither is its parent/],
   ['a merge commit', 'merge', /it has 2 parents/],
@@ -708,7 +710,7 @@ for (const [name, key, want] of PINNED_REFUSALS) {
     assert.deepEqual(how, {}, 'a refused commit names no arm');
   });
 }
-test('the pinned-release table has its 6 rows', () => { assert.equal(PINNED_REFUSALS.length, 6); });
+test('the pinned-release table has its 7 rows', () => { assert.equal(PINNED_REFUSALS.length, 7); });
 test('a pinned release: the shipped commit asked as another version is refused', () => {
   const r = pinnedRepo();
   assert.match(commitRefusal(r.shipped, '9.9.8', { root: r.clone }), /not the one line that sets the version to 9\.9\.8/);
