@@ -8,9 +8,10 @@
  *
  * Drives the real card() builder with the golden card shape, in Chromium and WebKit, at desktop and phone width.
  * NEGATIVE ARM: the same idle card with no restarted says nothing about a restart.
- * kosmos#10195: each arm's restart time is chosen relative to TODAY's midnight, never "now minus N minutes", so the check
- * does not depend on the hour it runs (it was red from 00:00 to 00:07). Arms: earlier today (the time alone), yesterday
- * (weekday and time), eight days ago (weekday, month, day and time).
+ * kosmos#10195: the earlier-today arm is now minus 7 minutes, clamped to today's midnight; the other arms are fixed offsets
+ * from midnight (it was red from 00:00 to 00:07 when the today arm fell on yesterday). Arms: earlier today (the time
+ * alone), yesterday and 5 days ago (weekday and time), 6 days and 1 hour ago and 8 days ago (weekday, month, day and time).
+ * Every engine and width also runs with the page clock pinned to 00:03.
  *
  * Run:
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-restarted-8979.js
@@ -59,12 +60,17 @@ const BASE = require('./fixtures/agent-card.json');
         /* Earlier today: seven minutes ago, or midnight itself when that would fall on yesterday (#10195). */
         const at = new Date(Math.max(now.getTime() - 7 * 60e3, midnight.getTime()));
         const yesterday = new Date(midnight.getTime() - 60 * 60e3);   /* 23:00 the day before */
-        const far = new Date(midnight.getTime() - 8 * 86400e3 + 9 * 3600e3);   /* 09:00, eight days back (DST-safe: 8 days is far either way) */
+        const far = new Date(midnight.getTime() - 8 * 86400e3 + 9 * 3600e3);   /* about 09:00, eight days back */
+        /* Either side of the page's six-day rule, measured from now: 5 days ago keeps the weekday alone, 6 days and 1 hour
+           ago gets the date. */
+        const near = new Date(now.getTime() - 5 * 86400e3);
+        const past = new Date(now.getTime() - (6 * 86400e3 + 3600e3));
         const WHY = 'Claude stopped unexpectedly (exit code 3221225477 = 0xC0000005).';
         host.innerHTML = card(mk('left', { at: at.toISOString(), why: WHY })) + card(mk('clear', null))
-          + card(mk('yday', { at: yesterday.toISOString(), why: WHY })) + card(mk('far', { at: far.toISOString(), why: WHY }));
+          + card(mk('yday', { at: yesterday.toISOString(), why: WHY })) + card(mk('far', { at: far.toISOString(), why: WHY }))
+          + card(mk('near', { at: near.toISOString(), why: WHY })) + card(mk('past', { at: past.toISOString(), why: WHY }));
         const cards = [...host.querySelectorAll('.acard')];
-        if (cards.length !== 4) return { error: 'expected 4 cards, got ' + cards.length };
+        if (cards.length !== 6) return { error: 'expected 6 cards, got ' + cards.length };
         const tm = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
         const titleOf = (c) => { const p = c.querySelector('.astate'); return p ? (p.getAttribute('title') || '') : ''; };
         /* #6716 (Josh, 2026-10-20): no sentence on a tile. The words are the pill's hover and its visually hidden text. */
@@ -75,12 +81,17 @@ const BASE = require('./fixtures/agent-card.json');
           visibleOnTile: shown(cards[0]).length, title: pill ? (pill.getAttribute('title') || '') : '',
           ydayWant: 'Restarted at ' + yesterday.toLocaleDateString([], { weekday: 'short' }) + ' ' + tm(yesterday) + ': ' + WHY,
           farWant: 'Restarted at ' + far.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + tm(far) + ': ' + WHY,
-          ydayTitle: titleOf(cards[2]), farTitle: titleOf(cards[3]) };
+          ydayTitle: titleOf(cards[2]), farTitle: titleOf(cards[3]),
+          nearWant: 'Restarted at ' + near.toLocaleDateString([], { weekday: 'short' }) + ' ' + tm(near) + ': ' + WHY,
+          pastWant: 'Restarted at ' + past.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + tm(past) + ': ' + WHY,
+          nearTitle: titleOf(cards[4]), pastTitle: titleOf(cards[5]) };
       }, BASE);
       if (r.error) { chk(false, tag + ' ' + r.error); await page.close(); continue; }
       const [left, clear] = r.texts;
       chk(r.ydayTitle.includes(r.ydayWant), tag + ' #10195: a restart yesterday says its weekday', r.ydayTitle);
       chk(r.farTitle.includes(r.farWant), tag + ' #10195: a restart eight days ago says its date', r.farTitle);
+      chk(r.nearTitle.includes(r.nearWant), tag + ' #10195: 5 days ago, inside the six-day rule, says its weekday alone', r.nearTitle);
+      chk(r.pastTitle.includes(r.pastWant), tag + ' #10195: 6 days and 1 hour ago, past the six-day rule, says its date', r.pastTitle);
       const want = 'Restarted at ' + r.clock + ': Claude stopped unexpectedly (exit code 3221225477 = 0xC0000005).';
       chk(r.title.includes(want), tag + ' the pill hover says when and why', r.title);
       chk(left.includes(want), tag + ' a screen reader hears it (the pill\'s hidden text)', left);
