@@ -272,6 +272,38 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
   assert.equal(fs.readFileSync(secret, 'utf8'), 'thirteen-byte', 'and the refused write changed nothing');
 });
 
+/* Other processes' environments. The reader is Mona Lisa's (the raw sysctl call 1,49,pid through perl's syscall;
+   202 is __sysctl on macOS). The target is NODE on purpose: for an Apple system program the call returns no
+   environment even with no wall, so a control aimed at one reads as closed when it is not. The reader runs detached,
+   which gives it a process group of its own, as a tmux pane has: the refusal only happens across groups. */
+test('behind the wall another process\'s environment cannot be read by the raw call; outside the wall, in the same run, it can', { skip: sandboxUsable() }, async () => {
+  const { spawn } = require('node:child_process');
+  const { wordsFor } = require('./engine/keychainwall');
+  const READER = 'my ($pid, $needle) = @ARGV; my $mib = pack("i3", 1, 49, $pid); my $buf = "\\0" x 65536; my $len = pack("Q", 65536);'
+    + ' my $r = syscall(202, $mib, 3, $buf, $len, 0, 0); if ($r != 0) { print "DENIED $!\\n"; exit }'
+    + ' my $n = unpack("Q", $len); print((index(substr($buf, 0, $n), $needle) >= 0) ? "FOUND\\n" : "READ\\n");';
+  const MARK = 'KOSMOS_WALL_TEST_MARK=marker-7f3a';
+  const target = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { env: { ...process.env, KOSMOS_WALL_TEST_MARK: 'marker-7f3a' }, stdio: 'ignore' });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const read = (prefix, needle) => new Promise((resolve) => {
+      const words = [...prefix, '/usr/bin/perl', '-e', READER, String(target.pid), needle];
+      const c = spawn(words[0], words.slice(1), { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      c.stdout.on('data', (d) => { out += d; });
+      c.stderr.on('data', (d) => { out += d; });
+      c.on('close', () => resolve(out.trim()));
+    });
+    const wall = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-env-')));
+    assert.equal(await read([], MARK), 'FOUND', 'CONTROL, same run: outside the wall the call returns the marker variable');
+    assert.equal(await read([], 'NO_SUCH_VARIABLE=zzz'), 'READ', 'CONTROL: the reader can say a variable is not there');
+    assert.match(await read(wall, MARK), /^DENIED /, 'ON: behind the wall the call is refused');
+    assert.equal(await read(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'], MARK), 'FOUND', 'CONTROL: a sandbox without the two rules does not refuse it, so the refusal is the rules\'');
+  } finally {
+    target.kill();
+  }
+});
+
 /* The ruling's step 4: one plain sentence in the place a person sets up a provider tool. Pinned from the shipped page. */
 test('the Add a provider dialog says, once and plainly, that an agent runs as the person', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');

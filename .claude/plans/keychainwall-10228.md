@@ -100,3 +100,27 @@ against a tool's own habits and an agent's ordinary commands; the code comment a
   supervisor.grokplugins-9897, supervisor.codexhook-5812, supervisor.grokhook-7976
 - browser-check gate and surface gate on the committed branch
 - the full suite through the queue
+
+## After the pull request opened: other processes' environments (2026-12-06, 14:00 CST)
+
+Found by Mona Lisa's review of her own launcher and passed on by Splinter: a program behind the wall could read the
+arguments and the environment of any other process of the person with one system call (`sysctl kern.procargs2`), and
+other processes' environments hold tokens. Four review rounds of this slice did not find it, and neither did I: `ps`
+not starting behind the wall read as "the process list is closed".
+
+- Measured, the gap: behind the first profile the call returned a marker variable from a node process started outside,
+  the same 3,196 bytes as with no wall.
+- Measured, what does not close it: the sysctl rule alone (by name or by prefix), a refusal of every sysctl read, the
+  process-information rule alone, a refuse-by-default profile.
+- Measured, what closes it (Mona Lisa's finding, repeated here on this profile): the sysctl PREFIX rule and the
+  process-information rule aimed at others, both, and the reader in another process group than its target. A tmux
+  pane's process leads its own group (read from a live pane), so a walled tool is in that case for every process
+  outside its pane.
+- Built: the two rules in the profile; a test arm with the raw call, a node target and three controls. Three
+  mutations (each rule removed, the plain name for the prefix), all red.
+- Costs measured behind the new profile: node runs, git status runs, a walled process reads its own children.
+- Still open, said in the module and the pull request: process NAMES and ids are listed (`pgrep`); a walled process
+  can signal outside processes; the tmux server will still do any read for it (`tmux run-shell`), this one included.
+- **Weakest premise:** nobody can say why the process group matters or why neither rule works alone. It is this macOS
+  version's measured behaviour, and the test arm is what would show a change.
+- Not measured: `lsof` and `top` behind the new profile; a real Codex or Grok turn behind it.
