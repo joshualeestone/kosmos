@@ -336,7 +336,7 @@ internal fun firstLetter(name: String): String {
 
 /**
  * kosmos#10105: the notification ask's two answers. [allow] shows Android's own box, or the app's notification settings
- * when it has none; [notNow] hides the ask for good.
+ * when Android has no box to show; [notNow] hides the ask for good.
  */
 class NotifyAsk(val allow: () -> Unit, val notNow: () -> Unit)
 

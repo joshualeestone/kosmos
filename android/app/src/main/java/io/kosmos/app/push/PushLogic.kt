@@ -108,7 +108,7 @@ object PushLogic {
      * Whether notices may show: the app's own notification switch is on ([appSwitchOn], Android's
      * areNotificationsEnabled) and, from API 33, the permission is allowed. Below 33 the permission is there from
      * install, but the person can still turn the app's notifications off in settings, and only the switch says so
-     * (Raiden's review of #10129). From 33 turning the switch off also takes the permission away.
+     * (Raiden's review of #10129).
      */
     fun granted(sdkInt: Int, permissionGranted: Boolean, appSwitchOn: Boolean): Boolean =
         appSwitchOn && (!asksAtRunTime(sdkInt) || permissionGranted)

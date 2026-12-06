@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -124,7 +125,7 @@ fun AgentsHost(
 
 /**
  * kosmos#10105: the notification ask for the Agents list, or null when PushLogic.offersAsk says not to offer it. The
- * permission is read from Android, never kept, and read again each time the app comes to the front, so a change made in
+ * permission and the app's notification switch are read from Android, never kept, and read again each time the app comes to the front, so a change made in
  * Android's settings is seen; the person's answer (asked, or Not now) is kept by NotifyAskStore. Allow shows Android's
  * own box, or the app's notification settings when there is no box to show (PushLogic.allow). Shared with the debug
  * AgentsFixtureActivity, so the emulator check runs this code, not a copy.
@@ -170,6 +171,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
                 if (openNotificationSettings(context)) {
                     store.markAsked()
                     asked = true
+                } else {
+                    Log.w("NotifyAsk", "no settings page opened; the card stays")
                 }
                 return@allow
             }
