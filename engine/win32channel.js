@@ -475,7 +475,10 @@ function serverOwnerOf(at, timeoutMs, onChild, opts) {
       const code = (e && e.code) || 'unknown';
       if (native && !named) { vanished(); return; }   // missing, or Windows would not start it: PowerShell, as review 5
       if (native) { reject(code === 'ENOENT' ? new Error('Kosmos could not find its owner check program') : refusedToStart(code)); return; }
-      reject(new Error(code === 'ENOENT' ? 'Windows PowerShell is not where Windows keeps it' : 'Windows PowerShell could not be started (' + code + ')'));
+      if (code === 'ENOENT') { reject(new Error('Windows PowerShell is not where Windows keeps it')); return; }
+      const ps1 = new Error('Windows would not start Windows PowerShell on this computer');   // review 6: node's code to the log only
+      ps1.detail = 'starting Windows PowerShell failed (' + code + ')';
+      reject(ps1);
       return;
     }
     if (typeof onChild === 'function') { try { onChild(child); } catch { /* the check still runs */ } }
