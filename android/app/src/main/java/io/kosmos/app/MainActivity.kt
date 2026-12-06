@@ -251,9 +251,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
                     // it takes no touches meant for the list.
                     //
-                    // Separately, the keyboard: after a native chat closes, the window keeps adjust-nothing until this WebView next shows
-                    // (ChatScreen.KeyboardLeftToTheChat): right for a native Compose screen with a text box (its own
-                    // imePadding lifts it), and the Agents list has none.
+                    // This visibility change is also when Android decides the window's keyboard mode again after a native chat
+                    // (ChatScreen.KeyboardLeftToTheChat). Until it comes the window keeps the chat's mode, which suits a
+                    // native screen with a text box (its own imePadding lifts it); the Agents list has none.
                     update = { it.visibility = if (listShown) View.INVISIBLE else View.VISIBLE },
                 )
 

@@ -16,3 +16,17 @@ build's `ChatFixtureActivity`, which draws `ChatScreen` over fixed rows (no Mac 
 
 These are fixtures. They show drawing, not a live Mac: see the plan's "Not device-verified" list. Each shot was taken only after the
 device reported `ChatFixtureActivity` in focus.
+
+## The keyboard (added after review, Liu Kang m8233)
+
+Typing with the keyboard up, the same fixture full screen, on the read-only moto-g-play-2024 emulator:
+
+| Shot | Android | What it shows |
+|---|---|---|
+| chat--keyboard-android14-before | 14 (API 34), before this change | Android pans the window (dumpsys `adjust=pan`): the box sits on the keyboard, the header and back arrow slide off the top |
+| chat--keyboard-android14-after | 14, with it | the window resizes (`adjust=resize`): header on screen, box on the keyboard |
+| chat--keyboard-android15 | 15 (API 35), with it | edge to edge: the chat's imePadding lifts the box and the window does nothing (`adjust=nothing`) |
+
+Below Android 15 the app is not drawn edge to edge, so imePadding reads nothing and the window has to make room; from
+15 it is, and the window must not also move (inside the app's tabs it would count the keyboard twice, measured on the
+wiring branch, chatwire-8046). Android 13 and earlier take the same resize call and were not measured.
