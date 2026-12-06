@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sayfirst-10149
-diff_hash: 0d86665604b5e139112c32f5dfa5ff8b5773ba6fd44d199d85bc553b67c61dd1
-validation: local (pre-pull-request run on the fleet Mac, 12-05 20:42 CST: 198 test files, 3,189 tests, 0 fail; 78 related post test files one by one, 1,108 pass; 31 of 31 mutations red)
+diff_hash: aa9c57157726c684b9181fbef9a5cbfd307236e82c37935df21a0dbacfcf720a
+validation: local (pre-pull-request run on the fleet Mac after the rebase onto main with #10168, 12-06 03:32 CST at 66c6e4ba36: 194 test files, 3,082 tests, 0 fail, 56 skipped; before the rebase: 78 related post test files one by one, 1,108 pass; 31 of 31 mutations red)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-06T02:42:37Z
+timestamp: 2026-12-06T09:32:57Z
 iterations: 3
 converged: true
 ---
