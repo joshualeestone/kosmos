@@ -258,6 +258,8 @@ if [ -n "${KOSMOS_FILE_TIMES:-}" ]; then
   [ "${#_rt_report_args[@]}" -gt 0 ] || _rt_report_args=(--test-reporter=spec --test-reporter-destination=stdout)
   _rt_report_args+=("--test-reporter=$REPO/test-support/file-times-reporter.js" "--test-reporter-destination=$KOSMOS_FILE_TIMES")
 fi
+# kosmos#9889 PROBE: node --test concurrency, before the files (where node reads options).
+[ -z "${KOSMOS_PROBE_CONCURRENCY:-}" ] || _rt_report_args+=("--test-concurrency=$KOSMOS_PROBE_CONCURRENCY")
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
 # A test blocked in a sync call (spawnSync, execSync, execFileSync with no timeout) blocks its own event loop, so
