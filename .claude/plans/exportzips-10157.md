@@ -13,7 +13,8 @@ page's summary sentence no longer says Files and project compressed files are le
 A file counts as "on a Files page" when its export path is:
 - `workers/<agent>/Files/...` or `agents/<id>/Files/...` (dmfiles.filesDir: `Files` beside the agent's instructions),
   at most AGENT_BROWSE_DEPTH (8) folders below Files, or
-- `projects/<project>/...` or `elsewhere/<project>/...`, at most LIST_MAX_DEPTH (3) folders below the project,
+- `projects/<project>/...` where Kosmos records a project in that folder (review 3: an unrecorded folder in the
+  projects folder is on no page), or `elsewhere/<project>/...`, at most LIST_MAX_DEPTH (3) folders below the project,
 and no name on the way is one the pages hide (projects.isScratchName: dot-names, `~$`, Thumbs.db...; LIST_SKIP_DIRS:
 node_modules, build...; a backslash; U+FFFD).
 

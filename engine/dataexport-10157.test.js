@@ -58,7 +58,7 @@ function world(files) {
   put(agent, 'CLAUDE.md', '# Ada\n');
   for (const [rel, data] of Object.entries(files || {})) put(root, rel, data);
   const input = { workersDir: workers, projectsDir: projects, agents: [{ id: 'ada', dir: agent }],
-    projects: [{ slug: 'shed', folder: shed }], sessions: () => [], protect: [] };
+    projects: [{ slug: 'garden', folder: path.join(projects, 'garden') }, { slug: 'shed', folder: shed }], sessions: () => [], protect: [] };
   return { root, input, done: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
@@ -118,7 +118,7 @@ test('#10157: every credential name rule still applies in Files (a secrets folde
 });
 
 test('#10157: only what a Files page shows: depth, scratch names and skipped folders as the pages judge them', () => {
-  const on = (rel) => dataexport.onAFilesPage(rel);
+  const on = (rel) => dataexport.onAFilesPage(rel, undefined, new Set(['garden']));
   assert.strictEqual(on('projects/garden/a/b/c/x.zip'), true, 'three folders under a project is listed');
   assert.strictEqual(on('projects/garden/a/b/c/d/x.zip'), false, 'four is past LIST_MAX_DEPTH');
   assert.strictEqual(on('workers/ada/Files/1/2/3/4/5/6/7/8/x.zip'), true, 'eight under Files is browsed');
@@ -127,6 +127,8 @@ test('#10157: only what a Files page shows: depth, scratch names and skipped fol
   assert.strictEqual(on('projects/garden/node_modules/x.zip'), false, 'a skipped folder');
   assert.strictEqual(on('projects/garden/~$x.docx'), false, 'an Office owner file');
   assert.strictEqual(on('projects/.hidden/x.zip'), false, 'a dot-named project');
+  assert.strictEqual(on('projects/loose/x.zip'), false, 'a folder Kosmos records no project in');
+  assert.strictEqual(dataexport.onAFilesPage('projects/garden/x.zip'), false, 'with no recorded list, nothing under projects/ counts');
   assert.strictEqual(on('workers/ada/x.zip'), false, 'an agent folder is not its Files');
   assert.strictEqual(on('workers/ada/Files'), false);
   assert.strictEqual(on('workers/Files/x.zip'), false, 'Files must be one level under the agent');
@@ -183,6 +185,25 @@ test('#10157 accepted, pinned: bytes that START like a zip are kept unopened on 
     const { files, left } = await zipOf(w.input);
     assert.deepStrictEqual(files.get('Kosmos/workers/ada/Files/notes.txt'), fake);
     assert.ok(!files.has('Kosmos/workers/ada/notes.txt'), 'CONTROL: outside Files it is left out');
-    assert.match(left, /Compressed files from Files and project folders are the\nexception/);
+    assert.match(left, /Compressed files kept as they are[^]*\n {2}workers\/ada\/Files\/notes\.txt\n/);
+  } finally { w.done(); }
+});
+
+test('#10157: a folder in the projects folder that is no recorded project keeps the scan (end to end)', async () => {
+  const w = world({ 'projects/loose/a.zip': ZIP, 'projects/garden/a.zip': ZIP });
+  try {
+    const { files } = await zipOf(w.input);
+    assert.ok(files.has('Kosmos/projects/garden/a.zip'), 'CONTROL: the recorded project keeps it');
+    assert.ok(!files.has('Kosmos/projects/loose/a.zip'), 'an unrecorded folder does not');
+  } finally { w.done(); }
+});
+
+test('#10157: a kept name that is not ASCII still makes a zip whose sizes and offsets read back', async () => {
+  const w = world({ 'workers/ada/Files/caf\u00e9 \u00fcber.zip': ZIP, 'workers/ada/Files/after.md': 'after\n' });
+  try {
+    const { files, left } = await zipOf(w.input);   // unzip checks every CRC against the recorded size and offset
+    assert.deepStrictEqual(files.get('Kosmos/workers/ada/Files/caf\u00e9 \u00fcber.zip'), ZIP);
+    assert.strictEqual(files.get('Kosmos/workers/ada/Files/after.md').toString(), 'after\n');
+    assert.ok(left.includes('caf\u00e9 \u00fcber.zip'), 'named in LEFT-OUT.txt, which is read back whole');
   } finally { w.done(); }
 });

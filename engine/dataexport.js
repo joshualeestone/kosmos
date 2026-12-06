@@ -117,14 +117,18 @@ function offThreadScanner(scan, workerFile, waitMs = SCAN_WAIT_MS) {
    backslash or U+FFFD. The plan names where shape and page can differ. Anywhere else, and for any name the backup's
    credential rules refuse, a compressed file stays out as before. */
 const FILES_BROWSE_DEPTH = 8;   // server.js AGENT_BROWSE_DEPTH (pinned by dataexport-10157.test.js)
-function onAFilesPage(rel, deps) {
+// recorded: the names of the projects folder's children that Kosmos records as projects (recordedProjects).
+function onAFilesPage(rel, deps, recorded) {
   if (typeof rel !== 'string') return false;
   const segs = rel.split('/');
   let base, depth;
   // workers/<agent>/Files/..., agents/<id>/Files/...: the agent root `agents/<id>` is the agent's own folder.
   if ((segs[0] === 'workers' || segs[0] === 'agents') && segs.length >= 4 && segs[2] === 'Files') { base = 3; depth = FILES_BROWSE_DEPTH; }
   // projects/<project>/..., elsewhere/<project>/...: the project's folder, as its page lists it.
-  else if ((segs[0] === 'projects' || segs[0] === 'elsewhere') && segs.length >= 3) { base = 2; depth = null; }
+  // A folder in the projects folder counts only when Kosmos records a project there; elsewhere/<id> roots are built
+  // from recorded projects already (backuptick.rootsFor).
+  else if (segs[0] === 'projects' && segs.length >= 3 && recorded instanceof Set && recorded.has(segs[1])) { base = 2; depth = null; }
+  else if (segs[0] === 'elsewhere' && segs.length >= 3) { base = 2; depth = null; }
   else return false;
   let pr;
   try { pr = (deps && deps.projects) || require('./projects'); } catch { return false; }
@@ -170,6 +174,19 @@ function parts(deps) {
    each file judged again with its root's parent folders in front, the file limit across all roots). Returns
    { ok, files, left, skipped, over } or { ok: false, because }. files: listRoots' own records ({ path: '<root>/<rel>',
    rel, rootReal, near, dev, ino, size }), which readListed takes as they are. left: folders rootsFor left out. */
+/* The projects folder's children that Kosmos records as projects, compared by real path. */
+function recordedProjects(input) {
+  const out = new Set();
+  const real = (x) => { try { return fs.realpathSync.native(x); } catch { return null; } };
+  const dir = input && typeof input.projectsDir === 'string' ? real(input.projectsDir) : null;
+  if (!dir) return out;
+  for (const pr of (input && input.projects) || []) {
+    const f = pr && typeof pr.folder === 'string' ? real(pr.folder) : null;
+    if (f && require('node:path').dirname(f) === dir) out.add(require('node:path').basename(f));
+  }
+  return out;
+}
+
 async function collect(input, deps) {
   const p = parts(deps);
   const { roots, left: rootLeft } = p.tick.rootsFor(input || {});
@@ -181,7 +198,8 @@ async function collect(input, deps) {
   if (typeof checked === 'string') return { ok: false, because: `nothing could be exported: ${checked}` };
   let listed;
   // kosmos#10157: the lister waives the compressed-NAME rule on a Files page; writeExport keeps only compressed BYTES.
-  try { listed = await p.snap.listRoots(checked, p.fs, null, { compressedOk: (stored) => onAFilesPage(stored, deps) }); } catch { listed = 'could not be listed'; }
+  const recorded = recordedProjects(input);
+  try { listed = await p.snap.listRoots(checked, p.fs, null, { compressedOk: (stored) => onAFilesPage(stored, deps, recorded) }); } catch { listed = 'could not be listed'; }
   if (typeof listed === 'string') return { ok: false, because: `nothing could be exported: ${listed}` };
   if (listed.over) return { ok: false, because: 'there are more files than one export can list' };
   const skipped = listed.skipped.map((s) => ({ path: s.path, why: s.why }));
@@ -191,7 +209,7 @@ async function collect(input, deps) {
   // files may share one folder (every agent's Codex sessions), and each file's stored path carries its own root's name.
   const names = roots.map((r) => r.name).filter((n) => typeof n === 'string' && n).sort((a, b) => b.length - a.length);
   const files = listed.files.map((f) => Object.assign({}, f, { root: names.find((n) => f.path.startsWith(n + '/')) || f.path.split('/')[0] }));
-  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0 };
+  return { ok: true, files, left, skipped, skippedExtra: listed.skippedExtra || 0, recorded };
 }
 
 /* Why these listed files cannot be one zip, or null. Each file counts its data and its two headers (local and central,
@@ -243,8 +261,7 @@ function leftOutText(left, skipped, masked, extra, when, asIs = []) {
   const lines = [
     `What this download from Kosmos (${when}) did not include, and why.`,
     'Files shaped like keys, tokens or sign-in stores are left out, and a credential found inside a text file is',
-    'replaced in place, so the rest of the file is kept. Compressed files from Files and project folders are the',
-    'exception: they are kept as they are, without being opened, and are listed below.',
+    'replaced in place, so the rest of the file is kept.',
     '',
   ];
   if (left.length) {
@@ -322,7 +339,7 @@ async function writeExport(input, put, deps = {}) {
     if (got.buf.length > f.size) { skipped.push({ path: f.path, why: 'it grew while the export was made' }); continue; }
     if (got.buf.length > maxText && p.snap.looksLikeText(got.buf)) { skipped.push({ path: f.path, why: `text larger than ${mb(maxText)} MB, too large to scan safely` }); continue; }
     // kosmos#10157: before the scan (a compressed file needs none, and would be refused by it).
-    const kept = f.compressedOk === true && onAFilesPage(f.path, deps) && keepAsIs(p.scan, f.path, got.buf);
+    const kept = f.compressedOk === true && onAFilesPage(f.path, deps, c.recorded) && keepAsIs(p.scan, f.path, got.buf);
     const d = kept ? { action: 'store', data: got.buf, redacted: [] }
       : got.buf.length >= offAt ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
