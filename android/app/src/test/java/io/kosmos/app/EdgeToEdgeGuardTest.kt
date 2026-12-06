@@ -8,9 +8,11 @@ import java.io.File
 /**
  * kosmos#8046, Kano's review of #10089: the chat's keyboard hold (ChatScreen.KeyboardLeftToTheChat) picks its window
  * mode by Android version, SDK_INT >= 35 standing in for "the app is drawn edge to edge". That holds only while the
- * app opts neither out of edge to edge on 15 nor into it earlier. This guard fails if either changes, so the hold is
- * looked at again with it. It also pins MainActivity's declared keyboard mode (adjustResize), which the hold reads as
- * the window's original and puts back when the chat closes.
+ * app opts neither out of edge to edge on 15 nor into it earlier. This guard is a tripwire for the usual ways to
+ * change either (the spellings in [optOut] and [optIn], in main and debug), so the hold is looked at again with them;
+ * it is not a proof that nothing else can (a wrapper around enableEdgeToEdge, say). It also pins MainActivity's
+ * declared keyboard mode (adjustResize), which the hold reads as the window's original and puts back when the chat
+ * closes.
  */
 class EdgeToEdgeGuardTest {
     private fun appDir(): File {
