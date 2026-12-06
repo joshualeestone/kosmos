@@ -203,7 +203,13 @@ const real = (p) => {
   if (typeof p !== 'string') return null;
   if (p.length > MAX_PATH) throw new No('too long');
   tick();
-  try { return fs.realpathSync.native(p); } catch { return null; }
+  // Only "there is nothing at that path" is a null. Any other failure (a real path too long to return, no
+  // permission, a loop of links) leaves the question open, and an open question is a no (review round 7: the file
+  // behind such a path still opened and read, so "no real path" switched refusals off).
+  try { return fs.realpathSync.native(p); } catch (e) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null;
+    throw new No('cannot be resolved');
+  }
 };
 /* Mac and Windows disks usually ignore letter case, and a real path keeps the case it was asked in on some of them. */
 const sameFolder = (a, b) => {
@@ -218,6 +224,7 @@ function readCapped(file) {
   try {
     const st = fs.statSync(file);
     if (!st.isFile() || st.size > MAX_BYTES) return null;
+    if (Date.now() > deadline) return null;   // the read is a second disk operation (the caller's next one throws)
     return fs.readFileSync(file, 'utf8');
   } catch { return null; }
 }
@@ -247,7 +254,7 @@ function keptTargets(base) {
   return out;
 }
 /** A copy: the kept reading is never handed out. */
-function homeImportTargets(home) { return new Set(keptTargets(home || homeDir())); }
+function homeImportTargets(home) { try { return new Set(keptTargets(home || homeDir())); } catch { return new Set(); } }
 function walkHome(base) {
   counts.walks += 1;
   const out = new Set();
@@ -313,7 +320,19 @@ function accountImports(file, realHome) {
   while (keptAccounts.size > MAX_KEPT) keptAccounts.delete(keptAccounts.keys().next().value);
   return has;
 }
-const refused = new Map();   // home, account folder and agent folder -> until when the answer stays no
+/* Answers held for ten seconds with no disk work: a NO for an agent whose call ran out of time (whatever is on its
+   screen), and the answer of any call that finished but was slow, for that agent and that list (review round 7: a
+   call just under the budget paid again on every poll). An ordinary call takes a millisecond or two and is never
+   held, so a change on disk is still seen at once there. */
+const MAX_HELD = 512;      // far more agents than one computer runs; round 7: at 8, nine stuck agents evicted one another
+const SLOW_MS = 30;
+const held = new Map();   // key -> { at, answer }
+const heldAnswer = (key) => { const h = held.get(key); return h && Math.abs(Date.now() - h.at) < KEEP_MS ? h : null; };
+const hold = (key, answer) => {
+  held.delete(key);
+  held.set(key, { at: Date.now(), answer });
+  while (held.size > MAX_HELD) held.delete(held.keys().next().value);
+};
 function fromHomeInstructions(screenText, opts) {
   let who = null;
   try {
@@ -326,9 +345,14 @@ function fromHomeInstructions(screenText, opts) {
     if (!listed.length) return false;
     // On a Mac or Linux a row is a path only when it starts at the root ("\\foo" is a Windows spelling).
     if (process.platform !== 'win32' && !listed.every((p) => p.startsWith('/'))) return false;
-    who = [home, configDir, opts && opts.agentDir].join('\n');
-    if ((refused.get(who) || 0) > Date.now()) return false;
-    deadline = Date.now() + budgetMs;
+    who = [home, configDir, (opts && opts.agentDir) || ''].join('\0');
+    if (heldAnswer(who)) return false;
+    const slowKey = who + '\0\0' + listed.join('\0');
+    const was = heldAnswer(slowKey);
+    if (was) return was.answer;
+    const began = Date.now();
+    deadline = began + budgetMs;
+    const answer = (() => {
     if (sameFolder(configDir, path.join(home, '.claude'))) return false;
     // Review round 3: an account whose own CLAUDE.md IS the home one (a link). Claude Code does not ask because of
     // the home file there, so a question on that account comes from somewhere else.
@@ -361,13 +385,12 @@ function fromHomeInstructions(screenText, opts) {
       const r = real(p);
       return r !== null && targets.has(r);
     });
+    })();
+    if (Date.now() - began >= SLOW_MS) hold(slowKey, answer);
+    return answer;
   } catch (e) {
-    // Out of time, or a path too long to ask about: no, and no more disk work for this agent for ten seconds.
-    if (e instanceof No && who !== null) {
-      refused.delete(who);
-      refused.set(who, Date.now() + KEEP_MS);
-      while (refused.size > MAX_KEPT) refused.delete(refused.keys().next().value);
-    }
+    // Out of time, or a path that cannot be asked about: no, and no more disk work for this agent for ten seconds.
+    if (e instanceof No && who !== null) hold(who, false);
     return false;
   } finally { deadline = Infinity; }
 }
@@ -379,6 +402,6 @@ module.exports = {
     counts,
     setClock: (fn) => { clock = typeof fn === 'function' ? fn : () => Date.now(); },
     /* The time budget of one call, and forgetting who was refused, so a test can make a call run out on purpose. */
-    setBudget: (ms) => { budgetMs = typeof ms === 'number' ? ms : 150; refused.clear(); },
+    setBudget: (ms, keepHeld) => { budgetMs = typeof ms === 'number' ? ms : 150; if (!keepHeld) held.clear(); },
   },
 };

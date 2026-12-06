@@ -260,6 +260,32 @@ test('one call has a time budget: once it is spent the answer is no, and the dis
   assert.equal(ask(), true, 'CONTROL: once the refusal is forgotten and there is time, yes again');
 });
 
+test('a path that cannot be resolved is a no, never "no such link"; twelve refused agents are all held (review round 7)', { skip: process.platform === 'win32' ? 'a symbolic link needs a privilege on Windows' : false }, (t) => {
+  t.after(() => importsfrom._test.setBudget(60 * 1000));
+  const home = homeWith('@DOMAIN.md\n', { '.claude/DOMAIN.md': 'd\n' });
+  const screen = dialog([path.join(home, '.claude', 'DOMAIN.md')]);
+  // An account folder that is a loop of links: resolving it fails, but not because nothing is there.
+  fs.symlinkSync(path.join(home, 'loop-b'), path.join(home, 'loop-a'));
+  fs.symlinkSync(path.join(home, 'loop-a'), path.join(home, 'loop-b'));
+  assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: path.join(home, 'loop-a') }), false, 'a loop of links');
+  assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: path.join(home, 'not-there-at-all') }), true, 'CONTROL: an account folder that is simply not there yet is another account');
+  // Twelve agents refused in one round are all still held in the next (the hold was eight wide).
+  const accounts = Array.from({ length: 12 }, (_, i) => { const a = path.join(home, `.claude-n${i}`); fs.mkdirSync(a); return a; });
+  importsfrom._test.setBudget(-1);
+  for (const a of accounts) assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: a }), false);
+  const realpath = fs.realpathSync.native;
+  let lookups = 0;
+  fs.realpathSync.native = (...a) => { lookups += 1; return realpath(...a); };
+  t.after(() => { fs.realpathSync.native = realpath; });
+  // The budget is generous again WITHOUT forgetting the refusals: a held agent must not reach the disk at all.
+  importsfrom._test.setBudget(60 * 1000, true);
+  for (const a of accounts) assert.equal(importsfrom.fromHomeInstructions(screen, { home, configDir: a }), false);
+  assert.equal(lookups, 0, 'no agent of the twelve touched the disk in the second round');
+  // The exported reader never throws, even on a home file with an `@` word too long to be a path.
+  const odd = homeWith('@' + 'x'.repeat(1100) + '.md\n', {});
+  assert.doesNotThrow(() => importsfrom.homeImportTargets(odd));
+});
+
 test('the home instructions imports are followed, relative to the file that names them', () => {
   const home = homeWith('@DOMAIN.md\n@~/notes/far.md\n', {
     '.claude/DOMAIN.md': 'words\n@deeper/NESTED.md\n',
