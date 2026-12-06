@@ -11,9 +11,9 @@
 # no Linux pointer and the installer keeps the portable bundle; the first step then says so and stops red on purpose.
 #
 # kosmos#10234, a rule for every step here: this workflow lives on main and tests a SERVED build, so a step that checks a
-# product change fails any build cut before that change. Such a step says which build first carries the change and
-# decides from the installed build or this runner's measured state, never from a flag set at dispatch, and says so in the
-# log when it does not apply.
+# product change fails any build cut before that change. Such a step says which build (or, before it ships, which card)
+# first carries the change, decides from the installed build or this runner's measured state, never from a flag set at
+# dispatch, and says so in the log and the run's summary when it does not apply.
 
 name: linux-family-install
 
@@ -104,18 +104,20 @@ jobs:
 
       - name: A new shell finds the kosmos command (kosmos#5358)
         # A person's next terminal, from a bare environment so this step's own PATH cannot answer for it.
-        # 1. The installer's own PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc or ~/.profile: a hard check,
+        # 1. The installer's own PATH line (install/setup.sh PATH_MARKER) must be in ~/.bashrc, ~/.profile, ~/.bash_profile
+        #    or ~/.bash_login: a hard check,
         #    because stock Ubuntu's ~/.profile already adds ~/.local/bin when it exists, so a login shell finds kosmos
         #    whether or not the installer wrote anything.
         # 2. A login shell (reads ~/.profile) and an interactive one (reads ~/.bashrc) must each find kosmos and run it.
-        #    Both are hard checks, with one measured exception (kosmos#10234): a login bash reads only the first of
+        #    Both are hard checks, with one measured exception (kosmos#10234). A login bash reads only the first of
         #    ~/.bash_profile, ~/.bash_login and ~/.profile, and the ubuntu-24.04 runner image has its own ~/.bash_profile
-        #    (an nvm loader, seen 12-06 in image 20261129.29, run 47682824539), so a login shell there reaches neither
-        #    ~/.profile nor ~/.bashrc, whatever the build. When such a file exists without the installer's line, the login
-        #    shell's answer is printed and NOT checked, and the step says so: the installer does not yet wire that shape
-        #    (kosmos#10237). Once a build writes its line there, the check is hard again on its own. The shell that reads the file holding the marker tests the installer's line (today
-        #    ~/.bashrc, so bash -ic). A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would
-        #    not find kosmos. A ~/.bash_profile on the runner would stop bash -lc reading ~/.profile and turn it red.
+        #    (an nvm loader, seen 12-06 in image 20261129.29, run 47682824539) that reads neither ~/.profile nor ~/.bashrc,
+        #    so a login shell there cannot reach the installer's line, whatever the build. When the first such file holds
+        #    no installer line and does not mention .profile or .bashrc, the login shell's answer is printed and NOT
+        #    checked, with a warning in the run's summary: the installer does not yet wire that shape (kosmos#10237). Once
+        #    a build writes its line into that file, the check is hard again with no change here.
+        #    The shell that reads the file holding the marker tests the installer's line (today ~/.bashrc, so bash -ic).
+        #    A line in ~/.profile alone fails bash -ic on purpose: a new non-login terminal would not find kosmos.
         #    Both shells' answers (and kosmos's own words, "command not found" included) print before the per-shell checks.
         # bash -i with no terminal prints "no job control" lines; those two are filtered, anything else is shown.
         # The installer writes its line only when ~/.local/bin is not on ITS PATH: the hide-node step above sets a PATH
@@ -126,9 +128,9 @@ jobs:
         run: |
           test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
           MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
-          held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" 2>/dev/null || true)"
-          echo "the installer's PATH line is in: ${held:-<neither ~/.bashrc nor ~/.profile>}"
-          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to ~/.bashrc or ~/.profile" >&2; exit 1; }
+          held="$(grep -lxF "$MARK" "$HOME/.bashrc" "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bash_login" 2>/dev/null || true)"
+          echo "the installer's PATH line is in: ${held:-<none of ~/.bashrc, ~/.profile, ~/.bash_profile, ~/.bash_login>}"
+          test -n "$held" || { echo "FAIL: the installer wrote no PATH line to ~/.bashrc, ~/.profile, ~/.bash_profile or ~/.bash_login" >&2; exit 1; }
           # Every answer from both shells first, then the checks, so a red step shows both shells.
           for how in -lc -ic; do
             got="$(env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin bash "$how" 'command -v kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
@@ -143,8 +145,9 @@ jobs:
           login_first=""
           for f in .bash_profile .bash_login; do [ -f "$HOME/$f" ] && { login_first="$HOME/$f"; break; }; done
           checked="-lc -ic"
-          if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first"; then
-            echo "NOT CHECKED: bash -lc. A login shell here reads only $login_first, which this runner image wrote and the installer does not (kosmos#10237); its answer is printed above. bash -ic is still checked."
+          if [ -n "$login_first" ] && ! grep -qxF "$MARK" "$login_first" && ! grep -qE '\.(profile|bashrc)([^A-Za-z_]|$)' "$login_first"; then
+            note="bash -lc NOT CHECKED: a login shell here reads $login_first, which holds no installer PATH line and does not read ~/.profile or ~/.bashrc (kosmos#10237); its answer is printed above. bash -ic is still checked."
+            echo "$note"; echo "::warning::$note"; echo "- $note" >> "$GITHUB_STEP_SUMMARY"
             checked="-ic"
           fi
           for how in $checked; do
