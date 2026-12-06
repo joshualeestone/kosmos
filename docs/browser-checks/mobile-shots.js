@@ -2854,14 +2854,14 @@ const SCREENS = [
     await page.waitForFunction(() => ((document.getElementById('export-size') || {}).textContent || '').length > 0, null, { timeout: 8000 });
     await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
   } },
-  { name: 'settings-export-too-large-10088', owner: 'Ice Cream Kitty', go: async (page) => {
+  { name: 'settings-export-too-large-10088', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => {
     await page.route('**/api/export/summary', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       ok: true, roots: [], files: 48210, bytes: 4.2 * 1024 ** 3, left: [], skipped: 0, tooBigFiles: 0, tooLarge: 'more than 3.5 GB, more than one download can hold' }) }).catch(() => {}));
     await at(page, '?tab=settings&sec=advanced');
     await page.waitForFunction(() => /For now/.test((document.getElementById('export-note') || {}).textContent || ''), null, { timeout: 8000 });
     await page.$eval('#export-row', (el) => el.scrollIntoView({ block: 'center' }));
   } },
-  { name: 'settings-export-wait-10088', owner: 'Ice Cream Kitty', go: async (page) => {
+  { name: 'settings-export-wait-10088', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => {
     await page.route('**/api/export/download**', (r) => {
       const look = new URL(r.request().url()).searchParams.get('check') === '1';
       if (!look) return r.fulfill({ status: 204, body: '' }).catch(() => {});
