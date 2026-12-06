@@ -32,11 +32,11 @@ what each answer does. Otherwise the sentence is today's, unchanged.
   for its account folder and asks the module. Any failure is false.
 - `server.js`: the agent page's GET carries `importsFromHome` beside `importsAsk`, from the same fresh capture.
 - `web/index.html`: when `importsFromHome`, the label reads (name filled in):
-  "<name> is waiting on one question. The files it asks about are the ones your first Claude account's instructions
-  point to (the CLAUDE.md in the .claude folder of your home folder). An agent on another Claude account reads that
-  file as a shared one, and asks before using what it points to. Continue without them and <name> starts now; it just
-  will not read those files. To let it read them, answer Yes in its terminal on the computer it runs on. Either answer
-  is kept for this agent only, so a new agent on that account asks again."
+  "<name> is waiting on one question. The files it asks about are the ones named in the CLAUDE.md file in the .claude
+  folder of your home folder. An agent on another Claude account reads that file as a shared one, and asks before
+  using what it names. Continue without them and <name> starts now; it just will not read those files. To let it read
+  them, answer Yes in its terminal on the computer it runs on. Either answer is kept for this agent's folder only, so
+  other agents on that account ask too."
 
 ## Decisions
 
@@ -65,7 +65,7 @@ version that lists the importing file instead of the imported ones.
 - A second account that has its own `CLAUDE.md` (Baron's open arm on #9079).
 - Windows and Linux hosts (the module uses the home folder and path rules of the machine it runs on; tests cover
   POSIX paths, and the Windows arm is a unit test on path shapes only).
-- "Done when" on the card asks for a real second account. This Mac's agents run on second accounts and its home
+- "Done when" on the card asks for a real second account. This computer's agents run on second accounts and its home
   instructions import four files, so the real arm is: a throwaway agent on a second account here, the page read with
   the question up, answered with Continue without them, then removed.
 
@@ -74,8 +74,33 @@ version that lists the importing file instead of the imported ones.
 - `engine/importsfrom.test.js` (new): the listed paths; the targets (relative, `~/`, absolute, nested, code block
   skipped); every arm of `fromHomeInstructions` including the two refusals (one listed file not in the set; the
   default account).
-- the GET arm beside `server.decline-imports-8039.test.js`; the page words pinned by a test that reads the shipped
-  page; the browser check `render-imports-recovery-8039.js` extended to the new sentence.
+- the GET arm in `server.decline-imports-8039.test.js`; the page words are pinned by the browser check
+  `render-imports-recovery-8039.js`, which reads the shipped page (no separate source-reading test).
 - existing: engine/chat.imports-idle-8039, engine/trust.decline-imports-8039, server.decline-imports-8039,
   engine/status.test.js, web tests that name `d-qask-imports`.
 - surface gate and browser-check gate on the committed branch; the full suite through the queue.
+
+## Review round 1 (2026-12-06, blind, read only): 0 BLOCKER, 1 MAJOR, 8 MINOR, 3 NIT
+
+- MAJOR, fixed: a list cut short still counted as "every listed file" (a home import followed by a row that is not an
+  absolute path, such as "and 3 more"). The list is now taken only when it is whole: it ends at a blank row; any other
+  row, or the screen ending inside it, is no.
+- MINOR, fixed: an older answered dialog's heading could be used when the live dialog drew without one. The heading
+  must be followed by exactly one set of answer rows.
+- MINOR, fixed: the home `.claude` in another letter case read as a second account on a Mac. Compared through the
+  native real path, and without case on Mac and Windows.
+- MINOR, fixed: no cap on `@` words (a 250 KB file of words naming nothing cost 2.6 s per poll, the reviewer's
+  measurement). At most 256 are taken, and the reading is kept for ten seconds while the home file's size and time
+  are unchanged. Left: a change to an imported file alone is seen up to ten seconds late.
+- MINOR, fixed: listed paths are resolved through links only when they are under the home folder, and the list is
+  capped at 64 rows.
+- MINOR, fixed in words: the module's comment claimed the `@` reading fails toward saying less. It over-reads in some
+  places; the comment now says what that can and cannot cause. HTML comments are skipped.
+- MINOR, fixed: "your first Claude account" was not checked by anything. The sentence now names the file, not an
+  account. "Asks again" became "other agents on that account ask too", and "this agent only" became "this agent's
+  folder only", since the answer is kept by folder.
+- MINOR, fixed: this plan promised a source-reading page test that did not exist; the line now says the browser check
+  pins the words.
+- MINOR, said in the code: an agent on the default account whose tmux server pins it to another account folder gets
+  the plain sentence.
+- NITs: "this computer" in this plan; a function replacement in the server test.

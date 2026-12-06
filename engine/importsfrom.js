@@ -14,12 +14,16 @@
  *   - the question's own list is on the screen and names at least one file,
  *   - EVERY listed file is one the home instructions import (as written, or by its real path),
  *   - the agent's account folder is known and is not the home folder's own .claude.
- * Anything else is no, and the page keeps the plain sentence. So a parser that reads the `@` lines differently from
- * Claude Code fails toward saying less. A wrong yes needs every listed file to be in the set by accident.
+ * Anything else is no, and the page keeps the plain sentence.
  *
- * Not modelled, stated: an `@` line Claude Code would read and this does not (inside HTML, after unusual
- * punctuation) only makes the answer no. A list of twelve or more files pushes the heading out of the captured
- * screen (status.js importsDialogIn), and then nothing is listed: no.
+ * What the `@` reading does and does not promise (review round 1). An import Claude Code reads and this does not
+ * only makes the answer no. The other way is not a guarantee: this reads some `@` words Claude Code may not (in an
+ * indented code block, or prose such as "@-addresses"), which adds paths to the set. Such a path matters only if the
+ * question itself lists it, so a wrong yes needs Claude Code to list a file this added by accident.
+ *
+ * The list on screen is taken only when it is whole: it ends at a blank row, has at most MAX_LISTED rows, and its
+ * heading belongs to the live dialog (exactly one "Yes, allow external imports" row follows it). A row this does not
+ * model ("and 3 more", a path that is not absolute), or a heading scrolled out of the capture, is no.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -28,6 +32,9 @@ const path = require('node:path');
 const MAX_BYTES = 256 * 1024; // one instructions file; a larger one is not read
 const MAX_FILES = 64;         // files followed in all
 const MAX_DEPTH = 5;          // Claude Code follows imports of imports this deep
+const MAX_TARGETS = 256;      // `@` words taken in all, found or not: each costs two failed reads when it names no file
+const MAX_LISTED = 64;        // rows of the question's list
+const KEEP_MS = 10 * 1000;    // the home reading is kept this long: the agent page asks on every poll
 
 /* The home folder, through the seam the rest of the engine uses (create.js homeDir), so a test or a throwaway board
    that points Kosmos at its own home reads that one. */
@@ -36,27 +43,34 @@ const homeDir = () => process.env.AGENT_WORKFORCE_HOME || os.homedir();
 const HEADING = /^External imports:$/;
 const strip = (line) => String(line).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim().replace(/^[\s│]+/, '').replace(/[\s│]+$/, '');
 
-/** The absolute paths under the dialog's "External imports:" row, in order. An empty list when the row is not there. */
+const YES_ROW = /(^|[\s>❯›])Yes, allow external imports$/;
+
+/** The absolute paths under the live dialog's "External imports:" row, in order. An empty list unless the list is
+ *  whole: see the top of the file. */
 function listedImports(screenText) {
   const rows = String(screenText == null ? '' : screenText).split('\n').map(strip);
   let at = -1;
   rows.forEach((row, i) => { if (HEADING.test(row)) at = i; }); // the LAST one: an answered copy above is not the live dialog
   if (at === -1) return [];
+  // The heading is the live dialog's own only when one set of answer rows follows it. Two means the live dialog
+  // drew without its heading under an older, answered copy; none means the answers are not on the screen.
+  if (rows.slice(at + 1).filter((row) => YES_ROW.test(row)).length !== 1) return [];
   const out = [];
   for (let i = at + 1; i < rows.length; i += 1) {
     const row = rows[i];
-    if (row === '') { if (out.length) break; continue; }
-    if (!(path.posix.isAbsolute(row) || path.win32.isAbsolute(row))) break;
+    if (row === '') { if (out.length) return out; continue; }
+    if (!(path.posix.isAbsolute(row) || path.win32.isAbsolute(row))) return [];   // a row this does not model
+    if (out.length >= MAX_LISTED) return [];
     out.push(row);
   }
-  return out;
+  return [];   // the screen ended inside the list
 }
 
-/** The text with fenced code blocks and code spans removed: an `@name` inside code is not an import. */
+/** The text with HTML comments, fenced code blocks and one-line code spans removed: an `@name` there is not an import. */
 function withoutCode(text) {
   const kept = [];
   let fence = null;
-  for (const line of String(text).split('\n')) {
+  for (const line of String(text).replace(/<!--[\s\S]*?-->/g, ' ').split('\n')) {
     const m = /^\s*(```+|~~~+)/.exec(line);
     if (m) { if (fence === null) fence = m[1][0]; else if (m[1][0] === fence) fence = null; continue; }
     if (fence === null) kept.push(line.replace(/`[^`\n]*`/g, ' '));
@@ -82,7 +96,14 @@ function resolveToken(token, fromDir, home) {
   return path.resolve(fromDir, token);
 }
 
-const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+/* Mac and Windows disks usually ignore letter case, and a real path keeps the case it was asked in on some of them. */
+const sameFolder = (a, b) => {
+  const fold = (p) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
+  const ra = real(a); const rb = real(b);
+  return fold(path.resolve(a)) === fold(path.resolve(b)) || (ra !== null && rb !== null && fold(ra) === fold(rb));
+};
+const under = (p, dir) => { const rel = path.relative(dir, p); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
 
 function readCapped(file) {
   try {
@@ -97,11 +118,24 @@ function readCapped(file) {
  * as resolved, and its real path when it has one. Empty when there is no such file or it imports nothing.
  * @param {string} [home] the home folder (the seam for tests); the account's own by default.
  */
+const kept = new Map();   // home -> { key, at, out }
 function homeImportTargets(home) {
   const base = home || homeDir();
+  // Kept for a few seconds, and only while the home file's size and time are the same (review round 1: the page
+  // asks on every poll, and a file full of `@` words that name nothing cost seconds per call).
+  let key = 'absent';
+  try { const st = fs.statSync(path.join(base, '.claude', 'CLAUDE.md')); key = `${st.size}:${st.mtimeMs}`; } catch { /* no file */ }
+  const had = kept.get(base);
+  if (had && had.key === key && Date.now() - had.at < KEEP_MS) return had.out;
+  const out = walkHome(base);
+  kept.set(base, { key, at: Date.now(), out });
+  return out;
+}
+function walkHome(base) {
   const out = new Set();
   const seen = new Set();
   let followed = 0;
+  let taken = 0;
   const walk = (file, depth) => {
     if (depth > MAX_DEPTH || followed >= MAX_FILES || seen.has(file)) return;
     seen.add(file);
@@ -109,6 +143,8 @@ function homeImportTargets(home) {
     if (text === null) return;
     followed += 1;
     for (const token of importTokens(text)) {
+      if (taken >= MAX_TARGETS) return;
+      taken += 1;
       const target = resolveToken(token, path.dirname(file), base);
       out.add(target);
       const r = real(target);
@@ -132,13 +168,19 @@ function fromHomeInstructions(screenText, opts) {
     const home = (opts && opts.home) || homeDir();
     const configDir = opts && opts.configDir;
     if (!configDir || typeof configDir !== 'string') return false;
-    const own = path.join(home, '.claude');
-    if (path.resolve(configDir) === path.resolve(own) || (real(configDir) && real(configDir) === real(own))) return false;
+    if (sameFolder(configDir, path.join(home, '.claude'))) return false;
     const listed = listedImports(screenText);
     if (!listed.length) return false;
     const targets = homeImportTargets(home);
     if (!targets.size) return false;
-    return listed.every((p) => targets.has(path.normalize(p)) || (real(p) !== null && targets.has(real(p))));
+    // A listed path is resolved through links only when it is under the home folder: these rows come off the
+    // agent's screen, and a path on a slow or dead disk would hold the server.
+    return listed.every((p) => {
+      if (targets.has(path.normalize(p))) return true;
+      if (!under(path.resolve(p), home)) return false;
+      const r = real(p);
+      return r !== null && targets.has(r);
+    });
   } catch { return false; }
 }
 

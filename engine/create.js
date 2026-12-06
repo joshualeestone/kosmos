@@ -1783,7 +1783,9 @@ function importsBoardCanAnswer(name) {
 /* kosmos#10240: whether the files this screen's imports question lists are the ones the home folder's own instructions
    import, for an agent on another Claude account (importsfrom.js has the rule). Read-only; the account folder is read
    from the agent's launch job, as declineAgentImports reads it. Anything that cannot be read is false, and the page
-   then keeps its plain sentence. */
+   then keeps its plain sentence. A job with no account folder is the default account and is always false, also in
+   the one case where it is wrong: a tmux server that carries its own CLAUDE_CONFIG_DIR pins default agents to that
+   folder (see the supervisor's note on it). That miss says less, never more (review round 1). */
 function importsFromHome(name, screenText) {
   try {
     const job = readJobVerdict(cleanName(name)).job;
