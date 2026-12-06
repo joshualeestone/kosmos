@@ -71,8 +71,9 @@ const SAY_TIMEOUT_MS = 8000;
 
 /* #1765: the most the helper waits for Windows to say who owns the pipe it reached, before it
    writes anything (serverOwnerOf). Measured on the Windows box: about 0.35 to 0.55 s, almost all of
-   it Windows PowerShell starting. This is its own phase, outside SAY_TIMEOUT_MS, so the
-   conversation keeps its whole budget; say() waits this much longer for the helper on Windows.
+   it Windows PowerShell starting. say() waits this much longer for the helper on Windows, and the
+   helper's connect, check and conversation share SAY_TIMEOUT_MS plus this (item 4): the conversation
+   keeps its whole bound when connect and check fit inside this one, and gets what is left otherwise.
    🛑 IT MUST STAY UNDER THE SUPERVISOR'S IDLE BOUND. The helper connects first and asks second, and a
    supervisor drops a connection that sends nothing for its idleMs (SAY_TIMEOUT_MS by default, 8 s,
    in supervisors already running). A check longer than that is refused by the supervisor anyway,
@@ -468,9 +469,11 @@ function say(name, text, opts) {
          that reports a timeout and it reports it as a sentence rather than as a
          killed process. #1765: on Windows the child also asks who holds the pipe
          first, in a phase with its own bound, so it is given that much longer.
-         #1765 item 4: the child keeps all three phases (connect, check,
-         conversation) inside timeout plus that check bound, so a busy-pipe
-         connect and a slow check no longer outlast this one. */
+         #1765 item 4: on Windows the child keeps all three phases (connect,
+         check, conversation) inside timeout plus that check bound, so a
+         busy-pipe connect and a slow check no longer outlast this one. With
+         no check (off Windows, tests only) connect and conversation each keep
+         their own bound, as before. */
       timeout: timeout + 2000 + (process.platform === 'win32' ? OWNER_CHECK_TIMEOUT_MS : 0),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
