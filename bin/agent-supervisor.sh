@@ -1400,7 +1400,7 @@ if [ -z "$adopt" ]; then
   # failure leaves the wall off and never fails the launch. With no node or no engine there is
   # nobody to ask whether this agent is listed, so that case is silent in the log.
   _KC_WALL=()
-  case "$RUNNER" in codex|grok)
+  case "$RUNNER" in codex|grok|gemini)
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       _kc_why=""
       while IFS= read -r _kc_line; do
@@ -1596,7 +1596,7 @@ if [ -z "$adopt" ]; then
     else
       say "$SESSION: #5812: no project folders were added to the Gemini workspace (the engine or node was not found)"
     fi
-    launch_pane "$CLAUDE" --approval-mode yolo --skip-trust -m "$GEMINI_MODEL" ${GEMINI_INCLUDE[@]+"${GEMINI_INCLUDE[@]}"} || exit 1
+    launch_pane ${_KC_WALL[@]+"${_KC_WALL[@]}"} "$CLAUDE" --approval-mode yolo --skip-trust -m "$GEMINI_MODEL" ${GEMINI_INCLUDE[@]+"${GEMINI_INCLUDE[@]}"} || exit 1
   elif [ "$RUNNER" = grok ]; then
     # #3391: the Grok runner. Like gemini, self-reporting is NOT a launch flag (as
     # codex's notify is) -- Grok Build has its own hook system, and the report hooks live in

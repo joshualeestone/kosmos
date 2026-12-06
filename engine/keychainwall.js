@@ -9,9 +9,13 @@
  * so that read returns nothing. Only that folder: the computer's own System keychain and a keychain file a person
  * keeps somewhere else are outside it.
  *
- * WHICH TOOLS. Only the ones that do not keep their OWN sign-in in the keychain: Codex and Grok (files in their
- * home folders). A tool that needs the keychain to sign in (Antigravity, the Gemini CLI) would lose its sign-in
- * behind this wall; those need a keychain of their own first, which is slice 2. Listing such an agent does nothing.
+ * WHICH TOOLS. Only the ones that do not need the keychain for the sign-in Kosmos gives them: Codex and Grok (files
+ * in their home folders), and the Gemini CLI (slice 2a: Kosmos starts it with an API key in its environment, never
+ * a Google sign-in; measured 2026-12-06 on Gemini CLI 0.61.0 with a made-up key, one headless turn under the real
+ * home folder: outside the wall and behind it the tool started, read its settings and got the same "API key not
+ * valid" from the API. Not measured: a real answer with a real key behind the wall, and a pane started by the
+ * supervisor). A tool that needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall;
+ * it needs a keychain of its own first, which is slice 2b. Listing such an agent does nothing.
  * Not measured: whether Codex keeps a connector's (MCP) sign-in in the keychain; if it does, a listed Codex agent
  * loses that sign-in.
  *
@@ -67,7 +71,7 @@
  * a wrong shape all read as nobody listed: the setting only ever narrows an agent, so failing toward off is
  * failing toward what every agent does today. A file that is THERE and cannot be read as a list of names (a stray
  * comma, an entry that is not a name)
- * is said in the log of every Codex and Grok agent at its start, because the person who wrote it meant somebody.
+ * is said in the log of every Codex, Grok and Gemini agent at its start, because the person who wrote it meant somebody.
  * The supervisor asks at every launch, so a change takes effect at the agent's next start and needs no plist
  * rewrite.
  */
@@ -112,7 +116,7 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
      which of these files any tool opens (this system's log records no sandbox refusal, so that cannot be watched
      without root). */
   + `(deny file-read* file-write* ${LOG_FOLDERS.map((f) => `(subpath "${f}")`).join(' ')})`;
-const RUNNERS = ['codex', 'grok'];
+const RUNNERS = ['codex', 'grok', 'gemini'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
 /* `{ agents, damaged }`: `damaged` is true when something is at the list's path and it is not a list of names this
@@ -184,7 +188,7 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
   }
   if (!listed(wall.agents, name)) return { words: [], why: '' };
   if (!RUNNERS.includes(runner)) {
-    return { words: [], why: 'the keychain wall covers Codex and Grok only; this agent runs ' + runner + ', so it starts without it' };
+    return { words: [], why: 'the keychain wall covers Codex, Grok and the Gemini CLI only; this agent runs ' + runner + ', so it starts without it' };
   }
   if (platform !== 'darwin') return { words: [], why: 'the keychain wall is built for the Mac only; this agent starts without it' };
   if (!exists(SANDBOX_EXEC)) return { words: [], why: 'the keychain wall needs ' + SANDBOX_EXEC + ', which is not on this computer; this agent starts without it' };
