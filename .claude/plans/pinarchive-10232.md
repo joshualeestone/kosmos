@@ -1,0 +1,34 @@
+# pinarchive-10232 (kosmos#10232, first slice)
+
+## Measured first
+- 0.7.20 (10-03) and 0.8.50 (12-06) were cut from a pin behind main. Step 2 printed "COULD NOT PUSH THE BUMP" both
+  times, as it must: main had moved, so the push of the version commit is never a fast-forward. Each time the shipped
+  commit was pushed later by hand as `refs/tags/archive/<version>-app-commit`.
+- On main at 2e82b570f5 nothing under tools/ creates or reads that tag name (grep of tools/*.sh, tools/*.js, tools/lib).
+  `tools/windows/RELEASING.md` (kosmos#10233) tells the Windows signer to fetch it.
+
+## In this branch
+- `tools/release.sh`, step 2, the arm where the push to main failed: the version commit is offered to the remote as
+  `refs/tags/archive/<version>-app-commit` (no force), the tag is read back from the remote, and the line printed says
+  which happened: kept under the tag (and that main does NOT hold the release's commit), or the old warning, plus the
+  commit a tag of that name already holds when it is another one.
+- `tools/test-release-bump-archive-10232.sh` extracts that block from release.sh and runs it against real local
+  repositories: pinned, ordinary (control: no tag), tag taken by another commit, run twice, remote unreachable.
+  23 checks; registered in `test:shell`.
+
+## Not in this branch (later slices of #10232)
+- The promote reading its tools from the shipped commit.
+- A stopped cut leaving a version commit on main that reads as the release.
+
+## Rejected
+- Forcing the tag: a tag of that name on another commit is a record of an earlier cut of the same version.
+- Stopping the cut when neither push works: the block's existing rule is that a failed push is said and not fatal.
+- Trusting the push's exit status: the tag is read back, so "kept" is the remote's answer.
+
+## Weakest premise
+That one ls-remote right after the push is a fair reading of the remote. A tag deleted or moved a second later is not
+seen; nothing here watches it afterwards.
+
+## What would change my mind
+A consumer that needs the shipped commit on a branch and not a tag, or a remote that refuses tag pushes from the cut
+machine (then the old warning is printed, as today, and the hand step remains).
