@@ -77,12 +77,13 @@ test('#7535: a record sent after the write names the writer and keeps NO copy, w
   fs.writeFileSync(old, 'changed a minute before anyone said so');
   const past = new Date(Date.now() - 60e3); fs.utimesSync(old, past, past);
   /* Review 1 (W3): the bridge may deliver seconds after the write (a new process, the board's proof, the send), so
-     the record is dated by the file's own recent change. Six seconds is past writerOf's two and inside the ten. */
+     the record is dated by the file's own recent change. Four seconds is past writerOf's two and well inside the ten
+     (review 2: six left too little room on a loaded machine). engine/filewriters-after-7535.test.js pins the bound. */
   const slow = path.join(folder, 'slow.md'); const stale = path.join(folder, 'stale.md');
-  fs.writeFileSync(slow, 'reported six seconds late'); fs.writeFileSync(stale, 'changed fifteen seconds before the report');
-  const six = new Date(Date.now() - 6e3); fs.utimesSync(slow, six, six);
+  fs.writeFileSync(slow, 'reported four seconds late'); fs.writeFileSync(stale, 'changed fifteen seconds before the report');
+  const six = new Date(Date.now() - 4e3); fs.utimesSync(slow, six, six);
   const fifteen = new Date(Date.now() - 15e3); fs.utimesSync(stale, fifteen, fifteen);
-  // CONTROL for the dating: the same six-second-old file reported WITHOUT the flag is dated now, and names nobody.
+  // CONTROL for the dating: a file as old reported WITHOUT the flag is dated now, and names nobody.
   const plain = path.join(folder, 'plain.md'); fs.writeFileSync(plain, 'x'); fs.utimesSync(plain, six, six);
   await send('POST', '/api/undo/keep', { path: plain, cwd: agentDir, session: 's' });
   for (const f of [slow, stale]) await send('POST', '/api/undo/keep', { path: f, cwd: agentDir, session: 's', after: true });
@@ -99,9 +100,9 @@ test('#7535: a record sent after the write names the writer and keeps NO copy, w
   const by = await changedBy('mw-a');
   assert.equal(by['after.md'], 'Mia', 'a change just before its record was not attributed: ' + JSON.stringify(by));
   assert.equal(by['old.md'], null, 'a change a minute before its record was attributed');
-  assert.equal(by['slow.md'], 'Mia', 'a report that arrived six seconds after the write named nobody');
+  assert.equal(by['slow.md'], 'Mia', 'a report that arrived four seconds after the write named nobody');
   assert.equal(by['stale.md'], null, 'a change fifteen seconds before its report was attributed');
-  assert.equal(by['plain.md'], null, 'CONTROL: without the flag a six-second-old change was attributed, so slow.md proves nothing');
+  assert.equal(by['plain.md'], null, 'CONTROL: without the flag a four-second-old change was attributed, so slow.md proves nothing');
   await send('PUT', '/api/undo-setting', { on: false });
 });
 
@@ -184,12 +185,13 @@ test('#7535: the edit reporter resolves Muse\'s relative path in the workspace a
   edited(ws, 'sid', 'list.txt');
   edited(ws, 'sid', path.join(ws, 'sub', 'made.txt'));
   edited(ws, 7, 'x.txt');
-  edited(ws, 'sid', 'list.txt');   // review 1 (W5): the same file again at once is not sent twice
-  assert.deepEqual(spawned.map((s) => [s.bin, ...s.args]), Array(3).fill(['/n/node', '/sup/bin/agy-report-bridge.js', 'KosmosFileChanged']));
+  edited(ws, 'sid', 'list.txt');   // review 2 (W3): the same file again IS sent; only the board can tell whose it is now
+  assert.deepEqual(spawned.map((s) => [s.bin, ...s.args]), Array(4).fill(['/n/node', '/sup/bin/agy-report-bridge.js', 'KosmosFileChanged']));
   assert.deepEqual(spawned.map((s) => JSON.parse(s.stdin[0]).kosmosChanged), [
     { path: path.join(ws, 'list.txt'), cwd: ws, session: 'sid' },
     { path: path.join(ws, 'sub', 'made.txt'), cwd: ws, session: 'sid' },
     { path: path.join(ws, 'x.txt'), cwd: ws, session: '' },
+    { path: path.join(ws, 'list.txt'), cwd: ws, session: 'sid' },
   ]);
   assert.equal(spawned[0].env.TMUX_PANE, '%9');
   // Nothing is run for no file, a non-string, or a workspace that is not absolute.
@@ -197,17 +199,20 @@ test('#7535: the edit reporter resolves Muse\'s relative path in the workspace a
   edited(ws, 'sid', ''); edited(ws, 'sid', null); edited('rel', 'sid', 'a.txt'); edited(undefined, 'sid', 'a.txt');
   assert.equal(spawned.length, n);
   assert.doesNotThrow(() => front.makeEditReporter({ spawn: () => { throw new Error('no'); } })(ws, 'sid', 'a.txt'));
-  // Review 1 (W5): the same file is sent again only after EDIT_REPEAT_MS, and at most EDIT_LIVE_MAX bridges run at once.
-  let clock = 1000; const kids = [];
-  const fake2 = () => { const c = new EventEmitter(); c.stdin = Object.assign(new EventEmitter(), { end: () => {} }); c.unref = () => {}; kids.push(c); return c; };
-  const e2 = front.makeEditReporter({ spawn: fake2, env: {}, now: () => clock });
-  e2(ws, 's', 'a.txt'); e2(ws, 's', 'a.txt');
-  assert.equal(kids.length, 1);
-  clock += front.EDIT_REPEAT_MS - 1; e2(ws, 's', 'a.txt'); assert.equal(kids.length, 1);
-  clock += 1; e2(ws, 's', 'a.txt'); assert.equal(kids.length, 2, 'the same file was never sent again');
+  // Review 1 (W5), review 2: at most EDIT_LIVE_MAX bridges run at once; one that ends, fails, or hangs gives its place back.
+  const kids = []; const timers = [];
+  const fake2 = () => { const c = new EventEmitter(); c.stdin = Object.assign(new EventEmitter(), { end: () => {} }); c.unref = () => {}; c.killed = 0; c.kill = () => { c.killed += 1; }; kids.push(c); return c; };
+  const e2 = front.makeEditReporter({ spawn: fake2, env: {}, setTimeout: (f, ms) => { timers.push({ f, ms }); return null; } });
   for (let i = 0; i < 20; i++) e2(ws, 's', 'f' + i + '.txt');
   assert.equal(kids.length, front.EDIT_LIVE_MAX, 'more bridges than the cap were started at once');
+  assert.deepEqual(timers.map((t) => t.ms), Array(front.EDIT_LIVE_MAX).fill(front.EDIT_BRIDGE_MAX_MS));
   kids[0].emit('close'); kids[0].emit('close'); kids[1].emit('error', new Error('x'));   // a double close frees one place, not two
   for (let i = 20; i < 40; i++) e2(ws, 's', 'f' + i + '.txt');
   assert.equal(kids.length, front.EDIT_LIVE_MAX + 2, 'ended bridges did not free exactly their places');
+  // A bridge that never ends: its timer stops it and frees its place, once; the timer of one already ended does nothing.
+  timers[2].f(); timers[2].f(); timers[0].f();
+  assert.deepEqual([kids[2].killed, kids[0].killed], [1, 0]);
+  kids[2].emit('close');
+  for (let i = 40; i < 60; i++) e2(ws, 's', 'f' + i + '.txt');
+  assert.equal(kids.length, front.EDIT_LIVE_MAX + 3, 'a hung bridge kept its place, or gave back more than one');
 });

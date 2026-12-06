@@ -92,6 +92,11 @@ test('#7535 review 1: a long edit result is still read, a line that only mention
   assert.deepEqual(named(1000), ['list.txt', 'made.txt']);   // CONTROL
   assert.deepEqual(named(200000), ['list.txt', 'made.txt'], 'a large rewrite named nobody');
   assert.deepEqual(named(run.EDIT_LINE_MAX + 10), ['made.txt'], 'a line past the cap was read, or took the next line with it');
+  // Review 2: the same over-long line arriving in pieces, as a pipe delivers it, is dropped by the other path.
+  const e5 = []; const w5 = run.modelWatcher(() => {}, (f) => e5.push(f));
+  const whole = Buffer.from(big(run.EDIT_LINE_MAX + 10) + REAL.RESULT_WRITE + '\n');
+  for (let i = 0; i < whole.length; i += 65536) w5(whole.subarray(i, i + 65536));
+  assert.deepEqual(e5, ['made.txt'], 'a line past the cap, in pieces, was read or took the next line with it');
   // Without an edit callback the old cap stands: the long line is skipped and the model after it is named.
   assert.equal(named(200000, false).length, 1);
   // N1: a model line that happens to hold the words edit_facts still names the model.
